@@ -13,3 +13,15 @@ pub ordering_trait_orders_lt_before_eq(): Bool ->
 @test
 pub ordering_trait_orders_gt_after_eq(): Bool ->
     assert_equal(Gt, ordering_compare(Gt, Eq)).
+
+ordered[T: Ordering](left: T, right: T): Comparison ->
+    left.compare(right).
+
+@test
+pub bounded_ordering_selects_the_owners_receiver(): Bool ->
+    ordered(false, true) == Lt
+        and ordered(7, 2) == Gt
+        and ordered(1.5, 1.5) == Eq
+        and ordered("a", "z") == Lt
+        and ordered(Unit, Unit) == Eq
+        and ordered[Comparison](Gt, Eq) == Gt.

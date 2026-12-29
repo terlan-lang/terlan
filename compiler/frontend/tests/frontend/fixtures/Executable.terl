@@ -1,0 +1,70 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library}.
+import frontend.linking.LibraryPreparation.{Detach, LibraryPreparation, Scan}.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{Package}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Output.
+
+/**
+ * Use the checked root of the original dependency walk. Publication of a
+ * detached library would discard this application's resolution decisions.
+ * Only the program crosses into the assertion, never an execution result.
+ */
+module frontend.fixtures.Executable.
+
+lower(package: Package, mode: Mode): Stage[Result[Program, Failure]] ->
+    let program = lower_package(package, mode);
+    Ready(() -> program).
+
+prepare(state: LibraryPreparation, mode: Mode, n: Int): Stage[Result[Program, Failure]] ->
+    case state.advance() {
+        Ok(Detach(checks)) -> Pending(n, () ->
+            case checks.checked_package() {
+                Ok(package) -> Pending(n + 1, () -> lower(package, mode));
+                Err(issue) -> Ready(() -> Err(issue))
+            });
+        Ok(next) -> Pending(n, () -> prepare(next, mode, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+pub from_input(path: String, kind: String, mode: Mode = Mode.RUN): Stage[Result[Program, Failure]] ->
+    when { Ok(source) <- File.read_text_bounded(path, 4096) } else {
+        _ -> Ready(() -> Err(Failure(path, DiagnosticCode.PACKAGE_READ)))
+    };
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=" + kind);
+            let program = Library().program(source, path, mode);
+            Ready(() -> program)
+    };
+    case SourceSession("../../std", defaults()).start_library(path, source) {
+        Ok(start) -> prepare(Scan(start), mode, 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+/**
+ * Require the decoded entry to reproduce the direct result and charges
+ * while spending exactly the fuel and allocation consumed by that run.
+ */
+pub replay(program: Program): Option[Output] ->
+    when {
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        [saved] <- copy.entries;
+        Ok(done) <- program.execute(entry.address, 10000, 64, 65536);
+        Ok(replayed) <- copy.execute(saved.address, done.steps, 64, done.allocated_bytes);
+        true <- done == replayed
+    } else { _ -> None };
+    Some(replayed).

@@ -1,0 +1,53 @@
+import frontend.fixtures.Executable.{from_input}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Mode.{Mode}.
+import std.collections.Set.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import std.vm.Execution.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+
+/**
+ * Compile and execute the same recovery tests used at the command line.
+ * A nested grant cannot authorize a directory in a read-only outer VM.
+ * The native suite must reach commit, crash, replacement and recovery.
+ */
+module frontend.runtime.StoreTest.
+
+recovery(input: Result[Program, Failure], prefix: String, leaf: String): Bool ->
+    let wrong = Launch([], Set({FilePermission.TEMPORARY, prefix}, {FilePermission.TEMPORARY_STORE, prefix + "/other"}));
+    let granted = Launch([], Set({FilePermission.TEMPORARY, prefix}, {FilePermission.TEMPORARY_STORE, prefix + "/" + leaf}));
+    when {
+        Ok(program) <- input;
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, true);
+        Some({copy, true}) <- ImageDecoder.decode(bytes);
+        [saved] <- copy.entries;
+        Ok(denied) <- program.execute(entry.address, 10000, 64, 65536);
+        Ok(other) <- copy.execute_with(saved.address, wrong, 10000, 64, 65536);
+        Ok(done) <- program.execute_with(entry.address, granted, 10000, 64, 65536);
+        Ok(replayed) <- copy.execute_with(saved.address, granted, 10000, 64, 65536)
+    } else { _ -> false };
+    not denied.passed_test() and not other.passed_test() and done == replayed
+        and if {
+            Execution.supports_isolation() -> done.passed_test() and other.steps > denied.steps;
+            _ -> not done.passed_test() and done == other
+        }.
+
+journal(): Stage[Result[Program, Failure]] ->
+    from_input("../../tests/language/VmSupervisorRuntimeTest.terl", "actor_journal", Mode.TEST).
+
+@test
+pub restarted_child_restores_its_checkpoint_and_ordered_events(): Bool ->
+    verify(journal(), (input) -> recovery(input, "terlan-supervision-", "counter.log")).
+
+inventory(): Stage[Result[Program, Failure]] ->
+    from_input("../../tests/language/VmTypedPersistenceTest.terl", "actor_inventory", Mode.TEST).
+
+@test
+pub restarted_child_restores_the_original_typed_inventory(): Bool ->
+    verify(inventory(), (input) -> recovery(input, "terlan-typed-recovery-", "stock.log")).

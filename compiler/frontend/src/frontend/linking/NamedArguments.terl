@@ -164,17 +164,30 @@ pub prepare(sources: List[Source], scopes: List[Scope]): Result[List[Source], Fa
     }.
 
 /**
- * A named call can generate a forwarding declaration in another module.
- * Its labels are part of the link input even if the signature is stable.
+ * Named calls may generate adapters in another module. Inferred clauses
+ * rewrite only the declaring module. A path that rebuilds the caller
+ * through ClauseContracts can therefore keep independent library scopes.
  */
 pub requested(doc: Document, checks: List[Int]): Bool ->
+    expansion(doc, checks, false).
+
+/**
+ * Reusing an arena without clause preparation also requires local
+ * declarations to be free of inferred contracts.
+ */
+pub needs_preparation(doc: Document, checks: List[Int]): Bool ->
+    expansion(doc, checks, true).
+
+expansion(doc: Document, checks: List[Int], local: Bool): Bool ->
     case checks {
         [] -> false;
-        [id | more] -> doc.tree.nodes[id].kind == Kind.APPLY or requested(doc, more)
+        [id | more] ->
+            let kind = doc.tree.nodes[id].kind;
+            kind == Kind.APPLY or (local and kind == Kind.FUNCTION) or expansion(doc, more, local)
     }.
 
 pub adapted(source: Source): Bool ->
     let nodes = source.doc.tree.nodes;
     let last = nodes.length() - 1;
-    last >= 0 and (nodes[last].kind == Kind.FUNCTION or nodes[last].kind == Kind.EXPORTED)
+    not source.doc.tree.redirects.is_empty() or last >= 0 and (nodes[last].kind == Kind.FUNCTION or nodes[last].kind == Kind.EXPORTED)
         and nodes[last].anchor.symbol < 0.

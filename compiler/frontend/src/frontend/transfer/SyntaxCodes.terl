@@ -40,7 +40,7 @@ pub constructor SyntaxCodes {
             Kind.FUNCTION_CLAUSE, Kind.CONSTRUCTOR_CLAUSE, Kind.REST_PARAM, Kind.PARAM_TYPE,
             Kind.TYPE_ARGUMENT, Kind.MEMBER_TYPE, Kind.PATTERN_FIELD, Kind.RECORD_UPDATE,
             Kind.INTERPOLATED_VALUE, Kind.LAMBDA_PARAMS, Kind.ITERABLE, Kind.PROJECTION, Kind.FILTER,
-            Kind.ENUM_PATTERN, Kind.NAMED_ARGUMENT, Kind.NEGATIVE_LITERAL, Kind.RECORD_PATTERN, Kind.VARIANT_FIELDS, Kind.INDEX_TARGET]),
+            Kind.ENUM_PATTERN, Kind.NAMED_ARGUMENT, Kind.NEGATIVE_LITERAL, Kind.RECORD_PATTERN, Kind.VARIANT_FIELDS, Kind.INDEX_TARGET, Kind.CONTRACTS]),
             tags: Codebook[Tag]([
             Tag.END, Tag.BAD, Tag.NAME, Tag.UPPER, Tag.INTEGER, Tag.DECIMAL, Tag.TEXT, Tag.LP, Tag.RP,
             Tag.LB, Tag.RB, Tag.LC, Tag.RC, Tag.DOT, Tag.COMMA, Tag.COLON, Tag.SEMI, Tag.BAR, Tag.ARROW,

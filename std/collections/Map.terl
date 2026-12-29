@@ -1,4 +1,4 @@
-import std.collections.{Iterator, List}.
+import std.collections.{Iterable, Iterator, KeyedEnumerable, List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 
@@ -18,7 +18,7 @@ module std.collections.Map.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.Map` API.
  */
-pub opaque type Map[K, V].
+pub opaque type Map[K, V] implements Iterable[{K, V}], KeyedEnumerable.
 
 /**
  * Constructs a map from positional `{key, value}` pairs. Later duplicate keys replace earlier values.
@@ -75,6 +75,38 @@ pub (map: Map[K, V]) take(key: K): {Option[V], Map[K, V]}.
 @pure
 @compiler.intrinsic
 (map: Map[K, V]) ordered_items(): List[{K, V}].
+
+/**
+ * Visit the entries in insertion order, even if a callback updates a copy.
+ */
+pub (map: Map[K, V]) each(cb: ({K, V}) -> Unit): Unit ->
+    map.entries().each(cb).
+
+/**
+ * Transform each value once, preserving its key and position.
+ */
+pub (map: Map[K, V]) map[U](cb: (V) -> U): Map[K, U] ->
+    from_entries(map.entries().map((entry: {K, V}) ->
+        let {key, value} = entry;
+        {key, cb(value)})).
+
+/**
+ * Keep matching entries in the order they were visited.
+ */
+pub (map: Map[K, V]) filter(predicate: ({K, V}) -> Bool): Map[K, V] ->
+    from_entries(map.entries().filter(predicate)).
+
+/**
+ * Reduce entries in insertion order, passing the accumulator first.
+ */
+pub (map: Map[K, V]) fold[U](initial: U, reducer: (U, {K, V}) -> U): U ->
+    map.entries().fold(initial, reducer).
+
+/**
+ * Return an immutable snapshot of the key-value pairs in insertion order.
+ */
+@pure
+pub (map: Map[K, V]) entries(): List[{K, V}] -> map.ordered_items().
 
 /**
  * Start at the first surviving insertion in this snapshot.

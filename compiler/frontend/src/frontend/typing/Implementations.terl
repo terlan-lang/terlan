@@ -2,7 +2,6 @@ import frontend.lexing.Lexer.
 import frontend.linking.Declarations.{Definition, Signature, binder}.
 import frontend.linking.ImplementationHead.
 import frontend.linking.Scopes.{Candidate}.
-import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Document.{Document}.
 import frontend.typing.Obligation.{Obligation, declaring_contract}.
 import frontend.typing.InferenceMode.{InferenceMode}.
@@ -212,14 +211,18 @@ match_method(context: Context, candidate: Candidate, receiver: ValueType, head: 
         origin <- Context(context.sources, index, context.scopes, context.layouts);
         local <- origin.with_variables(signature_scope(origin, index, head));
         formal <- type_at(local, index, typed);
+        Some(root) <- header.contract.owner;
+        Some(declared) <- context.sources[root.module_id].data.get(root.declaration);
+        Some(root_info) <- declared.contract;
+        // A higher-kinded bound names the whole constructor. Its methods
+        // may take different applications of it, including F[(A) -> B].
         Some(resolved) <- if {
-            doc.tree.nodes[item.subject].kind == Kind.STRUCTURE -> declared_head(local, header, formal);
+            root_info.receiver_arity == 0 and doc.tree.nodes[item.subject].declares_contracts() ->
+                declared_head(local, header, formal);
             _ -> Some(header)
         };
         subject <- resolved.subject;
         contract <- resolved.contract;
-        Some(root) <- contract.owner;
-        Some(declared) <- context.sources[root.module_id].data.get(root.declaration);
         true <- header.arity == declared.variables.length();
         Some(owner) <- case required {
             Some(entry) -> Some(entry.contract);

@@ -1,0 +1,9 @@
+module numeric.Negation.
+
+negative(n: Number): Number -> -n.
+
+pub main(): Bool ->
+    let exact = negative(9_007_199_254_740_993);
+    let fractional = negative(-0.25);
+    type_of(exact) == Int and exact == -9_007_199_254_740_993
+        and type_of(fractional) == Float and fractional == 0.25.

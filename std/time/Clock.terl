@@ -22,9 +22,19 @@ pub unix_time_ns(): Int.
 @compiler.native
 pub monotonic_time_ns(): Int.
 
-/**
- * Wait at least this many elapsed milliseconds on a native worker.
- * Negative durations return false without waiting. Zero returns immediately.
- */
 @compiler.native
-pub sleep_ms(milliseconds: Int): Bool.
+wait_ns(nanoseconds: Int): Bool.
+
+/**
+ * Suspend the caller for at least the requested milliseconds. A negative
+ * duration or host error returns false. Zero succeeds without yielding.
+ * Split long waits before converting to signed nanoseconds.
+ */
+pub sleep_ms(milliseconds: Int): Bool ->
+    if {
+        milliseconds < 0 -> false;
+        milliseconds == 0 -> true;
+        milliseconds > 9_223_372_036_854 ->
+            wait_ns(9_223_372_036_854_000_000) and sleep_ms(milliseconds - 9_223_372_036_854);
+        _ -> wait_ns(milliseconds * 1_000_000)
+    }.

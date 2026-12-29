@@ -1,6 +1,8 @@
+import std.core.Equal.{Equal}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.core.Result.{Err, Ok, Result}.
+import std.core.Show.
 
 /**
  * Core float conformance helpers.
@@ -9,6 +11,10 @@ import std.core.Result.{Err, Ok, Result}.
  * implementations for primitive `Float`.
  */
 module std.core.Float.
+
+pub impl Equal for Float {}.
+pub impl Ordering for Float {}.
+pub impl Show for Float {}.
 
 /**
  * Returns whether two finite `Float` values are equal.
@@ -130,7 +136,7 @@ pub (left: Float) compare(right: Float): Comparison ->
  * Input: one supported finite `Float` value.
  * Output: the compact decimal string for the input float.
  * Transformation: lowers through the compiler-owned `core.float.to_string`
- * intrinsic with compact decimal formatting for `std.core.String.Show[Float]`.
+ * intrinsic with compact decimal formatting for `std.core.Show[Float]`.
  *
  * ```terlan
  * module float_to_string_example.

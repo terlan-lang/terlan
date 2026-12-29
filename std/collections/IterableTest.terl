@@ -1,5 +1,4 @@
-import std.collections.Iterable.{Iterable}.
-import std.collections.{Iterator, List, Map, Set}.
+import std.collections.{Iterable, Iterator, List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
 

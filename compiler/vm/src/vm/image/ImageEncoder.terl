@@ -9,8 +9,8 @@ import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instr
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
 import vm.image.{Codebook, Writer}.
-import vm.numeric.Binary64.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue}.
+import vm.image.LiteralCodec.
+import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
 import vm.runtime.ValueFields.
 
 /**
@@ -18,33 +18,6 @@ import vm.runtime.ValueFields.
  * Both tables and instruction streams follow deterministic insertion order.
  */
 module vm.image.ImageEncoder.
-
-scalar(codes: ImageCodes, out: Writer, value: RuntimeValue): Option[Writer] ->
-    let kind = case value {
-        AtomValue(_) -> LiteralKind.SYMBOL;
-        StringValue(_) -> LiteralKind.TEXT;
-        IntValue(_) -> LiteralKind.INTEGER;
-        FloatValue(_) -> LiteralKind.BINARY64;
-        BoolValue(true) -> LiteralKind.TRUE;
-        BoolValue(false) -> LiteralKind.FALSE;
-        _ -> LiteralKind.ABSENT
-    };
-    when {
-        Some(start) <- codes.literals.write(out, kind)
-    } else {
-        _ -> None
-    };
-    case value {
-        AtomValue(key) -> Some(start.text(key.text));
-        StringValue(text) -> Some(start.text(text));
-        IntValue(n) -> Some(start.number(n));
-        FloatValue(n) -> case Binary64.bits(n) {
-            Some(word) -> Some(start.number(word));
-            None -> None
-        };
-        BoolValue(_) -> Some(start);
-        _ -> None
-    }.
 
 literal(codes: ImageCodes, out: Writer, value: Option[RuntimeValue]): Option[Writer] ->
     case value {
@@ -56,8 +29,8 @@ literal(codes: ImageCodes, out: Writer, value: Option[RuntimeValue]): Option[Wri
             } else {
                 _ -> None
             };
-            scalar(codes, start.pair(tag), item);
-        Some(item) -> scalar(codes, out, item)
+            LiteralCodec.encode(codes.literals, start.pair(tag), item);
+        Some(item) -> LiteralCodec.encode(codes.literals, out, item)
     }.
 
 pattern(codes: ImageCodes, out: Writer, item: Pattern, depth: Int): Option[Writer] ->

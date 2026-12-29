@@ -1,0 +1,100 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, Unit}.
+import std.core.Effect.{Failed}.
+import std.vm.{Bytes, Execution, Message, Process}.
+import std.vm.Process.{ActorMessage}.
+
+/**
+ * Exchange between statically known and runtime-composed channels.
+ * The same generic bodies must work for every payload representation.
+ */
+module inbox.Local.
+
+struct Point {x: Int, y: Int}.
+struct Packet[T] implements ActorMessage {value: T}.
+struct Other[T] implements ActorMessage {value: T}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+post[T](value: T): Unit ->
+    let recipient = Process.current[Packet[T]]();
+    recipient.send(Message.wrap[Packet[T]](Packet(value))).
+
+take[T](): T -> Process.receive[Packet[T]]().unwrap().value.
+
+exchange[T](value: T): Bool ->
+    _ <- post[T](value);
+    let received = take[T]();
+    // Sealing a reason must preserve every payload tag and remain inert
+    // even when the eventual result types differ.
+    case {Effect.fail[T, Bool](received), Effect.fail[T, Int](value)} {
+        {Failed(first), Failed(second)} -> received == value and first == second;
+        _ -> false
+    }.
+
+@test
+pub scalar_payloads(): Bool ->
+    exchange(42) and exchange(-1.25) and exchange(true) and exchange("λ") and exchange(Unit)
+        and exchange(Point(4, 1)) and exchange(Side.UP) and exchange({1, true})
+        and exchange({"v", {2, true}}).
+
+@test
+pub collection_payloads(): Bool ->
+    exchange([1, 2]) and exchange([true]) and exchange(["a"]) and exchange([[1, 2]])
+        and exchange([Point(1, 2)]) and exchange(Map[Int, Bool]({1, true})) and exchange(Set[Int](3, 1)).
+
+@test
+pub variant_payloads(): Bool ->
+    exchange[Option[Bool]](Some(true)) and exchange[Option[Int]](None)
+        and exchange[Result[Bool, Int]](Ok(false)) and exchange[Result[Int, String]](Err("bad"))
+        and exchange[Option[Point]](Some(Point(9, 4))).
+
+@test
+pub interleaved_channels_keep_fifo_order(): Bool ->
+    _ <- post(10);
+    _ <- post[Option[Int]](None);
+    let same_shape = Process.current[Other[Int]]();
+    _ <- same_shape.send(Message.wrap[Other[Int]](Other(99)));
+    _ <- post[Option[Bool]](Some(true));
+    let target = Process.current[Packet[Int]]();
+    _ <- target.send(Message.wrap[Packet[Int]](Packet(20)));
+    let first = Process.receive[Packet[Int]]().unwrap();
+    let flag = Process.receive[Packet[Option[Bool]]]().unwrap();
+    let second = take[Int]();
+    let empty = take[Option[Int]]();
+    let other = Process.receive[Other[Int]]().unwrap();
+    first.value == 10 and flag.value == Some(true) and second == 20 and empty == None and other.value == 99.
+
+@test
+pub reply_addresses_survive_transfer(): Bool ->
+    let target = Process.current[Int]();
+    _ <- post(target);
+    let reply = take[Process[Int]]();
+    _ <- reply.send(Message.wrap[Int](8));
+    Process.receive[Int]().unwrap() == 8 and target == reply.
+
+// Keep the queue as the only root across the first 1 MiB collection.
+cycle(remaining: Int, scratch: List[Int]): Bool ->
+    if {
+        remaining == 7000 ->
+            _ <- post([Point(7, 3)]);
+            cycle(remaining - 1, scratch);
+        remaining > 0 ->
+            cycle(remaining - 1, [remaining, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        _ -> scratch[0] == 1 and take[List[Point]]() == [Point(7, 3)]
+    }.
+
+@test
+pub pending_payload_is_a_live_root(): Bool -> cycle(7000, []).
+
+private_read(): Bytes -> Bytes.from_list([take[Int]()]).
+
+@test
+pub isolated_launch_cannot_consume_parent_messages(): Bool ->
+    _ <- post(9);
+    let response = Execution.isolate(private_read);
+    response == None and take[Int]() == 9.

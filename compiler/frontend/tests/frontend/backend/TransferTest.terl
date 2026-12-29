@@ -1,0 +1,101 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.fixtures.Library.{Library, effects, from_seed, mailboxes}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+
+module frontend.backend.TransferTest.
+
+emits(library: Library, source: String): Bool ->
+    when {
+        Ok(program) <- library.program(source);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
+    } else { _ -> false };
+    data.length() > 0.
+
+channel(call: String): String ->
+    let head = "import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+    let packet = "struct Packet[T] implements ActorMessage {value: T}. ";
+    let post = "post[T](x: T): T -> let p = Process.current[Packet[T]](); _ <- p.send(Message.wrap[Packet[T]](Packet(x))); ";
+    let take = "Process.receive[Packet[T]]().unwrap().value. pub main(): Bool -> ";
+    head + packet + post + take + call.
+
+// Prepare only the dependency closure. The check still links and
+// lowers its own application from source, including the cold run.
+boolean_mailboxes(): Stage[Result[Library, Failure]] ->
+    from_seed(channel("post(true)."), "boolean_mailboxes").
+
+@test
+pub native_channels_accept_nested_generic_mail(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        emits(library, channel("post({true, 42}) == {true, 42}."))).
+
+@test
+pub native_channels_accept_boolean_mail_without_integer_imports(): Bool ->
+    verify(boolean_mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        emits(library, channel("post(true)."))).
+
+@test
+pub native_effects_link_the_failure_and_cancellation_branches(): Bool ->
+    verify(effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Effect. module app.Main. pub main(): Int -> ";
+        emits(library, head + "Effect.fail[{Int, Bool}, Int]({9, false}).run().")).
+
+actor_program(): String ->
+    let head = "import std.core.Unit. import std.vm.{Message, Process}. module app.Main. ";
+    let entry = "pub spawn_73(): Unit -> let p = Process.receive[Process[Int]]().unwrap(); ";
+    let reply = "_ <- Process.timer(3).sleep(); p.send(Message.wrap[Int](42)). ";
+    let main = "pub main(): Bool -> let worker = Process.entry[Process[Int]](73).spawn(); ";
+    let send = "_ <- worker.send(Message.wrap[Process[Int]](Process.current[Int]())); ";
+    let read = "Process.receive_where[Int]((x: Int) -> x == 42).unwrap() == 42.";
+    head + entry + reply + main + send + read.
+
+actor_library(): Stage[Result[Library, Failure]] ->
+    from_seed(actor_program(), "actor_dispatch").
+
+@test
+pub native_actor_dispatch_links_timers_and_selective_receive(): Bool ->
+    verify(actor_library(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        when {
+            Ok(program) <- library.program(actor_program());
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            Some(done) <- replay(program)
+        } else { _ -> false };
+        data.length() > 0 and done.passed_test()).
+
+dispatch(input: Result[Program, Failure]): Bool ->
+    when {
+        Ok(program) <- input;
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.passed_test().
+
+cancel_program(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/actors/Cancellation.terl", "actor_cancel").
+
+@test
+pub cancelled_peer_drops_its_timer_and_delivers_one_monitor_result(): Bool ->
+    verify(cancel_program(), (input) -> dispatch(input)).
+
+recovery_program(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/actors/Recovery.terl", "actor_recovery").
+
+@test
+pub restarted_peer_owns_a_new_address_and_stops_cleanly(): Bool ->
+    verify(recovery_program(), (input) -> dispatch(input)).
+
+owner_program(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/actors/Owner.terl", "actor_owner").
+
+@test
+pub owner_exit_retires_its_supervised_children(): Bool ->
+    verify(owner_program(), (input) -> dispatch(input)).

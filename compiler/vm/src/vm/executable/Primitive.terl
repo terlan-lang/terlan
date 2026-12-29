@@ -151,6 +151,7 @@ pub type Primitive: Int =
     | JSON_IS_NULL = 149 // Examine a JSON null value.
     | ENVIRONMENT_GET = 150 // Look up an admitted Unicode process variable.
     | CURRENT_DIRECTORY = 151 // Read the working directory at execution time.
+    | JSON_ENCODE = 152 // Snapshot a value with a checked JSON representation.
     | GIT_REVISION = 153 // Resolve the checked-out revision of an admitted repository.
     | GIT_TRACKED = 154 // Hash a framed binary patch against a pinned revision.
     | GIT_UNTRACKED = 155 // Read NUL-delimited, nonignored untracked paths.
@@ -163,13 +164,52 @@ pub type Primitive: Int =
     | JSON_KEYS = 162 // Return an ordered snapshot of object keys.
     | FILES_EXCLUDING = 163 // List regular files, pruning exact directory names.
     | TYPE_OF = 164 // Reify checked type arguments during lowering.
-    | INTEGER_TAG = 165. // Distinguish the two representations of Number.
+    | INTEGER_TAG = 165 // Distinguish the two representations of Number.
+    | PROCESS_ENTRY = 166 // Link a typed mailbox to its image-local entry.
+    | PROCESS_SPAWN = 167 // Start a child with a separate mailbox identity.
+    | PROCESS_TIMER = 168 // Validate a positive logical delay.
+    | PROCESS_SLEEP = 169 // Park a continuation until its delay expires.
+    | MESSAGE_NEXT = 170 // Reserve the next message after a selective read cursor.
+    | MESSAGE_INSPECT = 171 // Read the candidate without removing it.
+    | MESSAGE_ACCEPT = 172 // Consume the candidate selected by its owner.
+    | PROCESS_LINK = 173 // Link the current actor to a live peer.
+    | PROCESS_UNLINK = 174 // Remove both ends of a link.
+    | PROCESS_MONITOR = 175 // Create an owner-local monitor.
+    | PROCESS_DEMONITOR = 176 // Consume an owned monitor.
+    | MONITOR_ID = 177 // Read an owned correlation number.
+    | PROCESS_CANCEL = 178 // Terminate a peer and discard its suspended work.
+    | EXIT_REASON = 179 // Validate a positive application exit code.
+    | MESSAGE_POLL = 180 // Reserve a reply from the monitored peer only.
+    | MESSAGE_RELEASE = 181 // Release a rejected reply without reordering it.
+    | CHILD_START = 182 // Register and start one supervised actor.
+    | CHILD_LOOKUP = 183 // Resolve a running child with its original declaration.
+    | CHILD_STOP = 184 // Cancel only the child matching the caller's declaration.
+    | CHILD_SNAPSHOT = 185 // Inspect the calling actor's supervision tree.
+    | REPLACE_BYTES = 186 // Synchronize and atomically replace a regular file.
+    | WAIT_NS = 187 // Suspend one continuation for elapsed nanoseconds.
+    | READ_REGULAR = 188 // Read a bounded regular file without following symbolic links.
+    | CHILD_COMMIT = 189 // Commit a checkpoint or event for the current supervised actor.
+    | CHILD_LOAD = 190 // Validate and restore the current actor's durable state.
+    | STATE_SCHEMA = 191 // Resolve a concrete state layout during lowering.
+    | CHILD_BIND = 192 // Acquire a typed store for the live supervised actor.
+    | CHILD_SAVE_STATE = 193 // Validate and publish typed state.
+    | CHILD_READ_STATE = 194 // Restore typed state for the current generation.
+    | BYTES_DIGEST = 195 // Produce the SHA-256 of one byte view.
+    | JSON_INPUT = 196 // Open one checked native operand into its typed variant.
+    | JSON_CELL = 197. // Give a native root a stable execution-local identity.
+
+/**
+ * The compiler can fold a complete variadic constructor into its allocator.
+ * Its target then names the source declaration for coverage only.
+ */
+pub (op: Primitive) fused_constructor(): Bool ->
+    op == Primitive.MAP_ENTRIES or op == Primitive.SET_ITEMS.
 
 pub (op: Primitive) git_query(): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
 
 pub (op: Primitive) binary_input(): Bool ->
-    op == Primitive.READ_BYTES or op == Primitive.READ_LINK or op == Primitive.EXTEND_DIGEST or op.git_query().
+    op == Primitive.READ_BYTES or op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or op == Primitive.EXTEND_DIGEST or op.git_query().
 
 pub (op: Primitive) launch_lookup(): Bool ->
     op == Primitive.ENVIRONMENT_GET or op == Primitive.ARG_GET.
@@ -186,9 +226,24 @@ pub (op: Primitive) task(): Bool ->
 pub (op: Primitive) measures_value(): Bool ->
     op == Primitive.SHALLOW_SIZE or op == Primitive.RETAINED_SIZE.
 
+/**
+ * The native codec returns None only when the operation exceeds a budget.
+ * A syntax failure is a completed operation carrying the typed Err.
+ */
+pub (op: Primitive) json_codec(): Bool ->
+    op == Primitive.JSON_ENCODE or op == Primitive.JSON_PARSE or op == Primitive.JSON_TEXT
+        or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY.
+
+pub (op: Primitive) json_body(): Bool -> op.json_arity() != None.
+
+pub (op: Primitive) json_update(): Bool ->
+    op == Primitive.JSON_SET or op == Primitive.JSON_EXTEND or op == Primitive.JSON_PUSH
+        or op == Primitive.JSON_PUT or op == Primitive.JSON_REMOVE.
+
 pub (op: Primitive) json_arity(): Option[Int] ->
     case op {
         Primitive.JSON_NULL -> Some(0);
+        Primitive.JSON_ENCODE -> Some(1);
         Primitive.JSON_BOOL -> Some(1);
         Primitive.JSON_INT -> Some(1);
         Primitive.JSON_FLOAT -> Some(1);
@@ -225,15 +280,29 @@ pub (op: Primitive) result_tags(): Bool ->
         or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
 
 pub (op: Primitive) option_result(): Bool ->
-    op == Primitive.MAP_GET or op.launch_lookup() or op == Primitive.ISOLATE
+    op == Primitive.CHILD_START or op == Primitive.CHILD_LOOKUP or op == Primitive.CHILD_SNAPSHOT or op == Primitive.CHILD_LOAD
+        or op == Primitive.CHILD_BIND or op == Primitive.CHILD_READ_STATE
+        or op == Primitive.MAP_GET or op.launch_lookup() or op == Primitive.ISOLATE
         or op == Primitive.FLOAT_PARSE or op == Primitive.FLOAT_TO_INT_EXACT.
 
 pub (op: Primitive) file_unit(): Bool ->
     op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY
-        or op == Primitive.WRITE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT
+        or op == Primitive.WRITE_BYTES or op == Primitive.REPLACE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT
         or op == Primitive.DELETE_FILE or op == Primitive.COPY_FILE or op == Primitive.COPY_MANY
         or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK
         or op == Primitive.SET_TIMESTAMPS or op == Primitive.SET_EXECUTABLE.
+
+/**
+ * Unit-returning filesystem operations carry a linked FileError binding.
+ * Validate the same argument counts before encoding or replaying an image.
+ */
+pub (op: Primitive) publication_arity(): Int ->
+    if {
+        op == Primitive.SET_TIMESTAMPS -> 3;
+        op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY or op == Primitive.COPY_MANY
+            or op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE -> 1;
+        _ -> 2
+    }.
 
 pub (op: Primitive) file_record(): Bool ->
     op == Primitive.FILE_DIGEST or op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
@@ -259,9 +328,26 @@ pub (op: Primitive) writes(): Bool ->
  * and clocks observe the world outside the caller's input snapshot.
  */
 pub (op: Primitive) observes_host(): Bool ->
-    op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS
+    op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS or op == Primitive.WAIT_NS
         or op.host_text() or op.launch_lookup() or op == Primitive.CHILD_CAPTURE
         or op == Primitive.ARG_COUNT or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
-        or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND
+        or op.supervised() or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SPAWN
+        or op == Primitive.PROCESS_SLEEP or op.selective() or op.lifecycle() or op == Primitive.MESSAGE_POLL
         or op == Primitive.EXIT_FAILURE or op == Primitive.EXIT_CANCELLED or op == Primitive.YIELD_NOW.
+
+pub (op: Primitive) supervised(): Bool ->
+    op == Primitive.CHILD_START or op == Primitive.CHILD_LOOKUP or op == Primitive.CHILD_STOP or op == Primitive.CHILD_SNAPSHOT
+        or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_LOAD
+        or op == Primitive.CHILD_BIND or op == Primitive.CHILD_SAVE_STATE or op == Primitive.CHILD_READ_STATE.
+
+pub (op: Primitive) lifecycle(): Bool ->
+    op == Primitive.PROCESS_LINK or op == Primitive.PROCESS_UNLINK or op == Primitive.PROCESS_CANCEL
+        or op == Primitive.PROCESS_MONITOR or op == Primitive.PROCESS_DEMONITOR or op == Primitive.MONITOR_ID.
+
+pub (op: Primitive) selective(): Bool ->
+    op == Primitive.MESSAGE_NEXT or op == Primitive.MESSAGE_INSPECT or op == Primitive.MESSAGE_ACCEPT or op == Primitive.MESSAGE_RELEASE.
+
+pub (op: Primitive) process_command(): Bool ->
+    op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SLEEP or op == Primitive.YIELD_NOW
+        or op == Primitive.PROCESS_LINK or op == Primitive.PROCESS_CANCEL or op == Primitive.MESSAGE_RELEASE.

@@ -1,6 +1,6 @@
 import frontend.diagnostics.Diagnostics.
 import frontend.driver.Coverage.
-import frontend.driver.SourceRunner.{run_program}.
+import frontend.driver.SourceRunner.
 import frontend.lowering.CompilerSession.{CompilerSession}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{Limits}.
@@ -64,8 +64,8 @@ pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: 
                     };
                     let lowered = next.lowered;
                     let reused = next.reused;
-                    let passed = run_program(package, program, Launch([], profile = true), mode, next.package_ns, next.lower_ns,
-                        " lowered_bodies=${lowered} reused_bodies=${reused} program_reused=${next.program_reused}", coverage);
+                    let passed = SourceRunner(package, program, Launch([], profile = true), mode, next.package_ns, next.lower_ns,
+                        " lowered_bodies=${lowered} reused_bodies=${reused} program_reused=${next.program_reused}", coverage).run();
                     if { passed -> replay(next, more, limits, mode, coverage); _ -> Err("Source execution failed") }
             }
     }.

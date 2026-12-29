@@ -15,13 +15,14 @@ pub struct Pattern {
 }.
 
 /**
- * A nominal record tests an owner even if every field is a capture.
- * Only a store whose subject has already been checked can assume it.
+ * Records and named products test an owner even if every field is a
+ * capture. Only an exhaustive store may assume the tag is present.
  */
 @pure
 (pattern: Pattern) product(checked: Bool): Bool ->
     pattern.kind == TestKind.IGNORE or pattern.kind == TestKind.CAPTURE
-        or ((pattern.kind == TestKind.TUPLE or pattern.kind == TestKind.RECORD or (checked and pattern.kind == TestKind.STRUCTURAL))
+        or ((pattern.kind == TestKind.TUPLE or pattern.kind == TestKind.RECORD
+            or (checked and (pattern.kind == TestKind.STRUCTURAL or pattern.kind == TestKind.VARIANT)))
             and (checked or pattern.tag == None) and products(pattern.fields, checked)).
 
 @pure

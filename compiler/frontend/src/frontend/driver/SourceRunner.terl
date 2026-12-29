@@ -1,10 +1,14 @@
 import frontend.diagnostics.Diagnostics.
 import frontend.driver.Coverage.
+import frontend.linking.Modules.{Source}.
 import frontend.linking.Package.{Package}.
 import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{Some}.
+import frontend.syntax.Syntax.{Token}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Result}.
 import std.io.Console.
-import vm.executable.Program.
+import vm.executable.{CoveragePlan, Program}.
 import vm.runtime.Launch.
 import vm.runtime.Runner.
 import vm.runtime.RuntimeValue.{RecordValue, RuntimeValue, VariantValue, describe}.
@@ -18,31 +22,82 @@ import vm.runtime.Trap.{Trap, TrapIssue}.
  */
 module frontend.driver.SourceRunner.
 
-type_name(package: Package, address: {Int, Int}): String ->
-    let {index, id} = address;
-    let doc = package.sources[index].doc;
-    let name = doc.tree.nodes[doc.tree.nodes[id].first].anchor;
-    doc.text.utf8_slice(name.start, name.stop - name.start).
+struct Location {
+    path: String,
+    text: String,
+    names: Map[Int, Token] = Map[Int, Token](),
+}.
 
-display(package: Package, value: RuntimeValue): String ->
-    case value {
-        VariantValue(address, _) -> type_name(package, address);
-        RecordValue(address, _) -> type_name(package, address);
-        other -> describe(other)
+/**
+ * Only a main result can display a nominal value. Index its possible
+ * declarations by module and node without copying their spellings.
+ */
+locations(sources: List[Source], tests: Bool, items: List[Location]): List[Location] ->
+    case sources {
+        [] -> items;
+        [source | more] ->
+            let doc = source.doc;
+            let file = Location(source.path, doc.text);
+            let names = if {
+                tests -> file.names;
+                _ -> source.data.fold(file.names, (table, entry) ->
+                    let {id, _} = entry;
+                    let name = doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+                    let _name = table.put(id, name);
+                    table)
+            };
+            let _item = items.push(file {names});
+            locations(more, tests, items)
     }.
 
-diagnostic(package: Package, trap: Trap): String ->
-    let {origin, _} = trap.address;
-    let source = package.sources[origin];
-    Diagnostics.render_at(source.path, source.doc.text, trap.issue.start, trap.issue.stop, trap.issue.message()).
+display(files: List[Location], value: RuntimeValue): String ->
+    let address = case value {
+        VariantValue(key, _) -> Some(key);
+        RecordValue(key, _) -> Some(key);
+        _ -> None
+    };
+    when {
+        Some({index, id}) <- address;
+        file <- files[index];
+        Some(name) <- file.names.get(id)
+    } else { _ -> describe(value) };
+    file.text.utf8_slice(name.start, name.stop - name.start).
 
-pub run_program(package: Package, program: Program, context: Launch, mode: Mode, loaded_ns: Int, elapsed: Int, extra: String, coverage: Coverage): Bool ->
-    let instructions = program.instructions;
-    let functions = program.functions.size();
-    let summary = "package_ns=${nanoseconds(loaded_ns)} lower_ns=${nanoseconds(elapsed)} functions=${functions} instructions=${instructions}${extra}";
-    let _print = if { context.profile -> Console.eprintln(summary); _ -> Console.println(summary) };
-    let launch = context {coverage: coverage.enabled};
-    let total = Runner.run(program, launch, mode == Mode.TEST, (index: Int) -> Some(package.sources[index].path),
-        (value: RuntimeValue) -> display(package, value), (trap: Trap) -> diagnostic(package, trap));
+diagnostic(files: List[Location], trap: Trap): String ->
+    let {origin, _} = trap.address;
+    let source = files[origin];
+    Diagnostics.render_at(source.path, source.text, trap.issue.start, trap.issue.stop, trap.issue.message()).
+
+/**
+ * Hand off only the execution inputs. A test returns a pass or failure,
+ * so no declaration lookup is needed to display its value. Keep original
+ * bytes for traps and select coverage before releasing the syntax trees.
+ */
+pub struct SourceRunner {
+    #program: Program,
+    #launch: Launch,
+    #tests: Bool,
+    #files: List[Location],
+    #coverage: Coverage,
+    #selection: Result[CoveragePlan, String],
+}.
+
+pub constructor SourceRunner {
+    (package: Package, program: Program, context: Launch, mode: Mode, loaded_ns: Int, elapsed: Int, extra: String, coverage: Coverage): SourceRunner ->
+        let instructions = program.instructions;
+        let functions = program.functions.size();
+        let summary = "package_ns=${nanoseconds(loaded_ns)} lower_ns=${nanoseconds(elapsed)} functions=${functions} instructions=${instructions}${extra}";
+        let _print = if { context.profile -> Console.eprintln(summary); _ -> Console.println(summary) };
+        let launch = context {coverage: coverage.enabled};
+        let tests = mode == Mode.TEST;
+        SourceRunner {#program: program, #launch: launch, #tests: tests, #files: locations(package.sources, tests, []),
+            #coverage: coverage, #selection: coverage.plan(package)}
+}.
+
+pub (runner: SourceRunner) run(): Bool ->
+    let files = runner.#files;
+    let total = Runner.run(runner.#program, runner.#launch, runner.#tests, (index: Int) -> Some(files[index].path),
+        (value: RuntimeValue) -> display(files, value), (trap: Trap) -> diagnostic(files, trap));
+    let coverage = runner.#coverage;
     let measured = coverage {entered: total.entered};
-    measured.report(package) and total.failed == 0.
+    measured.report(runner.#selection) and total.failed == 0.

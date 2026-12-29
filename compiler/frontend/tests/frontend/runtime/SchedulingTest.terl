@@ -1,4 +1,5 @@
-import frontend.fixtures.Library.{Library, cancellation, json_effects, list_memory, mailboxes, mapping, processes, scalar, task_mail, timed_tasks, units, waiting, yielding_json, yielding_tasks}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library, cancellation, data_json, integer_json, json_effects, list_json, list_memory, mailboxes, mapping, processes, scalar, tagged_json, task_mail, timed_tasks, units, waiting, yielding_json, yielding_tasks}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
@@ -648,8 +649,148 @@ pub json_projections_keep_linked_errors_and_separate_subtree_handles(): Bool ->
 
 @test
 pub json_reader_defaults_never_override_type_arguments_or_foreign_methods(): Bool ->
+    verify(integer_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+        let bad = "pub main(): Bool -> case Json.array().at[List[Int]](0) { _ -> false }.";
+        let other = "module app.Main. struct Box { v: Int }. (b: Box) get[T](k: String): T -> b.v. ";
+        let call = "pub main(): Bool -> Box(1).get(\"v\") == 1.";
+        library.rejects(head + bad, DiagnosticCode.LOWER_GENERIC) and compile(other + call, false) == None).
+
+@test
+pub json_encoding_preserves_nested_lists_and_captures_the_current_snapshot(): Bool ->
     let head = "import std.collections.List. import std.data.Json. module app.Main. ";
-    let bad = "pub main(): Bool -> case Json.array().at[List[Int]](0) { _ -> false }.";
-    let other = "module app.Main. struct Box { v: Int }. (b: Box) get[T](k: String): T -> b.v. ";
-    let call = "pub main(): Bool -> Box(1).get(\"v\") == 1.";
-    compile(head + bad, true) == None and compile(other + call, false) == None.
+    let body = "pub main():Bool -> let first = Json.array().push(1); let copy = Json.encode([first]); "
+        + "let _next = first.push(2); let grid = [[1,2],List[Int](),[3]]; "
+        + "let data = Json.object().put(\"ids\",grid); let row = Json.array().push([true]).set(0,[false]); "
+        + "copy.to_string() == \"[[1]]\" and data.to_string() == \"{\\\"ids\\\":[[1,2],[],[3]]}\" "
+        + "and row.to_string() == \"[[false]]\" and Json.encode(3).to_string() == \"3\".";
+    when {
+        Some(program) <- compile(head + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
+        Ok(replayed) <- copy.execute(entry.address, 10000, 64, 32768);
+        Err(short) <- copy.execute(entry.address, 10000, 64, done.allocated_bytes - 1)
+    } else { _ -> false };
+    done.value == BoolValue(true) and replayed == done and short.issue.code == TrapCode.LIMIT.
+
+@test
+pub json_record_snapshots_use_the_source_layout_and_evaluate_arguments_once(): Bool ->
+    let head = "import std.collections.List. import std.data.Json. import std.data.Json.JsonEncodable. module app.Main. ";
+    let model = "type Page[T] = {page:Int,data:List[T]}. struct Reply {status:Int}. "
+        + "(reply:Reply) forward(value:JsonEncodable):Json -> Json.encode(value). "
+        + "page(value:Page[Json]):Json -> Reply(200).forward(value). "
+        + "row(log:Json):{z:Int,a:{active:Bool}} -> let _entry = log.push(1); {z:2,a:{active:true}}. ";
+    let body = "pub main():Bool -> let log = Json.array(); let nested = Json.object().put(\"row\", row(log)); "
+        + "let rows = Json.array().push({id:1}).set(0,{id:2}); let view = page({data:[rows],page:3}); "
+        + "let _next = rows.push(4); log.to_string() == \"[1]\" "
+        + "and nested.to_string() == \"{\\\"row\\\":{\\\"a\\\":{\\\"active\\\":true},\\\"z\\\":2}}\" "
+        + "and view.to_string() == \"{\\\"data\\\":[[{\\\"id\\\":2}]],\\\"page\\\":3}\".";
+    when {
+        Some(program) <- compile(head + model + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- program.execute(entry.address, 10000, 64, 4096);
+        Ok(replayed) <- copy.execute(entry.address, 10000, 64, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true) and replayed == done.
+
+@test
+pub json_record_evidence_rejects_callbacks_and_private_storage(): Bool ->
+    verify(data_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.data.Json. module app.Main. ";
+        let hidden = "struct Hidden {#value:Int}. pub main():Json -> Json.encode(Hidden(1)).";
+        let callback = "pub main():Json -> Json.encode({data:{fn_value:(v:Int)->v}}).";
+        library.rejects(head + hidden, DiagnosticCode.LOWER_GENERIC) and library.rejects(head + callback, DiagnosticCode.LOWER_GENERIC)).
+
+@test
+pub json_record_lists_keep_order_through_nested_projections(): Bool ->
+    let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+    let body = "type Row={z:Int,a:String}. rows(values:List[Row]):Json->Json.encode(values). "
+        + "pub main():Bool -> let first = Json.encode([{k:1,fields:[\"bin\"]},{k:2,fields:[\"priority\"]}]); "
+        + "let second = rows([{z:3,a:\"name\"}]); let nested = Json.encode({data:[[{n:2}]],empty:List[Row]()}); "
+        + "first.to_string()==\"[{\\\"fields\\\":[\\\"bin\\\"],\\\"k\\\":1},{\\\"fields\\\":[\\\"priority\\\"],\\\"k\\\":2}]\" "
+        + "and second.to_string()==\"[{\\\"a\\\":\\\"name\\\",\\\"z\\\":3}]\" "
+        + "and nested.to_string()==\"{\\\"data\\\":[[{\\\"n\\\":2}]],\\\"empty\\\":[]}\".";
+    when {
+        Some(program) <- compile(head + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub json_erased_generic_parameters_require_a_native_representation(): Bool ->
+    let head = "import std.data.Json. import std.data.Json.JsonEncodable. module app.Main. "
+        + "encode[T:JsonEncodable](value:T):Json -> Json.encode(value). ";
+    compile(head + "pub main():Json -> encode({id:1}).", true) == None
+        and compile(head + "pub main():Json -> encode(1).", true) != None.
+
+@test
+pub json_scalar_unions_preserve_each_untagged_value(): Bool ->
+    let head = "import std.data.Json. module app.Main. type Operand[T] = T | String | Bool. ";
+    let body = "query(value:Json | Int | Float | String | Bool):String -> Json.encode(value).to_string(). "
+        + "named(value:Operand[Int]):String -> Json.encode(value).to_string(). "
+        + "pub main():Bool -> query(Json.null())==\"null\" and query(17)==\"17\" and query(false)==\"false\" "
+        + "and query(\"mug\")==\"\\\"mug\\\"\" and query(2.5)==\"2.5\" and named(3)==\"3\".";
+    when {
+        Some(program) <- compile(head + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub json_scalar_unions_require_evidence_for_every_alternative(): Bool ->
+    verify(tagged_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.data.Json. module app.Main. type Missing. ";
+        let tail = "):Json -> Json.encode(value). pub main():Json -> encode(1).";
+        let inline = "encode(value:Int | Missing | String";
+        let named = "type Operand[T] = Int | T. encode(value:Operand[Missing]";
+        let record = "encode(value:Int | {id:Int}";
+        library.rejects(head + inline + tail, DiagnosticCode.LOWER_GENERIC) and library.rejects(head + named + tail, DiagnosticCode.LOWER_GENERIC)
+            and library.rejects(head + record + tail, DiagnosticCode.LOWER_GENERIC)).
+
+@test
+pub json_list_evidence_is_recursive_and_specific_to_the_encoder(): Bool ->
+    verify(list_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+        let bad = "pub main():Json -> Json.encode([[(n:Int)->n]]).";
+        let other = "trait JsonEncodable[T] { }. impl JsonEncodable for Int { }. "
+            + "accept[T:JsonEncodable](x:T):Bool -> true. pub main():Bool -> accept([1]).";
+        library.rejects(head + bad, DiagnosticCode.LOWER_GENERIC) and library.rejects(head + other, DiagnosticCode.LOWER_GENERIC)).
+
+@test
+pub json_array_visits_charge_each_shared_sublist(): Bool ->
+    let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+    let body = "pub main():Json -> let row = [1,2,3,4,5,6,7,8]; Json.encode([row,row,row,row]).";
+    when {
+        Some(program) <- compile(head + body, true);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
+        Err(short) <- program.execute(entry.address, done.steps - 4, 64, 32768);
+        Err(small) <- program.execute(entry.address, 10000, 64, done.allocated_bytes - 33)
+    } else { _ -> false };
+    done.steps >= 36 and short.issue.code == TrapCode.FUEL and small.issue.code == TrapCode.LIMIT.
+
+@test
+pub empty_implementations_specialize_defaults_from_the_receiver(): Bool ->
+    let head = "module app.Main. trait Created[Listener, Record] { (listener: Listener) created(record: Record): Bool -> true. }. "
+        + "struct NoEvent[M] { value: M, }. impl Created[M] for NoEvent[M] {}. "
+        + "batch[R](record: R, listener: Created[R]): Bool -> listener.created(record). ";
+    let caller = "struct Writer[R] {record:R}. pub (w:Writer[R]) write(listener:Created[R]):Bool -> listener.created(w.record). "
+        + "pub (w:Writer[R]) forward():Bool -> w.write(NoEvent {value:w.record}). ";
+    let body = "pub main():Bool -> let listener = NoEvent {value: 1}; ";
+    replay(head + caller + body + "Writer {record:1}.forward() and batch(2, listener) and listener.created(3).", false)
+        and compile(head + body + "batch(false, listener).", false) == None
+        and compile(head + body + "listener.created(false).", false) == None.

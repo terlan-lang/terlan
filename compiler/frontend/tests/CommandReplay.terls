@@ -5,6 +5,7 @@ import frontend.syntax.Syntax.{defaults}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
+import std.io.File.{BytesWritePlan}.
 import std.io.{Console, File}.
 import std.system.Arguments.
 import std.vm.{Bytes, Execution}.
@@ -14,6 +15,41 @@ import vm.image.ImageEncoder.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.Launch.
 import vm.runtime.Prepared.{Prepared, prepare}.
+
+record(stage: Prepared, prior: String): String ->
+    let row = "discover_steps=${stage.steps} inspected=${stage.inspected} allocated_bytes=${stage.allocated_bytes}";
+    prior + row + " reads=${stage.profile.file_reads()} ".
+
+windows(stage: Prepared, launch: Launch, index: Int, reads: Int, prior: String): Option[{Prepared, Int, String}] ->
+    when {
+        Ok({next, ready}) <- stage.checkpoint(launch, index);
+        true <- next.inspected > 0 and next.profile.dropped == 0
+    } else {
+        Err(trap) -> (Console.eprintln("discovery window ${index} after ${reads} reads " + trap.issue.message()); None);
+        _ -> None
+    };
+    let total = reads + next.profile.file_reads();
+    let charges = record(next, prior);
+    if {
+        ready -> Some({next, total, charges});
+        _ -> windows(next, Launch([], profile = true), index + 1, total, charges)
+    }.
+
+discover(driver: Program, launch: Launch, sliced: Bool): Option[{Prepared, Int, String}] ->
+    if {
+        sliced ->
+            when { [entry] <- driver.entries; None <- entry.result } else { _ -> None };
+            windows(Prepared(driver.functions, entry.address), launch, 1, 0, "");
+        _ ->
+            when {
+                Ok(scanned) <- prepare(driver, launch);
+                true <- scanned.inspected > 0 and scanned.profile.dropped == 0
+            } else {
+                Err(trap) -> (Console.eprintln(trap.issue.message()); None);
+                _ -> None
+            };
+            Some({scanned, scanned.profile.file_reads(), record(scanned, "")})
+    }.
 
 resume(stage: Prepared, intervals: List[{String, String}], charges: String): Option[{Prepared, String}] ->
     case intervals {
@@ -44,11 +80,8 @@ build(driver: Program, source: String, destination: String, intervals: List[{Str
     let empty = Launch([], profile = true);
     when {
         false <- File.exists(destination);
-        Ok(scanned) <- prepare(driver, Launch(inputs, grant, profile = true));
-        true <- scanned.inspected > 0 and scanned.profile.dropped == 0 and if {
-            standalone -> scanned.profile.file_reads() == 1;
-            _ -> scanned.profile.file_reads() > 2
-        };
+        Some({scanned, reads, discovery}) <- discover(driver, Launch(inputs, grant, profile = true), not intervals.is_empty());
+        true <- if { standalone -> reads == 1; _ -> reads > 2 };
         Some({ready, extra}) <- resume(scanned, intervals, "");
         Ok(final) <- ready.advance(empty);
         true <- final.inspected > 0 and final.profile.dropped == 0 and final.profile.file_reads() == 0;
@@ -61,17 +94,32 @@ build(driver: Program, source: String, destination: String, intervals: List[{Str
         Err(trap) -> (Console.eprintln(trap.issue.message()); Bytes.from_utf8(""));
         _ -> Bytes.from_utf8("")
     };
-    let a = "discover_steps=${scanned.steps} inspected=${scanned.inspected} allocated_bytes=${scanned.allocated_bytes}";
     let phase = if { intervals.is_empty() -> "link"; _ -> "encode" };
     let b = "${phase}_steps=${final.steps} inspected=${final.inspected} allocated_bytes=${final.allocated_bytes}";
     let c = "denied_steps=${refused.steps} allocated_bytes=${refused.allocated_bytes}";
     let d = "publish_steps=${done.steps} allocated_bytes=${done.allocated_bytes}";
-    let charges = "${a} ${extra}${b} ${c} ${d}";
+    let charges = "${discovery}${extra}${b} ${c} ${d}";
     let _row = Console.println(charges);
     Bytes.from_utf8(charges).
 
-replay(): Bool ->
+/**
+ * Build the driver once in the live worker. Pass its exact image through
+ * a create-only file in the supervisor's temporary directory. Only the
+ * small accounting record travels in the worker reply. Neither guest
+ * has a grant for this file.
+ */
+live(inputs: List[String], source: String, path: String, intervals: List[{String, String}], standalone: Bool): Bytes ->
     let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Ok({_, _, driver}) <- host.project(inputs);
+        Some(data) <- ImageEncoder.encode(driver, false);
+        Ok(_) <- File.write_bytes_many([BytesWritePlan(path + ".driver", data)])
+    } else {
+        _ -> Bytes.from_utf8("")
+    };
+    build(driver, source, path + ".live", intervals, standalone).
+
+replay(): Bool ->
     let standalone = Arguments.get(2) == Some("--standalone");
     let intervals = if {
         standalone -> [{"resolve", "512"}, {"resolve", "512"}, {"link", ""}, {"lower", "126"}, {"lower", "126"}];
@@ -83,11 +131,10 @@ replay(): Bool ->
     when {
         Some(source) <- Arguments.get(0);
         Some(path) <- Arguments.get(1);
-        Ok({_, _, driver}) <- host.project(inputs);
-        Some(data) <- ImageEncoder.encode(driver, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(first) <- Execution.isolate(() -> build(driver, source, path + ".live", intervals, standalone));
+        Some(first) <- Execution.isolate(() -> live(inputs, source, path, intervals, standalone));
         true <- first.length() > 0;
+        Ok(data) <- File.read_regular_bytes_bounded(path + ".driver", 67108864);
+        Some({copy, false}) <- ImageDecoder.decode(data);
         Some(second) <- Execution.isolate(() -> build(copy, source, path + ".copy", intervals, standalone))
     } else {
         _ -> false

@@ -1,0 +1,66 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.{Floating, Storage, Value}.
+import vm.executable.JsonOperand.{JsonOperand, ordered}.
+import vm.executable.TestKind.{TestKind}.
+
+/**
+ * Only the cell is mutable. Its single slot always refers to an immutable
+ * JSON node. Both words of a replacement are ready before publication.
+ */
+module vm.backend.amd64.JsonCells.
+
+pub wrap(out: Assembler, tag: Int): Option[Assembler] ->
+    when { Some(saved) <- Storage.fresh(Value.push(out), tag, 1) } else { _ -> None };
+    let value = saved.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x48, 0x8b, 0x54, 0x24, 24]);
+    let result = Storage.restore(Storage.initialize(value, 0));
+    Some(result.emit([0x48, 0x83, 0xc4, 16])).
+
+/**
+ * The linked variants describe exactly the payloads admitted by the
+ * encoder. A map and a list retain their actual runtime representations.
+ */
+pub unpack(out: Assembler, layout: List[Int]): Option[Assembler] ->
+    select(out, layout, ordered(), {-161, out.position}).
+
+discriminator(kind: JsonOperand): Int ->
+    case kind {
+        JsonOperand.INTEGER -> 0;
+        JsonOperand.BOOLEAN -> 1;
+        JsonOperand.STRING -> 5;
+        JsonOperand.FLOAT -> Floating.discriminator();
+        JsonOperand.ARRAY -> 4;
+        JsonOperand.OBJECT -> IndexKind.MAP.code();
+        JsonOperand.DOCUMENT -> Storage.cell_tag()
+    }.
+
+select(out: Assembler, layout: List[Int], tags: List[JsonOperand], end: {Int, Int}): Option[Assembler] ->
+    case {layout, tags} {
+        {[], []} -> Some(out.branch([0xe9], {-2, 73}).label(end));
+        {[origin, id | remaining], [tag | rest]} -> when {
+            Some({ready, kind}) <- Storage.identity(out, TestKind.VARIANT, Some({origin, id}));
+            miss <- {-162, ready.position};
+            check <- ready.emit([0x83, 0xfa, discriminator(tag)]).branch([0x0f, 0x85], miss);
+            Some(value) <- wrap(check, kind)
+        } else { _ -> None };
+        select(value.branch([0xe9], end).label(miss), remaining, rest, end);
+        _ -> None
+    }.
+
+/**
+ * A rejected update has no effect. No allocation, callback or collection
+ * point can observe a partially published replacement.
+ */
+pub publish(out: Assembler): Option[Assembler] ->
+    when {
+        Some(pair) <- Storage.project(out, 0, false);
+        Some(cell) <- Storage.project(Value.push(pair), 0, true)
+    } else { _ -> None };
+    let checked = cell.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0x0f, 0x85], {-2, 73});
+    let target = checked.emit([0x49, 0x89, 0xc0]);
+    when { Some(node) <- Storage.project(Storage.restore(target), 1, true) } else { _ -> None };
+    // R8 is the cell offset. Its only slot follows the header.
+    let saved = node.emit([0x4b, 0x89, 0x44, 0x04, 16, 0x4b, 0x89, 0x54, 0x04, 24]);
+    Some(saved.emit([0x4c, 0x89, 0xc0, 0xba, Storage.cell_tag(), 0, 0, 0])).

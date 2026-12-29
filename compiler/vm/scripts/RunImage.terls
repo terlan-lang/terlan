@@ -8,7 +8,7 @@ import std.time.Clock.
 import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.image.ImageDecoder.
-import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.FilePermission.{FilePermission, permission}.
 import vm.runtime.RuntimeValue.{describe}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
@@ -24,16 +24,15 @@ diagnostic(trap: Trap): String ->
     let {index, id} = trap.address;
     "${trap.issue.message()} at ${index}/${id} bytes ${trap.issue.start}..${trap.issue.stop}".
 
-permission(flag: String): Option[FilePermission] ->
+runner_permission(flag: String): Option[FilePermission] ->
     case flag {
-        "--allow-temporary" -> Some(FilePermission.TEMPORARY);
         "--allow-create" -> Some(FilePermission.CREATE);
         "--allow-write" -> Some(FilePermission.WRITE);
         "--allow-delete" -> Some(FilePermission.DELETE);
         "--allow-git" -> Some(FilePermission.GIT);
         "--allow-metadata" -> Some(FilePermission.METADATA);
         "--allow-remove-tree" -> Some(FilePermission.REMOVE_TREE);
-        _ -> None
+        _ -> permission(flag)
     }.
 
 options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}], keys: List[String], processes: Bool): Option[Launch] ->
@@ -62,7 +61,7 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
             options(index + 3, grants, links, keys, processes);
         Some(flag) ->
             when {
-                Some(right) <- permission(flag);
+                Some(right) <- runner_permission(flag);
                 Some(path) <- Arguments.get(index + 1);
                 true <- path != "" and not path.starts_with("--")
             } else {
@@ -99,7 +98,7 @@ entry(): Bool ->
     when {
         Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}](), [], false)
     } else {
-        _ -> (Console.eprintln("Pass an image [--profile] [--allow-process] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+        _ -> (Console.eprintln("Pass an image [--profile] [--allow-process] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-temporary-publish <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-replace <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
     };
     when {
         Ok(data) <- File.read_bytes_bounded(path, 67108864)

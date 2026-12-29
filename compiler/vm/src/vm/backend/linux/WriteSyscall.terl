@@ -12,11 +12,11 @@ module vm.backend.linux.WriteSyscall.
  * Write exactly the view, including embedded zeroes. A short write
  * advances both the pointer and the remaining count. Retry EINTR only.
  */
-transfer(out: Assembler, append: Bool, close: {Int, Int}): Assembler ->
+pub transfer(out: Assembler, truncate: Bool, close: {Int, Int}): Assembler ->
     let loop = {-83, out.position};
     let failed = {-84, out.position};
     let start = if {
-        append -> out;
+        not truncate -> out;
         _ -> out.emit([0x31, 0xf6, 0xb8, 77, 0, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x88], close)
     };
     let view = start.emit([0x4b, 0x8b, 0x14, 4, 0x4b, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]);
@@ -74,7 +74,7 @@ modify(name: Assembler, op: Primitive, failed: {Int, Int}): Assembler ->
     let checked = mode.branch([0x0f, 0x84], regular).emit([0xb8, 234, 255, 255, 255]).branch([0xe9], close).label(regular);
     let changed = if {
         meta -> metadata(checked, op == Primitive.SET_TIMESTAMPS);
-        _ -> transfer(checked, append, close)
+        _ -> transfer(checked, not append, close)
     };
     let result = changed.label(close).emit([0x41, 0x89, 0xc0, 0xb8, 3, 0, 0, 0, 0x0f, 5]);
     result.emit([0x45, 0x85, 0xc0, 0x41, 0x0f, 0x48, 0xc0]).

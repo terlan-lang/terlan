@@ -1,0 +1,170 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Cluster.{SendAcrossNode}.
+import std.vm.PersistentActor.{Persistable}.
+import std.vm.Process.
+import std.vm.Process.{ActorMessage, Process}.
+import transfer.Stock.{Inventory, seed}.
+
+/**
+ * All three boundaries use the same packet without a handwritten validator.
+ * Keep the payload type even when its runtime value has no elements.
+ */
+module transfer.Transfer.
+
+struct Position {x: Int, y: Int}.
+struct Packet[T] {value: T}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+local[T: ActorMessage](value: T): T -> value.message().
+
+remote[T: SendAcrossNode](value: T): T -> value.transfer().
+
+durable[T: Persistable](value: T): T -> value.persist().
+
+@test
+pub integer_payload(): Bool ->
+    let packet = Packet[Int](42);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub float_payload(): Bool ->
+    let packet = Packet[Float](-1.25);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub boolean_payload(): Bool ->
+    let packet = Packet[Bool](true);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub text_payload(): Bool ->
+    let packet = Packet[String]("row");
+    durable(remote(local(packet))) == packet.
+
+@test
+pub unit_payload(): Bool ->
+    let packet = Packet[Unit](Unit);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub record_payload(): Bool ->
+    let packet = Packet[Position](Position {x: 4, y: 1});
+    durable(remote(local(packet))) == packet.
+
+@test
+pub enumeration_payload(): Bool ->
+    let packet = Packet[Side](Side.UP);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub tuple_payload(): Bool ->
+    let packet = Packet[{Int, Bool}]({1, true});
+    durable(remote(local(packet))) == packet.
+
+@test
+pub nested_tuple_payload(): Bool ->
+    let packet = Packet[{String, {Int, Bool}}]({"v", {2, true}});
+    durable(remote(local(packet))) == packet.
+
+@test
+pub integers_payload(): Bool ->
+    let packet = Packet[List[Int]]([1, 2]);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub flags_payload(): Bool ->
+    let packet = Packet[List[Bool]]([true]);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub strings_payload(): Bool ->
+    let packet = Packet[List[String]](["a"]);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub nested_lists_payload(): Bool ->
+    let packet = Packet[List[List[Int]]]([[1, 2]]);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub records_payload(): Bool ->
+    let packet = Packet[List[Position]]([Position {x: 1, y: 2}]);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub dictionary_payload(): Bool ->
+    let packet = Packet[Map[Int, Bool]](Map[Int, Bool]({1, true}));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub set_payload(): Bool ->
+    let packet = Packet[Set[Int]](Set[Int](3, 1));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub present_payload(): Bool ->
+    let packet = Packet[Option[Bool]](Some(true));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub absent_payload(): Bool ->
+    let packet = Packet[Option[Int]](None);
+    durable(remote(local(packet))) == packet.
+
+@test
+pub success_payload(): Bool ->
+    let packet = Packet[Result[Bool, Int]](Ok(false));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub failure_payload(): Bool ->
+    let packet = Packet[Result[Int, String]](Err("bad"));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub optional_record_payload(): Bool ->
+    let packet = Packet[Option[Position]](Some(Position {x: 9, y: 4}));
+    durable(remote(local(packet))) == packet.
+
+@test
+pub imported_inventory_keeps_its_private_fields(): Bool ->
+    let value = seed();
+    let packet = Packet[Option[Inventory]](Some(value));
+    durable(remote(local(packet))) == packet.
+
+struct Node {value: Int, next: Option[Node]}.
+
+@test
+pub recursive_record_checks_terminate(): Bool ->
+    let chain = Node(1, Some(Node(2, None)));
+    durable(remote(local(chain))) == chain.
+
+struct Checked {units: Int}.
+
+impl Persistable for Checked {
+    (value: Checked) persist(): Checked -> Checked(value.units + 1).
+}.
+
+@test
+pub explicit_validator_runs_once(): Bool ->
+    durable(Checked(2)) == Checked(3).
+
+@test
+pub reply_addresses_stay_local(): Bool ->
+    let packet = Packet[Process[Int]](Process.current[Int]());
+    local(packet) == packet.
+
+/**
+ * A generic parameter appears in both the union and its payload.
+ * Rechecking each occurrence from scratch exhausts the traversal budget.
+ */
+@test
+pub nested_options_reuse_argument_checks(): Bool ->
+    let packet = Packet[Option[Option[Option[Option[Option[Option[Option[Option[Option[Option[Int]]]]]]]]]]](None);
+    durable(remote(local(packet))) == packet.

@@ -1,0 +1,68 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.{Assembler, Floating, Scalar, Value}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Number keeps the concrete tag of the selected branch. Dispatch after
+ * evaluating both operands exactly once. Converting two integers to
+ * binary64 before the operation would lose low bits above 2^53.
+ */
+module vm.backend.amd64.Numeric.
+
+/**
+ * A zero tag continues on the integer path. A binary64 tag jumps to
+ * the floating path. Reject any other representation before use.
+ * The left tag is in R8, the right or unary tag in RDX.
+ */
+split(out: Assembler, left: Bool, decimal: {Int, Int}): Assembler ->
+    let tag = if { left -> out.emit([0x49, 0x83, 0xf8]); _ -> out.emit([0x48, 0x83, 0xfa]) };
+    let other = tag.emit([Floating.discriminator()]).branch([0x0f, 0x84], decimal);
+    let integer = if { left -> other.emit([0x4d, 0x85, 0xc0]); _ -> other.emit([0x48, 0x85, 0xd2]) };
+    integer.branch([0x0f, 0x85], {-2, 73}).
+
+pub negate(out: Assembler): Option[Assembler] ->
+    let decimal = {-1, out.position};
+    when { Some(integer) <- Scalar.unary(split(out, false, decimal), Operator.SUB) } else { _ -> None };
+    let done = {-1, integer.position};
+    Some(Floating.negate(integer.branch([0xe9], done).label(decimal)).label(done)).
+
+/**
+ * Specialize only unknown operands. Each recursive step resolves one
+ * union, so there are at most two tag checks along an execution path.
+ */
+pub binary(out: Assembler, op: Operator, lhs: Provider, rhs: Provider, result: Provider): Option[Assembler] ->
+    when { false <- lhs == Provider.NUMBER or rhs == Provider.NUMBER } else {
+        _ ->
+            let left = lhs == Provider.NUMBER;
+            let decimal = {-1, out.position};
+            let tested = split(out, left, decimal);
+            when {
+                Some(integer) <- if {
+                    left -> binary(tested, op, Provider.INTEGER, rhs, result);
+                    _ -> binary(tested, op, lhs, Provider.INTEGER, result)
+                }
+            } else { _ -> None };
+            let done = {-1, integer.position};
+            let next = integer.branch([0xe9], done).label(decimal);
+            when {
+                Some(floating) <- if {
+                    left -> binary(next, op, Provider.FLOAT, rhs, result);
+                    _ -> binary(next, op, lhs, Provider.FLOAT, result)
+                }
+            } else { _ -> None };
+            Some(floating.label(done))
+    };
+    let floating = lhs == Provider.FLOAT or rhs == Provider.FLOAT;
+    when {
+        Some(value) <- if {
+            floating -> Floating.binary(out, op, lhs, rhs);
+            _ -> Scalar.binary(out, op)
+        }
+    } else { _ -> None };
+    let kind = if {
+        result != Provider.NUMBER -> result;
+        floating -> Provider.FLOAT;
+        _ -> Provider.INTEGER
+    };
+    Value.result(value, kind).

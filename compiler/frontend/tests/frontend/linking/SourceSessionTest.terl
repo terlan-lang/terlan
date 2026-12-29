@@ -1,13 +1,17 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.LibraryPreparation.{Complete, Scan}.
-import frontend.linking.Modules.{read}.
+import frontend.fixtures.Library.{buffers, mapping, options, scalar}.
+import frontend.linking.LibraryPreparation.{Complete, Detach, LibraryPreparation, Scan}.
+import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{Package, assemble}.
 import frontend.linking.SourceSession.
 import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.Console.
+import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage, run as verify}.
 import std.vm.Storage.
 import vm.executable.Program.
 import vm.image.ImageEncoder.
@@ -15,6 +19,18 @@ import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.linking.SourceSessionTest.
+
+@test
+pub single_platform_members_reuse_the_declaring_module(): Bool ->
+    let session = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    let body = " module app.Main. pub main(): Int -> case Some(7) { Some(n) -> n; _ -> 0 }.";
+    when {
+        Ok({first, one}) <- session.link(path, "import std.core.Option.Some." + body);
+        Ok({second, grouped}) <- first.link(path, "import std.core.Option.{Some}." + body);
+        Err(missing) <- second.link(path, "import std.core.Option.Unknown. module app.Main.")
+    } else { _ -> false };
+    missing.issue.code == DiagnosticCode.IMPORT_MEMBER and runs(one, 7) and runs(grouped, 7).
 
 runs(package: Package, expected: Int): Bool ->
     when {
@@ -80,15 +96,45 @@ pub scalar_contracts_require_providers_only_for_dispatch(): Bool ->
         and missing.issue.code == DiagnosticCode.PACKAGE_READ
         and missing.path == "../programs/inputs/platform/core/Int.terl" and returns(program, BoolValue(true)).
 
+type Revision = Result[{SourceSession, Package}, Failure].
+
+prepare_revision(state: LibraryPreparation, n: Int): Stage[Revision] ->
+    case state.advance() {
+        Ok(Detach(checks)) -> Ready(() -> checks.checked_session());
+        Ok(next) -> Pending(n, () -> prepare_revision(next, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+map_text(items: String): String ->
+    "import std.collections.Map. module app.Main. pub main():Int -> Map(" + items + ").size().".
+
+map_revision(): Stage[Revision] ->
+    let root = SourceSession("../../std", defaults());
+    let original = map_text("{1, true}");
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=map_revision");
+            Ready(() -> root.link("app/Main.terl", original))
+    };
+    case root.start_library("app/Main.terl", original) {
+        Ok(start) -> prepare_revision(Scan(start), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
 @test
 pub replay_reuses_only_unchanged_sources_and_preserves_snapshots(): Bool ->
-    let session = SourceSession("../../std", defaults());
+    verify(map_revision(), (input) -> verify_revision(input)).
+
+verify_revision(input: Revision): Bool ->
     let path = "app/Main.terl";
-    let header = "import std.collections.Map. module app.Main. pub main():Int -> ";
-    let original = header + "Map({1, true}).size().";
-    let edited = header + "Map({1, true}, {2, false}).size().";
+    let original = map_text("{1, true}");
+    let edited = map_text("{1, true}, {2, false}");
     when {
-        Ok({first, one}) <- session.link(path, original);
+        Ok({first, one}) <- input;
+        session <- if {
+            Arguments.get(0) == Some("--cold-library") -> SourceSession("../../std", defaults());
+            _ -> first.library()
+        };
         Ok({same, cached}) <- first.link(path, original);
         Ok({changed, two}) <- same.link(path, edited);
         Ok({_, fresh}) <- session.link(path, edited)
@@ -105,7 +151,12 @@ pub replay_reuses_only_unchanged_sources_and_preserves_snapshots(): Bool ->
 
 @test
 pub import_edits_rebuild_indices_without_leaking_prior_bindings(): Bool ->
-    let session = SourceSession("../../std", defaults());
+    verify(buffers(), (input) -> case input {
+        Ok(library) -> resize_imports(library.session);
+        Err(_) -> false
+    }).
+
+resize_imports(session: SourceSession): Bool ->
     let path = "app/Main.terl";
     // Bytes leaves the dependency closure when only Set is imported.
     let a = "import std.vm.Bytes. module app.Main. pub main():Int -> Bytes.from_list([7]).length().";
@@ -120,6 +171,8 @@ pub import_edits_rebuild_indices_without_leaking_prior_bindings(): Bool ->
         _ -> false
     };
     original.sources.length() == two.sources.length() + 1
+        and two.linked_modules == 1 and one.linked_modules == 2
+        and two.incoming == fresh.incoming and one.incoming == original.incoming
         and bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and changed.resolved == 1
         and again.files_read == 0 and again.scans == 1 and again.resolved == 2
         and two.calls == fresh.calls and two.scopes == fresh.scopes and two.outgoing == fresh.outgoing
@@ -292,7 +345,13 @@ pub translated_callbacks_keep_current_spans_and_old_snapshots(): Bool ->
 
 @test
 pub relocated_patterns_and_witnesses_match_cold_images(): Bool ->
-    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    verify(scalar(), (input) -> case input {
+        Ok(library) -> relocate_witnesses(library.session);
+        Err(_) -> false
+    }).
+
+relocate_witnesses(sources: SourceSession): Bool ->
+    let session = CompilerSession(sources, Mode.RUN);
     let path = "app/Main.terl";
     let header = "module app.Main. seed(): Int -> ";
     let model = ". struct Cell {n: Int}. trait Read[T] { (value: T) read(): Int. }. ";
@@ -356,7 +415,13 @@ pub named_arguments_do_not_accumulate_in_cached_dependencies(): Bool ->
 
 @test
 pub moved_default_adapters_preserve_sibling_methods_and_match_a_cold_image(): Bool ->
-    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    verify(scalar(), (input) -> case input {
+        Ok(library) -> relocate_defaults(library.session);
+        Err(_) -> false
+    }).
+
+relocate_defaults(sources: SourceSession): Bool ->
+    let session = CompilerSession(sources, Mode.RUN);
     let path = "app/Main.terl";
     let header = "module app.Main. seed(): Int -> ";
     let model = ". struct Cell {n: Int}. trait Read[T] { (v: T) read(): Int. (v: T) twice(): Int -> v.read() * 2. }. ";
@@ -466,7 +531,13 @@ pub same_named_module_and_type_retain_both_imports_in_any_order(): Bool ->
 
 @test
 pub independent_applications_share_only_the_library_closure(): Bool ->
-    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    verify(mapping(), (input) -> case input {
+        Ok(library) -> compare_applications(library.session);
+        Err(_) -> false
+    }).
+
+compare_applications(sources: SourceSession): Bool ->
+    let session = CompilerSession(sources, Mode.RUN);
     let first = "import std.collections.Map. module app.First. pub main(): Int -> Map({1, true}).size().";
     let next = "import std.collections.Map as Index. module app.Next. pub main(): Int -> Index({2, false}, {3, true}).size().";
     let last = "import std.collections.Map. module app.Last. struct Flag {enabled: Bool}. pub main(): Int -> Map({1, Flag {enabled: true}}).size().";
@@ -489,7 +560,12 @@ pub independent_applications_share_only_the_library_closure(): Bool ->
 
 @test
 pub independent_modules_reject_collisions_and_invalid_layouts_before_reuse(): Bool ->
-    let session = SourceSession("../../std", defaults());
+    verify(options(), (input) -> case input {
+        Ok(library) -> reject_conflicts(library.session);
+        Err(_) -> false
+    }).
+
+reject_conflicts(session: SourceSession): Bool ->
     let path = "app/Other.terl";
     let prefix = "import std.core.Option. module app.Other. pub type ";
     let original = "import std.core.Option. module app.Main. pub type Allowed.";
@@ -661,6 +737,30 @@ pub detached_library_accepts_equivalent_discovery_without_inheriting_names(): Bo
         and returns(program, IntValue(7)) and same_image(program, cold).
 
 @test
+pub inferred_clauses_rebuild_the_caller_and_keep_the_library(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let header = "import std.scalars.Scaling. module app.Main. ";
+    let first = header + "pick({x, y}) -> x. pub main(): Int -> pick({3,true}).";
+    let second = header + "pick({x, y}) -> y. pub main(): Bool -> pick({3,true}).";
+    let named = header + "pick({x, y}) -> y. pub main(): Int -> Scaling.scale(pick({true,3}), offset = 5).";
+    when {
+        Ok({one, _, a}) <- CompilerSession(session, Mode.RUN).compile(path, first);
+        library <- one.sources().library();
+        Ok({two, package, b}) <- CompilerSession(library, Mode.RUN).compile(path, second);
+        Ok({_, fresh, cold}) <- CompilerSession(session, Mode.RUN).compile(path, second);
+        Ok({edited, _, changed}) <- one.compile(path, second);
+        Ok({adapter, _, generated}) <- CompilerSession(library, Mode.RUN).compile(path, named);
+        Ok({_, _, reference}) <- CompilerSession(session, Mode.RUN).compile(path, named)
+    } else { _ -> false };
+    two.sources().closure_reused and two.sources().files_read == 0 and two.sources().resolved == 1
+        and package.linked_modules == 1 and package.calls == fresh.calls and package.scopes == fresh.scopes
+        and returns(a, IntValue(3)) and returns(b, BoolValue(true)) and same_image(b, cold)
+        and edited.sources().resolved == 1 and same_image(changed, cold)
+        and not adapter.sources().closure_reused and same_image(generated, reference)
+        and returns(generated, IntValue(11)).
+
+@test
 pub changing_module_addresses_forces_fresh_resolution(): Bool ->
     let session = SourceSession("../programs/inputs/platform", defaults());
     let a = "import std.scalars.Counter. ";
@@ -775,7 +875,10 @@ pub staged_library_keeps_only_the_checked_dependencies(): Bool ->
         Ok(scan) <- session.start_library(path, seed);
         Ok(scanned) <- Scan(scan).advance();
         Ok(complete) <- scanned.advance();
-        Ok(Complete(prepared)) <- complete.advance();
+        Ok(detached) <- complete.advance();
+        Detach(checked) <- detached;
+        Ok(application) <- checked.checked_package();
+        Ok(Complete(prepared)) <- detached.advance();
         Ok(same) <- scan.advance(0);
         true <- scan == same;
         Ok(open) <- same.scan_next();
@@ -795,6 +898,8 @@ pub staged_library_keeps_only_the_checked_dependencies(): Bool ->
         Ok(fork) <- branch.finish();
         true <- library == fork;
         Ok({_, fresh}) <- session.link(path, seed);
+        true <- application.calls == fresh.calls and application.plans == fresh.plans
+            and application.scopes == fresh.scopes and application.layouts == fresh.layouts;
         Ok({reused, staged}) <- prepared.link(path, seed);
         true <- reused.files_read == 0 and reused.closure_reused and staged.calls == fresh.calls
             and staged.scopes == fresh.scopes and staged.layouts == fresh.layouts;
@@ -829,7 +934,10 @@ pub library_build_rejects_an_unused_impure_body_at_finish(): Bool ->
         false <- checks.complete();
         Err(third) <- checks.advance(1000);
         Err(fourth) <- checks.finish();
-        true <- third == expected and fourth == expected
+        Err(application) <- checks.checked_package();
+        Err(rejected) <- checks.checked_session();
+        true <- rejected == expected;
+        true <- third == expected and fourth == expected and application == expected
     } else {
         _ -> false
     };
@@ -876,6 +984,11 @@ pub staged_discovery_deduplicates_preloaded_modules_in_import_order(): Bool ->
         true <- done.discovered();
         Ok(link) <- done.start_link();
         Ok(library) <- link.finish();
+        Ok(checks) <- link.start_checks();
+        Ok({revision, staged}) <- checks.checked_session();
+        Ok({baseline, cold}) <- base.link(path, text);
+        true <- revision.files_read == 1 and revision.scans == 2 and revision.parses == 2
+            and revision.probes == baseline.probes and staged.calls == cold.calls;
         Ok({warm, package, program}) <- CompilerSession(library, Mode.RUN).compile(path, text);
         Ok({_, expected, reference}) <- CompilerSession(session, Mode.RUN).compile(path, text);
         Ok({other, moved}) <- library.link(path, changed)

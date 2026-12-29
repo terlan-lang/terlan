@@ -1,12 +1,14 @@
-import frontend.driver.{Command, Compiler}.
+import frontend.driver.Command.
+import frontend.driver.Compiler.{Discovered, Discovering, start_discovery}.
 import std.core.Int.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.Console.
 import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage}.
 
 /**
- * Resume call resolution and lowering in separate launches. Encode once
+ * Resume discovery, call resolution and lowering in separate launches. Encode once
  * and retain only the sealed publication for each attempted write.
  */
 module prepared.Link.
@@ -21,10 +23,22 @@ transitions(): Int ->
     };
     n.
 
-pub main(): () -> () -> () -> () -> () -> () -> () -> Bool ->
-    when { Ok(input) <- Compiler.prepare(Command.arguments()) } else {
-        Err(issue) -> () -> () -> () -> () -> () -> () -> () -> (Console.eprintln(issue); false)
+failed(issue: String): Stage[() -> () -> () -> () -> () -> () -> Bool] ->
+    Ready(() -> () -> () -> () -> () -> () -> () -> (Console.eprintln(issue); false)).
+
+discover(scan: Discovering, index: Int): Stage[() -> () -> () -> () -> () -> () -> Bool] ->
+    when { Ok(next) <- scan.window() } else { Err(issue) -> failed(issue) };
+    when { true <- next.complete() } else {
+        _ -> Pending(index, () -> discover(next, index + 1))
     };
+    when { Ok(input) <- next.finish() } else { Err(issue) -> failed(issue) };
+    Ready(resolve(input)).
+
+pub main(): Stage[() -> () -> () -> () -> () -> () -> Bool] ->
+    when { Ok(scan) <- start_discovery(Command.arguments()) } else { Err(issue) -> failed(issue) };
+    discover(scan, 1).
+
+resolve(input: Discovered): () -> () -> () -> () -> () -> () -> () -> Bool ->
     () ->
         when {
             Ok(session) <- input.start_link();

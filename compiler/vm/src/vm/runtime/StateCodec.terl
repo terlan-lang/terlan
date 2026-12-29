@@ -1,0 +1,264 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.image.{Reader, Writer}.
+import vm.numeric.Binary64.
+import vm.runtime.ActorStore.{payload_limit}.
+import vm.runtime.Capture.
+import vm.runtime.CaptureKind.{CaptureKind}.
+import vm.runtime.Ownership.{payload_items}.
+import vm.runtime.PackedBits.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue, tagged, tuple}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode, StateSchema}.
+
+/**
+ * Only the schema selects constructors and record addresses. The file
+ * carries scalar data, lengths and union ordinals. No executable handles,
+ * program addresses or unchecked backreferences cross this boundary.
+ */
+module vm.runtime.StateCodec.
+
+struct Sink {
+    out: Writer = Writer(),
+    available: Int = payload_limit(),
+    remaining: Int,
+}.
+
+struct Source {
+    input: Reader,
+    remaining: Int,
+}.
+
+accepts(node: StateNode, item: RuntimeValue): Bool ->
+    let kind = node.kind;
+    case item {
+        IntValue(_) -> kind == StateKind.INTEGER or kind == StateKind.NUMBER;
+        FloatValue(_) -> kind == StateKind.FLOAT or kind == StateKind.NUMBER;
+        StringValue(_) -> kind == StateKind.TEXT;
+        BoolValue(_) -> kind == StateKind.BOOL;
+        AtomValue(name) -> kind == StateKind.SYMBOL and name.text == node.symbol;
+        BytesValue(_) -> kind == StateKind.BYTES;
+        BitsValue(_) -> kind == StateKind.BITS;
+        RecordValue(link, _) -> kind == StateKind.RECORD and link == node.link;
+        VariantValue(link, _) -> (kind == StateKind.VARIANT or kind == StateKind.ENUMERATION) and link == node.link;
+        TupleValue(_) -> kind == StateKind.TUPLE;
+        StructuralValue(_) -> kind == StateKind.STRUCTURE;
+        ListValue(data) -> kind == StateKind.LIST or (kind == StateKind.ARRAY and data.length() == node.width);
+        MapValue(_) -> kind == StateKind.MAP;
+        SetValue(_) -> kind == StateKind.SET;
+        _ -> false
+    }.
+
+write_fields(schema: StateSchema, sink: Sink, ids: List[Int], values: List[RuntimeValue], depth: Int): Option[Sink] ->
+    case {ids, values} {
+        {[], []} -> Some(sink);
+        {[id | more], [item | rest]} -> when {
+            Some(next) <- write(schema, sink, id, item, depth)
+        } else { _ -> None };
+        write_fields(schema, next, more, rest, depth);
+        _ -> None
+    }.
+
+write_items(schema: StateSchema, sink: Sink, node: StateNode, values: List[RuntimeValue], depth: Int): Option[Sink] ->
+    case values {
+        [] -> Some(sink);
+        [item | more] -> when {
+            Some(next) <- case {node.kind, node.fields, item} {
+                {StateKind.MAP, [_, _], TupleValue(pair)} -> write_fields(schema, sink, node.fields, pair.fields, depth);
+                {_, [child], _} -> write(schema, sink, child, item, depth);
+                _ -> None
+            }
+        } else { _ -> None };
+        write_items(schema, next, node, more, depth)
+    }.
+
+alternative(schema: StateSchema, sink: Sink, ids: List[Int], index: Int, item: RuntimeValue, depth: Int): Option[Sink] ->
+    case ids {
+        [] -> None;
+        [id | more] ->
+            let start = sink {out: sink.out.number(index)};
+            case write(schema, start, id, item, depth) {
+                None -> alternative(schema, sink, more, index + 1, item, depth);
+                found -> found
+            }
+    }.
+
+collection(kind: StateKind): Bool ->
+    kind == StateKind.LIST or kind == StateKind.SET or kind == StateKind.MAP or kind == StateKind.ARRAY.
+
+ordinal(items: List[RuntimeValue], value: RuntimeValue, index: Int): Option[Int] ->
+    case items {
+        [] -> None;
+        [item | _] where item == value -> Some(index);
+        [_ | more] -> ordinal(more, value, index + 1)
+    }.
+
+write(schema: StateSchema, sink: Sink, id: Int, item: RuntimeValue, depth: Int): Option[Sink] ->
+    when {
+        true <- depth > 0 and sink.remaining > 0;
+        Some(node) <- schema.nodes.get(id)
+    } else { _ -> None };
+    // Bound repeated references to large strings or binary buffers before
+    // appending them. The encoded frame includes prefixes and scalar tags.
+    let bytes = case item {
+        StringValue(text) -> text.byte_size();
+        BytesValue(data) -> data.length();
+        BitsValue(bits) -> bits.data.length();
+        _ -> 0
+    };
+    let cost = if { node.kind == StateKind.UNION -> 1; _ -> bytes + 1 };
+    when { true <- cost <= sink.available } else { _ -> None };
+    let next = sink {remaining: sink.remaining - 1, available: sink.available - cost};
+    let out = sink.out;
+    if {
+        node.kind == StateKind.UNION -> alternative(schema, next, node.fields, 0, item, depth - 1);
+        not accepts(node, item) -> None;
+        node.kind == StateKind.ENUMERATION -> when {
+            VariantValue(_, payload) <- item;
+            [value] <- payload.fields;
+            Some(index) <- ordinal(node.constants, value, 0)
+        } else { _ -> None };
+        Some(next {out: out.number(index)});
+        collection(node.kind) ->
+            let items = payload_items(item, next.remaining + 1);
+            if {
+                items.length() > next.remaining -> None;
+                _ -> write_items(schema, next {out: out.number(items.length())}, node, items, depth - 1)
+            };
+        _ -> case item {
+            IntValue(n) -> Some(next {out: if { node.kind == StateKind.NUMBER -> out.number(0).number(n); _ -> out.number(n) }});
+            FloatValue(value) -> when { Some(bits) <- Binary64.bits(value) } else { _ -> None };
+            Some(next {out: if { node.kind == StateKind.NUMBER -> out.number(1).number(bits); _ -> out.number(bits) }});
+            BoolValue(value) -> Some(next {out: out.number(if { value -> 1; _ -> 0 })});
+            AtomValue(_) -> Some(next {out: out.number(0)});
+            StringValue(text) -> Some(next {out: out.text(text)});
+            BytesValue(data) -> Some(next {out: out.number(data.length()).raw(data)});
+            BitsValue(bits) -> Some(next {out: out.number(bits.width).raw(bits.data)});
+            _ -> write_fields(schema, next {out: out.number(node.fields.length())}, node.fields,
+                payload_items(item, next.remaining), depth - 1)
+        }
+    }.
+
+pub encode(schema: StateSchema, value: RuntimeValue, fuel: Int): Option[{Bytes, Int}] ->
+    when { Some(done) <- write(schema, Sink {remaining: fuel}, 0, value, 128) } else { _ -> None };
+    let bytes = done.out.finish();
+    if { bytes.length() <= payload_limit() -> Some({bytes, fuel - done.remaining}); _ -> None }.
+
+read_fields(schema: StateSchema, source: Source, ids: List[Int], depth: Int, values: List[RuntimeValue]): Option[{List[RuntimeValue], Source}] ->
+    case ids {
+        [] -> Some({values, source});
+        [id | more] -> when {
+            Some({value, next}) <- read(schema, source, id, depth)
+        } else { _ -> None };
+        (values.push(value); read_fields(schema, next, more, depth, values))
+    }.
+
+read_items(schema: StateSchema, source: Source, node: StateNode, count: Int, depth: Int, values: List[RuntimeValue]): Option[{List[RuntimeValue], Source}] ->
+    if {
+        count == 0 -> Some({values, source});
+        _ -> when {
+            Some({item, next}) <- case {node.kind, node.fields} {
+                {StateKind.MAP, [_, _]} -> when {
+                    Some({pair, tail}) <- read_fields(schema, source, node.fields, depth, [])
+                } else { _ -> None };
+                Some({tuple(pair), tail});
+                {_, [id]} -> read(schema, source, id, depth);
+                _ -> None
+            }
+        } else { _ -> None };
+        (values.push(item); read_items(schema, next, node, count - 1, depth, values))
+    }.
+
+aggregate(schema: StateSchema, source: Source, node: StateNode, depth: Int): Option[{RuntimeValue, Source}] ->
+    when {
+        Some({size, input}) <- source.input.count();
+        true <- size <= source.remaining and (node.kind != StateKind.ARRAY or size == node.width);
+        Some(kind) <- case node.kind {
+            StateKind.RECORD -> Some(CaptureKind.RECORD);
+            StateKind.VARIANT -> Some(CaptureKind.VARIANT);
+            StateKind.STRUCTURE -> Some(CaptureKind.STRUCTURE);
+            StateKind.TUPLE -> Some(CaptureKind.TUPLE);
+            StateKind.ARRAY -> Some(CaptureKind.LIST);
+            StateKind.LIST -> Some(CaptureKind.LIST);
+            StateKind.MAP -> Some(CaptureKind.MAP);
+            StateKind.SET -> Some(CaptureKind.SET);
+            _ -> None
+        };
+        start <- source {input};
+        Some({values, next}) <- if {
+            collection(node.kind) -> read_items(schema, start, node, size, depth, []);
+            size == node.fields.length() -> read_fields(schema, start, node.fields, depth, []);
+            _ -> None
+        };
+        Some(value) <- Capture.assemble(kind, node.link, values);
+        true <- case value {
+            MapValue(data) -> data.entries.size() == size;
+            SetValue(data) -> data.entries.size() == size;
+            _ -> true
+        }
+    } else { _ -> None };
+    Some({value, next}).
+
+numeric(kind: StateKind, start: Reader): Option[{RuntimeValue, Reader}] ->
+    when { Some({n, next}) <- start.number() } else { _ -> None };
+    if {
+        kind == StateKind.INTEGER -> Some({IntValue(n), next});
+        kind == StateKind.FLOAT -> when { Some(value) <- Binary64.from_bits(n) } else { _ -> None };
+        Some({FloatValue(value), next});
+        kind == StateKind.BOOL and (n == 0 or n == 1) -> Some({BoolValue(n == 1), next});
+        kind == StateKind.NUMBER and n == 0 -> numeric(StateKind.INTEGER, next);
+        kind == StateKind.NUMBER and n == 1 -> numeric(StateKind.FLOAT, next);
+        _ -> None
+    }.
+
+scalar(node: StateNode, start: Reader): Option[{RuntimeValue, Reader}] ->
+    case node.kind {
+        StateKind.ENUMERATION -> when {
+            Some({index, next}) <- start.number();
+            true <- index >= 0 and index < node.constants.length()
+        } else { _ -> None };
+        Some({tagged(node.link, [node.constants[index]]), next});
+        StateKind.SYMBOL -> when { Some({0, next}) <- start.number() } else { _ -> None };
+        Some({AtomValue(AtomName(node.symbol)), next});
+        StateKind.TEXT -> when { Some({text, next}) <- start.text() } else { _ -> None };
+        Some({StringValue(text), next});
+        StateKind.BYTES -> when { Some({size, next}) <- start.count() } else { _ -> None };
+        Some({BytesValue(next.data.slice(next.at, size)), next {at: next.at + size}});
+        StateKind.BITS -> when {
+            Some({width, next}) <- start.number();
+            true <- width >= 0 and width <= next.remaining() * 8;
+            size <- PackedBits.storage(width);
+            data <- next.data.slice(next.at, size);
+            true <- size * 8 == width or data.read_uint_be(width, size * 8 - width) == 0
+        } else { _ -> None };
+        Some({BitsValue(PackedBits(data, width)), next {at: next.at + size}});
+        _ -> numeric(node.kind, start)
+    }.
+
+read(schema: StateSchema, source: Source, id: Int, depth: Int): Option[{RuntimeValue, Source}] ->
+    when {
+        true <- depth > 0 and source.remaining > 0;
+        Some(node) <- schema.nodes.get(id)
+    } else { _ -> None };
+    let next = source {remaining: source.remaining - 1};
+    let kind = node.kind;
+    if {
+        kind == StateKind.UNION -> when {
+            Some({index, input}) <- source.input.number();
+            true <- index >= 0 and index < node.fields.length()
+        } else { _ -> None };
+        read(schema, next {input}, node.fields[index], depth - 1);
+        collection(kind) or kind == StateKind.RECORD or kind == StateKind.VARIANT
+            or kind == StateKind.STRUCTURE or kind == StateKind.TUPLE -> aggregate(schema, next, node, depth - 1);
+        _ -> when { Some({value, input}) <- scalar(node, source.input) } else { _ -> None };
+        Some({value, next {input}})
+    }.
+
+pub decode(schema: StateSchema, bytes: Bytes, fuel: Int): Option[{RuntimeValue, Int}] ->
+    when {
+        Some({value, done}) <- read(schema, Source(Reader(bytes), fuel), 0, 128);
+        true <- done.input.remaining() == 0
+    } else { _ -> None };
+    Some({value, fuel - done.remaining}).

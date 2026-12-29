@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.{Assembler, Buffers, Storage, Utf8}.
-import vm.backend.linux.{FileReply, LaunchArguments}.
+import vm.backend.linux.{FileReply, LaunchArguments, RandomSuffix}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileScalar}.
 
@@ -72,16 +72,12 @@ private_path(out: Assembler, invalid: {Int, Int}, failed: {Int, Int}): Assembler
  */
 create(out: Assembler, done: {Int, Int}): Assembler ->
     let attempt = {-154, 7};
-    let encode = {-154, 8};
     let collision = {-154, 9};
     let failed = {-154, 10};
     let malformed = {-154, 11};
     let attempts = out.label(attempt).emit([0x41, 0xff, 0xce]).branch([0x0f, 0x88], failed);
-    let random = attempts.emit([0x48, 0x89, 0xef, 0xbe, 0x18, 0, 0, 0, 0x31, 0xd2, 0xb8, 0x3e, 1, 0, 0, 15, 5, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], attempt);
-    let complete = random.emit([0x83, 0xf8, 0x18]).branch([0x0f, 0x85], failed);
-    let start = complete.emit([0xb9, 0x18, 0, 0, 0]).label(encode);
-    let digits = start.emit([0x8a, 7, 0x24, 15, 0x3c, 10, 0x18, 0xd2, 0x80, 0xe2, 0x27, 4, 0x57, 0x28, 0xd0, 0xaa, 0xff, 0xc9]);
-    let end = digits.branch([0x0f, 0x85], encode).emit([0xc6, 7, 0, 0x48, 0x89, 0xf9, 0x48, 0x29, 0xe1, 0x48, 0x89, 0xe6]);
+    let suffix = RandomSuffix.emit(attempts.emit([0x48, 0x89, 0xef]), attempt, failed);
+    let end = suffix.emit([0x48, 0x89, 0xf9, 0x48, 0x29, 0xe1, 0x48, 0x89, 0xe6]);
     let valid = Utf8.complete_or(Buffers.copy_bytes(end), malformed);
     let mkdir = private_path(Storage.reserve(valid, 32), malformed, collision);
     let success = mkdir.branch([0x0f, 0x85], collision).emit([0x48, 0x89, 0xd8, 0xba, 5, 0, 0, 0]).branch([0xe9], done);

@@ -1,3 +1,4 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.LibraryPreparation.{Complete, LibraryPreparation, Scan}.
 import frontend.linking.Modules.{Failure}.
 import frontend.linking.SourceSession.
@@ -29,7 +30,7 @@ prepare(state: LibraryPreparation, n: Int): Stage[Result[Library, Failure]] ->
         Err(issue) -> Ready(() -> Err(issue))
     }.
 
-from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
+pub from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
     when { false <- Arguments.get(0) == Some("--cold-library") } else {
         _ ->
             let _marker = Console.println("cold_library=" + kind);
@@ -39,6 +40,33 @@ from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
         Ok(start) -> prepare(Scan(start), 1);
         Err(issue) -> Ready(() -> Err(issue))
     }.
+
+pub environment(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.system.Environment. module app.Seed.", "environment").
+
+pub completed(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Result. import std.core.{Task, Error}. module app.Seed.", "completed").
+
+pub data_json(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.data.Json. module app.Seed.", "data_json").
+
+pub tagged_json(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.data.Json. module app.Seed. type Missing.", "tagged_json").
+
+pub integer_json(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.collections.List. import std.data.Json. ", "integer_json").
+
+pub list_json(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.List. import std.data.Json. module app.Seed.", "list_json").
+
+pub shrink(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Option. import std.test.Gen. module app.Seed. use(x: Bool) -> x.is_false().", "shrink").
+
+pub git_errors(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Result. import std.io.File. import std.vcs.GitInput. module app.Seed.", "git_errors").
+
+pub digest_prefix(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Result. import std.io.File. import std.vm.Bytes. import std.crypto.FileDigest. ", "digest_prefix").
 
 pub scalar(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Main. pub main(): Bool -> 3.min(5) == 3.", "scalar").
@@ -85,6 +113,9 @@ pub options(): Stage[Result[Library, Failure]] ->
 pub units(): Stage[Result[Library, Failure]] ->
     from_seed("import std.core.Unit. module app.Seed.", "units").
 
+pub directory_errors(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.io.{Directory, File}. import std.core.Result. module app.Seed.", "directory_errors").
+
 pub directories(): Stage[Result[Library, Failure]] ->
     with_integers("import std.io.{Directory, File}. ", "directories").
 
@@ -104,7 +135,7 @@ pub objects(): Stage[Result[Library, Failure]] ->
     with_integers("import std.core.Object. ", "objects").
 
 pub file_digest(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.crypto.FileDigest. ", "file_digest").
+    from_seed("import std.crypto.FileDigest. import std.core.Result. module app.Seed.", "file_digest").
 
 pub file_bytes(): Stage[Result[Library, Failure]] ->
     with_integers("import std.io.File. ", "file_bytes").
@@ -173,6 +204,12 @@ pub (library: Library) program(text: String, path: String = "app/Main.terl", mod
         Err(issue) -> Err(issue)
     };
     lower_package(package, mode).
+
+pub (library: Library) rejects(text: String, code: DiagnosticCode): Bool ->
+    case library.program(text) {
+        Err(issue) -> issue.issue.code == code;
+        Ok(_) -> false
+    }.
 
 pub (library: Library) executes(text: String): Bool ->
     when {

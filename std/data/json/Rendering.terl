@@ -2,14 +2,14 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
-import vm.runtime.TrapCode.{TrapCode}.
+import std.data.json.CodecIssue.{CodecIssue}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
 
 /**
  * Visit each node and each source string byte once. Bound expansion
  * independently of sharing. Concatenate only after admitting every byte.
  */
-module vm.json.Rendering.
+module std.data.json.Rendering.
 
 pub struct Rendering {
     fuel: Int,
@@ -18,10 +18,10 @@ pub struct Rendering {
     pretty: Bool = false,
 }.
 
-(out: Rendering) add(text: String): Result[Rendering, TrapCode] ->
+(out: Rendering) add(text: String): Result[Rendering, CodecIssue] ->
     let size = text.byte_size();
     if {
-        size > out.bytes -> Err(TrapCode.LIMIT);
+        size > out.bytes -> Err(CodecIssue.LIMIT);
         _ ->
             let parts = out.parts;
             let _part = parts.push(text);
@@ -41,12 +41,12 @@ spaces(n: Int): String ->
             if { n rem 2 == 0 -> half + half; _ -> half + half + "  " }
     }.
 
-(out: Rendering) delimiter(token: String, depth: Int, closing: Bool): Result[Rendering, TrapCode] ->
+(out: Rendering) delimiter(token: String, depth: Int, closing: Bool): Result[Rendering, CodecIssue] ->
     let extra = 1 + depth * 2;
     if {
         not out.pretty -> out.add(token);
-        extra > out.fuel -> Err(TrapCode.FUEL);
-        extra + 1 > out.bytes -> Err(TrapCode.LIMIT);
+        extra > out.fuel -> Err(CodecIssue.FUEL);
+        extra + 1 > out.bytes -> Err(CodecIssue.LIMIT);
         _ ->
             let indent = "\n" + spaces(depth);
             let ready = out {fuel: out.fuel - extra};
@@ -67,14 +67,14 @@ escape(c: Int): String ->
             "u00" + hex.utf8_slice(c div 16, 1) + hex.utf8_slice(c rem 16, 1)
     }.
 
-(out: Rendering) chunk(text: String, start: Int, stop: Int): Result[Rendering, TrapCode] ->
+(out: Rendering) chunk(text: String, start: Int, stop: Int): Result[Rendering, CodecIssue] ->
     if {
         start == stop -> Ok(out);
-        stop - start > out.bytes -> Err(TrapCode.LIMIT);
+        stop - start > out.bytes -> Err(CodecIssue.LIMIT);
         _ -> out.add(text.utf8_slice(start, stop - start))
     }.
 
-(out: Rendering) quoted(text: String, start: Int, i: Int, size: Int): Result[Rendering, TrapCode] ->
+(out: Rendering) quoted(text: String, start: Int, i: Int, size: Int): Result[Rendering, CodecIssue] ->
     if {
         i == size -> case out.chunk(text, start, i) {
             Err(issue) -> Err(issue);
@@ -94,7 +94,7 @@ escape(c: Int): String ->
             }
     }.
 
-(out: Rendering) scalar(node: JsonNode): Result[Rendering, TrapCode] ->
+(out: Rendering) scalar(node: JsonNode): Result[Rendering, CodecIssue] ->
     case node {
         JsonNull -> out.add("null");
         JsonBool(b) -> out.add(b.to_string());
@@ -103,8 +103,8 @@ escape(c: Int): String ->
         JsonText(text) ->
             let n = text.byte_size();
             if {
-                n > out.fuel -> Err(TrapCode.FUEL);
-                n + 2 > out.bytes -> Err(TrapCode.LIMIT);
+                n > out.fuel -> Err(CodecIssue.FUEL);
+                n + 2 > out.bytes -> Err(CodecIssue.LIMIT);
                 _ -> case out.add("\"") {
                     Err(issue) -> Err(issue);
                     Ok(start) ->
@@ -112,8 +112,8 @@ escape(c: Int): String ->
                         ready.quoted(text, 0, 0, n)
                 }
             };
-        JsonArray(_) -> Err(TrapCode.INVALID);
-        JsonObject(_) -> Err(TrapCode.INVALID)
+        JsonArray(_) -> Err(CodecIssue.INVALID);
+        JsonObject(_) -> Err(CodecIssue.INVALID)
     }.
 
 /**
@@ -121,9 +121,9 @@ escape(c: Int): String ->
  * node and every key are admitted before escaping any text. The root
  * has no enclosing container and never emits a trailing delimiter.
  */
-(out: Rendering) visit(item: Option[JsonNode], pending: List[JsonNode], more: Bool): Result[Rendering, TrapCode] ->
+(out: Rendering) visit(item: Option[JsonNode], pending: List[JsonNode], more: Bool): Result[Rendering, CodecIssue] ->
     case {item, pending} {
-        {Some(_), _} where out.fuel <= 0 -> Err(TrapCode.FUEL);
+        {Some(_), _} where out.fuel <= 0 -> Err(CodecIssue.FUEL);
         {Some(node), _} ->
             let ready = out {fuel: out.fuel - 1};
             case node {
@@ -155,10 +155,10 @@ escape(c: Int): String ->
             Err(issue) -> Err(issue)
         };
         next.visit(Some(child), [JsonObject(rest) | stack], true);
-        _ -> Err(TrapCode.INVALID)
+        _ -> Err(CodecIssue.INVALID)
     }.
 
-pub (out: Rendering) render(node: JsonNode): Result[Rendering, TrapCode] ->
+pub (out: Rendering) render(node: JsonNode): Result[Rendering, CodecIssue] ->
     out.visit(Some(node), [], false).
 
 pub (out: Rendering) text(): String -> String.concat(out.parts).

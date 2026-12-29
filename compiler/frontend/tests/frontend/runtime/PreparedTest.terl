@@ -194,6 +194,39 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         and wrong.issue.code == TrapCode.CAPTURE and one.steps == a.steps and two.steps == b.steps
         and three.steps == c.steps and one.inspected == 1 and two.inspected == 1 and three.inspected == 1.
 
+/**
+ * Two different half-MiB strings each cross a valid checkpoint. A
+ * standalone closure needs both payloads plus the framing bytes.
+ * Reopening the shared chain must preserve both values and all charges.
+ */
+@test
+pub large_terminal_snapshot_keeps_its_bounded_frames(): Bool ->
+    let types = "type Pending(ordinal: Int, resume: () -> Stage). type Ready(run: () -> Bool). type Stage = Pending | Ready. ";
+    let grow = "grow(n: Int, value: String): String -> if { n == 0 -> value; _ -> grow(n - 1, value + value) }. ";
+    let body = "pub main(): Stage -> let a = grow(19, \"a\"); Pending(1, () -> let b = grow(19, \"b\"); Ready(() -> a != b)).";
+    when {
+        Some(program) <- compile("module sample.Work. " + types + grow + body, false);
+        [entry] <- program.entries;
+        first <- Initializers(program.functions).worker(entry.address);
+        Ok({middle, false}) <- first.checkpoint(Launch([]), 1);
+        Ok({last, true}) <- middle.checkpoint(Launch([]), 2);
+        Ok(expected) <- last.run(Launch([]));
+        true <- expected.passed_test()
+    } else { _ -> false };
+    when { true <- Execution.supports_isolation() } else { _ -> true };
+    when {
+        Some({part, false, [a], left}) <- first.store().checkpoint_group(1, Launch([]), 1, 1000);
+        Some({whole, true, [b], right}) <- part.checkpoint_group(2, Launch([]), 1, 1000);
+        true <- left + right > 1_048_576;
+        Some(kept) <- whole.retained();
+        true <- kept.packed();
+        Some(one) <- kept.open();
+        Some(two) <- kept.open();
+        Ok(actual) <- one.run(Launch([]));
+        Ok(again) <- two.run(Launch([]))
+    } else { _ -> false };
+    a.steps == middle.steps and b.steps == last.steps and actual == expected and again == expected.
+
 @test
 pub numbered_preparation_rejects_hidden_code_and_malformed_payloads(): Bool ->
     let head = "module sample.Work. type Ready(run: () -> Bool). ";

@@ -15,11 +15,7 @@ import std.vm.Process.{ActorMessage}.
 module mail.Payloads.
 
 struct Position {x: Int, y: Int}.
-struct Packet[T] {value: T}.
-
-impl ActorMessage for Packet[T] {
-    (p: Packet[T]) message(): Packet[T] -> p.
-}.
+struct Packet[T] implements ActorMessage {value: T}.
 
 later[T](target: Process[Packet[T]], value: T): Task[Unit] ->
     Task.spawn(() -> (
@@ -153,11 +149,7 @@ pub optional_record_message(): Bool ->
     let received = Process.receive[Packet[Option[Position]]]().unwrap();
     received.value == Some(Position {x: 9, y: 4}) and sender.result() == Ok(Unit) and exchange(received).
 
-struct Other {value: Int}.
-
-impl ActorMessage for Other {
-    (p: Other) message(): Other -> p.
-}.
+struct Other implements ActorMessage {value: Int}.
 
 @test
 pub selection_preserves_nominal_types_arguments_and_order(): Bool ->

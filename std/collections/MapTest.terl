@@ -1,6 +1,7 @@
 import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
 import std.test.Test.{assert, assert_equal}.
 
 module std.collections.MapTest.
@@ -16,7 +17,7 @@ pub count_entries(iterator: Iterator[{Int, Int}], count: Int, total: Int): {Int,
 @test
 pub constructor_packs_entries(): Bool ->
     let users = Map({"alice", 1}, {"bob", 2});
-    assert_equal(2, users.size()).
+    assert_equal([{"alice", 1}, {"bob", 2}], users.entries()) and assert_equal(2, users.size()).
 
 @test
 pub constructor_replaces_duplicate_keys(): Bool ->
@@ -99,15 +100,13 @@ pub clear_removes_entries(): Bool ->
 @test
 pub enumerable_fold_counts_entries(): Bool ->
     let users = Map({"alice", 1}, {"bob", 2});
-    assert_equal(2, users.size()).
+    assert_equal(2, users.fold(0, (n: Int, _entry: {String, Int}) -> n + 1)).
 
 @test
-pub enumerable_map_yields_entry_pairs(): Bool ->
+pub enumerable_map_preserves_keys(): Bool ->
     let users = Map({"alice", 1});
-    case users.get("alice") {
-        Some(found) -> assert_equal(1, found);
-        None -> false
-    }.
+    let mapped = users.map((value: Int) -> value == 1);
+    mapped.get("alice") == Some(true) and users.get("alice") == Some(1).
 
 @test
 pub iterator_visits_every_entry_once(): Bool ->
@@ -117,3 +116,11 @@ pub iterator_visits_every_entry_once(): Bool ->
 @test
 pub entry_conversion_chains_and_replaces_duplicate_keys(): Bool ->
     [{"key", 1}, {"key", 2}].to_map().get("key") == Some(2).
+
+@test
+pub keyed_operations_preserve_entry_order_and_prior_values(): Bool ->
+    let values = Map({"z", 1}, {"a", 2}, {"b", 3});
+    let mapped = values.map((value: Int) -> value + 1);
+    let filtered = mapped.filter((pair: {String, Int}) -> let {_, v} = pair; v != 3);
+    filtered.each((_pair: {String, Int}) -> Unit) == Unit
+        and filtered.entries() == [{"z", 2}, {"b", 4}] and values.get("a") == Some(2).

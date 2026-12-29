@@ -1,0 +1,31 @@
+import std.core.Option.{None, Option}.
+import std.vm.Supervisor.{RestartClass, restart_backoff}.
+import vm.runtime.ActorStore.{ActorStore}.
+import vm.runtime.Child.
+import vm.runtime.Fiber.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue, tuple}.
+
+/**
+ * A replacement starts at the saved entry, never at the failed continuation.
+ * A pending restart retains the retired PID as its generation token.
+ */
+module vm.runtime.ManagedChild.
+
+pub struct ManagedChild {
+    child: Child,
+    entry: Fiber,
+    pid: Int,
+    restart: RestartClass,
+    recovery: Option[{ActorStore, Fiber}] = None,
+    running: Bool = true,
+    reason: Option[String] = None,
+    count: Int = 0,
+    delay: Int = 0,
+}.
+
+pub (item: ManagedChild) backoff(): Int ->
+    restart_backoff(item.child.initial, item.child.maximum, item.count + 1).
+
+pub (item: ManagedChild) snapshot(): RuntimeValue ->
+    tuple([IntValue(item.child.id), IntValue(item.pid), IntValue(item.count), BoolValue(item.running),
+        BoolValue(item.reason != None), IntValue(item.delay), IntValue(item.child.shutdown)]).

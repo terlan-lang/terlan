@@ -1,0 +1,48 @@
+import std.core.Option.{Option, Some}.
+
+module numeric.Dispatch.
+
+struct Pair {
+    left: Number,
+    right: Number,
+}.
+
+sum(a: Number, b: Number): Number -> a + b.
+difference(a: Number, b: Number): Number -> a - b.
+product(a: Number, b: Number): Number -> a * b.
+divide(a: Number, b: Number): Number -> a / b.
+negative(n: Number): Number -> -n.
+
+compare(a: Number, b: Number): Bool ->
+    a != b and a < b and a <= b and b > a and b >= a
+        and not (b < a) and not (b <= a) and not (a > b) and not (a >= b).
+
+@test
+pub integer_pairs_keep_signed_division_and_integer_tags(): Bool ->
+    type_of(sum(5, 2)) == Int and type_of(negative(7)) == Int
+        and divide(-7, 2) == -3 and type_of(divide(-7, 2)) == Int
+        and difference(5, 2) == 3 and product(5, 2) == 10 and compare(2, 5).
+
+mixed(a: Number, b: Number): Bool ->
+    type_of(sum(a, b)) == Float and type_of(difference(a, b)) == Float
+        and type_of(product(a, b)) == Float and type_of(divide(a, b)) == Float
+        and sum(a, b) == 7.0 and product(a, b) == 10.0 and difference(a, b) == 3.0
+        and divide(a, b) == 2.5 and compare(b, a).
+
+@test
+pub promotion_depends_on_both_tags_in_source_order(): Bool ->
+    mixed(5, 2.0) and mixed(5.0, 2) and mixed(5.0, 2.0)
+        and negative(0.0) == 0 and type_of(negative(-0.25)) == Float.
+
+recover(value: Option[Pair], cb: (Number, Number) -> Number): Number ->
+    case value {
+        Some(pair) -> cb(pair.left, pair.right);
+        _ -> 0
+    }.
+
+@test
+pub concrete_tags_cross_closures_records_and_option_payloads(): Bool ->
+    let exact = Some(Pair(9_007_199_254_740_993, 9_007_199_254_740_992));
+    let fractional = Some(Pair(9, 0.125));
+    recover(exact, difference) == 1 and recover(fractional, difference) == 8.875
+        and type_of(recover(exact, sum)) == Int and type_of(recover(fractional, sum)) == Float.

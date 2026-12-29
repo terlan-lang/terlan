@@ -1,0 +1,52 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.PersistentActor.{Persistable}.
+import std.vm.Supervisor.{PersistentSchema, Supervisor}.
+import std.vm.{Bytes, Supervisor}.
+
+module store.State.
+
+type Side: Int =
+    UP = 1 // First direction.
+    | DOWN = 2. // Second direction.
+
+struct Coordinate {x: Int}.
+struct Point includes Coordinate {y: Int}.
+struct Box[T] {value: T}.
+
+struct State {
+    count: Int,
+    rate: Float,
+    active: Bool,
+    label: String,
+    done: Unit,
+    point: Point,
+    side: Side,
+    pair: {Int, Bool},
+    nested: {String, {Int, Bool}},
+    ids: List[Int],
+    flags: List[Bool],
+    names: List[String],
+    rows: List[List[Int]],
+    points: List[Point],
+    index: Map[Int, Bool],
+    keys: Set[Int],
+    present: Option[Point],
+    missing: Option[Int],
+    success: Result[Bool, Int],
+    failure: Result[Int, String],
+    data: Box[Bytes],
+}.
+
+checked[T: Persistable](schema: PersistentSchema[T], value: T): {PersistentSchema[T], T} ->
+    {schema, value}.
+
+pub main(): {PersistentSchema[State], State} ->
+    let point = Point {x: 4, y: 1};
+    let state = State(42, -1.25, true, "row", Unit, point, Side.DOWN, {1, true},
+        {"v", {2, true}}, [1, 2], [true], ["a"], [[1, 2]], [point],
+        Map[Int, Bool]({1, true}), Set[Int](3, 1), Some(point), None,
+        Ok(false), Err("bad"), Box[Bytes](Bytes.from_utf8("state")));
+    checked(Supervisor.persistent_schema[State]("Item", 1), state).

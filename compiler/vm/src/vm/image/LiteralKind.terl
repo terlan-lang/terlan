@@ -8,4 +8,5 @@ pub type LiteralKind: Int =
     | TRUE = 4      // The true Boolean value.
     | TEXT = 5      // A UTF-8 string.
     | SYMBOL = 6    // A linked atom name, never a host atom ID.
-    | VARIANT = 7.  // A nominal enumeration tag and its scalar payload.
+    | VARIANT = 7   // A nominal enumeration tag and its scalar payload.
+    | BYTES = 8.    // A length-prefixed binary constant.

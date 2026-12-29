@@ -67,11 +67,28 @@ fi
 compile() {
     env -i "$1" --build --target linux-x86_64-host --std ../../std "$2" ../programs
 }
+# Use only the freshly built second generation to produce the trusted
+# worker and its supervisor. Both are private to this build. An error
+# aborts the stage without falling back to an in-process parse.
+compile_staged() {
+    local compiler=$1 destination=$2 bootstrap=../programs/bootstrap
+    env -i "$compiler" --build --std ../../std "$stage/parser.bin" \
+        src ../vm/src "$bootstrap/Parse.terl"
+    env -i "$compiler" --build --target linux-x86_64-host --std ../../std \
+        "$stage/driver" src ../vm/src "$bootstrap/host" "$bootstrap/Stage.terls"
+    env -i "$stage/driver" "$stage/parser.bin" --build --profile --std ../../std \
+        "$destination" ../programs
+    rm -- "$stage/driver" "$stage/parser.bin"
+}
 build_stage() {
     mkdir "$2"
     env -i "$1" --build --target linux-x86_64-host --std ../../std \
         "$2/RunImage" ../vm/src ../vm/scripts/RunImage.terls
-    env -i "$1" --build --std ../../std "$2/compiler.bin" ../programs
+    if [[ ${3:-} == --staged ]]; then
+        compile_staged "$1" "$2/compiler.bin"
+    else
+        env -i "$1" --build --std ../../std "$2/compiler.bin" ../programs
+    fi
     env -i "$2/RunImage" --emit-host "$2/compiler.bin" "$2/Compile"
 }
 
@@ -80,7 +97,7 @@ build_stage() {
 env -i "$seed" --build --target linux-x86_64-host --std ../../std \
     "$stage/transition" src ../vm/src ../programs/bootstrap/Build.terl
 build_stage "$stage/transition" "$stage/second"
-build_stage "$stage/second/Compile" "$stage/third"
+build_stage "$stage/second/Compile" "$stage/third" "${1:-}"
 compile "$stage/third/Compile" "$stage/direct"
 cmp "$stage/direct" "$stage/third/Compile"
 for tool in Compile RunImage compiler.bin; do
@@ -122,7 +139,7 @@ verify_seed() {
     mkdir "$clean"
     tar -C ../.. --exclude=_build --exclude=.terlan -cf - compiler/build.sh \
         compiler/{frontend,vm,programs}/{src,terlan.toml} compiler/vm/scripts/RunImage.terls \
-        compiler/programs/bootstrap/Build.terl std |
+        compiler/programs/bootstrap std |
         tar -C "$clean" -xf -
     (
         cd "$clean"

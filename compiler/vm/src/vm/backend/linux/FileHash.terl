@@ -1,5 +1,5 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.Sha256Blocks.
+import vm.backend.amd64.{Sha256Blocks, Storage}.
 
 /**
  * Hash an already checked regular file. The descriptor stays private
@@ -12,6 +12,9 @@ module vm.backend.linux.FileHash.
 
 blocks(out: Assembler, loop: {Int, Int}, compress: {Int, Int}): Assembler ->
     let base = out.emit([0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24, 32, 1, 0, 0]);
+    compress_range(base, loop, compress).
+
+compress_range(base: Assembler, loop: {Int, Int}, compress: {Int, Int}): Assembler ->
     let step = base.label(loop).branch([0xe8], compress).emit([0x48, 0x83, 0xc6, 64, 0x41, 0x83, 0xea, 64]);
     step.branch([0x0f, 0x85], loop).
 
@@ -42,19 +45,19 @@ consume(out: Assembler, continued: Bool, compress: {Int, Int}, finish: {Int, Int
  * Include 0x80 and the original bit count in the final whole blocks.
  * Round (occupied + 9) up to a multiple of 64 before storing the length.
  */
-finalize(out: Assembler, compress: {Int, Int}): Assembler ->
+finalize(out: Assembler, compress: {Int, Int}, group: Int): Assembler ->
     let tail = out.emit([0xb9, 128, 0, 0, 0, 0x4a, 0x8d, 0xbc, 0x14, 32, 1, 0, 0, 0x31, 0xc0, 0xf3, 0xaa]);
     let marker = tail.emit([0x42, 0xc6, 0x84, 0x14, 32, 1, 0, 0, 128, 0x41, 0x83, 0xc2, 72, 0x41, 0x83, 0xe2, 0xc0]);
     let bits = marker.emit([0x48, 0x89, 0xe8, 0x48, 0xc1, 0xe0, 3, 0x48, 0x0f, 0xc8]);
     let padded = bits.emit([0x4a, 0x89, 0x84, 0x14, 24, 1, 0, 0]);
-    blocks(padded, {-151, 5}, compress).emit([0x31, 0xc0]).
+    blocks(padded, {group, 5}, compress).emit([0x31, 0xc0]).
 
 /**
  * Convert each little-endian word to big-endian hex using byte index
  * i XOR 3. Return a tagged String and the streamed byte count in R10.
  */
-publish(out: Assembler, digits: {Int, Int}): Assembler ->
-    let loop = {-151, 6};
+publish(out: Assembler, digits: {Int, Int}, group: Int): Assembler ->
+    let loop = {group, 6};
     let header = out.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x48, 0xc7, 7, 64, 0, 0, 0]);
     let buffer = header.emit([0x49, 0x8d, 0x45, 16, 0x48, 0x89, 0x47, 8, 0x48, 0x83, 0xc7, 16, 0x49, 0x89, 0xea]);
     let table = buffer.branch([0x48, 0x8d, 0x35], digits).emit([0x31, 0xc9]);
@@ -62,6 +65,41 @@ publish(out: Assembler, digits: {Int, Int}): Assembler ->
     let split = octet.emit([0x89, 0xc2, 0xc1, 0xe8, 4, 0x83, 0xe2, 15]);
     let pair = split.emit([0x8a, 4, 6, 0xaa, 0x8a, 4, 0x16, 0xaa, 0xff, 0xc1, 0x83, 0xf9, 32]);
     pair.branch([0x0f, 0x82], loop).emit([0x4c, 0x89, 0xe8, 0x49, 0x83, 0xc5, 80, 0xba, 5, 0, 0, 0]).
+
+initialize(saved: Assembler, initial: {Int, Int}): Assembler ->
+    saved.branch([0x48, 0x8d, 0x35], initial).emit([0x48, 0x89, 0xe7, 0xb9, 8, 0, 0, 0, 0xf3, 0xa5]).
+
+tables(result: Assembler, digits: {Int, Int}, compress: {Int, Int}, initial: {Int, Int}): Assembler ->
+    when { false <- result.defined(digits) } else { _ -> result };
+    let table = result.label(digits).emit([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]);
+    Sha256Blocks.routine(table, compress, initial).
+
+/**
+ * RAX points to a checked Bytes header. Charge each started 16 KiB
+ * chunk once, as for file reads. Consume full blocks from the view's
+ * data pointer. Only the final 0..63 bytes need a padded stack copy.
+ * The 480 bytes hold state, schedule, partial block and padding.
+ */
+pub snapshot(out: Assembler): Assembler ->
+    let entry = {-257, 0};
+    let done = {-257, 1};
+    let tail = {-257, 2};
+    let initial = {-151, 7};
+    let compress = {-151, 8};
+    let digits = {-151, 13};
+    let called = Storage.reserve(out, 80).branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> called };
+    let saved = called.branch([0xe9], done).label(entry).emit([0x53, 0x55, 0x48, 0x81, 0xec, 0xe0, 1, 0, 0]);
+    let view = saved.emit([0x49, 0x8b, 0x2c, 4, 0x49, 0x8b, 0x5c, 4, 8, 0x4c, 1, 0xe3]);
+    let chunks = view.emit([0x48, 0x8d, 0x8d, 255, 63, 0, 0, 0x48, 0xc1, 0xe9, 14]);
+    let charged = chunks.emit([0x49, 0x29, 0xcf]).branch([0x0f, 0x82], {-2, 71});
+    let pointers = initialize(charged, initial).emit([0x48, 0x89, 0xe7, 0x48, 0x89, 0xde]);
+    let full = pointers.emit([0x49, 0x89, 0xea, 0x49, 0x83, 0xe2, 0xc0]).branch([0x0f, 0x84], tail);
+    let partial = compress_range(full, {-257, 4}, compress).label(tail).emit([0x41, 0x89, 0xea, 0x41, 0x83, 0xe2, 63]);
+    let copied = partial.emit([0x44, 0x89, 0xd1, 0x48, 0x8d, 0xbc, 0x24, 32, 1, 0, 0, 0xf3, 0xa4]);
+    let result = publish(finalize(copied, compress, -257), digits, -257);
+    let restored = result.emit([0x48, 0x81, 0xc4, 0xe0, 1, 0, 0, 0x5d, 0x5b, 0xc3]);
+    tables(restored, digits, compress, initial).label(done).
 
 pub stream(out: Assembler): Assembler ->
     let initial = {-151, 7};
@@ -72,17 +110,16 @@ pub stream(out: Assembler): Assembler ->
     let done = {-151, 12};
     let digits = {-151, 13};
     let saved = out.emit([0x53, 0x55, 0x89, 0xfb, 0x31, 0xed, 0x48, 0x81, 0xec, 0xa0, 0x41, 0, 0]);
-    let state = saved.branch([0x48, 0x8d, 0x35], initial).emit([0x48, 0x89, 0xe7, 0xb9, 8, 0, 0, 0, 0xf3, 0xa5]);
+    let state = initialize(saved, initial);
     let data = consume(state, false, compress, finish, large, exhausted);
-    let success = finalize(data, compress).branch([0xe9], finish);
+    let success = finalize(data, compress, -151).branch([0xe9], finish);
     let fuel = success.label(exhausted).emit([0x89, 0xdf, 0xb8, 3, 0, 0, 0, 0x0f, 5]).branch([0xe9], {-2, 71});
     let overflow = fuel.label(large).emit([0xb8, 229, 255, 255, 255]);
     // Prefer a read error over a close error. Never retry close.
     let closed = overflow.label(finish).emit([0x89, 0xdf, 0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x59]);
     let ok = closed.emit([0x85, 0xc9, 0x0f, 0x45, 0xc1, 0x85, 0xc0]).branch([0x0f, 0x85], done);
-    let result = publish(ok, digits).label(done).emit([0x48, 0x81, 0xc4, 0xa0, 0x41, 0, 0, 0x5d, 0x5b, 0xc3]);
-    let table = result.label(digits).emit([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]);
-    Sha256Blocks.routine(table, compress, initial).
+    let result = publish(ok, digits, -151).label(done).emit([0x48, 0x81, 0xc4, 0xa0, 0x41, 0, 0, 0x5d, 0x5b, 0xc3]);
+    tables(result, digits, compress, initial).
 
 /**
  * A checkpoint holds the big-endian byte count, eight little-endian

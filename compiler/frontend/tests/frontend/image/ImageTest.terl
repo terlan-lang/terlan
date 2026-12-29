@@ -1,5 +1,5 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Library.{Library, effects, files, floats, list_files, lists, scalar}.
+import frontend.fixtures.Library.{Library, effects, files, floats, list_files, lists, mapping, scalar}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -14,9 +14,10 @@ import vm.backend.OutputTarget.{OutputTarget}.
 import vm.backend.amd64.Assembler.
 import vm.executable.Op.{Op}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{EntryPoint, Program}.
+import vm.executable.{EntryPoint, Instruction, Program}.
 import vm.image.ImageCodes.{version}.
 import vm.image.{ImageDecoder, ImageEncoder, Writer}.
+import vm.runtime.Launch.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, RecordValue, StringValue, describe}.
 import vm.runtime.Trap.{Trap}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -32,6 +33,39 @@ compile(text: String, mode: Mode, platform: Bool): Option[Program] ->
         _ -> None
     };
     Some(program).
+
+folded(entry: {Int, Instruction}): Bool ->
+    let {_, call} = entry;
+    case call.intrinsic {
+        Some(binding) -> binding.operation.fused_constructor();
+        None -> false
+    }.
+
+@test
+pub folded_constructor_keeps_coverage_without_a_callable_body(): Bool ->
+    verify(mapping(), (input) ->
+        let head = "import std.collections.Map. import std.core.Option.{Some}. module app.Main. ";
+        let source = head + "pub main(): Bool -> Map({1, Some(true)}).size() == 1.";
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(source);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Some(body) <- copy.functions.get(entry.address);
+            [{_, call}] <- body.code.entries().filter(folded);
+            Op.INTRINSIC <- call.op;
+            Some(origin) <- call.target;
+            None <- copy.functions.get(origin);
+            Ok(plain) <- program.execute(entry.address, 500, 60, 4096);
+            Ok(traced) <- copy.execute_with(entry.address, Launch([], coverage = true), 500, 60, 4096)
+        } else {
+            _ -> false
+        };
+        let hits = traced.profile.entered;
+        plain.profile.entered.is_empty() and traced.passed_test() and hits.contains(entry.address) and hits.contains(origin)
+            and not (call {target: None}).valid_form() and traced.value == plain.value
+            and traced.allocated_bytes == plain.allocated_bytes and traced.steps == plain.steps).
 
 @test
 pub tuple_generators_keep_their_input_and_result_types(): Bool ->

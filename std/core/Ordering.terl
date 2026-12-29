@@ -67,7 +67,7 @@ pub type Gt.
  *    }.
  * ```
  */
-pub type Comparison = Lt | Eq | Gt.
+pub type Comparison implements Ordering = Lt | Eq | Gt.
 
 /**
  * Compares two `Comparison` values using declaration order.
@@ -77,9 +77,6 @@ pub type Comparison = Lt | Eq | Gt.
  * equal, and `Gt` when `left` comes after `right`.
  * Transformation: orders the closed comparison result domain as
  * `Lt < Eq < Gt`.
- *
- * This function is the named implementation hook for compiler-known
- * `std.core.Ordering[Comparison]` conformance in 0.0.1.
  *
  * ```terlan
  * module comparison_compare_example.
@@ -175,120 +172,4 @@ pub from_string(value: String): Option[Comparison] ->
  */
 pub trait Ordering[T] {
     (left: T) compare(right: T): Comparison.
-}.
-
-/**
- * Implements total ordering for `Bool`.
- *
- * Input: two `Bool` values.
- * Output: `Lt`, `Eq`, or `Gt` using `false < true`.
- * Transformation: compares the inputs without changing either value.
- */
-pub impl Ordering for Bool {
-    (left: Bool) compare(right: Bool): Comparison ->
-        case left == right {
-            true -> Eq;
-            false ->
-                case left {
-                    false -> Lt;
-                    true -> Gt
-                }
-        }.
-}.
-
-/**
- * Implements total ordering for `Int`.
- *
- * Input: two `Int` values.
- * Output: `Lt`, `Eq`, or `Gt` using numeric integer ordering.
- * Transformation: compares the inputs without changing either value.
- */
-pub impl Ordering for Int {
-    (left: Int) compare(right: Int): Comparison ->
-        case left == right {
-            true -> Eq;
-            false ->
-                case left < right {
-                    true -> Lt;
-                    false -> Gt
-                }
-        }.
-}.
-
-/**
- * Implements total ordering for finite `Float` values.
- *
- * Input: two finite `Float` values.
- * Output: `Lt`, `Eq`, or `Gt` using numeric float ordering.
- * Transformation: compares the inputs without changing either value.
- */
-pub impl Ordering for Float {
-    (left: Float) compare(right: Float): Comparison ->
-        case left == right {
-            true -> Eq;
-            false ->
-                case left < right {
-                    true -> Lt;
-                    false -> Gt
-                }
-        }.
-}.
-
-/**
- * Implements total ordering for `String`.
- *
- * Input: two UTF-8 `String` values.
- * Output: `Lt`, `Eq`, or `Gt` using Terlan's stable source string ordering.
- * Transformation: compares the inputs without changing either value.
- */
-pub impl Ordering for String {
-    (left: String) compare(right: String): Comparison ->
-        case left == right {
-            true -> Eq;
-            false ->
-                case left < right {
-                    true -> Lt;
-                    false -> Gt
-                }
-        }.
-}.
-
-/**
- * Implements total ordering for `Unit`.
- *
- * Input: two `Unit` values.
- * Output: always `Eq`.
- * Transformation: exposes the singleton unit comparison through the
- * `Ordering[Unit]` trait without inspecting either input.
- */
-pub impl Ordering for Unit {
-    (_left: Unit) compare(_right: Unit): Comparison ->
-        Eq.
-}.
-
-/**
- * Implements total ordering for `Comparison`.
- *
- * Input: two `Comparison` values.
- * Output: `Lt`, `Eq`, or `Gt` using declaration order `Lt < Eq < Gt`.
- * Transformation: compares the closed comparison result domain without
- * changing either input and exposes that order through
- * `std.core.Ordering[Comparison]`.
- */
-pub impl Ordering for Comparison {
-    (left: Comparison) compare(right: Comparison): Comparison ->
-        case left == right {
-            true -> Eq;
-            false ->
-                case left {
-                    Lt -> Lt;
-                    Eq ->
-                        case right {
-                            Lt -> Gt;
-                            Eq -> Eq;
-                            Gt -> Lt
-                        };
-                    Gt -> Gt
-                }
-        }.
 }.

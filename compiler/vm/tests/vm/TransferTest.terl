@@ -31,5 +31,5 @@ hidden(value: RuntimeValue): Bool ->
 
 @test
 pub prepared_entries_reject_nested_handles_in_keys_and_members(): Bool ->
-    hidden(JsonHandle(1)) and hidden(ProcessHandle([1, 0, 0]))
+    hidden(JsonHandle(1)) and hidden(ProcessHandle(0, [1, 0, 0]))
         and hidden(TaskHandle(2)) and hidden(ClosureValue(capture(IntValue(0)))).

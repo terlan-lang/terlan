@@ -1,0 +1,185 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Data, binder, outer_name}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ClauseType.{ClauseType, Solution}.
+import frontend.typing.ValueTypes.{Context, Owner, owner, parts, type_at}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Collect constraints in the declaring module. A pattern variable is
+ * scoped to its own arm, even if another arm repeats the spelling.
+ */
+module frontend.typing.ClausePatterns.
+
+pub struct ClausePatterns {
+    context: Context,
+    doc: Document,
+    bindings: Map[Int, ClauseType] = Map[Int, ClauseType](),
+    solution: Solution,
+}.
+
+pub (state: ClausePatterns) collect(ids: List[Int], found: List[ClauseType]): Option[{ClausePatterns, List[ClauseType]}] ->
+    case ids {
+        [] -> Some({state, found});
+        [id | more] -> when {
+            Some({next, value}) <- state.read(id)
+        } else { _ -> None };
+        let _found = found.push(value);
+        next.collect(more, found)
+    }.
+
+(state: ClausePatterns) bind(id: Int): Option[{ClausePatterns, ClauseType}] ->
+    let node = state.doc.tree.nodes[id];
+    let value = ClauseType(node.anchor, variable = Some(id));
+    let bindings = state.bindings;
+    if {
+        node.kind == Kind.WILDCARD -> Some({state, value});
+        bindings.contains_key(node.anchor.symbol) -> None;
+        _ -> (bindings.put(node.anchor.symbol, value); Some({state {bindings}, value}))
+    }.
+
+(state: ClausePatterns) list(id: Int): Option[{ClausePatterns, ClauseType}] ->
+    let context = state.context;
+    when {
+        Some(target) <- context.list_owner();
+        [head, tail] <- state.doc.children(id);
+        Some({first, element}) <- state.read(head);
+        Some({next, rest}) <- first.read(tail)
+    } else { _ -> None };
+    let value = ClauseType(state.doc.tree.nodes[id].anchor, owner = Some(target), parts = [element]);
+    when { Some(solution) <- next.solution.unify(rest, value) } else { _ -> None };
+    Some({next {solution}, value}).
+
+/**
+ * Allocate slots by declaration position. A nullary alternative can
+ * leave a slot open for another arm or a result constraint to solve.
+ */
+slots(doc: Document, ids: List[Int], key: Int, token: Token, values: List[ClauseType],
+    names: Map[Int, ClauseType]): {List[ClauseType], Map[Int, ClauseType]} ->
+    case ids {
+        [] -> {values, names};
+        [id | more] ->
+            let variable = ClauseType(token, variable = Some(key));
+            let _names = names.put(binder(doc, id), variable);
+            let _values = values.push(variable);
+            slots(doc, more, key - 1, token, values, names)
+    }.
+
+projection(doc: Document, ids: List[Int], args: List[Int], names: Map[Int, ClauseType],
+    result: Map[Int, ClauseType]): Option[Map[Int, ClauseType]] ->
+    case {ids, args} {
+        {[], []} -> Some(result);
+        {[id | more], [arg | rest]} -> when {
+            Some(name) <- outer_name(doc, arg);
+            Some(value) <- names.get(name.symbol)
+        } else { _ -> None };
+        let _result = result.put(binder(doc, id), value);
+        projection(doc, more, rest, names, result);
+        _ -> None
+    }.
+
+(state: ClausePatterns) alternative(target: Owner, choices: List[Int]): Option[Int] ->
+    case choices {
+        [] -> None;
+        [id | more] -> if {
+            type_at(state.context, target.module_id, id).owner == Some(target) -> Some(id);
+            _ -> state.alternative(target, more)
+        }
+    }.
+
+(state: ClausePatterns) fields(doc: Document, info: Data, variables: Map[Int, ClauseType],
+    ids: List[Int], positions: List[Int], named: Bool): Option[ClausePatterns] ->
+    case ids {
+        [] where named or positions.is_empty() -> Some(state);
+        [] -> None;
+        [id | more] ->
+            let node = state.doc.tree.nodes[id];
+            let pattern = if { node.kind == Kind.PATTERN_FIELD -> id - 1; _ -> id };
+            let field = if {
+                named -> when {
+                    Some(key) <- Lexer.lookup(state.doc.text, node.anchor, doc.text, doc.scan.symbols);
+                    Some(member) <- info.fields.get(key.id)
+                } else { _ -> None };
+                Some({member.annotation, positions});
+                _ -> case positions { [value | rest] -> Some({value, rest}); [] -> None }
+            };
+            when { Some({annotation, rest}) <- field } else { _ -> None };
+            if {
+                state.doc.tree.nodes[pattern].kind == Kind.WILDCARD ->
+                    state.fields(doc, info, variables, more, rest, named);
+                _ -> when {
+                    Some(name) <- outer_name(doc, annotation);
+                    Some(expected) <- variables.get(name.symbol);
+                    Some({next, actual}) <- state.read(pattern);
+                    Some(solution) <- next.solution.unify(actual, expected)
+                } else { _ -> None };
+                (next {solution}).fields(doc, info, variables, more, rest, named)
+            }
+    }.
+
+/**
+ * Project union arguments through the actual alternative declaration.
+ * Never infer a parent from a constructor name or a payload position.
+ */
+(state: ClausePatterns) nominal(id: Int): Option[{ClausePatterns, ClauseType}] ->
+    let node = state.doc.tree.nodes[id];
+    let context = state.context;
+    let named = node.kind == Kind.RECORD_PATTERN;
+    when {
+        Some(target) <- owner(context, context.current, node.anchor);
+        source <- context.sources[target.module_id];
+        Some(data) <- source.data.get(target.declaration);
+        Some(parent) <- case source.unions.get(target.symbol) {
+            Some([item]) where not named and (item.exported or target.module_id == context.current) ->
+                Some(Owner(item.node, target.module_id, item.name.symbol));
+            None -> Some(target);
+            _ where named -> Some(target);
+            _ -> None
+        };
+        Some(info) <- source.data.get(parent.declaration)
+    } else { _ -> None };
+    let key = -1 - id * source.doc.tree.limits.nodes;
+    let {args, names} = slots(source.doc, info.variables, key, node.anchor, [], Map[Int, ClauseType]());
+    let resolved = if {
+        parent == target -> Some(names);
+        _ -> case state.alternative(target, info.alternatives) {
+            None -> None;
+            Some(arm) -> projection(source.doc, data.variables, parts(source.doc, arm), names, Map[Int, ClauseType]())
+        }
+    };
+    let children = if {
+        named -> state.doc.children(id);
+        node.first < id -> state.doc.children(id - 1);
+        _ -> []
+    };
+    when {
+        Some(variables) <- resolved;
+        Some(next) <- state.fields(source.doc, data, variables, children, data.members, named)
+    } else { _ -> None };
+    Some({next, ClauseType(node.anchor, owner = Some(parent), parts = args)}).
+
+pub (state: ClausePatterns) read(id: Int): Option[{ClausePatterns, ClauseType}] ->
+    let node = state.doc.tree.nodes[id];
+    case node.kind {
+        Kind.PARAM where state.doc.tree.nodes[id - 1].first == node.first -> state.read(id - 1);
+        Kind.BINDING -> state.bind(id);
+        Kind.WILDCARD -> state.bind(id);
+        Kind.REF -> case state.bindings.get(node.anchor.symbol) {
+            Some(value) -> Some({state, value});
+            None -> None
+        };
+        Kind.CONS_PATTERN -> state.list(id);
+        Kind.RECORD_PATTERN -> state.nominal(id);
+        Kind.VARIANT -> state.nominal(id);
+        _ where node.kind == Kind.TUPLE or (node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC) ->
+            when { Some({next, items}) <- state.collect(state.doc.children(id), []) } else { _ -> None };
+            Some({next, ClauseType(node.anchor, parts = items)});
+        _ where (node.kind == Kind.PATTERN_LITERAL or node.kind.enum_literal())
+            and node.anchor.tag.literal_provider() != Provider.ORDINARY -> Some({state, ClauseType(node.anchor)});
+        _ -> None
+    }.

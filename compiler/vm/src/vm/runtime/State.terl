@@ -1,12 +1,12 @@
 import std.collections.Map.
 import std.core.Option.{Option}.
 import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonNode}.
+import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.executable.Instruction.
-import vm.json.JsonNode.{JsonNode}.
 import vm.runtime.RuntimeValue.{IntValue, RuntimeValue}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.{slot_bytes}.
 import vm.runtime.{Checkpoint, ExecutionProfile, Remaining}.
 
 module vm.runtime.State.
@@ -19,6 +19,7 @@ pub struct State {
     profile: ExecutionProfile = ExecutionProfile(),
     json: Map[Int, JsonNode] = Map[Int, JsonNode](),
     temporary: Map[String, String] = Map[String, String](),
+    actor: Int = 0, // A task shares the mailbox of its spawning actor.
 }.
 
 pub (state: State) with_value(item: RuntimeValue): State ->

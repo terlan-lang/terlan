@@ -1,0 +1,43 @@
+import std.time.Clock.
+import std.vm.{Message, Process}.
+
+module tests.language.VmElapsedTest.
+
+pub spawn_814(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    let done = Clock.sleep_ms(60_000);
+    parent.send(Message.wrap[Int](if { done -> 1; _ -> 2 })).
+
+pub spawn_815(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    let started = Clock.monotonic_time_ns();
+    let done = Clock.sleep_ms(2);
+    let elapsed = Clock.monotonic_time_ns() - started;
+    parent.send(Message.wrap[Int](if { done and elapsed >= 2_000_000 -> 42; _ -> 0 })).
+
+/**
+ * A pending long wait cannot stall a runnable peer or win over an
+ * earlier elapsed deadline. Cancellation releases the parked continuation.
+ */
+@test
+pub earlier_wait_runs_while_a_peer_is_asleep(): Bool ->
+    let target = Process.current[Int]();
+    let long = Process.entry[Process[Int]](814).spawn();
+    let short = Process.entry[Process[Int]](815).spawn();
+    _ <- long.send(Message.wrap[Process[Int]](target));
+    _ <- short.send(Message.wrap[Process[Int]](target));
+    let first = Process.receive[Int]().unwrap();
+    _ <- long.cancel();
+    first == 42.
+
+@test
+pub logical_timer_can_cancel_an_elapsed_wait(): Bool ->
+    let target = Process.current[Int]();
+    let peer = Process.entry[Process[Int]](814).spawn();
+    _ <- peer.send(Message.wrap[Process[Int]](target));
+    _ <- Process.timer(2).sleep();
+    _ <- peer.cancel();
+    let started = Clock.monotonic_time_ns();
+    let ok = Clock.sleep_ms(2);
+    _ <- target.send(Message.wrap[Int](7));
+    ok and Clock.monotonic_time_ns() - started >= 2_000_000 and Process.receive[Int]().unwrap() == 7.

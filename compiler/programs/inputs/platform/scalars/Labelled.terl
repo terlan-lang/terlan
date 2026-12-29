@@ -1,0 +1,13 @@
+import std.scalars.Scaling.
+
+module std.scalars.Labelled.
+
+pub struct Amount {
+    value: Int,
+    fee: Int = 0,
+    factor: Int = 1,
+}.
+
+pub total(): Int ->
+    let row = Amount(4, factor = 2);
+    Scaling.scale(row.value, offset = row.factor).

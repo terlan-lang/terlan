@@ -15,7 +15,7 @@ import vm.executable.Program.
  */
 module vm.backend.amd64.Callbacks.
 
-first_tag(): Int -> 1073741824.
+pub first_tag(): Int -> 1073741824.
 
 pub dispatcher(): {Int, Int} -> {-9, 0}.
 

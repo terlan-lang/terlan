@@ -1,14 +1,17 @@
+import frontend.typing.FieldOrder.
 import frontend.annotations.Word.{Word}.
-import frontend.linking.Declarations.{binder}.
+import frontend.linking.Declarations.{Slot, binder}.
 import frontend.linking.Modules.{Source}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.CallTargets.{Target}.
-import frontend.typing.ValueTypes.{Context, ValueType, type_at}.
+import frontend.typing.PatternTypes.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, element, provider, type_at}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
 
 /**
  * Select the platform contract once, before generic bounds are solved.
@@ -58,6 +61,7 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
     };
     let selected = case binding.path {
         None -> case key {
+            {"encode", false} -> Some(Primitive.JSON_ENCODE);
             {"null", false} -> Some(Primitive.JSON_NULL);
             {"bool", false} -> Some(Primitive.JSON_BOOL);
             {"int", false} -> Some(Primitive.JSON_INT);
@@ -101,4 +105,89 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
     case selected {
         Some(op) where op.json_arity() == Some(target.signature.parameters.length() + receiver) -> selected;
         _ -> None
+    }.
+
+/**
+ * Share the collection test between marker checking and projection.
+ * A JSON object needs actual String keys, even when the map is empty.
+ */
+pub collection_value(context: Context, item: ValueType): Option[ValueType] ->
+    case PatternTypes.map_types(context, item) {
+        Some({key, value}) where provider(context, key) == Provider.STRING -> Some(value);
+        Some(_) -> None;
+        None -> element(context, item)
+    }.
+
+/** Only the standard encoder marker admits recursively encodable collections. */
+pub encoder(context: Context, contract: Owner): Bool ->
+    let source = context.sources[contract.module_id];
+    let doc = source.doc;
+    when {
+        [root, namespace, name] <- doc.children(source.declaration);
+        Tag.STD <- doc.tree.nodes[root].anchor.tag;
+        true <- named(doc, namespace) == "data" and named(doc, name) == "Json"
+    } else { _ -> false };
+    named(doc, doc.tree.nodes[contract.declaration].first) == "JsonEncodable".
+
+/** A structural literal uses canonical order. Named tuples keep declaration order.
+ * Resolve every alias member with its actual type arguments before erasure. */
+pub fields(context: Context, item: ValueType): Option[List[{String, ValueType}]] ->
+    if {
+        not item.labels.is_empty() -> structural(context.sources[item.module_id].doc, item.labels, item.components, []);
+        _ -> when {
+            Some(target) <- item.owner;
+            source <- context.sources[target.module_id];
+            kind <- source.doc.tree.nodes[target.declaration].kind;
+            true <- kind == Kind.ALIAS or kind == Kind.STRUCTURE;
+            Some(data) <- source.data.get(target.declaration);
+            false <- data.tagged
+        } else { _ -> None };
+        if {
+            kind == Kind.STRUCTURE and not data.parents.is_empty() -> case context.layout(target) {
+                Some(layout) -> included(context, item, layout.ordered, []);
+                None -> None
+            };
+            data.members.length() != data.fields.size() or (kind == Kind.ALIAS and data.members.is_empty()) -> None;
+            _ -> members(context, item, source.doc, data.members, [])
+        }
+    }.
+
+structural(doc: Document, labels: List[Int], types: List[Option[ValueType]], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case {labels, types} {
+        {[], []} -> Some(result);
+        {[label | more], [Some(field) | rest]} -> when {
+            Some(name) <- FieldOrder.spelling(doc, label)
+        } else { _ -> None };
+        (result.push({name, field}); structural(doc, more, rest, result));
+        _ -> None
+    }.
+
+members(context: Context, item: ValueType, doc: Document, ids: List[Int], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case ids {
+        [] -> Some(result);
+        [id | more] -> when {
+            label <- doc.tree.nodes[id].first - 1;
+            Kind.BINDING <- doc.tree.nodes[label].kind;
+            name <- named(doc, label);
+            Some({index, field}) <- context.public_field(item, name);
+            true <- index == result.length()
+        } else { _ -> None };
+        (result.push({name, field}); members(context, item, doc, more, result))
+    }.
+
+/**
+ * An included field uses the spelling from its declaring source and
+ * the visibility and instantiated type from the receiving record.
+ */
+included(context: Context, item: ValueType, slots: List[Slot], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case slots {
+        [] -> Some(result);
+        [slot | more] -> when {
+            {origin, _} <- slot.origin;
+            doc <- context.sources[origin].doc;
+            name <- named(doc, doc.tree.nodes[slot.field.annotation].first - 1);
+            Some({index, field}) <- context.public_field(item, name);
+            true <- index == result.length()
+        } else { _ -> None };
+        (result.push({name, field}); included(context, item, more, result))
     }.

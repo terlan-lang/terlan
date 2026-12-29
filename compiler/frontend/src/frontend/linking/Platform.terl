@@ -1,12 +1,12 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Declarations.{contains_parameter, declaration}.
-import frontend.linking.Imports.{module_path}.
+import frontend.linking.Imports.{member_tail, module_path}.
 import frontend.linking.Modules.{Failure, Source}.
 import frontend.linking.{LibraryIndex, LibraryPlan}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{helpers}.
 import frontend.syntax.Tag.{Tag}.
-import std.collections.List.
+import std.collections.{List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Provider.{Provider}.
@@ -69,7 +69,7 @@ local_receiver(source: Source, site: Int, roots: List[Int]): Bool ->
             not contains_parameter(doc, head.generics, owner) and not contains_parameter(doc, method.generics, owner)
     }.
 
-qualified(source: Source, sites: List[Int]): Bool ->
+qualified(source: Source, sites: List[Int], grouped: Set[Int]): Bool ->
     case sites {
         [] -> true;
         [id | more] ->
@@ -78,65 +78,94 @@ qualified(source: Source, sites: List[Int]): Bool ->
                 nodes[id].kind != Kind.SELECT -> true;
                 nodes[id - 1].kind == Kind.REF and nodes[id - 1].anchor.tag == Tag.NAME ->
                     local_receiver(source, id, source.doc.roots());
-                _ -> module_name(source, nodes[id - 1].anchor.symbol, source.imports)
+                _ -> grouped.contains(nodes[id - 1].anchor.symbol)
+                    or module_name(source, nodes[id - 1].anchor.symbol, source.imports)
             };
-            known and qualified(source, more)
+            known and qualified(source, more, grouped)
     }.
 
 segment(source: Source, id: Int): String ->
     let name = source.doc.tree.nodes[id].anchor;
     source.doc.text.utf8_slice(name.start, name.stop - name.start).
 
-children(source: Source, dir: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+/**
+ * A group can select directory children or members of a single file.
+ * Record only confirmed module bindings, under their local names.
+ * Reuse the same probes for dependency order and receiver discovery.
+ */
+struct Discovery {
+    index: LibraryIndex,
+    paths: List[String] = [],
+    grouped: Set[Int] = Set[Int](),
+}.
+
+(found: Discovery) children(source: Source, dir: String, ids: List[Int]): Result[Discovery, Failure] ->
     case ids {
-        [] -> Ok({index, paths});
+        [] -> Ok(found);
         [id | more] ->
-            let kind = source.doc.tree.nodes[id].kind;
+            let nodes = source.doc.tree.nodes;
+            let paths = found.paths;
             if {
-                kind == Kind.IMPORT_ALIAS -> children(source, dir, more, paths, index);
-                kind == Kind.IMPORT_ALL -> case index.entries(dir) {
+                nodes[id].kind == Kind.IMPORT_ALIAS -> found.children(source, dir, more);
+                nodes[id].kind == Kind.IMPORT_ALL -> case found.index.entries(dir) {
                     None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
-                    Some({next, files}) -> Ok({next, paths.concat(files)})
+                    Some({next, files}) -> Ok(found {index: next, paths: paths.concat(files)})
                 };
                 _ ->
                     let path = dir + "/" + segment(source, id) + ".terl";
-                    let {next, found} = index.exists(path);
-                    if {
-                        not found -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
-                        _ ->
-                            paths.push(path);
-                            children(source, dir, more, paths, next)
-                    }
+                    let {index, exists} = found.index.exists(path);
+                    when { true <- exists } else { _ -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED)) };
+                    let local = case more {
+                        [alias | _] where nodes[alias].kind == Kind.IMPORT_ALIAS -> alias;
+                        _ -> id
+                    };
+                    let grouped = found.grouped;
+                    let _name = grouped.add(nodes[local].anchor.symbol);
+                    let _file = paths.push(path);
+                    let next = found {index, paths, grouped};
+                    next.children(source, dir, more)
             }
     }.
 
-locate(source: Source, site: Int, path: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+(found: Discovery) locate(source: Source, site: Int, path: String, ids: List[Int]): Result[Discovery, Failure] ->
+    let paths = found.paths;
     case ids {
         [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
-            locate(source, site, path + "/" + segment(source, id), more, paths, index);
+            let child = path + "/" + segment(source, id);
+            if {
+                not member_tail(source, site, more) -> found.locate(source, site, child, more);
+                _ ->
+                    let {index, exists} = found.index.exists(child + ".terl");
+                    let next = found {index};
+                    if {
+                        exists -> (paths.push(child + ".terl"); Ok(next {paths}));
+                        _ -> next.locate(source, site, path, more)
+                    }
+            };
         _ ->
             let file = path + ".terl";
-            let {next, found} = index.exists(file);
+            let {index, exists} = found.index.exists(file);
+            let next = found {index};
             if {
-                found -> (paths.push(file); Ok({next, paths}));
+                exists -> (paths.push(file); Ok(next {paths}));
                 _ -> case ids {
                     [id | _] where source.doc.tree.nodes[id].kind != Kind.IMPORT_ALIAS ->
-                        children(source, path, ids, paths, next);
+                        next.children(source, path, ids);
                     _ -> Err(source.failure(site, DiagnosticCode.IMPORT_UNRESOLVED))
                 }
             }
     }.
 
-imports(source: Source, root: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+(found: Discovery) imports(source: Source, root: String, ids: List[Int]): Result[Discovery, Failure] ->
     case ids {
-        [] -> Ok({index, paths});
+        [] -> Ok(found);
         [site | more] -> case module_path(source, site) {
             [first | tail] where source.doc.tree.nodes[first].anchor.tag == Tag.STD ->
-                case locate(source, site, root, tail, paths, index) {
+                case found.locate(source, site, root, tail) {
                     Err(issue) -> Err(issue);
-                    Ok({next, files}) -> imports(source, root, more, files, next)
+                    Ok(next) -> next.imports(source, root, more)
                 };
-            _ -> imports(source, root, more, paths, index)
+            _ -> found.imports(source, root, more)
         }
     }.
 
@@ -180,10 +209,13 @@ implicit(source: Source, root: String, candidates: List[Provider], paths: List[S
  * demand a scalar method on a value returned by a different module.
  */
 pub dependencies(source: Source, root: String, index: LibraryIndex, dispatch: Bool): Result[{LibraryIndex, LibraryPlan}, Failure] ->
+    when {
+        Ok(found) <- Discovery(index).imports(source, root, source.imports)
+    } else { Err(issue) -> Err(issue) };
     let eager = dispatch or source.doc.tree.dispatch or not source.assertions.is_empty()
         or source.provider == Provider.INTEGER or source.provider == Provider.STRING
         or source.provider == Provider.FLOAT or source.provider == Provider.BOOL
-        or not qualified(source, source.doc.tree.checks);
+        or not qualified(source, source.doc.tree.checks, found.grouped);
     let required = if {
         eager -> helpers();
         _ -> [Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE]
@@ -193,14 +225,10 @@ pub dependencies(source: Source, root: String, index: LibraryIndex, dispatch: Bo
         source.assertions.is_empty() -> Unit;
         _ -> paths.push(root + "/test/Test.terl")
     };
-    when {
-        Ok({next, roots}) <- imports(source, root, source.imports, paths, index)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    let roots = paths.concat(found.paths);
     if {
-        eager -> Ok({next, LibraryPlan(roots, None)});
+        eager -> Ok({found.index, LibraryPlan(roots, None)});
         _ ->
             let later = implicit(source, root, [Provider.INTEGER, Provider.FLOAT, Provider.STRING, Provider.BOOL], []);
-            Ok({next, LibraryPlan(roots, Some(later))})
+            Ok({found.index, LibraryPlan(roots, Some(later))})
     }.

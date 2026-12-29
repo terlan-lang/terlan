@@ -1,6 +1,12 @@
+import std.collections.{Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, ErrorCode, Option, Result, String}.
+import std.data.json.CodecIssue.{CodecIssue}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
+import std.data.json.Snapshot.{Fields, Scalar, Sequence, Snapshot, View}.
+import std.data.json.{ObjectFields, Parser, Rendering}.
+import std.vm.ExecutionLimits.{entry_bytes, entry_fuel, slot_bytes}.
 
 /**
  * Build JSON with `Json.encode({name: "Ada", count: 2})` or add fields with
@@ -301,6 +307,11 @@ optional_string_field(json: Json, field: String): Option[String] ->
 const MissingString = "json.not_string".
 const MissingInteger = "json.not_int".
 const MissingArray = "json.not_array".
+const MissingBool = "json.not_bool".
+const MissingObject = "json.not_object".
+const InvalidPage = "json.invalid_page".
+const DuplicateField = "json.duplicate_field".
+const WidthMismatch = "json.row_width_mismatch".
 
 /**
  * Return just the array size so a projection never retains a child handle.
@@ -313,14 +324,18 @@ const MissingArray = "json.not_array".
  * and repeated keys in the owned result.
  */
 required[T](fields: List[String], read: (String) -> Result[T, JsonError], code: ErrorCode, expected: String,
-    values: List[T]): Result[List[T], JsonError] ->
+    row: Option[Int], values: List[T]): Result[List[T], JsonError] ->
     case fields {
         [] -> Ok(values);
         [name | more] -> case read(name) {
-            Ok(value) -> (values.push(value); required(more, read, code, expected, values));
+            Ok(value) -> (values.push(value); required(more, read, code, expected, row, values));
             Err(_) ->
-                let message = "JSON field `" + name + "` is missing or is not a " + expected + ".";
-                Err(JsonError {code, message, offset: 0})
+                let {prefix, offset} = case row {
+                    None -> {"JSON", 0};
+                    Some(index) -> {"JSON array row ${index}", index}
+                };
+                let message = prefix + " field `" + name + "` is missing or is not a " + expected + ".";
+                Err(JsonError {code, message, offset})
         }
     }.
 
@@ -335,82 +350,153 @@ pub (json: Json) required_fields(
 ): Result[RequiredFieldProjection, JsonError] ->
     when {
         Ok(_) <- json.object_length();
-        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", []);
-        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", []);
-        Ok(array_lengths) <- required[Int](array_fields, (key) -> json.array_field_length(key), MissingArray, "array", [])
+        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", None, []);
+        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", None, []);
+        Ok(array_lengths) <- required[Int](array_fields, (key) -> json.array_field_length(key), MissingArray, "array", None, [])
     } else { Err(issue) -> Err(issue) };
     Ok(RequiredFieldProjection {strings, ints, array_lengths}).
 
 /**
- * Reads required fields in one traversal. If a row is invalid, the error
- * offset identifies that row.
+ * Project a half-open range. Every error keeps its absolute source index.
+ * Only owned projection values leave this traversal.
  */
-@compiler.native
+(json: Json) project_rows[T](index: Int, stop: Int, project: (Json, Int) -> Result[T, JsonError],
+    rows: List[T]): Result[List[T], JsonError] ->
+    when { true <- index < stop } else { _ -> Ok(rows) };
+    when {
+        Ok(child) <- json.at[Json](index);
+        Ok(row) <- project(child, index)
+    } else { Err(issue) -> Err(issue) };
+    _ <- rows.push(row);
+    json.project_rows(index + 1, stop, project, rows).
+
+(json: Json) all_rows[T](project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
+    when { Ok(count) <- json.length() } else { Err(issue) -> Err(issue) };
+    json.project_rows[T](0, count, project, []).
+
+(json: Json) page[T](start: Int, maximum: Int, project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
+    if {
+        start < 0 -> Err(JsonError(InvalidPage, "JSON projection page start must be non-negative.", 0));
+        maximum < 0 -> Err(JsonError(InvalidPage, "JSON projection page maximum must be positive.", 0));
+        maximum == 0 or maximum > 256 ->
+            Err(JsonError(InvalidPage, "JSON projection page maximum must be between 1 and 256.", 0));
+        _ ->
+            when { Ok(count) <- json.length() } else { Err(issue) -> Err(issue) };
+            let stop = if { count - start <= maximum -> count; _ -> start + maximum };
+            json.project_rows[T](start, stop, project, [])
+    }.
+
+(json: Json) required_row(index: Int, string_fields: List[String], int_fields: List[String],
+    bool_fields: List[String]): Result[RequiredFieldRow, JsonError] ->
+    when { Ok(_) <- json.object_length() } else {
+        _ -> Err(JsonError(MissingObject, "JSON array row ${index} is not an object.", index))
+    };
+    when {
+        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", Some(index), []);
+        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", Some(index), []);
+        Ok(bools) <- required[Bool](bool_fields, (key) -> json.get[Bool](key), MissingBool, "boolean", Some(index), [])
+    } else { Err(issue) -> Err(issue) };
+    Ok(RequiredFieldRow {strings, ints, bools}).
+
+/**
+ * Return the requested scalar fields or the first malformed row.
+ */
 pub (json: Json) required_field_rows(
     string_fields: List[String],
     int_fields: List[String],
     bool_fields: List[String],
-): Result[List[RequiredFieldRow], JsonError].
+): Result[List[RequiredFieldRow], JsonError] ->
+    json.all_rows[RequiredFieldRow]((row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
 
 /**
- * Projects one bounded page of required scalar object-array fields.
- *
- * At most 256 rows are returned. `start` is zero-based and `maximum` must be
- * between 1 and 256, keeping native-to-managed conversion within the VM's
- * public-value budget while preserving stable source order.
+ * Return up to 256 rows beginning at a zero-based array index.
  */
-@compiler.native
 pub (json: Json) required_field_rows_page(
     start: Int,
     maximum: Int,
     string_fields: List[String],
     int_fields: List[String],
     bool_fields: List[String],
-): Result[List[RequiredFieldRow], JsonError].
+): Result[List[RequiredFieldRow], JsonError] ->
+    json.page[RequiredFieldRow](start, maximum, (row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
+
+(json: Json) optional_row(fields: List[String]): StringFieldRow ->
+    case json.string_fields(fields) {
+        Ok(values) -> StringFieldRow(true, values);
+        Err(_) -> StringFieldRow(false, fields.map[Option[String]]((_key) -> None))
+    }.
 
 /**
- * Reads optional strings in array order. Missing or non-string fields
- * become None. Non-object rows have a false object flag.
+ * Keep one row per element. Missing and non-string members become None.
  */
-@compiler.native
-pub (json: Json) string_field_rows(fields: List[String]): Result[List[StringFieldRow], JsonError].
+pub (json: Json) string_field_rows(fields: List[String]): Result[List[StringFieldRow], JsonError] ->
+    json.all_rows[StringFieldRow]((row, _i) -> Ok(row.optional_row(fields))).
+
+(json: Json) nested_row(parent_fields: List[String], child_array_field: String,
+    child_fields: List[String]): Result[NestedStringFieldRow, JsonError] ->
+    let parent = json.optional_row(parent_fields);
+    when {
+        true <- parent.object;
+        Ok(child) <- json.get[Json](child_array_field);
+        Ok(children) <- child.string_field_rows(child_fields)
+    } else { _ -> Ok(NestedStringFieldRow(parent.object, parent.values, false, [])) };
+    Ok(NestedStringFieldRow(true, parent.values, true, children)).
 
 /**
- * Projects one object array and one nested object-array member in a single
- * native traversal.
- *
- * Missing or non-array child members set `child_array` to `false` and return
- * no child rows. Non-object parent and child elements remain represented by
- * rows whose `object` flag is `false`.
+ * Distinguish an empty child array from an absent or mistyped member.
  */
-@compiler.native
 pub (json: Json) nested_string_field_rows(
     parent_fields: List[String],
     child_array_field: String,
     child_fields: List[String],
-): Result[List[NestedStringFieldRow], JsonError].
+): Result[List[NestedStringFieldRow], JsonError] ->
+    json.all_rows[NestedStringFieldRow]((row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
 
 /**
- * Projects at most 256 nested rows beginning at a zero-based array index.
+ * Project at most 256 parent rows and their children in source order.
  */
-@compiler.native
 pub (json: Json) nested_string_field_rows_page(
     start: Int,
     maximum: Int,
     parent_fields: List[String],
     child_array_field: String,
     child_fields: List[String],
-): Result[List[NestedStringFieldRow], JsonError].
+): Result[List[NestedStringFieldRow], JsonError] ->
+    json.page[NestedStringFieldRow](start, maximum, (row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
+
+duplicate(fields: List[String], seen: Set[String]): Option[String] ->
+    case fields {
+        [] -> None;
+        [field | more] where seen.contains(field) -> Some(field);
+        [field | more] -> (seen.add(field); duplicate(more, seen))
+    }.
+
+object_row(fields: List[String], row: List[String], values: Map[String, String]): Map[String, String] ->
+    case {fields, row} {
+        {[name | more], [value | rest]} -> (values.put(name, value); object_row(more, rest, values));
+        _ -> values
+    }.
+
+object_rows(fields: List[String], rows: List[List[String]], output: List[Map[String, String]]): Result[Json, JsonError] ->
+    case rows {
+        [] -> Ok(encode(output));
+        [row | _] where row.length() != fields.length() ->
+            let index = output.length();
+            let message = "JSON object row ${index} has width ${row.length()}; expected ${fields.length()}.";
+            Err(JsonError(WidthMismatch, message, index));
+        [row | more] ->
+            _ <- output.push(object_row(fields, row, Map[String, String]()));
+            object_rows(fields, more, output)
+    }.
 
 /**
- * Builds a JSON array of string-valued objects from exact-width typed rows.
- *
- * Field names must be unique and every row must contain exactly one value per
- * field. Invalid shapes return a stable `JsonError` instead of silently
- * dropping or overwriting data.
+ * Build string-valued objects with unique field names and exact row widths.
  */
-@compiler.native
-pub string_object_rows(fields: List[String], rows: List[List[String]]): Result[Json, JsonError].
+pub string_object_rows(fields: List[String], rows: List[List[String]]): Result[Json, JsonError] ->
+    case duplicate(fields, Set[String]()) {
+        Some(name) -> Err(JsonError(DuplicateField, "JSON object-row field `${name}` is duplicated.", 0));
+        None -> object_rows(fields, rows, [])
+    }.
 
 /**
  * Returns the length of a JSON array.
@@ -497,34 +583,228 @@ json_escape_at(value: String, index: Int, start: Int, output: String): String ->
 pub quote_string(value: String): String ->
     json_escape_at(value, 0, 0, "").
 
-@pure
-@compiler.native
-get_string(json: Json, key: String): Result[String, JsonError].
+/**
+ * Native applications keep the root in an execution-local cell. Only
+ * immutable nodes cross an insertion or subtree boundary. The outer
+ * Option reports resource exhaustion independently of a JSON error.
+ */
+struct Document {
+    root: JsonNode,
+}.
 
-@pure
-@compiler.native
-get_int(json: Json, key: String): Result[Int, JsonError].
+const ParseFailure = "json.parse".
+const MissingFloat = "json.not_float".
 
-@pure
-@compiler.native
-get_float(json: Json, key: String): Result[Float, JsonError].
+image_parse(text: String): Option[Result[Document, JsonError]] ->
+    let size = text.byte_size();
+    when {
+        true <- size <= entry_fuel();
+        Ok(parsed) <- Parser(entry_fuel() - size, (entry_bytes() - size) div slot_bytes()).parse(text)
+    } else { _ -> None };
+    case parsed.value {
+        Some(node) -> Some(Ok(image_cell(node)));
+        None -> Some(Err(JsonError(ParseFailure, "Invalid JSON text.", parsed.offset)))
+    }.
 
-@pure
-@compiler.native
-get_bool(json: Json, key: String): Result[Bool, JsonError].
+(document: Document) render(pretty: Bool): Option[String] ->
+    case Rendering(entry_fuel(), entry_bytes(), pretty = pretty).render(document.root) {
+        Ok(rendered) -> Some(rendered.text());
+        Err(_) -> None
+    }.
 
-@pure
-@compiler.native
-at_string(json: Json, index: Int): Result[String, JsonError].
+image_to_string(document: Document): Option[String] -> document.render(false).
 
-@pure
-@compiler.native
-at_int(json: Json, index: Int): Result[Int, JsonError].
+image_stringify(document: Document): Option[Result[String, JsonError]] ->
+    case document.render(false) {
+        Some(text) -> Some(Ok(text));
+        None -> None
+    }.
 
-@pure
-@compiler.native
-at_float(json: Json, index: Int): Result[Float, JsonError].
+image_stringify_pretty(document: Document): Option[Result[String, JsonError]] ->
+    case document.render(true) {
+        Some(text) -> Some(Ok(text));
+        None -> None
+    }.
 
-@pure
-@compiler.native
-at_bool(json: Json, index: Int): Result[Bool, JsonError].
+image_as_bool(document: Document): Result[Bool, JsonError] ->
+    case document.root {
+        JsonBool(value) -> Ok(value);
+        _ -> Err(JsonError(MissingBool, "JSON value is not a boolean.", 0))
+    }.
+
+image_as_int(document: Document): Result[Int, JsonError] ->
+    case document.root {
+        JsonInt(value) -> Ok(value);
+        _ -> Err(JsonError(MissingInteger, "JSON value is not an integer.", 0))
+    }.
+
+image_as_float(document: Document): Result[Float, JsonError] ->
+    case document.root {
+        JsonFloat(value) -> Ok(value);
+        JsonInt(value) -> Ok(value * 1.0);
+        _ -> Err(JsonError(MissingFloat, "JSON value is not a number.", 0))
+    }.
+
+image_as_string(document: Document): Result[String, JsonError] ->
+    case document.root {
+        JsonText(value) -> Ok(value);
+        _ -> Err(JsonError(MissingString, "JSON value is not a string.", 0))
+    }.
+
+image_null(): Document -> image_cell(JsonNull).
+image_bool(value: Bool): Document -> image_cell(JsonBool(value)).
+image_int(value: Int): Document -> image_cell(JsonInt(value)).
+image_float(value: Float): Result[Document, JsonError] -> Ok(image_cell(JsonFloat(value))).
+image_string(value: String): Document -> image_cell(JsonText(value)).
+image_array(): Document -> image_cell(JsonArray([])).
+image_object(): Document -> image_cell(JsonObject([])).
+image_is_null(document: Document): Bool -> document.root == JsonNull.
+
+const MissingKey = "json.key_not_found".
+const InvalidIndex = "json.index_out_of_bounds".
+
+array_error(): JsonError -> JsonError(MissingArray, "JSON value is not an array.", 0).
+object_error(): JsonError -> JsonError(MissingObject, "JSON value is not an object.", 0).
+
+image_length(document: Document): Result[Int, JsonError] ->
+    case document.root {
+        JsonArray(items) -> Ok(items.length());
+        _ -> Err(array_error())
+    }.
+
+image_object_length(document: Document): Result[Int, JsonError] ->
+    case document.root {
+        JsonObject(fields) -> Ok(fields.length());
+        _ -> Err(object_error())
+    }.
+
+image_keys(document: Document): Result[List[String], JsonError] ->
+    case document.root {
+        JsonObject(fields) -> Ok(fields.map((entry: {String, JsonNode}) -> let {key, _} = entry; key));
+        _ -> Err(object_error())
+    }.
+
+lookup(fields: List[{String, JsonNode}], key: String): Result[Document, JsonError] ->
+    case fields {
+        [{name, value} | _] where name == key -> Ok(image_cell(value));
+        [{name, _} | more] where name < key -> lookup(more, key);
+        _ -> Err(JsonError(MissingKey, "JSON object does not contain key `" + key + "`.", 0))
+    }.
+
+image_get(document: Document, key: String): Result[Document, JsonError] ->
+    case document.root {
+        JsonObject(fields) -> lookup(fields, key);
+        _ -> Err(object_error())
+    }.
+
+image_at(document: Document, index: Int): Result[Document, JsonError] ->
+    case document.root {
+        _ where index < 0 -> Err(JsonError(InvalidIndex, "JSON array index must be non-negative.", 0));
+        JsonArray(items) where index < items.length() -> Ok(image_cell(items[index]));
+        JsonArray(_) -> Err(JsonError(InvalidIndex, "JSON array does not contain index `" + index.to_string() + "`.", 0));
+        _ -> Err(array_error())
+    }.
+
+image_array_field_length(document: Document, key: String): Result[Int, JsonError] ->
+    image_get(document, key).and_then(image_length).
+
+image_get_string(document: Document, position: String): Result[String, JsonError] ->
+    image_get(document, position).and_then(image_as_string).
+
+image_get_int(document: Document, position: String): Result[Int, JsonError] ->
+    image_get(document, position).and_then(image_as_int).
+
+image_get_bool(document: Document, position: String): Result[Bool, JsonError] ->
+    image_get(document, position).and_then(image_as_bool).
+
+image_get_float(document: Document, position: String): Result[Float, JsonError] ->
+    image_get(document, position).and_then(image_as_float).
+
+image_at_string(document: Document, position: Int): Result[String, JsonError] ->
+    image_at(document, position).and_then(image_as_string).
+
+image_at_int(document: Document, position: Int): Result[Int, JsonError] ->
+    image_at(document, position).and_then(image_as_int).
+
+image_at_bool(document: Document, position: Int): Result[Bool, JsonError] ->
+    image_at(document, position).and_then(image_as_bool).
+
+image_at_float(document: Document, position: Int): Result[Float, JsonError] ->
+    image_at(document, position).and_then(image_as_float).
+
+/**
+ * The native image unpacks one checked operand at a time. Nested
+ * containers are still in their original representation until visited.
+ */
+opaque type Operand.
+type Elements(values: List[Operand]).
+type Members(values: Map[String, Operand]).
+type Nested(document: Document).
+type Input = JsonInt | JsonBool | JsonText | JsonFloat | Elements | Members | Nested.
+
+@compiler.intrinsic
+image_input(value: Operand): Input.
+
+@compiler.intrinsic
+image_cell(root: JsonNode): Document.
+
+input_view(value: Operand): Option[View[Operand, {String, Operand}]] ->
+    case image_input(value) {
+        JsonInt(n) -> Some(Scalar(JsonInt(n)));
+        JsonBool(b) -> Some(Scalar(JsonBool(b)));
+        JsonText(s) -> Some(Scalar(JsonText(s)));
+        JsonFloat(f) -> Some(Scalar(JsonFloat(f)));
+        Nested(child) -> Some(Scalar(child.root));
+        Elements(items) -> Some(Sequence(items));
+        Members(values) -> Some(Fields(values.size(), values.iterator()))
+    }.
+
+input_entry(pair: {String, Operand}): Result[{String, Operand}, CodecIssue] -> Ok(pair).
+
+snapshot(value: Operand): Option[JsonNode] ->
+    let source = Snapshot[Operand, {String, Operand}](input_view, input_entry);
+    case source.capture(value, entry_fuel(), entry_bytes() div slot_bytes()).result {
+        Ok(node) -> Some(node);
+        Err(_) -> None
+    }.
+
+image_encode(value: Operand): Option[Document] ->
+    when { Some(node) <- snapshot(value) } else { _ -> None };
+    Some(image_cell(node)).
+
+image_push(document: Document, value: Operand): Option[{Document, JsonNode}] ->
+    case document.root {
+        JsonArray(items) ->
+            when { Some(node) <- snapshot(value) } else { _ -> None };
+            let _pushed = items.push(node);
+            Some({document, JsonArray(items)});
+        _ -> None
+    }.
+
+image_extend(document: Document, other: Document): Option[{Document, JsonNode}] ->
+    case {document.root, other.root} {
+        {JsonArray(items), JsonArray(more)} -> Some({document, JsonArray(items.concat(more))});
+        _ -> None
+    }.
+
+image_set(document: Document, index: Int, value: Operand): Option[{Document, JsonNode}] ->
+    case document.root {
+        JsonArray(items) where index >= 0 and index < items.length() ->
+            when { Some(node) <- snapshot(value) } else { _ -> None };
+            Some({document, JsonArray(ObjectFields.replace(items, index, node, []))});
+        _ -> None
+    }.
+
+(document: Document) change(key: String, value: Option[JsonNode]): Option[{Document, JsonNode}] ->
+    when {
+        JsonObject(fields) <- document.root;
+        Ok(node) <- ObjectFields.change(fields, key, value, entry_fuel(), entry_bytes() div slot_bytes()).result
+    } else { _ -> None };
+    Some({document, node}).
+
+image_put(document: Document, key: String, value: Operand): Option[{Document, JsonNode}] ->
+    when { Some(node) <- snapshot(value) } else { _ -> None };
+    document.change(key, Some(node)).
+
+image_remove(document: Document, key: String): Option[{Document, JsonNode}] ->
+    document.change(key, None).

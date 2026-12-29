@@ -1,0 +1,147 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.crypto.Hash.
+import std.io.File.
+import std.io.File.{NotFound}.
+import std.vm.Bytes.
+import vm.image.{Reader, Writer}.
+
+/**
+ * One file belongs to one logical child. Its identity survives a new PID.
+ * An update replaces a complete, verified snapshot and ordered event suffix.
+ * The digest detects corruption. The launch grant controls publication.
+ */
+module vm.runtime.ActorStore.
+
+pub payload_limit(): Int -> 16_777_216.
+
+pub struct ActorStore {
+    path: String,
+    supervisor: Int,
+    child: Int,
+    schema: String,
+    version: Int,
+    identity: Option[String] = None,
+}.
+
+pub struct Journal {
+    generation: Int = 0,
+    sequence: Int = 0,
+    state: Bytes = Bytes.from_list([]),
+    events: List[{Int, Bytes}] = [],
+    latest: Int = 0,
+    payload_bytes: Int = 0,
+    #body: Bytes = Bytes.from_list([]),
+}.
+
+pub (store: ActorStore) valid(): Bool ->
+    store.path.byte_size() > 0 and store.path.byte_size() <= 4095
+        and not store.schema.is_empty() and store.schema.byte_size() <= 4096 and store.version > 0.
+
+payload(input: Reader): Option[{Bytes, Reader}] ->
+    when {
+        Some({size, start}) <- input.count();
+        true <- size <= payload_limit()
+    } else { _ -> None };
+    Some({start.data.slice(start.at, size), Reader(start.data, start.at + size)}).
+
+events(input: Reader, log: Journal): Option[Journal] ->
+    if {
+        input.remaining() == 0 -> Some(log);
+        log.events.length() >= 100_000 -> None;
+        _ -> when {
+            Some({sequence, first}) <- input.number();
+            true <- sequence > log.latest;
+            Some({data, next}) <- payload(first)
+        } else { _ -> None };
+        let rows = log.events;
+        let _added = rows.push({sequence, data});
+        events(next, log {events: rows, latest: sequence, payload_bytes: log.payload_bytes + data.length()})
+    }.
+
+digest(body: Bytes): Bytes ->
+    Bytes.from_utf8(Hash.sha256_bytes(body)).
+
+/**
+ * The header contains a format version, logical owner, schema and
+ * byte protocol marker. Compare its canonical encoding before parsing
+ * payload lengths so an invalid identity cannot allocate a schema.
+ */
+(store: ActorStore) header(): Bytes ->
+    let head = Writer().text("TerlanActor").number(1).number(store.supervisor).number(store.child)
+        .text(store.schema).number(store.version);
+    case store.identity {
+        None -> head.number(0).finish();
+        Some(layout) -> head.number(1).text(layout).finish()
+    }.
+
+(store: ActorStore) decode(bytes: Bytes): Option[Journal] ->
+    let header = store.header();
+    let size = bytes.length() - 64;
+    when {
+        true <- size > header.length() and bytes.slice(0, header.length()) == header;
+        body <- bytes.slice(0, size);
+        true <- digest(body) == bytes.slice(size, 64);
+        Some({generation, first}) <- Reader(body, header.length()).number();
+        Some({sequence, second}) <- first.number();
+        Some({state, tail}) <- payload(second);
+        true <- generation >= 0 and sequence >= 0;
+        true <- generation > 0 or (sequence == 0 and state.length() == 0 and tail.remaining() > 0)
+    } else { _ -> None };
+    events(tail, Journal {generation, sequence, state, latest: sequence, payload_bytes: state.length(), #body: body}).
+
+/**
+ * Absence is an empty store. An empty, unreadable or damaged file must
+ * never be treated as permission to initialize over existing state.
+ */
+pub (store: ActorStore) open(fuel: Int): {Option[Journal], Int} ->
+    let limit = if { fuel >= 4096 -> 67_108_864; _ -> fuel * 16_384 };
+    case File.read_regular_bytes_bounded(store.path, limit) {
+        Err(issue) where issue.code == NotFound -> {Some(Journal()), 0};
+        Err(_) -> {None, 0};
+        Ok(bytes) -> {store.decode(bytes), (bytes.length() + 16_383) div 16_384}
+    }.
+
+same_event(rows: List[{Int, Bytes}], sequence: Int, data: Bytes): Bool ->
+    case rows {
+        [] -> false;
+        [{id, previous} | _] where id == sequence -> previous == data;
+        [_ | more] -> same_event(more, sequence, data)
+    }.
+
+(store: ActorStore) checkpoint(generation: Int, sequence: Int, data: Bytes): Bytes ->
+    Writer().raw(store.header()).number(generation).number(sequence).number(data.length()).raw(data).finish().
+
+(store: ActorStore) publish(body: Bytes, fuel: Int): {Bool, Int} ->
+    let size = body.length() + 64;
+    let cost = (size + 16_383) div 16_384;
+    if {
+        size > 67_108_864 or cost > fuel -> {false, 0};
+        _ -> case File.replace_bytes(store.path, body.concat(digest(body))) {
+            Ok(_) -> {true, cost};
+            Err(_) -> {false, cost}
+        }
+    }.
+
+/**
+ * An identical retry is idempotent while its event is in the suffix.
+ * A snapshot may compact that suffix only after applying every event.
+ */
+pub (store: ActorStore) commit(log: Journal, append: Bool, sequence: Int, data: Bytes, fuel: Int): {Bool, Int} ->
+    if {
+        append and store.identity != None -> {false, 0};
+        sequence < 0 or data.length() > payload_limit() -> {false, 0};
+        append and sequence <= log.sequence -> {false, 0};
+        append and sequence <= log.latest -> {same_event(log.events, sequence, data), 0};
+        append and log.events.length() >= 100_000 -> {false, 0};
+        append ->
+            let previous = if {
+                log.#body.length() == 0 -> store.checkpoint(0, 0, log.state);
+                _ -> log.#body
+            };
+            let record = Writer().number(sequence).number(data.length()).raw(data).finish();
+            store.publish(previous.concat(record), fuel);
+        sequence < log.latest or log.generation == 9_223_372_036_854_775_807 -> {false, 0};
+        _ -> store.publish(store.checkpoint(log.generation + 1, sequence, data), fuel)
+    }.

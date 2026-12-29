@@ -1,0 +1,166 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{ActorSwitch, Equality, Storage, Transfer, Value}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Instruction.{channel_limit, valid_channel}.
+import vm.executable.Provider.{vocabulary}.
+
+/**
+ * An actor can address its own and its peers' typed channels. Preserve
+ * the complete descriptor in the process handle. Both closed layouts
+ * and runtime type arguments use tuples of origin, id and child keys.
+ */
+module vm.backend.amd64.Inbox.
+
+integer(out: Assembler, value: Int): Assembler ->
+    out.emit([0x48, 0xb8]).emit(little(value, 8)).emit([0x31, 0xd2]).
+
+node(out: Assembler, ids: List[Int]): Option[{Assembler, List[Int]}] ->
+    when {
+        [origin, id, count | rest] <- ids;
+        Some(root) <- Storage.fresh(out, 3, count + 2)
+    } else { _ -> None };
+    let owner = Storage.initialize(integer(root, origin), 0);
+    children(Storage.initialize(integer(owner, id), 1), rest, 2, count).
+
+children(out: Assembler, ids: List[Int], slot: Int, count: Int): Option[{Assembler, List[Int]}] ->
+    when { true <- count > 0 } else { _ -> Some({Storage.restore(out), ids}) };
+    when { Some({next, rest}) <- node(out, ids) } else { _ -> None };
+    children(Storage.initialize(next, slot), rest, slot + 1, count - 1).
+
+pub descriptor(out: Assembler, ids: List[Int]): Option[Assembler] ->
+    when {
+        true <- valid_channel(ids);
+        Some({ready, []}) <- node(out, ids)
+    } else { _ -> None };
+    Some(ready).
+
+use_inbox(out: Assembler): Assembler ->
+    if { out.defined({-400, 0}) -> out; _ -> out.label({-400, 0}) }.
+
+pub address(out: Assembler, dynamic: Bool, take: Bool): Option[Assembler] ->
+    let start = use_inbox(out);
+    let valid = if {
+        dynamic -> Storage.restore(Value.push(start).emit([0x41, 0xba]).emit(little(channel_limit() div 3, 4))
+            .branch([0xe8], {-400, 1}));
+        _ -> start
+    };
+    when { Some(handle) <- ActorSwitch.current(valid) } else { _ -> None };
+    Some(if { take -> handle.branch([0xe8], {-400, 2}); _ -> handle }).
+
+/**
+ * Apply the image's channel_parts rules to an open key before changing
+ * its tag. Only nominal types can use arbitrary arities.
+ */
+validate(out: Assembler): Assembler ->
+    let invalid = {-2, 73};
+    let descend = {-400, 4};
+    let budget = out.label({-400, 1}).emit([0x41, 0x83, 0xea, 1]).branch([0x0f, 0x82], invalid);
+    let tuple = budget.emit([0x83, 0xfa, 3]).branch([0x0f, 0x85], invalid);
+    let length = Transfer.fields(tuple).emit([0x48, 0x83, 0xef, 2]).branch([0x0f, 0x82], invalid);
+    let tags = length.emit([0x48, 0x8b, 0x4e, 8, 0x48, 0xb, 0x4e, 0x18]).branch([0x0f, 0x85], invalid);
+    let positive = tags.emit([0x48, 0x8b, 0xe, 0x48, 0xb, 0x4e, 0x10]).branch([0x0f, 0x88], invalid);
+    let nominal = positive.emit([0x48, 0x83, 0x3e, 0]).branch([0x0f, 0x85], descend);
+    let scalar = nominal.emit([0x48, 0x8b, 0x4e, 0x10, 0x48, 0x85, 0xc9]).branch([0x0f, 0x84], {-400, 5});
+    let known = scalar.emit([0x48, 0x81, 0xf9]).emit(little(vocabulary().length(), 4)).branch([0x0f, 0x83], invalid);
+    let leaf = known.emit([0x48, 0x85, 0xff]).branch([0x0f, 0x85], invalid).emit([0xc3]);
+    let pair = leaf.label({-400, 5}).emit([0x48, 0x85, 0xff]).branch([0x0f, 0x84], invalid);
+    Transfer.walk(pair.label(descend).emit([0x48, 0x83, 0xc6, 0x20]), 1, 6).emit([0xc3]).
+
+/**
+ * Allocate {previous, address, payload, serial} after checking both arguments.
+ * Publish newest first so an older region never points into a younger
+ * one. The tagged root immediately precedes the other process words.
+ */
+pub enqueue(out: Assembler): Option[Assembler] ->
+    let target = use_inbox(out).emit([0x48, 0x83, 0x7c, 0x24, 8, Storage.process_tag()]).branch([0x0f, 0x85], {-2, 73});
+    let valid = Transfer.checked(Value.push(target), true);
+    let discard = {-402, out.position};
+    let checked = ActorSwitch.posted(valid, discard);
+    when { Some(root) <- Storage.fresh(checked, 3, 4) } else { _ -> None };
+    let previous = Storage.initialize(root.emit([0x49, 0x8b, 0x44, 0x24, 0xc0, 0x49, 0x8b, 0x54, 0x24, 0xc8]), 0);
+    let handle = Storage.initialize(previous.emit([0x48, 0x8b, 0x44, 0x24, 0x20, 0x48, 0x8b, 0x54, 0x24, 0x28]), 1);
+    let message = Storage.initialize(handle.emit([0x48, 0x8b, 0x44, 0x24, 0x10, 0x48, 0x8b, 0x54, 0x24, 0x18]), 2);
+    // Monotone even across collections. Fuel bounds the number of sends.
+    let serial = message.emit([0x49, 0xff, 0x84, 0x24, 0x68, 0xff, 0xff, 0xff, 0x49, 0x8b, 0x84, 0x24, 0x68, 0xff, 0xff, 0xff, 0x31, 0xd2]);
+    let published = Storage.restore(Storage.initialize(serial, 3)).emit([0x49, 0x89, 0x44, 0x24, 0xc0, 0x49, 0x89, 0x54, 0x24, 0xc8]);
+    Some(ActorSwitch.rotate(published.label(discard).emit([0x48, 0x83, 0xc4, 0x20]))).
+
+/**
+ * The serial in the fourth envelope slot survives compaction. A negative
+ * serial marks a reservation held across a predicate, including its
+ * nested receives. Use a single scan for ordinary and selective reads.
+ */
+search(out: Assembler): Assembler ->
+    let scan = {-400, 9};
+    let remove = {-400, 10};
+    let skip = {-400, 17};
+    let start = out.label({-400, 20}).emit([0x51, 0x50, 0x49, 0x8d, 0x74, 0x24, 0xc0, 0x31, 0xff]);
+    let link = start.label(scan).emit([0x48, 0x83, 0x7e, 8, 0]).branch([0x0f, 0x84], remove);
+    let work = link.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let serial = work.emit([0x48, 0x8b, 6, 0x49, 0x8b, 0x54, 4, 0x40, 0x48, 0x8b, 0x4c, 0x24, 8, 0x48, 0x85, 0xc9]);
+    let exact = serial.branch([0x0f, 0x89], {-400, 18}).emit([0x48, 0x39, 0xca]).branch([0x0f, 0x85], skip);
+    let oldest = exact.branch([0xe9], {-400, 19}).label({-400, 18}).emit([0x48, 0x39, 0xca]).branch([0x0f, 0x8e], skip);
+    let key = oldest.label({-400, 19}).emit([0x49, 0x8b, 0x4c, 4, 0x20, 0x4d, 0x8b, 0x44, 4, 0x28, 0x48, 0x8b, 4, 0x24]);
+    let saved = key.emit([0xba, Storage.process_tag(), 0, 0, 0, 0x56, 0x57]);
+    let found = Equality.compare(saved, false).emit([0x5f, 0x5e, 0x85, 0xc0, 0x48, 0xf, 0x45, 0xfe]);
+    let next = found.label(skip).emit([0x48, 0x8b, 6, 0x49, 0x8d, 0x74, 4, 0x10]).branch([0xe9], scan);
+    next.label(remove).emit([0x58, 0x59, 0xc3]).
+
+// RAX is the typed actor address. RCX is the last skipped serial.
+// After suspension, rebuild every raw pointer from the current root.
+wait_for_link(out: Assembler): Assembler ->
+    let retry = {-400, 24};
+    let read = out.label({-400, 21}).emit([0x6a, 0]).label(retry).branch([0xe8], {-400, 20}).emit([0x48, 0x85, 0xff]);
+    let wait = read.branch([0x0f, 0x85], {-400, 22}).emit([0x51]);
+    let next = ActorSwitch.park(wait).emit([0x59, 0xc6, 4, 0x24, 1]).branch([0xe9], retry);
+    next.label({-400, 22}).emit([0x41, 0x59, 0xc3]).
+
+// A blocked reader already waited for its turn in the ready queue.
+// R9 distinguishes that resume from a read that completed immediately.
+delivered(out: Assembler): Assembler ->
+    if {
+        ActorSwitch.enabled(out) -> ActorSwitch.rotate(out.emit([0x45, 0x85, 0xc9, 0x75, 5]));
+        _ -> out
+    }.
+
+take_oldest(out: Assembler): Assembler ->
+    let take = out.label({-400, 2}).emit([0x31, 0xc9]).branch([0xe8], {-400, 21});
+    let unlink = take.label({-400, 23}).emit([0x48, 0x8b, 7, 0x49, 0x8d, 0x74, 4, 0x10, 0x48, 0xa5, 0x48, 0xa5]);
+    let value = unlink.emit([0x48, 0x8b, 0x46, 0x10, 0x48, 0x8b, 0x56, 0x18]);
+    delivered(value).emit([0xc3]).
+
+// Exact operations must name a reserved envelope on the current channel.
+reserved(out: Assembler): Assembler ->
+    let request = out.emit([0x48, 0xf7, 0xd9]).branch([0x0f, 0x89], {-2, 73});
+    let candidate = request.branch([0xe8], {-400, 20}).emit([0x48, 0x85, 0xff]).branch([0x0f, 0x84], {-2, 73});
+    candidate.emit([0x48, 0xf7, 0xd9, 0x48, 0x8b, 0x37]).
+
+release(out: Assembler): Assembler ->
+    reserved(out).emit([0x49, 0x89, 0x4c, 0x34, 0x40]).
+
+pub select_message(out: Assembler, op: Primitive): Assembler ->
+    let integer = use_inbox(out).emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let cursor = integer.emit([0x48, 0x89, 0xc1, 0x48, 0x85, 0xc9]).branch([0x0f, 0x88], {-2, 73});
+    let target = Storage.restore(cursor).emit([0x83, 0xfa, Storage.process_tag()]).branch([0x0f, 0x85], {-2, 73});
+    let owner = if {
+        ActorSwitch.enabled(out) -> target.emit([0x49, 0x8b, 0x74, 4, 0x10, 0x49, 0x3b, 0x74, 0x24, 0xb8]).branch([0x0f, 0x85], {-2, 73});
+        _ -> target
+    };
+    case op {
+        Primitive.MESSAGE_NEXT ->
+            let start = {-403, out.position};
+            let first = owner.emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], start);
+            let match = release(first).label(start).branch([0xe8], {-400, 21});
+            let held = match.emit([0x48, 0x8b, 0x37, 0x49, 0x8b, 0x44, 0x34, 0x40, 0x49, 0xf7, 0x5c, 0x34, 0x40, 0x31, 0xd2]);
+            delivered(held);
+        Primitive.MESSAGE_INSPECT ->
+            let read = reserved(owner).emit([0x49, 0x8b, 0x44, 0x34, 0x30, 0x49, 0x8b, 0x54, 0x34, 0x38]);
+            ActorSwitch.rotate(read);
+        Primitive.MESSAGE_ACCEPT -> reserved(owner).emit([0x45, 0x31, 0xc9]).branch([0xe8], {-400, 23});
+        _ -> ActorSwitch.rotate(release(owner))
+    }.
+
+pub routine(out: Assembler): Assembler ->
+    if { out.defined({-400, 0}) -> take_oldest(wait_for_link(search(validate(out)))); _ -> out }.

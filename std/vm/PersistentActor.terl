@@ -86,32 +86,24 @@ pub opaque type RedactionPolicy = {List[String], Bool, Bool}.
 pub opaque type SnapshotPlan[State] = {ActorId, SchemaId, Int, State}.
 
 /**
- * A state must implement Persistable to enter persistent actor state.
+ * Portable state receives a default validator after all its fields are checked.
  * Implementations validate the receiver. The plan retains the original state.
  */
 pub trait Persistable[T] {
-    (value: T) persist(): T.
+    (value: T) persist(): T -> value.
 }.
 
-pub impl Persistable for Bool {
-    (value: Bool) persist(): Bool -> value.
-}.
+pub impl Persistable for Bool {}.
 
-pub impl Persistable for Int {
-    (value: Int) persist(): Int -> value.
-}.
+pub impl Persistable for Int {}.
 
-pub impl Persistable for Float {
-    (value: Float) persist(): Float -> value.
-}.
+pub impl Persistable for Float {}.
 
 pub impl Persistable for String {
     (value: String) persist(): String -> nonempty(value).
 }.
 
-pub impl Persistable for Unit {
-    (value: Unit) persist(): Unit -> value.
-}.
+pub impl Persistable for Unit {}.
 
 /**
  * ReplayPlan describes one actor replay request.

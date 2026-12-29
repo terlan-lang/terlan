@@ -1,0 +1,170 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.vm.Process.{ActorMessage}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, Supervisor}.
+import std.vm.{Bytes, Message, Process, Supervisor}.
+
+module tests.language.VmDurableStoreTest.
+
+exercise(): Bool ->
+    let one = Bytes.from_utf8("one");
+    let two = Bytes.from_utf8("two");
+    when {
+        Err(_) <- Supervisor.restore();
+        Err(_) <- Supervisor.checkpoint(-1, one);
+        Ok(_) <- Supervisor.checkpoint(1, one);
+        Err(_) <- Supervisor.append_event(1, one);
+        Ok(_) <- Supervisor.append_event(2, two);
+        Ok(_) <- Supervisor.append_event(4, one);
+        Ok(_) <- Supervisor.append_event(2, two);
+        Err(_) <- Supervisor.append_event(2, one);
+        Err(_) <- Supervisor.append_event(3, two);
+        Err(_) <- Supervisor.checkpoint(3, two);
+        Ok(previous) <- Supervisor.restore();
+        [a, b] <- previous.events;
+        Ok(_) <- Supervisor.checkpoint(4, two);
+        Err(_) <- Supervisor.append_event(4, one);
+        Ok(current) <- Supervisor.restore()
+    } else { _ -> false };
+    previous.state == one and previous.generation == 1 and previous.sequence == 1
+        and a.sequence == 2 and a.payload == two and b.sequence == 4 and b.payload == one
+        and current.state == two and current.generation == 2 and current.sequence == 4 and current.events == [].
+
+pub spawn_821(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    _ <- parent.send(Message.wrap[Bool](exercise()));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+pub spawn_822(): Unit ->
+    Process.exit_reason(9).fail().
+
+pub spawn_823(): Unit ->
+    _ <- Process.receive[Process[Bool]]();
+    Process.exit_reason(7).fail().
+
+pub spawn_824(): Unit ->
+    _ <- Supervisor.restore();
+    Process.exit_reason(8).fail().
+
+inside(folder: String): Bool ->
+    let path = folder + "/journal";
+    let policy = Supervisor(821, OneForOne, 2, 1_000);
+    let spec = ChildSpec(1, Process.entry[Process[Bool]](821), Permanent, 0, 0, 0, 0);
+    let sibling = ChildSpec(2, Process.entry[Process[Bool]](821), Permanent, 1, 0, 0, 0);
+    let entry = Process.entry[Process[Bool]](822);
+    let plan = Recovery(path, "Counter", 1, entry);
+    when {
+        Err(_) <- policy.start_persistent_child(spec, Recovery(path, "", 1, entry));
+        Err(_) <- policy.start_persistent_child(spec, Recovery(path, "Counter", 0, entry));
+        Err(_) <- policy.start_persistent_child(spec, Recovery(path + ".other", "Counter", 1, entry));
+        Err(_) <- policy.start_persistent_child(spec, Recovery(folder + "/./journal", "Counter", 1, entry));
+        Err(_) <- policy.start_persistent_child(spec, Recovery(folder + "/../journal", "Counter", 1, entry));
+        Err(_) <- File.replace_bytes(path, Bytes.from_utf8("denied"));
+        Ok(peer) <- policy.start_persistent_child(spec, plan);
+        Err(_) <- policy.start_persistent_child(sibling, plan);
+        Err(_) <- Supervisor.checkpoint(1, Bytes.from_utf8("denied"));
+        Err(_) <- Supervisor.restore()
+    } else { _ -> false };
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let result = Process.receive[Bool]().unwrap();
+    _ <- policy.stop_child(spec);
+    result.
+
+@test
+pub ordered_replay_and_compaction_are_scoped_to_the_child(): Bool ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-store-") } else { _ -> false };
+    let result = inside(folder);
+    _ <- Directory.remove_all(folder);
+    result.
+
+crash(path: String): Bool ->
+    let policy = Supervisor(823, OneForOne, 2, 1_000);
+    let spec = ChildSpec(1, Process.entry[Process[Bool]](823), Permanent, 0, 0, 0, 0);
+    let plan = Recovery(path, "Counter", 1, Process.entry[Process[Bool]](824));
+    when { Ok(peer) <- policy.start_persistent_child(spec, plan) } else { _ -> false };
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    _ <- Process.timer(16).sleep();
+    when {
+        Ok(tree) <- policy.snapshot();
+        Err(_) <- policy.current_child(spec)
+    } else { _ -> false };
+    not tree.running and tree.restart_history.length() == 3.
+
+@test
+pub recovery_crashes_obey_the_owners_intensity_window(): Bool ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-store-") } else { _ -> false };
+    let result = crash(folder + "/journal");
+    _ <- Directory.remove_all(folder);
+    result.
+
+type OwnerRequest implements ActorMessage = {reply: Process[Bool], path: String}.
+
+pub spawn_825(): Unit ->
+    let request = Process.receive[OwnerRequest]().unwrap();
+    request.reply.send(Message.wrap[Bool](inside(request.path))).
+
+pub spawn_826(): Unit ->
+    let reply = Process.receive[Process[Bool]]().unwrap();
+    let valid = case Supervisor.restore() {
+        Ok(state) -> state.generation == 2 and state.sequence == 4 and state.state == Bytes.from_utf8("two");
+        Err(_) -> false
+    };
+    _ <- reply.send(Message.wrap[Bool](valid));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+reopen(folder: String): Bool ->
+    let owner = Process.entry[OwnerRequest](825).spawn();
+    _ <- owner.send(Message.wrap[OwnerRequest]({reply: Process.current[Bool](), path: folder}));
+    let committed = Process.receive[Bool]().unwrap();
+    _ <- Process.timer(4).sleep();
+    let policy = Supervisor(821, OneForOne, 2, 1_000);
+    let spec = ChildSpec(1, Process.entry[Process[Bool]](826), Permanent, 0, 0, 0, 0);
+    let plan = Recovery(folder + "/journal", "Counter", 1, Process.entry[Process[Bool]](822));
+    when { Ok(peer) <- policy.start_persistent_child(spec, plan) } else { _ -> false };
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let restored = Process.receive[Bool]().unwrap();
+    _ <- policy.stop_child(spec);
+    committed and restored.
+
+@test
+pub owner_exit_releases_the_claim_without_erasing_the_store(): Bool ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-store-") } else { _ -> false };
+    let result = reopen(folder);
+    _ <- Directory.remove_all(folder);
+    result.
+
+pub spawn_828(): Unit ->
+    _ <- Supervisor.checkpoint(9, Bytes.from_utf8("stale"));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+pending(path: String): Bool ->
+    let policy = Supervisor(821, OneForOne, 2, 1_000);
+    let spec = ChildSpec(1, Process.entry[Process[Bool]](823), Permanent, 0, 50, 50, 0);
+    let plan = Recovery(path, "Counter", 1, Process.entry[Process[Bool]](828));
+    when { Ok(peer) <- policy.start_persistent_child(spec, plan) } else { _ -> false };
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    _ <- Process.timer(1).sleep();
+    when {
+        Ok(tree) <- policy.snapshot();
+        [child] <- tree.children
+    } else { _ -> false };
+    child.pending_restart and not child.running and tree.restart_history.is_empty().
+
+pub spawn_827(): Unit ->
+    let request = Process.receive[OwnerRequest]().unwrap();
+    request.reply.send(Message.wrap[Bool](pending(request.path))).
+
+@test
+pub owner_exit_cancels_pending_durable_restart(): Bool ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-store-") } else { _ -> false };
+    let owner = Process.entry[OwnerRequest](827).spawn();
+    _ <- owner.send(Message.wrap[OwnerRequest]({reply: Process.current[Bool](), path: folder + "/journal"}));
+    let deferred = Process.receive[Bool]().unwrap();
+    _ <- Process.timer(100).sleep();
+    let clean = not File.exists(folder + "/journal") and reopen(folder);
+    _ <- Directory.remove_all(folder);
+    deferred and clean.

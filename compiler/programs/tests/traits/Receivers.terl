@@ -38,13 +38,31 @@ trait Echo[T] {
  */
 through[A: Echo](value: A): A -> value.keep(value.echo_again()).
 
+check_using[T](value: T, check: (T) -> Bool): Bool -> check(value).
+
 check_parameter(value: Echo): Bool -> through(value) == value.echo().
 
 present[T](value: T): Option[T] -> Some(value).
 
 same[T](a: T, b: T): Bool -> a == b.
 
-struct Box[T] {value: T}.
+/**
+ * The default uses the owner's method and the independent payload type.
+ * Exercise the same declaration through direct and constrained calls.
+ */
+trait ReadBack[Owner, Item] {
+    (owner: Owner) read_item(): Item.
+    (owner: Owner) priority(): Int -> 1.
+    (owner: Owner) inspect(): {Item, Int} -> {owner.read_item(), owner.priority()}.
+}.
+
+struct Box[T] implements ReadBack[T] {value: T}.
+
+(box: Box[U]) read_item(): U -> box.value.
+
+(box: Box[U]) priority(): Int -> 2.
+
+inspect_box[V, B: ReadBack[V]](box: B): {V, Int} -> box.inspect().
 
 pack[T](value: T): Box[T] -> Box {value: value}.
 
@@ -63,13 +81,88 @@ read_fixed[T](items: Array[2, Box[T]], position: Int): T ->
         Box {value} -> value
     }.
 
+/**
+ * The argument can be a narrower constructor than the item promised by
+ * the receiver. Preserve the item type through the result of dispatch.
+ */
+read_or[V, B: ReadBack[V]](box: B, fallback: V, choose: Bool): V ->
+    if { choose -> box.read_item(); _ -> fallback }.
+
+accepted[T](value: T): Box[Result[T, String]] -> pack(Ok(value)).
+
+/**
+ * Only the method argument can supply the payload type. Use a different
+ * name on the record to exercise substitution across declaration scopes.
+ */
+struct Packet[Payload] {payload: Payload}.
+struct Reader {}.
+
+trait Decode[Owner, Input, Output] {
+    (owner: Owner) unpack(input: Input): Output.
+    (owner: Owner) tagged[B](input: Input, tag: B): {Output, B}.
+}.
+
+impl Decode[Packet[Item], Item] for Reader {
+    (owner: Reader) unpack(input: Packet[Item]): Item -> input.payload.
+    (owner: Reader) tagged[B](input: Packet[Item], tag: B): {Item, B} -> {input.payload, tag}.
+}.
+
+decode[S: Decode[V, R], V, R](owner: S, packet: V): R -> owner.unpack(packet).
+
+type Idle.
+type Active.
+type Stopped.
+
+type Phase[T] = Idle | {Active, T} | {Stopped, Bool}.
+
+struct Snapshot[T] {phase: Phase[T]}.
+
+/**
+ * The optional step has no result annotation. Infer its payload before
+ * destructuring and preserve the declared phase through the next record.
+ */
+(snapshot: Snapshot[T]) advance(): Option[Snapshot[T]] ->
+    when {
+        Some(next) <- case snapshot.phase {
+            Idle -> Some(Idle);
+            {Active, current} -> Some({Active, current});
+            {Stopped, flag} -> Some({Stopped, not flag})
+        }
+    } else { _ -> None };
+    Some(Snapshot[T](next)).
+
+choose[T](item: T, active: Bool): Option[Snapshot[T]] ->
+    when {
+        Some(next) <- if {
+            active -> Some({Active, item});
+            _ -> Some({Stopped, true})
+        }
+    } else { _ -> None };
+    Some(Snapshot[T](next)).
+
 check_union[T](value: T): Bool ->
+    let current = Snapshot[T]({Active, value});
+    let idle = Snapshot[T](Idle);
+    let stopped = Snapshot[T]({Stopped, false});
+    let packet = Packet {payload: value};
     let boxed = pack(value);
     let read = () -> value;
     let identity = (item: T) -> item;
     call(read) == value and invoke(value, identity) == value
+        and current.advance() == Some(current) and idle.advance() == Some(idle)
+        and stopped.advance() == Some(Snapshot[T]({Stopped, true}))
+        and choose(value, true) == Some(current)
+        and choose(value, false) == Some(Snapshot[T]({Stopped, true}))
+        and Reader().tagged[Bool](packet, true) == {value, true}
+        and Reader().unpack(packet) == value and decode(Reader(), packet) == value
+        and boxed.inspect() == {value, 2} and inspect_box(boxed) == {value, 2}
         and read_fixed(#[boxed, pack(value)], 1) == value
         and has_payload(value, boxed) and Some(value).is_some() and Some(value).with_default(value) == value and same(boxed.value, value) and same(present(value), Some(value)) and same(Some(value), present(value))
+        and read_or(accepted(value), Err("missing"), true) == Ok(value)
+        and read_or(accepted(value), Ok(value), false) == Ok(value)
+        and read_or(optional_box(value), None, true).with_default(value) == value
+        and read_or(optional_box(value), None, false) == None
+        and read_or(optional_box(value), Some(value), false) == present(value)
         and not same(None, present(value)) and optional_box(value).value == present(value)
         and same({false, Some({"row", value})}, report(value))
         and same(report(value), {false, Some({"row", value})})
@@ -100,7 +193,7 @@ impl Echo for Int {
 }.
 
 check_integer(v: Int): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -114,7 +207,7 @@ impl Echo for Float {
 }.
 
 check_float(v: Float): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -128,7 +221,7 @@ impl Echo for Bool {
 }.
 
 check_boolean(v: Bool): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -142,7 +235,7 @@ impl Echo for String {
 }.
 
 check_text(v: String): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -156,7 +249,7 @@ impl Echo for Unit {
 }.
 
 check_unit(v: Unit): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -170,7 +263,7 @@ impl Echo for Position {
 }.
 
 check_record(v: Position): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -184,7 +277,7 @@ impl Echo for Side {
 }.
 
 check_enumeration(v: Side): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -198,7 +291,7 @@ impl Echo for {Int, Bool} {
 }.
 
 check_tuple(v: {Int, Bool}): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -212,7 +305,7 @@ impl Echo for {String, {Int, Bool}} {
 }.
 
 check_nested_tuple(v: {String, {Int, Bool}}): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -226,7 +319,7 @@ impl Echo for List[Int] {
 }.
 
 check_integers(v: List[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -240,7 +333,7 @@ impl Echo for List[Bool] {
 }.
 
 check_flags(v: List[Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -254,7 +347,7 @@ impl Echo for List[String] {
 }.
 
 check_strings(v: List[String]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -268,7 +361,7 @@ impl Echo for List[List[Int]] {
 }.
 
 check_nested_lists(v: List[List[Int]]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -282,7 +375,7 @@ impl Echo for List[Position] {
 }.
 
 check_records(v: List[Position]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -296,7 +389,7 @@ impl Echo for Map[Int, Bool] {
 }.
 
 check_dictionary(v: Map[Int, Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -310,7 +403,7 @@ impl Echo for Set[Int] {
 }.
 
 check_set(v: Set[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -324,7 +417,7 @@ impl Echo for Option[Bool] {
 }.
 
 check_present(v: Option[Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -338,7 +431,7 @@ impl Echo for Option[Int] {
 }.
 
 check_absent(v: Option[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -352,7 +445,7 @@ impl Echo for Result[Bool, Int] {
 }.
 
 check_success(v: Result[Bool, Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -366,7 +459,7 @@ impl Echo for Result[Int, String] {
 }.
 
 check_failure(v: Result[Int, String]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
@@ -380,8 +473,47 @@ impl Echo for Option[Position] {
 }.
 
 check_optional_record(v: Option[Position]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
-    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_using(v, check_parameter) and check_union(v)
     and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
 
 @test
 pub optional_record_receiver(): Bool -> check_optional_record(Some(Position {x: 9, y: 4})).
+
+/**
+ * A second bound must see the state and failure types selected by the
+ * first. Both a singleton and a payload may supply the setup argument.
+ */
+type Reset.
+type Start(n: Int).
+type Setup = Reset | Start.
+
+trait Begin[S, State, Input, Failure] {
+    (owner: S) start(value: Input): Result[State, Failure].
+}.
+
+trait Finish[S, State, Failure] {
+    (owner: S) finish(value: State): Result[State, Failure].
+}.
+
+struct Counter {}.
+
+impl Begin[Int, Setup, String] for Counter {
+    (owner: Counter) start(value: Setup): Result[Int, String] ->
+        case value { Reset -> Ok(0); Start(n) -> Ok(n) }.
+}.
+
+impl Finish[Int, String] for Counter {
+    (owner: Counter) finish(value: Int): Result[Int, String] -> Ok(value + 1).
+}.
+
+count[S: Begin[State, Input, Failure] + Finish[State, Failure], State, Input, Failure](
+    owner: S, setup: Input,
+): Result[State, Failure] ->
+    case owner.start(setup) {
+        Ok(value) -> owner.finish(value);
+        Err(reason) -> Err(reason)
+    }.
+
+@test
+pub independent_bounds_share_the_declared_types(): Bool ->
+    count(Counter(), Reset) == Ok(1) and count(Counter(), Start(7)) == Ok(8).

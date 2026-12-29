@@ -1,0 +1,9 @@
+import std.time.Clock.
+import std.vm.Process.
+
+module time.Wait.
+
+pub main(): Bool ->
+    let before = Clock.monotonic_time_ns();
+    _ <- Process.yield_now();
+    Clock.sleep_ms(1) and Clock.monotonic_time_ns() - before >= 1_000_000.

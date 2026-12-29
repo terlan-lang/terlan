@@ -3,7 +3,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.runtime.Closure.
 import vm.runtime.Ownership.{payload_items}.
-import vm.runtime.RuntimeValue.{ClosureValue, JsonHandle, ProcessHandle, RuntimeValue, TaskHandle}.
+import vm.runtime.RuntimeValue.{ClosureValue, EntryHandle, JsonHandle, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 /**
@@ -43,7 +43,11 @@ inspect(items: List[RuntimeValue], pending: List[List[RuntimeValue]], fuel: Int,
         };
         [_ | _] where cost >= fuel -> Err({TrapCode.FUEL, cost});
         [JsonHandle(_) | _] -> Err({rejected, cost + 1});
-        [ProcessHandle(_) | _] -> Err({rejected, cost + 1});
+        [EntryHandle(_, _) | _] -> Err({rejected, cost + 1});
+        // Reply addresses stay inside this launch. Captures and exit
+        // reasons can leave it and must still reject process handles.
+        [ProcessHandle(_, _) | _] where rejected != TrapCode.MESSAGE_VALUE -> Err({rejected, cost + 1});
+        [MonitorHandle(_, _) | _] -> Err({rejected, cost + 1});
         [TaskHandle(_) | _] -> Err({rejected, cost + 1});
         [ClosureValue(_) | _] -> Err({rejected, cost + 1});
         [item | more] ->

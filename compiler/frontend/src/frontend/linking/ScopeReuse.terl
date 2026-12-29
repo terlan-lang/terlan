@@ -1,0 +1,14 @@
+/**
+ * A contiguous run of checked platform scopes kept at their original
+ * module addresses. Applications and any appended dependencies still
+ * need fresh layouts, clause contracts and trait bounds.
+ */
+module frontend.linking.ScopeReuse.
+
+pub struct ScopeReuse {
+    start: Int,
+    stop: Int,
+}.
+
+pub (reuse: ScopeReuse) contains(index: Int): Bool ->
+    index >= reuse.start and index < reuse.stop.

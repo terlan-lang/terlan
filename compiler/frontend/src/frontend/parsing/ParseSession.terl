@@ -51,6 +51,10 @@ pub (session: ParseSession) through(offset: Int): ParseSession ->
             session {#state: state, #parse_ns: elapsed}
     }.
 
+pub (session: ParseSession) complete(): Bool -> session.#state.complete.
+
+pub (session: ParseSession) position(): Int -> session.#state.cursor.current.start.
+
 pub (session: ParseSession) finish(): Document ->
     let done = session.through(session.#text.byte_size() + 1);
     from_cursor(done.#text, done.#kind, done.#scan, done.#state.cursor, done.#lex_ns, done.#index_ns, done.#parse_ns).

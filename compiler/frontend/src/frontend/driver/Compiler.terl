@@ -1,13 +1,14 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.Diagnostics.
 import frontend.driver.Action.{Action}.
-import frontend.driver.SourceRunner.{run_program}.
+import frontend.driver.SourceRunner.
 import frontend.driver.{Command, Coverage, Formatter, PackageReport, SessionRunner}.
-import frontend.linking.Package.{LinkSession, Package, begin_link, discover}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.Package.{LinkSession, Package, PlatformScan, RootScan, begin_link, discover_parsed, project_roots}.
 import frontend.linking.{ProjectFiles, SourceSession}.
 import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.Syntax.{Limits, defaults}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -76,22 +77,119 @@ pub struct Linked {
     #elapsed: Int,
 }.
 
-pub prepare(args: List[String]): Result[Discovered, String] ->
+type Roots(scan: RootScan). // Dependency and application files in manifest order.
+type Imports(scan: PlatformScan). // The platform closure of the captured roots.
+type ReplayOnly. // A session owns its revisions and reads them during replay.
+type Discovery = Roots | Imports | ReplayOnly.
+
+pub struct Discovering {
+    #command: Command,
+    #state: Discovery,
+    #elapsed: Int,
+}.
+
+request(args: List[String]): Result[Command, String] ->
     when { Some(command) <- Command.parse(args) } else {
         _ -> Err("Expected --fmt, --fmt-check, --package, --session, --session-tests, --build, --build-tests, --run or --test with source paths")
     };
+    Ok(command).
+
+testing(command: Command): Bool ->
+    command.action.formatting() or command.action.mode() == Some(Mode.TEST).
+
+pub start_discovery(args: List[String]): Result[Discovering, String] ->
+    when { Ok(command) <- request(args) } else { Err(issue) -> Err(issue) };
     if {
         command.action == Action.SESSION or command.action == Action.SESSION_TESTS ->
-            Ok(Discovered {#command: command, #files: None, #elapsed: 0});
+            Ok(Discovering {#command: command, #state: ReplayOnly, #elapsed: 0});
         _ ->
             let start = Clock.monotonic_time_ns();
-            when {
-                Ok(files) <- discover(command.roots, command.platform, command.action.formatting() or command.action.mode() == Some(Mode.TEST), defaults(), None)
-            } else {
+            when { Ok(roots) <- project_roots(command.roots, testing(command), defaults()) } else {
                 Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
             };
-            Ok(Discovered {#command: command, #files: Some(files), #elapsed: Clock.monotonic_time_ns() - start})
+            Ok(Discovering {#command: command, #state: Roots(roots), #elapsed: Clock.monotonic_time_ns() - start})
     }.
+
+pub (input: Discovering) complete(): Bool ->
+    case input.#state {
+        ReplayOnly -> true;
+        Roots(scan) -> scan.complete() and input.#command.platform == None;
+        Imports(scan) -> scan.complete()
+    }.
+
+(input: Discovering) step(): Result[Discovery, Failure] ->
+    case input.#state {
+        ReplayOnly -> Ok(ReplayOnly);
+        Roots(scan) ->
+            when { Ok(next) <- scan.window() } else { Err(issue) -> Err(issue) };
+            case input.#command.platform {
+                Some(root) where next.complete() -> case next.platform(root) {
+                    Err(issue) -> Err(issue);
+                    Ok(platform) -> Ok(Imports(platform))
+                };
+                _ -> Ok(Roots(next))
+            };
+        Imports(scan) -> case scan.window() {
+            Err(issue) -> Err(issue);
+            Ok(next) -> Ok(Imports(next))
+        }
+    }.
+
+pub (input: Discovering) window(): Result[Discovering, String] ->
+    when { false <- input.complete() } else { _ -> Ok(input) };
+    let start = Clock.monotonic_time_ns();
+    when { Ok(state) <- input.step() } else {
+        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+    };
+    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
+    Ok(input {#state: state, #elapsed: elapsed}).
+
+pub (input: Discovering) finish(): Result[Discovered, String] ->
+    let command = input.#command;
+    let start = Clock.monotonic_time_ns();
+    let result = case input.#state {
+        ReplayOnly -> Ok(None);
+        Roots(scan) -> case scan.finish(command.platform) {
+            Err(issue) -> Err(issue);
+            Ok(files) -> Ok(Some(files))
+        };
+        Imports(scan) -> case scan.finish() {
+            Err(issue) -> Err(issue);
+            Ok(files) -> Ok(Some(files))
+        }
+    };
+    when { Ok(files) <- result } else {
+        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+    };
+    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
+    Ok(Discovered {#command: command, #files: files, #elapsed: elapsed}).
+
+/**
+ * A bootstrap host can supply a trusted, isolated parser. The host owns
+ * prior documents while each guest handles one file. No worker or parser
+ * callback crosses into linking, lowering or publication.
+ */
+pub prepare_parsed(args: List[String], parse: (String, Limits) -> Result[Source, Failure]): Result[Discovered, String] ->
+    when {
+        Ok(command) <- request(args);
+        true <- command.action == Action.BUILD or command.action == Action.BUILD_TESTS
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err("Expected --build or --build-tests with source paths")
+    };
+    let start = Clock.monotonic_time_ns();
+    when {
+        Ok(files) <- discover_parsed(command.roots, command.platform, testing(command), defaults(), parse)
+    } else {
+        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+    };
+    Ok(Discovered {#command: command, #files: Some(files), #elapsed: Clock.monotonic_time_ns() - start}).
+
+pub (input: Discovered) snapshot(): Option[ProjectFiles] -> input.#files.
+
+pub prepare(args: List[String]): Result[Discovered, String] ->
+    when { Ok(input) <- start_discovery(args) } else { Err(issue) -> Err(issue) };
+    input.finish().
 
 /**
  * Only measure active work. A host may retain the source snapshot
@@ -236,22 +334,43 @@ pub (input: Generating) encode(): Result[Publication, String] ->
     when { Ok(artifact) <- request.encode() } else { Err(issue) -> Err(issue) };
     artifact.publish().
 
-pub (input: Generating) finish(): Result[Unit, String] ->
+/**
+ * A command returns its remaining work before executing it. The native
+ * host can then reclaim compiler temporaries at the call boundary. In
+ * particular, isolated test workers never inherit the linking session.
+ */
+type RunSource(runner: SourceRunner).
+type WriteImage(request: ImageRequest).
+type Replay(command: Command).
+type Done.
+type Work = RunSource | WriteImage | Replay | Done.
+
+(input: Generating) work(): Result[Work, String] ->
     let command = input.#command;
     case input.#work {
-        None -> if { command.action == Action.PACKAGE -> Ok(Unit); _ -> session_command(command) };
+        None -> if { command.action == Action.PACKAGE -> Ok(Done); _ -> Ok(Replay(command)) };
         Some(_) where command.destination != None ->
             when { Ok(request) <- input.image() } else { Err(issue) -> Err(issue) };
-            request.write();
+            Ok(WriteImage(request));
         Some({mode, session}) ->
             when { Ok({package, program, elapsed}) <- input.lowered(session) } else { Err(issue) -> Err(issue) };
             let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
-            if {
-                run_program(package, program, Launch(command.arguments, profile = command.profile, processes = command.processes).admit(command.environment).allow_git(command.repositories),
-                    mode, input.#package_ns, elapsed, "", coverage) -> Ok(Unit);
-                _ -> Err("Source execution failed")
-            }
+            let launch = Launch(command.arguments, grants = command.grants, profile = command.profile, processes = command.processes);
+            let context = launch.admit(command.environment).allow_git(command.repositories);
+            Ok(RunSource(SourceRunner(package, program, context, mode, input.#package_ns, elapsed, "", coverage)))
     }.
+
+perform(prepared: Result[Work, String]): Result[Unit, String] ->
+    case prepared {
+        Err(issue) -> Err(issue);
+        Ok(Done) -> Ok(Unit);
+        Ok(Replay(command)) -> session_command(command);
+        Ok(WriteImage(request)) -> request.write();
+        Ok(RunSource(runner)) -> if { runner.run() -> Ok(Unit); _ -> Err("Source execution failed") }
+    }.
+
+pub (input: Generating) finish(): Result[Unit, String] ->
+    perform(input.work()).
 
 pub (input: Linked) finish(): Result[Unit, String] ->
     when { Ok(session) <- input.start_lower() } else { Err(issue) -> Err(issue) };
@@ -260,7 +379,7 @@ pub (input: Linked) finish(): Result[Unit, String] ->
 /**
  * A normal command runs every stage in the same launch and budget.
  */
-pub execute(args: List[String]): Result[Unit, String] ->
+prepare_work(args: List[String]): Result[Work, String] ->
     when {
         Ok(input) <- prepare(args)
     } else {
@@ -271,13 +390,21 @@ pub execute(args: List[String]): Result[Unit, String] ->
         false <- command.action.formatting()
     } else {
         _ -> case input.#files {
-            Some(files) -> Formatter.run(files, command.action == Action.FORMAT_CHECK);
+            Some(files) -> case Formatter.run(files, command.action == Action.FORMAT_CHECK) {
+                Ok(_) -> Ok(Done);
+                Err(issue) -> Err(issue)
+            };
             None -> Err("Expected source files")
         }
     };
     when {
-        Ok(linked) <- input.link()
+        Ok(linked) <- input.link();
+        Ok(generating) <- linked.start_lower();
+        Ok(work) <- generating.work()
     } else {
         Err(issue) -> Err(issue)
     };
-    linked.finish().
+    Ok(work).
+
+pub execute(args: List[String]): Result[Unit, String] ->
+    perform(prepare_work(args)).

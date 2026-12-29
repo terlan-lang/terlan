@@ -1,9 +1,12 @@
 import frontend.linking.Declarations.{Layout}.
 import frontend.linking.Imports.{Dependencies}.
+import frontend.linking.Modules.{Source}.
 import frontend.linking.Scopes.{Scope}.
+import frontend.syntax.Syntax.{Node}.
 import frontend.typing.Calls.{Table}.
+import frontend.typing.MailboxPlan.{MailboxEdges}.
 import std.collections.{Iterator, List, Map}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 
 /**
@@ -18,6 +21,8 @@ pub struct LinkedLibrary {
     outgoing: List[Dependencies] = [],
     scopes: List[Scope] = [],
     calls: List[Table] = [],
+    mail: Option[MailboxEdges] = None,
+    generated: Option[Map[Int, List[Node]]] = None,
     layouts: Map[{Int, Int}, Layout] = Map[{Int, Int}, Layout](),
 }.
 
@@ -36,4 +41,61 @@ pub (library: LinkedLibrary) with_layouts(entries: Iterator[{{Int, Int}, Layout}
             };
             let updated = library {layouts: selected};
             updated.with_layouts(next)
+    }.
+
+/**
+ * A library can generate its own labelled calls and default helpers.
+ * Only their appended nodes are extra state. Keep the original module
+ * slots, never an application arena or a generated application helper.
+ */
+tail(nodes: List[Node], index: Int, result: List[Node]): List[Node] ->
+    if {
+        index >= nodes.length() -> result;
+        _ -> (result.push(nodes[index]); tail(nodes, index + 1, result))
+    }.
+
+same_prefix(raw: List[Node], nodes: List[Node], index: Int): Bool ->
+    if {
+        index >= raw.length() -> true;
+        _ -> raw[index] == nodes[index] and same_prefix(raw, nodes, index + 1)
+    }.
+
+pub additions(raw: List[Source], prepared: List[Source], index: Int, saved: Map[Int, List[Node]]): Option[Map[Int, List[Node]]] ->
+    case {raw, prepared} {
+        {[], []} -> Some(saved);
+        {[before | more], [after | rest]} ->
+            let start = before.doc.tree.nodes.length();
+            let nodes = after.doc.tree.nodes;
+            when {
+                true <- before.path == after.path and before.doc.text == after.doc.text;
+                true <- after.doc.tree.redirects.is_empty() and start <= nodes.length();
+                true <- if {
+                    start == nodes.length() -> before.doc.tree.nodes == nodes;
+                    _ -> same_prefix(before.doc.tree.nodes, nodes, 0)
+                }
+            } else { _ -> None };
+            let _slot = if { start < nodes.length() -> saved.put(index, tail(nodes, start, [])); _ -> Unit };
+            additions(more, rest, index + 1, saved);
+        _ -> None
+    }.
+
+/**
+ * Each preparation appends to the same immutable prefix. A new layout
+ * may request additional defaults even when all paths are unchanged.
+ * Compare the exact generated suffix before reusing any typed address.
+ */
+same_tail(nodes: List[Node], index: Int, expected: List[Node]): Bool ->
+    case expected {
+        [] -> index == nodes.length();
+        [node | more] -> index < nodes.length() and node == nodes[index] and same_tail(nodes, index + 1, more)
+    }.
+
+pub matches(saved: Map[Int, List[Node]], raw: List[Source], prepared: List[Source], index: Int): Bool ->
+    case {raw, prepared} {
+        {[], []} -> true;
+        {[before | more], [after | rest]} ->
+            let expected = case saved.get(index) { Some(items) -> items; None -> [] };
+            same_tail(after.doc.tree.nodes, before.doc.tree.nodes.length(), expected)
+                and matches(saved, more, rest, index + 1);
+        _ -> false
     }.

@@ -1,0 +1,34 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.RuntimeValue.{EntryHandle, IntValue, RuntimeValue, VariantValue}.
+
+/**
+ * Preserve the complete policy, declaration and typed entry across
+ * scheduler calls. Numeric identifiers alone do not authorize shutdown.
+ */
+module vm.runtime.Child.
+
+pub struct Child {
+    name: Int,
+    id: Int,
+    policy: RuntimeValue,
+    declaration: RuntimeValue,
+    address: {Int, Int},
+    channel: List[Int],
+    limit: Int,
+    window: Int,
+    order: Int,
+    initial: Int,
+    maximum: Int,
+    shutdown: Int,
+}.
+
+pub decode(policy: RuntimeValue, declaration: RuntimeValue): Option[Child] ->
+    when {
+        VariantValue(_, supervisor) <- policy;
+        [IntValue(name), _, IntValue(limit), IntValue(window)] <- supervisor.fields;
+        VariantValue(_, spec) <- declaration;
+        [IntValue(id), EntryHandle(address, channel), _, IntValue(order), IntValue(initial), IntValue(maximum), IntValue(shutdown)] <- spec.fields;
+        true <- limit >= 0 and limit <= 100_000 and window > 0 and initial >= 0 and maximum >= initial and shutdown >= 0
+    } else { _ -> None };
+    Some(Child {name, id, policy, declaration, address, channel, limit, window, order, initial, maximum, shutdown}).

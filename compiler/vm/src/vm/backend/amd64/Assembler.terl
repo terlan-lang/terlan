@@ -83,9 +83,17 @@ pub (out: Assembler) callback(key: {Int, Int}): {Assembler, Int} ->
 
 pub (out: Assembler) callback_targets(): List[{Int, Int}] -> out.#targets.reverse().
 
+/**
+ * Relocations and immediates use four or eight bytes. Emit those widths
+ * in one visit so the linker never pays a recursive call per output byte.
+ * Mask each shifted word to preserve signed branch displacements.
+ */
 pub little(value: Int, size: Int): List[Int] ->
-    if {
-        size == 0 -> [];
+    case size {
+        4 -> [value & 255, (value >> 8) & 255, (value >> 16) & 255, (value >> 24) & 255];
+        8 -> [value & 255, (value >> 8) & 255, (value >> 16) & 255, (value >> 24) & 255,
+            (value >> 32) & 255, (value >> 40) & 255, (value >> 48) & 255, (value >> 56) & 255];
+        0 -> [];
         _ -> [value & 255 | little(value >> 8, size - 1)]
     }.
 

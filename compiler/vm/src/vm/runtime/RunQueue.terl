@@ -1,10 +1,22 @@
-import std.collections.{List, Map}.
+import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.time.Clock.
+import std.vm.Supervisor.{RestartStrategy, within_intensity}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Variants.
+import vm.runtime.Actor.
+import vm.runtime.ActorStore.{ActorStore}.
+import vm.runtime.Alarm.{Alarm, Expire, Restart, Wake}.
+import vm.runtime.Child.
 import vm.runtime.Fiber.
 import vm.runtime.Fifo.
-import vm.runtime.RuntimeValue.{RuntimeValue}.
-import vm.runtime.TaskStatus.{Completed, Deferred, Running, TaskStatus}.
+import vm.runtime.Mailbox.
+import vm.runtime.ManagedChild.
+import vm.runtime.Supervision.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle, symbol, tagged}.
+import vm.runtime.TaskStatus.{Completed, Deferred, Running}.
+import vm.runtime.Timers.
 import vm.runtime.Trap.{Trap}.
 
 /**
@@ -15,100 +27,286 @@ module vm.runtime.RunQueue.
 
 pub struct RunQueue {
     #ready: Fifo[Fiber] = Fifo[Fiber](),
-    #messages: Map[List[Int], Fifo[RuntimeValue]] = Map[List[Int], Fifo[RuntimeValue]](),
-    #receivers: Map[List[Int], Fifo[Fiber]] = Map[List[Int], Fifo[Fiber]](),
-    #tasks: Map[Int, TaskStatus] = Map[Int, TaskStatus](),
+    #restarts: Fifo[Fiber] = Fifo[Fiber](),
+    #actors: Map[Int, Actor] = Map[Int, Actor]({0, Actor()}),
+    #next: Int = 1,
+    #reference: Int = 1,
+    slots: Int = 0,
+    io_fuel: Int = 0,
+    #stores: Map[String, Int] = Map[String, Int](),
+    #burst: Int = 0,
+    stopped: Option[Trap] = None,
+    #timers: Timers = Timers(),
+    #elapsed: Timers = Timers(),
+    #sample_ns: Int = 0,
 }.
 
 pub (queue: RunQueue) idle(): Bool ->
-    queue.#ready.idle().
+    queue.#ready.idle() and queue.#restarts.idle() and queue.#timers.idle() and queue.#elapsed.idle().
 
 pub (queue: RunQueue) enqueue(job: Fiber): RunQueue ->
     queue {#ready: queue.#ready.add(job)}.
 
+waiting(actors: List[{Int, Actor}]): Option[Fiber] ->
+    case actors {
+        [] -> None;
+        [{_, actor} | more] -> case actor.blocked() {
+            None -> waiting(more);
+            Some(job) -> Some(job)
+        }
+    }.
+
 pub (queue: RunQueue) blocked(): Option[Fiber] ->
-    when {
-        Some({value: {_, jobs}, next: _}) <- queue.#receivers.iterator().next();
-        Some({job, _}) <- jobs.pop()
-    } else {
-        _ -> None
-    };
-    Some(job).
+    waiting(queue.#actors.entries()).
 
-push[T](table: Map[List[Int], Fifo[T]], key: List[Int], value: T): Map[List[Int], Fifo[T]] ->
-    let pending = case table.get(key) {
-        Some(items) -> items;
-        None -> Fifo[T]()
-    };
-    let _saved = table.put(key, pending.add(value));
-    table.
+(queue: RunQueue) save(id: Int, actor: Actor): RunQueue ->
+    let actors = queue.#actors;
+    let _updated = actors.put(id, actor);
+    queue {#actors: actors}.
 
-pull[T](table: Map[List[Int], Fifo[T]], key: List[Int]): Option[{T, Map[List[Int], Fifo[T]]}] ->
+(queue: RunQueue) resume(ready: List[Fiber]): RunQueue ->
+    case ready {
+        [] -> queue;
+        [job | more] -> queue.enqueue(job).resume(more)
+    }.
+
+(queue: RunQueue) deliver(id: Int, actor: Actor, key: List[Int], result: {Mailbox, List[Fiber]}): RunQueue ->
+    let {box, ready} = result;
+    queue.save(id, actor.update(key, box)).resume(ready).
+
+pub (queue: RunQueue) select_message(key: List[Int], caller: Fiber, op: Primitive, cursor: Int): Option[RunQueue] ->
     when {
-        Some(items) <- table.get(key);
-        Some({first, rest}) <- items.pop()
-    } else {
-        _ -> None
-    };
-    let _saved = if {
-        rest.idle() -> table.remove(key);
-        _ -> table.put(key, rest)
-    };
-    Some({first, table}).
+        Some(actor) <- queue.#actors.get(caller.actor);
+        Some(result) <- actor.channel(key).select_message(caller, op, cursor)
+    } else { _ -> None };
+    Some(queue.deliver(caller.actor, actor, key, result)).
 
 /**
- * A launch owns a single actor. Tasks are continuations of that actor,
- * so a parked receiver and queued data never coexist for the same key.
+ * Never recycle an actor address. A stale sender cannot resurrect a
+ * retired mailbox or deliver a message to the next child.
  */
-pub (queue: RunQueue) post(key: List[Int], message: RuntimeValue): RunQueue ->
-    case pull(queue.#receivers, key) {
-        Some({job, rest}) -> (queue {#receivers: rest}).enqueue(job {value: message});
-        None -> queue {#messages: push(queue.#messages, key, message)}
+pub (queue: RunQueue) spawn(work: Fiber, channel: List[Int], caller: Fiber): RunQueue ->
+    queue.launch(work).enqueue(caller {value: ProcessHandle(queue.#next, channel)}).
+
+(queue: RunQueue) launch(work: Fiber): RunQueue ->
+    let id = queue.#next;
+    let updated = queue.save(id, Actor());
+    (updated {#next: id + 1}).enqueue(work {actor: id}).
+
+(queue: RunQueue) managed(item: ManagedChild, owner: Int, immediate: Bool): RunQueue ->
+    let parent = Some({owner, item.child.name, item.child.id});
+    let saved = queue.save(item.pid, Actor {parent});
+    let next = saved {#next: item.pid + 1};
+    let entry = case item.recovery {
+        Some({_, restore}) where item.count > 0 -> restore;
+        _ -> item.entry
+    };
+    let job = entry {actor: item.pid};
+    if {
+        immediate -> next {#restarts: queue.#restarts.add(job)};
+        _ -> next.enqueue(job)
     }.
 
-pub (queue: RunQueue) receive(key: List[Int], caller: Fiber): RunQueue ->
-    case pull(queue.#messages, key) {
-        Some({value, rest}) -> (queue {#messages: rest}).enqueue(caller {value});
-        None -> queue {#receivers: push(queue.#receivers, key, caller)}
+/**
+ * The store belongs to the logical child across PID changes and
+ * restart delays. Only the currently running generation can use it.
+ */
+pub (queue: RunQueue) store(pid: Int): Option[ActorStore] ->
+    when {
+        Some(actor) <- queue.#actors.get(pid);
+        Some({owner, name, key}) <- actor.parent;
+        Some(parent) <- queue.#actors.get(owner);
+        Some(tree) <- parent.trees.get(name);
+        true <- tree.running;
+        Some(child) <- tree.children.get(key);
+        true <- child.running and child.pid == pid;
+        Some({store, _}) <- child.recovery;
+        true <- queue.#stores.get(store.path) == Some(owner)
+    } else { _ -> None };
+    Some(store).
+
+pub (queue: RunQueue) admit(entry: ManagedChild, strategy: RestartStrategy, caller: Fiber, tags: Variants): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    let child = entry.child;
+    let tree = case actor.trees.get(child.name) {
+        None -> Supervision {policy: child.policy, strategy};
+        Some(existing) -> existing
+    };
+    let reserved = case entry.recovery {
+        None -> false;
+        Some({store, _}) -> queue.#stores.contains_key(store.path)
+    };
+    if {
+        reserved or tree.policy != child.policy or not tree.running or tree.children.contains_key(child.id) ->
+            Some(queue.enqueue(caller {value: symbol(tags.absent)}));
+        _ ->
+            let stores = queue.#stores;
+            let owner = case entry.recovery {
+                Some({store, _}) ->
+                    let _claim = stores.put(store.path, caller.actor);
+                    actor {stores: [store.path | actor.stores]};
+                None -> actor
+            };
+            let item = entry {pid: queue.#next};
+            let next = (queue {#stores: stores}).save(caller.actor, owner.save(child.name, tree.save(item)));
+            let result = tagged(tags.present, [ProcessHandle(item.pid, child.channel)]);
+            Some(next.managed(item, caller.actor, false).enqueue(caller {value: result}))
     }.
+
+/**
+ * Resolve a suspended lookup at delivery. The prior generation may
+ * have sent its final message and exited while the owner was queued.
+ */
+(queue: RunQueue) lookup(child: Child, caller: Fiber, tags: Variants): RuntimeValue ->
+    when {
+        Some(actor) <- queue.#actors.get(caller.actor);
+        Some(tree) <- actor.trees.get(child.name);
+        Some(item) <- tree.find(child);
+        true <- item.running and queue.#actors.contains_key(item.pid)
+    } else { _ -> symbol(tags.absent) };
+    tagged(tags.present, [ProcessHandle(item.pid, child.channel)]).
+
+pub (queue: RunQueue) snapshot(policy: RuntimeValue, name: Int, caller: Fiber, tags: Variants): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    when {
+        Some(tree) <- actor.trees.get(name);
+        true <- tree.policy == policy
+    } else { _ -> Some(queue.enqueue(caller {value: symbol(tags.absent)})) };
+    let charged = queue {slots: queue.slots + 3 + tree.children.size() * 8};
+    Some(charged.enqueue(caller {value: tagged(tags.present, [tree.snapshot()])})).
+
+/**
+ * All peers are parked at safepoints while the caller owns the scheduler.
+ * Revoke restart permission before acknowledging shutdown, so even a
+ * blocked peer can be released immediately within its deadline.
+ */
+pub (queue: RunQueue) shutdown(child: Child, caller: Fiber, issue: Trap): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    when {
+        Some(tree) <- actor.trees.get(child.name);
+        Some(item) <- tree.find(child)
+    } else { _ -> Some(queue.enqueue(caller {value: BoolValue(false)})) };
+    let stopped = tree.save(item {running: false, reason: None});
+    let saved = queue.save(caller.actor, actor.save(child.name, stopped));
+    let clean = saved.discard_alarms(item.pid);
+    clean.cancel(item.pid, caller {value: BoolValue(true)}, issue).
+
+pub (queue: RunQueue) post(id: Int, key: List[Int], sender: Int, message: RuntimeValue): RunQueue ->
+    case queue.#actors.get(id) {
+        Some(actor) -> queue.deliver(id, actor, key, actor.channel(key).post(sender, message));
+        None -> queue
+    }.
+
+pub (queue: RunQueue) receive(key: List[Int], caller: Fiber): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    Some(queue.deliver(caller.actor, actor, key, actor.channel(key).read(caller, None))).
+
+pub (queue: RunQueue) sleep(ticks: Int, job: Fiber): RunQueue ->
+    queue {#timers: queue.#timers.schedule(ticks, Wake(job))}.
+
+(queue: RunQueue) discard_alarms(owner: Int): RunQueue ->
+    queue {#timers: queue.#timers.discard(owner), #elapsed: queue.#elapsed.discard(owner)}.
+
+/**
+ * Account for elapsed time before inserting another relative deadline.
+ * A runnable peer can consume time without advancing the logical timers
+ * by an equivalent amount. Neither clock can expire the other's alarms.
+ */
+(queue: RunQueue) observe(now: Int): RunQueue ->
+    let {pending, alarms} = queue.#elapsed.advance_by(now - queue.#sample_ns);
+    (queue {#elapsed: pending, #sample_ns: now}).fire(alarms.reverse()).
+
+pub (queue: RunQueue) wait_ns(duration: Int, job: Fiber): RunQueue ->
+    let current = queue.observe(Clock.monotonic_time_ns());
+    current {#elapsed: current.#elapsed.schedule(duration, Wake(job))}.
 
 pub (queue: RunQueue) take(): Option[{Fiber, RunQueue}] ->
-    case queue.#ready.pop() {
-        Some({first, rest}) -> case first.cancelled {
-            Some(issue) where first.id != 0 -> when {
-                Some(updated) <- (queue {#ready: rest}).complete(first.id, Err(issue))
-            } else {
-                _ -> None
-            };
-            updated.take();
-            _ -> Some({first, queue {#ready: rest}})
-        };
-        None -> None
-    }.
+    let current = if { queue.#elapsed.idle() -> queue; _ -> queue.observe(Clock.monotonic_time_ns()) };
+    let {timers, alarms} = current.#timers.advance(current.#ready.idle() and current.#restarts.idle());
+    (current {#timers: timers}).fire(alarms.reverse()).runnable().
 
-pub (queue: RunQueue) next_id(): Int ->
-    queue.#tasks.size() + 1.
-
-(queue: RunQueue) set(id: Int, status: TaskStatus): RunQueue ->
-    let tasks = queue.#tasks;
-    let _updated = tasks.put(id, status);
-    queue {#tasks: tasks}.
-
-pub (queue: RunQueue) submit(work: Fiber, lazy: Bool): RunQueue ->
+/**
+ * Only an idle scheduler may block. Round the remaining wait up to a
+ * millisecond and sample again after the host returns.
+ */
+(queue: RunQueue) wait_for_alarm(): Option[{Fiber, RunQueue}] ->
+    when { Some(ns) <- queue.#elapsed.next_delay() } else { _ -> None };
     if {
-        lazy -> queue.set(work.id, Deferred(work));
-        _ -> queue.set(work.id, Running([])).enqueue(work)
+        ns <= 0 or Clock.sleep_ms((ns - 1) div 1_000_000 + 1) -> queue.take();
+        _ -> when {
+            Some({Wake(job), remaining}) <- queue.#elapsed.reject_first()
+        } else { _ -> None };
+        Some({job {value: BoolValue(false)}, queue {#elapsed: remaining}})
     }.
+
+(queue: RunQueue) fire(alarms: List[Alarm]): RunQueue ->
+    case alarms {
+        [] -> queue;
+        [Wake(job) | more] -> queue.enqueue(job).fire(more);
+        [Restart(owner, name, id, previous) | more] ->
+            queue.replace_child(owner, name, id, previous, false).fire(more);
+        [Expire(owner, name) | more] -> when {
+            Some(actor) <- queue.#actors.get(owner);
+            Some(tree) <- actor.trees.get(name);
+            true <- tree.incidents > 0
+        } else { _ -> queue.fire(more) };
+        let saved = actor.save(name, tree {incidents: tree.incidents - 1});
+        queue.save(owner, saved).fire(more)
+    }.
+
+/**
+ * Immediate replacements run in declaration order. Limit consecutive
+ * restart dispatches so a crashing group cannot starve its owner.
+ */
+(queue: RunQueue) pop(): Option[{Fiber, RunQueue}] ->
+    if {
+        not queue.#restarts.idle() and (queue.#burst < 32 or queue.#ready.idle()) -> when {
+            Some({entry, more}) <- queue.#restarts.pop()
+        } else { _ -> None };
+        Some({entry, queue {#restarts: more, #burst: queue.#burst + 1}});
+        _ -> when { Some({entry, more}) <- queue.#ready.pop() } else { _ -> None };
+        Some({entry, queue {#ready: more, #burst: 0}})
+    }.
+
+(queue: RunQueue) runnable(): Option[{Fiber, RunQueue}] ->
+    case queue.pop() {
+        Some({first, next}) where not queue.#actors.contains_key(first.actor) -> next.runnable();
+        Some({first, next}) -> case first.cancelled {
+            Some(issue) where first.id != 0 -> when {
+                Some(updated) <- next.complete(first.actor, first.id, Err(issue))
+            } else { _ -> None };
+            updated.runnable();
+            _ -> case first.lookup {
+                None -> Some({first, next});
+                Some({child, tags}) ->
+                    let value = next.lookup(child, first, tags);
+                    Some({first {value, lookup: None}, next})
+            }
+        };
+        None where not queue.#timers.idle() -> queue.take();
+        None -> queue.wait_for_alarm()
+    }.
+
+pub (queue: RunQueue) submit(work: Fiber, lazy: Bool, caller: Fiber): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    let slot = actor.tasks.size() + 1;
+    let job = work {id: slot, actor: caller.actor};
+    let next = if {
+        lazy -> queue.save(caller.actor, actor.set(slot, Deferred(job)));
+        _ -> queue.save(caller.actor, actor.set(slot, Running([]))).enqueue(job)
+    };
+    Some(next.enqueue(caller {value: TaskHandle(slot)})).
 
 /**
  * The first observer moves the callback into the ready queue. Every
  * later observer either waits in arrival order or reads the same result.
  */
 pub (queue: RunQueue) observe(id: Int, caller: Fiber): Option[RunQueue] ->
-    case queue.#tasks.get(id) {
+    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
+    case actor.tasks.get(id) {
         None -> None;
-        Some(Deferred(work)) -> Some(queue.set(id, Running([caller])).enqueue(work));
-        Some(Running(waiters)) -> (waiters.push(caller); Some(queue.set(id, Running(waiters))));
+        Some(Deferred(work)) -> Some(queue.save(caller.actor, actor.set(id, Running([caller]))).enqueue(work));
+        Some(Running(waiters)) -> (waiters.push(caller); Some(queue.save(caller.actor, actor.set(id, Running(waiters)))));
         Some(Completed(result)) -> Some(queue.enqueue(observer(caller, result)))
     }.
 
@@ -128,8 +326,189 @@ observer(job: Fiber, result: Result[RuntimeValue, Trap]): Fiber ->
         [job | more] -> queue.enqueue(observer(job, result)).wake(more, result)
     }.
 
-pub (queue: RunQueue) complete(id: Int, result: Result[RuntimeValue, Trap]): Option[RunQueue] ->
-    case queue.#tasks.get(id) {
-        Some(Running(waiters)) -> Some(queue.set(id, Completed(result)).wake(waiters, result));
-        _ -> None
+pub (queue: RunQueue) complete(owner: Int, id: Int, result: Result[RuntimeValue, Trap]): Option[RunQueue] ->
+    let actors = queue.#actors;
+    when { Some(actor) <- actors.get(owner) } else { _ -> None };
+    if {
+        id == 0 -> case result {
+            Ok(_) -> Some(queue.retire(owner, None));
+            Err(issue) -> Some(queue.retire(owner, Some(issue)))
+        };
+        _ -> case actor.tasks.get(id) {
+            Some(Running(waiters)) -> Some(queue.save(owner, actor.set(id, Completed(result))).wake(waiters, result));
+            _ -> None
+        }
+    }.
+
+/**
+ * Only the creating actor holds the monitor. Actor IDs are never
+ * recycled, so a dead peer cannot be mistaken for a replacement.
+ */
+pub (queue: RunQueue) monitor(peer: Int, job: Fiber): Option[RunQueue] ->
+    when {
+        Some(actor) <- queue.#actors.get(job.actor);
+        true <- peer >= 0 and peer < queue.#next
+    } else { _ -> None };
+    let id = queue.#reference;
+    let monitors = actor.monitors;
+    let _added = monitors.put(id, peer);
+    let next = queue.save(job.actor, actor {monitors});
+    Some((next {#reference: id + 1}).enqueue(job {value: MonitorHandle(job.actor, id)})).
+
+pub (queue: RunQueue) demonitor(id: Int, job: Fiber): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(job.actor) } else { _ -> None };
+    let monitors = actor.monitors;
+    let removed = monitors.contains_key(id);
+    let _released = monitors.remove(id);
+    Some(queue.save(job.actor, actor {monitors}).enqueue(job {value: BoolValue(removed)})).
+
+pub (queue: RunQueue) poll(key: List[Int], id: Int, cursor: Int, job: Fiber): Option[RunQueue] ->
+    when {
+        Some(actor) <- queue.#actors.get(job.actor);
+        Some(peer) <- actor.monitors.get(id)
+    } else { _ -> None };
+    let selected = actor.channel(key).poll(job, peer, queue.#actors.contains_key(peer), cursor);
+    Some(queue.deliver(job.actor, actor, key, selected)).
+
+/**
+ * Install or remove both directions before resuming the caller.
+ */
+pub (queue: RunQueue) connect(peer: Int, link: Bool, job: Fiber, gone: Trap): Option[RunQueue] ->
+    when { Some(actor) <- queue.#actors.get(job.actor) } else { _ -> None };
+    let caller = if { link -> job; _ -> job {value: BoolValue(actor.links.contains(peer))} };
+    if {
+        peer == job.actor -> Some(queue.enqueue(caller));
+        _ -> case queue.#actors.get(peer) {
+            None where link -> Some(queue.retire(job.actor, Some(gone)));
+            None -> Some(queue.enqueue(caller));
+            Some(other) ->
+                let next = queue.save(peer, other.connect(job.actor, link));
+                Some(next.save(job.actor, actor.connect(peer, link)).enqueue(caller))
+        }
+    }.
+
+pub (queue: RunQueue) cancel(peer: Int, job: Fiber, issue: Trap): Option[RunQueue] ->
+    if {
+        peer < 0 or peer >= queue.#next -> None;
+        _ -> Some(queue.enqueue(job).retire(peer, Some(issue)))
+    }.
+
+/**
+ * Remove an actor before traversing its links. Each live actor is
+ * visited once even when several paths lead to the same endpoint.
+ */
+pub (queue: RunQueue) retire(owner: Int, issue: Option[Trap]): RunQueue ->
+    queue.exits([owner], issue).
+
+release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] ->
+    case paths {
+        [] -> stores;
+        [path | more] ->
+            let _removed = stores.remove(path);
+            release_claims(stores, more)
+    }.
+
+(queue: RunQueue) exits(pending: List[Int], issue: Option[Trap]): RunQueue ->
+    case pending {
+        [] -> queue;
+        [owner | rest] -> when {
+            Some(actor) <- queue.#actors.get(owner)
+        } else { _ -> queue.exits(rest, issue) };
+        let actors = queue.#actors;
+        let _drop = actors.remove(owner);
+        let stopped = if { owner == 0 -> issue; _ -> queue.stopped };
+        let stores = release_claims(queue.#stores, actor.stores);
+        let next = (queue {#actors: actors, #stores: stores, stopped}).discard_alarms(owner);
+        let {clean, more} = next.disconnect(owner, actor.links.iterator(), issue != None, rest);
+        let settled = clean.supervise(owner, actor, issue);
+        settled.exits(actor.dependents().concat(more), issue)
+    }.
+
+(queue: RunQueue) disconnect(owner: Int, links: Iterator[Int], failed: Bool, pending: List[Int]): {RunQueue, List[Int]} ->
+    case links.next() {
+        None -> {queue, pending};
+        Some({value: peer, next: more}) where failed -> queue.disconnect(owner, more, failed, [peer | pending]);
+        Some({value: peer, next: more}) -> case queue.#actors.get(peer) {
+            None -> queue.disconnect(owner, more, failed, pending);
+            Some(actor) -> queue.save(peer, actor.connect(owner, false)).disconnect(owner, more, failed, pending)
+        }
+    }.
+
+/**
+ * Old generations cannot claim a pending timer or replace an explicitly
+ * stopped child. Reuse the entry's original depth and mailbox layout.
+ */
+(queue: RunQueue) replace_child(owner: Int, name: Int, id: Int, prior: Int, immediate: Bool): RunQueue ->
+    when {
+        Some(actor) <- queue.#actors.get(owner);
+        Some(tree) <- actor.trees.get(name);
+        true <- tree.running;
+        Some(item) <- tree.children.get(id);
+        true <- item.pid == prior and not item.running;
+        Some(reason) <- item.reason
+    } else { _ -> queue };
+    let next = item {pid: queue.#next, running: true, reason: None, count: item.count + 1, delay: item.backoff()};
+    let history = tree.save(next).record(next, prior, next.pid, reason, "Restarted", next.delay);
+    let saved = queue.save(owner, actor.save(name, history));
+    (saved {slots: queue.slots + 10}).managed(next, owner, immediate).
+
+/**
+ * Close the entire selected group before starting replacements. Each
+ * old PID is detached from its declaration before ordinary exit cleanup,
+ * so sibling retirement cannot consume a second intensity token.
+ */
+(queue: RunQueue) replacements(owner: Int, items: List[ManagedChild]): RunQueue ->
+    case items {
+        [] -> queue;
+        [item | more] ->
+            let child = item.child;
+            let delay = item.backoff();
+            let next = if {
+                delay == 0 -> queue.replace_child(owner, child.name, child.id, item.pid, true);
+                _ -> let alarm = Restart(owner, child.name, child.id, item.pid);
+                    queue {#timers: queue.#timers.schedule(delay, alarm), slots: queue.slots + 1}
+            };
+            next.replacements(owner, more)
+    }.
+
+(queue: RunQueue) supervise(pid: Int, retired: Actor, issue: Option[Trap]): RunQueue ->
+    when {
+        Some({owner, name, id}) <- retired.parent;
+        Some(actor) <- queue.#actors.get(owner);
+        Some(tree) <- actor.trees.get(name);
+        true <- tree.running;
+        Some(item) <- tree.children.get(id);
+        true <- item.running and item.pid == pid
+    } else { _ -> queue };
+    let failed = issue != None;
+    let reason = case issue { None -> "Normal"; Some(trap) -> trap.issue.message() };
+    if {
+        not item.restart.should_restart(failed) ->
+            let next = tree.save(item {running: false}).record(item, pid, 0, reason, "NotRestarted", 0);
+            let saved = queue.save(owner, actor.save(name, next));
+            saved {slots: queue.slots + 8};
+        _ ->
+            let child = item.child;
+            let allowed = within_intensity(tree.incidents, child.limit);
+            let plan = if {
+                allowed -> tree {incidents: tree.incidents + 1};
+                _ -> (tree {running: false}).record(item, pid, 0, reason, "LimitReached", 0)
+            };
+            let {updated, cleanup, pending} = plan.prepare(child, failed, reason);
+            let saved = queue.save(owner, actor.save(name, updated));
+            let timers = if {
+                allowed -> saved.#timers.schedule(child.window, Expire(owner, name));
+                _ -> saved.#timers
+            };
+            let queued = saved {#timers: timers, slots: queue.slots + if { allowed -> 1; _ -> 8 }};
+            let clean = queued.discard_children(cleanup, issue);
+            clean.replacements(owner, pending)
+    }.
+
+(queue: RunQueue) discard_children(items: List[Int], issue: Option[Trap]): RunQueue ->
+    case items {
+        [] -> queue;
+        [pid | more] ->
+            let clean = queue.discard_alarms(pid);
+            clean.retire(pid, issue).discard_children(more, issue)
     }.

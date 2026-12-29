@@ -1,5 +1,7 @@
+import std.core.Equal.{Equal}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
+import std.core.Show.
 
 /**
  * Core boolean conformance helpers.
@@ -8,6 +10,10 @@ import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
  * implementations for `Bool`.
  */
 module std.core.Bool.
+
+pub impl Equal for Bool {}.
+pub impl Ordering for Bool {}.
+pub impl Show for Bool {}.
 
 /**
  * Returns whether two `Bool` values are equal.
@@ -106,7 +112,7 @@ pub (left: Bool) compare(right: Bool): Comparison ->
  * Input: one `Bool` value.
  * Output: `"true"` for `true` and `"false"` for `false`.
  * Transformation: maps the closed boolean runtime domain onto the canonical
- * string spellings required by `std.core.String.Show[Bool]`.
+ * string spellings required by `std.core.Show[Bool]`.
  *
  * ```terlan
  * module bool_to_string_example.

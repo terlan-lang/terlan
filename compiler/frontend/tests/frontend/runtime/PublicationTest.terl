@@ -1,0 +1,58 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Mode.{Mode}.
+import std.collections.Set.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import std.vm.Execution.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+
+module frontend.runtime.PublicationTest.
+
+replace(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/io/Replace.terl", "replace_bytes").
+
+@test
+pub native_replacement_and_regular_reads_require_the_exact_destination(): Bool ->
+    verify(replace(), (input) ->
+        let path = "ungranted/δ";
+        let launch = Launch([path, "denied"], Set({FilePermission.CREATE, path},
+            {FilePermission.WRITE, path}, {FilePermission.REPLACE, "ungranted"}));
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Some(host) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            Ok(done) <- program.execute_with(entry.address, launch, 10000, 64, 65536);
+            Ok(saved) <- copy.execute_with(entry.address, launch, done.steps, 64, done.allocated_bytes)
+        } else { _ -> false };
+        host.length() > 0 and done.passed_test() and done == saved).
+
+publication(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/io/TemporaryPublish.terl", "temporary_publish").
+
+@test
+pub only_live_temporary_roots_authorize_new_destinations(): Bool ->
+    verify(publication(), (input) ->
+        let plain = Launch([], Set({FilePermission.TEMPORARY, "grant-"}));
+        let granted = Launch([], Set({FilePermission.TEMPORARY_PUBLISH, "grant-"}));
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Ok(denied) <- copy.execute_with(entry.address, plain, 10000, 64, 65536);
+            Ok(done) <- program.execute_with(entry.address, granted, 10000, 64, 65536);
+            Ok(saved) <- copy.execute_with(entry.address, granted, 10000, 64, 65536)
+        } else { _ -> false };
+        not denied.passed_test() and done == saved and if {
+            Execution.supports_isolation() -> done.passed_test();
+            _ -> done == denied
+        }).

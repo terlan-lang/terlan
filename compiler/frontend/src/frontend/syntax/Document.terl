@@ -80,7 +80,23 @@ pub (doc: Document) roots(): List[Int] ->
  * constructors and argument forwarding bodies in the same arena.
  */
 pub (doc: Document) declarations(): List[Int] ->
-    child_ids(doc.tree.nodes, doc.tree.nodes.length() - 1, 0, []).
+    let ids = child_ids(doc.tree.nodes, doc.tree.nodes.length() - 1, 0, []);
+    if {
+        doc.tree.redirects.is_empty() -> ids;
+        _ -> linked(doc, ids, [])
+    }.
+
+linked(doc: Document, ids: List[Int], result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [id | more] ->
+            let body = if { doc.tree.nodes[id].kind == Kind.EXPORTED -> id - 1; _ -> id };
+            let _keep = if {
+                doc.tree.redirects.contains_key(body) -> Unit;
+                _ -> result.push(id)
+            };
+            linked(doc, more, result)
+    }.
 
 /**
  * Most nodes have zero, one or two children. Skip complete subtrees

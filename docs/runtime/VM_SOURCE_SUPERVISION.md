@@ -1,8 +1,8 @@
 # Supervised processes from Terlan
 
-`Process.spawn` starts an ordinary unsupervised process. Use
+`entry.spawn()` starts an ordinary unsupervised process. Use
 `supervisor.start_child(spec)` to register an executable
-`ChildSpec[Process.Entry[T]]` in the VM graph and start a supervised process.
+`ChildSpec[Entry[T]]` in the VM graph and start a supervised process.
 The result is `Result[Process[T], SupervisorError]`.
 
 `Supervisor(...)` and `ChildSpec(...)` build immutable declarations. Admission owns
@@ -30,55 +30,92 @@ and actual restart events with old and replacement identities. The identity
 returned by `start_child` belongs to that particular process instance.
 
 `stop_child[T](supervisor, spec)` suppresses restart and cancels pending backoff.
-A zero shutdown timeout terminates immediately. A positive timeout requests
-cancellation at a native safepoint and enforces termination at the deadline.
-Stopping a blocked process releases its native heap and parked continuation.
+A zero shutdown timeout terminates immediately. A positive timeout bounds
+the wait for a VM safepoint. The cooperative scheduler can already release a
+parked child when it accepts the stop request. No replacement can run after
+that request, even if a backoff timer was pending.
+
+## Running the supervision tests
+
+From the repository root, run the restart suite directly or from a saved image.
+
+```sh
+bin/terlc --test --std std tests/language/VmSupervisorRestartTest.terl
+bin/terlc --build-tests --std std restart.bin tests/language/VmSupervisorRestartTest.terl
+bin/terlan-vm restart.bin
+```
+
+The suite checks replacement identities, monitor isolation, sibling order,
+the exact window boundary, capped delays, cancellation and shutdown. A
+stopped declaration stays visible in the snapshot, but subsequent group
+restarts skip it. The original process handle never targets a replacement.
 
 ## Durable recovery
 
-Use `recovery[T](path, schema, version, restore_entry)` and
-`start_persistent_child[T](supervisor, spec, recovery)` to bind a logical child
-to a file-backed snapshot/event store and a typed recovery entry. The initial
-entry runs first; subsequent replacements run the recovery entry.
+Use `supervisor.start_persistent_child(spec, recovery)` to reserve a store
+for the lifetime of the owning actor. The initial entry runs first. After
+a crash, the recovery entry runs under a new PID and can call
+`Supervisor.restore()` to retrieve the checkpoint and ordered events.
+Only the live child can use the store. A stopped child cannot use it.
+When the owner exits, the VM releases the reservation and cancels any
+scheduled restart, leaving the last committed generation intact.
 
-Inside that child, `checkpoint(sequence, bytes)` commits a snapshot and
-`append_event(sequence, bytes)` commits ordered events. `restore()` reopens the
-store, validates its schema, and returns the snapshot and ordered event suffix.
-The recovery entry decodes the application’s bytes and applies those events.
-The logical store identity survives replacement process identities.
+A checkpoint includes every event through its sequence number. It replaces
+the snapshot and clears the event suffix. Events must advance the sequence.
+Repeating an event still in the suffix succeeds only for identical bytes.
+The VM checks the supervisor name, child ID, schema, version and digest
+before accepting an existing file. The digest detects corruption. Keep
+the directory private and assign one writer across VM launches.
 
-The file adapter commits through a synchronized temporary file and rename,
-with directory synchronization on Unix. Snapshot and event payloads are bounded
-to 16 MiB and recovery rejects stores larger than 64 MiB. This is a local file
-adapter with synchronous writes; it does not provide a distributed storage
-lease or a schema migration implementation. Supervision-owned actors remain
-on their owning shard; transferring a live supervision graph is rejected.
+Snapshots and individual events are limited to 16 MiB. The file is limited
+to 64 MiB, the schema name to 4096 UTF-8 bytes and the suffix to 100,000
+events. The VM synchronizes a private file, renames it over the destination
+and synchronizes the directory. If the last step fails, restore before
+retrying because the new generation may already be visible.
 
-## Executable contract
+The file limit includes record headers and the 64-byte checksum. Allow
+space in the guest budget for the returned payloads, their metadata and
+other live values. The default 16 MiB allowance cannot hold a maximum-size
+snapshot and its metadata. A host running such a workload can supply a
+larger budget through `Program.execute_with`. Reading a full 64 MiB journal
+also costs 4,096 fuel units in addition to the program’s own instructions.
 
-Previously, public source functions built policy values while admission and
-restart tests exercised a separate Rust runtime. No operation admitted a typed
-ordinary-process entry into the running actor graph. The source API now crosses
-an explicit VM-owned transition and shares the real process table, scheduler,
-exit cleanup, and backoff queue. Rust-only policy tests cannot substitute for
-the compiled program below.
+Run the crash and recovery test with a scoped grant.
 
-Lifecycle validation also covers discarded effects across suspension,
-consecutive synchronous supervision calls that reuse a continuation identity,
-and retirement of stopped native heaps, continuations, and idle timer owners.
-Those cases prevent successful policy decisions from masking parked or leaked
-actors.
+```sh
+bin/terlc --test --std std --allow-temporary terlan-supervision- \
+  --allow-temporary-store terlan-supervision-/counter.log \
+  tests/language/VmSupervisorRuntimeTest.terl
+```
 
-Stopped declarations leave the active sibling order. Their historical process
-records can be reaped without breaking a later group restart, while owner exit
-still terminates children already waiting for a graceful-shutdown deadline.
+### Typed checkpoints
 
-`tests/language/VmSupervisorRuntimeTest.terl` is a compiled Terlan program. Its
-counter child commits state and an event, crashes through `Process.fail`, and
-recovers under a different process identity. The replacement loads the durable
-state and adds the replayed event. Other cases exercise actual restart classes,
-intensity exhaustion, sibling strategies, backoff cancellation, and shutdown.
+Declare a concrete state type at the schema call site. The initial entry
+and each recovery entry acquire their own binding inside the supervised
+child. The schema name and version must match its recovery declaration.
 
-Run `terlc test tests/language/VmSupervisorRuntimeTest.terl` or
-`make vm-supervision-restart-check`. The Rust project-test suite also compiles
-and executes this source fixture, so ordinary commit validation covers it.
+```terlan
+pub store(): Result[Persistence[Inventory], SupervisorError] ->
+    let policy = Supervisor(731, OneForOne, 3, 100);
+    policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
+```
+
+Use `binding.checkpoint(sequence, value)` to publish a complete snapshot.
+`binding.restore()` returns `Ok(None)` before the first checkpoint and
+`Ok(Some(snapshot))` after publication. The snapshot contains the state,
+sequence, schema and version. Treat an error as a recovery failure.
+A missing file and a damaged file have different outcomes.
+
+The compiler records field names, types, enum cases and union alternatives.
+The VM reconstructs records with the current program’s identifiers.
+Moving a declaration preserves its identity. Changing a field name,
+field order or declared type requires a migration. Byte snapshots and
+typed snapshots use distinct formats. Typed checkpoints have no event suffix.
+
+Run the inventory recovery test with temporary storage.
+
+```sh
+bin/terlc --test --std std --allow-temporary terlan-typed-recovery- \
+  --allow-temporary-store terlan-typed-recovery-/stock.log \
+  tests/language/VmTypedPersistenceTest.terl
+```

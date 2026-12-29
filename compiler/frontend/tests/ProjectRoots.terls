@@ -1,9 +1,10 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Package.{PlatformScan, begin_link, project_roots}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok}.
 import std.io.File.
 import std.system.Arguments.
 import std.vm.Bytes.
@@ -43,15 +44,26 @@ check(): Bool ->
         Some(directory) <- Arguments.get(0);
         Some(path) <- Arguments.get(1);
         Ok(reference) <- File.read_bytes_bounded(path, 67108864);
+        Some(invalid) <- Arguments.get(2);
+        Ok(bad) <- project_roots([invalid], true, defaults());
+        Err(ordinary) <- bad.advance(1);
+        Err(resumed) <- bad.window();
+        true <- ordinary.issue.code == DiagnosticCode.PACKAGE_NAMESPACE and ordinary == resumed;
         Ok(start) <- project_roots([directory], true, defaults());
         Ok(base) <- start.advance(1);
         Ok(libraries) <- base.advance(2);
         false <- libraries.complete();
         Ok(app) <- libraries.advance(1);
         true <- app.complete();
-        Ok(scan) <- app.platform("../../std")
+        Ok(scan) <- app.platform("../../std");
+        Ok(shared) <- start.window();
+        Ok(dependencies) <- shared.advance(2);
+        false <- dependencies.complete();
+        Ok(last) <- dependencies.window();
+        true <- last.complete();
+        Ok(imports) <- last.platform("../../std")
     } else { _ -> false };
-    verify(scan, reference).
+    verify(scan, reference) and verify(imports, reference).
 
 assert(check());
 Unit.

@@ -1,0 +1,91 @@
+import std.collections.Map.
+import std.core.Result.{Ok}.
+import std.data.Json.
+import std.data.Json.{Json, JsonEncodable}.
+
+module std.data.JsonMapTest.
+
+type Lookup[T] = Map[String, T].
+
+struct Sample {
+    count: Int,
+    label: String,
+}.
+
+forward(value: JsonEncodable): Json -> Json.encode(value).
+
+generic[T: JsonEncodable](value: T): Json -> Json.encode(value).
+
+@test
+pub ordered_map_snapshot_has_canonical_json_keys(): Bool ->
+    let input = Map({"z", 1}, {"a", 2}, {"z", 3});
+    let snapshot = generic(input);
+    input.put("a", 0);
+    snapshot.keys() == Ok(["a", "z"]) and snapshot.to_string() == "{\"a\":2,\"z\":3}"
+        and input.entries() == [{"z", 3}, {"a", 0}]
+        and Json.encode(Map[String, Int]()).to_string() == "{}".
+
+@test
+pub nested_handle_values_are_frozen_at_insertion(): Bool ->
+    let child = Json.object().put("flag", true);
+    let input = Map({"items", [child]});
+    let snapshot = Json.array().push(input);
+    let _change = child.put("flag", false);
+    snapshot.to_string() == "[{\"items\":[{\"flag\":true}]}]"
+        and Json.encode(input).to_string() == "{\"items\":[{\"flag\":false}]}".
+
+@test
+pub list_and_map_projections_preserve_record_names(): Bool ->
+    let input = Map({"row", [Sample(7, "x")]});
+    let output = forward(input);
+    output.to_string() == "{\"row\":[{\"count\":7,\"label\":\"x\"}]}"
+        and Json.encode([Map({"q", {ok: true}})]).to_string() == "[{\"q\":{\"ok\":true}}]".
+
+@test
+pub scalar_maps_keep_type_identity_and_escaped_keys(): Bool ->
+    let nested = Map({"λ\"", Map({"n", 9_007_199_254_740_993})});
+    let value = Json.object().put("raw", nested);
+    value.to_string() == "{\"raw\":{\"λ\\\"\":{\"n\":9007199254740993}}}"
+        and Json.encode(Map({"f", -0.5})).to_string() == "{\"f\":-0.5}".
+
+struct Base[T] {value: T}.
+struct Row[T] includes Base[T] {visible: Bool}.
+
+encode_alias(value: Lookup[Int]): Json -> Json.encode(value).
+
+@test
+pub applied_aliases_and_included_fields_keep_their_types(): Bool ->
+    let input = Map({"record", Row[Int](3, true)});
+    Json.encode(input).to_string() == "{\"record\":{\"value\":3,\"visible\":true}}"
+        and encode_alias(Map({"n", 4})).to_string() == "{\"n\":4}".
+
+@test
+pub repeated_subtrees_capture_the_original_receiver(): Bool ->
+    let values = Json.array().push(5);
+    let links = Map({"a", values}, {"b", values});
+    let _append = values.push(links);
+    values.to_string() == "[5,{\"a\":[5],\"b\":[5]}]".
+
+@test
+pub equal_roots_remain_distinct_and_reads_are_independent(): Bool ->
+    let left = Json.object().put("count", 1);
+    let right = Json.object().put("count", 1);
+    let alias = left;
+    let parent = Json.array().push(left);
+    when { Ok(child) <- parent.at[Json](0) } else { _ -> false };
+    let distinct = left != right and left != child and left == alias;
+    let _change = alias.put("count", 2);
+    let _removed = child.remove("count");
+    distinct and left.get[Int]("count") == Ok(2) and right.get[Int]("count") == Ok(1)
+        and child.object_length() == Ok(0) and parent.to_string() == "[{\"count\":1}]".
+
+@test
+pub exact_decimal_text_survives_nested_encoding_and_parsing(): Bool ->
+    let exact = "9007199254740993";
+    let input = Map({"row", Map({"amount", exact})});
+    when {
+        Ok(text) <- Json.encode(input).stringify();
+        Ok(output) <- Json.parse(text);
+        Ok(row) <- output.get[Json]("row")
+    } else { _ -> false };
+    row.get[String]("amount") == Ok(exact).

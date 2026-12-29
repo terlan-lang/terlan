@@ -1,0 +1,57 @@
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{Callbacks, Storage, Value}.
+
+/**
+ * Share the native slot traversal between typed mailboxes and effects.
+ * Transfer checks leave the original tagged value intact on the stack.
+ */
+module vm.backend.amd64.Transfer.
+
+/**
+ * Inspect tagged fields at RSI. Save the sibling cursor and remaining
+ * count across each child. R10 bounds the total nodes in a descriptor
+ * and the current depth for a payload.
+ */
+pub walk(out: Assembler, entry: Int, done: Int): Assembler ->
+    let again = {-400, entry + 10};
+    let checked = out.emit([0x48, 0x85, 0xff]).branch([0x0f, 0x84], {-400, done});
+    let child = checked.label(again).emit([0x56, 0x57, 0x48, 0x8b, 6, 0x48, 0x8b, 0x56, 8]);
+    let next = child.branch([0xe8], {-400, entry}).emit([0x5f, 0x5e, 0x48, 0x83, 0xc6, 0x10, 0x48, 0xff, 0xcf]);
+    next.branch([0x0f, 0x85], again).label({-400, done}).
+
+pub fields(out: Assembler): Assembler ->
+    out.emit([0x49, 0x8b, 0x3c, 4, 0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]).
+
+/**
+ * Every visited slot costs one unit of fuel. R11D permits a reply
+ * address only in a local message. Cells and callbacks are forbidden
+ * anywhere in a message or failure, including collection keys.
+ */
+transfer(out: Assembler): Assembler ->
+    let done = {-400, 7};
+    let inspect = {-400, 8};
+    let work = out.label({-400, 3}).emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let depth = work.emit([0x41, 0x83, 0xea, 1]).branch([0x0f, 0x82], {-2, 72});
+    let immediate = depth.emit([0x83, 0xfa, 3]).branch([0x0f, 0x82], done);
+    let container = immediate.emit([0x83, 0xfa, 5]).branch([0x0f, 0x82], inspect);
+    let scalar = container.emit([0x83, 0xfa, 8]).branch([0x0f, 0x86], done);
+    let ordinary = {-400, 14};
+    let address = scalar.emit([0x83, 0xfa, Storage.process_tag()]).branch([0x0f, 0x85], ordinary);
+    let allowed = address.emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x85], done);
+    let handle = allowed.branch([0xe9], {-2, 73}).label(ordinary);
+    let transferable = handle.emit([0x83, 0xfa, Storage.entry_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let cell = transferable.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let closure = cell.emit([0x81, 0xfa]).emit(little(Callbacks.first_tag(), 4)).branch([0x0f, 0x83], {-2, 73});
+    walk(fields(closure.label(inspect)), 3, 7).emit([0x41, 0xff, 0xc2, 0xc3]).
+
+pub checked(out: Assembler, message: Bool): Assembler ->
+    let used = {-400, 15};
+    let start = if { out.defined(used) -> out; _ -> out.label(used) };
+    let allowed = if { message -> 1; _ -> 0 };
+    start.emit([0x41, 0xbb, allowed, 0, 0, 0, 0x41, 0xba, 128, 0, 0, 0]).branch([0xe8], {-400, 3}).
+
+pub failure(out: Assembler): Assembler ->
+    Storage.restore(checked(Value.push(out), false)).
+
+pub routine(out: Assembler): Assembler ->
+    if { out.defined({-400, 15}) -> transfer(out); _ -> out }.

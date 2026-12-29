@@ -2,30 +2,38 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import vm.executable.Instruction.{Instruction, local_operand_width}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{slot_bytes}.
+import std.vm.Supervisor.{OneForAll, OneForOne, Permanent, RestForOne, Temporary, Transient}.
+import vm.executable.Instruction.{Instruction, channel_limit, local_operand_width, valid_channel}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.Rule.
+import vm.executable.Variants.
+import vm.runtime.ActorStore.{ActorStore, payload_limit}.
 import vm.runtime.CallSite.
+import vm.runtime.Child.
 import vm.runtime.Continuation.{Argument, Branch, Clause, Continuation, Elements, Fields, Fragments, Operand, Predicate, Prefix, ReturnTo, Right, Statements}.
 import vm.runtime.Dispatch.{Deliver, Dispatch, Evaluate, Suspend}.
 import vm.runtime.Fiber.
 import vm.runtime.Frame.
 import vm.runtime.Launch.
 import vm.runtime.ListRoot.
+import vm.runtime.ManagedChild.
 import vm.runtime.OrderedIndex.
 import vm.runtime.Output.
 import vm.runtime.Prepared.
 import vm.runtime.Remaining.
 import vm.runtime.RunQueue.
-import vm.runtime.RuntimeValue.{ProcessHandle, TaskHandle, TupleValue, symbol, tuple, VariantValue, BoolValue, ClosureValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue}.
+import vm.runtime.RuntimeValue.{BytesValue, ChannelKey, EntryHandle, MonitorHandle, ProcessHandle, TaskHandle, TupleValue, symbol, tagged, tuple, VariantValue, BoolValue, ClosureValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue}.
 import vm.runtime.Scheduled.
 import vm.runtime.State.
 import vm.runtime.Transfer.{check_transfer}.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.TypedStore.
 import vm.runtime.ValueFields.
 
 /**
@@ -148,13 +156,93 @@ changed(base: RuntimeValue, path: List[Int], replacement: RuntimeValue): Option[
     Ok(Machine {frame: m.frame, state: m.state.with_value(IntValue(count)), next: Deliver, depth, stack: rest}).
 
 /**
+ * Flatten a declared descriptor in preorder, sharing the same admission
+ * checks and node limit as channels stored in the image.
+ */
+channel_key(pending: List[RuntimeValue], key: List[Int]): Option[List[Int]] ->
+    case pending {
+        [] -> if { valid_channel(key) -> Some(key); _ -> None };
+        [ChannelKey(layout) | more] where layout.length() <= channel_limit() - key.length() ->
+            channel_key(more, key.concat(layout));
+        [TupleValue(node) | more] -> when {
+            [IntValue(origin), IntValue(id) | children] <- node.fields;
+            true <- children.length() + more.length() < (channel_limit() - key.length()) div 3
+        } else { _ -> None };
+        let _origin = key.push(origin);
+        let _id = key.push(id);
+        let _count = key.push(children.length());
+        channel_key(children.concat(more), key);
+        _ -> None
+    }.
+
+(m: Machine) typed_mailbox(item: Instruction, op: Primitive, items: List[RuntimeValue]): Result[Machine, Trap] ->
+    when {
+        [_] <- items;
+        Some({key, cost}) <- case items {
+            [ChannelKey(layout)] -> Some({layout, 0});
+            _ -> case channel_key(items, []) {
+                Some(layout) -> Some({layout, layout.length()});
+                None -> None
+            }
+        };
+        Ok(charged) <- m.state.reserve_slots(m.frame.address, item, cost)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(m.failure(item, TrapCode.INVALID))
+    };
+    if {
+        op == Primitive.PROCESS_CURRENT -> Ok(m.context(charged.with_value(ProcessHandle(charged.actor, key))));
+        _ -> Ok(m {next: Suspend(item {layout: key}), state: charged})
+    }.
+
+/**
  * Collect each operand once. A suspension between arguments retains the
  * prepared slots and never repeats an earlier host operation.
  */
 (m: Machine) fields(item: Instruction, ids: List[Int], items: List[RuntimeValue]): Result[Machine, Trap] ->
     case ids {
         [] -> case item.intrinsic {
+            Some(binding) where binding.operation.mailbox() -> m.typed_mailbox(item, binding.operation, items);
             Some(binding) where binding.operation == Primitive.PROCESS_SEND -> m.send(item, items);
+            Some(binding) where binding.operation == Primitive.WAIT_NS -> when {
+                [IntValue(ns)] <- items;
+                true <- ns > 0;
+                Ok(charged) <- m.state.reserve_slots(m.frame.address, item, 2)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(m.failure(item, TrapCode.INVALID))
+            };
+            Ok(m {next: Suspend(item), state: charged.with_value(IntValue(ns))});
+            Some(binding) where binding.operation == Primitive.PROCESS_TIMER or binding.operation == Primitive.PROCESS_SLEEP ->
+                case items {
+                    [IntValue(ticks)] where ticks > 0 ->
+                        let ready = m.state.with_value(IntValue(ticks));
+                        if {
+                            binding.operation == Primitive.PROCESS_TIMER -> Ok(m.context(ready));
+                            _ -> Ok(m {next: Suspend(item), state: ready})
+                        };
+                    _ -> Err(m.failure(item, TrapCode.INVALID))
+                };
+            Some(binding) where binding.operation.lifecycle() -> m.lifecycle(item, binding.operation, items);
+            Some(binding) where binding.operation == Primitive.MESSAGE_POLL -> case items {
+                [ProcessHandle(owner, _), MonitorHandle(watcher, _), IntValue(cursor)]
+                    where owner == m.state.actor and watcher == owner and cursor >= 0 ->
+                    Ok(m {next: Suspend(item), state: m.state.with_value(tuple(items))});
+                _ -> Err(m.failure(item, TrapCode.INVALID))
+            };
+            Some(binding) where binding.operation.selective() -> case items {
+                [ProcessHandle(owner, _), IntValue(cursor)] where owner == m.state.actor and cursor >= 0 ->
+                    Ok(m {next: Suspend(item), state: m.state.with_value(tuple(items))});
+                _ -> Err(m.failure(item, TrapCode.INVALID))
+            };
+            Some(binding) where binding.operation.supervised() ->
+                let op = binding.operation;
+                let slots = if { op == Primitive.CHILD_START -> 5; _ -> 1 };
+                m.prepare_child(item, tuple(items), slots, op == Primitive.CHILD_START);
+            Some(binding) where binding.operation == Primitive.PROCESS_SPAWN -> case items {
+                [entry] -> m.prepare_child(item, entry, 2, true);
+                _ -> Err(m.failure(item, TrapCode.INVALID))
+            };
             Some(binding) where binding.operation.task() -> case items {
                 [value] -> m.task_request(item, binding.operation, value);
                 _ -> Err(invalid(m.frame.address))
@@ -555,6 +643,7 @@ step(frame: Frame, current: State, id: Int, depth: Int, stack: List[{Int, Contin
             _ -> current {fuel: current.fuel - 1}
         };
         case item.op {
+            Op.CHANNEL_KEY -> deliver(frame, state.with_value(ChannelKey(item.layout)), depth, stack, slots - 1);
             Op.CONSTANT -> case item.constant {
                 Some(value) -> deliver(frame, state.with_value(value), depth, stack, slots - 1);
                 None -> Err(trace(frame.address, stack, invalid(frame.address)))
@@ -583,10 +672,16 @@ step(frame: Frame, current: State, id: Int, depth: Int, stack: List[{Int, Contin
             };
             Op.INTRINSIC where item.inputs.is_empty() -> case item.intrinsic {
                 None -> Err(trace(frame.address, stack, invalid(frame.address)));
+                Some(binding) where binding.operation == Primitive.CHILD_LOAD ->
+                    Ok({Machine {frame, state: state.with_value(tuple([])), next: Deliver, depth, stack}, Some(item)});
                 Some(binding) where binding.operation == Primitive.EXIT_CANCELLED or binding.operation == Primitive.PROCESS_RECEIVE ->
                     Ok({Machine {frame, state, next: Deliver, depth, stack}, Some(item)});
                 Some(binding) where binding.operation == Primitive.PROCESS_CURRENT ->
-                    deliver(frame, state.with_value(ProcessHandle(item.layout)), depth, stack, slots - 1);
+                    deliver(frame, state.with_value(ProcessHandle(state.actor, item.layout)), depth, stack, slots - 1);
+                Some(binding) where binding.operation == Primitive.PROCESS_ENTRY -> case item.target {
+                    Some(address) -> deliver(frame, state.with_value(EntryHandle(address, item.layout)), depth, stack, slots - 1);
+                    None -> Err(trace(frame.address, stack, invalid(frame.address)))
+                };
                 Some(binding) -> case frame.nullary(item, binding, state) {
                     Ok(done) where item.yields() -> Ok({Machine {frame, state: done, next: Deliver, depth, stack}, Some(item)});
                     Ok(done) -> deliver(frame, done, depth, stack, slots - 1);
@@ -617,6 +712,26 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
     };
     tag == tags.success or tag == tags.failure.
 
+(m: Machine) prepare_child(item: Instruction, value: RuntimeValue, slots: Int, spawning: Bool): Result[Machine, Trap] ->
+    when {
+        true <- not spawning or m.depth > 0;
+        Ok(charged) <- m.state.reserve_slots(m.frame.address, item, slots)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(m.failure(item, TrapCode.DEPTH))
+    };
+    Ok(m {next: Suspend(item), state: charged.with_value(value)}).
+
+(m: Machine) child_fiber(address: {Int, Int}): Option[Fiber] ->
+    when {
+        Some(frame) <- m.frame.resolve(address);
+        true <- frame.body.parameters.is_empty() and frame.body.writeback == None and frame.body.owner == None;
+        Some(result) <- frame.body.code.get(frame.body.result);
+        true <- result.provider == Provider.UNIT
+    } else { _ -> None };
+    Some(Fiber(0, frame, m.depth - 1, [], Evaluate(frame.body.result),
+        Map[Int, RuntimeValue](), IntValue(0), None)).
+
 (m: Machine) task_request(item: Instruction, op: Primitive, value: RuntimeValue): Result[Machine, Trap] ->
     case value {
         VariantValue(_, wrapper) where op == Primitive.TASK_OBSERVE -> when {
@@ -646,7 +761,7 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
  */
 (m: Machine) send(item: Instruction, items: List[RuntimeValue]): Result[Machine, Trap] ->
     when {
-        [ProcessHandle(_), message] <- items;
+        [ProcessHandle(_, _), message] <- items;
         Ok(charged) <- m.state.reserve_slots(m.frame.address, item, 2)
     } else {
         Err(issue) -> Err(issue);
@@ -657,8 +772,69 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
         Ok(cost) -> Ok(m {next: Suspend(item), state: charged.charge(cost, 0).with_value(tuple(items))})
     }.
 
+(m: Machine) lifecycle(item: Instruction, op: Primitive, items: List[RuntimeValue]): Result[Machine, Trap] ->
+    case items {
+        [MonitorHandle(owner, reference)] where owner == m.state.actor and op == Primitive.MONITOR_ID ->
+            Ok(m.context(m.state.with_value(IntValue(reference))));
+        [MonitorHandle(owner, _)] where owner == m.state.actor and op == Primitive.PROCESS_DEMONITOR ->
+            Ok(m {next: Suspend(item), state: m.state.with_value(items[0])});
+        [ProcessHandle(_, _)] where op != Primitive.MONITOR_ID and op != Primitive.PROCESS_DEMONITOR ->
+            let slots = if {
+                op == Primitive.PROCESS_MONITOR or op == Primitive.PROCESS_LINK -> 2;
+                _ -> 0
+            };
+            when { Ok(charged) <- m.state.reserve_slots(m.frame.address, item, slots) } else { Err(issue) -> Err(issue) };
+            Ok(m {next: Suspend(item), state: charged.with_value(items[0])});
+        _ -> Err(m.failure(item, TrapCode.INVALID))
+    }.
+
+/**
+ * Look up the live actor again on each operation. Neither an old PID
+ * nor a removed temporary root can authorize a replacement write.
+ */
+(m: Machine) store(queue: RunQueue): Option[ActorStore] ->
+    when {
+        Some(store) <- queue.store(m.state.actor);
+        true <- m.frame.launch.store(m.state.temporary, store.path)
+    } else { _ -> None };
+    Some(store).
+
+(m: Machine) commit(queue: RunQueue, caller: Fiber, append: Bool, sequence: Int, data: Bytes): RunQueue ->
+    when {
+        Some(store) <- m.store(queue);
+        true <- sequence >= 0 and data.length() <= payload_limit()
+    } else { _ -> queue.enqueue(caller {value: BoolValue(false)}) };
+    let {current, read} = store.open(m.state.fuel);
+    let {ok, written} = case current {
+        None -> {false, 0};
+        Some(log) -> store.commit(log, append, sequence, data, m.state.fuel - read)
+    };
+    (queue {io_fuel: read + written}).enqueue(caller {value: BoolValue(ok)}).
+
+event_values(events: List[{Int, Bytes}], root: ListRoot): ListRoot ->
+    case events {
+        [] -> root;
+        [{sequence, data} | more] ->
+            event_values(more, root.appended(tuple([IntValue(sequence), BytesValue(data)])))
+    }.
+
+(m: Machine) restore(queue: RunQueue, caller: Fiber, tags: Variants): RunQueue ->
+    when { Some(store) <- m.store(queue) } else { _ -> queue.enqueue(caller {value: symbol(tags.absent)}) };
+    let {current, read} = store.open(m.state.fuel);
+    let charged = queue {io_fuel: read};
+    when {
+        Some(log) <- current;
+        true <- log.generation > 0;
+        width <- slot_bytes();
+        slots <- 5 + log.events.length() * 3 + (log.payload_bytes + width - 1) div width;
+        true <- slots <= m.state.bytes div width
+    } else { _ -> charged.enqueue(caller {value: symbol(tags.absent)}) };
+    let rows = event_values(log.events, ListRoot());
+    let state = tuple([IntValue(log.generation), IntValue(log.sequence), BytesValue(log.state), ListValue(rows)]);
+    (charged {slots: charged.slots + slots}).enqueue(caller {value: tagged(tags.present, [state])}).
+
 (m: Machine) park(id: Int, item: Option[Instruction]): Fiber ->
-    Fiber(id, m.frame, m.depth, m.stack, m.next, m.state.locals, m.state.value, item).
+    Fiber(id, m.frame, m.depth, m.stack, m.next, m.state.locals, m.state.value, item, actor = m.state.actor).
 
 /**
  * Accept only a zero-argument closure without receiver writeback. The
@@ -668,20 +844,113 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
 (m: Machine) request(queue: RunQueue, id: Int, item: Instruction): Option[RunQueue] ->
     when { Some(binding) <- item.intrinsic } else { _ -> None };
     when { false <- binding.operation == Primitive.EXIT_CANCELLED } else {
-        _ -> queue.complete(id, Err(m.failure(item, TrapCode.CANCELLED)))
+        _ -> queue.complete(m.state.actor, id, Err(m.failure(item, TrapCode.CANCELLED)))
     };
     let caller = m.park(id, Some(item));
     when { false <- binding.operation == Primitive.PROCESS_RECEIVE } else {
-        _ -> Some(queue.receive(item.layout, caller))
+        _ -> queue.receive(item.layout, caller)
     };
     case m.state.value {
+        IntValue(ns) where binding.operation == Primitive.WAIT_NS and ns > 0 ->
+            Some(queue.wait_ns(ns, caller {value: BoolValue(true)}));
+        IntValue(ticks) where binding.operation == Primitive.PROCESS_SLEEP -> when {
+            Some(unit) <- item.unit;
+            true <- ticks > 0
+        } else { _ -> None };
+        Some(queue.sleep(ticks, caller {value: symbol(unit)}));
+        ProcessHandle(peer, _) where binding.operation == Primitive.PROCESS_MONITOR -> queue.monitor(peer, caller);
+        MonitorHandle(owner, id) where owner == caller.actor and binding.operation == Primitive.PROCESS_DEMONITOR ->
+            queue.demonitor(id, caller);
+        ProcessHandle(peer, _) where binding.operation == Primitive.PROCESS_UNLINK ->
+            queue.connect(peer, false, caller, m.failure(item, TrapCode.FAILED));
+        ProcessHandle(peer, _) where binding.operation == Primitive.PROCESS_LINK or binding.operation == Primitive.PROCESS_CANCEL ->
+            when { Some(unit) <- item.unit } else { _ -> None };
+            let resumed = caller {value: symbol(unit)};
+            if {
+                binding.operation == Primitive.PROCESS_LINK -> queue.connect(peer, true, resumed, m.failure(item, TrapCode.FAILED));
+                _ -> queue.cancel(peer, resumed, m.failure(item, TrapCode.CANCELLED))
+            };
+        TupleValue(data) where binding.operation == Primitive.MESSAGE_POLL -> when {
+            [ProcessHandle(owner, key), MonitorHandle(watcher, reference), IntValue(cursor)] <- data.fields;
+            true <- owner == caller.actor and watcher == owner
+        } else { _ -> None };
+        queue.poll(key, reference, cursor, caller);
+        TupleValue(data) where binding.operation.selective() -> when {
+            [ProcessHandle(owner, key), IntValue(cursor)] <- data.fields;
+            true <- owner == caller.actor
+        } else { _ -> None };
+        let resumed = case item.unit {
+            Some(unit) -> caller {value: symbol(unit)};
+            None -> caller
+        };
+        queue.select_message(key, resumed, binding.operation, cursor);
         TupleValue(data) where binding.operation == Primitive.PROCESS_SEND -> when {
-            [ProcessHandle(key), message] <- data.fields;
+            [ProcessHandle(owner, key), message] <- data.fields;
             Some(unit) <- item.unit
         } else {
             _ -> None
         };
-        Some(queue.post(key, message).enqueue(caller {value: symbol(unit)}));
+        Some(queue.post(owner, key, caller.actor, message).enqueue(caller {value: symbol(unit)}));
+        EntryHandle(address, channel) where binding.operation == Primitive.PROCESS_SPAWN -> when {
+            Some(child) <- m.child_fiber(address)
+        } else { _ -> None };
+        Some(queue.spawn(child, channel, caller));
+        TupleValue(data) where binding.operation.supervised() -> case data.fields {
+            [policy, schema] where binding.operation == Primitive.CHILD_BIND -> when {
+                Some(tags) <- binding.variants
+            } else { _ -> None };
+            Some(TypedStore.acquire(m.store(queue), queue, caller, tags, policy, schema));
+            [binding_value, IntValue(sequence), value] where binding.operation == Primitive.CHILD_SAVE_STATE ->
+                Some(TypedStore.save(m.store(queue), queue, caller, binding_value, sequence, value, m.state.fuel, m.state.bytes));
+            [binding_value] where binding.operation == Primitive.CHILD_READ_STATE -> when {
+                Some(tags) <- binding.variants
+            } else { _ -> None };
+            Some(TypedStore.load(m.store(queue), queue, caller, tags, binding_value, m.state.fuel, m.state.bytes));
+            [] where binding.operation == Primitive.CHILD_LOAD -> when {
+                Some(tags) <- binding.variants
+            } else { _ -> None };
+            Some(m.restore(queue, caller, tags));
+            [BoolValue(append), IntValue(sequence), BytesValue(bytes)] where binding.operation == Primitive.CHILD_COMMIT ->
+                Some(m.commit(queue, caller, append, sequence, bytes));
+            [policy] where binding.operation == Primitive.CHILD_SNAPSHOT -> when {
+                Some(tags) <- binding.variants;
+                VariantValue(_, root) <- policy;
+                [IntValue(name), _, _, _] <- root.fields
+            } else { _ -> None };
+            queue.snapshot(policy, name, caller, tags);
+            [policy, spec, TupleValue(plan)] where binding.operation == Primitive.CHILD_START -> when {
+                Some(tags) <- binding.variants;
+                Some(child) <- Child.decode(policy, spec);
+                [BoolValue(all), BoolValue(suffix), BoolValue(normal), BoolValue(abnormal) | extra] <- plan.fields;
+                true <- not (all and suffix) and (not normal or abnormal);
+                Some(work) <- m.child_fiber(child.address)
+            } else { _ -> None };
+            let strategy = if { all -> OneForAll; suffix -> RestForOne; _ -> OneForOne };
+            let restart = if { normal -> Permanent; abnormal -> Transient; _ -> Temporary };
+            let entry = ManagedChild {child, entry: work, pid: 0, restart};
+            case extra {
+                [] -> queue.admit(entry, strategy, caller, tags);
+                [VariantValue(_, recovery)] -> when {
+                    [StringValue(path), StringValue(schema), IntValue(version), EntryHandle(address, channel)] <- recovery.fields;
+                    true <- channel == child.channel;
+                    store <- ActorStore(path, child.name, child.id, schema, version);
+                    true <- store.valid() and m.frame.launch.store(m.state.temporary, path);
+                    Some(restore) <- m.child_fiber(address)
+                } else { _ -> Some(queue.enqueue(caller {value: symbol(tags.absent)})) };
+                queue.admit(entry {recovery: Some({store, restore})}, strategy, caller, tags);
+                _ -> None
+            };
+            [policy, spec] -> when {
+                Some(child) <- Child.decode(policy, spec)
+            } else { _ -> None };
+            case binding.variants {
+                Some(tags) where binding.operation == Primitive.CHILD_LOOKUP ->
+                    Some(queue.enqueue(caller {lookup: Some({child, tags})}));
+                None where binding.operation == Primitive.CHILD_STOP -> queue.shutdown(child, caller, m.failure(item, TrapCode.CANCELLED));
+                _ -> None
+            };
+            _ -> None
+        };
         TaskHandle(slot) where binding.operation == Primitive.TASK_OBSERVE ->
             queue.observe(slot, caller);
         ClosureValue(saved) -> when {
@@ -690,10 +959,8 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
         } else {
             _ -> None
         };
-        let slot = queue.next_id();
-        let work = Fiber(slot, frame, m.depth - 1, [], Evaluate(frame.body.result), saved.captures, IntValue(0), None);
-        let submitted = queue.submit(work, binding.operation == Primitive.TASK_DEFER);
-        Some(submitted.enqueue(caller {value: TaskHandle(slot)}));
+        let work = Fiber(0, frame, m.depth - 1, [], Evaluate(frame.body.result), saved.captures, IntValue(0), None);
+        queue.submit(work, binding.operation == Primitive.TASK_DEFER, caller);
         _ -> None
     }.
 
@@ -711,7 +978,7 @@ outcome(item: Instruction, value: RuntimeValue): Bool ->
 (m: Machine) rotate(queue: RunQueue, id: Int, parked: Option[Instruction]): Option[RunQueue] ->
     case parked {
         Some(item) where not item.yields() -> m.request(queue, id, item);
-        None where m.next == Deliver -> queue.complete(id, Ok(m.state.value));
+        None where m.next == Deliver -> queue.complete(m.state.actor, id, Ok(m.state.value));
         _ -> Some(queue.enqueue(m.park(id, parked)))
     }.
 
@@ -731,15 +998,67 @@ valid_observation(job: Fiber): Bool ->
     };
     outcome(item, job.value).
 
+(next: Machine) resume_ready(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int],
+    count: Int, ready: RunQueue, suspended: Option[Instruction]): Scheduled ->
+    when { None <- ready.stopped } else { Some(issue) -> stopped(count, issue) };
+    when { false <- cancel_after == Some(count) } else {
+        _ -> stopped(count, next.boundary(suspended, TrapCode.CANCELLED))
+    };
+    when { Some({job, rest}) <- ready.take() } else {
+        _ -> when {
+            Some(waiter) <- ready.blocked();
+            Some(read) <- waiter.parked
+        } else {
+            _ -> stopped(count, next.boundary(suspended, TrapCode.INVALID))
+        };
+        let blocked = waiter.frame.trap(read, next.state, TrapCode.BLOCKED);
+        stopped(count, trace(waiter.frame.address, waiter.stack, blocked))
+    };
+    let cost = rest.slots;
+    when { true <- cost <= next.state.bytes div slot_bytes() } else {
+        _ -> stopped(count, next.boundary(suspended, TrapCode.LIMIT))
+    };
+    when { true <- rest.io_fuel <= next.state.fuel } else {
+        _ -> stopped(count, next.boundary(suspended, TrapCode.FUEL))
+    };
+    let state = next.state.charge(rest.io_fuel, cost * slot_bytes());
+    let charged = rest {slots: 0, io_fuel: 0};
+    let resumed = Machine {frame: job.frame, state: state {locals: job.locals, value: job.value, actor: job.actor},
+        depth: job.depth, stack: job.stack, next: job.next};
+    case job.cancelled {
+        Some(issue) ->
+            let remaining = Some(Remaining(state.fuel, state.bytes));
+            resumed.child_exit(kind, initial, quantum, cancel_after, count, charged, issue {remaining, profile: state.profile});
+        None where not valid_observation(job) -> stopped(count, resumed.boundary(job.parked, TrapCode.INVALID));
+        None -> resumed.schedule(kind, initial, quantum, cancel_after, count, job.parked, charged, job.id)
+    }.
+
+/**
+ * A child failure closes its own mailbox. Launch limits and malformed
+ * instructions still terminate the entire run. Preserve the exact fuel,
+ * allocation balance and coverage at the trap before resuming the owner.
+ */
+(m: Machine) child_exit(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int],
+    count: Int, queue: RunQueue, issue: Trap): Scheduled ->
+    let code = issue.issue.code;
+    when {
+        true <- m.state.actor != 0 and code.actor_failure();
+        Some(remaining) <- issue.remaining
+    } else { _ -> stopped(count, issue) };
+    let charged = m.state;
+    let state = charged {fuel: remaining.fuel, bytes: remaining.bytes, profile: issue.profile};
+    let ready = queue.retire(state.actor, Some(issue));
+    (m {state}).resume_ready(kind, initial, quantum, cancel_after, count, ready, None).
+
 (m: Machine) schedule(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int], count: Int,
     parked: Option[Instruction], queue: RunQueue, id: Int): Scheduled ->
     if {
         cancel_after == Some(count) -> stopped(count, m.boundary(parked, TrapCode.CANCELLED));
         _ -> case m.slice(quantum) {
-            Err(issue) -> stopped(count + 1, issue);
-            Ok({next, Some(item)}) where id == 0 and cancels(item) ->
+            Err(issue) -> m.child_exit(kind, initial, quantum, cancel_after, count + 1, queue, issue);
+            Ok({next, Some(item)}) where id == 0 and next.state.actor == 0 and cancels(item) ->
                 stopped(count + 1, next.failure(item, TrapCode.CANCELLED));
-            Ok({next, None}) where next.next == Deliver and id == 0 ->
+            Ok({next, None}) where next.next == Deliver and id == 0 and next.state.actor == 0 ->
                 Scheduled(count + 1, Ok(Output(kind, initial, next.state)));
             Ok({next, None}) where next.next != Deliver and queue.idle() ->
                 next.schedule(kind, initial, quantum, cancel_after, count + 1, None, queue, id);
@@ -748,26 +1067,7 @@ valid_observation(job: Fiber): Bool ->
             } else {
                 _ -> stopped(count + 1, next.boundary(suspended, TrapCode.INVALID))
             };
-            when { Some({job, rest}) <- ready.take() } else {
-                _ -> when {
-                    Some(waiter) <- ready.blocked();
-                    Some(read) <- waiter.parked
-                } else {
-                    _ -> stopped(count + 1, next.boundary(suspended, TrapCode.INVALID))
-                };
-                let blocked = waiter.frame.trap(read, next.state, TrapCode.BLOCKED);
-                stopped(count + 1, trace(waiter.frame.address, waiter.stack, blocked))
-            };
-            let state = next.state;
-            let resumed = Machine {frame: job.frame, state: state {locals: job.locals, value: job.value},
-                depth: job.depth, stack: job.stack, next: job.next};
-            case job.cancelled {
-                Some(issue) ->
-                    let remaining = Some(Remaining(state.fuel, state.bytes));
-                    stopped(count + 1, issue {remaining, profile: state.profile});
-                None where not valid_observation(job) -> stopped(count + 1, resumed.boundary(job.parked, TrapCode.INVALID));
-                None -> resumed.schedule(kind, initial, quantum, cancel_after, count + 1, job.parked, rest, job.id)
-            }
+            next.resume_ready(kind, initial, quantum, cancel_after, count + 1, ready, suspended)
         }
     }.
 

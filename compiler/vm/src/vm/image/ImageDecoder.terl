@@ -24,8 +24,8 @@ import vm.image.Codebook.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
 import vm.image.Reader.
-import vm.numeric.Binary64.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue, tagged}.
+import vm.image.LiteralCodec.
+import vm.runtime.RuntimeValue.{RuntimeValue, tagged}.
 
 /**
  * Reconstruct typed executable data without a lexer, parser or source tree.
@@ -33,33 +33,6 @@ import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, Runt
  * before the program is exposed to the runtime.
  */
 module vm.image.ImageDecoder.
-
-scalar(kind: LiteralKind, input: Reader): Option[{RuntimeValue, Reader}] ->
-    case kind {
-        LiteralKind.TRUE -> Some({BoolValue(true), input});
-        LiteralKind.FALSE -> Some({BoolValue(false), input});
-        LiteralKind.INTEGER -> case input.number() {
-            Some({n, end}) -> Some({IntValue(n), end});
-            None -> None
-        };
-        LiteralKind.BINARY64 ->
-            when {
-                Some({word, end}) <- input.number();
-                Some(n) <- Binary64.from_bits(word)
-            } else {
-                _ -> None
-            };
-            Some({FloatValue(n), end});
-        LiteralKind.SYMBOL -> case input.text() {
-            Some({name, end}) -> Some({AtomValue(AtomName(name)), end});
-            None -> None
-        };
-        LiteralKind.TEXT -> case input.text() {
-            Some({text, end}) -> Some({StringValue(text), end});
-            None -> None
-        };
-        _ -> None
-    }.
 
 literal(codes: ImageCodes, input: Reader): Option[{Option[RuntimeValue], Reader}] ->
     case codes.literals.read(input) {
@@ -69,12 +42,12 @@ literal(codes: ImageCodes, input: Reader): Option[{Option[RuntimeValue], Reader}
             when {
                 Some({tag, a}) <- start.pair();
                 Some({kind, b}) <- codes.literals.read(a);
-                Some({item, end}) <- scalar(kind, b)
+                Some({item, end}) <- LiteralCodec.decode(kind, b)
             } else {
                 _ -> None
             };
             Some({Some(tagged(tag, [item])), end});
-        Some({kind, start}) -> case scalar(kind, start) {
+        Some({kind, start}) -> case LiteralCodec.decode(kind, start) {
             Some({item, end}) -> Some({Some(item), end});
             None -> None
         }

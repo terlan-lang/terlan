@@ -1,0 +1,62 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.Fiber.
+import vm.runtime.Mailbox.
+import vm.runtime.Supervision.
+import vm.runtime.TaskStatus.{TaskStatus}.
+
+/**
+ * All parked reads, typed messages and deferred tasks have one owner.
+ * Dropping the actor releases them together.
+ */
+module vm.runtime.Actor.
+
+pub struct Actor {
+    parent: Option[{Int, Int, Int}] = None,
+    stores: List[String] = [],
+    trees: Map[Int, Supervision] = Map[Int, Supervision](),
+    links: Set[Int] = Set[Int](),
+    monitors: Map[Int, Int] = Map[Int, Int](),
+    tasks: Map[Int, TaskStatus] = Map[Int, TaskStatus](),
+    #channels: Map[List[Int], Mailbox] = Map[List[Int], Mailbox](),
+}.
+
+waiting(channels: List[{List[Int], Mailbox}]): Option[Fiber] ->
+    case channels {
+        [] -> None;
+        [{_, box} | more] -> case box.blocked() {
+            None -> waiting(more);
+            Some(job) -> Some(job)
+        }
+    }.
+
+pub (actor: Actor) blocked(): Option[Fiber] ->
+    waiting(actor.#channels.entries()).
+
+pub (actor: Actor) channel(key: List[Int]): Mailbox ->
+    case actor.#channels.get(key) { Some(box) -> box; None -> Mailbox() }.
+
+pub (actor: Actor) update(key: List[Int], box: Mailbox): Actor ->
+    let channels = actor.#channels;
+    let _updated = channels.put(key, box);
+    actor {#channels: channels}.
+
+pub (actor: Actor) set(id: Int, status: TaskStatus): Actor ->
+    let tasks = actor.tasks;
+    let _updated = tasks.put(id, status);
+    actor {tasks}.
+
+pub (actor: Actor) connect(peer: Int, linked: Bool): Actor ->
+    let links = actor.links;
+    let _change = if { linked -> links.add(peer); _ -> links.remove(peer) };
+    actor {links}.
+
+pub (actor: Actor) save(name: Int, tree: Supervision): Actor ->
+    let trees = actor.trees;
+    let _updated = trees.put(name, tree);
+    actor {trees}.
+
+pub (actor: Actor) dependents(): List[Int] ->
+    actor.trees.entries().flat_map[Int]((pair: {Int, Supervision}) ->
+        let {_, tree} = pair;
+        tree.live()).

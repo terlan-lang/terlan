@@ -30,7 +30,8 @@ pub type Op: Int =
     | CHECK_CALL = 27   // Fail at a script assertion site if its checked call returns false.
     | LOCAL_RECORD = 28 // Assemble a checked record from lexical slots in declaration order.
     | LOCAL_CALL = 29 // Bind checked lexical arguments directly to a callee.
-    | LOCAL_LITERAL = 30. // Apply a binary operator to a lexical slot and a same-type literal.
+    | LOCAL_LITERAL = 30 // Apply a binary operator to a lexical slot and a same-type literal.
+    | CHANNEL_KEY = 31. // Load an immutable, verified mailbox descriptor.
 
 /**
  * These operations evaluate operands in source order without a field

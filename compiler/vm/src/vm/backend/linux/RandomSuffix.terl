@@ -1,0 +1,15 @@
+import vm.backend.amd64.Assembler.
+
+/**
+ * Fill 24 bytes at RDI with independent hex digits and terminate with NUL.
+ * Retry interrupted reads at the caller's attempt label. Reject short reads.
+ */
+module vm.backend.linux.RandomSuffix.
+
+pub emit(out: Assembler, attempt: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let encode = {-224, out.position};
+    let random = out.emit([0xbe, 0x18, 0, 0, 0, 0x31, 0xd2, 0xb8, 0x3e, 1, 0, 0, 15, 5, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], attempt);
+    let complete = random.emit([0x83, 0xf8, 0x18]).branch([0x0f, 0x85], failed);
+    let start = complete.emit([0xb9, 0x18, 0, 0, 0]).label(encode);
+    let digits = start.emit([0x8a, 7, 0x24, 15, 0x3c, 10, 0x18, 0xd2, 0x80, 0xe2, 0x27, 4, 0x57, 0x28, 0xd0, 0xaa, 0xff, 0xc9]);
+    digits.branch([0x0f, 0x85], encode).emit([0xc6, 7, 0]).

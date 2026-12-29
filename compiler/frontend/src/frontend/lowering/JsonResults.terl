@@ -1,7 +1,13 @@
+import frontend.lexing.Lexer.
 import frontend.lowering.Intrinsics.{field, named, result_owners}.
 import frontend.lowering.RuntimeTypes.{Shape, payload, string_list}.
-import frontend.typing.ValueTypes.{Context}.
+import frontend.syntax.Syntax.Token.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{Target, declaration_target}.
+import frontend.typing.ValueTypes.{Context, type_at}.
+import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import vm.executable.JsonOperand.{JsonOperand, ordered}.
 import vm.executable.JsonRead.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
@@ -40,3 +46,76 @@ pub projection(context: Context, kind: Shape, op: Primitive): Option[JsonRead] -
         _ -> None
     };
     Some(read).
+
+/**
+ * Resolve the private native body only in the module that supplied the
+ * checked platform declaration. Save its address with the instruction so
+ * emitting a saved image never consults source names or the filesystem.
+ */
+pub body(context: Context, target: Target, count: Int, op: Primitive, json: Option[JsonRead]): Option[Target] ->
+    let doc = context.sources[target.module_id].doc;
+    let token = doc.tree.nodes[target.function].anchor;
+    let suffix = if {
+        op != Primitive.JSON_GET and op != Primitive.JSON_AT -> "";
+        _ -> case json {
+            Some(read) -> case read.provider {
+                Provider.INTEGER -> "_int";
+                Provider.FLOAT -> "_float";
+                Provider.STRING -> "_string";
+                Provider.BOOL -> "_bool";
+                _ -> ""
+            };
+            None -> ""
+        }
+    };
+    let name = "image_" + doc.text.utf8_slice(token.start, token.stop - token.start) + suffix;
+    helper(context, target.module_id, name, count).
+
+pub helper(context: Context, origin: Int, name: String, count: Int): Option[Target] ->
+    let source = context.sources[origin];
+    let doc = source.doc;
+    when {
+        Some(symbol) <- Lexer.lookup(name, Token(Tag.NAME, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
+        Some([definition]) <- source.definitions.get(symbol.id);
+        false <- definition.exported;
+        Some(helper) <- declaration_target([definition], origin, definition.node);
+        None <- helper.signature.receiver;
+        true <- helper.signature.parameters.length() == count and helper.signature.generics.is_empty()
+    } else { _ -> None };
+    Some(helper).
+
+/**
+ * Resolve the seven alternatives in the checked input contract. Only
+ * declaration identities cross into the image, never variant spellings.
+ */
+pub input_layout(context: Context, kind: Shape): Option[List[Int]] ->
+    when {
+        Some(item) <- kind.applied;
+        Some(owner) <- item.owner;
+        Some(data) <- context.union_data(owner)
+    } else { _ -> None };
+    alternatives(context, owner.module_id, data.alternatives, ordered(), []).
+
+variant(kind: JsonOperand): String ->
+    case kind {
+        JsonOperand.INTEGER -> "JsonInt";
+        JsonOperand.BOOLEAN -> "JsonBool";
+        JsonOperand.STRING -> "JsonText";
+        JsonOperand.FLOAT -> "JsonFloat";
+        JsonOperand.ARRAY -> "Elements";
+        JsonOperand.OBJECT -> "Members";
+        JsonOperand.DOCUMENT -> "Nested"
+    }.
+
+alternatives(context: Context, origin: Int, ids: List[Int], names: List[JsonOperand], output: List[Int]): Option[List[Int]] ->
+    case {ids, names} {
+        {[], []} -> Some(output);
+        {[id | more], [name | rest]} -> when {
+            Some(target) <- type_at(context, origin, id).owner;
+            true <- named(context, target, variant(name))
+        } else { _ -> None };
+        let _module = output.push(target.module_id);
+        let _declaration = output.push(target.declaration);
+        alternatives(context, origin, more, rest, output);
+        _ -> None
+    }.

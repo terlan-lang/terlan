@@ -1,5 +1,6 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{entry_bytes}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
 import vm.backend.amd64.{IntegerIndex, Value}.
@@ -21,7 +22,7 @@ module vm.backend.amd64.Storage.
  * limits remain in Program.run_entry and are independent of this region.
  */
 pub capacity(out: Assembler): Int ->
-    if { out.host -> 268435456; _ -> 16777216 }.
+    if { out.host -> 268435456; _ -> entry_bytes() }.
 
 pub statistics(out: Assembler): Int -> capacity(out) * 2.
 
@@ -37,7 +38,16 @@ pub mapped(out: Assembler): Int ->
  */
 tuple_tag(): Int -> 3.
 
-record_tag(): Int -> 16.
+// Process addresses carry a checked descriptor, distinct from tuples.
+pub process_tag(): Int -> 11.
+
+// Entry tokens carry a checked dispatch index, never a code address.
+pub entry_tag(): Int -> 12.
+
+pub record_tag(): Int -> 16.
+
+// One tag is reserved for mutable JSON roots before nominal shape IDs.
+pub cell_tag(): Int -> record_tag() + 1.
 
 pub identity(out: Assembler, kind: TestKind, owner: Option[{Int, Int}]): Option[{Assembler, Int}] ->
     case {kind, owner} {
@@ -49,10 +59,10 @@ pub identity(out: Assembler, kind: TestKind, owner: Option[{Int, Int}]): Option[
         {TestKind.RECORD, None} -> Some({out, record_tag()});
         {TestKind.RECORD, Some(key)} ->
             let {next, id} = out.shape_id(key);
-            Some({next, id * 2 + record_tag() + 1});
+            Some({next, id * 2 + cell_tag() + 1});
         {TestKind.VARIANT, Some(key)} ->
             let {next, id} = out.shape_id(key);
-            Some({next, id * 2 + record_tag() + 2});
+            Some({next, id * 2 + cell_tag() + 2});
         _ -> None
     }.
 

@@ -6,8 +6,9 @@ import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Call.
 import frontend.typing.CallTargets.{Target, function_target}.
 import frontend.typing.Calls.{Table, bind_callback}.
+import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
-import frontend.typing.Substitutions.{abstract_collection}.
+import frontend.typing.Substitutions.{abstract_collection, align_receiver}.
 import frontend.typing.Unification.{list_branch, record_branch, variant}.
 import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, element, field_projection, substitute, type_at}.
 import std.collections.{List, Map, Set}.
@@ -76,7 +77,9 @@ pub parameter(context: Context, index: Int, id: Int, bindings: Map[Int, ValueTyp
         Kind.PARAM_TYPE <- doc.tree.nodes[typed].kind;
         name <- doc.tree.nodes[doc.tree.nodes[typed].first - 1];
         Kind.BINDING <- name.kind;
-        true <- node.start == name.start or node.kind == Kind.REST_PARAM or node.kind == Kind.RECEIVER
+        // The span includes a mut or variadic prefix. The anchor identifies
+        // the binding itself and excludes nested pattern bindings.
+        true <- node.anchor.start == name.start
     } else {
         _ -> scalar(Provider.ORDINARY)
     };
@@ -159,7 +162,22 @@ call_inputs(context: Context, id: Int, plan: Plan): Plan ->
     when { false <- context.sources[origin].doc.tree.nodes[target.function].kind == Kind.ALIAS }
     else { _ -> construction(context, id, call, plan) };
     let _receiver = if {
-        call.open_receiver and not call.arguments.is_empty() -> case {call.receiver, target.signature.receiver} {
+        call.open_receiver and call.arguments.is_empty() -> when {
+            Some(site) <- call.receiver;
+            Some(param) <- target.signature.receiver;
+            Some(result) <- target.signature.result;
+            Some(demand) <- types.get(id);
+            Some(expected) <- demand.applied;
+            true <- complete(context, demand, 0);
+            declared <- type_at(context, origin, result);
+            true <- declared.owner == expected.owner;
+            solved <- align_receiver(context, origin, declared, expected, InferenceMode.RECEIVER);
+            false <- solved.is_empty();
+            required <- parameter(context, origin, param, solved);
+            true <- complete(context, required, 0)
+        } else { _ -> Unit };
+        types.put(site, required);
+        call.open_receiver -> case {call.receiver, target.signature.receiver} {
             {Some(site), Some(param)} ->
                 let kind = parameter(context, origin, param, instance.bindings);
                 if { complete(context, kind, 0) -> types.put(site, kind); _ -> Unit };
@@ -223,9 +241,30 @@ comparison_input(context: Context, table: Table, target: Int, other: Int, types:
             }
     }.
 
+/**
+ * A read through an empty collection can carry the owner's rigid type
+ * parameters for observation. An alias of that read may still acquire
+ * a concrete type from its use. Follow only earlier local bindings.
+ */
+open_read(doc: Document, table: Table, id: Int): Bool ->
+    let node = doc.tree.nodes[id];
+    case node.kind {
+        Kind.LET_BINDING -> open_read(doc, table, id - 1);
+        Kind.GROUP -> open_read(doc, table, id - 1);
+        Kind.REF -> case table.references.get(id) {
+            Some(slot) where slot < id -> open_read(doc, table, slot);
+            _ -> false
+        };
+        Kind.APPLY -> case table.sites.get(id) {
+            Some(call) -> call.open_receiver and call.arguments.is_empty();
+            None -> false
+        };
+        _ -> false
+    }.
+
 unresolved(context: Context, table: Table, id: Int): Bool ->
     case table.values.get(id) {
-        Some(item) -> not complete(context, shape(context, item), 0);
+        Some(item) -> not complete(context, shape(context, item), 0) or open_read(context.sources[context.current].doc, table, id);
         None -> true
     }.
 
@@ -238,7 +277,8 @@ pub (plan: Plan) binding(context: Context, id: Int): Shape ->
         Some(item) ->
             let actual = shape(context, item);
             if {
-                not plan.types.contains_key(id) or complete(context, actual, 0) -> actual;
+                not plan.types.contains_key(id) or (complete(context, actual, 0)
+                    and not open_read(context.sources[context.current].doc, plan.table, id)) -> actual;
                 _ -> plan.required(id)
             };
         None -> plan.required(id)

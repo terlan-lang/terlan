@@ -1,4 +1,4 @@
-import std.collections.{List, Map, Set}.
+import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.system.Environment.
 import vm.runtime.FilePermission.{FilePermission}.
@@ -6,7 +6,8 @@ import vm.runtime.FilePermission.{FilePermission}.
 /**
  * Only arguments following the runner's separator reach the application.
  * A temporary grant covers an exact prefix and cleanup of its returned
- * paths. Other mutations require the operation and exact path or pair.
+ * paths. Publication needs a separate grant on the prefix and a live
+ * directory returned to this launch. Other grants use exact paths.
  */
 module vm.runtime.Launch.
 
@@ -48,6 +49,62 @@ pub (launch: Launch) allow_git(roots: List[String]): Launch ->
 
 pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
     launch.grants.contains({right, path}).
+
+pub (launch: Launch) temporary(prefix: String): Bool ->
+    launch.allows(FilePermission.TEMPORARY, prefix) or launch.allows(FilePermission.TEMPORARY_PUBLISH, prefix).
+
+/**
+ * Do not normalize aliases. The host opens every component without
+ * following links and creates every destination with exclusive access.
+ */
+safe_suffix(path: String, start: Int, at: Int): Bool ->
+    if {
+        at < path.byte_size() and path.utf8_byte_at(at) == 0 -> false;
+        at < path.byte_size() and path.utf8_byte_at(at) != 47 -> safe_suffix(path, start, at + 1);
+        at == start -> false;
+        at - start == 1 and path.utf8_byte_at(start) == 46 -> false;
+        at - start == 2 and path.utf8_byte_at(start) == 46 and path.utf8_byte_at(start + 1) == 46 -> false;
+        at == path.byte_size() -> true;
+        _ -> safe_suffix(path, at + 1, at + 1)
+    }.
+
+(launch: Launch) descendant(roots: Iterator[{String, String}], path: String): Bool ->
+    case roots.next() {
+        None -> false;
+        Some({value: {root, prefix}, next}) ->
+            let size = root.byte_size();
+            if {
+                size < path.byte_size() and path.utf8_byte_at(size) == 47 and path.starts_with(root) ->
+                    launch.allows(FilePermission.TEMPORARY_PUBLISH, prefix) and safe_suffix(path, size + 1, size + 1);
+                _ -> launch.descendant(next, path)
+            }
+    }.
+
+pub (launch: Launch) publish(roots: Map[String, String], path: String): Bool ->
+    launch.allows(FilePermission.CREATE, path)
+        or (path.byte_size() <= 4095 and roots.size() > 0 and launch.descendant(roots.iterator(), path)).
+
+/**
+ * A temporary store grant names a prefix and one leaf. The separate
+ * creation grant must have produced its still-live parent in this launch.
+ */
+(launch: Launch) temporary_store(roots: Iterator[{String, String}], path: String): Bool ->
+    case roots.next() {
+        None -> false;
+        Some({value: {root, prefix}, next}) ->
+            let start = root.byte_size() + 1;
+            if {
+                start < path.byte_size() and path.starts_with(root) and path.utf8_byte_at(start - 1) == 47 ->
+                    let leaf = path.utf8_slice(start, path.byte_size() - start);
+                    not leaf.contains("/") and safe_suffix(path, start, start)
+                        and launch.allows(FilePermission.TEMPORARY_STORE, prefix + "/" + leaf);
+                _ -> launch.temporary_store(next, path)
+            }
+    }.
+
+pub (launch: Launch) store(roots: Map[String, String], path: String): Bool ->
+    path.byte_size() > 0 and path.byte_size() <= 4095 and (launch.allows(FilePermission.STORE, path)
+        or (not roots.is_empty() and launch.temporary_store(roots.iterator(), path))).
 
 /**
  * Replayed setup must never repeat an authorized side effect.

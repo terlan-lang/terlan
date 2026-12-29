@@ -1,0 +1,59 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, Supervisor}.
+import std.vm.{Bytes, Message, Process, Supervisor}.
+
+module store.Boundary.
+
+check(): Bool ->
+    when {
+        Ok(saved) <- Supervisor.restore();
+        [a, b, c] <- saved.events
+    } else { _ -> false };
+    saved.generation == 1 and saved.sequence == 1
+        and saved.state.length() == 16_777_216
+        and a.sequence == 2 and a.payload.length() == 16_777_216
+        and b.sequence == 3 and b.payload.length() == 16_777_216
+        and c.sequence == 4 and c.payload.length() == 16_777_106
+        and saved.state.read_uint_be(0, 8) == 1 and a.payload.read_uint_be(0, 8) == 2
+        and b.payload.read_uint_be(0, 8) == 3 and c.payload.read_uint_be(0, 8) == 4
+        and c.payload.read_uint_be(c.payload.length() * 8 - 8, 8) == 255.
+
+exercise(): Bool ->
+    case Arguments.get(0) {
+        Some("restore") -> check();
+        Some("overflow") -> Supervisor.append_event(5, Bytes.from_list([])).is_err();
+        Some("low_fuel") -> Supervisor.restore().is_err();
+        Some("low_memory") -> Supervisor.restore().is_err();
+        Some("oversize") -> Supervisor.restore().is_err() and Supervisor.checkpoint(5, Bytes.from_list([])).is_err();
+        Some(action) -> when { Ok(payload) <- File.read_bytes_bounded("payload", 16_777_217) } else { _ -> false };
+        case action {
+            "checkpoint" -> Supervisor.checkpoint(1, payload).is_ok();
+            "second" -> Supervisor.append_event(2, payload).is_ok();
+            "third" -> Supervisor.append_event(3, payload).is_ok();
+            "fourth" -> Supervisor.append_event(4, payload).is_ok();
+            "too_large" -> Supervisor.checkpoint(5, payload).is_err() and Supervisor.append_event(5, payload).is_err();
+            _ -> false
+        };
+        _ -> false
+    }.
+
+pub spawn_91(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    _ <- parent.send(Message.wrap[Bool](exercise()));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+pub main(): Bool ->
+    let policy = Supervisor(91, OneForOne, 2, 1_000);
+    let entry = Process.entry[Process[Bool]](91);
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    when {
+        Ok(peer) <- policy.start_persistent_child(spec, Recovery("journal", "Max", 1, entry))
+    } else { _ -> false };
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let result = Process.receive[Bool]().unwrap();
+    _ <- policy.stop_child(spec);
+    result.

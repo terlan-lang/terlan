@@ -1,6 +1,6 @@
 import std.core.Option.{None, Some}.
 import std.vm.Bytes.
-import vm.backend.amd64.Assembler.
+import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.LabelTable.
 import vm.image.Writer.
 import vm.runtime.RuntimeValue.{StringValue}.
@@ -16,6 +16,15 @@ pub routing_collisions_keep_the_full_key_and_prior_table(): Bool ->
         and next.get({-1, 0}) == Some(7) and replaced.get({-1, 0}) == Some(12)
         and replaced.get({4095, 0}) == Some(21) and replaced.get({-1, 16777216}) == Some(55)
         and replaced.get({-1, 33554432}) == None.
+
+@test
+pub immediate_widths_preserve_sign_and_discard_only_high_bytes(): Bool ->
+    little(-2147483648, 4) == [0, 0, 0, 128]
+        and little(0x1234567890abcdef, 4) == [239, 205, 171, 144]
+        and little(0x1234567890abcdef, 8) == [239, 205, 171, 144, 120, 86, 52, 18]
+        and little(-9223372036854775807 - 1, 8) == [0, 0, 0, 0, 0, 0, 0, 128]
+        and little(-1, 8) == [255, 255, 255, 255, 255, 255, 255, 255]
+        and little(-2, 2) == [254, 255] and little(7, 0) == [].
 
 @test
 pub signed_displacements_are_relative_to_the_end_of_each_branch(): Bool ->

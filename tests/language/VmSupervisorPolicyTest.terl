@@ -26,5 +26,9 @@ pub backoff_and_shutdown_deadlines_are_deterministic(): Bool ->
         and assert_equal(10, restart_backoff(10, 80, 1))
         and assert_equal(40, restart_backoff(10, 80, 3))
         and assert_equal(80, restart_backoff(10, 80, 7))
+        and assert_equal(80, restart_backoff(10, 80, 1_000_000))
+        and assert_equal(9_223_372_036_854_775_807,
+            restart_backoff(4_611_686_018_427_387_904, 9_223_372_036_854_775_807, 2))
+        and assert_equal(false, shutdown_expired(9_223_372_036_854_775_800, 12, 9_223_372_036_854_775_807))
         and assert_equal(false, shutdown_expired(100, 20, 119))
         and assert_equal(true, shutdown_expired(100, 20, 120)).

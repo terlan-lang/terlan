@@ -172,6 +172,10 @@ optional_list[T](item: T, pick: Int): Bool ->
         None -> pick == 1
     }.
 
+append_local[T](item: T, mut items: List[T]): List[T] ->
+    items.push(item);
+    items.
+
 inferred_writes[T](item: T): Bool ->
     let m = Map();
     let s = Set();
@@ -180,7 +184,9 @@ inferred_writes[T](item: T): Bool ->
     m.put(1, item);
     s.add(item);
     items.push(item);
-    prior == 0 and m.get(1) == Some(item) and s.contains(item) and items[0] == item.
+    let extended = append_local(item, items);
+    prior == 0 and m.get(1) == Some(item) and s.contains(item) and items[0] == item
+        and items.length() == 1 and extended == [item, item].
 
 read_step[T](cursor: Iterator[T]): Option[Iterator.Step[T]] ->
     advance(cursor).
@@ -260,6 +266,27 @@ write_index[T, C: IndexSet[String, T]](cell: C, value: T): C ->
     cell["nested"] = value;
     cell.
 
+/**
+ * Brackets and generic bounds must use the same receiver on a declared
+ * collection even when its method type parameters have different names.
+ */
+struct DeclaredCell[Item] implements IndexGet[String, Item], IndexSet[String, Item] {
+    value: Item,
+}.
+
+(cell: DeclaredCell[V]) get_at(key: String): V -> cell.value.
+
+(mut cell: DeclaredCell[V]) set_at(key: String, value: V): Unit ->
+    cell {value}.
+
+declared_index[T](item: T): Bool ->
+    let cell = DeclaredCell[Option[T]](None);
+    let initial = cell;
+    cell["value"] = Some(item);
+    let updated = write_index(cell, initial.value);
+    initial["value"] == None and matches_index(cell, present(item))
+        and updated["value"] == None and cell.get_at("value") == Some(item).
+
 indexed[T](item: T): Bool ->
     let cell = Indexed[Option[T]](None, false);
     let prior = cell;
@@ -306,8 +333,9 @@ type Column[T](cells: List[Option[T]]).
 column[T](item: T): Bool ->
     let one = Column[T]([Some(item)]);
     let empty = Column[T]([]);
+    let Column(cells) = one;
     case {one, empty} {
-        {Column([Some(value)]), Column([])} -> value == item;
+        {Column([Some(value)]), Column([])} -> value == item and cells == [Some(item)];
         _ -> false
     }.
 
@@ -446,7 +474,7 @@ branches[T](item: T): Bool ->
         and guarded(false, item) and not guarded(true, item)
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
         and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
-        and mapped(item, xs) and indexed(item) and structural(item) and packets(item) and scalars(item) and column(item)
+        and mapped(item, xs) and indexed(item) and declared_index(item) and structural(item) and packets(item) and scalars(item) and column(item)
         and pack(item, item) == xs and pack[T]().is_empty()
         and List(item, item) == xs and List[T](item, item) == xs and List[T]().is_empty().
 
@@ -767,6 +795,30 @@ guarded_payload[T](item: T, pick: Int): Bool ->
     } else { _ -> pick == 2 };
     matches(inner, item, pick == 1).
 
+/**
+ * Only the successful path narrows a dynamic parameter. A second
+ * parameter keeps a distinct descriptor even when the value is shared.
+ */
+observed(value: Dynamic, other: Dynamic, expected: Type): Bool ->
+    type_of(value) == expected and type_of(other) == Bool.
+
+guarded_integer(value: Dynamic): Int ->
+    case value {
+        n where is_type(n, Int) -> n + 1;
+        _ -> 0
+    }.
+
+/**
+ * Use the same inferred functions for every row of the generic matrix.
+ * Separate arms share a result variable, while tuple slots stay distinct.
+ */
+inferred_identity(value) -> value.
+
+inferred_swap({left, right}) -> {right, left}.
+
+inferred_choice(Some(value), _) -> value;
+inferred_choice(None, fallback) -> fallback.
+
 nested[T](item: T): Bool ->
     let rows = [{true, item}, {false, item}, {true, item}];
     let saved = packed[T](item, [item, item]);
@@ -775,6 +827,9 @@ nested[T](item: T): Bool ->
     first == item and items.item == item and items.items == [item, item]
         and fields.first == item and fields.items.item == item and fields.items.items == [item, item]
         and read_step[T](Some(Step[T](item)), item)
+        and observed(item, false, type_of(item))
+        and inferred_identity(item) == item and inferred_swap({item, false}) == {false, item}
+        and inferred_choice(Some(item), item) == item and inferred_choice(None, item) == item
         and guarded_payload(item, 0) and guarded_payload(item, 1) and guarded_payload(item, 2)
         and nested_branch(item, 0) and nested_branch(item, 1) and nested_branch(item, 2)
         and project[T](rows) == [item, item] and project[T]([]) == [].
@@ -927,6 +982,15 @@ delayed[T](item: T): () -> Type ->
     () -> type_of([item]).
 
 /**
+ * The captured type belongs to the receiver. Its name can differ from
+ * the declaration, and a nested receiver can use it more than once.
+ */
+struct Pair[A, B] {left: A, right: B}.
+
+(pair: Pair[T, List[T]]) later(): () -> Type ->
+    () -> type_of(pair.right).
+
+/**
  * Recover the active member of an imported union after its generic
  * reader has escaped. A different tag must reject the same descriptor.
  */
@@ -945,8 +1009,9 @@ active[T](item: T): Bool ->
 
 reflect[T](item: T, expected: Type, grouped: Type): Bool ->
     let read = delayed(item);
+    let from_pair = Pair[T, List[T]](item, [item]).later();
     let kinds = [type_of(item), read()];
-    kinds[0] == expected and kinds[1] == grouped and expected != grouped
+    from_pair() == grouped and kinds[0] == expected and kinds[1] == grouped and expected != grouped
         and is_type(item, expected) and not is_type(item, grouped)
         and type_of(kinds[0]) == Type and active(item).
 
@@ -1091,6 +1156,7 @@ pub owners_distinguish_identical_storage(): Bool ->
     type_of(Direction.NORTH) != type_of(Side.UP) and not is_type(Side.UP, Int)
         and id(SELECTED) == Side.parse(1) and type_of(SELECTED) == type_of(Side.DOWN)
         and type_of(Direction.parse(1)) != type_of(SELECTED)
+        and guarded_integer(41) == 42 and guarded_integer("miss") == 0
         and Code.parse(id(-10)) == Code.SMALL and Code.parse(4294967297) == Code.LARGE
         and Letter.parse(id("λ")) == Letter.LAMBDA and Answer.parse(id(true)) == Answer.YES
         and Ratio.parse(id(0.25)) == Ratio.QUARTER

@@ -373,6 +373,29 @@ construction can therefore return `Option[T]` or `Result[T, E]`, while an
 infallible constructor can return `T`. This is a type-level capability, not a
 compiler-owned validation annotation or a required standard-library trait.
 
+### Named tuple constructors
+
+The self-hosted compiler derives a constructor for a transparent tuple alias
+when every field has an identifier label. Parameters follow declaration order.
+The same value can still be written as a named tuple literal.
+
+```terlan
+module app.TupleExample.
+
+pub type WarehouseKey = {tenant: String, depot: String}.
+
+key(make: (String, String) -> WarehouseKey): WarehouseKey ->
+    make("east", "main").
+
+pub main(): Bool ->
+    key(WarehouseKey) == WarehouseKey("east", "main")
+        and key(WarehouseKey) == {tenant: "east", depot: "main"}.
+```
+
+An explicit constructor group takes precedence, including its visibility
+and return type. Opaque aliases, positional tuples, mixed tuples and
+quoted labels do not receive this derived constructor.
+
 ## Native declarations
 
 Use a bodyless typed declaration to select a native implementation:

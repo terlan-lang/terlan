@@ -1,6 +1,7 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.vm.ExecutionLimits.{reply_bytes}.
 import std.vm.{Bytes, Execution}.
 import vm.executable.Op.{Op}.
 import vm.executable.Program.{Program, entry_budget}.
@@ -130,8 +131,10 @@ pub (entry: Prepared) store(): Stored -> Stored {#entry: entry}.
 
 /**
  * Reduce a terminal chain to its reachable values and program literals.
- * The child only transcodes checked captures. If the standalone encoding
- * cannot cross the wire, keep the decoded callback without any history.
+ * Only the child expands the chain. A closure starts with an address
+ * pair and a slot count, so a one-byte reply can acknowledge a verified
+ * chain too large for a single frame. Keep that bounded chain intact.
+ * Each consumer still checks the capture when opening it.
  */
 pub (stored: Stored) retained(): Option[Stored] ->
     let entry = stored.#entry;
@@ -148,11 +151,15 @@ pub (stored: Stored) retained(): Option[Stored] ->
             Some(ready) <- stored.open();
             Some(output) <- base.emit(Writer(), ready.#entry)
         } else { _ -> Bytes.from_utf8("") };
-        output.finish());
+        let encoded = output.finish();
+        if { encoded.length() > reply_bytes() -> Bytes.from_list([1]); _ -> encoded });
         true <- data.length() > 0
     } else {
         _ -> when { Some(ready) <- stored.open() } else { _ -> None };
             Some(ready.store())
+    };
+    when { true <- data.length() >= 3 } else {
+        _ -> if { data == Bytes.from_list([1]) -> Some(stored); _ -> None }
     };
     let empty = Closure(entry.#entry.address, Map[Int, RuntimeValue]());
     let owner = entry {#entry: empty, #base: Some(base)};
@@ -318,7 +325,7 @@ pub (entry: Prepared) isolate(stages: Int): Option[{Prepared, List[StageCost], I
  */
 pub (stored: Stored) position(limit: Int): {{Int, Int}, Bool} ->
     case stored.#stage {
-        Some(stage) -> {stage.address, stage.tag == None and stage.cost.inspected < limit and stored.#bytes <= 3145728};
+        Some(stage) -> {stage.address, stage.tag == None and stage.cost.inspected < limit and stored.#bytes <= 3 * reply_bytes()};
         None -> {stored.#entry.#entry.address, stored.#entry.#ready == None and stored.#entry.inspected < limit}
     }.
 

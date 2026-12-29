@@ -1,0 +1,41 @@
+import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.linking.Modules.{Failure}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BytesValue, IntValue, RecordValue, RuntimeValue, StringValue, TupleValue}.
+import vm.runtime.{StateCodec, StateSchema}.
+
+/**
+ * Use the schema and value produced by the same compiled source. A
+ * hand-built graph would bypass type substitution and schema lowering.
+ */
+module frontend.runtime.StateTest.
+
+state_program(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/store/State.terl", "actor_state").
+
+round_trip(output: RuntimeValue): Bool ->
+    when {
+        TupleValue(pair) <- output;
+        [RecordValue(_, fields), state] <- pair.fields;
+        [StringValue("Item"), IntValue(1), BytesValue(layout)] <- fields.fields;
+        Some(schema) <- StateSchema.decode(layout);
+        Some({bytes, written}) <- StateCodec.encode(schema, state, 4096);
+        Some({restored, read}) <- StateCodec.decode(schema, bytes, 4096);
+        None <- StateCodec.encode(schema, state, written - 1);
+        None <- StateCodec.decode(schema, bytes, read - 1);
+        None <- StateCodec.decode(schema, bytes.slice(0, bytes.length() - 1), 4096);
+        None <- StateCodec.encode(schema, IntValue(42), 4096)
+    } else { _ -> false };
+    state == restored.
+
+@test
+pub typed_checkpoint_round_trips_the_compiled_state_matrix(): Bool ->
+    verify(state_program(), (input) ->
+        when {
+            Ok(program) <- input;
+            Some(done) <- replay(program)
+        } else { _ -> false };
+        round_trip(done.value)).

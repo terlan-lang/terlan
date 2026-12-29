@@ -11,7 +11,8 @@ import vm.executable.Provider.{Provider}.
 import vm.image.{Reader, Writer}.
 import vm.runtime.Capture.{Base}.
 import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
-import vm.runtime.{Closure, Launch, Prepared, StageCost}.
+import vm.runtime.Trap.{Trap}.
+import vm.runtime.{CallSite, Closure, Launch, Prepared, StageCost}.
 
 /**
  * An isolated worker receives exactly the parent's program and one
@@ -43,6 +44,8 @@ targets(items: Iterator[{Int, Instruction}], pending: List[{Int, Int}]): Option[
                 or binding.operation == Primitive.FIRST_REFERENCES
                 or binding.operation == Primitive.RETAINED_SIZE -> None;
             _ where not literal(item.constant) -> None;
+            Some(binding) where item.op == Op.INTRINSIC and binding.operation.fused_constructor() ->
+                targets(next, pending);
             _ -> case item.target {
                 // Constructor and record tags name types, never executable bodies.
                 Some(address) where item.op != Op.CONSTRUCT and item.op != Op.RECORD and item.op != Op.LOCAL_RECORD ->
@@ -97,7 +100,7 @@ pub run(entry: Prepared, count: Int, output: Writer, base: Base): Bytes ->
                 None -> Bytes.from_utf8("")
             };
         _ -> case entry.advance(Launch([], profile = true)) {
-            Err(issue) -> (Console.eprintln(issue.issue.message()); Bytes.from_utf8(""));
+            Err(issue) -> failed(issue, "remaining=${count}");
             Ok(next) ->
                 let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
                 run(next, count - 1, cost.write(output), base)
@@ -128,7 +131,7 @@ pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_
     launch: Launch, output: Writer, base: Base, reserve: Int): Bytes ->
     when { true <- launch.read_only() } else { _ -> Bytes.from_utf8("") };
     case entry.checkpoint(launch, ordinal) {
-        Err(issue) -> (Console.eprintln(issue.issue.message()); Bytes.from_utf8(""));
+        Err(issue) -> failed(issue, "stage=${ordinal}");
         Ok({next, ready}) ->
             let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
             let costs = cost.write(output);
@@ -144,4 +147,23 @@ pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_
                         None -> Bytes.from_utf8("")
                     }
             }
+    }.
+
+/**
+ * A failed setup returns no partial state. Report the stage and bounded
+ * source locations on stderr, without retaining payloads or locals.
+ */
+failed(trap: Trap, position: String): Bytes ->
+    let {origin, id} = trap.address;
+    let message = trap.issue.message();
+    let _error = Console.eprintln("fixture_${position} at=${origin}/${id} bytes=${trap.issue.start}..${trap.issue.stop} " + message);
+    locations(trap.callers, 12).
+
+locations(stack: List[CallSite], left: Int): Bytes ->
+    case stack {
+        [site | tail] where left > 0 ->
+            let {origin, id} = site.address;
+            let _context = Console.eprintln("fixture_caller=${origin}/${id} bytes=${site.start}..${site.stop}");
+            locations(tail, left - 1);
+        _ -> Bytes.from_utf8("")
     }.

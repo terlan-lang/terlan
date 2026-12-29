@@ -11,8 +11,8 @@ import vm.runtime.RuntimeValue.{StringValue}.
 
 /**
  * All test children see the same zero-filled byte per source declaration.
- * Only emitted entry points can set a byte. A pruned function therefore
- * stays uncovered, and a crash cannot discard earlier observations.
+ * Entry points and folded constructor calls set a byte only when executed.
+ * A crash cannot discard earlier observations.
  */
 module vm.backend.linux.TestCoverage.
 

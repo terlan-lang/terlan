@@ -1,0 +1,124 @@
+import frontend.linking.LibraryFile.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{Pending, Ready, Stage, run}.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+module frontend.linking.LibraryFileTest.
+
+resume(file: LibraryFile, index: Int): Stage[Option[LibraryFile]] ->
+    let next = file.advance();
+    if {
+        next.ready() -> Ready(() -> Some(next));
+        _ -> Pending(index, () -> resume(next, index + 1))
+    }.
+
+start(): Stage[Option[LibraryFile]] ->
+    case LibraryFile.scan("../../std/data/Json.terl", defaults()) {
+        Err(_) -> Ready(() -> None);
+        Ok(file) -> Pending(1, () -> resume(file, 2))
+    }.
+
+@test
+pub resumes_a_library_module_from_one_snapshot(): Bool ->
+    run(start(), (input) ->
+        when {
+            Some(file) <- input;
+            Ok(source) <- file.finish()
+        } else { _ -> false };
+        source.path == "../../std/data/Json.terl" and source.declaration >= 0
+            and source.doc.scan.scanned == source.doc.text.byte_size()).
+
+/**
+ * A platform-owned named call can generate helpers in two libraries.
+ * A new root can also match that name. Compare the entire call graph,
+ * generated arenas and emitted image against an independent cold link.
+ */
+@test
+pub library_named_calls_survive_an_independent_caller(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let prefix = "import std.scalars.Labelled. ";
+    let path = "app/Main.terl";
+    let header = "module app.Main. scale(base: Int, factor: Int = 3, offset: Int = 9): Int -> base * factor + offset. ";
+    let text = prefix + header + "pub main(): Int -> Labelled.total() + scale(1).";
+    when {
+        Ok(scan) <- session.start_library("app/Seed.terl", prefix + "module app.Seed.");
+        Ok(started) <- scan.start_link();
+        Ok(library) <- started.finish();
+        Ok({warm, package}) <- library.link(path, text);
+        Ok({_, fresh}) <- session.link(path, text);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Ok(cold) <- lower_package(fresh, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some(reference) <- ImageEncoder.encode(cold, false);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    warm.closure_reused and warm.files_read == 0 and warm.resolved == 1
+        and package.linked_modules == 1 and package.sources.length() == 3
+        and package.calls == fresh.calls and package.scopes == fresh.scopes
+        and package.sources[0].doc.tree == fresh.sources[0].doc.tree
+        and package.sources[1].doc.tree == fresh.sources[1].doc.tree
+        and package.sources[2].doc.tree == fresh.sources[2].doc.tree
+        and data == reference and done.value == IntValue(22).
+
+/**
+ * A caller may still request a different adapter in the same library.
+ * Keep the original raw documents for that fork and the following one.
+ */
+@test
+pub caller_labels_do_not_escape_to_a_sibling(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let prefix = "import std.scalars.{Labelled, Scaling}. ";
+    let path = "app/Main.terl";
+    let header = prefix + "module app.Main. pub main(): Int -> ";
+    let text = header + "Scaling.scale(2, offset = 4, factor = 3) + Labelled.total().";
+    let other = header + "Labelled.total().";
+    when {
+        Ok({first, _}) <- session.link("app/Seed.terl", prefix + "module app.Seed.");
+        library <- first.library();
+        Ok({caller, package}) <- library.link(path, text);
+        Ok({_, fresh}) <- session.link(path, text);
+        Ok({sibling, plain}) <- library.link(path, other);
+        Ok({_, reference}) <- session.link(path, other);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    caller.files_read == 0 and package.linked_modules == package.sources.length()
+        and package.calls == fresh.calls and done.value == IntValue(20)
+        and sibling.files_read == 0 and sibling.resolved == 1
+        and plain.calls == reference.calls and plain.sources[2].doc.tree == reference.sources[2].doc.tree.
+
+/**
+ * Grouping imports and aliasing a directory child must preserve the
+ * dependency order. A scalar receiver still needs its own provider.
+ */
+@test
+pub grouped_module_aliases_preserve_receiver_demand(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let separate = "import std.scalars.Counter as Seed. import std.scalars.Scaling. ";
+    let grouped = "import std.scalars.{Counter as Seed, Scaling}. ";
+    let header = "module app.Main. pub main(): Int -> ";
+    let text = header + "Scaling.scale(Seed.seed()).";
+    let scalar = header + "Seed.seed().min(2).";
+    when {
+        Ok({first, one}) <- session.link(path, separate + text);
+        Ok({second, two}) <- first.link(path, grouped + text);
+        Ok({third, three}) <- session.link(path, grouped + text);
+        Err(bad) <- second.link(path, grouped + scalar);
+        Err(cold) <- session.link(path, grouped + scalar);
+        Ok(program) <- lower_package(three, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    first.files_read == 2 and second.files_read == 0 and third.files_read == 2
+        and one.sources[1].path == three.sources[1].path and one.sources[2].path == three.sources[2].path
+        and two.calls == three.calls and done.value == IntValue(15)
+        and bad == cold and bad.path == "../programs/inputs/platform/core/Int.terl".

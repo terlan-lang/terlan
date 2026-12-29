@@ -2,6 +2,7 @@ import vm.backend.amd64.Assembler.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.Floating.
 import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.Storage.{cell_tag}.
 
 module vm.backend.amd64.Equality.
 
@@ -64,8 +65,10 @@ pub routine(out: Assembler): Assembler ->
     let scalar = distinct.emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x85], aggregates);
     let zero = scalar.emit([0x48, 0x09, 0xc8, 0x48, 0x01, 0xc0]).branch([0x0f, 0x84], yes);
     let handles = zero.branch([0xe9], no).label(aggregates).emit([0x83, 0xfa, 3]).branch([0x0f, 0x82], no);
+    // Separate JSON roots compare by cell identity, even with equal contents.
+    let distinct_cells = handles.emit([0x83, 0xfa, cell_tag()]).branch([0x0f, 0x84], no);
     // Compare lengths, then resolve the two data offsets into RSI and RDI.
-    let length = handles.emit([0x4d, 0x8b, 0x0c, 0x04, 0x4d, 0x3b, 0x0c, 0x0c]).branch([0x0f, 0x85], no);
+    let length = distinct_cells.emit([0x4d, 0x8b, 0x0c, 0x04, 0x4d, 0x3b, 0x0c, 0x0c]).branch([0x0f, 0x85], no);
     let start = length.emit([0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], yes);
     let left = start.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
     let right = left.emit([0x49, 0x8b, 0x7c, 0x0c, 8, 0x4c, 0x01, 0xe7]);

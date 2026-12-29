@@ -4,7 +4,7 @@ import std.collections.List.
  * Array insertion captures a snapshot. Later writes to the original
  * array cannot change an existing child or create a reference cycle.
  */
-module vm.json.JsonNode.
+module std.data.json.JsonNode.
 
 pub type JsonNull. // A JSON null scalar.
 pub type JsonBool(value: Bool). // A Boolean value.

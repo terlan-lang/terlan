@@ -1,0 +1,15 @@
+import std.collections.List.
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+module transfer.Stock.
+
+pub struct Inventory {
+    units: Int,
+    previous: Option[String],
+    changes: List[Result[Int, String]],
+    #bins: List[{Int, String}],
+}.
+
+pub seed(): Inventory ->
+    Inventory {units: 41, previous: Some("initial"), changes: [Ok(2), Err("limit")], #bins: [{3, "ready"}]}.

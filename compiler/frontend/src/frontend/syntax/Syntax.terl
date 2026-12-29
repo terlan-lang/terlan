@@ -19,6 +19,9 @@ pub primitive(name: String): Provider ->
         "Number" -> Provider.NUMBER;
         "Float" -> Provider.FLOAT;
         "String" -> Provider.STRING;
+        "Binary" -> Provider.BINARY;
+        "Term" -> Provider.TERM;
+        "Dynamic" -> Provider.DYNAMIC;
         "Bool" -> Provider.BOOL;
         "Atom" -> Provider.ATOM;
         "List" -> Provider.LIST;
@@ -85,3 +88,18 @@ pub struct Node {
     stop: Int,
     anchor: Token,
 }.
+
+/**
+ * A named type declaration owns its receivers. An explicit impl
+ * names its subject with a type expression instead of a declaration.
+ */
+pub (node: Node) declares_contracts(): Bool ->
+    node.kind == Kind.STRUCTURE or node.kind == Kind.ALIAS.
+
+/**
+ * A singleton has only a name and optional trait memberships. Both
+ * dependency discovery and symbol binding use the same arena boundary.
+ */
+pub singleton(nodes: List[Node], first: Int, end: Int): Bool ->
+    first + 1 == end or (end > first + 1 and nodes[end - 1].kind == Kind.CONTRACTS
+        and nodes[end - 1].first == first + 1).

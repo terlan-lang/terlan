@@ -1,12 +1,12 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{Failure, Source}.
 import frontend.linking.Package.{Package}.
-import frontend.lowering.AggregateLowering.{aggregate, homogeneous, ready, record, select, write_field}.
+import frontend.lowering.AggregateLowering.{aggregate, alias_read, homogeneous, ready, record, select, write_field}.
 import frontend.lowering.CallLowering.{application, capture_bounds, capture_reader, index_value, named_callback}.
 import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, local_read, mutable_receiver, output, parameters, put, record_slot, synthetic}.
 import frontend.lowering.Expectations.{expected_result, parameter, writeback}.
 import frontend.lowering.LiteralDecoder.{decoded, numeric, signed_literal}.
-import frontend.lowering.Patterns.{ArmIndex, exhaustive, for_subjects, ignored, plan, propagates}.
+import frontend.lowering.Patterns.{ArmIndex, covers_nonempty, exhaustive, for_subjects, ignored, plan, propagates}.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, branch_result, common, complete, representation, scalar, shape}.
 import frontend.lowering.TailCalls.{returning}.
 import frontend.lowering.{InstructionReuse, LoweredBody, PayloadType}.
@@ -237,8 +237,9 @@ operation(frame: Frame, build: Build, id: Int, ids: List[Int]): Result[Build, Fa
             let result = scalar(operator_result(operands, tag, false));
             let compatible = if {
                 kind.primitive != right.primitive and operands != Provider.ORDINARY -> true;
-                tag.equality() -> kind.callback.is_empty() and common(frame.context, kind, right).known();
-                _ -> accepts(frame.context, kind, right)
+                tag.equality() -> kind.callback.is_empty() and (common(frame.context, kind, right).known()
+                    or (not kind.parts.is_empty() and common(frame.context, kind.domain(), right.domain()).known()));
+                _ -> accepts(frame.context, kind.domain(), right)
             };
             if {
                 not compatible or not result.known() ->
@@ -364,7 +365,11 @@ match_expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             let result = arm_type(frame, build, arms, frame.expectations.required(id));
             if {
                 not kind.known() or not result.known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-                not exhaustive(frame.context, frame.expectations, kind, arms) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_EXHAUSTIVE));
+                not exhaustive(frame.context, frame.expectations, kind, arms) and not
+                    (case frame.expectations.table.references.get(subject) {
+                        Some(slot) -> frame.source.doc.tree.nonempty.contains(slot) and covers_nonempty(arms);
+                        None -> false
+                    }) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_EXHAUSTIVE));
                 _ -> Ok(emit(frame, build, id, Op.MATCH, result, [subject], None, None, [], arms, [], None))
             }
     }.
@@ -439,9 +444,10 @@ expression(frame: Frame, doc: Document, calls: Table, build: Build, id: Int): Re
         kind == Kind.REF -> case calls.references.get(id) {
             Some(slot) ->
                 let bound = output(build, slot);
-                let actual = if {
-                    bound.known() -> bound;
-                    _ -> frame.expectations.binding(frame.context, slot)
+                let actual = case frame.expectations.table.refinement(slot, id) {
+                    Some(value) -> shape(frame.context, value);
+                    None where bound.known() -> bound;
+                    None -> frame.expectations.binding(frame.context, slot)
                 };
                 Ok(put(frame, build, id, Op.LOCAL, actual, [slot], None, None));
             None -> case calls.values.get(id) {
@@ -469,6 +475,9 @@ expression(frame: Frame, doc: Document, calls: Table, build: Build, id: Int): Re
             }
         };
         kind == Kind.APPLY -> application(frame, build, id);
+        kind == Kind.BINDING or kind == Kind.ARM -> Ok(build);
+        kind == Kind.BINARY and node.anchor.tag != Tag.IN and node.anchor.tag != Tag.RANGE ->
+            operation(frame, build, id, doc.children(id));
         kind == Kind.LITERAL and id + 1 < doc.tree.nodes.length()
             and signed_literal(doc, id + 1) -> Ok(build);
         kind == Kind.UNARY and signed_literal(doc, id) ->
@@ -531,7 +540,7 @@ expression(frame: Frame, doc: Document, calls: Table, build: Build, id: Int): Re
         };
         kind == Kind.GUARD and node.anchor.tag == Tag.WHEN -> guarded(frame, build, id, doc.children(id), [], []);
         kind == Kind.CONDITIONAL -> choice(frame, build, id, doc.children(id), frame.expectations.required(id), []);
-        kind == Kind.BINARY or kind == Kind.UNARY -> operation(frame, build, id, doc.children(id));
+        kind == Kind.UNARY -> operation(frame, build, id, doc.children(id));
         kind == Kind.LET_BINDING and doc.tree.nodes[node.first].kind == Kind.BINDING
             and doc.tree.nodes[id - 1].first == node.first + 1 and output(build, id - 1).known() ->
             Ok(put(frame, build, id, Op.STORE, output(build, id - 1), [id - 1], None, None));
@@ -548,8 +557,7 @@ expression(frame: Frame, doc: Document, calls: Table, build: Build, id: Int): Re
                 not returns(frame, build, inputs, result) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
                 _ -> Ok(put(frame, build, id, Op.SEQUENCE, result, inputs, None, None))
             };
-        kind == Kind.ARM or kind == Kind.BINDING
-            or kind == Kind.CLAUSE or kind.pattern_container()
+        kind == Kind.CLAUSE or kind.pattern_container()
             or kind == Kind.ENUM_PATTERN or kind == Kind.PATTERN_FIELD or kind == Kind.WILDCARD or kind.literal_pattern() -> Ok(build);
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
     }.
@@ -580,6 +588,13 @@ expose(frame: Frame, build: Build, id: Int): Build ->
         Some({receiver, exits}) where is_unit(frame.package, kind) and is_exit(exits, id) ->
             let next = record_slot(build, original, item, kind, build.lambdas, build.dependencies);
             put(frame, next, id, Op.SEQUENCE, output(build, receiver), [original, receiver], None, None);
+        _ where not actual.labels.is_empty() and item.op == Op.LOCAL -> case item.inputs {
+            [slot] -> case alias_read(frame, build, id, slot, actual, required) {
+                Some(next) -> next;
+                None -> build
+            };
+            _ -> build
+        };
         _ -> when {
             Some(backing) <- representation(frame.context, actual);
             true <- accepts(frame.context, required, backing) and not accepts(frame.context, required, kind)
@@ -709,15 +724,15 @@ callbacks(source: Source, owner: {Int, Int}, code: Map[Int, Instruction], ids: L
 
 pub runtime_parameters(package: Package, target: Target): List[Int] ->
     let context = Context(package.sources, target.module_id, package.scopes, package.layouts);
-    let operations = package.mailboxes.operations(target.module_id, target.signature.generics, []);
-    let params = PayloadType.parameters(context, target.module_id, operations, parameters(target.signature));
-    case package.scopes[target.module_id].bounds.get(target.function) {
-        None -> case Bounds.default_methods(context, target) {
-            Some({id, entries}) -> Bounds.method_slots(context, target.module_id, id, entries, params);
-            None -> params
-        };
-        Some(bounds) ->
-            Bounds.slots(context, target.module_id, bounds, params)
+    let operations = package.mailboxes.operations(target);
+    let params = PayloadType.parameters(operations, parameters(target.signature));
+    let supplied = case package.scopes[target.module_id].bounds.get(target.function) {
+        None -> params;
+        Some(bounds) -> Bounds.slots(context, target.module_id, bounds, params)
+    };
+    case Bounds.default_methods(context, target) {
+        Some({id, entries}) -> Bounds.method_slots(context, target.module_id, id, entries, supplied);
+        None -> supplied
     }.
 
 /**

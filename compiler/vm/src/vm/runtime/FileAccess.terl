@@ -8,6 +8,7 @@ import std.io.File.{BytesWritePlan, CopyPlan, FileError, LimitExceeded, Permissi
 import std.io.{Directory, File}.
 import std.vcs.GitInput.
 import std.vm.Bytes.
+import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.{FileResult, Instruction}.
@@ -111,7 +112,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
             };
             if {
                 state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                not access.launch.allows(FilePermission.CREATE, path) ->
+                not access.launch.publish(state.temporary, path) ->
                     access.file_failure(state, PermissionDenied, "Destination not granted", path);
                 _ -> case content {
                     BytesValue(data) where binary ->
@@ -152,9 +153,9 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
  * anything. Charge the actual result. An error never conveys authority.
  */
 (access: FileAccess) temporary(state: State, prefix: String): Result[State, Trap] ->
-    let slots = 3 * ValueFields.slot_bytes();
+    let slots = 3 * slot_bytes();
     if {
-        not access.launch.allows(FilePermission.TEMPORARY, prefix) ->
+        not access.launch.temporary(prefix) ->
             access.file_failure(state, PermissionDenied, "Temporary directory not granted", prefix);
         state.bytes < 4095 + slots -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
         _ -> case Directory.create_temporary(prefix) {
@@ -170,7 +171,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
 (access: FileAccess) directory(state: State, path: String, remove: Bool): Result[State, Trap] ->
     let right = if { remove -> FilePermission.REMOVE_TREE; _ -> FilePermission.CREATE };
     let cleanup = remove and case state.temporary.get(path) {
-        Some(prefix) -> access.launch.allows(FilePermission.TEMPORARY, prefix);
+        Some(prefix) -> access.launch.temporary(prefix);
         None -> false
     };
     case access.file.payload {
@@ -193,6 +194,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
 (access: FileAccess) modify(state: State, op: Primitive, path: String, args: List[RuntimeValue]): Result[State, Trap] ->
     let right = case op {
         Primitive.DELETE_FILE -> FilePermission.DELETE;
+        Primitive.REPLACE_BYTES -> FilePermission.REPLACE;
         Primitive.SET_TIMESTAMPS -> FilePermission.METADATA;
         Primitive.SET_EXECUTABLE -> FilePermission.METADATA;
         _ -> FilePermission.WRITE
@@ -202,6 +204,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
             access.file_failure(state, PermissionDenied, "File operation not granted", path);
         _ -> case {op, args} {
             {Primitive.DELETE_FILE, []} -> access.completed(state, File.delete(path));
+            {Primitive.REPLACE_BYTES, [BytesValue(data)]} -> access.completed(state, File.replace_bytes(path, data));
             {Primitive.WRITE_BYTES, [BytesValue(data)]} -> access.completed(state, File.write_bytes(path, data));
             {Primitive.WRITE_TEXT, [StringValue(text)]} -> access.completed(state, File.write_text(path, text));
             {Primitive.APPEND_TEXT, [StringValue(text)]} -> access.completed(state, File.append_text(path, text));
@@ -248,6 +251,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
     let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
     let result = case op {
         Primitive.READ_LINK -> File.read_link_bytes(path, bound);
+        Primitive.READ_REGULAR -> File.read_regular_bytes_bounded(path, bound);
         Primitive.GIT_REVISION -> GitInput.revision(path, bound);
         Primitive.GIT_UNTRACKED -> GitInput.untracked(path, bound);
         _ -> Err(FileError(PermissionDenied, "Invalid binary input", path))
@@ -297,7 +301,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
             access.read_file(state, path, state.bytes, op == Primitive.READ_BYTES);
         {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
             access.read_file(state, path, limit, op == Primitive.READ_BYTES);
-        {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_LINK or op == Primitive.GIT_REVISION or op == Primitive.GIT_UNTRACKED ->
+        {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or op == Primitive.GIT_REVISION or op == Primitive.GIT_UNTRACKED ->
             access.snapshot(state, op, path, limit);
         {Primitive.GIT_TRACKED, [StringValue(path), StringValue(revision), BytesValue(prefix), IntValue(limit)]} ->
             access.extend(state, path, Some(revision), prefix, limit);
@@ -383,7 +387,7 @@ strings(root: ListRoot, values: List[String]): Option[List[String]] ->
     let maximum = 0x1fffffffffffffff;
     let budget = if { state.fuel > maximum div chunk -> maximum; _ -> state.fuel * chunk };
     let bound = if { limit > budget -> budget; _ -> limit };
-    let size = 64 + 3 * ValueFields.slot_bytes();
+    let size = 64 + 3 * slot_bytes();
     if {
         state.bytes < size -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
         _ -> case FileDigest.read(path, bound) {

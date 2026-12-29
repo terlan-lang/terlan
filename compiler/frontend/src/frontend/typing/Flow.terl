@@ -3,7 +3,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.typing.Substitutions.{infer_union}.
 import frontend.typing.Unification.{admits, empty_list, merge, variant}.
-import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, Owner, ValueType, applied, arguments, atom_name, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
 import frontend.typing.{Call, FieldOrder}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -77,12 +77,49 @@ join_payload(context: Context, a: ValueType, b: ValueType, depth: Int): Option[V
     };
     Some(applied(owner, bindings)).
 
+/**
+ * A tuple alternative has no owner of its own. Its first singleton
+ * selects declarations to try, never the type of the tuple itself.
+ */
+branch_owner(context: Context, value: ValueType): Option[Owner] ->
+    case value.owner {
+        Some(owner) -> Some(owner);
+        None -> when {
+            [Some(first) | _] <- value.components;
+            Some(tag) <- first.owner;
+            Some(_) <- atom_name(context, tag)
+        } else { _ -> None };
+        Some(tag)
+    }.
+
+tagged_union(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
+    when {
+        Some(left) <- branch_owner(context, a);
+        Some(right) <- branch_owner(context, b);
+        true <- left != right
+    } else { _ -> None };
+    if {
+        b.owner == None and a.owner != None and admits(context, a, b) -> Some(a);
+        a.owner == None and b.owner != None and admits(context, b, a) -> Some(b);
+        b.owner != None and variant(context, a, right) != None -> infer_union(context, left.module_id, left.declaration, a, b);
+        a.owner != None and variant(context, b, left) != None -> infer_union(context, right.module_id, right.declaration, a, b);
+        left.module_id != right.module_id -> None;
+        _ -> case context.sources[left.module_id].unions.get(left.symbol) {
+            Some(items) -> candidates(context, left.module_id, items, a, b, None);
+            None -> None
+        }
+    }.
+
 join(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType] ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth -> None;
         not a.labels.is_empty() or not b.labels.is_empty() -> merge(context, a, b);
-        not a.components.is_empty() and a.components.length() == b.components.length() ->
-            Some(tuple_value(a.module_id, a.node, slots(context, a.components, b.components, depth + 1, [])));
+        not a.components.is_empty() or not b.components.is_empty() -> case tagged_union(context, a, b) {
+            Some(shared) -> Some(shared);
+            None where a.components.length() == b.components.length() ->
+                Some(tuple_value(a.module_id, a.node, slots(context, a.components, b.components, depth + 1, [])));
+            None -> merge(context, a, b)
+        };
         a.owner != b.owner and numeric(provider(context, a)) and numeric(provider(context, b)) -> when {
             Some(index) <- context.scopes[context.current].core.get(Provider.NUMBER);
             source <- context.sources[index];
@@ -96,21 +133,7 @@ join(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType
             Some(shared) -> Some(shared);
             None -> join_payload(context, a, b, depth)
         };
-        _ -> when {
-            Some(left) <- a.owner;
-            Some(right) <- b.owner
-        } else {
-            _ -> None
-        };
-        if {
-            variant(context, a, right) != None -> infer_union(context, left.module_id, left.declaration, a, b);
-            variant(context, b, left) != None -> infer_union(context, right.module_id, right.declaration, a, b);
-            left.module_id != right.module_id -> None;
-            _ -> case context.sources[left.module_id].unions.get(left.symbol) {
-                Some(items) -> candidates(context, left.module_id, items, a, b, None);
-                None -> None
-            }
-        }
+        _ -> tagged_union(context, a, b)
     }.
 
 branches(context: Context, ids: List[Int], values: Map[Int, ValueType], shared: Option[ValueType]): Option[ValueType] ->

@@ -10,6 +10,7 @@ import std.core.Result.{Err, Ok}.
 import std.io.{Console, File}.
 import std.system.Arguments.
 import std.vm.{Bytes, Execution}.
+import vm.executable.Program.{entry_budget}.
 import vm.executable.{EntryPoint, Program}.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.FilePermission.{FilePermission}.
@@ -367,7 +368,7 @@ prepare_cases(program: Program, files: Int, names: List[String]): Bool ->
     package_cases(program.entries, ready, names).
 
 setup_worker(initial: Prepared, files: Int): Option[Prepared] ->
-    let setup = start(initial, Launch([], profile = true, coverage = true), 2300000, 266000);
+    let setup = start(initial, Launch([], profile = true, coverage = true), 2300000, entry_budget().fuel);
     let valid = charges(setup.groups, 1, files);
     case setup.result {
         Err(trap) -> (Console.eprintln(trap.issue.message()); None);
@@ -382,14 +383,14 @@ package_tests(): Bool ->
     let files = ["src", "../vm/src", "tests/frontend/fixtures", "tests/frontend/linking/PackageTest.terl"];
     when { Some(program) <- preparation_program(files, Arguments.get(2), Mode.TEST) } else { _ -> false };
     case Arguments.get(1) {
-        Some("project") -> replay_twice(program, 23, "load_real_std_closure_with_deduplication");
+        Some("project") -> replay_twice(program, 29, "load_real_std_closure_with_deduplication");
         Some("scalar") ->
             let first = "lists_keep_elements_distinct_from_the_remaining_list";
-            prepare_cases(program, 17, [first, "primitive_owners_survive_inference_and_explicit_imports",
+            prepare_cases(program, 23, [first, "primitive_owners_survive_inference_and_explicit_imports",
                 "collection_literals_and_partial_tuple_results_retain_their_types",
                 "list_heads_keep_expected_types_separate_from_inferred_types", first]);
-        Some("text") -> replay_twice(program, 17, "literal_only_source_tracks_its_provider");
-        Some("map") -> replay_twice(program, 17, "map_iterator_keeps_the_entry_and_continuation_types");
+        Some("text") -> replay_twice(program, 23, "literal_only_source_tracks_its_provider");
+        Some("map") -> replay_twice(program, 23, "map_iterator_keeps_the_entry_and_continuation_types");
         _ -> false
     }.
 
@@ -398,7 +399,7 @@ scalar(): Bool ->
         Some(program) <- preparation_program(["src", "../vm/src", "../programs/inputs/prepared/Scalar.terl"], Arguments.get(1), Mode.RUN);
         [entry] <- program.entries;
         None <- entry.result;
-        Some(worker) <- setup_worker(Prepared(program.functions, entry.address), 17);
+        Some(worker) <- setup_worker(Prepared(program.functions, entry.address), 23);
         Ok(example) <- File.read_text_bounded("../programs/tests/numeric/Arithmetic.terl", 4096)
     } else { _ -> false };
     let a = "module app.Main. pub main(): Bool -> 3.min(5) == 3.";

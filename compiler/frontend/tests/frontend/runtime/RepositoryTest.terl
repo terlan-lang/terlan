@@ -1,10 +1,14 @@
 import frontend.backend.Artifact.
 import frontend.driver.Command.
-import frontend.fixtures.Library.
+import frontend.fixtures.Library.{Library, digest_prefix, git_errors}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok}.
 import std.io.File.
+import std.io.File.{PermissionDenied}.
+import std.system.Arguments.
+import std.test.Fixture.{run as verify}.
+import std.vcs.GitInput.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.image.ImageDecoder.
 import vm.runtime.Launch.
@@ -28,27 +32,36 @@ pub git_grants_belong_to_one_execution(): Bool ->
 /**
  * Start at source so the declaration owners and file tags are real.
  * Exercise both host emitters, then execute the decoded instructions
- * with no grant, an unrelated grant and the requested root.
+ * with no grant, an unrelated grant and the requested root. An inner
+ * grant can reach only the permissions available to its own caller.
+ * A native caller reaches Git while an ungranted outer VM denies it.
  */
 @test
 pub git_errors_keep_their_owners_through_images(): Bool ->
-    let body = "import std.core.Result.{Err, Ok}. import std.io.File.{PermissionDenied}. "
-        + "import std.vcs.GitInput. module probe.Main. pub main(): Bool -> "
-        + "case GitInput.revision(\"/nonexistent/terlan-git-root\", 41) { "
-        + "Err(issue) -> issue.code == PermissionDenied; Ok(_) -> false }.";
-    when {
-        Ok(program) <- Library().program(body);
-        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
-        [entry] <- copy.entries;
-        Ok(denied) <- copy.execute(entry.address, 500, 48, 4096);
-        Ok(other) <- copy.execute_with(entry.address, Launch([]).allow_git(["elsewhere"]), 500, 48, 4096);
-        Ok(missing) <- copy.execute_with(entry.address, Launch([]).allow_git(["/nonexistent/terlan-git-root"]), 500, 48, 4096)
-    } else {
-        _ -> false
-    };
-    native.length() > 0 and denied.passed_test() and other.passed_test() and not missing.passed_test().
+    verify(git_errors(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "import std.core.Result.{Err, Ok}. import std.io.File.{PermissionDenied}. "
+            + "import std.vcs.GitInput. module probe.Main. pub main(): Bool -> "
+            + "case GitInput.revision(\"/nonexistent/terlan-git-root\", 41) { "
+            + "Err(issue) -> issue.code == PermissionDenied; Ok(_) -> false }.";
+        when {
+            Ok(program) <- library.program(body);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [entry] <- copy.entries;
+            Ok(denied) <- copy.execute(entry.address, 500, 48, 4096);
+            Ok(other) <- copy.execute_with(entry.address, Launch([]).allow_git(["elsewhere"]), 500, 48, 4096);
+            Err(outer) <- GitInput.revision("/nonexistent/terlan-git-root", 41);
+            Ok(missing) <- copy.execute_with(entry.address, Launch([]).allow_git(["/nonexistent/terlan-git-root"]), 500, 48, 4096)
+        } else {
+            _ -> false
+        };
+        // The cold native gate must still reach the host with the exact grant.
+        let blocked = outer.code == PermissionDenied;
+        native.length() > 0 and denied.passed_test() and other.passed_test()
+            and missing.passed_test() == blocked
+            and (Arguments.get(0) != Some("--cold-library") or not blocked)).
 
 @test
 pub repository_inputs_lower_with_their_linked_record_types(): Bool ->
@@ -67,8 +80,10 @@ pub repository_inputs_lower_with_their_linked_record_types(): Bool ->
 
 @test
 pub invalid_digest_prefixes_cannot_be_extended(): Bool ->
-    let body = "import std.core.Result.{Err, Ok}. import std.io.File.{InvalidPath}. "
-        + "import std.vm.Bytes. import std.crypto.FileDigest. module probe.Main. pub main(): Bool -> "
-        + "case FileDigest.extend(\"../../std/io/File.terl\", Bytes.from_list([]), 1000000) { "
-        + "Err(issue) -> issue.code == InvalidPath; Ok(_) -> false }.";
-    Library().executes(body).
+    verify(digest_prefix(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "import std.core.Result.{Err, Ok}. import std.io.File.{InvalidPath}. "
+            + "import std.vm.Bytes. import std.crypto.FileDigest. module probe.Main. pub main(): Bool -> "
+            + "case FileDigest.extend(\"../../std/io/File.terl\", Bytes.from_list([]), 1000000) { "
+            + "Err(issue) -> issue.code == InvalidPath; Ok(_) -> false }.";
+        library.executes(body)).

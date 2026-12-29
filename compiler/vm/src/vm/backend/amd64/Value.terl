@@ -1,4 +1,5 @@
 import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.Equality.
 import vm.backend.amd64.Floating.
@@ -6,7 +7,6 @@ import vm.executable.MatchIndex.{indexable}.
 import vm.executable.Provider.{Provider}.
 import vm.numeric.Binary64.
 import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
-import vm.runtime.ValueFields.{slot_bytes}.
 
 /**
  * A native value occupies two machine words. RAX carries the payload,

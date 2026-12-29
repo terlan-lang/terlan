@@ -1,4 +1,5 @@
-import std.collections.Iterator.
+import std.collections.{Enumerable, Iterable, Iterator}.
+import std.core.Functional.{Apply, Functor, Monad}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 
@@ -18,7 +19,7 @@ module std.collections.List.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.List` API.
  */
-pub opaque type List[T].
+pub opaque type List[T] implements Enumerable, Iterable[T], Functor, Apply, Monad.
 
 /**
  * Constructs a list from positional values.
@@ -118,6 +119,29 @@ pub (values: List[A]) map[B](callback: (A) -> B): List[B] ->
     case values {
         [] -> output;
         [value | rest] -> rest.map_into(callback, output.appended(callback(value)))
+    }.
+
+/**
+ * Keep matching elements in their original order.
+ */
+pub (values: List[T]) filter(predicate: (T) -> Bool): List[T] ->
+    values.filter_into(predicate, []).
+
+(values: List[T]) filter_into(predicate: (T) -> Bool, output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            let next = if { predicate(value) -> output.appended(value); _ -> output };
+            rest.filter_into(predicate, next)
+    }.
+
+/**
+ * Visit each element once, passing the accumulator first.
+ */
+pub (values: List[T]) fold[U](initial: U, reducer: (U, T) -> U): U ->
+    case values {
+        [] -> initial;
+        [value | rest] -> rest.fold(reducer(initial, value), reducer)
     }.
 
 /**

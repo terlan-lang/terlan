@@ -7,7 +7,7 @@ import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete,
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.typing.FieldDefault.
-import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType, declared_slot, element}.
+import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType, declared_slot, element, project_field}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -69,10 +69,13 @@ record_width(frame: Frame, item: ValueType, form: Kind): Option[Int] ->
         not item.labels.is_empty() and (form == Kind.TUPLE or form == Kind.RECORD_UPDATE) -> Some(item.labels.length());
         _ -> when {
             Some(target) <- item.owner;
-            true <- form == Kind.RECORD_UPDATE or form == Kind.APPLY or target.module_id == frame.module_id
-                or (form == Kind.RECORD and frame.context.can_construct_fields(target));
             source <- frame.package.sources[target.module_id];
-            kind <- source.doc.tree.nodes[target.declaration].kind;
+            definition <- source.doc.tree.nodes[target.declaration];
+            kind <- definition.kind;
+            // An imported tuple literal must respect opacity and explicit constructors.
+            true <- form == Kind.RECORD_UPDATE or form == Kind.APPLY or target.module_id == frame.module_id
+                or ((form == Kind.RECORD or (form == Kind.TUPLE and definition.start == definition.anchor.start))
+                    and frame.context.can_construct_fields(target));
             true <- (form != Kind.TUPLE and kind == Kind.STRUCTURE)
                 or (form == Kind.TUPLE and kind == Kind.ALIAS)
         } else {
@@ -80,6 +83,58 @@ record_width(frame: Frame, item: ValueType, form: Kind): Option[Int] ->
         };
         frame.context.record_size(item)
     }.
+
+/**
+ * A structural local is stored in canonical label order. An alias uses
+ * declaration order and a nominal tag. Read checked fields from the
+ * snapshot at this use site, leaving all other reads of the local intact.
+ */
+struct AliasRead {
+    frame: Frame,
+    source: ValueType,
+    expected: ValueType,
+    slot: Int,
+    node: Node,
+}.
+
+(read: AliasRead) fields(build: Build, members: List[Int], inputs: List[Int], layout: List[Int]): Option[{Build, List[Int], List[Int]}] ->
+    case members {
+        [] -> Some({build, inputs, layout});
+        [id | more] -> when {
+            Some(target) <- read.expected.owner;
+            context <- read.frame.context;
+            doc <- context.sources[target.module_id].doc;
+            label <- doc.tree.nodes[doc.tree.nodes[id].first - 1];
+            Kind.BINDING <- label.kind;
+            Some({index, actual}) <- project_field(context, read.source, doc.text, label.anchor, false);
+            Some({position, required}) <- project_field(context, read.expected, doc.text, label.anchor, false);
+            true <- position == inputs.length();
+            part <- shape(context, actual);
+            true <- accepts(context, shape(context, required), part)
+        } else { _ -> None };
+        let field = instruction(read.frame, read.node, Op.FIELD_READ, part, [read.slot, index], None, None, [], [], [], None);
+        let entry = synthetic(read.frame, build);
+        let next = record_slot(build, entry, field, part, build.lambdas, build.dependencies);
+        let _field = inputs.push(entry);
+        let _position = layout.push(position);
+        read.fields(next, more, inputs, layout)
+    }.
+
+pub alias_read(frame: Frame, build: Build, id: Int, slot: Int, source: ValueType, required: Shape): Option[Build] ->
+    when {
+        Some(expected) <- required.applied;
+        Some(target) <- expected.owner;
+        Some(width) <- record_width(frame, expected, Kind.TUPLE);
+        true <- width == source.labels.length() and complete(frame.context, required, 0);
+        origin <- frame.context.sources[target.module_id];
+        definition <- origin.doc.tree.nodes[target.declaration];
+        true <- definition.start == definition.anchor.start;
+        Some(data) <- origin.data.get(target.declaration);
+        true <- data.members.length() == width;
+        read <- AliasRead(frame, source, expected, slot, frame.source.doc.tree.nodes[id]);
+        Some({next, inputs, layout}) <- read.fields(build, data.members, [], [])
+    } else { _ -> None };
+    Some(emit(frame, next, id, Op.RECORD, required, inputs, None, None, [], [], layout, None)).
 
 pub record(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     let doc = frame.source.doc;

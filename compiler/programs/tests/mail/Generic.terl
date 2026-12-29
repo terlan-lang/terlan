@@ -12,12 +12,8 @@ import std.vm.Process.{ActorMessage}.
  */
 module mail.Generic.
 
-struct Box[T] {value: T}.
+struct Box[T] implements ActorMessage {value: T}.
 struct Point {x: Int, y: Int}.
-
-impl ActorMessage for Box[T] {
-    (p: Box[T]) message(): Box[T] -> p.
-}.
 
 post[T: ActorMessage](value: T): Unit ->
     let recipient = Process.current[T]();

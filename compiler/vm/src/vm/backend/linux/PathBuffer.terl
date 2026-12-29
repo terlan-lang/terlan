@@ -40,3 +40,13 @@ pub prepare_handle(root: Assembler, invalid: {Int, Int}, failed: {Int, Int}): As
 
 pub invoke(out: Assembler): Assembler ->
     out.emit([0x0f, 5, 0x48, 0x81, 0xc4, 0, 16, 0, 0]).
+
+/**
+ * RSI holds the NUL-terminated path. Pin the resolved object with
+ * openat2(AT_FDCWD, path, how, 24) and reject links along the whole path.
+ * Regular-file readers use O_NONBLOCK until fstat excludes special files.
+ */
+pub open_exact(out: Assembler, directory: Bool): Assembler ->
+    let how = out.emit([0x6a, 4, 0x6a, 0, 0x68, 0]).emit(if { directory -> [0, 9]; _ -> [8, 8] }).emit([0]);
+    let args = how.emit([0x48, 0x89, 0xe2, 0x41, 0xba, 24, 0, 0, 0, 0xbf, 156, 255, 255, 255]);
+    args.emit([0xb8, 181, 1, 0, 0, 15, 5, 0x48, 0x83, 0xc4, 24]).

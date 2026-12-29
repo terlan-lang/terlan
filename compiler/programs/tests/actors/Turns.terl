@@ -1,0 +1,101 @@
+import std.collections.List.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process}.
+
+/**
+ * Assert observable scheduling order through messages. Each test owns
+ * its launch, including every sleeping or unfinished worker.
+ */
+module actors.Turns.
+
+pub spawn_9401(): Unit ->
+    let reply = Process.receive[Process[Int]]().unwrap();
+    reply.send(Message.wrap[Int](1)).
+
+@test
+pub woken_receiver_keeps_its_turn(): Bool ->
+    let peer = Process.entry[Process[Int]](9401).spawn();
+    let reply = Process.current[Int]();
+    _ <- peer.send(Message.wrap[Process[Int]](reply));
+    _ <- reply.send(Message.wrap[Int](2));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    first == 1 and second == 2.
+
+struct Alarm implements ActorMessage {delay: Int, id: Int, reply: Process[Int]}.
+
+pub spawn_9402(): Unit ->
+    let request = Process.receive[Alarm]().unwrap();
+    _ <- Process.timer(request.delay).sleep();
+    request.reply.send(Message.wrap[Int](request.id)).
+
+@test
+pub logical_deadlines_wake_the_earlier_peer_first(): Bool ->
+    let a = Process.entry[Alarm](9402).spawn();
+    let b = Process.entry[Alarm](9402).spawn();
+    let reply = Process.current[Int]();
+    _ <- a.send(Message.wrap[Alarm](Alarm(100, 1, reply)));
+    _ <- b.send(Message.wrap[Alarm](Alarm(3, 2, reply)));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    first == 2 and second == 1.
+
+pub spawn_9403(): Unit -> Process.exit_reason(17).fail().
+
+@test
+pub retired_address_cannot_reach_the_next_worker(): Bool ->
+    let gone = Process.entry[Process[Int]](9403).spawn();
+    let next = Process.entry[Process[Int]](9401).spawn();
+    let reply = Process.current[Int]();
+    _ <- gone.send(Message.wrap[Process[Int]](reply));
+    _ <- next.send(Message.wrap[Process[Int]](reply));
+    not (gone == next) and Process.receive[Int]().unwrap() == 1.
+
+spin(n: Int): Unit ->
+    if { n == 0 -> Unit; _ -> spin(n - 1) }.
+
+pub spawn_9404(): Unit -> spin(2_000_000).
+
+@test
+pub busy_peer_cannot_consume_the_launch_before_parent_resumes(): Bool ->
+    let peer = Process.entry[Int](9404).spawn();
+    peer != Process.current[Int]().
+
+struct Data {rows: List[{Int, String}]}.
+
+deliver(value: Data): Unit ->
+    let reply = Process.receive[Process[String]]().unwrap();
+    let {_, text} = value.rows[0];
+    reply.send(Message.wrap[String](text)).
+
+pub spawn_9405(): Unit ->
+    let data = Data([{7, "parked"}]);
+    _ <- deliver(data);
+    Process.yield_now().
+
+// Use a tail transfer so churn inherits the frontier from before spawn.
+// A normal call would protect the child's locals below its own frontier.
+churn(peer: Process[Process[String]], n: Int, prior: List[Int]): Bool ->
+    if {
+        n > 0 -> churn(peer, n - 1, [n, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        _ ->
+            _ <- peer.send(Message.wrap[Process[String]](Process.current[String]()));
+            prior[0] == 1 and Process.receive[String]().unwrap() == "parked"
+    }.
+
+@test
+pub suspended_call_keeps_managed_locals_through_collection(): Bool ->
+    let peer = Process.entry[Process[String]](9405).spawn();
+    churn(peer, 9000, []).
+
+accept_after_nested_read(value: Int): Bool ->
+    let next = Process.receive[Int]().unwrap();
+    value == 4 and next == 8.
+
+@test
+pub nested_read_cannot_consume_a_reserved_candidate(): Bool ->
+    let me = Process.current[Int]();
+    _ <- me.send(Message.wrap[Int](4));
+    _ <- me.send(Message.wrap[Int](8));
+    Process.receive_where[Int](accept_after_nested_read).unwrap() == 4.

@@ -19,7 +19,7 @@ module std.native.collections.Vector.
  * Transformation: keeps algorithm-friendly indexed storage target-specific
  * while preserving a typed Terlan surface for compile-time validation.
  */
-pub opaque type Vector[T].
+pub opaque type Vector[T] implements IndexGet[Int, T], IndexSet[Int, T].
 
 /**
  * Constructs a native indexed vector from positional values in source order.
@@ -63,7 +63,7 @@ pub (vector: Vector[T]) len(): Int.
  * Input: one `Vector[T]` receiver and one `Int` index.
  * Output: the value at that index.
  * Transformation: provides the receiver-method body for
- * `IndexGet[Vector[T], Int, T]` and backs bracket read syntax.
+ * `IndexGet[Int, T]` and backs bracket read syntax.
  */
 @compiler.native
 pub (vector: Vector[T]) get_at(index: Int): T.
@@ -133,31 +133,6 @@ pub (mut vector: Vector[T]) push(value: T): Unit.
  */
 @compiler.native
 pub (vector: Vector[T]) to_list(): List[T].
-
-/**
- * Connects native vector reads to bracket syntax.
- *
- * Input: one `Vector[T]` and one `Int` index.
- * Output: the value at the given index.
- * Transformation: delegates `IndexGet.get_at` to the native vector receiver
- * method so `vector[index]` remains trait-backed.
- */
-pub impl IndexGet[Int, T] for Vector[T] {
-    (vector: Vector[T]) get_at(index: Int): T ->
-        vector.get_at(index).
-}.
-
-/**
- * Connects native vector writes to bracket assignment.
- *
- * Input: one mutable vector, an index, and a replacement value.
- * Output: `Unit` after updating the indexed value.
- * Transformation: delegates to the native mutable receiver operation.
- */
-pub impl IndexSet[Int, T] for Vector[T] {
-    (mut vector: Vector[T]) set_at(index: Int, value: T): Unit ->
-        vector.set_at(index, value).
-}.
 
 /**
  * Copies the list values into a native indexed vector in source order.

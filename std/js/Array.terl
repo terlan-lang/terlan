@@ -20,7 +20,7 @@ module std.js.Array.
  * Transformation: preserves the target-native array identity while keeping it
  * distinct from portable `std.collections.List`.
  */
-pub opaque type Array[T].
+pub opaque type Array[T] implements Iterable[T], IndexGet[Int, T].
 
 /**
  * Constructs an empty JavaScript array. Convert existing lists with `to_array()`.
@@ -101,30 +101,3 @@ pub (array: Array[T]) get_at(index: Int): T.
  */
 @compiler.intrinsic
 pub (array: Array[T]) iterator(): Iterator[T].
-
-/**
- * Connects JavaScript-native arrays to portable iterable traversal.
- *
- * Input: one `Array[T]`.
- * Output: an `Iterator[T]`.
- * Transformation: delegates trait dispatch to the receiver method so
- * generated bindings and hand-authored JS-targeted modules share one
- * traversal shape.
- */
-pub impl Iterable[T] for Array[T] {
-    (array: Array[T]) iterator(): Iterator[T] ->
-        array.iterator().
-}.
-
-/**
- * Connects JavaScript-native arrays to read-only bracket syntax.
- *
- * Input: one `Array[T]` and one `Int` index.
- * Output: the value at the given index.
- * Transformation: delegates `IndexGet.get_at` to the receiver method so
- * `array[index]` remains trait-backed and target-specific.
- */
-pub impl IndexGet[Int, T] for Array[T] {
-    (array: Array[T]) get_at(index: Int): T ->
-        array.get_at(index).
-}.

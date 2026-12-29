@@ -52,7 +52,11 @@ fields(p: Cursor, close: Tag, kind: Kind, depth: Int): Cursor ->
                 p.at(Tag.MUT) and Forms.name(p.next_tag()) -> p.advance();
                 _ -> p
             };
-            let base = prefix.take(Tag.ELLIPSIS).take(Tag.HASH);
+            let base = if {
+                kind == Kind.FIELD -> prefix.take(Tag.HASH);
+                kind == Kind.PARAM -> prefix.take(Tag.ELLIPSIS);
+                _ -> prefix
+            };
             let name = Forms.pattern(base, depth);
             let typed = if {
                 name.at(Tag.COLON) -> Forms.annotation(name, kind, depth);
@@ -145,8 +149,9 @@ type_head(p: Cursor, depth: Int): Cursor ->
         _ -> head
     };
     if {
-        (p.at(Tag.TRAIT) and body.at(Tag.EXTENDS)) or (p.at(Tag.STRUCT) and body.at(Tag.IMPLEMENTS)) ->
-            parents(body.advance(), depth);
+        p.at(Tag.TRAIT) and body.at(Tag.EXTENDS) -> parents(body.advance(), depth);
+        p.at(Tag.STRUCT) and body.at(Tag.IMPLEMENTS) ->
+            parents(body.advance(), depth).emit(Kind.CONTRACTS, body, body.current);
         _ -> body
     }.
 
@@ -161,15 +166,19 @@ valued_arms(p: Cursor, depth: Int): Cursor ->
 
 alias(p: Cursor, depth: Int): Cursor ->
     let intro = p.take(Tag.OPAQUE);
-    let name = type_head(intro, depth);
+    let head = type_head(intro, depth);
+    let name = if {
+        head.at(Tag.IMPLEMENTS) -> parents(head.advance(), depth).emit(Kind.CONTRACTS, head, head.current);
+        _ -> head
+    };
     let result = if {
-        name.at(Tag.LP) and p.at(Tag.TYPE) -> Forms.variant_fields(name, depth);
+        head.at(Tag.LP) and p.at(Tag.TYPE) -> Forms.variant_fields(head, depth);
         name.at(Tag.ASSIGN) and p.at(Tag.OPAQUE) ->
             let start = name.advance();
             Forms.type_expr(start, depth).emit(Kind.MEMBER_TYPE, start, start.current);
         name.at(Tag.ASSIGN) -> Forms.type_expr(name.advance(), depth);
-        name.at(Tag.COLON) ->
-            let base = Forms.type_expr(name.advance(), depth);
+        head.at(Tag.COLON) ->
+            let base = Forms.type_expr(head.advance(), depth);
             valued_arms(base.expect(Tag.ASSIGN, DiagnosticCode.TYPE_VALUES), depth);
         _ -> name
     };
@@ -338,7 +347,7 @@ script_start(p: Cursor): Bool ->
         Forms.name(p.current.tag) and not Forms.upper(p.current.tag) and p.next_tag() == Tag.LP -> not signature(p.advance());
         p.at(Tag.NAME) or p.at(Tag.STD) or p.at(Tag.BINARY_NS) -> p.next_tag() != Tag.LB;
         Forms.upper(p.current.tag) or Forms.literal(p.current.tag) -> true;
-        p.at(Tag.LP) -> not signature(p);
+        p.at(Tag.LP) -> not Forms.name(p.suffix());
         p.at(Tag.LB) or p.at(Tag.LC) or p.at(Tag.SUB) or p.at(Tag.NOT) -> true;
         p.at(Tag.LET) or p.at(Tag.CASE) or p.at(Tag.IF) or p.at(Tag.WHEN) -> true;
         _ -> false

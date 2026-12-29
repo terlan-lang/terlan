@@ -1,5 +1,6 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
+import vm.executable.JsonOperand.
 import vm.executable.MatchIndex.{MatchIndex, prepare}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
@@ -122,11 +123,20 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
     };
     let op = binding.operation;
     let arity = if {
+        op == Primitive.JSON_INPUT or op == Primitive.JSON_CELL -> Some(1);
         op == Primitive.REMAINING_FUEL or op == Primitive.SUPPORTS_ISOLATION or op == Primitive.EXIT_CANCELLED -> Some(0);
-        op.mailbox() or op.host_text() -> Some(0);
-        op == Primitive.PROCESS_SEND -> Some(2);
+        op.mailbox() and count == 1 -> Some(1);
+        op.mailbox() or op.host_text() or op == Primitive.PROCESS_ENTRY -> Some(0);
+        op == Primitive.PROCESS_SPAWN or op == Primitive.PROCESS_TIMER or op == Primitive.PROCESS_SLEEP or op == Primitive.WAIT_NS or op == Primitive.BYTES_DIGEST -> Some(1);
+        op.lifecycle() or op == Primitive.EXIT_REASON -> Some(1);
+        op == Primitive.CHILD_SNAPSHOT or op == Primitive.CHILD_READ_STATE -> Some(1);
+        op == Primitive.CHILD_LOAD -> Some(0);
+        op == Primitive.CHILD_START or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_SAVE_STATE -> Some(3);
+        op == Primitive.PROCESS_SEND or op.selective() or op.supervised() -> Some(2);
+        op == Primitive.MESSAGE_POLL -> Some(3);
         op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES or op == Primitive.INTEGER_TAG -> Some(1);
         op == Primitive.SAME_ALLOCATION -> Some(2);
+        op.file_unit() -> Some(op.publication_arity());
         op == Primitive.CHILD_CAPTURE -> Some(6);
         _ -> op.json_arity()
     };
@@ -134,7 +144,8 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         Some(read) -> read.valid(op) and item.provider == Provider.ORDINARY;
         None -> not op.json_read()
     };
-    linked and projection and op != Primitive.MEMORY_LAYOUT and op != Primitive.TYPE_OF
+    linked and projection and op != Primitive.MEMORY_LAYOUT and op != Primitive.STATE_SCHEMA and op != Primitive.TYPE_OF
+        and (item.target != None) == (op == Primitive.PROCESS_ENTRY or op.fused_constructor() or op.json_body())
         and (op != Primitive.CHILD_CAPTURE or item.provider == Provider.ORDINARY)
         and (not op.binary_input() or (binding.file != None and binding.variants == None
             and binding.destination == None and item.target == None and item.unit == None
@@ -144,11 +155,28 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
                 op == Primitive.READ_BYTES -> count == 1 or count == 2;
                 _ -> count == 2
             }))
+        and (op != Primitive.JSON_INPUT or (item.provider == Provider.ORDINARY and JsonOperand.valid_layout(item.layout)))
+        and (op != Primitive.JSON_CELL or item.provider == Provider.ORDINARY)
         and (op != Primitive.JSON_IS_NULL or item.provider == Provider.BOOL)
         and (op != Primitive.YIELD_NOW or (count == 0 and item.unit != None and item.provider == Provider.UNIT
             and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
-        and (not op.mailbox() or (item.provider == Provider.ORDINARY and valid_channel(item.layout)))
-        and (op != Primitive.PROCESS_SEND or item.provider == Provider.UNIT)
+        and (not op.supervised() or case binding.variants {
+            None -> (op == Primitive.CHILD_STOP or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_SAVE_STATE) and item.provider == Provider.BOOL;
+            Some(_) -> op.option_result() and item.provider == Provider.ORDINARY
+        })
+        and (not op.selective() or item.provider == (if {
+            op == Primitive.MESSAGE_NEXT -> Provider.INTEGER;
+            op == Primitive.MESSAGE_RELEASE -> Provider.UNIT;
+            _ -> Provider.ORDINARY
+        }))
+        and (op != Primitive.PROCESS_TIMER and op != Primitive.EXIT_REASON and op != Primitive.PROCESS_MONITOR
+            or item.provider == Provider.ORDINARY)
+        and (op != Primitive.PROCESS_UNLINK and op != Primitive.PROCESS_DEMONITOR or item.provider == Provider.BOOL)
+        and (op != Primitive.MONITOR_ID and op != Primitive.MESSAGE_POLL or item.provider == Provider.INTEGER)
+        and (not op.process_command() or item.provider == Provider.UNIT)
+        and (op != Primitive.PROCESS_SPAWN or item.provider == Provider.ORDINARY)
+        and (not op.mailbox() and op != Primitive.PROCESS_ENTRY or (item.provider == Provider.ORDINARY
+            and (count == 1 or valid_channel(item.layout))))
         and (not op.task() or item.provider == Provider.ORDINARY)
         and (not op.host_text() or (item.provider == Provider.STRING and item.layout.is_empty()))
         and (op != Primitive.SUPPORTS_ISOLATION or (item.provider == Provider.BOOL and item.layout.is_empty()))
@@ -162,10 +190,13 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         and (op != Primitive.FIRST_REFERENCES or item.provider == Provider.ORDINARY)
         and (op != Primitive.SAME_ALLOCATION or item.provider == Provider.BOOL)
         and (op != Primitive.INTEGER_TAG or item.provider == Provider.BOOL)
+        and (op != Primitive.BYTES_DIGEST or item.provider == Provider.STRING)
+        and (op != Primitive.WAIT_NS or (item.provider == Provider.BOOL and item.layout.is_empty()))
         and case arity {
             None -> true;
-            Some(width) -> width == count and binding.destination == None and binding.file == None
-                and binding.variants == None and item.target == None and (item.unit != None) == (op == Primitive.PROCESS_SEND)
+            Some(width) -> width == count and binding.destination == None and (binding.file != None) == op.file_unit()
+                and (op.supervised() or binding.variants == None)
+                and (item.unit != None) == op.process_command()
                 and item.arms.is_empty() and item.clauses.is_empty()
         }.
 
@@ -215,6 +246,8 @@ pub (item: Instruction) valid_form(): Bool ->
         and (op != Op.INTRINSIC or item.valid_binding(n))
         and case op {
             Op.CONSTANT -> n == 0;
+            Op.CHANNEL_KEY -> n == 0 and item.provider == Provider.TYPE and item.target == None
+                and item.arms.is_empty() and item.clauses.is_empty() and item.unit == None and valid_channel(item.layout);
             Op.LOCAL -> n == 1;
             Op.STORE -> n == 1;
             Op.UNARY -> n == 1;
@@ -232,7 +265,11 @@ pub (item: Instruction) valid_form(): Bool ->
                 and item.target == None and item.layout.is_empty() and item.arms.is_empty()
                 and item.clauses.is_empty() and item.unit == None;
             Op.INTRINSIC where n == 0 -> item.layout.is_empty() or case item.intrinsic {
-                Some(binding) -> binding.operation.mailbox();
+                Some(binding) -> binding.operation.mailbox() or binding.operation == Primitive.PROCESS_ENTRY;
+                None -> false
+            };
+            Op.INTRINSIC where item.layout.length() > 1 -> case item.intrinsic {
+                Some(binding) -> binding.operation == Primitive.JSON_INPUT;
                 None -> false
             };
             _ where op.masked_fields() -> item.layout.is_empty() or item.valid_mask(n);

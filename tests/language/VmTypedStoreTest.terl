@@ -1,0 +1,237 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.crypto.Sha256.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{BytesWritePlan}.
+import std.vm.PersistentActor.{Persistable}.
+import std.vm.Process.{ActorMessage}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, PersistentSchema, Recovery, Supervisor}.
+import std.vm.{Bytes, Message, Process, Supervisor}.
+
+module tests.language.VmTypedStoreTest.
+
+struct Position {x: Int, y: Int}.
+struct Box[T] {value: T}.
+struct Tree {id: Int, children: List[Tree]}.
+struct Point includes Position {z: Int}.
+struct Request implements ActorMessage {index: Int, reply: Process[Bool]}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+policy(): Supervisor -> Supervisor(831, OneForOne, 2, 1_000).
+
+round_trip[T: Persistable](schema: PersistentSchema[T], value: T): Bool ->
+    when {
+        Ok(binding) <- policy().persistence(schema);
+        Ok(None) <- binding.restore();
+        Ok(_) <- binding.checkpoint(9, value);
+        Err(_) <- binding.checkpoint(8, value);
+        Ok(Some(saved)) <- binding.restore()
+    } else { _ -> false };
+    saved.sequence == 9 and saved.state == value and saved.schema == "Item" and saved.version == 1.
+
+isolated(): Bool ->
+    let state = Supervisor.persistent_schema[Position]("Item", 1);
+    let incompatible = Supervisor.persistent_schema[{Int, Int}]("Item", 1);
+    let wrong = Supervisor(999, OneForOne, 2, 1_000);
+    when {
+        Err(_) <- wrong.persistence(state);
+        Err(_) <- policy().persistence(Supervisor.persistent_schema[Position]("Item", 2));
+        Err(_) <- policy().persistence(Supervisor.persistent_schema[Position]("Other", 1));
+        Ok(a) <- policy().persistence(state);
+        Ok(b) <- policy().persistence(incompatible);
+        Ok(_) <- a.checkpoint(1, Position(3, 5));
+        Err(_) <- b.restore();
+        Err(_) <- b.checkpoint(2, {4, 5});
+        Err(_) <- Supervisor.restore();
+        Err(_) <- Supervisor.checkpoint(2, Bytes.from_utf8("wrong protocol"));
+        Ok(Some(saved)) <- a.restore()
+    } else { _ -> false };
+    saved.sequence == 1 and saved.state == Position(3, 5).
+
+exercise(index: Int): Bool ->
+    case index {
+        0 -> round_trip[Int](Supervisor.persistent_schema[Int]("Item", 1), 42);
+        1 -> round_trip[Float](Supervisor.persistent_schema[Float]("Item", 1), -1.25);
+        2 -> round_trip[Bool](Supervisor.persistent_schema[Bool]("Item", 1), true);
+        3 -> round_trip[String](Supervisor.persistent_schema[String]("Item", 1), "row");
+        4 -> round_trip[Unit](Supervisor.persistent_schema[Unit]("Item", 1), Unit);
+        5 -> round_trip[Position](Supervisor.persistent_schema[Position]("Item", 1), Position {x: 4, y: 1});
+        6 -> round_trip[Side](Supervisor.persistent_schema[Side]("Item", 1), Side.UP);
+        7 -> round_trip[{Int, Bool}](Supervisor.persistent_schema[{Int, Bool}]("Item", 1), {1, true});
+        8 -> round_trip[{String, {Int, Bool}}](Supervisor.persistent_schema[{String, {Int, Bool}}]("Item", 1), {"v", {2, true}});
+        9 -> round_trip[List[Int]](Supervisor.persistent_schema[List[Int]]("Item", 1), [1, 2]);
+        10 -> round_trip[List[Bool]](Supervisor.persistent_schema[List[Bool]]("Item", 1), [true]);
+        11 -> round_trip[List[String]](Supervisor.persistent_schema[List[String]]("Item", 1), ["a"]);
+        12 -> round_trip[List[List[Int]]](Supervisor.persistent_schema[List[List[Int]]]("Item", 1), [[1, 2]]);
+        13 -> round_trip[List[Position]](Supervisor.persistent_schema[List[Position]]("Item", 1), [Position {x: 1, y: 2}]);
+        14 -> round_trip[Map[Int, Bool]](Supervisor.persistent_schema[Map[Int, Bool]]("Item", 1), Map[Int, Bool]({1, true}));
+        15 -> round_trip[Set[Int]](Supervisor.persistent_schema[Set[Int]]("Item", 1), Set[Int](3, 1));
+        16 -> round_trip[Option[Bool]](Supervisor.persistent_schema[Option[Bool]]("Item", 1), Some(true));
+        17 -> round_trip[Option[Int]](Supervisor.persistent_schema[Option[Int]]("Item", 1), None);
+        18 -> round_trip[Result[Bool, Int]](Supervisor.persistent_schema[Result[Bool, Int]]("Item", 1), Ok(false));
+        19 -> round_trip[Result[Int, String]](Supervisor.persistent_schema[Result[Int, String]]("Item", 1), Err("bad"));
+        20 -> round_trip[Option[Position]](Supervisor.persistent_schema[Option[Position]]("Item", 1), Some(Position {x: 9, y: 4}));
+        21 -> round_trip[Array[2, Int]](Supervisor.persistent_schema[Array[2, Int]]("Item", 1), #[9, 3]);
+        22 -> round_trip[Bytes](Supervisor.persistent_schema[Bytes]("Item", 1), Bytes.from_list([0, 255]));
+        23 -> round_trip[Box[List[Option[Position]]]](Supervisor.persistent_schema[Box[List[Option[Position]]]]("Item", 1), Box[List[Option[Position]]]([None, Some(Position(4, 8))]));
+        24 -> round_trip[Tree](Supervisor.persistent_schema[Tree]("Item", 1), Tree(1, [Tree(2, [])]));
+        25 -> round_trip[Point](Supervisor.persistent_schema[Point]("Item", 1), Point {x: 2, y: 3, z: 5});
+        101 -> when {
+            Ok(binding) <- policy().persistence(Supervisor.persistent_schema[Bool]("Item", 1));
+            Err(_) <- binding.restore();
+            Err(_) <- binding.checkpoint(10, true)
+        } else { _ -> false };
+        true;
+        _ -> isolated()
+    }.
+
+pub spawn_831(): Unit ->
+    let request = Process.receive[Request]().unwrap();
+    _ <- request.reply.send(Message.wrap[Bool](exercise(request.index)));
+    _ <- Process.receive[Request]();
+    Unit.
+
+run(index: Int, path: String): Bool ->
+    let owner = policy();
+    let entry = Process.entry[Request](831);
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    when {
+        Err(_) <- owner.persistence(Supervisor.persistent_schema[Int]("Item", 1));
+        Ok(peer) <- owner.start_persistent_child(spec, Recovery(path, "Item", 1, entry))
+    } else { _ -> false };
+    _ <- peer.send(Message.wrap[Request](Request(index, Process.current[Bool]())));
+    let result = Process.receive[Bool]().unwrap();
+    _ <- owner.stop_child(spec);
+    result.
+
+check(index: Int): Bool ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-state-") } else { _ -> false };
+    let result = run(index, folder + "/item");
+    _ <- Directory.remove_all(folder);
+    result.
+
+@test
+pub integer_state(): Bool -> check(0).
+
+@test
+pub float_state(): Bool -> check(1).
+
+@test
+pub boolean_state(): Bool -> check(2).
+
+@test
+pub text_state(): Bool -> check(3).
+
+@test
+pub unit_state(): Bool -> check(4).
+
+@test
+pub record_state(): Bool -> check(5).
+
+@test
+pub enumeration_state(): Bool -> check(6).
+
+@test
+pub tuple_state(): Bool -> check(7).
+
+@test
+pub nested_tuple_state(): Bool -> check(8).
+
+@test
+pub integers_state(): Bool -> check(9).
+
+@test
+pub flags_state(): Bool -> check(10).
+
+@test
+pub strings_state(): Bool -> check(11).
+
+@test
+pub nested_lists_state(): Bool -> check(12).
+
+@test
+pub records_state(): Bool -> check(13).
+
+@test
+pub dictionary_state(): Bool -> check(14).
+
+@test
+pub set_state(): Bool -> check(15).
+
+@test
+pub present_state(): Bool -> check(16).
+
+@test
+pub absent_state(): Bool -> check(17).
+
+@test
+pub success_state(): Bool -> check(18).
+
+@test
+pub failure_state(): Bool -> check(19).
+
+@test
+pub optional_record_state(): Bool -> check(20).
+
+@test
+pub fixed_state(): Bool -> check(21).
+
+@test
+pub bytes_state(): Bool -> check(22).
+
+@test
+pub nested_state(): Bool -> check(23).
+
+@test
+pub recursive_state(): Bool -> check(24).
+
+@test
+pub inherited_state(): Bool -> check(25).
+
+@test
+pub typed_store_rejects_mismatched_identity_layout_and_protocol(): Bool -> check(100).
+
+struct Seed implements ActorMessage {path: String, reply: Process[Bool]}.
+
+pub spawn_832(): Unit ->
+    let seed = Process.receive[Seed]().unwrap();
+    seed.reply.send(Message.wrap[Bool](run(2, seed.path))).
+
+/**
+ * Start from a real Boolean checkpoint. Preserve every header field and
+ * the payload length while replacing true with an invalid Boolean tag.
+ * A correct digest alone cannot authorize recovery or an overwrite.
+ */
+malformed(original: String, damaged: String): Bool ->
+    let writer = Process.entry[Seed](832).spawn();
+    _ <- writer.send(Message.wrap[Seed](Seed(original, Process.current[Bool]())));
+    when {
+        true <- Process.receive[Bool]().unwrap();
+        Ok(bytes) <- File.read_bytes(original);
+        true <- bytes.length() > 65;
+        body <- bytes.slice(0, bytes.length() - 65).concat(Bytes.from_list([2]));
+        invalid <- body.concat(Bytes.from_utf8(Sha256().update(body).finish()));
+        Ok(_) <- File.write_bytes_many([BytesWritePlan(damaged, invalid)]);
+        true <- run(101, damaged);
+        Ok(after) <- File.read_bytes(damaged)
+    } else { _ -> false };
+    after == invalid.
+
+@test
+pub malformed_state_cannot_be_read_or_replaced(): Bool ->
+    when { Ok(first) <- Directory.create_temporary("terlan-state-") } else { _ -> false };
+    let result = case Directory.create_temporary("terlan-damaged-") {
+        Ok(second) ->
+            let valid = malformed(first + "/item", second + "/item");
+            _ <- Directory.remove_all(second);
+            valid;
+        Err(_) -> false
+    };
+    _ <- Directory.remove_all(first);
+    result.

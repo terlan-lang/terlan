@@ -3,19 +3,20 @@ import frontend.linking.DeclarationReuse.{translations}.
 import frontend.linking.Declarations.{Layout}.
 import frontend.linking.Imports.{Dependencies, link}.
 import frontend.linking.Layouts.{link_layouts, local_layouts, prepare_defaults}.
-import frontend.linking.Modules.{Catalog, Failure, Source, index_modules, read}.
+import frontend.linking.Modules.{Catalog, Failure, Source, index_modules, read, source_kind}.
+import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope, build}.
 import frontend.linking.TraitParameters.{link_parameters, link_scope}.
 import frontend.linking.{LibraryFile, LibraryIndex, LibraryInputs, LibraryPlan, LibrarySnapshot, LinkedLibrary, NamedArguments, Platform, ProjectFiles, ReceiverDemand, Relocation, SourcePath}.
 import frontend.lowering.Expectations.{SavedPlan}.
 import frontend.packages.{Discovery, SourceRoot}.
-import frontend.syntax.SourceKind.{SourceKind}.
-import frontend.syntax.Syntax.{Limits}.
+import frontend.syntax.Syntax.{Limits, Node}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Call.{share_decisions}.
+import frontend.typing.ClauseContracts.
 import frontend.typing.Calls.{CallSession, Table, analyze}.
 import frontend.typing.Effects.{EffectSession}.
-import frontend.typing.MailboxPlan.
+import frontend.typing.MailboxPlan.{MailboxEdges, MailboxPlan, library_edges, plan}.
 import frontend.typing.ValueTypes.{Context}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -134,22 +135,13 @@ resolve_calls(context: Context, prior: Option[Package], dirty: Option[Set[Int]],
  * helpers may add nodes in module zero. If any library arena changed
  * during layout preparation, resolve the whole graph again.
  */
-unchanged_library(sources: List[Source], prepared: List[Source]): Bool ->
+unchanged_library(sources: List[Source], prepared: List[Source], library: LinkedLibrary): Bool ->
     case {sources, prepared} {
-        {[_ | before], [_ | after]} -> same_platform(before, after);
+        {[_ | before], [_ | after]} -> case library.generated {
+            Some(saved) -> LinkedLibrary.matches(saved, before, after, 1);
+            None -> same_platform(before, after)
+        };
         _ -> false
-    }.
-
-resolve_snapshot(context: Context, sources: List[Source], outgoing: List[Dependencies], incoming: Map[Int, List[Int]],
-    platform: Int, prior: Option[Package], library: LinkedLibrary): Result[{List[Table], Set[Int], Relocation, Bool}, Failure] ->
-    case prior {
-        None where library.start == 1 and not library.calls.is_empty()
-            and (context.layouts.size() == 0 or unchanged_library(sources, context.sources)) ->
-            case analyze(context) {
-                Err(issue) -> Err(issue);
-                Ok(table) -> Ok({[table | library.calls], Set(0), Relocation(), false})
-            };
-        _ -> resolve_edits(context, outgoing, incoming, platform, prior)
     }.
 
 resolve_edits(context: Context, outgoing: List[Dependencies], incoming: Map[Int, List[Int]],
@@ -222,17 +214,36 @@ library_for(sources: List[Source], platform_start: Option[Int], prior: Option[Pa
     let library = suffix(platform, platform, previous.outgoing, previous.scopes, previous.calls);
     library.with_layouts(previous.layouts.iterator()).
 
+/**
+ * Rebuild named arguments on each fork, since a request in a platform
+ * module may also match a declaration in the new application. Never
+ * detach calls from a platform that could have observed its caller.
+ */
+(package: Package) replay(snapshot: LibrarySnapshot): LinkedLibrary ->
+    when {
+        [root | modules] <- package.sources;
+        true <- package.platform_start == 1 and not modules.is_empty() and not package.incoming.contains_key(0);
+        true <- outside_platform(root) and not NamedArguments.requested(root.doc, root.doc.tree.checks);
+        Some(generated) <- LinkedLibrary.additions(snapshot.sources, modules, 1, Map[Int, List[Node]]())
+    } else { _ -> LinkedLibrary(package.sources.length()) };
+    let library = suffix(1, 1, package.outgoing, package.scopes, package.calls);
+    let linked = library.with_layouts(package.layouts.iterator());
+    linked {generated: Some(generated)}.
+
 pub (package: Package) detach(snapshot: LibrarySnapshot): LibrarySnapshot ->
     when {
         [source | _] <- package.sources;
         sources <- [source | snapshot.sources];
-        library <- library_for(sources, Some(1), Some(package));
+        plain <- library_for(sources, Some(1), Some(package));
+        library <- if { plain.calls.is_empty() -> package.replay(snapshot); _ -> plain };
         true <- not library.calls.is_empty();
-        Some(catalog) <- snapshot.independent()
+        Some(catalog) <- snapshot.independent(library.generated != None)
     } else {
         _ -> snapshot {linked: None}
     };
-    snapshot {linked: Some(library), catalog: Some(catalog)}.
+    let context = Context(package.sources, 0, package.scopes, package.layouts);
+    let mail = library_edges(context, package.calls, package.platform_start, library.calls);
+    snapshot {linked: Some(library {mail}), catalog: Some(catalog)}.
 
 /**
  * Layouts, scopes and source arenas live in the typing context. Keep
@@ -242,7 +253,7 @@ pub (package: Package) detach(snapshot: LibrarySnapshot): LibrarySnapshot ->
 struct Graph {
     entry_start: Int,
     platform: Int,
-    linked: Int,
+    reuse: ScopeReuse,
     outgoing: List[Dependencies],
     incoming: Map[Int, List[Int]],
 }.
@@ -271,40 +282,68 @@ pub (session: CheckSession) advance(items: Int): Result[CheckSession, Failure] -
     Ok(session {#effects: next}).
 
 pub (session: CheckSession) finish(): Result[Package, Failure] ->
+    session.checked(true).
+
+/**
+ * A detached library never executes the seed application. Check every
+ * effect, then discard seed-only state. Mailbox demand is computed from
+ * the actual caller's graph when the library is attached.
+ */
+pub (session: CheckSession) library(inputs: LibraryInputs, root: String): Result[LibrarySnapshot, Failure] ->
+    when {
+        Ok(package) <- session.checked(false);
+        [source | libraries] <- package.sources
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
+    };
+    let snapshot = inputs.snapshot(libraries);
+    Ok(if { source.path.starts_with(root + "/") -> snapshot; _ -> package.detach(snapshot) }).
+
+(session: CheckSession) checked(executable: Bool, mail: Option[MailboxEdges] = None): Result[Package, Failure] ->
     when { Ok({context, calls, plans}) <- session.#effects.finish() } else { Err(issue) -> Err(issue) };
     let graph = session.#graph;
-    Ok(Package {plans, mailboxes: MailboxPlan.plan(context, calls, graph.platform), relocation: session.#relocation, reused_resolution: session.#reused,
-        fresh: session.#fresh, linked_modules: graph.linked,
+    let mailboxes = if { executable -> plan(context, calls, graph.platform, mail); _ -> MailboxPlan() };
+    Ok(Package {plans, mailboxes, relocation: session.#relocation, reused_resolution: session.#reused,
+        fresh: session.#fresh, linked_modules: context.sources.length() - (graph.reuse.stop - graph.reuse.start),
         layouts: context.layouts, entry_start: graph.entry_start, platform_start: graph.platform,
         sources: context.sources, outgoing: graph.outgoing, scopes: context.scopes, calls, incoming: graph.incoming}).
 
 (graph: Graph) resolve(context: Context, sources: List[Source], prior: Option[Package], library: LinkedLibrary): Result[Package, Failure] ->
     when {
-        Ok(resolved) <- resolve_snapshot(context, sources, graph.outgoing, graph.incoming, graph.platform, prior, library)
+        None <- prior;
+        true <- library.start == 1 and not library.calls.is_empty();
+        true <- library.generated == None and context.layouts.size() == 0 or unchanged_library(sources, context.sources, library)
     } else {
-        Err(issue) -> Err(issue)
+        _ -> when {
+            Ok(resolved) <- resolve_edits(context, graph.outgoing, graph.incoming, graph.platform, prior)
+        } else { Err(issue) -> Err(issue) };
+        graph.checks(context, resolved).finish()
     };
-    graph.checks(context, resolved).finish().
+    when { Ok(table) <- analyze(context) } else { Err(issue) -> Err(issue) };
+    let resolved = {[table | library.calls], Set(0), Relocation(), false};
+    graph.checks(context, resolved).checked(true, library.mail).
 
 connect(sources: List[Source], index: Int, library: LinkedLibrary, catalog: Catalog, entry_start: Int,
     platform_start: Option[Int], outgoing: List[Dependencies], scopes: List[Scope],
     incoming: Map[Int, List[Int]]): Result[{Graph, Context}, Failure] ->
-    let stop = library.start;
+    let start = library.start;
     if {
         index >= sources.length() -> when {
-            Ok(named) <- if { stop < sources.length() -> Ok(sources); _ -> NamedArguments.prepare(sources, scopes) };
-            Ok(layouts) <- link_layouts(named, scopes, 0, stop, library.layouts);
-            Ok(prepared) <- prepare_defaults(named, layouts);
-            Ok(linked) <- link_parameters(prepared, scopes, layouts, 0, stop, []);
+            reuse <- ScopeReuse(start, start + library.scopes.length());
+            Ok(named) <- if { start < sources.length() and library.generated == None -> Ok(sources); _ -> NamedArguments.prepare(sources, scopes) };
+            Ok(layouts) <- link_layouts(named, scopes, 0, reuse, library.layouts);
+            Ok(defaults) <- prepare_defaults(named, layouts);
+            Ok({prepared, visible}) <- ClauseContracts.prepare(Context(defaults, 0, scopes, layouts), reuse, [], []);
             platform <- case platform_start { Some(n) -> n; None -> sources.length() }
         } else {
             Err(issue) -> Err(issue)
         };
-        Ok({Graph(entry_start, platform, stop, outgoing, incoming), Context(prepared, 0, linked, layouts)});
-        index >= stop ->
-            let deps = library.outgoing[index - stop];
+        Ok({Graph(entry_start, platform, reuse, outgoing, incoming), Context(prepared, 0, visible, layouts)});
+        index >= start and index - start < library.scopes.length() ->
+            let deps = library.outgoing[index - start];
             let _edge = outgoing.push(deps);
-            let _scope = scopes.push(library.scopes[index - stop]);
+            let _scope = scopes.push(library.scopes[index - start]);
             connect(sources, index + 1, library, catalog, entry_start, platform_start, outgoing, scopes, record(incoming, index, deps.unique));
         _ -> case link(catalog, sources[index], platform_start != None) {
             Err(issue) -> Err(issue);
@@ -321,19 +360,80 @@ connect(sources: List[Source], index: Int, library: LinkedLibrary, catalog: Cata
         }
     }.
 
-prepare_graph(sources: List[Source], entry_start: Int, platform_start: Option[Int], library: LinkedLibrary): Result[{Graph, Context}, Failure] ->
+/**
+ * Link trait parameters only after all scopes, synthesized declarations
+ * and record layouts are visible. This boundary is resumable for large
+ * platform imports. Ordinary linking consumes the same result directly.
+ */
+(graph: Graph) parameters(context: Context): Result[Context, Failure] ->
+    when {
+        Ok(scopes) <- link_parameters(context.sources, context.scopes, context.layouts, 0, graph.reuse, [])
+    } else { Err(issue) -> Err(issue) };
+    Ok(context {scopes}).
+
+/**
+ * A shorter or longer platform can retain its common prefix only when
+ * every old import, wildcard and implicit provider still resolves to
+ * exactly the same slot. Always rebuild the catalog and reverse edges.
+ * A changed binding invalidates this entire optimization, including
+ * callers earlier in the prefix.
+ */
+stable_prefix(catalog: Catalog, current: List[Source], earlier: List[Source],
+    saved: LinkedLibrary, kept: LinkedLibrary): Option[LinkedLibrary] ->
+    case {current, earlier} {
+        {[source | more], [before | rest]} ->
+            let index = kept.scopes.length();
+            when {
+                true <- same_source(source, before);
+                Ok(deps) <- link(catalog, source, true);
+                true <- deps == saved.outgoing[index]
+            } else { _ -> None };
+            let edges = kept.outgoing;
+            let scopes = kept.scopes;
+            let calls = kept.calls;
+            let _edge = edges.push(deps);
+            let _scope = scopes.push(saved.scopes[index]);
+            let _table = calls.push(saved.calls[index]);
+            stable_prefix(catalog, more, rest, saved, LinkedLibrary(1, edges, scopes, calls));
+        _ -> Some(kept)
+    }.
+
+resized_library(sources: List[Source], catalog: Catalog, prior: Option[Package], library: LinkedLibrary): LinkedLibrary ->
+    when {
+        Some(previous) <- prior;
+        true <- previous.platform_start == 1 and previous.layouts.size() == 0;
+        true <- previous.sources.length() != sources.length() and previous.sources.length() > 1 and sources.length() > 1;
+        false <- previous.incoming.contains_key(0);
+        [source | current] <- sources;
+        [old | earlier] <- previous.sources;
+        true <- outside_platform(source) and outside_platform(old);
+        false <- NamedArguments.requested(source.doc, source.doc.tree.checks);
+        false <- NamedArguments.requested(old.doc, old.doc.tree.checks);
+        true <- LibrarySnapshot.isolated(current) and LibrarySnapshot.isolated(earlier);
+        saved <- suffix(1, 1, previous.outgoing, previous.scopes, previous.calls);
+        Some(retained) <- stable_prefix(catalog, current, earlier, saved, LinkedLibrary(1))
+    } else { _ -> library };
+    retained.
+
+prepare_graph(sources: List[Source], entry_start: Int, platform_start: Option[Int], library: LinkedLibrary, prior: Option[Package] = None): Result[{Graph, Context}, Failure] ->
     if {
         sources.is_empty() -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
         _ -> case index_modules(sources, 0, Catalog()) {
             Err(issue) -> Err(issue);
-            Ok(index) -> connect(sources, 0, library, index, entry_start, platform_start, [], [], Map[Int, List[Int]]())
+            Ok(index) ->
+                let retained = if {
+                    platform_start == Some(1) -> resized_library(sources, index, prior, library);
+                    _ -> library
+                };
+                connect(sources, 0, retained, index, entry_start, platform_start, [], [], Map[Int, List[Int]]())
         }
     }.
 
 assemble_sources(sources: List[Source], entry_start: Int, platform_start: Option[Int], prior: Option[Package]): Result[Package, Failure] ->
     let library = library_for(sources, platform_start, prior);
     when {
-        Ok({graph, context}) <- prepare_graph(sources, entry_start, platform_start, library)
+        Ok({graph, visible}) <- prepare_graph(sources, entry_start, platform_start, library, prior);
+        Ok(context) <- graph.parameters(visible)
     } else {
         Err(issue) -> Err(issue)
     };
@@ -367,14 +467,29 @@ resume_root(files: ProjectFiles): Option[LinkSession] ->
         _ -> None
     }.
 
-pub begin_link(files: ProjectFiles): Result[LinkSession, Failure] ->
-    when { None <- resume_root(files) } else { Some(session) -> Ok(session) };
+type Connected(graph: Graph, context: Context). // Visible declarations awaiting their parameter bounds.
+type Resumed(session: LinkSession). // A checked root already has its parameter bounds.
+type Plan = Connected | Resumed.
+
+connections(files: ProjectFiles): Result[Plan, Failure] ->
+    when { None <- resume_root(files) } else { Some(session) -> Ok(Resumed(session)) };
     when {
         Ok({graph, context}) <- prepare_graph(files.sources, files.entry_start, files.platform_start, LinkedLibrary(files.sources.length()))
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    Ok(LinkSession {#graph: graph, #active: CallSession(context)}).
+    } else { Err(issue) -> Err(issue) };
+    Ok(Connected(graph, context)).
+
+start(plan: Plan): Result[LinkSession, Failure] ->
+    case plan {
+        Resumed(session) -> Ok(session);
+        Connected(graph, visible) -> when {
+            Ok(context) <- graph.parameters(visible)
+        } else { Err(issue) -> Err(issue) };
+        Ok(LinkSession {#graph: graph, #active: CallSession(context)})
+    }.
+
+pub begin_link(files: ProjectFiles): Result[LinkSession, Failure] ->
+    when { Ok(plan) <- connections(files) } else { Err(issue) -> Err(issue) };
+    start(plan).
 
 pub (session: LinkSession) completed_modules(): Int ->
     session.#calls.length() + if { session.#active.result() != None -> 1; _ -> 0 }.
@@ -447,7 +562,7 @@ inputs(sources: List[Source], seen: Set[String], cache: Map[SourcePath, Source])
 (state: Inputs) file_source(path: String, limits: Limits): Result[{Source, Int}, Failure] ->
     case state.parser {
         Some(parse) ->
-            let kind = if { path.ends_with(".terls") -> SourceKind.SCRIPT; _ -> SourceKind.MODULE };
+            let kind = source_kind(path);
             when {
                 Ok(source) <- parse(path, limits);
                 doc <- source.doc;
@@ -486,6 +601,9 @@ accepted_file(path: String, origin: Option[SourceRoot]): Bool ->
 
 (state: Inputs) load_file(path: String, limits: Limits, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
     when { Ok({source, scans}) <- state.file_source(path, limits) } else { Err(issue) -> Err(issue) };
+    state.admit(source, scans, origin).
+
+(state: Inputs) admit(source: Source, scans: Int, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
     let valid = case origin { Some(root) -> root.accepts(source); None -> true };
     when { true <- valid } else {
         _ -> Err(source.failure(source.declaration, DiagnosticCode.PACKAGE_NAMESPACE))
@@ -493,7 +611,7 @@ accepted_file(path: String, origin: Option[SourceRoot]): Bool ->
     let sources = state.sources;
     let seen = state.seen;
     let _source = sources.push(source);
-    let _seen = seen.add(path);
+    let _seen = seen.add(source.path);
     Ok(state {sources, seen, scans}).
 
 /**
@@ -601,6 +719,7 @@ pub struct RootScan {
     #entries: Int = 0,
     #files: List[String] = [],
     #origin: Option[SourceRoot] = None,
+    #file: Option[LibraryFile] = None,
     #limits: Limits,
     #state: Inputs,
 }.
@@ -616,17 +735,46 @@ pub (scan: RootScan) complete(): Bool ->
     scan.#application == None and scan.#roots.is_empty() and scan.#files.is_empty().
 
 /**
+ * Keep the current path at the front until analysis and namespace
+ * validation both succeed. An idle resume cannot consume its bytes.
+ * Only fresh project scans are exposed to callers. Refreshes and
+ * custom parsers continue through the ordinary input policy.
+ */
+pub (scan: RootScan) window(): Result[RootScan, Failure] ->
+    when { Ok(next) <- scan.advance(0) } else { Err(issue) -> Err(issue) };
+    when { [path | _] <- next.#files } else { _ -> Ok(next) };
+    when {
+        Ok(file) <- case next.#file {
+            None -> LibraryFile.scan(path, next.#limits);
+            Some(pending) -> Ok(pending)
+        }
+    } else { Err(issue) -> Err(issue) };
+    let cursor = file.advance();
+    let paused = next {#file: Some(cursor)};
+    if { cursor.ready() -> paused.advance(1); _ -> Ok(paused) }.
+
+(scan: RootScan) load(path: String): Result[Inputs, Failure] ->
+    let state = scan.#state;
+    case scan.#file {
+        None -> state.load_file(path, scan.#limits, scan.#origin);
+        Some(file) -> case file.finish() {
+            Err(issue) -> Err(issue);
+            Ok(source) -> state.admit(source, state.scans + 1, scan.#origin)
+        }
+    }.
+
+/**
  * Only accepted, previously unseen files spend the allowance. The
  * ordinary driver drains the same cursor in one pass with a negative limit.
  */
 pub (scan: RootScan) advance(files: Int): Result[RootScan, Failure] ->
     case scan.#files {
         [path | more] ->
-            let rest = scan {#files: more};
+            let rest = scan {#files: more, #file: None};
             if {
                 scan.#state.seen.contains(path) or not accepted_file(path, scan.#origin) -> rest.advance(files);
                 files == 0 -> Ok(scan);
-                _ -> when { Ok(next) <- scan.#state.load_file(path, scan.#limits, scan.#origin) } else { Err(issue) -> Err(issue) };
+                _ -> when { Ok(next) <- scan.load(path) } else { Err(issue) -> Err(issue) };
                     let updated = rest {#state: next};
                     updated.advance(if { files < 0 -> files; _ -> files - 1 })
             };
@@ -701,6 +849,18 @@ pub (scan: PlatformScan) scan_next(): Result[PlatformScan, Failure] ->
     when { Ok(walk) <- scan.#walk.scan_next() } else { Err(issue) -> Err(issue) };
     Ok(scan {#walk: walk}).
 
+pub (scan: PlatformScan) window(): Result[PlatformScan, Failure] ->
+    when {
+        false <- scan.complete();
+        Ok(scanned) <- scan.#walk.scan_next();
+        Ok({walk, _}) <- scanned.prepare_file()
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Ok(scan)
+    };
+    let next = scan {#walk: walk};
+    next.schedule().
+
 pub (scan: PlatformScan) advance(files: Int): Result[PlatformScan, Failure] ->
     if {
         files == 0 or scan.complete() -> Ok(scan);
@@ -752,14 +912,21 @@ project_inputs(roots: List[String], platform: Option[String], testing: Bool, lim
         Ok(start) <- start_roots(roots, testing, limits, initial);
         Ok(done) <- start.advance(-1)
     } else { Err(issue) -> Err(issue) };
-    let state = done.#state;
+    done.collect(platform, prepared).
+
+(scan: RootScan) collect(platform: Option[String], prepared: Option[LibrarySnapshot]): Result[ProjectFiles, Failure] ->
+    let state = scan.#state;
     case platform {
-        None where state.sources.length() <= done.#entries -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
-        None -> Ok(ProjectFiles(state.sources, done.#entries, None, state.scans));
+        None where state.sources.length() <= scan.#entries -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
+        None -> Ok(ProjectFiles(state.sources, scan.#entries, None, state.scans));
         Some(root) ->
-            when { Ok(scan) <- done.start_platform(root, prepared) } else { Err(issue) -> Err(issue) };
-            scan.finish()
+            when { Ok(next) <- scan.start_platform(root, prepared) } else { Err(issue) -> Err(issue) };
+            next.finish()
     }.
+
+pub (scan: RootScan) finish(platform: Option[String]): Result[ProjectFiles, Failure] ->
+    when { Ok(done) <- scan.advance(-1) } else { Err(issue) -> Err(issue) };
+    done.collect(platform, None).
 
 pub link_project(files: ProjectFiles, prior: Option[Package]): Result[Package, Failure] ->
     case resume_root(files) {
@@ -823,8 +990,8 @@ relink(source: Source, snapshot: LibrarySnapshot, previous: Package): Result[{Pa
         true <- previous.platform_start == 1 and not previous.incoming.contains_key(0);
         [old | earlier] <- previous.sources;
         true <- previous.layouts.size() == 0 and same_platform(snapshot.sources, earlier);
-        false <- NamedArguments.requested(old.doc, old.doc.tree.checks);
-        false <- NamedArguments.requested(source.doc, source.doc.tree.checks);
+        false <- NamedArguments.needs_preparation(old.doc, old.doc.tree.checks);
+        false <- NamedArguments.needs_preparation(source.doc, source.doc.tree.checks);
         [application | tables] <- previous.calls;
         [_ | retained] <- previous.scopes;
         change <- translations(old, source);
@@ -851,7 +1018,7 @@ relink(source: Source, snapshot: LibrarySnapshot, previous: Package): Result[{Pa
     } else {
         Err(issue) -> Err(issue)
     };
-    let mailboxes = MailboxPlan.plan(context, calls, previous.platform_start);
+    let mailboxes = plan(context, calls, previous.platform_start);
     let package = previous {sources, outgoing, scopes, calls, plans, mailboxes, relocation, reused_resolution, fresh, linked_modules: 1};
     Ok({package, next, true}).
 
@@ -871,7 +1038,8 @@ attach(source: Source, snapshot: LibrarySnapshot, library: LinkedLibrary): Resul
             };
             None -> index_modules(sources, 0, Catalog())
         };
-        Ok({graph, context}) <- connect(sources, 0, library, catalog, 0, Some(1), [], [], Map[Int, List[Int]]());
+        Ok({graph, visible}) <- connect(sources, 0, library, catalog, 0, Some(1), [], [], Map[Int, List[Int]]());
+        Ok(context) <- graph.parameters(visible);
         Ok(package) <- graph.resolve(context, sources, None, library)
     } else {
         Err(issue) -> Err(issue)
@@ -889,6 +1057,21 @@ detached(source: Source, platform: String, snapshot: LibrarySnapshot): Option[Li
             snapshot.linked;
         _ -> None
     }.
+
+/**
+ * A detached snapshot may serve a caller that needs fewer modules. Never
+ * carry the larger catalog, mailbox plan or tail tables into the result.
+ * An appended dependency still needs its own fresh analysis.
+ */
+trimmed(snapshot: LibrarySnapshot, previous: List[Source], ready: Option[LinkedLibrary]): Option[{LibrarySnapshot, LinkedLibrary}] ->
+    when {
+        Some(saved) <- ready;
+        true <- saved.start == 1 and saved.generated == None and saved.layouts.size() == 0;
+        true <- not snapshot.sources.is_empty() and snapshot.sources.length() < previous.length();
+        Some(catalog) <- snapshot.independent();
+        Some(kept) <- stable_prefix(catalog, snapshot.sources, previous, saved, LinkedLibrary(1))
+    } else { _ -> None };
+    Some({snapshot {catalog: Some(catalog)}, kept}).
 
 /**
  * Discovery already validated project roots and namespaces. Reuse typed
@@ -922,6 +1105,7 @@ pub struct LibraryWalk {
     #index: LibraryIndex,
     #stack: List[List[String]],
     #file: Option[LibraryFile] = None,
+    #prior_probes: Int = 0,
 }.
 
 start_inputs(source: Source, snapshot: LibrarySnapshot, imports: LibraryPlan): {Inputs, List[List[String]]} ->
@@ -935,7 +1119,7 @@ pub begin_library(source: Source, platform: String, limits: Limits, snapshot: Li
         Err(issue) -> Err(issue)
     };
     let {state, stack} = start_inputs(source, snapshot, imports);
-    Ok(LibraryWalk {#root: platform, #limits: limits, #imports: imports, #state: state, #index: index, #stack: stack}).
+    Ok(LibraryWalk {#prior_probes: snapshot.index.probes(), #root: platform, #limits: limits, #imports: imports, #state: state, #index: index, #stack: stack}).
 
 pub (walk: LibraryWalk) discovered(): Bool -> walk.#stack.is_empty().
 
@@ -958,6 +1142,24 @@ pub (walk: LibraryWalk) scan_next(): Result[LibraryWalk, Failure] ->
             when { Ok(file) <- LibraryFile.scan(path, walk.#limits) } else { Err(issue) -> Err(issue) };
             Ok(ready {#file: Some(file)});
         _ -> Ok(ready)
+    }.
+
+/**
+ * Keep a partial module private to this walk until it has been analyzed.
+ * A pending file still occupies its original position in the import stack.
+ */
+pub (walk: LibraryWalk) prepare_file(): Result[{LibraryWalk, Bool}, Failure] ->
+    let pending = case walk.#file {
+        None -> walk;
+        Some(file) -> walk {#file: Some(file.advance())}
+    };
+    let ready = case pending.#file { Some(file) -> file.ready(); None -> true };
+    if {
+        not ready -> Ok({pending, false});
+        _ -> case pending.advance(1) {
+            Ok(next) -> Ok({next, true});
+            Err(issue) -> Err(issue)
+        }
     }.
 
 (walk: LibraryWalk) resume(files: Int): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
@@ -990,17 +1192,30 @@ pub (walk: LibraryWalk) advance(files: Int): Result[LibraryWalk, Failure] ->
         Ok(walk {#state: state {cached: walk.#state.cached}, #index: index, #stack: stack, #file: None})
     }.
 
-pub (walk: LibraryWalk) start_link(): Result[{LinkSession, LibraryInputs}, Failure] ->
+pub struct LibraryScopes {
+    #plan: Plan,
+    #inputs: LibraryInputs,
+}.
+
+pub (walk: LibraryWalk) scopes(): Result[LibraryScopes, Failure] ->
     when {
         Ok({state, index, _}) <- walk.resume(-1);
         [_ | sources] <- state.sources;
-        Ok(link) <- begin_link(ProjectFiles(state.sources, 0, Some(1), state.scans + 1, state.checked))
+        Ok(plan) <- connections(ProjectFiles(state.sources, 0, Some(1), state.scans + 1, state.checked))
     } else {
         Err(issue) -> Err(issue);
         _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
     };
-    let library = LibraryInputs(index, walk.#imports, state.cached, sources, link.#active.context().sources);
-    Ok({link, library}).
+    let prepared = case plan {
+        Connected(_, context) -> context.sources;
+        Resumed(link) -> link.#active.context().sources
+    };
+    let inputs = LibraryInputs(index, walk.#imports, state.cached, sources, prepared, state.scans, index.probes() - walk.#prior_probes);
+    Ok(LibraryScopes {#plan: plan, #inputs: inputs}).
+
+pub (scopes: LibraryScopes) start_link(): Result[{LinkSession, LibraryInputs}, Failure] ->
+    when { Ok(link) <- start(scopes.#plan) } else { Err(issue) -> Err(issue) };
+    Ok({link, scopes.#inputs}).
 
 /**
  * Recompute the application's explicit and implicit imports on every
@@ -1035,10 +1250,15 @@ pub link_snapshot(source: Source, platform: String, limits: Limits, snapshot: Li
                     relink(source, snapshot {index: discovered, imports}, previous);
                 {Some(library), _} where same_platform(libraries, snapshot.sources) ->
                     attach(source, snapshot {index: discovered, imports}, library);
-                _ -> case link_project(ProjectFiles(state.sources, 0, Some(1), state.scans, state.checked), prior) {
-                    Err(issue) -> Err(issue);
-                    Ok(package) -> Ok({package, snapshot.discovered(discovered, imports, libraries), false})
-                }
+                _ ->
+                    let next = snapshot.discovered(discovered, imports, libraries);
+                    case trimmed(next, snapshot.sources, ready) {
+                        Some({shorter, kept}) -> attach(source, shorter, kept);
+                        None -> case link_project(ProjectFiles(state.sources, 0, Some(1), state.scans, state.checked), prior) {
+                            Err(issue) -> Err(issue);
+                            Ok(package) -> Ok({package, next, false})
+                        }
+                    }
             }
     }.
 

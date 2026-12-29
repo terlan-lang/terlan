@@ -110,6 +110,23 @@ pub imports_require_exports_and_preserve_aliases(): Bool ->
         and rejects(["import lib.Tools.{missing}. module app.Main.", library], DiagnosticCode.IMPORT_MEMBER).
 
 @test
+pub single_member_imports_share_selection_and_visibility_rules(): Bool ->
+    let library = "module lib.Tools. helper(): Int -> 2. pub type Item. pub choose(): Int -> 4.";
+    let consumer = "import lib.Tools.Item. import lib.Tools.choose as pick. module app.Main. run(): Int -> pick().";
+    when {
+        Ok(package) <- build([consumer, library], []);
+        [first, second] <- package.sources[0].imports;
+        Some(item) <- package.scopes[0].names.get(package.sources[0].doc.tree.nodes[first - 1].anchor.symbol);
+        Some(pick) <- package.scopes[0].names.get(package.sources[0].doc.tree.nodes[second - 1].anchor.symbol);
+        Some(_) <- item.member;
+        Some(_) <- pick.member
+    } else { _ -> false };
+    item.target == 1 and pick.target == 1
+        and rejects(["import lib.Tools.helper. module app.Main.", library], DiagnosticCode.IMPORT_PRIVATE)
+        and rejects(["import lib.Tools.missing. module app.Main.", library], DiagnosticCode.IMPORT_MEMBER)
+        and rejects(["import lib.Tools.missing.deep. module app.Main.", library], DiagnosticCode.IMPORT_UNRESOLVED).
+
+@test
 pub distinguish_conflicts_from_repeated_imports(): Bool ->
     let a = "module lib.A. pub f(): Int -> 1.";
     let b = "module lib.B. pub f(): Int -> 2.";
@@ -367,19 +384,28 @@ pub unresolved_overload_does_not_invent_an_owner(): Bool ->
 
 @test
 pub tagged_payloads_exclude_the_discriminant(): Bool ->
-    let text = "module app.Main. pub type Pair[T](left: T, right: T). pub type Ordinary[T] = {left: T, right: T}. a(): Pair[Int] -> Pair(1, 2). b(): Ordinary[Int] -> Ordinary(1, 2).";
+    let text = "module app.Main. pub type Pair[T](left: T, right: T). "
+        + "pub type Ordinary[T] = {left: T, right: T}. type Positional[T] = {T, T}. "
+        + "a(): Pair[Int] -> Pair(1, 2). b(): Ordinary[Int] -> Ordinary(1, 2). "
+        + "c(): Positional[Int] -> Positional(1, 2).";
     when {
         Ok(package) <- build([text], []);
-        [_, pair, _, a, b] <- package.sources[0].doc.roots();
+        doc <- package.sources[0].doc;
+        [_, pair, _, _, a, b, c] <- doc.roots();
         Some(first) <- package.calls[0].sites.get(a - 1);
         Some(other) <- package.calls[0].sites.get(b - 1);
+        Some(plain) <- package.calls[0].sites.get(c - 1);
+        Some(generated) <- other.decision.target;
         Some(target) <- first.decision.target
     } else {
         _ -> false
     };
     target.function == pair - 1 and target.signature.parameters.length() == 2
         and target.signature.generics.length() == 1 and not target.signature.variadic
-        and other.decision.target == None and package.calls[0].constructors == 1.
+        and generated.function >= doc.tree.parsed_nodes
+        and doc.tree.nodes[generated.function].kind == Kind.CONSTRUCTOR_CLAUSE
+        and generated.signature.parameters.length() == 2 and generated.signature.generics.length() == 1
+        and plain.decision.target == None and package.calls[0].constructors == 2.
 
 @test
 pub variadic_constructors_accept_empty_and_repeated_values(): Bool ->

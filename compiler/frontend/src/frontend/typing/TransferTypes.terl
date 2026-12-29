@@ -1,0 +1,174 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Markers.
+import frontend.typing.TransferRule.
+import frontend.typing.Unification.{tuple_parts}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, arguments, provider, substitute, variable}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.executable.Provider.
+
+/**
+ * Check the declared representation before a transfer method can erase it.
+ * Empty collections and unselected union alternatives still carry types.
+ */
+module frontend.typing.TransferTypes.
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+standard(context: Context, target: Owner, space: String): Option[{String, String}] ->
+    let source = context.sources[target.module_id];
+    let doc = source.doc;
+    when {
+        [root, namespace, name] <- doc.children(source.declaration);
+        Tag.STD <- doc.tree.nodes[root].anchor.tag;
+        true <- named(doc, namespace) == space
+    } else { _ -> None };
+    Some({named(doc, name), named(doc, doc.tree.nodes[target.declaration].first)}).
+
+pub rule(context: Context, contract: Owner): Option[TransferRule] ->
+    case standard(context, contract, "vm") {
+        Some({"PersistentActor", "Persistable"}) -> Some(TransferRule.DURABLE);
+        Some({"Process", "ActorMessage"}) -> Some(TransferRule.LOCAL);
+        Some({"Cluster", "SendAcrossNode"}) -> Some(TransferRule.REMOTE);
+        _ -> None
+    }.
+
+struct Walk {
+    contract: Owner,
+    boundary: TransferRule,
+    path: List[{Owner, Map[Int, ValueType]}] = [],
+    checked: List[ValueType] = [],
+}.
+
+/**
+ * Revisit only identical applications on the active path. A recursive
+ * record can refer back to itself while its other fields still need checks.
+ */
+seen(path: List[{Owner, Map[Int, ValueType]}], target: Owner, bindings: Map[Int, ValueType]): Bool ->
+    case path {
+        [] -> false;
+        [{owner, actual} | rest] -> (owner == target and actual == bindings) or seen(rest, target, bindings)
+    }.
+
+parts(context: Context, walk: Walk, items: List[Option[ValueType]], left: Int): Int ->
+    case items {
+        [] -> left;
+        [Some(item) | more] where left > 0 -> parts(context, walk, more, check(context, walk, item, left));
+        _ -> -1
+    }.
+
+annotations(context: Context, walk: Walk, origin: Int, bindings: Map[Int, ValueType], ids: List[Int], left: Int): Int ->
+    case ids {
+        [] -> left;
+        [id | more] where left > 0 ->
+            let member = substitute(context, origin, id, bindings);
+            annotations(context, walk, origin, bindings, more, check(context, walk, member, left));
+        _ -> -1
+    }.
+
+/**
+ * A parameter may recur in every alternative and in several fields.
+ * Reuse the proof only inside this instantiation, after checking the
+ * argument itself. Never trust unrelated entries in the binding map.
+ */
+parameters(context: Context, walk: Walk, doc: Document, bindings: Map[Int, ValueType], ids: List[Int], left: Int): Option[{Walk, Int}] ->
+    case ids {
+        [] -> Some({walk, left});
+        [id | more] -> when {
+            Some(item) <- bindings.get(binder(doc, id));
+            next <- check(context, walk, item, left);
+            true <- next >= 0
+        } else { _ -> None };
+        parameters(context, walk {checked: [item | walk.checked]}, doc, bindings, more, next)
+    }.
+
+known(items: List[ValueType], item: ValueType): Bool ->
+    case items {
+        [] -> false;
+        [current | more] -> current == item or known(more, item)
+    }.
+
+/**
+ * Opaque standard data needs the same representation in the boundary
+ * check and in the concrete checkpoint layout.
+ */
+pub storage(context: Context, target: Owner): Option[StateKind] ->
+    case standard(context, target, "collections") {
+        Some({"List", "List"}) -> Some(StateKind.LIST);
+        Some({"Set", "Set"}) -> Some(StateKind.SET);
+        Some({"Map", "Map"}) -> Some(StateKind.MAP);
+        _ -> case standard(context, target, "vm") {
+            Some({"Bytes", "Bytes"}) -> Some(StateKind.BYTES);
+            Some({"BitString", "BitString"}) -> Some(StateKind.BITS);
+            _ -> None
+        }
+    }.
+
+nominal(context: Context, walk: Walk, item: ValueType, target: Owner, left: Int): Int ->
+    let identity = standard(context, target, "vm");
+    if {
+        identity == Some({"Process", "Process"}) and walk.boundary == TransferRule.LOCAL -> left;
+        identity == Some({"Supervisor", "Persistence"}) -> -1;
+        _ -> when {
+            Some(data) <- context.union_data(target);
+            doc <- context.sources[target.module_id].doc;
+            node <- doc.tree.nodes[target.declaration];
+            container <- storage(context, target) != None;
+            false <- node.kind == Kind.ALIAS and node.start != node.anchor.start and not container;
+            bindings <- arguments(context, item, target, data.variables)
+        } else { _ -> -1 };
+        if {
+            seen(walk.path, target, bindings) -> left;
+            _ ->
+                let active = walk {path: [{target, bindings} | walk.path]};
+                when {
+                    Some({nested, available}) <- parameters(context, active, doc, bindings, data.variables, left)
+                } else { _ -> -1 };
+                if {
+                    container -> available;
+                    node.kind == Kind.STRUCTURE ->
+                        let inherited = annotations(context, nested, target.module_id, bindings, data.parents, available);
+                        annotations(context, nested, target.module_id, bindings, data.members, inherited);
+                    not data.alternatives.is_empty() -> annotations(context, nested, target.module_id, bindings, data.alternatives, available);
+                    not data.members.is_empty() -> annotations(context, nested, target.module_id, bindings, data.members, available);
+                    data.atom != None or data.tagged or not data.constants.is_empty() -> available;
+                    _ -> -1
+                }
+        }
+    }.
+
+check(context: Context, walk: Walk, item: ValueType, budget: Int): Int ->
+    let left = budget - 1;
+    let kind = provider(context, item);
+    if {
+        left < 0 or walk.path.length() >= 256 or item.absent or not item.signature.is_empty() -> -1;
+        kind == Provider.INTEGER or kind == Provider.FLOAT or kind == Provider.STRING or kind == Provider.BOOL
+            or kind == Provider.UNIT or kind == Provider.ATOM or kind == Provider.NUMBER or kind == Provider.BINARY -> left;
+        known(walk.checked, item) -> left;
+        kind != Provider.ORDINARY and kind != Provider.LIST -> -1;
+        _ -> case item.fixed {
+            Some(FixedArray(_, element)) -> check(context, walk, element, left);
+            Some(_) -> -1;
+            None -> case variable(context, item) {
+                Some({origin, id}) ->
+                    let doc = context.sources[origin].doc;
+                    let ids = if { doc.tree.nodes[id].kind == Kind.PARAM_TYPE -> [id]; _ -> doc.children(id) };
+                    if { Markers.forwarded(context, walk.contract, origin, ids) -> left; _ -> -1 };
+                None -> case item.owner {
+                    Some(target) -> nominal(context, walk, item, target, left);
+                    None ->
+                        let fields = if { item.components.is_empty() -> tuple_parts(context, item); _ -> item.components };
+                        if { fields.is_empty() -> -1; _ -> parts(context, walk, fields, left) }
+                }
+            }
+        }
+    }.
+
+pub accepts(context: Context, contract: Owner, boundary: TransferRule, receiver: ValueType): Bool ->
+    check(context, Walk(contract, boundary), receiver, 100000) >= 0.

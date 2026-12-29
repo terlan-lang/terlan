@@ -1,7 +1,8 @@
 import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{reply_bytes}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.{Buffers, Storage, Value}.
+import vm.backend.amd64.{ActorSwitch, Buffers, Storage, Value}.
 import vm.backend.linux.{ChildProcess, Process}.
 import vm.executable.Variants.
 import vm.runtime.RuntimeValue.{symbol}.
@@ -12,8 +13,6 @@ import vm.runtime.RuntimeValue.{symbol}.
  * and forbids nesting. The high bit is set only in the child.
  */
 module vm.backend.linux.Isolation.
-
-limit(): Int -> 1048576.
 
 pub supported(out: Assembler): Assembler ->
     let flag = if {
@@ -35,14 +34,16 @@ pub unavailable(out: Assembler, tags: Variants): Option[Assembler] ->
 pub begin(out: Assembler, parent: {Int, Int}, denied: {Int, Int}): Assembler ->
     let count = out.emit([0x41, 0x81, 0x7c, 0x24, 0xd8]).emit(little(65536, 4));
     let admitted = count.branch([0x0f, 0x83], denied).emit([0x41, 0xff, 0x44, 0x24, 0xd8]);
-    let mapped = ChildProcess.shared(Value.push(admitted), limit() + 8);
+    let mapped = ChildProcess.shared(Value.push(admitted), reply_bytes() + 8);
     let child = ChildProcess.split(mapped.emit([0x50, 0x6a, 0]), parent);
-    let locked = child.emit([0x41, 0xc7, 0x44, 0x24, 0xd8, 0xff, 0xff, 0xff, 0xff]);
+    // Fork copies memory, but an isolated launch owns a fresh inbox.
+    let empty = child.emit([0x31, 0xc0, 0x49, 0x89, 0x44, 0x24, 0xc0, 0x49, 0x89, 0x44, 0x24, 0xc8]);
+    let locked = ActorSwitch.isolated(empty).emit([0x41, 0xc7, 0x44, 0x24, 0xd8, 0xff, 0xff, 0xff, 0xff]);
     locked.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x48, 0x8b, 0x54, 0x24, 24]).
 
 publish(out: Assembler): Assembler ->
     let raw = Buffers.require_kind(out, BufferKind.RAW);
-    let length = raw.emit([0x49, 0x8b, 0x0c, 0x04, 0x48, 0x81, 0xf9]).emit(little(limit(), 4));
+    let length = raw.emit([0x49, 0x8b, 0x0c, 0x04, 0x48, 0x81, 0xf9]).emit(little(reply_bytes(), 4));
     let checked = length.branch([0x0f, 0x87], {-2, 75});
     let source = checked.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
     let dest = source.emit([0x48, 0x8b, 0x7c, 0x24, 8, 0x48, 0x89, 0x0f, 0x48, 0x83, 0xc7, 8]);
@@ -51,7 +52,7 @@ publish(out: Assembler): Assembler ->
 reply(out: Assembler): Assembler ->
     // Storage.optional has pushed its own handle above the wait status.
     let block = out.emit([0x48, 0x8b, 0x74, 0x24, 24, 0x48, 0x8b, 0x0e, 0x48, 0x83, 0xc6, 8]);
-    let checked = block.emit([0x48, 0x81, 0xf9]).emit(little(limit(), 4)).branch([0x0f, 0x87], {-2, 75});
+    let checked = block.emit([0x48, 0x81, 0xf9]).emit(little(reply_bytes(), 4)).branch([0x0f, 0x87], {-2, 75});
     Buffers.copy_bytes(checked).
 
 pub finish(out: Assembler, parent: {Int, Int}, denied: {Int, Int}, tags: Variants): Option[Assembler] ->
@@ -61,7 +62,7 @@ pub finish(out: Assembler, parent: {Int, Int}, denied: {Int, Int}, tags: Variant
     let ok = waited.emit([0x83, 0x3c, 0x24, 0]).branch([0x0f, 0x85], missing);
     when { Some(result) <- Storage.optional(ok, tags, missing, reply) } else { _ -> None };
     // Preserve the typed reply while unmapping the shared buffer.
-    let ptr = Value.push(result).emit([0x48, 0x8b, 0x7c, 0x24, 24, 0xbe]).emit(little(limit() + 8, 4));
+    let ptr = Value.push(result).emit([0x48, 0x8b, 0x7c, 0x24, 24, 0xbe]).emit(little(reply_bytes() + 8, 4));
     let release = ptr.emit([0xb8, 11, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], {-2, 74});
     let restored = Storage.restore(release).emit([0x48, 0x83, 0xc4, 32]).branch([0xe9], done);
     when { Some(absent) <- unavailable(restored.label(denied), tags) } else { _ -> None };

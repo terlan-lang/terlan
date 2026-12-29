@@ -1,11 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.{Scanner}.
-import frontend.linking.Modules.{Failure, Source, analyze}.
+import frontend.linking.Modules.{Failure, Source, analyze, source_kind}.
 import frontend.parsing.ParseSession.
-import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.File.
+import std.vm.Execution.
 
 /**
  * Own the path and the scanner together. Completing an input never
@@ -13,17 +13,61 @@ import std.io.File.
  */
 module frontend.linking.LibraryFile.
 
+type Reading(input: Scanner). // The original bytes and the next complete token boundary.
+type Parsing(session: ParseSession). // One token index and one partially populated arena.
+type Progress = Reading | Parsing.
+
 pub struct LibraryFile {
     #path: String,
-    #input: Scanner,
+    #progress: Progress,
 }.
+
+/**
+ * Leave fuel for checking the captured graph and returning it to the
+ * supervisor. Each window ends after the current token or declaration.
+ */
+scan_window(input: Scanner): Scanner ->
+    if {
+        input.complete() or Execution.remaining_fuel() < 610000 -> input;
+        _ -> scan_window(input.through(input.scanned() + 2048))
+    }.
+
+parse_window(session: ParseSession): ParseSession ->
+    if {
+        session.complete() or Execution.remaining_fuel() < 610000 -> session;
+        _ -> parse_window(session.through(session.position() + 2048))
+    }.
 
 pub scan(path: String, limits: Limits): Result[LibraryFile, Failure] ->
     when { Ok(text) <- File.read_text_bounded(path, limits.bytes) } else {
         _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
     };
-    let input = Scanner(text, SourceKind.MODULE, limits).through(text.byte_size());
-    Ok(LibraryFile {#path: path, #input: input}).
+    let input = scan_window(Scanner(text, source_kind(path), limits));
+    Ok(LibraryFile {#path: path, #progress: Reading(input)}).
 
+pub (file: LibraryFile) advance(): LibraryFile ->
+    case file.#progress {
+        Reading(input) ->
+            let next = scan_window(input);
+            if {
+                not next.complete() -> file {#progress: Reading(next)};
+                _ -> file {#progress: Parsing(parse_window(ParseSession(next)))}
+            };
+        Parsing(session) -> file {#progress: Parsing(parse_window(session))}
+    }.
+
+pub (file: LibraryFile) ready(): Bool ->
+    case file.#progress {
+        Reading(_) -> false;
+        Parsing(session) -> session.complete() and Execution.remaining_fuel() >= 610000
+    }.
+
+/**
+ * Ordinary non-staged callers can finish immediately from any boundary.
+ */
 pub (file: LibraryFile) finish(): Result[Source, Failure] ->
-    analyze(file.#path, ParseSession(file.#input).finish()).
+    let parsed = case file.#progress {
+        Reading(input) -> ParseSession(input).finish();
+        Parsing(session) -> session.finish()
+    };
+    analyze(file.#path, parsed).

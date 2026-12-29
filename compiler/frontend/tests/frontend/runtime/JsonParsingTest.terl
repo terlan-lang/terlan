@@ -29,3 +29,25 @@ pub parsed_snapshot_survives_image_and_yield_at_exact_budget(): Bool ->
         } else { _ -> false };
         done.value == BoolValue(true) and exact.result == Ok(done)
             and short.issue.code == TrapCode.LIMIT and empty.issue.code == TrapCode.LIMIT).
+
+/** Scalar and empty JSON constructors must work as callbacks without a source body. */
+@test
+pub native_json_constructors_are_callable_after_image_replay(): Bool ->
+    verify(yielding_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.data.Json. module app.Main. "
+            + "apply[T](encode: (T) -> Json, item: T): String -> encode(item).to_string(). "
+            + "empty(make: () -> Json): String -> make().to_string(). ";
+        let text = head + "pub main(): Bool -> apply(Json.string, \"mug\") == \"\\\"mug\\\"\" "
+            + "and apply(Json.int, 7) == \"7\" and apply(Json.bool, false) == \"false\" "
+            + "and empty(Json.null) == \"null\" and empty(Json.array) == \"[]\" and empty(Json.object) == \"{}\".";
+        when {
+            Ok(program) <- library.program(text);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 64, 4096);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Ok(saved) <- copy.execute(entry.address, 1000, 64, 4096);
+            Err(_) <- library.program(head + "pub main(): Bool -> apply(Json.bool, 7) == \"true\".")
+        } else { _ -> false };
+        done.value == BoolValue(true) and saved == done).

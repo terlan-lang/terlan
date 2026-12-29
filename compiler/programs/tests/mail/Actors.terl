@@ -1,0 +1,192 @@
+import mail.Side.{Side}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process}.
+
+/**
+ * A child starts with no captured bindings. Its only reply address
+ * arrives in the request alongside the payload under test.
+ */
+module mail.Actors.
+
+struct Position {x: Int, y: Int}.
+struct Response[T] implements ActorMessage {value: T}.
+struct Request[T] implements ActorMessage {reply: Process[Response[T]], value: T}.
+
+echo[T](): Unit ->
+    let request = Process.receive[Request[T]]().unwrap();
+    _ <- Process.yield_now();
+    request.reply.send(Message.wrap[Response[T]](Response[T](request.value))).
+
+struct Client[Item] {peer: Process[Request[Item]]}.
+
+(client: Client[T]) exchange(value: T): T ->
+    let reply = Process.current[Response[T]]();
+    _ <- client.peer.send(Message.wrap[Request[T]](Request[T](reply, value)));
+    Process.receive[Response[T]]().unwrap().value.
+
+round_trip[T](peer: Process[Request[T]], value: T): Bool ->
+    Client[T](peer).exchange(value) == value.
+
+pub spawn_101(): Unit -> echo[Int]().
+
+@test
+pub actor_integer(): Bool ->
+    let peer = Process.entry[Request[Int]](101).spawn();
+    round_trip[Int](peer, 42).
+
+pub spawn_102(): Unit -> echo[Float]().
+
+@test
+pub actor_float(): Bool ->
+    let peer = Process.entry[Request[Float]](102).spawn();
+    round_trip[Float](peer, -1.25).
+
+pub spawn_103(): Unit -> echo[Bool]().
+
+@test
+pub actor_boolean(): Bool ->
+    let peer = Process.entry[Request[Bool]](103).spawn();
+    round_trip[Bool](peer, true).
+
+pub spawn_104(): Unit -> echo[String]().
+
+@test
+pub actor_text(): Bool ->
+    let peer = Process.entry[Request[String]](104).spawn();
+    round_trip[String](peer, "row").
+
+pub spawn_105(): Unit -> echo[Unit]().
+
+@test
+pub actor_unit(): Bool ->
+    let peer = Process.entry[Request[Unit]](105).spawn();
+    round_trip[Unit](peer, Unit).
+
+pub spawn_106(): Unit -> echo[Position]().
+
+@test
+pub actor_record(): Bool ->
+    let peer = Process.entry[Request[Position]](106).spawn();
+    round_trip[Position](peer, Position {x: 4, y: 1}).
+
+pub spawn_107(): Unit -> echo[Side]().
+
+@test
+pub actor_enumeration(): Bool ->
+    let peer = Process.entry[Request[Side]](107).spawn();
+    round_trip[Side](peer, Side.UP).
+
+pub spawn_108(): Unit -> echo[{Int, Bool}]().
+
+@test
+pub actor_tuple(): Bool ->
+    let peer = Process.entry[Request[{Int, Bool}]](108).spawn();
+    round_trip[{Int, Bool}](peer, {1, true}).
+
+pub spawn_109(): Unit -> echo[{String, {Int, Bool}}]().
+
+@test
+pub actor_nested_tuple(): Bool ->
+    let peer = Process.entry[Request[{String, {Int, Bool}}]](109).spawn();
+    round_trip[{String, {Int, Bool}}](peer, {"v", {2, true}}).
+
+pub spawn_110(): Unit -> echo[List[Int]]().
+
+@test
+pub actor_integers(): Bool ->
+    let peer = Process.entry[Request[List[Int]]](110).spawn();
+    round_trip[List[Int]](peer, [1, 2]).
+
+pub spawn_111(): Unit -> echo[List[Bool]]().
+
+@test
+pub actor_flags(): Bool ->
+    let peer = Process.entry[Request[List[Bool]]](111).spawn();
+    round_trip[List[Bool]](peer, [true]).
+
+pub spawn_112(): Unit -> echo[List[String]]().
+
+@test
+pub actor_strings(): Bool ->
+    let peer = Process.entry[Request[List[String]]](112).spawn();
+    round_trip[List[String]](peer, ["a"]).
+
+pub spawn_113(): Unit -> echo[List[List[Int]]]().
+
+@test
+pub actor_nested_lists(): Bool ->
+    let peer = Process.entry[Request[List[List[Int]]]](113).spawn();
+    round_trip[List[List[Int]]](peer, [[1, 2]]).
+
+pub spawn_114(): Unit -> echo[List[Position]]().
+
+@test
+pub actor_records(): Bool ->
+    let peer = Process.entry[Request[List[Position]]](114).spawn();
+    round_trip[List[Position]](peer, [Position {x: 1, y: 2}]).
+
+pub spawn_115(): Unit -> echo[Map[Int, Bool]]().
+
+@test
+pub actor_dictionary(): Bool ->
+    let peer = Process.entry[Request[Map[Int, Bool]]](115).spawn();
+    round_trip[Map[Int, Bool]](peer, Map[Int, Bool]({1, true})).
+
+pub spawn_116(): Unit -> echo[Set[Int]]().
+
+@test
+pub actor_set(): Bool ->
+    let peer = Process.entry[Request[Set[Int]]](116).spawn();
+    round_trip[Set[Int]](peer, Set[Int](3, 1)).
+
+pub spawn_117(): Unit -> echo[Option[Bool]]().
+
+@test
+pub actor_present(): Bool ->
+    let peer = Process.entry[Request[Option[Bool]]](117).spawn();
+    round_trip[Option[Bool]](peer, Some(true)).
+
+pub spawn_118(): Unit -> echo[Option[Int]]().
+
+@test
+pub actor_absent(): Bool ->
+    let peer = Process.entry[Request[Option[Int]]](118).spawn();
+    round_trip[Option[Int]](peer, None).
+
+pub spawn_119(): Unit -> echo[Result[Bool, Int]]().
+
+@test
+pub actor_success(): Bool ->
+    let peer = Process.entry[Request[Result[Bool, Int]]](119).spawn();
+    round_trip[Result[Bool, Int]](peer, Ok(false)).
+
+pub spawn_120(): Unit -> echo[Result[Int, String]]().
+
+@test
+pub actor_failure(): Bool ->
+    let peer = Process.entry[Request[Result[Int, String]]](120).spawn();
+    round_trip[Result[Int, String]](peer, Err("bad")).
+
+pub spawn_121(): Unit -> echo[Option[Position]]().
+
+@test
+pub actor_optional_record(): Bool ->
+    let peer = Process.entry[Request[Option[Position]]](121).spawn();
+    round_trip[Option[Position]](peer, Some(Position {x: 9, y: 4})).
+
+pub spawn_122(): Unit ->
+    let request = Process.receive[Request[Int]]().unwrap();
+    request.reply.send(Message.wrap[Response[Int]](Response[Int](request.value + 1))).
+
+@test
+pub identical_channels_cannot_steal_each_others_requests(): Bool ->
+    let first = Process.entry[Request[Int]](101).spawn();
+    let second = Process.entry[Request[Int]](122).spawn();
+    let reply = Process.current[Response[Int]]();
+    _ <- second.send(Message.wrap[Request[Int]](Request[Int](reply, 6)));
+    let answer = Process.receive[Response[Int]]().unwrap();
+    answer.value == 7 and round_trip[Int](first, 9).

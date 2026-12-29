@@ -1,6 +1,6 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Syntax.{Diagnostic, Limits, Node, Scan, Token}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Node, Scan, Token, singleton}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -103,6 +103,20 @@ pub (p: Cursor) enter(depth: Int): Cursor ->
         _ -> Cursor(p.current, p.rest, p.stop, p.nodes, p.errors, p.skipped, depth, p.checks, p.lookahead, p.limits, p.providers, p.dispatch)
     }.
 
+/**
+ * Only unannotated patterns need clause inference. A typed parameter
+ * followed by an expression can be indexed and reused as before.
+ */
+(p: Cursor) clause_input(first: Int, end: Int): Bool ->
+    when {
+        true <- end > first;
+        body <- p.nodes[end - 1];
+        true <- body.kind != Kind.RETURN_TYPE
+    } else { _ -> false };
+    let param = body.first - 1;
+    body.kind == Kind.FUNCTION_CLAUSE or (param > first and p.nodes[param].kind == Kind.PARAM
+        and p.nodes[param - 1].first == p.nodes[param].first).
+
 pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
     if {
         p.at(Tag.END) and stopped(p.errors, p.limits) -> p;
@@ -124,6 +138,7 @@ pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
                 or (position > first and p.nodes[position - 1].kind == Kind.APPLY
                     and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP))));
             let checks = case kind {
+                Kind.FUNCTION where p.clause_input(first, position) -> [position | p.checks];
                 Kind.SELECT where deferred -> [position | p.checks];
                 Kind.APPLY where position > first and p.nodes[position - 1].kind == Kind.NAMED_ARGUMENT ->
                     [position | p.checks];
@@ -133,7 +148,7 @@ pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
                 Kind.TEMPLATE_DECL -> [position | p.checks];
                 Kind.ANNOTATED -> [position | p.checks];
                 Kind.GUARD where anchor.tag == Tag.WHERE -> [position | p.checks];
-                Kind.ALIAS where (mark.current.tag == Tag.CONST or (first + 1 == position and mark.current.tag == Tag.TYPE))
+                Kind.ALIAS where (mark.current.tag == Tag.CONST or (mark.current.tag == Tag.TYPE and singleton(p.nodes, first, position)))
                     and not providers.contains_key(Provider.ATOM) -> (providers.put(Provider.ATOM, 0); p.checks);
                 Kind.LIST where not providers.contains_key(Provider.LIST) -> (providers.put(Provider.LIST, 0); p.checks);
                 Kind.REST_PARAM where not providers.contains_key(Provider.LIST) -> (providers.put(Provider.LIST, 0); p.checks);
@@ -204,6 +219,7 @@ recover(p: Cursor, close: Tag, separator: Tag, stack: List[Tag]): Cursor ->
 
 /**
  * Record only the suffixes that decide between competing productions.
+ * At script scope a closing parenthesis can precede a method name.
  * A semicolon before an arrow at the same nesting level starts an arm.
  * An unmatched closer invalidates the open groups without searching back.
  */
@@ -233,7 +249,11 @@ boundaries(tokens: List[Token], stack: List[{Int, Tag, Option[Int]}], separator:
                                     let next = case tail { [token | _] -> token.tag; [] -> Tag.END };
                                     let relevant = next == Tag.BIND or (tag == Tag.RC and next == Tag.LC)
                                         or (tag == Tag.RB and (next == Tag.LP or next == Tag.RAW or next == Tag.EMBED_HEAD or next == Tag.LC))
-                                        or (tag == Tag.RP and (next == Tag.COLON or next == Tag.ARROW or next == Tag.WHERE));
+                                        or (tag == Tag.RP and (next == Tag.COLON or next == Tag.ARROW or next == Tag.WHERE
+                                            or (rest.is_empty() and case tail {
+                                                [_, open | _] -> open.tag == Tag.LP or open.tag == Tag.LB;
+                                                _ -> false
+                                            })));
                                     if {
                                         relevant ->
                                             index.put(start, next);

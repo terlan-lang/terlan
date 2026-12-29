@@ -1,0 +1,35 @@
+import vm.image.Codebook.
+
+/**
+ * Wire shapes for data that can survive a process and compiler restart.
+ */
+module vm.runtime.StateKind.
+
+pub type StateKind: Int =
+    INTEGER = 0 // Signed machine integer.
+    | FLOAT = 1 // Finite binary64 value.
+    | BOOL = 2 // Boolean flag.
+    | TEXT = 3 // UTF-8 string.
+    | BYTES = 4 // Octet buffer.
+    | BITS = 5 // Packed bit string.
+    | SYMBOL = 6 // Declared nullary case.
+    | RECORD = 7 // Nominal record in declaration order.
+    | VARIANT = 8 // Named constructor with payload.
+    | TUPLE = 9 // Positional product.
+    | STRUCTURE = 10 // Structural record.
+    | UNION = 11 // Alternative chosen by ordinal.
+    | LIST = 12 // Ordered elements.
+    | SET = 13 // Unique elements in iteration order.
+    | MAP = 14 // Ordered key and value pairs.
+    | ARRAY = 15 // Fixed number of elements.
+    | NUMBER = 16 // Integer or floating point value.
+    | ENUMERATION = 17. // One of a fixed set of scalar constants.
+
+pub vocabulary(): Codebook[StateKind] ->
+    Codebook[StateKind]([
+        StateKind.INTEGER, StateKind.FLOAT, StateKind.BOOL, StateKind.TEXT,
+        StateKind.BYTES, StateKind.BITS, StateKind.SYMBOL, StateKind.RECORD,
+        StateKind.VARIANT, StateKind.TUPLE, StateKind.STRUCTURE, StateKind.UNION,
+        StateKind.LIST, StateKind.SET, StateKind.MAP, StateKind.ARRAY,
+        StateKind.NUMBER, StateKind.ENUMERATION
+    ]).

@@ -1,0 +1,74 @@
+import std.core.Option.{None, Option, Some}.
+import vm.executable.AtomName.
+import vm.image.LiteralKind.{LiteralKind}.
+import vm.image.{Codebook, Reader, Writer}.
+import vm.numeric.Binary64.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, BytesValue, FloatValue, IntValue, RuntimeValue, StringValue}.
+
+/**
+ * Canonical constants shared by instruction operands and typed schemas.
+ */
+module vm.image.LiteralCodec.
+
+pub vocabulary(): Codebook[LiteralKind] ->
+    Codebook[LiteralKind]([
+        LiteralKind.ABSENT, LiteralKind.INTEGER, LiteralKind.BINARY64, LiteralKind.FALSE, LiteralKind.TRUE,
+        LiteralKind.TEXT, LiteralKind.SYMBOL, LiteralKind.VARIANT, LiteralKind.BYTES]).
+
+pub encode(codes: Codebook[LiteralKind], out: Writer, value: RuntimeValue): Option[Writer] ->
+    let kind = case value {
+        AtomValue(_) -> LiteralKind.SYMBOL;
+        StringValue(_) -> LiteralKind.TEXT;
+        BytesValue(_) -> LiteralKind.BYTES;
+        IntValue(_) -> LiteralKind.INTEGER;
+        FloatValue(_) -> LiteralKind.BINARY64;
+        BoolValue(true) -> LiteralKind.TRUE;
+        BoolValue(false) -> LiteralKind.FALSE;
+        _ -> LiteralKind.ABSENT
+    };
+    when {
+        Some(start) <- codes.write(out, kind)
+    } else {
+        _ -> None
+    };
+    case value {
+        AtomValue(key) -> Some(start.text(key.text));
+        StringValue(text) -> Some(start.text(text));
+        BytesValue(data) -> Some(start.number(data.length()).raw(data));
+        IntValue(n) -> Some(start.number(n));
+        FloatValue(n) -> case Binary64.bits(n) {
+            Some(word) -> Some(start.number(word));
+            None -> None
+        };
+        BoolValue(_) -> Some(start);
+        _ -> None
+    }.
+
+pub decode(kind: LiteralKind, input: Reader): Option[{RuntimeValue, Reader}] ->
+    case kind {
+        LiteralKind.TRUE -> Some({BoolValue(true), input});
+        LiteralKind.FALSE -> Some({BoolValue(false), input});
+        LiteralKind.INTEGER -> case input.number() {
+            Some({n, end}) -> Some({IntValue(n), end});
+            None -> None
+        };
+        LiteralKind.BINARY64 ->
+            when {
+                Some({word, end}) <- input.number();
+                Some(n) <- Binary64.from_bits(word)
+            } else {
+                _ -> None
+            };
+            Some({FloatValue(n), end});
+        LiteralKind.SYMBOL -> case input.text() {
+            Some({name, end}) -> Some({AtomValue(AtomName(name)), end});
+            None -> None
+        };
+        LiteralKind.BYTES -> when { Some({size, start}) <- input.count() } else { _ -> None };
+        Some({BytesValue(start.data.slice(start.at, size)), start {at: start.at + size}});
+        LiteralKind.TEXT -> case input.text() {
+            Some({text, end}) -> Some({StringValue(text), end});
+            None -> None
+        };
+        _ -> None
+    }.

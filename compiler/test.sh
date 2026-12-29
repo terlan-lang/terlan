@@ -39,6 +39,41 @@ check_std_suite() {
     check_suite
     rm -- "$work/suite" "$work/std.bin"
 }
+# A constructor in a skipped branch must stay uncovered even when the
+# chosen conversion uses the same allocation primitive.
+check_folded_coverage() {
+    local mode status
+    local options=(--std ../../std --coverage-threshold 100
+        --coverage-source ../../std/collections/Map.terl
+        --coverage-source ../../std/collections/Set.terl)
+    cat > "$work/Folded.terl" <<'TERLAN'
+import std.collections.Map.{ToMap}.
+import std.collections.Set.{ToSet}.
+import std.collections.{Map, Set}.
+module probe.Folded.
+
+selected(direct: Bool): Bool ->
+    let values = if { direct -> Set(1, 2); _ -> [1, 2].to_set() };
+    let entries = if { direct -> Map[Int, Int](); _ -> [{1, 2}].to_map() };
+    values.size() == 2 and entries.size() == 1.
+
+@test pub converted(): Bool -> selected(false).
+TERLAN
+    env -i "$tools/Compile" --build-tests --target linux-x86_64-tests "${options[@]}" "$work/folded" "$work/Folded.terl"
+    for mode in direct native; do
+        status=0
+        if [[ $mode == direct ]]; then
+            env -i "$tools/Compile" --test "${options[@]}" "$work/Folded.terl" > "$work/out" 2>&1 || status=$?
+        else
+            env -i "$work/folded" > "$work/out" 2>&1 || status=$?
+        fi
+        test "$status" = 80
+        grep -Fq 'converted = ok' "$work/out"
+        grep -Fq 'Map.terl name=Map ' "$work/out"
+        grep -Fq 'Set.terl name=Set ' "$work/out"
+    done
+    rm -- "$work/folded"
+}
 # Compare the same pruned tree in the interpreter and both native paths.
 check_file_tree() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
@@ -121,6 +156,58 @@ check_directory_links() (
 )
 # The runtime owns prefix policy. Creation and cleanup use one exact grant.
 # Verify side effects under a private host root, including non-ASCII names.
+# Exact replacement never changes an earlier inode or follows a link.
+check_atomic_files() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local inputs="$PWD/../programs/inputs/io"
+    local source="$inputs/Replace.terl" name=δ/state
+    mkdir -p "$work/atomic/δ"
+    cd "$work/atomic"
+    env -i "$tools/Compile" --build --std "$standard" replace.bin "$source"
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" native "$source"
+    env -i "$tools/RunImage" --emit-host replace.bin replay
+    cmp native replay
+    printf old > "$name"
+    ln "$name" δ/before
+    env -i "$tools/Compile" --run --allow-process --std "$standard" "$source" -- "$name" denied | grep -F 'main = true'
+    env -i "$tools/RunImage" replace.bin --allow-write "$name" --allow-create "$name" --allow-replace δ \
+        -- "$name" denied | grep -Fx 'main = true'
+    test "$(cat "$name")" = old
+    env -i "$tools/Compile" --run --allow-replace "$name" --std "$standard" "$source" -- "$name" | grep -F 'main = true'
+    test "$(cat δ/before)" = old
+    test "$(stat -c %a "$name")" = 600
+    printf '\000\012\200\377' | cmp - "$name"
+    env -i "$tools/RunImage" replace.bin --allow-replace "$name" -- "$name" empty | grep -Fx 'main = true'
+    test ! -s "$name"
+    env -i ./native "$PWD/$name" | grep -Fx true
+    env -i ./replay .hidden | grep -Fx true
+    cmp .hidden "$name"
+    ln -s before δ/link
+    ln -s δ alias
+    mkfifo δ/pipe
+    local bad
+    for bad in alias/new δ/link δ/pipe δ/ absent/path; do
+        env -i "$tools/RunImage" replace.bin --allow-replace "$bad" -- "$bad" error | grep -Fx 'main = true'
+    done
+    test -L δ/link
+    test ! -e δ/new
+    test -p δ/pipe
+    test "$(cat δ/before)" = old
+    test "$(ls -A δ | wc -l)" = 4
+    rm -- replace.bin native replay
+)
+check_temporary_publication() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/io/TemporaryPublish.terl"
+    local root="$work/publication" grant=(--allow-temporary-publish grant-)
+    mkdir -p "$root"
+    env -i TMPDIR="$root" "$tools/Compile" --run --std "$standard" "${grant[@]}" "$source" | grep -F 'main = true'
+    test -z "$(ls -A "$root")"
+    env -i "$tools/Compile" --build --std "$standard" "$work/publish.bin" "$source"
+    env -i TMPDIR="$root" "$tools/RunImage" "$work/publish.bin" "${grant[@]}" | grep -Fx 'main = true'
+    test -z "$(ls -A "$root")"
+    rm -- "$work/publish.bin"
+)
 check_temporary_directories() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
     local source="$PWD/../programs/inputs/io/Temporary.terl"
@@ -362,6 +449,23 @@ check_host_identity() (
     cmp host replay
     env -i ./host | grep -Fx true
 )
+# Run the emitted application as well as the VM entry. A successful
+# assembler return alone does not establish a valid executable.
+check_host_inputs() {
+    local path source out
+    for path in json/Fields numeric/Negation time/Wait; do
+        source="../programs/inputs/$path.terl"
+        out="$work/${path##*/}"
+        env -i "$tools/Compile" --run --std ../../std "$source" | grep -Fx "$source main = true"
+        env -i "$tools/Compile" --build --std ../../std "$out.bin" "$source"
+        env -i "$tools/RunImage" "$out.bin" | grep -Fx 'main = true'
+        env -i "$tools/Compile" --build --target linux-x86_64-host --std ../../std "$out" "$source"
+        env -i "$tools/RunImage" --emit-host "$out.bin" "$out.copy"
+        cmp "$out" "$out.copy"
+        env -i "$out" | grep -Fx true
+        rm -- "$out.bin" "$out" "$out.copy"
+    done
+}
 run_native_suite() {
     local compiler=$1
     env -i "$compiler" --build-tests --target linux-x86_64-tests --list \
@@ -371,13 +475,61 @@ run_native_suite() {
     # Repeat the same assertions without a prepared standard library.
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
-    for name in scalar text map project list indexing reflection float bytes results booleans options units directories files \
-        bit_strings generators ranges objects file_bytes file_digest effects task_mail mailboxes assertions \
+    for name in scalar text map map_revision project list indexing reflection float bytes results booleans options units directories directory_errors files \
+        environment completed shrink digest_prefix git_errors data_json tagged_json integer_json list_json \
+        bit_strings generators ranges objects file_bytes file_digest effects task_mail mailboxes boolean_mailboxes actor_dispatch \
+        actor_cancel actor_recovery actor_owner actor_state actor_journal actor_inventory \
+        replace_bytes temporary_publish json_fields number_negation host_wait assertions \
         list_ranges arguments file_clock yielding_tasks yielding_json json_effects list_memory timed_tasks cancellation waiting processes conditions console list_files isolation; do
         grep -qx "cold_library=$name" "$work/cold"
     done
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/cold" | sort | cmp - "$work/expected"
 }
+# A script can start with receiver declarations and then a grouped expression.
+check_script_receivers() {
+    local source=../programs/inputs/scripts/Receivers.terls
+    env -i "$tools/Compile" --run --std ../../std "$source"
+    env -i "$tools/Compile" --build --std ../../std "$work/receivers.bin" "$source"
+    env -i "$tools/RunImage" "$work/receivers.bin"
+    env -i "$tools/RunImage" --emit-host "$work/receivers.bin" "$work/receivers"
+    env -i "$work/receivers"
+    rm -- "$work/receivers.bin" "$work/receivers"
+}
+# The execution plan outlives the source package. Keep module addresses,
+# original spellings, trap locations and coverage diagnostics observable.
+check_source_execution() (
+    set -eo pipefail
+    local dir="$work/source-execution" expected status
+    tools=$(realpath "$tools")
+    mkdir "$dir"
+    cd "$dir"
+    cat > Values.terl <<'TERLAN'
+module probe.Values.
+pub struct Cell {value: Int}.
+pub type Present(value: Int).
+pub wrap(n: Int): Cell -> Cell(n).
+pub found(n: Int): Present -> Present(n).
+TERLAN
+    for expected in Cell Present; do
+        local method=wrap
+        if [[ $expected == Present ]]; then method=found; fi
+        printf 'import probe.Values.{%s as Item, %s as make}. module probe.Main. pub main(): Item -> make(7).\n' "$expected" "$method" > Main.terl
+        env -i "$tools/Compile" --run Main.terl Values.terl | grep -Fx "Main.terl main = $expected"
+        env -i "$tools/RunImage" "$tools/compiler.bin" -- --run Main.terl Values.terl | grep -Fx "Main.terl main = $expected"
+    done
+    cat > Broken.terl <<'TERLAN'
+module probe.Broken.
+divide(x: Int): Int -> 3 div x.
+@test pub broken(): Bool -> divide(0) == 1.
+@test pub next(): Bool -> true.
+TERLAN
+    status=0
+    env -i "$tools/Compile" --test --coverage-source absent Broken.terl > source.out 2> source.err || status=$?
+    test "$status" = 80
+    grep -F 'Broken.terl:2:' source.err | grep -F '[exec.arithmetic]'
+    grep -Fx 'Broken.terl next = ok' source.out
+    grep -Fx 'Unmatched coverage source absent' source.err
+)
 # A trapped child must not prevent a later entry from running. The
 # interpreter in each child has the ordinary guest limits. Compare
 # charged work and check the coverage union in the supervising parent.
@@ -642,6 +794,32 @@ check_large_index() {
         "$work/large-index" ../programs/inputs/snapshots/LargeIndex.terl
     env -i "$work/large-index" | grep -Fx true
 }
+# Many distinct names share prefixes, including one complete component
+# versus two. Reach the final module through a record with similar fields.
+check_name_index() {
+    local graph="$work/names" i stem=ReferenceSessionMarketObservationProvider
+    mkdir "$graph"
+    for ((i=0;i<640;i++)); do
+        printf 'module index.branch%d.%s. pub id(): Int -> %d.\n' "$i" "$stem" "$i" > "$graph/M$i.terl"
+    done
+    cat > "$graph/Model.terl" <<'TERLAN'
+module indexbranch639.ReferenceSessionMarketObservationProvider.
+pub struct Reading { amount: Int, amounts: Int }.
+TERLAN
+    cat > "$graph/Check.terl" <<'TERLAN'
+import index.branch639.ReferenceSessionMarketObservationProvider.{id}.
+import indexbranch639.ReferenceSessionMarketObservationProvider.{Reading}.
+module index.Check.
+
+@test
+pub resolve_segments_and_fields(): Bool ->
+    let value = Reading(id(), 7);
+    value.amount == 639 and value.amounts == 7.
+TERLAN
+    env -i "$tools/Compile" --build-tests --std ../../std "$work/names.bin" "$graph"
+    env -i "$tools/RunImage" "$work/names.bin" | grep -Fx 'resolve_segments_and_fields = ok'
+    rm -- "$work/names.bin"
+}
 check_package_namespaces() {
     # Two distinct packages can contribute different modules to one namespace.
     # Their shared dependency must be visited once, with its tests excluded.
@@ -670,7 +848,10 @@ check_package_namespaces() {
 
     env -i "$tools/Compile" --build --target linux-x86_64-host --std ../../std \
         "$work/project-roots" src ../vm/src tests/ProjectRoots.terls
-    env -i "$work/project-roots" "$graph/app" "$work/joined.bin"
+    mkdir -p "$graph/invalid/src/measure"
+    cp "$graph/base/terlan.toml" "$graph/invalid/"
+    printf 'module outside.Base.\n' > "$graph/invalid/src/measure/Base.terl"
+    env -i "$work/project-roots" "$graph/app" "$work/joined.bin" "$graph/invalid"
 
     cp "$graph/width/src/measure/Width.terl" "$graph/height/src/measure/"
     status=0
@@ -697,13 +878,455 @@ check_build_rejection() {
     grep -Fq "[$expected]" "$work/rejected"
     test ! -e "$work/rejected.bin"
 }
+check_json_rejections() {
+    local imports='import std.collections.Map.
+        import std.core.Option.{Some}.
+        import std.data.Json.'
+    local input
+    for input in 'Map[Int, String]()' 'Map({true, "x"})' '[Map({1, true})]' \
+        'Map({"key", Some(1)})' 'Map({"key", Private()})' 'Map({"child", Child()})'; do
+        check_build_rejection lower.generic "$imports" "
+            struct Private {#secret: String = \"hidden\"}.
+            struct Child includes Private {id: Int = 0}.
+            pub main(): Bool -> Json.encode($input).is_null()."
+    done
+}
+check_transfer_rejections() {
+    local imports='import std.collections.List.
+        import std.core.Option.{None, Option}.
+        import std.vm.Cluster.{SendAcrossNode}.
+        import std.vm.PersistentActor.{Persistable}.
+        import std.vm.Process.
+        import std.vm.Process.{ActorMessage, Monitor, Process}.'
+    local store='store[T: Persistable](value: T): T -> value.persist().'
+    local override='impl Persistable for Packet { (packet: Packet) persist(): Packet -> packet. }.'
+    # Never infer evidence from a particular value or trust an identity validator.
+    local body
+    for body in '' "$override"; do
+        check_build_rejection lower.generic "$imports" "struct Packet {value: List[Process[Int]]}. $body $store
+            pub main(): Bool -> let saved = store(Packet([])); true."
+        check_build_rejection lower.generic "$imports" "struct Packet {value: (Int) -> Int}. $body $store
+            pub main(): Bool -> let saved = store(Packet((x: Int) -> x)); true."
+        check_build_rejection lower.generic "$imports" "struct Packet {value: Option[Monitor[Int]]}. $body $store
+            pub main(): Bool -> let saved = store(Packet(None)); true."
+    done
+    check_build_rejection lower.generic "$imports" "$store
+        struct Packet {value: Int}.
+        impl Persistable for Packet { (packet: Packet) persist(): Int -> packet.value. }.
+        pub main(): Bool -> let saved = store(Packet(42)); true."
+    check_build_rejection lower.generic "$imports" "$store
+        struct Envelope[T] {value: Option[T]}.
+        pub main(): Bool -> let saved = store(Envelope[Process[Int]](None)); true."
+    check_build_rejection lower.generic "$imports" "$store
+        type Alias = Process[Int].
+        struct Base {hidden: List[Alias]}.
+        struct Packet includes Base {value: Int}. $override
+        pub main(): Bool -> let saved = store(Packet {value: 42, hidden: []}); true."
+    check_build_rejection lower.generic "$imports" "$store
+        struct Packet {next: List[Packet], #hidden: List[Process[Int]]}. $override
+        pub main(): Bool -> let saved = store(Packet {next: [], #hidden: []}); true."
+    check_build_rejection lower.generic "$imports" "$store
+        opaque type Secret = Int.
+        struct Packet {value: List[Secret]}.
+        pub main(): Bool -> let saved = store(Packet([])); true."
+    check_build_rejection lower.generic "$imports" 'struct Address {reply: Process[Int]}.
+        impl SendAcrossNode for Address { (a: Address) transfer(): Address -> a. }.
+        send[T: SendAcrossNode](value: T): T -> value.transfer().
+        pub main(): Bool -> let sent = send(Address(Process.current[Int]())); true.'
+    check_build_rejection lower.generic "$imports" 'struct Callback {run: (Int) -> Int}.
+        send[T: ActorMessage](value: T): T -> value.message().
+        pub main(): Bool -> let sent = send(Callback((x: Int) -> x)); true.'
+    check_build_rejection lower.generic '' 'trait Persistable[T] { (value: T) persist(): T -> value. }.
+        struct Packet {value: Int}.
+        store[T: Persistable](value: T): T -> value.persist().
+        pub main(): Bool -> store(Packet(42)).value == 42.'
+}
+check_callback_rejections() {
+    # A same-named method alone does not establish a trait. An explicit
+    # implementation must still provide a compatible result.
+    local body
+    for body in '(x: Other) to_string(): String -> "no".' \
+        'impl Show for Other { (x: Other) to_string(): Int -> x.i. }.'; do
+        check_build_rejection lower.generic 'import std.core.String.{Show}.' "
+            struct Other {i: Int}.
+            $body
+            render(x: Show): String -> x.to_string().
+            apply[T](v: T, f: (T) -> String): String -> f(v).
+            pub main(): String -> apply(Other(7), render)."
+    done
+}
+# Exercise the exact wire limits in separate launches. A full record needs
+# an explicit guest budget above the default, even for one 16 MiB snapshot.
+check_store_limits() (
+    local dir="$work/store" i size action expected before
+    mkdir "$dir"
+    env -i "$tools/Compile" --build --std ../../std "$dir/guest.bin" ../programs/inputs/store/Boundary.terl
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std ../../std "$dir/Launch" ../vm/src ../vm/scripts/StoreLimits.terls
+    cd "$dir"
+    check_action() {
+        timeout 20s env -i ./Launch guest.bin "$1"
+    }
+    truncate -s 16777217 payload
+    check_action too_large
+    test ! -e journal
+    i=0
+    for action in checkpoint second third fourth; do
+        i=$((i + 1))
+        size=16777216
+        # Header, snapshot and three record frames plus the hex digest take 110 bytes.
+        if test "$i" = 4; then size=$((size - 110)); fi
+        truncate -s "$size" payload
+        printf "\\00$i" | dd of=payload conv=notrunc status=none
+        printf '\377' | dd of=payload bs=1 seek=$((size - 1)) conv=notrunc status=none
+        check_action "$action"
+    done
+    test "$(stat -c%s journal)" = 67108864
+    expected=$(head -c -64 journal | sha256sum)
+    test "$(tail -c 64 journal)" = "${expected%% *}"
+    before=$(sha256sum journal)
+    for action in restore low_fuel low_memory overflow; do check_action "$action"; done
+    test "$(sha256sum journal)" = "$before"
+    truncate -s 67108865 journal
+    check_action oversize
+    test "$(stat -c%s journal)" = 67108865
+    rm -- journal payload guest.bin Launch
+)
+# A saved image and the source compiler must select the same native
+# operations and preserve every entry across emission.
+check_native_replay() {
+    env -i "$tools/Compile" --build-tests --target linux-x86_64-tests --list --std ../../std \
+        "$work/suite" "$@" > "$work/discovery"
+    env -i "$tools/RunImage" --emit-tests "$work/scheduled.bin" "$work/replay"
+    cmp "$work/suite" "$work/replay"
+    check_suite
+    awk '/ = ok$/ {print $(NF-2)}' "$work/saved" | sort | cmp - "$work/passed"
+    rm -- "$work/suite" "$work/replay"
+}
+
+# A failed arithmetic branch must trap before the comparison. A false
+# return alone is insufficient, so verify the VM trap and native status.
+check_execution_traps() {
+    cat > "$work/NumericTraps.terl" <<'TERLAN'
+module probe.NumericTraps.
+add(a: Number, b: Number): Number -> a + b.
+divide(a: Number, b: Number): Number -> a / b.
+negative(n: Number): Number -> -n.
+@test pub overflow(): Bool -> add(9_223_372_036_854_775_807, 1) == 0 or true.
+@test pub negative_limit(): Bool -> negative(-9_223_372_036_854_775_808) == 0 or true.
+@test pub invalid_quotient(): Bool -> divide(-9_223_372_036_854_775_808, -1) == 0 or true.
+@test pub integer_zero(): Bool -> divide(5, 0) == 0 or true.
+@test pub negative_zero(): Bool -> divide(5, -0.0) == 0 or true.
+@test pub non_finite(): Bool -> add(1e308, 1e308) == 0 or true.
+@test pub survived(): Bool -> add(2, 0.5) == 2.5.
+TERLAN
+    printf '[exec.arithmetic]\n%.0s' {1..6} > "$work/expected.codes"
+    check_traps "$work/NumericTraps.terl"
+
+    cat > "$work/MailTraps.terl" <<'TERLAN'
+import std.collections.List.
+import std.data.Json.
+import std.vm.{Message, Process}.
+import std.vm.Process.{ActorMessage}.
+module probe.MailTraps.
+struct Bad implements ActorMessage {cb: () -> Int}.
+struct Cell implements ActorMessage {cells: List[Json]}.
+@test pub callback(): Bool ->
+    let target = Process.current[Bad]();
+    _ <- target.send(Message.wrap[Bad](Bad(() -> 1)));
+    true.
+@test pub root(): Bool ->
+    let target = Process.current[Cell]();
+    _ <- target.send(Message.wrap[Cell](Cell([Json.int(42)])));
+    true.
+@test pub miss(): Bool ->
+    let target = Process.current[Int]();
+    _ <- target.send(Message.wrap[Int](1));
+    Process.receive[Bool]().unwrap() or true.
+@test pub survived(): Bool -> true.
+TERLAN
+    printf '%s\n' '[exec.message_value]' '[exec.message_value]' '[exec.blocked]' > "$work/expected.codes"
+    check_traps "$work/MailTraps.terl"
+
+    cat > "$work/EffectTraps.terl" <<'TERLAN'
+import std.collections.List.
+import std.core.Effect.
+import std.vm.Process.
+
+module probe.EffectTraps.
+
+struct Record[T] {items: List[T]}.
+
+unexpected(item: Int): Int -> 1 div (item - item).
+
+@test pub failed(): Bool ->
+    Effect.fail[Record[Int], Int](Record([7])).map(unexpected).run() == 0 or true.
+
+@test pub cancelled(): Bool ->
+    Effect.cancelled[Int]().map(unexpected).run() == 0 or true.
+
+@test pub address(): Bool ->
+    let _plan = Effect.fail[Record[Process[Int]], Int](Record([Process.current[Int]()]));
+    true.
+
+@test pub callback(): Bool ->
+    let _plan = Effect.fail[Record[(Int) -> Int], Int](Record([unexpected]));
+    true.
+
+@test pub survived(): Bool -> true.
+TERLAN
+    printf '%s\n' '[exec.failed]' '[exec.cancelled]' '[exec.failure_value]' '[exec.failure_value]' > "$work/expected.codes"
+    check_traps "$work/EffectTraps.terl"
+
+    # A test runner treats every nonzero exit as a failure. Verify each
+    # native terminal reason separately so a callback trap cannot pass.
+    local expected plan status
+    for expected in 81 82; do
+        case "$expected" in
+            81) plan='Effect.fail[Int, Int](7)' ;;
+            82) plan='Effect.cancelled[Int]()' ;;
+        esac
+        cat > "$work/Terminal.terl" <<TERLAN
+import std.core.Effect.
+module probe.Terminal.
+unexpected(n: Int): Int -> 1 div (n - n).
+pub main(): Int -> $plan.map(unexpected).run().
+TERLAN
+        env -i "$tools/Compile" --build --target linux-x86_64 --std ../../std "$work/terminal" "$work/Terminal.terl"
+        status=0
+        env -i "$work/terminal" || status=$?
+        test "$status" = "$expected"
+        rm -- "$work/terminal"
+    done
+}
+
+check_traps() {
+    local source=$1 mode status
+    env -i "$tools/Compile" --build-tests --std ../../std "$work/traps.bin" "$source"
+    env -i "$tools/RunImage" --emit-tests "$work/traps.bin" "$work/traps"
+    for mode in direct saved native; do
+        status=0
+        case "$mode" in
+            direct) env -i "$tools/Compile" --test --profile --std ../../std "$source" ;;
+            saved) env -i "$tools/RunImage" "$work/traps.bin" --profile ;;
+            native) env -i "$work/traps" ;;
+        esac > "$work/$mode" 2>&1 || status=$?
+        test "$status" = 80
+        if [[ $mode == native ]]; then
+            awk '/ = failed$/ {print $2}' "$work/$mode" | cmp - "$work/direct.traps"
+        else
+            awk '/ ok=false .*\[exec\./ {for(i=2;i<=NF;i++) if ($i ~ /^execute_ns=/) print $(i-1)}' "$work/$mode" > "$work/$mode.traps"
+            awk '/ ok=false .*\[exec\./ {for(i=2;i<=NF;i++) if ($i ~ /^\[exec\./) print $i}' "$work/$mode" | cmp - "$work/expected.codes"
+        fi
+        grep -q 'survived = ok$' "$work/$mode"
+    done
+    cmp "$work/direct.traps" "$work/saved.traps"
+    rm -- "$work/traps" "$work/traps.bin"
+}
+check_json_expansion() {
+    local status mode
+    cat > "$work/Expansion.terl" <<'TERLAN'
+import std.data.Json.
+import std.data.Json.{Json}.
+module probe.Expansion.
+grow(value: Json, depth: Int): Json ->
+    if {
+        depth == 0 -> value;
+        _ -> grow(Json.array().push(value).push(value), depth - 1)
+    }.
+@test
+pub shared_tree_exhausts_budget(): Bool ->
+    grow(Json.string("abcdefgh"), 24).to_string() != "".
+@test
+pub next_entry_starts_clean(): Bool ->
+    grow(Json.int(1), 2).to_string() == "[[1,1],[1,1]]".
+TERLAN
+    env -i "$tools/Compile" --build-tests --std ../../std "$work/expand.bin" "$work/Expansion.terl"
+    env -i "$tools/RunImage" --emit-tests "$work/expand.bin" "$work/expand"
+    for mode in direct saved native; do
+        status=0
+        case "$mode" in
+            direct) env -i "$tools/Compile" --test --profile --std ../../std "$work/Expansion.terl" ;;
+            saved) env -i "$tools/RunImage" "$work/expand.bin" --profile ;;
+            native) env -i "$work/expand" ;;
+        esac > "$work/$mode" 2>&1 || status=$?
+        test "$status" = 80
+        if [[ $mode == native ]]; then
+            grep -q 'shared_tree_exhausts_budget = failed$' "$work/native"
+        else
+            grep -q 'shared_tree_exhausts_budget .*ok=false .*\[exec\.fuel\]' "$work/$mode"
+        fi
+        grep -q 'next_entry_starts_clean = ok$' "$work/$mode"
+    done
+    rm -- "$work/expand" "$work/expand.bin"
+}
+
+check_bound_inputs() {
+    local imports='import std.core.Option.{None, Option, Some}.'
+    local declarations='trait Read[T, V] { (x: T) read(): V. }.
+        struct Source {}.
+        impl Read[Option[Int]] for Source {
+            (x: Source) read(): Option[Int] -> Some(2).
+        }.
+        pick[S: Read[V], V](s: S, default_value: V): V -> s.read().'
+    check_build_rejection lower.generic "$imports" "$declarations
+        pub main(): Bool -> pick(Source(), Some(\"wrong\")) == None."
+    check_build_rejection lower.generic "$imports" "$declarations
+        pub main(): Bool -> pick[Source, None](Source(), None) == None."
+    check_build_rejection lower.generic "$imports" "$declarations
+        struct Other {}.
+        impl Read[Option[String]] for Other {
+            (x: Other) read(): Option[String] -> None.
+        }.
+        both[A: Read[V], B: Read[V], V](a: A, b: B, fallback: V): V -> a.read().
+        pub main(): Bool -> both(Source(), Other(), None) == None."
+    local packets='struct Packet[V] {payload: V}.
+        struct Reader {}.
+        trait Decode[S, Input, Output] { (s: S) read(input: Input): Output. }.
+        impl Decode[Packet[T], T] for Reader {
+            (s: Reader) read(input: Packet[T]): T -> input.payload.
+        }.'
+    check_build_rejection lower.generic "" "$packets
+        pub main(): Bool -> Reader().read(1)."
+    check_build_rejection lower.generic "" "$packets
+        decode[S: Decode[I, R], I, R](s: S, input: I, fallback: R): R -> s.read(input).
+        pub main(): Bool -> decode(Reader(), Packet {payload: 1}, false)."
+    check_build_rejection lower.type "" "$packets
+        pub main(): Bool -> Reader().read(Packet {payload: 1})."
+}
+check_actor_dispatch() {
+    local turns=../programs/tests/actors target
+    cat > "$work/Dispatch.terl" <<'TERLAN'
+import actors.Turns.
+
+module probe.Dispatch.
+
+pub main(): Bool ->
+    Turns.woken_receiver_keeps_its_turn()
+        and Turns.logical_deadlines_wake_the_earlier_peer_first()
+        and Turns.retired_address_cannot_reach_the_next_worker()
+        and Turns.suspended_call_keeps_managed_locals_through_collection()
+        and Turns.nested_read_cannot_consume_a_reserved_candidate()
+        and Turns.busy_peer_cannot_consume_the_launch_before_parent_resumes().
+TERLAN
+    env -i "$tools/Compile" --run --std ../../std "$turns" "$work/Dispatch.terl" | grep -Fx "$work/Dispatch.terl main = true"
+    env -i "$tools/Compile" --build --std ../../std "$work/dispatch.bin" "$turns" "$work/Dispatch.terl"
+    env -i "$tools/RunImage" "$work/dispatch.bin" | grep -Fx 'main = true'
+    env -i "$tools/RunImage" --emit-host "$work/dispatch.bin" "$work/replay"
+    for target in linux-x86_64 linux-x86_64-host; do
+        env -i "$tools/Compile" --build --target "$target" --std ../../std "$work/dispatch" "$turns" "$work/Dispatch.terl"
+        if [[ $target == linux-x86_64-host ]]; then cmp "$work/dispatch" "$work/replay"; fi
+        env -i "$work/dispatch" | grep -Fx true
+        rm -- "$work/dispatch"
+    done
+    rm -- "$work/replay" "$work/dispatch.bin"
+    cat > "$work/ActorTraps.terl" <<'TERLAN'
+import std.core.Unit.
+import std.vm.{Message, Process}.
+
+module probe.ActorTraps.
+
+pub spawn_18(): Unit ->
+    _ <- Process.receive[Int]();
+    Unit.
+
+@test pub blocked(): Bool ->
+    let _peer = Process.entry[Int](18).spawn();
+    Process.receive[Bool]().unwrap() or true.
+
+@test pub skipped(): Bool ->
+    let peer = Process.entry[Int](18).spawn();
+    _ <- peer.send(Message.wrap[Int](8));
+    let me = Process.current[Int]();
+    _ <- me.send(Message.wrap[Int](3));
+    Process.receive_where[Int]((x: Int) -> x > 3).unwrap() == 3 or true.
+
+@test pub survived(): Bool -> true.
+TERLAN
+    printf '%s\n' '[exec.blocked]' '[exec.blocked]' > "$work/expected.codes"
+    check_traps "$work/ActorTraps.terl"
+}
+check_channel_bounds() {
+    local imports='import std.vm.Process.'
+    local definitions='obtain[T](): Process[T] -> Process.current[T]().
+        relay[V](): Process[V] -> obtain[V]().
+        struct Pair[A, B] {a: A, b: B}.
+        both[A, B](): Process[Pair[A, B]] -> relay[Pair[A, B]]().
+        twice[T](): Process[Pair[T, T]] -> both[T, T]().'
+    local fields
+    printf -v fields 'Int, %.0s' {1..61}
+    local small="{${fields}Bool}" large="{${fields}Bool, String}"
+    # Pair plus its two tuple arguments uses exactly 128 nodes.
+    printf '%s\nmodule demo.Channel.\n%s\n' "$imports" "$definitions
+        identity(x: Int): Int -> x.
+        reflect[T](x: T): Type -> type_of(x).
+        shared[T](x: T): Type ->
+            let handle = relay[T]();
+            reflect(x).
+        pub main(): Bool ->
+            let pair = both[$small, $large]();
+            let repeated = twice[$small]();
+            shared(true) == type_of(true) and reflect(identity) == type_of(identity)." > "$work/Channel.terl"
+    env -i "$tools/Compile" --build --std ../../std "$work/channel.bin" "$work/Channel.terl"
+    env -i "$tools/RunImage" "$work/channel.bin" > "$work/channel.out" 2>&1
+    grep -Fxq 'main = true' "$work/channel.out"
+    check_build_rejection lower.generic "$imports" "$definitions
+        pub main(): Bool -> let channel = both[$large, $large](); true."
+    check_build_rejection lower.generic "$imports" "$definitions
+        pub main(): Bool -> let channel = twice[$large](); true."
+    check_build_rejection lower.generic "$imports" "$definitions
+        pub main(): Bool -> let channel = relay[(Int) -> Int](); true."
+}
+
+check_state_joins() {
+    local imports='import std.core.Option.{None, Some, Option}.'
+    local declarations='type Idle. type Busy. type Unrelated.
+        type State = Idle | {Busy, Int}.
+        struct Machine {state: State}.'
+    local arm
+    for arm in '{Busy, true}' '{Busy, 1, 2}' '{Unrelated, 1}' '{1, 1}';do
+        check_build_rejection lower.type "$imports" "$declarations
+            step(active: Bool): Option[Machine] ->
+                when {
+                    Some(next) <- if { active -> Some(Idle); _ -> Some($arm) }
+                } else { _ -> None };
+                Some(Machine {state: next}).
+            pub main(): Bool -> step(true) != None."
+    done
+    check_build_rejection lower.type "$imports" "$declarations
+        step(active: Bool): Option[Machine] ->
+            when {
+                Some(next) <- if { active -> Some({Busy, 1}); _ -> Some({Unrelated, 1}) }
+            } else { _ -> None };
+            Some(Machine {state: next}).
+        pub main(): Bool -> step(true) != None."
+}
+
 check_guest_replay() {
+    check_state_joins
+    check_channel_bounds
+    check_actor_dispatch
+    check_bound_inputs
+    check_json_rejections
+    check_transfer_rejections
+    check_callback_rejections
+    check_build_rejection lower.generic '' 'trait Check[T] { (value: T) valid(): Bool -> true. }.
+        struct Packet[T] implements Check {data: T}.
+        (packet: Packet[V]) valid(): Int -> 0.
+        accepted[T: Check](value: T): Bool -> value.valid().
+        pub main(): Bool -> accepted(Packet(42)).'
     # Semantic descriptors cannot be forged from their storage. The
     # operand must still resolve even if its descriptor is known.
     check_build_rejection lower.type '' 'pub main(): Bool -> type_of(1) == 1.'
     check_build_rejection lower.type '' 'pub main(): Bool -> type_of(1) == {0, 2}.'
     check_build_rejection lower.type '' 'pub main(): Bool -> is_type(1, Missing).'
     check_build_rejection lower.call '' 'pub main(): Bool -> type_of(unknown(1)) == Int.'
+    # Declaring a union's membership cannot excuse an incompatible receiver.
+    check_build_rejection lower.generic '' 'trait Visible[T] { (x:T) visible():Bool. }.
+        type Left. type Right. type Choice implements Visible = Left | Right.
+        (x:Choice) visible():Int -> 1.
+        check[T:Visible](x:T):Bool -> x.visible().
+        choose():Choice -> Left.
+        pub main():Bool -> check(choose()).'
     # Subscripts require the actual platform contract. Never redirect a
     # read to a namesake, or discard a command's updated receiver.
     local index_import='import std.collections.Index.{IndexGet, IndexSet}.'
@@ -755,31 +1378,95 @@ pub main(): Option[Side] -> Some(2).'
     grep -Fq '[decl.period]' "$work/removed"
     test ! -e "$work/removed.bin"
 
-    for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
+    local -a grants roots
+    for suite in ../programs/tests/{tasks,mail,mail/Actors.terl,actors,inbox,transfer,overloads,numeric} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
-        ../../std/data/{JsonParse,JsonProjection,JsonProperty}Test.terl \
+        ../programs/tests/interpolation ../vm/tests/vm/JsonParserTest.terl tests/frontend/linking/LibraryFileTest.terl \
+        ../../std/data/{Json,JsonMap,JsonParse,JsonProjection,JsonProperty}Test.terl \
         ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl \
         ../../std/core/StringRangeTest.terl \
         ../../std/io/{Path,PathProperty}Test.terl \
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
         ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
+        ../../std/collections/{Iterable,Map,Set}Test.terl \
+        ../../std/core/{Effect,Equal,Functional,Option,OrderingTrait,Result,StringInterpolation,Unit}Test.terl \
+        ../../std/time/ClockTest.terl ../../tests/language/{InlineTraitRecord,VmElapsed}Test.terl \
+        ../../tests/language/{VmRecordMessage,VmServiceActor}Test.terl ../../std/vm/{Process,Task,PersistentActor}Test.terl \
+        ../../tests/language/{VmSupervisorPolicy,VmSupervisorRestart,VmTemporaryChild,VmSupervisorRuntime,VmDurableStore,VmTypedPersistence,VmTypedStore}Test.terl \
+        ../../tests/types/{ForwardedEvidence,Reflection,CollectionIdentity,ValuedIdentity,IntrinsicResult}Test.terl \
+        ../../tests/types/StructuralKeysTest.terl \
         ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,OptionLayoutTest,TupleProjectionTest,ReceiverPositionTest,UnionPatternTest,ValuedProjectionTest}.terl; do
-        env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
-        env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "$suite"
-        env -i "$tools/RunImage" "$work/scheduled.bin" --profile > "$work/saved" 2>&1 || { tail -30 "$work/saved"; return 1; }
+        grants=()
+        roots=("$suite")
+        case "$suite" in
+            */mail/Actors.terl) roots+=("../programs/tests/mail/Side.terl" "../programs/tests/mail/Services.terl") ;;
+            */interpolation|*/LibraryFileTest.terl) roots=(src ../vm/src "$suite") ;;
+            */JsonParserTest.terl) roots=(../vm/src "$suite") ;;
+            */VmSupervisorRuntimeTest.terl)
+                grants=(--allow-temporary terlan-supervision- --allow-temporary-store terlan-supervision-/counter.log) ;;
+            */VmTypedPersistenceTest.terl)
+                grants=(--allow-temporary terlan-typed-recovery- --allow-temporary-store terlan-typed-recovery-/stock.log) ;;
+            */VmTypedStoreTest.terl)
+                grants=(--allow-temporary terlan-state- --allow-temporary-store terlan-state-/item
+                        --allow-temporary-publish terlan-damaged- --allow-temporary-store terlan-damaged-/item) ;;
+            */VmDurableStoreTest.terl)
+                grants=(--allow-temporary terlan-store- --allow-temporary-store terlan-store-/journal) ;;
+        esac
+        env -i "$tools/Compile" --test --profile --std ../../std "${grants[@]}" "${roots[@]}" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
+        env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "${roots[@]}"
+        env -i "$tools/RunImage" "$work/scheduled.bin" --profile "${grants[@]}" > "$work/saved" 2>&1 || { tail -30 "$work/saved"; return 1; }
+        case "$suite" in
+            */EffectTest.terl|*/PersistentActorTest.terl|*/ForwardedEvidenceTest.terl|\
+            */actors|*/mail/Actors.terl|*/StructuralKeysTest.terl|*/VmRecordMessageTest.terl|\
+            */inbox|*/ReflectionTest.terl|*/CollectionIdentityTest.terl|*/ValuedIdentityTest.terl|*/IntrinsicResultTest.terl|\
+            */numeric|*/overloads|*/core/TaskTest.terl|*/interpolation|*/JsonParserTest.terl|*/data/Json*Test.terl)
+                check_native_replay "${roots[@]}" ;;
+        esac
         rm -- "$work/scheduled.bin"
         case "$suite" in
+            */numeric) count=15 ;;
+            */overloads) count=23 ;;
             */tasks) count=21 ;;
-            */mail) count=28 ;;
-            */TaskTest.terl) count=8 ;;
+            */mail) count=51 ;;
+            */mail/Actors.terl) count=23 ;;
+            */actors) count=6 ;;
+            */inbox) count=7 ;;
+            */EffectTest.terl) count=13 ;;
+            */ForwardedEvidenceTest.terl) count=3 ;;
+            */ReflectionTest.terl) count=12 ;;
+            */CollectionIdentityTest.terl) count=5 ;;
+            */ValuedIdentityTest.terl) count=15 ;;
+            */IntrinsicResultTest.terl) count=8 ;;
+            */transfer) count=26 ;;
+            */PersistentActorTest.terl) count=21 ;;
+            */core/TaskTest.terl) count=8 ;;
+            */vm/TaskTest.terl) count=9 ;;
+            */VmSupervisorPolicyTest.terl|*/VmTemporaryChildTest.terl) count=3 ;;
+            */VmSupervisorRuntimeTest.terl) count=1 ;;
+            */VmDurableStoreTest.terl) count=4 ;;
+            */VmTypedPersistenceTest.terl) count=1 ;;
+            */VmTypedStoreTest.terl) count=28 ;;
+            */VmSupervisorRestartTest.terl) count=14 ;;
+            */StructuralKeysTest.terl) count=10 ;;
+            */ClockTest.terl) count=3 ;;
+            */InlineTraitRecordTest.terl) count=1 ;;
+            */VmElapsedTest.terl) count=2 ;;
+            */IterableTest.terl) count=4 ;;
+            */VmRecordMessageTest.terl|*/VmServiceActorTest.terl) count=5 ;;
+            */ProcessTest.terl) count=9 ;;
             */LocalOwnerTest.terl) count=1 ;;
             */NumberTest.terl) count=5 ;;
             */UnionPatternTest.terl) count=6 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
             */JsonParseTest.terl) count=7 ;;
-            */JsonProjectionTest.terl) count=3 ;;
+            */JsonTest.terl) count=44 ;;
+            */interpolation) count=12 ;;
+            */JsonParserTest.terl) count=6 ;;
+            */LibraryFileTest.terl) count=4 ;;
+            */JsonMapTest.terl) count=8 ;;
+            */JsonProjectionTest.terl) count=7 ;;
             */JsonPropertyTest.terl) count=1 ;;
             */RegexTest.terl) count=14 ;;
             */RegexEngineTest.terl) count=20 ;;
@@ -789,15 +1476,27 @@ pub main(): Option[Side] -> Some(2).'
             */PathPropertyTest.terl) count=1 ;;
             */StringRangeTest.terl) count=17 ;;
             */RangeTest.terl) count=24 ;;
-            */ListTest.terl) count=21 ;;
+            */ListTest.terl) count=22 ;;
+            */MapTest.terl) count=15 ;;
+            */SetTest.terl) count=9 ;;
+            */EqualTest.terl) count=12 ;;
+            */OrderingTraitTest.terl) count=3 ;;
+            */FunctionalTest.terl) count=20 ;;
+            */OptionTest.terl) count=29 ;;
+            */ResultTest.terl) count=22 ;;
+            */StringInterpolationTest.terl) count=5 ;;
+            */UnitTest.terl) count=7 ;;
             */RangePropertyTest.terl|*/StatefulPropertyTest.terl) count=2 ;;
             */PropertyTest.terl) count=18 ;;
             */PropertyDistributionTest.terl) count=3 ;;
-            */EnumerableTest.terl) count=14 ;;
+            */EnumerableTest.terl) count=15 ;;
             */BinaryProtocolHelperTest.terl|*/OptionLayoutTest.terl|*/TupleProjectionTest.terl) count=2 ;;
             */KeyedPatternTest.terl|*/ReceiverPositionTest.terl|*/ValuedProjectionTest.terl) count=3 ;;
         esac
         for mode in direct saved; do
+            if [[ $suite == */LibraryFileTest.terl ]]; then
+                grep -Eq '^setup_stages=[1-9][0-9]* .* setup_reads=1$' "$work/$mode"
+            fi
             grep -q "^executed=$count failed=0 .* trapped_steps=0 .* unmetered=0$" "$work/$mode"
             awk '/ host_steps=.* ok=true$/ {print $(NF-6),$(NF-2),$(NF-1)}' \
                 "$work/$mode" > "$work/$mode.charges"
@@ -834,6 +1533,31 @@ check_programs() {
     cmp "$work/direct.charges" "$work/saved.charges"
     echo "Matched $count compiler program tests and guest charges"
 }
+# The bootstrap script is a client of the ordinary build driver. Each
+# fresh worker reads one file, including transitive platform imports.
+check_staged_build() {
+    local driver="$work/stage" image="$work/source.bin" path=../programs/inputs/prepared/CounterMain.terl
+    local platform=../programs/inputs/platform source="$work/StageTest.terl" status=0
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std ../../std \
+        "$driver" src ../vm/src ../programs/bootstrap/host ../programs/bootstrap/Stage.terls
+    env -i "$tools/Compile" --build --std "$platform" "$work/control.bin" "$path"
+    env -i "$driver" "$image" --build --std "$platform" "$work/isolated.bin" "$path" "$path" > "$work/isolated.log"
+    test "$(grep -c '^source=' "$work/isolated.log")" = 2
+    cmp "$work/control.bin" "$work/isolated.bin"
+    env -i "$tools/RunImage" "$work/isolated.bin" | grep -Fx 'main = true'
+    printf 'module stage.StageTest. @test pub stage_ready(): Bool -> true.\n' > "$source"
+    env -i "$tools/Compile" --build-tests "$work/control-tests.bin" "$source"
+    env -i "$driver" "$image" --build-tests "$work/isolated-tests.bin" "$source"
+    cmp "$work/control-tests.bin" "$work/isolated-tests.bin"
+    env -i "$tools/RunImage" "$work/isolated-tests.bin" | grep -Fx 'stage_ready = ok'
+    # Never substitute a cold parse when the supplied worker fails.
+    env -i "$driver" "$work/control.bin" --build --std "$platform" "$work/invalid.bin" "$path" \
+        > "$work/bad-worker" 2>&1 || status=$?
+    test "$status" = 80
+    grep -Fq '[package.read]' "$work/bad-worker"
+    test ! -e "$work/invalid.bin"
+}
+
 # Exercise the same three compiler stages under explicit, independently
 # metered launches. Keep the uninterrupted guest tests above unchanged.
 check_command_replay() {
@@ -1025,7 +1749,7 @@ check_project_replay() {
     env -i "$tools/Compile" --session --std ../programs/inputs/platform "$project" "$project" \
         > "$work/projects" 2>&1
     grep -Eq '^project=.* scans=0 parses=0 resolved_modules=0 linked_modules=0$' "$work/projects"
-    for suite in generics:94 records:9 traits:21 tasks:21 mail:28 overloads:23; do
+    for suite in generics:94 records:9 traits:22 tasks:21 mail:51 overloads:23; do
         matrix="../programs/tests/${suite%:*}"
         count=${suite#*:}
         env -i "$tools/Compile" --session-tests --std ../../std "$matrix" "$matrix" \
@@ -1068,15 +1792,21 @@ case "${1:-}" in
         check_conditionals
         check_long_conditions
         check_large_index
+        check_source_execution
         check_isolation
         check_coverage_merge
         check_guest_replay
+        check_store_limits
+        check_execution_traps
+        check_json_expansion
         check_std_suite 24 ../../std/encoding/Base64.terl -- \
             ../../std/encoding/{Base64,Base64Property}Test.terl ../programs/inputs/encoding/Base64ScaleTest.terl
         check_file_digests
         check_file_tree
         check_directory_links
         check_temporary_directories
+        check_atomic_files
+        check_temporary_publication
         check_host_identity
         check_process_context
         check_receiver_demand
@@ -1085,15 +1815,21 @@ case "${1:-}" in
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 17 ../../std/core/StringSearch.terl -- ../../std/core/StringRangeTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
-        check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
+        check_std_suite 22 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
+        check_std_suite 15 ../../std/collections/Map.terl -- ../../std/collections/MapTest.terl
+        check_std_suite 9 ../../std/collections/Set.terl -- ../../std/collections/SetTest.terl
+        check_folded_coverage
         check_std_suite 35 ../../std/regex/{Regex,Pattern,Program,CharacterData}.terl -- \
             ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl
         check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl
+        check_std_suite 3 ../../std/template/Template.terl -- ../../std/template/TemplateTest.terl
+        check_script_receivers
         check_programs
         check_library_reuse
         check_command_replay
         check_import_formatting
         check_project_replay
+        check_name_index
         check_package_namespaces
         env -i "$tools/Compile" --build-tests --list --std ../../std \
             "$work/suite.bin" "${sources[@]}" > "$work/discovery"
@@ -1103,6 +1839,7 @@ case "${1:-}" in
         ;;
     native)
         run_native_suite "$tools/Compile"
+        check_host_inputs
         # Check that a trap cannot suppress the following test or yield a green suite.
         cat > "$work/Failures.terl" <<'TERLAN'
 module probe.Failures.
@@ -1163,9 +1900,10 @@ TERLAN
         ;;
     sources)
         env -i "$tools/Compile" --build --target linux-x86_64-host --std ../../std \
-            "$work/source-replay" src ../vm/src tests/SourceReplay.terls
+            "$work/source-replay" src ../vm/src ../programs/bootstrap/host tests/SourceReplay.terls
         env -i "$tools/Compile" --build --std ../../std "$work/source.bin" \
-            src ../vm/src ../programs/inputs/prepared/Source.terl
+            src ../vm/src ../programs/bootstrap/Parse.terl
+        check_staged_build
         env -i "$work/source-replay" "$work/source.bin" "$work/compiler.bin"
         cmp "$tools/compiler.bin" "$work/compiler.bin"
         env -i "$tools/RunImage" --emit-host "$work/compiler.bin" "$work/Compile"

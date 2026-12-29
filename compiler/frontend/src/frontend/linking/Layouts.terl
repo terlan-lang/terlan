@@ -2,6 +2,7 @@ import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Declarations.{Data, Field, Layout, Slot, declaration}.
 import frontend.linking.Initializers.{inherited_defaults}.
 import frontend.linking.Modules.{Failure, Source, intern}.
+import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.typing.ValueTypes.{Context, parts, type_at}.
@@ -104,7 +105,7 @@ records(context: Context, ids: List[Int], layouts: Map[{Int, Int}, Layout]): Res
                     data.members.length() != data.fields.size() -> Err(source.failure(id, DiagnosticCode.RECORD_DUPLICATE));
                     data.parents.is_empty() and not has_defaults(data.fields.iterator()) -> records(context, more, layouts);
                     _ ->
-                        let empty = Layout(Map[{Int, Int}, Int](), Map[Int, Slot](), []);
+                        let empty = Layout(Map[Int, Int](), Map[Int, Slot](), []);
                         let start = Build {layout: empty, visited: Set[{Int, Int}]()};
                         let key = {context.current, id};
                         case expand(context, key, data, [], Set[{Int, Int}](), start) {
@@ -119,14 +120,15 @@ records(context: Context, ids: List[Int], layouts: Map[{Int, Int}, Layout]): Res
 pub local_layouts(context: Context): Result[Map[{Int, Int}, Layout], Failure] ->
     records(context, context.sources[context.current].doc.roots(), context.layouts).
 
-pub link_layouts(sources: List[Source], scopes: List[Scope], index: Int, stop: Int, layouts: Map[{Int, Int}, Layout]): Result[Map[{Int, Int}, Layout], Failure] ->
+pub link_layouts(sources: List[Source], scopes: List[Scope], index: Int, reuse: ScopeReuse, layouts: Map[{Int, Int}, Layout]): Result[Map[{Int, Int}, Layout], Failure] ->
     if {
-        index >= stop -> Ok(layouts);
+        index >= sources.length() -> Ok(layouts);
+        reuse.contains(index) -> link_layouts(sources, scopes, reuse.stop, reuse, layouts);
         _ ->
             let context = Context(sources, index, scopes, layouts);
             case local_layouts(context) {
                 Err(issue) -> Err(issue);
-                Ok(next) -> link_layouts(sources, scopes, index + 1, stop, next)
+                Ok(next) -> link_layouts(sources, scopes, index + 1, reuse, next)
             }
     }.
 

@@ -1,0 +1,140 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.ScopeReuse.
+import frontend.linking.Scopes.{Scope}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.ClausePatterns.{ClausePatterns}.
+import frontend.typing.ClauseType.{ClauseType, Solution}.
+import frontend.typing.ClauseWriter.{Arm, ClauseWriter}.
+import frontend.typing.ValueTypes.{Context}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Infer the whole declaration before call resolution. All arms constrain
+ * the same positional inputs and result. Only fully solved contracts
+ * enter the ordinary generic, pattern and effect analyses.
+ */
+module frontend.typing.ClauseContracts.
+
+struct Contract {
+    inputs: List[ClauseType],
+    result: ClauseType,
+    solution: Solution,
+    arms: List[Arm],
+}.
+
+clauses(state: ClausePatterns, ids: List[Int], params: List[Int], prior: Option[Contract]): Option[Contract] ->
+    let doc = state.doc;
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.PARAM ->
+            let _params = params.push(id);
+            clauses(state, more, params, prior);
+        [body | more] where not params.is_empty() ->
+            when {
+                Some({bound, inputs}) <- state.collect(params, []);
+                Some({typed, result}) <- bound.read(body)
+            } else { _ -> None };
+            let arm = Arm(params, body);
+            let solved = case prior {
+                None -> Some(Contract(inputs, result, typed.solution, [arm]));
+                Some(previous) -> when {
+                    Some(arguments) <- typed.solution.unify_all(previous.inputs, inputs);
+                    Some(solution) <- arguments.unify(previous.result, result)
+                } else { _ -> None };
+                let arms = previous.arms;
+                let _arms = arms.push(arm);
+                Some(previous {solution, arms})
+            };
+            case {more, solved} {
+                {[], _} -> solved;
+                {[next | tail], Some(contract)} where doc.tree.nodes[next].kind == Kind.FUNCTION_CLAUSE ->
+                    let fresh = ClausePatterns {context: state.context, doc, solution: contract.solution};
+                    clauses(fresh, doc.children(next).concat(tail), [], solved);
+                _ -> None
+            };
+        _ -> None
+    }.
+
+infer(context: Context, doc: Document, id: Int): Option[Contract] ->
+    when {
+        [name | ids] <- doc.children(id);
+        Kind.BINDING <- doc.tree.nodes[name].kind
+    } else { _ -> None };
+    let state = ClausePatterns {context, doc, solution: Solution {limit: doc.tree.limits.depth}};
+    clauses(state, ids, [], None).
+
+/**
+ * A function with only cons clauses requires a nonempty argument.
+ * Only the outer list is refined. Head and tail patterns must still
+ * cover every value of that domain.
+ */
+only_cons(doc: Document, arms: List[Arm]): Bool ->
+    case arms {
+        [] -> true;
+        [arm | more] -> case arm.params {
+            [param] -> doc.tree.nodes[param - 1].kind == Kind.CONS_PATTERN and only_cons(doc, more);
+            _ -> false
+        }
+    }.
+
+struct Expansion {
+    source: Source,
+    scope: Scope,
+}.
+
+(current: Expansion) expand(context: Context, checks: List[Int]): Result[Expansion, Failure] ->
+    let source = current.source;
+    let doc = source.doc;
+    case checks {
+        [] -> Ok(current);
+        [id | more] where doc.tree.nodes[id].kind != Kind.FUNCTION -> current.expand(context, more);
+        [id | more] -> when {
+            false <- doc.tree.redirects.contains_key(id);
+            Some(contract) <- infer(context, doc, id)
+        } else { _ -> current.expand(context, more) };
+        let exported = id + 1 < doc.tree.parsed_nodes and doc.tree.nodes[id + 1].kind == Kind.EXPORTED;
+        let writer = ClauseWriter(doc, contract.solution, doc.tree.nodes, current.scope.names);
+        let done = writer.function(id, exported, contract.inputs, contract.result, contract.arms);
+        if {
+            done.nodes.length() > doc.tree.limits.nodes -> Err(source.failure(id, DiagnosticCode.LIMIT_NODES));
+            _ ->
+                let redirects = doc.tree.redirects;
+                let end = done.nodes.length() - 1;
+                let function_id = if { exported -> end - 1; _ -> end };
+                let _redirects = redirects.put(id, function_id);
+                let updated = doc.with_nodes(done.nodes);
+                let arena = updated.tree;
+                let nonempty = arena.nonempty;
+                let _domain = if {
+                    only_cons(doc, contract.arms) ->
+                        let result = done.nodes[function_id - 1].first - 1;
+                        nonempty.add(done.nodes[result].first - 1);
+                    _ -> Unit
+                };
+                let tree = arena {redirects, nonempty};
+                let scope = current.scope;
+                let next = Expansion(source.with_declarations(updated {tree}), scope {names: done.names});
+                next.expand(context, more)
+        }
+    }.
+
+pub prepare(context: Context, reuse: ScopeReuse, sources: List[Source], scopes: List[Scope]): Result[{List[Source], List[Scope]}, Failure] ->
+    let index = sources.length();
+    if {
+        index >= context.sources.length() -> Ok({sources, scopes});
+        _ ->
+            let source = context.sources[index];
+            let entry = Expansion(source, context.scopes[index]);
+            when {
+                Ok(next) <- if {
+                    reuse.contains(index) -> Ok(entry);
+                    _ -> entry.expand(context {current: index}, source.doc.tree.checks)
+                }
+            } else { Err(issue) -> Err(issue) };
+            let _sources = sources.push(next.source);
+            let _scopes = scopes.push(next.scope);
+            prepare(context, reuse, sources, scopes)
+    }.

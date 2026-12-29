@@ -59,12 +59,25 @@ selected(catalog: Catalog, source: Source, ids: List[Int], parent: Int, links: L
             }
     }.
 
+/** Only the final segment of a plain import can select a single member. */
+pub member_tail(source: Source, site: Int, more: List[Int]): Bool ->
+    source.doc.tree.nodes[site].kind == Kind.IMPORT_PATH and case more {
+        [] -> true;
+        [id] -> source.doc.tree.nodes[id].kind == Kind.IMPORT_ALIAS;
+        _ -> false
+    }.
+
 resolve(catalog: Catalog, source: Source, site: Int, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
     case ids {
         [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
             case catalog.segment(parent, source.doc.text, source.doc.tree.nodes[id].anchor) {
-                None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
-                Some(next) -> resolve(catalog, source, site, more, next, links)
+                Some(next) -> resolve(catalog, source, site, more, next, links);
+                None -> case catalog.modules.get(parent) {
+                    Some(target) where member_tail(source, site, more) -> (
+                        links.push(Link {site: id, target: target});
+                        Ok(links));
+                    _ -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
+                }
             };
         _ -> case catalog.modules.get(parent) {
             Some(target) -> (

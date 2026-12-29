@@ -14,11 +14,11 @@ entry_offset(): Int -> 64 + 3 * 56.
 arena_offset(): Int -> 83886080.
 
 /**
- * The private header holds the isolation counter, application argument vector and clock
- * state. The seven-byte RIP-relative load points just beyond it. The
- * entire arena capacity remains available for managed allocations.
+ * The private header holds actor state, the inbox root, isolation counter, application
+ * argument vector and clock state. The seven-byte RIP-relative load points
+ * just beyond it. All arena space remains available for allocations.
  */
-process_bytes(): Int -> 48.
+process_bytes(): Int -> 176.
 
 pub displacement(): Int -> arena_offset() + process_bytes() - entry_offset() - 7.
 

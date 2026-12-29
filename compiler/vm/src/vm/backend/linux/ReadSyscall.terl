@@ -116,6 +116,7 @@ pub input(out: Assembler, op: Primitive): Assembler ->
         Primitive.GIT_REVISION -> 5;
         Primitive.GIT_TRACKED -> 6;
         Primitive.GIT_UNTRACKED -> 7;
+        Primitive.READ_REGULAR -> 8;
         _ -> 0
     };
     let read = id != 0;
@@ -157,6 +158,10 @@ pub input(out: Assembler, op: Primitive): Assembler ->
             let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
             error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0xc3]);
         op.git_query() -> snapshot(GitCapture.open(setup, op, id, failed), id, failed);
+        op == Primitive.READ_REGULAR ->
+            let name = PathBuffer.prepare(setup, invalid, failed).emit([0x48, 0x89, 0xfe]);
+            let opened = PathBuffer.open_exact(name, false).emit([0x48, 0x81, 0xc4, 0, 16, 0, 0]);
+            snapshot(opened, id, failed);
         read -> snapshot(path(setup, true, invalid, failed), id, failed);
         _ -> path(setup, false, invalid, failed).emit([0xc3])
     };

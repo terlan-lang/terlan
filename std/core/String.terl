@@ -1,7 +1,9 @@
 import std.collections.{List, Set}.
+import std.core.Equal.{Equal}.
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.{Bool, Float, Int, Option, StringSearch, UnicodeCase, UnicodeScalar, Unit}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
+import std.core.Show.{Show as Display}.
+import std.core.{Bool, Float, Int, Option, StringSearch, UnicodeCase, UnicodeScalar}.
 
 /**
  * Core UTF-8 string contract.
@@ -35,30 +37,15 @@ import std.core.{Bool, Float, Int, Option, StringSearch, UnicodeCase, UnicodeSca
 module std.core.String.
 
 /**
- * Describes values that can be rendered as a `String`.
- *
- * Input: a value of type `T`.
- * Output: a UTF-8 `String`.
- * Transformation: converts the input value into its human-readable string
- * representation without changing the input value.
- *
- * ```terlan
- * module show_trait_example.
- *
- * pub trait Show[T] {
- *    (value: T) to_string(): String.
- * }.
- * ```
+ * Expose the rendering contract alongside show().
  */
-pub trait Show[T] {
-    (value: T) to_string(): String.
-}.
+pub type Show = Display.
 
 /**
  * Renders a value through its Show implementation. String interpolation uses
  * this ordinary generic function, including its compile-time trait obligation.
  */
-pub show(value: Show): String ->
+pub show(value: Display): String ->
     value.to_string().
 
 /**
@@ -82,69 +69,9 @@ pub trait Convertable[From, To] {
     (value: From) convert(): To.
 }.
 
-/**
- * Implements `Show` for `Bool`.
- *
- * Input: one `Bool` value.
- * Output: the canonical UTF-8 `String` representation of the boolean.
- * Transformation: delegates to the primitive `std.core.Bool.to_string`
- * conversion hook.
- */
-pub impl Show for Bool {
-    (value: Bool) to_string(): String ->
-        value.to_string().
-}.
-
-/**
- * Implements `Show` for `Int`.
- *
- * Input: one `Int` value.
- * Output: the canonical decimal UTF-8 `String` representation of the integer.
- * Transformation: delegates to the primitive `std.core.Int.to_string`
- * conversion hook.
- */
-pub impl Show for Int {
-    (value: Int) to_string(): String ->
-        value.to_string().
-}.
-
-/**
- * Implements `Show` for `Float`.
- *
- * Input: one `Float` value.
- * Output: the canonical finite UTF-8 `String` representation of the float.
- * Transformation: delegates to the primitive `std.core.Float.to_string`
- * conversion hook.
- */
-pub impl Show for Float {
-    (value: Float) to_string(): String ->
-        value.to_string().
-}.
-
-/**
- * Implements `Show` for `String`.
- *
- * Input: one `String` value.
- * Output: the unchanged input string.
- * Transformation: preserves the value because `String` is already textual.
- */
-pub impl Show for String {
-    (value: String) to_string(): String ->
-        value.to_string().
-}.
-
-/**
- * Implements `Show` for `Unit`.
- *
- * Input: one `Unit` value.
- * Output: the canonical UTF-8 `String` representation of Unit.
- * Transformation: delegates to the primitive `std.core.Unit.to_string`
- * conversion hook.
- */
-pub impl Show for Unit {
-    (value: Unit) to_string(): String ->
-        value.to_string().
-}.
+pub impl Equal for String {}.
+pub impl Ordering for String {}.
+pub impl Display for String {}.
 
 /**
  * Returns whether two `String` values are equal.

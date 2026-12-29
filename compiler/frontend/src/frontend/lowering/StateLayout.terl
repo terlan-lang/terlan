@@ -1,0 +1,187 @@
+import frontend.linking.Declarations.{Slot, binder}.
+import frontend.lowering.LiteralDecoder.{decoded}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.JsonCalls.
+import frontend.typing.TransferTypes.
+import frontend.typing.Unification.{tuple_parts}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, Owner, ValueType, arguments, declared_slot, provider, substitute}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{Graph, StateNode}.
+
+/**
+ * Persist every declared alternative and generic argument, including
+ * empty collections and cases absent from the first checkpoint.
+ */
+module frontend.lowering.StateLayout.
+
+struct Layout {
+    kind: StateKind,
+    link: {Int, Int} = {0, 0},
+    name: String = "",
+    symbol: String = "",
+    width: Int = 0,
+    labels: List[String] = [],
+    parameters: List[ValueType] = [],
+    fields: List[ValueType] = [],
+    constants: List[RuntimeValue] = [],
+}.
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+parameters(doc: Document, ids: List[Int], bindings: Map[Int, ValueType], items: List[ValueType]): Option[List[ValueType]] ->
+    case ids {
+        [] -> Some(items);
+        [id | more] -> when { Some(item) <- bindings.get(binder(doc, id)) } else { _ -> None };
+        (items.push(item); parameters(doc, more, bindings, items))
+    }.
+
+record(context: Context, item: ValueType, slots: List[Slot], layout: Layout): Option[Layout] ->
+    case slots {
+        [] -> Some(layout);
+        [slot | more] -> when {
+            Some({position, field}) <- declared_slot(context, item, slot, slot.path);
+            true <- position == layout.fields.length();
+            {origin, _} <- slot.origin
+        } else { _ -> None };
+        let doc = context.sources[origin].doc;
+        let labels = layout.labels;
+        let fields = layout.fields;
+        let _named = labels.push(named(doc, doc.tree.nodes[slot.field.annotation].first - 1));
+        let _added = fields.push(field);
+        record(context, item, more, layout {fields, labels})
+    }.
+
+products(items: List[Option[ValueType]], fields: List[ValueType]): Option[Layout] ->
+    case items {
+        [] where not fields.is_empty() -> Some(Layout {kind: StateKind.TUPLE, fields});
+        [Some(field) | more] -> (fields.push(field); products(more, fields));
+        _ -> None
+    }.
+
+enumeration(doc: Document, layout: Layout, entries: List[{Int, Int}]): Option[Layout] ->
+    case entries {
+        [] -> Some(layout);
+        [{_, id} | more] -> when { Some(value) <- decoded(doc, id) } else { _ -> None };
+        let constants = layout.constants;
+        let labels = layout.labels;
+        let _case = constants.push(value);
+        let _name = labels.push(named(doc, doc.tree.nodes[id].first - 1));
+        enumeration(doc, layout {constants, labels}, more)
+    }.
+
+nominal(context: Context, item: ValueType, owner: Owner): Option[Layout] ->
+    let origin = owner.module_id;
+    let id = owner.declaration;
+    let source = context.sources[origin];
+    let doc = source.doc;
+    let node = doc.tree.nodes[id];
+    let module_name = doc.children(source.declaration).fold[String]("", (base: String, part: Int) -> base + named(doc, part) + ".");
+    let name = module_name + named(doc, node.first);
+    let link = {origin, id};
+    let storage = TransferTypes.storage(context, owner);
+    when {
+        Some(data) <- context.union_data(owner);
+        bindings <- arguments(context, item, owner, data.variables);
+        Some(params) <- parameters(doc, data.variables, bindings, [])
+    } else { _ -> None };
+    let base = Layout {name, link, parameters: params, kind: StateKind.RECORD};
+    when { None <- storage } else {
+        Some(kind) -> Some(base {kind, fields: params});
+        _ -> None
+    };
+    if {
+        not data.constants.is_empty() -> enumeration(doc, base {kind: StateKind.ENUMERATION}, data.constants.entries());
+        node.kind == Kind.STRUCTURE and not data.parents.is_empty() -> when { Some(slots) <- context.layout(owner) } else { _ -> None };
+        record(context, item, slots.ordered, base);
+        not data.alternatives.is_empty() ->
+            let fields = data.alternatives.map[ValueType]((part: Int) -> substitute(context, origin, part, bindings));
+            Some(base {kind: StateKind.UNION, fields});
+        node.kind == Kind.STRUCTURE or data.tagged or not data.members.is_empty() ->
+            let fields = data.members.map[ValueType]((part: Int) -> substitute(context, origin, part, bindings));
+            let labels = data.members.map[String]((part: Int) -> named(doc, doc.tree.nodes[part].first - 1));
+            let kind = if { node.kind == Kind.STRUCTURE -> StateKind.RECORD; data.tagged -> StateKind.VARIANT; _ -> StateKind.TUPLE };
+            Some(base {kind, fields, labels});
+        _ -> case data.atom {
+            Some(key) where data.constants.is_empty() -> Some(base {kind: StateKind.SYMBOL, symbol: key.text});
+            _ -> None
+        }
+    }.
+
+inspect(context: Context, item: ValueType): Option[Layout] ->
+    case provider(context, item) {
+        Provider.INTEGER -> Some(Layout {kind: StateKind.INTEGER});
+        Provider.FLOAT -> Some(Layout {kind: StateKind.FLOAT});
+        Provider.NUMBER -> Some(Layout {kind: StateKind.NUMBER});
+        Provider.STRING -> Some(Layout {kind: StateKind.TEXT});
+        Provider.BOOL -> Some(Layout {kind: StateKind.BOOL});
+        Provider.UNIT -> Some(Layout {kind: StateKind.SYMBOL, symbol: "unit"});
+        _ -> case item.fixed {
+            Some(FixedArray(KnownWidth(width), element)) -> Some(Layout {kind: StateKind.ARRAY, width, fields: [element]});
+            Some(_) -> None;
+            None -> case item.owner {
+                Some(owner) -> nominal(context, item, owner);
+                None where not item.labels.is_empty() -> when {
+                    Some(parts) <- JsonCalls.fields(context, item)
+                } else { _ -> None };
+                let labels = parts.map[String]((part: {String, ValueType}) -> let {label, _} = part; label);
+                let fields = parts.map[ValueType]((part: {String, ValueType}) -> let {_, field} = part; field);
+                Some(Layout {kind: StateKind.STRUCTURE, labels, fields});
+                None -> products(if { item.components.is_empty() -> tuple_parts(context, item); _ -> item.components }, [])
+            }
+        }
+    }.
+
+type Path = List[{Owner, List[ValueType], Int}].
+
+prior(path: Path, owner: Owner, params: List[ValueType]): Option[Int] ->
+    case path {
+        [] -> None;
+        [{target, args, index} | _] where owner == target and args == params -> Some(index);
+        [_ | more] -> prior(more, owner, params)
+    }.
+
+children(context: Context, graph: Graph, path: Path, fields: List[ValueType], ids: List[Int]): Option[{Graph, List[Int]}] ->
+    case fields {
+        [] -> Some({graph, ids});
+        [item | more] -> when { Some({next, id}) <- visit(context, graph, path, item) } else { _ -> None };
+        (ids.push(id); children(context, next, path, more, ids))
+    }.
+
+visit(context: Context, graph: Graph, path: Path, item: ValueType): Option[{Graph, Int}] ->
+    when {
+        true <- graph.next < 100_000 and path.length() < 128;
+        Some(layout) <- inspect(context, item)
+    } else { _ -> None };
+    let id = graph.next;
+    let active = case item.owner {
+        Some(owner) -> [{owner, layout.parameters, id} | path];
+        None -> path
+    };
+    let previous = case item.owner {
+        Some(owner) -> prior(path, owner, layout.parameters);
+        None -> None
+    };
+    when { None <- previous } else { Some(index) -> Some({graph, index}); _ -> None };
+    when {
+        Some({first, parameters}) <- children(context, graph {next: id + 1}, active, layout.parameters, []);
+        Some({last, fields}) <- if {
+            layout.kind == StateKind.LIST or layout.kind == StateKind.MAP or layout.kind == StateKind.SET ->
+                Some({first, parameters});
+            _ -> children(context, first, active, layout.fields, [])
+        };
+        node <- StateNode(layout.kind, layout.link, layout.symbol, fields, layout.width, layout.constants);
+        Some(done) <- last.define(id, layout.name, parameters, layout.labels, node)
+    } else { _ -> None };
+    Some({done, id}).
+
+pub encode(context: Context, item: ValueType): Option[Bytes] ->
+    when { Some({graph, 0}) <- visit(context, Graph(), [], item) } else { _ -> None };
+    Some(graph.finish()).

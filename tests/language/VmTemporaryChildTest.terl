@@ -1,0 +1,75 @@
+import std.core.Result.{Err, Ok}.
+import std.vm.Process.{PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.vm.{Message, Process}.
+
+module tests.language.VmTemporaryChildTest.
+
+pub spawn_11(): Unit ->
+    _ <- Process.receive[Int]();
+    Process.yield_now().
+
+@test
+pub child_identity_includes_policy_entry_and_channel(): Bool ->
+    let root = Supervisor(1, OneForOne, 2, 100);
+    let other = Supervisor(1, OneForOne, 3, 100);
+    let spec = ChildSpec(7, Process.entry[Int](11), Temporary, 0, 0, 0, 0);
+    let wrong = ChildSpec(7, Process.entry[String](11), Temporary, 0, 0, 0, 0);
+    let changed = ChildSpec(7, Process.entry[Int](11), Temporary, 2, 0, 0, 0);
+    let another = ChildSpec(8, Process.entry[Int](11), Temporary, 0, 0, 0, 0);
+    when {
+        Ok(peer) <- root.start_child(spec);
+        Err(_) <- root.start_child(spec);
+        Err(_) <- other.start_child(another);
+        Err(_) <- other.current_child(spec);
+        Err(_) <- root.current_child(wrong);
+        Err(_) <- root.stop_child(changed);
+        Ok(_) <- root.current_child(spec);
+        watch <- peer.monitor();
+        Ok(_) <- root.stop_child(spec);
+        Err(PeerDown) <- watch.receive_reply[Int](4, (_value: Int) -> true);
+        Err(_) <- root.current_child(spec);
+        Ok(_) <- root.stop_child(spec);
+        Err(_) <- root.start_child(spec)
+    } else { _ -> false };
+    true.
+
+@test
+pub invalid_policy_and_delays_reject_admission(): Bool ->
+    let root = Supervisor(1, OneForOne, 2, 100);
+    let invalid = Supervisor(1, OneForOne, 2, 0);
+    let entry = Process.entry[Int](11);
+    let spec = ChildSpec(7, entry, Temporary, 0, 0, 0, 0);
+    when {
+        Err(_) <- invalid.start_child(spec);
+        Err(_) <- root.start_child(ChildSpec(7, entry, Temporary, 0, 2, 1, 0));
+        Err(_) <- root.start_child(ChildSpec(7, entry, Temporary, 0, 0, 0, -1));
+        Ok(_) <- root.start_child(spec);
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    true.
+
+pub spawn_12(): Unit ->
+    let owner = Process.receive[Process[Process[Int]]]().unwrap();
+    let root = Supervisor(1, OneForOne, 2, 100);
+    let spec = ChildSpec(7, Process.entry[Int](11), Temporary, 0, 0, 0, 0);
+    case root.start_child(spec) {
+        Ok(peer) -> owner.send(Message.wrap[Process[Int]](peer));
+        Err(_) -> Process.exit_reason(1).fail()
+    }.
+
+@test
+pub owner_exit_retires_its_children_only(): Bool ->
+    let root = Supervisor(1, OneForOne, 2, 100);
+    let spec = ChildSpec(7, Process.entry[Int](11), Temporary, 0, 0, 0, 0);
+    when { Ok(_) <- root.start_child(spec) } else { _ -> false };
+    let other = Process.entry[Process[Process[Int]]](12).spawn();
+    _ <- other.send(Message.wrap[Process[Process[Int]]](Process.current[Process[Int]]()));
+    let child = Process.receive[Process[Int]]().unwrap();
+    let watch = child.monitor();
+    when {
+        Err(PeerDown) <- watch.receive_reply[Int](32, (_value: Int) -> true);
+        Ok(_) <- root.current_child(spec);
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    true.

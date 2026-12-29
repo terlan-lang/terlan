@@ -1,8 +1,8 @@
-import frontend.linking.Modules.{Source}.
-import frontend.linking.Package.{discover, project_roots}.
+import frontend.linking.Modules.{Source, read}.
+import frontend.linking.Package.{discover, link_project, project_roots}.
 import frontend.linking.ProjectFiles.
 import frontend.linking.SourceSession.
-import frontend.lowering.CompilerSession.
+import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.collections.List.
@@ -179,3 +179,29 @@ pub pending_platform_file_survives_an_idle_resume_and_early_finish(): Bool ->
         Ok(reference) <- discover(paths, Some(platform), false, defaults(), None)
     } else { _ -> false };
     snapshot(early) == snapshot(reference) and snapshot(files) == snapshot(reference) and files.scans == 2 and files.platform_start == Some(1).
+
+/**
+ * An appended file can change a wildcard in an earlier, byte-identical
+ * module. Revalidate both directions against independently linked sources.
+ */
+@test
+pub resized_platform_rechecks_wildcards_before_reusing_scopes(): Bool ->
+    let root = "import std.api.Service. module app.Main. pub main(): Bool -> Service.read().";
+    let service = "import std.parts.{*}. module std.api.Service. pub read(): Bool -> Flag.enabled().";
+    when {
+        Ok(app) <- read("app/Main.terl", root, defaults());
+        Ok(api) <- read("api/Service.terl", service, defaults());
+        Ok(flag) <- read("parts/Flag.terl", "module std.parts.Flag. pub enabled(): Bool -> true.", defaults());
+        Ok(extra) <- read("parts/Extra.terl", "module std.parts.Extra. pub struct Extra {}.", defaults());
+        short <- ProjectFiles([app, api, flag], 0, Some(1), 3);
+        long <- ProjectFiles([app, api, flag, extra], 0, Some(1), 4);
+        Ok(before) <- link_project(short, None);
+        Ok(grown) <- link_project(long, Some(before));
+        Ok(cold) <- link_project(long, None);
+        Ok(restored) <- link_project(short, Some(grown));
+        Ok(live) <- lower_package(grown, Mode.RUN);
+        Ok(reference) <- lower_package(cold, Mode.RUN)
+    } else { _ -> false };
+    before.outgoing[1] != grown.outgoing[1] and grown.linked_modules == 4 and restored.linked_modules == 3
+        and grown.scopes == cold.scopes and grown.calls == cold.calls and grown.incoming == cold.incoming
+        and restored.scopes == before.scopes and restored.calls == before.calls and same(live, reference).

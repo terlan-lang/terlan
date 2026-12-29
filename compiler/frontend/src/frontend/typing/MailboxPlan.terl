@@ -1,9 +1,10 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.lowering.TypeDescriptor.{variables}.
-import frontend.typing.Call.
+import frontend.typing.{Call, ChannelDemand}.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.Calls.{Table}.
 import frontend.typing.Primitives.{identify, platform_type}.
+import frontend.typing.Substitutions.{signature_scope}.
 import frontend.typing.ValueTypes.{Context, ValueType}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -19,12 +20,17 @@ import vm.executable.Provider.{Provider}.
 module frontend.typing.MailboxPlan.
 
 pub struct MailboxPlan {
-    #needed: Set[{Int, Int, Primitive}] = Set[{Int, Int, Primitive}](),
+    #reflected: Set[{Int, Int}] = Set[{Int, Int}](),
+    #channels: Map[{Int, Int}, Set[ChannelDemand]] = Map[{Int, Int}, Set[ChannelDemand]](),
+    #needed: Set[{Int, Int}] = Set[{Int, Int}](),
+    #receivers: Map[{Int, Int}, List[Int]] = Map[{Int, Int}, List[Int]](),
 }.
 
-struct Edges {
-    callers: Map[{Int, Int}, List[ValueType]] = Map[{Int, Int}, List[ValueType]](),
-    roots: List[{Int, Int, Primitive}] = [],
+pub struct MailboxEdges {
+    callers: Map[{Int, Int}, List[Map[Int, ValueType]]] = Map[{Int, Int}, List[Map[Int, ValueType]]](),
+    mail: List[ChannelDemand] = [],
+    roots: List[{Int, Int}] = [],
+    receivers: Map[{Int, Int}, List[Int]] = Map[{Int, Int}, List[Int]](),
 }.
 
 required(context: Context, index: Int): Bool ->
@@ -37,46 +43,89 @@ required(context: Context, index: Int): Bool ->
                 or required(context, index + 1)
     }.
 
-(edges: Edges) connect(context: Context, target: Target, ids: List[Int], bindings: Map[Int, ValueType]): Edges ->
+(edges: MailboxEdges) connect(context: Context, target: Target, ids: List[Int], bindings: Map[Int, ValueType]): MailboxEdges ->
     case ids {
         [] -> edges;
         [id | more] -> when {
-            Some(value) <- bindings.get(binder(context.sources[target.module_id].doc, id))
+            true <- bindings.contains_key(binder(context.sources[target.module_id].doc, id))
         } else {
             _ -> edges.connect(context, target, more, bindings)
         };
         let key = {target.module_id, id};
         let callers = edges.callers;
         let before = case callers.get(key) { Some(items) -> items; None -> [] };
-        let _edge = callers.put(key, [value | before]);
+        let _edge = callers.put(key, [bindings | before]);
         let next = edges {callers};
         next.connect(context, target, more, bindings)
     }.
 
-(edges: Edges) scan(context: Context, calls: List[Table], platform: Int, entries: Iterator[{Int, Call}]): Edges ->
+/**
+ * Use the same lexical binders as the method body. A method generic
+ * shadows a receiver variable with the same spelling. Concrete types
+ * and repeated uses of one variable never introduce extra slots.
+ */
+implicit_ids(items: Iterator[{Int, ValueType}], found: List[Int]): List[Int] ->
+    case items.next() {
+        None -> found;
+        Some({value: {_, item}, next}) ->
+            let _slot = if { item.receiver_parameter -> found.push(item.node); _ -> Unit };
+            implicit_ids(next, found)
+    }.
+
+(edges: MailboxEdges) parameters(context: Context, target: Target): {MailboxEdges, List[Int]} ->
+    let head = target.signature;
+    let key = {target.module_id, target.function};
+    case head.receiver {
+        None -> {edges, head.witness_parameters()};
+        Some(_) -> case edges.receivers.get(key) {
+            Some(ids) -> {edges, ids};
+            None ->
+                let origin = context {current: target.module_id};
+                let scope = signature_scope(origin, target.module_id, head);
+                let ids = implicit_ids(scope.iterator(), head.witness_parameters());
+                let receivers = edges.receivers;
+                let _added = receivers.put(key, ids);
+                {edges {receivers}, ids}
+        }
+    }.
+
+(edges: MailboxEdges) scan(context: Context, calls: List[Table], platform: Int, entries: Iterator[{Int, Call}]): MailboxEdges ->
     case entries.next() {
         None -> edges;
         Some({value: {_, call}, next}) -> when {
             Some(target) <- call.decision.target;
-            [id | _] <- target.signature.generics;
-            Some(instance) <- call.instance
+            Some(instance) <- call.instance;
+            false <- instance.bindings.is_empty()
         } else {
             _ -> edges.scan(context, calls, platform, next)
         };
-        let linked = edges.connect(context, target, target.signature.generics, instance.bindings);
+        let {indexed, parameters} = edges.parameters(context, target);
+        when { [id | _] <- parameters } else {
+            _ -> indexed.scan(context, calls, platform, next)
+        };
+        let linked = indexed.connect(context, target, parameters, instance.bindings);
         when {
+            // Channel and reflection roots are bodyless static declarations.
+            // Keep edges through ordinary wrappers without resolving a primitive.
+            None <- target.signature.receiver;
+            Some(result) <- target.signature.result;
+            true <- result == target.function - 1;
             Some(op) <- identify(context.sources, calls, platform, target);
             true <- op.mailbox() or op == Primitive.TYPE_OF
         } else {
             _ -> linked.scan(context, calls, platform, next)
         };
         let roots = linked.roots;
-        let _root = roots.push({target.module_id, id, op});
-        let marked = linked {roots};
+        let _root = if { op == Primitive.TYPE_OF -> roots.push({target.module_id, id}); _ -> Unit };
+        let mail = if {
+            op.mailbox() -> [ChannelDemand {slots: [{target.module_id, id}]} | linked.mail];
+            _ -> linked.mail
+        };
+        let marked = linked {roots, mail};
         marked.scan(context, calls, platform, next)
     }.
 
-(edges: Edges) modules(context: Context, calls: List[Table], platform: Int, tables: List[Table]): Edges ->
+(edges: MailboxEdges) modules(context: Context, calls: List[Table], platform: Int, tables: List[Table]): MailboxEdges ->
     case tables {
         [] -> edges;
         [table | more] ->
@@ -84,61 +133,127 @@ required(context: Context, index: Int): Bool ->
             next.modules(context, calls, platform, more)
     }.
 
-enqueue(callers: List[{Int, Int}], op: Primitive, pending: List[{Int, Int, Primitive}]): List[{Int, Int, Primitive}] ->
+enqueue(callers: List[{Int, Int}], pending: List[{Int, Int}]): List[{Int, Int}] ->
     case callers {
         [] -> pending;
-        [{origin, id} | more] -> enqueue(more, op, [{origin, id, op} | pending])
+        [{origin, id} | more] -> enqueue(more, [{origin, id} | pending])
     }.
 
-demands(context: Context, values: List[ValueType], op: Primitive, pending: List[{Int, Int, Primitive}]): List[{Int, Int, Primitive}] ->
+demands(context: Context, key: Int, values: List[Map[Int, ValueType]], pending: List[{Int, Int}]): List[{Int, Int}] ->
     case values {
         [] -> pending;
-        [item | more] -> demands(context, more, op, enqueue(variables(context, item), op, pending))
+        [bindings | more] -> case bindings.get(key) {
+            Some(item) -> demands(context, key, more, enqueue(variables(context, item), pending));
+            None -> demands(context, key, more, pending)
+        }
     }.
 
-(edges: Edges) propagate(context: Context, pending: List[{Int, Int, Primitive}], seen: Set[{Int, Int, Primitive}]): MailboxPlan ->
+(edges: MailboxEdges) propagate(context: Context, pending: List[{Int, Int}], seen: Set[{Int, Int}]): Set[{Int, Int}] ->
     case pending {
-        [] -> MailboxPlan {#needed: seen};
+        [] -> seen;
         [item | more] where seen.contains(item) -> edges.propagate(context, more, seen);
-        [{origin, id, op} | more] ->
-            let _marked = seen.add({origin, id, op});
+        [{origin, id} | more] ->
+            let _marked = seen.add({origin, id});
             let next = case edges.callers.get({origin, id}) {
                 None -> more;
-                Some(items) -> demands(context, items, op, more)
+                Some(items) -> demands(context, binder(context.sources[origin].doc, id), items, more)
             };
             edges.propagate(context, next, seen)
     }.
 
-pub plan(context: Context, calls: List[Table], platform: Int): MailboxPlan ->
-    if {
-        not required(context, platform) -> MailboxPlan();
-        _ ->
-            let edges = Edges().modules(context, calls, platform, calls);
-            edges.propagate(context, edges.roots, Set[{Int, Int, Primitive}]())
+/**
+ * Descriptor readers can be shared with reflection. Only a path to a
+ * mailbox imposes the channel size and constructor restrictions.
+ * Index each complete restriction by one binder. All its siblings
+ * are substituted from that same call, including repeated parameters.
+ */
+forward(context: Context, demand: ChannelDemand, callers: List[Map[Int, ValueType]], pending: List[ChannelDemand]): List[ChannelDemand] ->
+    case callers {
+        [] -> pending;
+        [bindings | more] ->
+            let next = case demand.specialize(context, bindings) {
+                Some(item) where not item.slots.is_empty() -> [item | pending];
+                _ -> pending
+            };
+            forward(context, demand, more, next)
+    }.
+
+(edges: MailboxEdges) channels(context: Context, pending: List[ChannelDemand],
+    checked: Map[{Int, Int}, Set[ChannelDemand]]): Map[{Int, Int}, Set[ChannelDemand]] ->
+    case pending {
+        [] -> checked;
+        [item | rest] -> when {
+            [key | _] <- item.slots;
+            Some(callers) <- edges.callers.get(key);
+            known <- case checked.get(key) { Some(items) -> items; None -> Set[ChannelDemand]() };
+            false <- known.contains(item)
+        } else { _ -> edges.channels(context, rest, checked) };
+        let _seen = known.add(item);
+        let _indexed = checked.put(key, known);
+        edges.channels(context, forward(context, item, callers, rest), checked)
+    }.
+
+accepted(context: Context, bindings: Map[Int, ValueType], items: Iterator[ChannelDemand]): Bool ->
+    case items.next() {
+        None -> true;
+        Some({value, next}) -> value.specialize(context, bindings) != None and accepted(context, bindings, next)
+    }.
+
+pub (plan: MailboxPlan) accepts(context: Context, origin: Int, id: Int, bindings: Map[Int, ValueType]): Bool ->
+    case plan.#channels.get({origin, id}) {
+        None -> true;
+        Some(items) -> accepted(context, bindings, items.iterator())
     }.
 
 /**
- * Mailbox callbacks use the generic declaration and its name. A type
- * descriptor uses the negative slot of the declaration. Trait slots
- * derive from constraint nodes, which cannot also be generic binders.
+ * Only detached, independent modules may contribute cached edges. No
+ * seed calls or solved demands survive the application boundary.
  */
-pub slot(context: Context, origin: Int, id: Int, op: Primitive): Int ->
-    case op {
-        Primitive.PROCESS_CURRENT -> id;
-        Primitive.TYPE_OF -> -1 - id;
-        _ -> context.sources[origin].doc.tree.nodes[id].first
+pub library_edges(context: Context, calls: List[Table], platform: Int, tables: List[Table]): Option[MailboxEdges] ->
+    if {
+        required(context, platform) -> Some(MailboxEdges().modules(context, calls, platform, tables));
+        _ -> None
     }.
 
-pub (plan: MailboxPlan) needs(origin: Int, id: Int, op: Primitive): Bool ->
-    plan.#needed.contains({origin, id, op}).
+pub plan(context: Context, calls: List[Table], platform: Int, cached: Option[MailboxEdges] = None): MailboxPlan ->
+    if {
+        not required(context, platform) -> MailboxPlan();
+        _ ->
+            let edges = case cached {
+                Some(base) -> base.scan(context, calls, platform, calls[0].sites.iterator());
+                None -> MailboxEdges().modules(context, calls, platform, calls)
+            };
+            let reflected = edges.propagate(context, edges.roots, Set[{Int, Int}]());
+            let needed = edges.propagate(context, edges.mail.map((item: ChannelDemand) -> item.slots[0]), reflected);
+            let channels = edges.channels(context, edges.mail, Map[{Int, Int}, Set[ChannelDemand]]());
+            MailboxPlan {#needed: needed, #receivers: edges.receivers, #reflected: reflected, #channels: channels}
+    }.
 
-pub (plan: MailboxPlan) operations(origin: Int, ids: List[Int], result: List[{Int, Primitive}]): List[{Int, Primitive}] ->
+/**
+ * One descriptor reader per binder serves reflection and both mailbox
+ * operations. Negative slots cannot collide with source expressions.
+ */
+pub slot(id: Int): Int -> -1 - id.
+
+pub (plan: MailboxPlan) reflected(origin: Int, id: Int): Bool ->
+    plan.#reflected.contains({origin, id}).
+
+pub (plan: MailboxPlan) needs(origin: Int, id: Int): Bool ->
+    plan.#needed.contains({origin, id}).
+
+pub (plan: MailboxPlan) operations(target: Target): List[Int] ->
+    if {
+        plan.#needed.is_empty() -> [];
+        _ -> case plan.#receivers.get({target.module_id, target.function}) {
+            Some(ids) -> plan.selected(target.module_id, ids, []);
+            None -> plan.selected(target.module_id, target.signature.witness_parameters(), [])
+        }
+    }.
+
+(plan: MailboxPlan) selected(origin: Int, ids: List[Int], result: List[Int]): List[Int] ->
     case ids {
         [] -> result;
-        _ where plan.#needed.is_empty() -> result;
         [id | more] ->
-            let _sender = if { plan.needs(origin, id, Primitive.PROCESS_CURRENT) -> result.push({id, Primitive.PROCESS_CURRENT}); _ -> Unit };
-            let _reader = if { plan.needs(origin, id, Primitive.PROCESS_RECEIVE) -> result.push({id, Primitive.PROCESS_RECEIVE}); _ -> Unit };
-            let _type = if { plan.needs(origin, id, Primitive.TYPE_OF) -> result.push({id, Primitive.TYPE_OF}); _ -> Unit };
-            plan.operations(origin, more, result)
+            let _reader = if { plan.needs(origin, id) -> result.push(id); _ -> Unit };
+            plan.selected(origin, more, result)
     }.

@@ -17,7 +17,7 @@ import vm.image.Writer.
  * Only the first launch receives a file name. Each later launch owns
  * one immutable snapshot and pays for transferring it to the next.
  */
-module prepared.Source.
+module bootstrap.Parse.
 
 empty(): Bytes -> Bytes.from_utf8("").
 

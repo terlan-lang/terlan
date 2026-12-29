@@ -15,6 +15,8 @@ import std.core.Option.{None, Some}.
 module frontend.linking.LibraryInputs.
 
 pub struct LibraryInputs {
+    files_read: Int,
+    probes: Int,
     #index: LibraryIndex,
     #imports: LibraryPlan,
     #files: Map[SourcePath, Source],
@@ -35,9 +37,9 @@ preserve(original: List[Source], prepared: List[Source], slot: Int,
 
 pub constructor LibraryInputs {
     (index: LibraryIndex, imports: LibraryPlan, cached: Map[SourcePath, Source],
-        original: List[Source], prepared: List[Source]): LibraryInputs ->
+        original: List[Source], prepared: List[Source], files_read: Int, probes: Int): LibraryInputs ->
         let files = preserve(original, prepared, 1, cached);
-        LibraryInputs {#index: index, #imports: imports, #files: files}
+        LibraryInputs {files_read, probes, #index: index, #imports: imports, #files: files}
 }.
 
 restore(files: Map[SourcePath, Source], linked: List[Source], sources: List[Source]): {Map[SourcePath, Source], List[Source]} ->

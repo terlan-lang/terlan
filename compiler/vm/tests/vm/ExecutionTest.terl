@@ -197,17 +197,42 @@ intrinsic_instruction(operation: Primitive, inputs: List[Int], tags: Option[Resu
     Instruction(Op.INTRINSIC, Some(binding), Provider.ORDINARY, None, [], [], inputs, [],
         Operator.NONE, None, None, 2, 12).
 
+linked_json(operation: Primitive, inputs: List[Int], tags: Option[ResultTags]): Instruction ->
+    let call = intrinsic_instruction(operation, inputs, tags);
+    call {target: Some({1, 4})}.
+
 @test
 pub json_admission_checks_operand_counts_and_nominal_result_tags(): Bool ->
     let tags = Some(ResultTags({1, 2}, {1, 3}));
     let repeated = Some(ResultTags({1, 2}, {1, 2}));
-    intrinsic_instruction(Primitive.JSON_STRINGIFY, [1], tags).valid_form()
-        and intrinsic_instruction(Primitive.JSON_FLOAT, [1], tags).valid_form()
-        and not intrinsic_instruction(Primitive.JSON_STRINGIFY, [1], None).valid_form()
-        and not intrinsic_instruction(Primitive.JSON_FLOAT, [1], repeated).valid_form()
-        and not intrinsic_instruction(Primitive.JSON_ARRAY, [], tags).valid_form()
-        and not intrinsic_instruction(Primitive.JSON_PUSH, [1], None).valid_form()
-        and not intrinsic_instruction(Primitive.JSON_SET, [1, 2, 3, 4], None).valid_form().
+    not intrinsic_instruction(Primitive.JSON_STRINGIFY, [1], tags).valid_form()
+        and linked_json(Primitive.JSON_STRINGIFY, [1], tags).valid_form()
+        and linked_json(Primitive.JSON_FLOAT, [1], tags).valid_form()
+        and not linked_json(Primitive.JSON_STRINGIFY, [1], None).valid_form()
+        and not linked_json(Primitive.JSON_FLOAT, [1], repeated).valid_form()
+        and not linked_json(Primitive.JSON_ARRAY, [], tags).valid_form()
+        and not linked_json(Primitive.JSON_PUSH, [1], None).valid_form()
+        and not linked_json(Primitive.JSON_SET, [1, 2, 3, 4], None).valid_form().
+
+@test
+pub json_native_operand_requires_the_complete_linked_layout(): Bool ->
+    let input = intrinsic_instruction(Primitive.JSON_INPUT, [1], None);
+    let cell = intrinsic_instruction(Primitive.JSON_CELL, [1], None);
+    let layout = [0,1, 0,2, 0,3, 0,4, 1,1, 1,2, 1,3];
+    let valid = input {layout};
+    valid.valid_form() and not input.valid_form() and not (input {layout: [1]}).valid_form()
+        and not (valid {provider: Provider.BOOL}).valid_form()
+        and not (valid {inputs: []}).valid_form() and not (valid {inputs: [1,2]}).valid_form()
+        and cell.valid_form() and not (cell {layout}).valid_form()
+        and not (cell {target: Some({1, 4})}).valid_form().
+
+@test
+pub digest_accepts_one_expression_or_local_and_returns_text(): Bool ->
+    let plain = intrinsic_instruction(Primitive.BYTES_DIGEST, [1], None);
+    let digest = plain {provider: Provider.STRING};
+    digest.valid_form() and (digest {layout: [1]}).valid_form()
+        and not plain.valid_form() and not (digest {layout: [2]}).valid_form()
+        and not (digest {inputs: []}).valid_form() and not (digest {inputs: [1, 2]}).valid_form().
 
 @test
 pub memory_admission_checks_operand_counts_and_result_types(): Bool ->
@@ -295,7 +320,13 @@ pub mailbox_admission_requires_a_complete_bounded_type_tree(): Bool ->
     let read = intrinsic_instruction(Primitive.PROCESS_RECEIVE, [], None);
     let post = intrinsic_instruction(Primitive.PROCESS_SEND, [1, 2], None);
     let unit = Some(AtomName("unit"));
-    (handle {layout: [0, 2, 0]}).valid_form()
+    let key = handle {op: Op.CHANNEL_KEY, intrinsic: None, provider: Provider.TYPE, layout: [0, 2, 0]};
+    key.valid_form()
+        and not (key {layout: [1, 3, 1]}).valid_form()
+        and not (key {layout: [0, 2, 0, 0, 2, 0]}).valid_form()
+        and not (key {inputs: [1]}).valid_form()
+        and not (key {provider: Provider.BOOL}).valid_form()
+        and (handle {layout: [0, 2, 0]}).valid_form()
         and (read {layout: [1, 3, 1, 0, 2, 0]}).valid_form()
         and (post {provider: Provider.UNIT, unit}).valid_form()
         and not handle.valid_form() and not post.valid_form()
@@ -316,3 +347,32 @@ pub call_layout_must_name_each_parameter_once(): Bool ->
         and (call {layout: [40, 10]}).call_order(params) == None
         and (call {inputs: [1, 2]}).call_order(params) == None
         and (call {op: Op.LOCAL_CALL, layout: [3]}).call_order(params) == Some([]).
+
+wait_image(provider: Provider, args: List[Int]): Program ->
+    let wait = Binding(Primitive.WAIT_NS, None, None, None, None);
+    let delay = Instruction(Op.CONSTANT, None, Provider.INTEGER, None, [], [], [], [], Operator.NONE,
+        Some(IntValue(60_000_000_000)), None, 2, 4);
+    let point = Instruction(Op.INTRINSIC, Some(wait), provider, None, [], [], args, [], Operator.NONE, None, None, 1, 13);
+    let main = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, delay}, {2, point}), 2);
+    Program(Map[{Int, Int}, Function]({{0, 1}, main}), [EntryPoint({0, 1}, "main", None)], 2).
+
+@test
+pub elapsed_wait_is_cancellable_before_the_host_blocks(): Bool ->
+    let source = wait_image(Provider.BOOL, [1]);
+    when {
+        Some(bytes) <- ImageEncoder.encode(source, false);
+        Some({saved, false}) <- ImageDecoder.decode(bytes);
+        stopped <- saved.run_sliced({0, 1}, Launch([]), 2, 8, 32, 16, Some(1));
+        Err(issue) <- stopped.result;
+        Some(remaining) <- issue.remaining;
+        Err(limit) <- saved.execute({0, 1}, 2, 8, 31)
+    } else { _ -> false };
+    stopped.slices == 1 and issue.issue.code == TrapCode.CANCELLED
+        and issue.issue.start == 1 and issue.issue.stop == 13
+        and remaining.fuel == 0 and remaining.bytes == 0 and limit.issue.code == TrapCode.LIMIT.
+
+@test
+pub malformed_elapsed_wait_cannot_be_published(): Bool ->
+    ImageEncoder.encode(wait_image(Provider.INTEGER, [1]), false) == None
+        and ImageEncoder.encode(wait_image(Provider.BOOL, []), false) == None
+        and ImageEncoder.encode(wait_image(Provider.BOOL, [1, 1]), false) == None.

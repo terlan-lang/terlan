@@ -1,0 +1,20 @@
+/**
+ * Logical application limits shared by the VM and native applications.
+ * The compiler host has a separate arena and launch allowance.
+ */
+module std.vm.ExecutionLimits.
+
+pub entry_fuel(): Int -> 1_000_000.
+
+pub entry_bytes(): Int -> 16_777_216.
+
+/**
+ * Maximum number of bytes returned by one isolated worker.
+ */
+pub reply_bytes(): Int -> 1_048_576.
+
+/**
+ * One logical guest slot holds a 64-bit discriminator and payload.
+ * Referenced values have their own reservations.
+ */
+pub slot_bytes(): Int -> 16.

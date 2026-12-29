@@ -1,0 +1,82 @@
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{Owner}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * A pattern leaf starts with a fresh variable. A reference in the same
+ * clause reuses it. The solved variables shared by inputs and results
+ * become the type parameters of the declaration.
+ */
+module frontend.typing.ClauseType.
+
+pub struct ClauseType {
+    token: Token,
+    variable: Option[Int] = None,
+    owner: Option[Owner] = None,
+    parts: List[ClauseType] = [],
+}.
+
+pub struct Solution {
+    links: Map[Int, ClauseType] = Map[Int, ClauseType](),
+    limit: Int,
+}.
+
+pub (solution: Solution) resolve(item: ClauseType): ClauseType ->
+    case item.variable {
+        Some(id) -> case solution.links.get(id) {
+            Some(target) -> solution.resolve(target);
+            None -> item
+        };
+        None -> item
+    }.
+
+(solution: Solution) contains(ids: List[ClauseType], key: Int, depth: Int): Bool ->
+    case ids {
+        [] -> false;
+        [item | more] ->
+            let actual = solution.resolve(item);
+            depth >= solution.limit or actual.variable == Some(key)
+                or solution.contains(actual.parts, key, depth + 1)
+                or solution.contains(more, key, depth)
+    }.
+
+(solution: Solution) bind(key: Int, value: ClauseType): Option[Solution] ->
+    if {
+        value.variable == Some(key) -> Some(solution);
+        solution.contains(value.parts, key, 0) -> None;
+        _ ->
+            let links = solution.links;
+            let _links = links.put(key, value);
+            Some(solution {links})
+    }.
+
+compatible(left: ClauseType, right: ClauseType): Bool ->
+    if {
+        left.owner != None or right.owner != None -> left.owner == right.owner;
+        left.token.tag == Tag.LC -> right.token.tag == Tag.LC;
+        _ -> left.token.tag.literal_provider() != Provider.ORDINARY
+            and left.token.tag.literal_provider() == right.token.tag.literal_provider()
+    }.
+
+pub (solution: Solution) unify(a: ClauseType, b: ClauseType): Option[Solution] ->
+    let left = solution.resolve(a);
+    let right = solution.resolve(b);
+    case {left.variable, right.variable} {
+        {Some(key), _} -> solution.bind(key, right);
+        {_, Some(key)} -> solution.bind(key, left);
+        _ where compatible(left, right) -> solution.unify_all(left.parts, right.parts);
+        _ -> None
+    }.
+
+pub (solution: Solution) unify_all(left: List[ClauseType], right: List[ClauseType]): Option[Solution] ->
+    case {left, right} {
+        {[], []} -> Some(solution);
+        {[a | rest], [b | more]} -> case solution.unify(a, b) {
+            Some(next) -> next.unify_all(rest, more);
+            None -> None
+        };
+        _ -> None
+    }.

@@ -1,0 +1,52 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{BytesWritePlan, PermissionDenied, TextWritePlan}.
+import std.vm.Bytes.
+
+/**
+ * Publication is confined to live temporary directories for this launch.
+ * A failed batch must not publish the first, individually valid member.
+ */
+module io.TemporaryPublish.
+
+denied(path: String): Bool ->
+    case File.write_text_many([TextWritePlan(path, "unexpected")]) {
+        Err(issue) -> issue.code == PermissionDenied and issue.path == path;
+        Ok(_) -> false
+    }.
+
+exercise(root: String): Bool ->
+    let target = root + "/δ/state";
+    let first = TextWritePlan(target, "before");
+    let other = TextWritePlan(root + "-sibling/file", "other");
+    let nested = TextWritePlan(target + "/child", "invalid");
+    let bytes = Bytes.from_list([1, 0, 255]);
+    when {
+        Err(sibling) <- File.write_text_many([first, other]);
+        true <- sibling.code == PermissionDenied and sibling.path == other.path;
+        false <- File.exists(target);
+        true <- denied(root + "/../escape") and denied(root + "/nested/../../escape");
+        true <- denied(root + "/./alias") and denied(root + "//alias");
+        Err(_) <- File.write_text_many([first, nested]);
+        false <- File.exists(target);
+        Ok(_) <- File.write_text_many([first]);
+        Err(_) <- File.write_text_many([TextWritePlan(target, "after")]);
+        Ok(_) <- File.write_bytes_many([BytesWritePlan(root + "/data", bytes)]);
+        Err(write) <- File.write_text(target, "after");
+        Err(replace) <- File.replace_bytes(target, bytes);
+        Err(remove) <- File.delete(target);
+        Ok("before") <- File.read_text_bounded(target, 6);
+        Ok(data) <- File.read_bytes_bounded(root + "/data", 3)
+    } else { _ -> false };
+    data == bytes and write.code == PermissionDenied and replace.code == PermissionDenied and remove.code == PermissionDenied.
+
+pub main(): Bool ->
+    when {
+        Err(wrong) <- Directory.create_temporary("grant");
+        true <- wrong.code == PermissionDenied;
+        Ok(root) <- Directory.create_temporary("grant-")
+    } else { _ -> false };
+    let passed = exercise(root);
+    let removed = Directory.remove_all(root);
+    passed and removed == Ok(Unit) and denied(root + "/stale") and not File.exists(root).

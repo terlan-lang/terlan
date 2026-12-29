@@ -472,3 +472,21 @@ pub inherited_defaults_cannot_change_types_or_remove_required_fields(): Bool ->
         and check(required + "Derived().active.", false)
         and check(required + "Derived(active=true).x==1.", true)
         and check(required + "Derived(active=1).x==1.", false).
+
+@test
+pub transparent_alias_constructors_keep_their_own_visibility(): Bool ->
+    let model = "module boundary.Seal. pub struct Source {#n:Int}. pub (s:Source) read():Int -> s.#n. "
+        + "pub type Query = Source. pub constructor Query { (n:Int):Query -> Source {#n:n+1} }. "
+        + "pub type Hidden = Source. constructor Hidden { (n:Int):Hidden -> Source {#n:n+2} }.";
+    let caller = "import boundary.Seal.{Query as Select, Hidden}. module app.Main. pub main():Bool -> ";
+    when {
+        Ok(source) <- read("boundary/Seal.terl", model, defaults());
+        Ok(client) <- read("app/Main.terl", caller + "Select(7).read()==8.", defaults());
+        Ok(package) <- assemble([source, client]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Ok(denied) <- read("app/Main.terl", caller + "Hidden(7).read()==9.", defaults());
+        Err(issue) <- assemble([source, denied])
+    } else { _ -> false };
+    done.value == BoolValue(true) and issue.issue.code == DiagnosticCode.PRIVATE_CONSTRUCTOR.

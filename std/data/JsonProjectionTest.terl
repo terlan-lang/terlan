@@ -1,3 +1,4 @@
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.data.Json.
 
@@ -40,3 +41,56 @@ pub projection_returns_the_first_invalid_field(): Bool ->
         and missing.message == "JSON field `absent` is missing or is not a string."
         and text.code == missing.code and number.code.to_string() == "json.not_int"
         and array.code.to_string() == "json.not_array" and row.array_lengths == [0].
+
+repeat_rows(items: Json, remaining: Int): Json ->
+    if {
+        remaining == 0 -> items;
+        _ -> repeat_rows(items.extend(items), remaining - 1)
+    }.
+
+@test
+pub late_page_visits_only_the_requested_rows(): Bool ->
+    let array = repeat_rows(Json.array().push({id: 7}), 12);
+    when {
+        Ok(rows) <- array.required_field_rows_page(3840, 256, [], ["id"], []);
+        Ok([]) <- array.required_field_rows_page(9_223_372_036_854_775_807, 256, [], [], [])
+    } else { _ -> false };
+    rows.length() == 256 and rows[0].ints == [7] and rows[255].ints == [7].
+
+@test
+pub projection_errors_identify_absolute_rows_and_reject_bad_bounds(): Bool ->
+    when {
+        Ok(array) <- Json.parse("[null,{}, {\"ok\":true}, {\"ok\":0}]");
+        Err(nonobject) <- array.required_field_rows([], [], []);
+        Err(missing) <- array.required_field_rows_page(1, 2, ["id"], [], []);
+        Err(mistyped) <- array.required_field_rows_page(2, 2, [], [], ["ok"]);
+        Err(start) <- array.required_field_rows_page(-1, 1, [], [], []);
+        Err(zero) <- array.nested_string_field_rows_page(0, 0, [], "items", []);
+        Err(large) <- array.nested_string_field_rows_page(0, 257, [], "items", [])
+    } else { _ -> false };
+    nonobject.code.to_string() == "json.not_object" and nonobject.offset == 0
+        and missing.code.to_string() == "json.not_string" and missing.offset == 1
+        and mistyped.code.to_string() == "json.not_bool" and mistyped.offset == 3
+        and start.code.to_string() == "json.invalid_page" and zero.code == start.code and large.code == start.code.
+
+@test
+pub nested_rows_distinguish_missing_and_empty_children(): Bool ->
+    when {
+        Ok(array) <- Json.parse("[false,{}, {\"xs\":42}, {\"xs\":[]}, {\"xs\":[null,{\"s\":\"x\"}]}]");
+        Ok([a,b,c,d,e]) <- array.nested_string_field_rows(["s"], "xs", ["s", "s"]);
+        [first, second] <- e.children
+    } else { _ -> false };
+    not a.object and a.values == [None] and b.object and not b.child_array and not c.child_array
+        and d.child_array and d.children == [] and e.child_array and not first.object
+        and first.values == [None, None] and second.values == [Some("x"), Some("x")].
+
+@test
+pub object_row_error_preserves_shape_and_position(): Bool ->
+    when {
+        Err(duplicate) <- Json.string_object_rows(["a", "b", "a"], []);
+        Err(width) <- Json.string_object_rows(["a"], [["ok"], ["extra", "value"]]);
+        Ok(empty) <- Json.string_object_rows([], [[], []])
+    } else { _ -> false };
+    duplicate.code.to_string() == "json.duplicate_field" and duplicate.offset == 0
+        and width.code.to_string() == "json.row_width_mismatch" and width.offset == 1
+        and empty.to_string() == "[{},{}]".

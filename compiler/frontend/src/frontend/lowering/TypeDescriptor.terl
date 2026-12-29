@@ -27,8 +27,10 @@ pub node(context: Context, kind: Shape): Option[{Int, Int, List[Shape]}] ->
     if {
         kind.variable != None -> None;
         not kind.parts.is_empty() -> Some({0, 0, kind.parts});
+        not kind.callback.is_empty() and not kind.effects.is_empty() ->
+            Some({-1, kind.effects.length(), kind.callback.concat(kind.effects)});
         not kind.callback.is_empty() -> Some({-1, 0, kind.callback});
-        kind.primitive != Provider.ORDINARY and kind.primitive != Provider.LIST -> when {
+        kind.descriptor_leaf() -> when {
             Some(code) <- scalar_index(kind.primitive, vocabulary(), 0)
         } else { _ -> None };
         Some({0, code, []});
@@ -56,7 +58,10 @@ named(context: Context, doc: Document, params: List[Int], bound: Map[Int, ValueT
     }.
 
 pub variables(context: Context, item: ValueType): List[{Int, Int}] ->
-    collect(context, [shape(context, item)], [], 0).
+    free_variables(context, shape(context, item)).
+
+pub free_variables(context: Context, kind: Shape): List[{Int, Int}] ->
+    collect(context, [kind], [], 0).
 
 collect(context: Context, items: List[Shape], found: List[{Int, Int}], depth: Int): List[{Int, Int}] ->
     case items {
@@ -64,6 +69,7 @@ collect(context: Context, items: List[Shape], found: List[{Int, Int}], depth: In
         _ where depth >= context.sources[context.current].doc.tree.limits.depth -> found;
         [item | rest] -> case item.variable {
             Some(key) -> collect(context, rest, [key | found], depth);
+            None where item.descriptor_leaf() -> collect(context, rest, found, depth);
             None -> case node(context, item) {
                 Some({_, _, children}) -> collect(context, rest, collect(context, children, found, depth + 1), depth);
                 None -> collect(context, rest, found, depth)

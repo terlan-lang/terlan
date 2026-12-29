@@ -1,0 +1,45 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Agent.{AgentCommand}.
+import std.vm.GenServer.{GenServerCommand, ServerRef}.
+import std.vm.Task.{Task, TaskCommand}.
+import std.vm.{Agent, GenServer, Process, Task}.
+
+/**
+ * Share a request number across services with different reply channels.
+ * Nested values must survive actor transfer and suspended receiver calls.
+ */
+module mail.Services.
+
+struct Snapshot {
+    revision: Int,
+    rows: Result[List[Option[Int]], String],
+}.
+
+initial(): Snapshot -> Snapshot {revision: 0, rows: Err("empty")}.
+
+updated(): Snapshot -> Snapshot {revision: 1, rows: Ok([Some(8), None])}.
+
+pub spawn_201(): Unit -> Agent.serve[Snapshot](initial()).
+
+pub spawn_202(): Unit -> GenServer.serve[Snapshot](initial()).
+
+pub spawn_203(): Unit -> Task.serve[Snapshot](updated()).
+
+@test
+pub service_replies_keep_their_payload_and_owner(): Bool ->
+    let store = Process.entry[AgentCommand[Snapshot]](201).spawn();
+    let agent = Agent.start[Snapshot](store, initial());
+    let server = ServerRef(Process.entry[GenServerCommand[Snapshot]](202).spawn(), initial());
+    let task = Task(Process.entry[TaskCommand[Snapshot]](203).spawn(), initial());
+    let ready = task.result(7);
+    let prior = server.call(7, ready);
+    let replaced = agent.get_and_update(7, ready);
+    let current = agent.get(8);
+    let last = server.stop(8);
+    _ <- task.cancel();
+    _ <- agent.stop(9);
+    prior == initial() and replaced == initial() and ready == updated()
+        and current == ready and last == ready.

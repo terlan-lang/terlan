@@ -3,7 +3,7 @@ import frontend.linking.LibraryFile.
 import frontend.linking.LibraryInputs.
 import frontend.linking.LibrarySnapshot.
 import frontend.linking.Modules.{Failure, read}.
-import frontend.linking.Package.{CheckSession, LibraryWalk, LinkSession, Package, begin_library, discover_inputs, link_prepared, link_project, link_snapshot}.
+import frontend.linking.Package.{CheckSession, LibraryScopes, LibraryWalk, LinkSession, Package, begin_library, discover_inputs, link_prepared, link_project, link_snapshot}.
 import frontend.linking.ProjectFiles.
 import frontend.linking.SourcePath.
 import frontend.syntax.Syntax.{Limits}.
@@ -131,13 +131,30 @@ pub (scan: LibraryScan) scan_next(): Result[LibraryScan, Failure] ->
     when { Ok(walk) <- scan.#walk.scan_next() } else { Err(issue) -> Err(issue) };
     Ok(scan {#walk: walk}).
 
+pub (scan: LibraryScan) prepare_file(): Result[{LibraryScan, Bool}, Failure] ->
+    when { Ok({walk, finished}) <- scan.#walk.prepare_file() } else { Err(issue) -> Err(issue) };
+    Ok({scan {#walk: walk}, finished}).
+
 pub (scan: LibraryScan) advance(files: Int): Result[LibraryScan, Failure] ->
     when { Ok(walk) <- scan.#walk.advance(files) } else { Err(issue) -> Err(issue) };
     Ok(scan {#walk: walk}).
 
+pub struct LibraryBindings {
+    #base: SourceSession,
+    #scopes: LibraryScopes,
+}.
+
+pub (scan: LibraryScan) bindings(): Result[LibraryBindings, Failure] ->
+    when { Ok(scopes) <- scan.#walk.scopes() } else { Err(issue) -> Err(issue) };
+    Ok(LibraryBindings {#base: scan.#base, #scopes: scopes}).
+
+pub (pending: LibraryBindings) start_link(): Result[LibraryBuild, Failure] ->
+    when { Ok({link, library}) <- pending.#scopes.start_link() } else { Err(issue) -> Err(issue) };
+    Ok(LibraryBuild {#base: pending.#base, #link: link, #inputs: library}).
+
 pub (scan: LibraryScan) start_link(): Result[LibraryBuild, Failure] ->
-    when { Ok({link, library}) <- scan.#walk.start_link() } else { Err(issue) -> Err(issue) };
-    Ok(LibraryBuild {#base: scan.#base, #link: link, #inputs: library}).
+    when { Ok(pending) <- scan.bindings() } else { Err(issue) -> Err(issue) };
+    pending.start_link().
 
 pub (build: LibraryBuild) completed_modules(): Int -> build.#link.completed_modules().
 
@@ -167,18 +184,40 @@ pub (build: LibraryBuild) finish(): Result[SourceSession, Failure] ->
     when { Ok(checks) <- build.start_checks() } else { Err(issue) -> Err(issue) };
     checks.finish().
 
+/**
+ * Finish the original application with its own mailbox plan. Detaching
+ * the library for a different caller would discard these checked calls
+ * and force a second parse and link of the same source.
+ */
+pub (session: LibraryChecks) checked_package(): Result[Package, Failure] ->
+    session.#checks.finish().
+
 pub (session: LibraryChecks) finish(): Result[SourceSession, Failure] ->
+    let base = session.#base;
+    when { Ok(library) <- session.#checks.library(session.#inputs, base.#root) } else { Err(issue) -> Err(issue) };
+    Ok(base {#library: library}).
+
+(session: SourceSession) publish(package: Package, library: LibrarySnapshot, closure_reused: Bool,
+    files_read: Int, probes: Int): {SourceSession, Package} ->
+    let next = session {#project: None, unchanged: false, #library: library, #prior: Some(package), closure_reused,
+        probes, files_read, scans: files_read + 1, parses: files_read + 1, resolved: package.fresh.size()};
+    {next, package}.
+
+/**
+ * Resume edits on the checked application. Restore original documents
+ * for the next discovery walk, keeping generated nodes only in the
+ * prior package. Count only probes and reads performed by this walk.
+ */
+pub (session: LibraryChecks) checked_session(): Result[{SourceSession, Package}, Failure] ->
     when {
-        Ok(package) <- session.#checks.finish();
-        [_ | libraries] <- package.sources
+        Ok(package) <- session.checked_package();
+        [_ | sources] <- package.sources
     } else {
         Err(issue) -> Err(issue);
         _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
     };
-    let base = session.#base;
-    let library = session.#inputs.snapshot(libraries);
-    let linked = base {#prior: Some(package), #library: library};
-    Ok(linked.library()).
+    let inputs = session.#inputs;
+    Ok(session.#base.publish(package, inputs.snapshot(sources), false, inputs.files_read, inputs.probes)).
 
 /**
  * Return the next session only after a successful link. Failed input
@@ -195,11 +234,8 @@ pub (session: SourceSession) link(path: String, text: String): Result[{SourceSes
         } else {
             Err(issue) -> Err(issue)
         };
-        let count = library.count() - session.#library.count();
-        let next = session {#project: None, unchanged: false, #library: library, #prior: Some(package), closure_reused,
-            probes: library.index.probes() - session.#library.index.probes(),
-            files_read: count, scans: count + 1, parses: count + 1, resolved: package.fresh.size()};
-        Ok({next, package})
+        Ok(session.publish(package, library, closure_reused, library.count() - session.#library.count(),
+            library.index.probes() - session.#library.index.probes()))
     }.
 
 /**

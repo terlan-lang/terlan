@@ -1,4 +1,5 @@
 import frontend.typing.ValueTypes.{ValueType}.
+import std.collections.List.
 
 /**
  * A block has one subject and one trait application, shared by every
@@ -11,4 +12,5 @@ pub struct ImplementationHead {
     contract: ValueType,
     arity: Int,
     projectable: Bool,
+    parameters: List[{Int, ValueType}],
 }.

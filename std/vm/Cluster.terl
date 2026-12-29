@@ -309,38 +309,28 @@ pub struct ReconnectResult {
 }.
 
 /**
- * A payload must implement SendAcrossNode to enter cluster messages.
+ * Cluster messages require portable fields throughout the payload.
  * The receiver preserves the original type and value.
  */
 @target.vm {process_mailbox: true}
 pub trait SendAcrossNode[T] {
-    (value: T) transfer(): T.
+    (value: T) transfer(): T -> value.
 }.
 
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for Bool {
-    (value: Bool) transfer(): Bool -> value.
-}.
+pub impl SendAcrossNode for Bool {}.
 
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for Int {
-    (value: Int) transfer(): Int -> value.
-}.
+pub impl SendAcrossNode for Int {}.
 
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for Float {
-    (value: Float) transfer(): Float -> value.
-}.
+pub impl SendAcrossNode for Float {}.
 
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for String {
-    (value: String) transfer(): String -> value.
-}.
+pub impl SendAcrossNode for String {}.
 
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for Unit {
-    (value: Unit) transfer(): Unit -> value.
-}.
+pub impl SendAcrossNode for Unit {}.
 
 /**
  * Builds one VM coordination profile.

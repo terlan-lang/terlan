@@ -98,38 +98,31 @@ pub opaque type ExitReason.
 pub opaque type SchedulingClass.
 
 /**
- * A payload must implement ActorMessage to enter local mailboxes.
+ * Ordinary data and local process addresses can enter local mailboxes.
  * The receiver preserves the original type and value.
  */
 @target.vm {process_mailbox: true}
 pub trait ActorMessage[T] {
-    (value: T) message(): T.
+    (value: T) message(): T -> value.
 }.
 
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for Bool {
-    (value: Bool) message(): Bool -> value.
-}.
+pub impl ActorMessage for Process[T] {}.
 
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for Int {
-    (value: Int) message(): Int -> value.
-}.
+pub impl ActorMessage for Bool {}.
 
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for Float {
-    (value: Float) message(): Float -> value.
-}.
+pub impl ActorMessage for Int {}.
 
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for String {
-    (value: String) message(): String -> value.
-}.
+pub impl ActorMessage for Float {}.
 
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for Unit {
-    (value: Unit) message(): Unit -> value.
-}.
+pub impl ActorMessage for String {}.
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for Unit {}.
 
 /**
  * Builds an image-local typed process entry.
@@ -593,9 +586,9 @@ pub (watch: Monitor[Command]) receive_reply[Reply](
     predicate: (Reply) -> Bool,
 ): Result[Message[Reply], ReplyFailure] ->
     let result =
-        select_reply[Reply](
+        select_reply[Command, Reply](
             current[Reply](),
-            watch.request_id(),
+            watch,
             if {
                 attempts < 0 -> 0;
                 _ -> attempts
@@ -616,13 +609,13 @@ pub (watch: Monitor[Command]) receive_until[Reply](
     expired: () -> Bool,
     predicate: (Reply) -> Bool,
 ): Result[Message[Reply], ReplyFailure] ->
-    let result = select_reply[Reply](current[Reply](), watch.request_id(), -1, expired, predicate, 0);
+    let result = select_reply[Command, Reply](current[Reply](), watch, -1, expired, predicate, 0);
     let _removed = watch.demonitor();
     result.
 
-select_reply[T](
+select_reply[Command, T](
     actor: Process[T],
-    reference: Int,
+    watch: Monitor[Command],
     remaining: Int,
     expired: () -> Bool,
     predicate: (T) -> Bool,
@@ -635,20 +628,26 @@ select_reply[T](
                 remaining < 0 -> remaining;
                 _ -> remaining - 1
             };
-        let id = next_monitored_id[T](reference, cursor);
+        let id = next_monitored_id[Command, T](actor, watch, cursor);
         if {
             id < 0 -> Err(PeerDown);
             id == 0 and remaining == 1 -> Err(ReplyTimeout);
             id == 0 -> let _slept = timer(1).sleep();
-            select_reply[T](actor, reference, next, expired, predicate, cursor);
+            select_reply[Command, T](actor, watch, next, expired, predicate, cursor);
             _ -> let candidate = inspect_message[T](actor, id);
             if {
                 predicate(candidate.unwrap()) -> Ok(accept_message[T](actor, id));
-                _ -> select_reply[T](actor, reference, next, expired, predicate, id)
+                _ ->
+                    let _released = release_message[T](actor, id);
+                    select_reply[Command, T](actor, watch, next, expired, predicate, id)
             }
         }
     }.
 
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-next_monitored_id[T](reference: Int, cursor: Int): Int.
+next_monitored_id[Command, T](actor: Process[T], watch: Monitor[Command], cursor: Int): Int.
+
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+release_message[T](actor: Process[T], id: Int): Unit.

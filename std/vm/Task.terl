@@ -1,4 +1,3 @@
-import std.collections.List.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.time.Clock.
@@ -34,30 +33,23 @@ pub type TaskCommand[T](
 
 pub type Task[T](process: Process[TaskCommand[T]], witness: T).
 
-struct SendRequest[T] {
-    process: Process[T],
-    value: T,
-}.
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for TaskCommand[T] {}.
 
-receive_value[T](_witness: List[T]): T ->
-    let message = Process.receive[T]();
-    message.unwrap().
-
-send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
-    let message = Message.wrap[T](request.value);
-    request.process.send(message).
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for TaskReply[T] {}.
 
 /**
  * Publishes a completed value until the owner reads or cancels the task.
  */
 @target.vm {process_mailbox: true}
 pub serve[T](value: T): Unit ->
-    let command = receive_value(List[TaskCommand[T]]());
+    let command = Process.receive[TaskCommand[T]]().unwrap();
     case command {
-        {TaskCommandTag, kind, request_id, reply_to, _witness} ->
+        TaskCommand(kind, request_id, reply_to, _witness) ->
             if {
                 kind == TaskAwait -> let reply = TaskReply(request_id, value);
-                let _sent = send_value(SendRequest {process: reply_to, value: reply});
+                let _sent = reply_to.send(Message.wrap(reply));
                 serve(value);
                 _ -> Unit
             }
@@ -70,9 +62,9 @@ pub serve[T](value: T): Unit ->
 pub (task: Task[T]) result(request_id: Int): T ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
-        {TaskTag, process, witness} ->
+        Task(process, witness) ->
             let command = TaskCommand(TaskAwait, request_id, reply_to, witness);
-            let _sent = send_value(SendRequest {process: process, value: command});
+            let _sent = process.send(Message.wrap(command));
             await_reply[T](request_id, witness)
     }.
 
@@ -83,9 +75,9 @@ pub (task: Task[T]) result(request_id: Int): T ->
 pub (task: Task[T]) cancel(): Unit ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
-        {TaskTag, process, witness} ->
+        Task(process, witness) ->
             let command = TaskCommand(TaskCancel, 0, reply_to, witness);
-            let _sent = send_value(SendRequest {process: process, value: command});
+            let _sent = process.send(Message.wrap(command));
             Unit
     }.
 
@@ -95,7 +87,7 @@ pub (task: Task[T]) cancel(): Unit ->
 @target.vm {process_mailbox: true}
 pub (task: Task[T]) monitor(): Unit ->
     case task {
-        {TaskTag, process, _witness} ->
+        Task(process, _witness) ->
             let _monitor = process.monitor();
             Unit
     }.
@@ -106,7 +98,7 @@ pub (task: Task[T]) monitor(): Unit ->
 @target.vm {process_mailbox: true}
 pub (task: Task[T]) relate_peer(): Unit ->
     case task {
-        {TaskTag, process, _witness} -> process.link()
+        Task(process, _witness) -> process.link()
     }.
 
 /**
@@ -117,17 +109,20 @@ pub await_reply[T](request_id: Int, witness: T): T ->
         Process.receive_where[TaskReply[T]](
             (reply: TaskReply[T]) ->
                 case reply {
-                    {TaskReplyTag, received_id, _value} -> received_id == request_id
+                    TaskReply(received_id, _value) -> received_id == request_id
                 },
         );
     case message.unwrap() {
-        {TaskReplyTag, _id, value} -> value
+        TaskReply(_id, value) -> value
     }.
 
 /**
  * A one-shot delivery address. Only the owner asks for the finished value.
  */
 pub type Claim[T](request_id: Int, reply_to: Process[TaskReply[T]]).
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for Claim[T] {}.
 
 /**
  * A temporary child in its caller's supervision tree. Each admission uses
@@ -159,7 +154,7 @@ pub complete[T](value: T): Unit ->
     let claim = Process.receive[Claim[T]]().unwrap();
     case claim {
         Claim(id, address) ->
-            send_value(SendRequest {process: address, value: TaskReply(id, value)})
+            address.send(Message.wrap(TaskReply(id, value)))
     }.
 
 /**
@@ -167,7 +162,7 @@ pub complete[T](value: T): Unit ->
  */
 @target.vm {process_mailbox: true}
 pub (task: Running[T]) cancel(): Result[Unit, SupervisorError] ->
-    let {_, owner, spec} = task;
+    let Running(owner, spec) = task;
     owner.stop_child(spec).
 
 /**
@@ -176,7 +171,7 @@ pub (task: Running[T]) cancel(): Result[Unit, SupervisorError] ->
  */
 @target.vm {process_mailbox: true}
 pub (task: Running[T]) result_within(timeout: Timeout): Result[T, ReplyFailure] ->
-    let {_, owner, spec} = task;
+    let Running(owner, spec) = task;
     let started = Clock.monotonic_time_ns();
     let result =
         if {
@@ -187,7 +182,7 @@ pub (task: Running[T]) result_within(timeout: Timeout): Result[T, ReplyFailure] 
                     let watch = child.monitor();
                     let id = watch.request_id();
                     let address = Process.current[TaskReply[T]]();
-                    let _sent = send_value(SendRequest {process: child, value: Claim(id, address)});
+                    let _sent = child.send(Message.wrap(Claim(id, address)));
                     let delivery =
                         watch
                             .receive_until[TaskReply[T]](

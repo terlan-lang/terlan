@@ -6,8 +6,8 @@ import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
 import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.{Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, LabelTable, ListStorage, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Utf8, Value}.
-import vm.backend.linux.{ChildCapture, Elf64, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
+import vm.backend.amd64.{ActorSwitch, Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, Inbox, JsonCells, LabelTable, ListStorage, Numeric, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Transfer, Utf8, Value}.
+import vm.backend.linux.{ChildCapture, Elf64, FileHash, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
 import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
@@ -30,6 +30,8 @@ struct Frame {
     body: Function,
     slots: Map[Int, Int],
     space: Int,
+    coverage: LabelTable,
+    actors: Bool,
 }.
 
 width(items: Iterator[{{Int, Int}, Function}], largest: Int): Int ->
@@ -161,8 +163,9 @@ invoke(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Op
     let tail = item.op == Op.INVOKE and frame.body.tails.contains(id);
     enter(frame, value, tail, Callbacks.dispatcher(), args, depth, true, 0, []).
 
-charge(start: Assembler, depth: Int): Assembler ->
-    let work = start.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+charge(frame: Frame, start: Assembler, depth: Int): Assembler ->
+    let turn = if { frame.actors -> ActorSwitch.poll(start); _ -> start };
+    let work = turn.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
     work.emit([0x49, 0x81, 0xfe]).emit(little(depth, 4)).branch([0x0f, 0x86], {-2, 72}).
 
 predicate(frame: Frame, out: Assembler, id: Option[Int], depth: Int, miss: {Int, Int}): Option[Assembler] ->
@@ -177,7 +180,7 @@ predicate(frame: Frame, out: Assembler, id: Option[Int], depth: Int, miss: {Int,
 
 arms(frame: Frame, out: Assembler, rules: List[Rule], depth: Int, done: {Int, Int}): Option[Assembler] ->
     case rules {
-        [] -> Some(out.branch([0xe9], {-2, 73}));
+        [] -> Some(out.branch([0xe9], {-2, 83}));
         [rule | more] -> when {
             miss <- {-3, out.position};
             Some(bound) <- Patterns.bind(out, frame.slots, rule.pattern, miss);
@@ -223,7 +226,7 @@ guard_block(frame: Frame, out: Assembler, item: Instruction, rest: List[Int], de
         false <- item.clauses.is_empty();
         miss <- {-5, out.position};
         done <- {-4, out.position};
-        Some(ok) <- clauses(frame, charge(out, depth + 1), item.clauses, depth, miss);
+        Some(ok) <- clauses(frame, charge(frame, out, depth + 1), item.clauses, depth, miss);
         Some(body) <- sequence(frame, ok, rest, depth);
         Some(result) <- arms(frame, body.branch([0xe9], done).label(miss), item.arms, depth, done)
     } else {
@@ -301,7 +304,7 @@ binary_input(frame: Frame, out: Assembler, id: Int, depth: Int, local: Bool, res
     if {
         item.op == Op.BINARY ->
             if {
-                admissible(item.provider, depth, out.position) -> binary(frame, charge(out, depth), item, depth, rest);
+                admissible(item.provider, depth, out.position) -> binary(frame, charge(frame, out, depth), item, depth, rest);
                 _ -> None
             };
         _ -> case expression(frame, out, id, depth) {
@@ -331,18 +334,11 @@ continue_binary(frame: Frame, out: Assembler, steps: List[BinaryStep]): Option[A
 combine(right: Assembler, item: Instruction, lhs: Provider, rhs: Provider): Option[Assembler] ->
     let floating = lhs == Provider.FLOAT or rhs == Provider.FLOAT;
     if {
-        floating or item.operator == Operator.EQUAL or item.operator == Operator.UNEQUAL
+        floating or lhs == Provider.NUMBER or rhs == Provider.NUMBER or item.operator == Operator.EQUAL or item.operator == Operator.UNEQUAL
             or (lhs == Provider.INTEGER and rhs == Provider.INTEGER) ->
             // mov rcx, rax / pop rax / pop r8
             let operands = right.emit([0x48, 0x89, 0xc1, 0x58, 0x41, 0x58]);
-            let result = if {
-                floating -> Floating.binary(operands, item.operator, lhs, rhs);
-                _ -> Scalar.binary(operands, item.operator)
-            };
-            case result {
-                Some(value) -> Value.result(value, item.provider);
-                None -> None
-            };
+            Numeric.binary(operands, item.operator, lhs, rhs, item.provider);
         lhs != Provider.STRING or rhs != Provider.STRING -> None;
         item.operator == Operator.ADD -> Some(Buffers.join(Value.push(right), 2, BufferKind.TEXT));
         _ -> Buffers.order(right, item.operator)
@@ -533,17 +529,68 @@ intrinsic(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[A
 primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
     let op = binding.operation;
     if {
-        op == Primitive.MAP_ENTRIES or op == Primitive.SET_ITEMS ->
+        op == Primitive.JSON_INPUT or op == Primitive.JSON_CELL -> when {
+            [input] <- item.inputs;
+            Some(value) <- operand(frame, out, input, depth, item.local_mask() == 1)
+        } else { _ -> None };
+        if {
+            op == Primitive.JSON_INPUT -> JsonCells.unpack(value, item.layout);
+            _ -> JsonCells.wrap(value, Storage.cell_tag())
+        };
+        op == Primitive.PROCESS_ENTRY -> when {
+            Some(key) <- Inbox.descriptor(out, item.layout)
+        } else { _ -> None };
+        ActorSwitch.entry(key, frame.program, item);
+        op.mailbox() -> when {
+            Some(key) <- case item.inputs {
+                [] -> Inbox.descriptor(out, item.layout);
+                [input] -> operand(frame, out, input, depth, item.local_mask() == 1);
+                _ -> None
+            }
+        } else { _ -> None };
+        Inbox.address(key, not item.inputs.is_empty(), op == Primitive.PROCESS_RECEIVE);
+        op.selective() -> when {
+            [target, cursor] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
+            Some(value) <- operand(frame, Value.push(handle), cursor, depth, (item.local_mask() & 2) != 0)
+        } else { _ -> None };
+        let selected = Inbox.select_message(value, op);
+        if { op == Primitive.MESSAGE_RELEASE -> unit_result(selected, item); _ -> Some(selected) };
+        op == Primitive.PROCESS_SEND -> when {
+            [target, message] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
+            Some(value) <- operand(frame, Value.push(handle), message, depth, (item.local_mask() & 2) != 0);
+            Some(sent) <- Inbox.enqueue(value)
+        } else { _ -> None };
+        unit_result(sent, item);
+        op.json_body() -> when {
+            Some(address) <- item.target;
+            Some(body) <- frame.program.functions.get(address);
+            None <- body.owner;
+            true <- body.writeback == None and body.parameters.length() == item.inputs.length();
+            Some(done) <- enter(frame, out, false, address, item.inputs, depth, false, item.local_mask(), [])
+        } else { _ -> None };
+        if {
+            op.json_update() -> JsonCells.publish(done);
+            // None is an atom. Some is a record with one checked field.
+            op.json_codec() -> Storage.project(done.emit([0x83, 0xfa, Storage.record_tag()]).branch([0x0f, 0x82], {-2, 75}), 0, false);
+            _ -> Some(done)
+        };
+        op.fused_constructor() ->
+            let slot = case item.target {
+                Some(origin) -> frame.coverage.get(origin);
+                None -> None
+            };
             let kind = if { op == Primitive.MAP_ENTRIES -> IndexKind.MAP; _ -> IndexKind.SET };
             if {
-                item.inputs.is_empty() -> Some(CompactIndex.empty(out, kind));
+                item.inputs.is_empty() -> Some(CompactIndex.empty(TestCoverage.mark(out, slot), kind));
                 _ -> when {
                     Some(root) <- Storage.fresh(out, 4, item.inputs.length());
                     Some(list) <- fill(frame, root, item.inputs, depth, item.local_mask(), Map[Int, Int](), 0)
                 } else {
                     _ -> None
                 };
-                Some(CompactIndex.from_list(list, kind))
+                Some(CompactIndex.from_list(TestCoverage.mark(list, slot), kind))
             };
         _ -> operands(frame, out, item, binding, depth)
     }.
@@ -551,6 +598,7 @@ primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dep
 operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
     case item.inputs {
         [] -> case binding.operation {
+            Primitive.EXIT_CANCELLED -> Some(out.branch([0xe9], {-2, 82}));
             // Match invalid UTF-8 indexing. Emit the trap only on the rejected
             // branch, including when a search has no valid candidates.
             Primitive.BYTE_SEARCH_TRAP -> Some(out.branch([0xe9], {-2, 77}));
@@ -564,6 +612,7 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
                     Some({ready, value}) -> Some(value.load(ready));
                     None -> None
                 };
+            Primitive.YIELD_NOW -> unit_result(if { frame.actors -> ActorSwitch.rotate(out); _ -> Process.yield_now(out) }, item);
             Primitive.CURRENT_DIRECTORY -> Some(LaunchArguments.directory(out));
             Primitive.ARG_COUNT -> Some(LaunchArguments.count(out));
             Primitive.MONOTONIC_NS -> Some(Process.clock(out, true));
@@ -576,6 +625,14 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
             _ -> None
         };
         if {
+            binding.operation == Primitive.PROCESS_SLEEP and args.is_empty() -> unit_result(ActorSwitch.sleep(source), item);
+            (binding.operation == Primitive.PROCESS_TIMER or binding.operation == Primitive.EXIT_REASON)
+                and args.is_empty() -> Some(ActorSwitch.positive(source));
+            binding.operation == Primitive.PROCESS_SPAWN and args.is_empty() -> ActorSwitch.spawn(source);
+            // Construction validates the value but leaves the plan inert.
+            binding.operation == Primitive.FAILURE_REASON and args.is_empty() -> Some(Transfer.failure(source));
+            binding.operation == Primitive.EXIT_FAILURE and args.is_empty() ->
+                Some(Transfer.failure(source).branch([0xe9], {-2, 81}));
             // Only completed tasks can be emitted on this target. Their
             // opaque wrapper holds the linked Result in its first slot.
             binding.operation == Primitive.TASK_OBSERVE and args.is_empty() -> Storage.project(source, 0, false);
@@ -604,6 +661,7 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
 with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int], depth: Int, mask: Int): Option[Assembler] ->
     case {binding.operation, args} {
         {Primitive.INTEGER_TAG, []} -> Value.integer_tag(source);
+        {Primitive.WAIT_NS, []} -> Process.wait_ns(source);
         {Primitive.SAME_ALLOCATION, [other]} -> case operand(frame, Value.push(source), other, depth, (mask & 1) != 0) {
             None -> None;
             Some(right) -> Some(Value.same_allocation(right))
@@ -626,7 +684,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
             FileOutput.request(source, binding);
         {op, []} where op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE ->
             FileOutput.request(FileInput.save_path(source), binding);
-        {op, [value]} where op == Primitive.WRITE_TEXT or op == Primitive.WRITE_BYTES
+        {op, [value]} where op == Primitive.WRITE_TEXT or op == Primitive.WRITE_BYTES or op == Primitive.REPLACE_BYTES
             or op == Primitive.APPEND_TEXT or op == Primitive.SET_EXECUTABLE or op == Primitive.COPY_FILE or op == Primitive.DIRECTORY_LINK -> when {
             Some(data) <- operand(frame, FileInput.save_path(source), value, depth, (mask & 1) != 0)
         } else {
@@ -703,6 +761,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
                 Storage.optional(integer, tags, missing, Floating.integer_payload)
         };
         {Primitive.STRING_SIZE, []} -> Some(Buffers.size(source, BufferKind.TEXT));
+        {Primitive.BYTES_DIGEST, []} -> Some(FileHash.snapshot(Buffers.require_kind(source, BufferKind.RAW)));
         {Primitive.BYTES_SIZE, []} -> Some(Buffers.size(source, BufferKind.RAW));
         {Primitive.BITS_TO_UINT_BE, []} -> Some(PackedBits.decode(source, false, false));
         {Primitive.BITS_TO_INT_BE, []} -> Some(PackedBits.decode(source, true, false));
@@ -780,7 +839,8 @@ admissible(kind: Provider, depth: Int, position: Int): Bool ->
     depth < 128 and position < 67108864 and
         (kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.ORDINARY or kind == Provider.ATOM
             or kind == Provider.STRING or kind == Provider.LIST or kind == Provider.UNIT or kind == Provider.FLOAT
-            or kind == Provider.TYPE or kind == Provider.NUMBER).
+            or kind == Provider.TYPE or kind == Provider.NUMBER or kind == Provider.BINARY or kind == Provider.TERM
+            or kind == Provider.DYNAMIC).
 
 /**
  * Match the evaluator's work and depth checks, including short-circuit
@@ -794,8 +854,9 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
     } else {
         _ -> None
     };
-    let out = charge(start, depth);
+    let out = charge(frame, start, depth);
     case item.op {
+        Op.CHANNEL_KEY -> Inbox.descriptor(out, item.layout);
         Op.CONSTANT -> case Value.literal(out, item.constant) {
             Some({next, value}) -> Some(value.load(next));
             None -> None
@@ -853,6 +914,7 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
             _ -> None
         };
         if {
+            item.provider == Provider.NUMBER and item.operator == Operator.SUB -> Numeric.negate(next);
             item.provider == Provider.NUMBER -> None;
             item.provider != Provider.FLOAT -> Scalar.unary(next, item.operator);
             item.operator == Operator.SUB -> Some(Floating.negate(next));
@@ -904,7 +966,7 @@ functions(program: Program, items: Iterator[{{Int, Int}, Function}], space: Int,
             };
             let stack = TestCoverage.mark(out.label(key), coverage.get(key)).emit([0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec]).emit(little(size, 4));
             let {start, slots, _total} = Callbacks.restore(stack, ids, bound, used, 0);
-            let frame = Frame {program: program, body: body, slots: slots, space: space};
+            let frame = Frame {program, body, slots, space, coverage, actors: ActorSwitch.enabled(out)};
             when {
                 Some(done) <- expression(frame, start, body.result, 0);
                 Some(result) <- return_value(frame, done)
@@ -945,7 +1007,7 @@ pub encode(program: Program, target: OutputTarget): Option[Bytes] ->
  * position. Keeping an assembler in the caller retains every linked
  * fragment until the entire executable has been copied.
  */
-assemble(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
+assemble(program: Program, target: OutputTarget, plan: CoveragePlan, actors: Bool): Option[Bytes] ->
     when {
         true <- plan.declarations.is_empty() or target == OutputTarget.LINUX_X86_64_TESTS;
         true <- plan.threshold >= 0 and plan.threshold <= 100 and plan.declarations.length() <= 67108864;
@@ -953,18 +1015,19 @@ assemble(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Byt
         true <- space <= 64 * Value.width();
         Some(start) <- start(program, target, space, plan);
         coverage <- TestCoverage.slots(plan.declarations, LabelTable(), 0);
-        Some(out) <- functions(program, program.functions.iterator(), space, start, coverage);
+        Some(out) <- functions(program, program.functions.iterator(), space, ActorSwitch.enable(start, actors), coverage);
         Some(linked) <- Callbacks.finish(out, program)
     } else {
         _ -> None
     };
-    linked.finish_image(Elf64.displacement() + 7).
+    ActorSwitch.routine(Transfer.routine(Inbox.routine(linked)), space).finish_image(Elf64.displacement() + 7).
 
 pub encode_with(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
-    case assemble(program, target, plan) {
+    let actors = ActorSwitch.required(program.functions.iterator());
+    case assemble(program, target, plan, actors) {
         Some(code) ->
             let host = target == OutputTarget.LINUX_X86_64_HOST or target == OutputTarget.LINUX_X86_64_TESTS;
-            let extra = if { plan.declarations.is_empty() -> 0; _ -> 8 };
+            let extra = if { actors -> ActorSwitch.extra(); plan.declarations.is_empty() -> 0; _ -> 8 };
             Some(Elf64.executable(code, Storage.mapped(if { host -> hosted(); _ -> Assembler() }) + extra));
         None -> None
     }.

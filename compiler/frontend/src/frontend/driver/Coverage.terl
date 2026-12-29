@@ -3,6 +3,7 @@ import frontend.linking.Package.{Package}.
 import frontend.syntax.Kind.{Kind}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import vm.executable.CoveragePlan.
 import vm.runtime.DeclarationHits.
@@ -57,7 +58,8 @@ matches(path: String, roots: List[String], matched: Set[String], selected: Bool)
                     let message = "uncovered=${source.path} name=${name} bytes=${node.start}..${node.stop}";
                     let plan = totals.plan;
                     let declarations = plan.declarations;
-                    declarations.push({{index, id}, message});
+                    let address = case tree.redirects.get(id) { Some(body_id) -> body_id; None -> id };
+                    declarations.push({{index, address}, message});
                     coverage.count(source, index, id + 1, totals {plan: plan {declarations}})
             }
     }.
@@ -80,23 +82,29 @@ matches(path: String, roots: List[String], matched: Set[String], selected: Bool)
             coverage.modules(package, index + 1, stop, next)
     }.
 
-complete(roots: List[String], matched: Set[String]): Bool ->
+unmatched(roots: List[String], matched: Set[String]): Option[String] ->
     case roots {
-        [] -> true;
-        [root | more] where matched.contains(root) -> complete(more, matched);
-        [root | _] -> (Console.eprintln("Unmatched coverage source ${root}"); false)
+        [] -> None;
+        [root | more] where matched.contains(root) -> unmatched(more, matched);
+        [root | _] -> Some(root)
     }.
 
-pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
-    when { true <- coverage.enabled } else { _ -> Some(CoveragePlan()) };
+pub (coverage: Coverage) plan(package: Package): Result[CoveragePlan, String] ->
+    when { true <- coverage.enabled } else { _ -> Ok(CoveragePlan()) };
     let first = if { coverage.sources.is_empty() -> package.entry_start; _ -> 0 };
     let stop = if { coverage.sources.is_empty() -> package.platform_start; _ -> package.sources.length() };
     let selected = coverage.modules(package, first, stop, Selection());
     let plan = selected.plan;
-    if {
-        not complete(coverage.sources, selected.matched) -> None;
-        plan.declarations.is_empty() -> (Console.eprintln("No executable declarations selected"); None);
-        _ -> Some(plan {threshold: coverage.threshold})
+    case unmatched(coverage.sources, selected.matched) {
+        Some(root) -> Err("Unmatched coverage source ${root}");
+        None where plan.declarations.is_empty() -> Err("No executable declarations selected");
+        None -> Ok(plan {threshold: coverage.threshold})
+    }.
+
+pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
+    case coverage.plan(package) {
+        Ok(plan) -> Some(plan);
+        Err(message) -> (Console.eprintln(message); None)
     }.
 
 (coverage: Coverage) hits(items: List[{{Int, Int}, String}], count: Int): Int ->
@@ -108,8 +116,8 @@ pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
         }
     }.
 
-pub (coverage: Coverage) report(package: Package): Bool ->
-    when { Some(plan) <- coverage.select(package) } else { _ -> false };
+pub (coverage: Coverage) report(selection: Result[CoveragePlan, String]): Bool ->
+    when { Ok(plan) <- selection } else { Err(message) -> (Console.eprintln(message); false) };
     if {
         not coverage.enabled -> true;
         _ ->

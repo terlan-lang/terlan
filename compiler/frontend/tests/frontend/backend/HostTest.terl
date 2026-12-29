@@ -1,0 +1,44 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+
+/**
+ * Each input is also compiled and run as a standalone host in test.sh.
+ * Check the same program in the direct VM and after decoding an image.
+ */
+module frontend.backend.HostTest.
+
+matches(input: Result[Program, Failure]): Bool ->
+    when {
+        Ok(program) <- input;
+        Some(done) <- replay(program);
+        Some(host) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
+    } else { _ -> false };
+    done.passed_test() and host.length() > 0.
+
+fields(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/json/Fields.terl", "json_fields").
+
+@test
+pub json_mutation_preserves_included_fields_in_the_captured_map(): Bool ->
+    verify(fields(), (input) -> matches(input)).
+
+negation(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/numeric/Negation.terl", "number_negation").
+
+@test
+pub number_negation_preserves_both_runtime_tags(): Bool ->
+    verify(negation(), (input) -> matches(input)).
+
+wait(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/time/Wait.terl", "host_wait").
+
+@test
+pub yielding_before_an_elapsed_wait_preserves_its_deadline(): Bool ->
+    verify(wait(), (input) -> matches(input)).

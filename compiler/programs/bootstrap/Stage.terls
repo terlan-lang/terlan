@@ -1,0 +1,27 @@
+import bootstrap.SourceParser.
+import frontend.driver.Command.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.io.Console.
+
+/**
+ * Build a module graph with the bootstrap parser image in the VM.
+ * The ordinary compiler owns the command, linking, lowering and output.
+ */
+stage(): Result[Unit, String] ->
+    when {
+        [image | args] <- Command.arguments();
+        Ok(parser) <- SourceParser.open(image);
+        Ok(input) <- parser.discover(args);
+        Ok(linked) <- input.link()
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err("Expected parser image followed by a build command")
+    };
+    linked.finish().
+
+assert(case stage() {
+    Ok(_) -> true;
+    Err(message) -> (Console.eprintln(message); false)
+});
+Unit.

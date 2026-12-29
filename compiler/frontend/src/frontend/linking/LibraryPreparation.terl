@@ -1,5 +1,5 @@
 import frontend.linking.Modules.{Failure}.
-import frontend.linking.SourceSession.{LibraryBuild, LibraryChecks, LibraryScan, SourceSession}.
+import frontend.linking.SourceSession.{LibraryBindings, LibraryBuild, LibraryChecks, LibraryScan, SourceSession}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.Execution.
 
@@ -12,21 +12,22 @@ module frontend.linking.LibraryPreparation.
 
 pub type Scan(state: LibraryScan).
 pub type Parse(state: LibraryScan).
+pub type Bind(state: LibraryBindings).
 pub type Resolve(state: LibraryBuild).
 pub type Check(state: LibraryChecks).
+pub type Detach(state: LibraryChecks).
 pub type Complete(session: SourceSession).
-pub type LibraryPreparation = Scan | Parse | Resolve | Check | Complete.
+pub type LibraryPreparation = Scan | Parse | Bind | Resolve | Check | Detach | Complete.
+
+// Include the next bounded resolution batch and the return path.
+handoff_reserve(): Int -> 845000.
 
 check(state: LibraryChecks): Result[LibraryPreparation, Failure] ->
     if {
-        // A single effect item can spend over 300,000 instructions.
-        // Reserve room for that item, capture validation and the return
-        // path before starting it or finalizing the checked graph.
-        Execution.remaining_fuel() < 800000 -> Ok(Check(state));
-        state.complete() -> case state.finish() {
-            Ok(session) -> Ok(Complete(session));
-            Err(issue) -> Err(issue)
-        };
+        // The capture grows with type and effect facts. The JSON and
+        // process graph alone reaches over 770,000 inspected values.
+        Execution.remaining_fuel() < handoff_reserve() -> Ok(Check(state));
+        state.complete() -> Ok(Detach(state));
         _ -> case state.advance(1) {
             Ok(next) -> check(next);
             Err(issue) -> Err(issue)
@@ -35,26 +36,31 @@ check(state: LibraryChecks): Result[LibraryPreparation, Failure] ->
 
 resolve(state: LibraryBuild): Result[LibraryPreparation, Failure] ->
     if {
-        Execution.remaining_fuel() < 660000 -> Ok(Resolve(state));
+        Execution.remaining_fuel() < handoff_reserve() -> Ok(Resolve(state));
         state.resolved() -> case state.start_checks() {
             Ok(next) -> check(next);
             Err(issue) -> Err(issue)
         };
-        _ -> case state.advance(128) {
+        _ -> case state.advance(32) {
             Ok(next) -> resolve(next);
             Err(issue) -> Err(issue)
         }
     }.
 
 parse(file: LibraryScan): Result[LibraryPreparation, Failure] ->
-    case file.advance(1) {
-        Ok(next) -> Ok(Scan(next));
+    case file.prepare_file() {
+        Ok({next, true}) -> Ok(Scan(next));
+        Ok({next, false}) -> Ok(Parse(next));
         Err(issue) -> Err(issue)
     }.
 
 pub (current: LibraryPreparation) advance(): Result[LibraryPreparation, Failure] ->
     case current {
-        Scan(state) where state.discovered() -> case state.start_link() {
+        Scan(state) where state.discovered() -> case state.bindings() {
+            Ok(next) -> Ok(Bind(next));
+            Err(issue) -> Err(issue)
+        };
+        Bind(state) -> case state.start_link() {
             Ok(next) -> resolve(next);
             Err(issue) -> Err(issue)
         };
@@ -68,5 +74,11 @@ pub (current: LibraryPreparation) advance(): Result[LibraryPreparation, Failure]
         Parse(file) -> parse(file);
         Resolve(state) -> resolve(state);
         Check(state) -> check(state);
+        // The catalog and mailbox edges are part of the final capture.
+        // Start them at a checkpoint after the effects have been checked.
+        Detach(state) -> case state.finish() {
+            Ok(session) -> Ok(Complete(session));
+            Err(issue) -> Err(issue)
+        };
         Complete(_) -> Ok(current)
     }.

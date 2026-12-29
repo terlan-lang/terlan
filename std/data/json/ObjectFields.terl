@@ -1,0 +1,97 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.data.json.CodecIssue.{CodecIssue}.
+import std.data.json.JsonNode.{JsonNode, JsonObject}.
+import std.data.json.Outcome.
+
+/**
+ * Canonical object order is shared by the parser and the value encoder.
+ * Callers reserve two slots per field and count each key plus its delimiter.
+ */
+module std.data.json.ObjectFields.
+
+/**
+ * Sort only when closing an object. Choosing the right entry on equal
+ * keys keeps the last value in source order without a second index.
+ */
+merge(left: List[{String, JsonNode}], right: List[{String, JsonNode}],
+    output: List[{String, JsonNode}]): List[{String, JsonNode}] ->
+    case {left, right} {
+        {[], _} -> output.concat(right);
+        {_, []} -> output.concat(left);
+        {[{a, x} | tail], [{b, y} | more]} -> if {
+            a == b -> (output.push({b, y}); merge(tail, more, output));
+            a < b -> (output.push({a, x}); merge(tail, right, output));
+            _ -> (output.push({b, y}); merge(left, more, output))
+        }
+    }.
+
+ordered(fields: List[{String, JsonNode}], start: Int, stop: Int): List[{String, JsonNode}] ->
+    if {
+        stop - start == 1 -> [fields[start]];
+        _ ->
+            let mid = start + (stop - start) div 2;
+            merge(ordered(fields, start, mid), ordered(fields, mid, stop), [])
+    }.
+
+levels(count: Int, height: Int): Int ->
+    if { count < 2 -> height; _ -> levels((count + 1) div 2, height + 1) }.
+
+/**
+ * Bound comparison work before sorting. Testing by division keeps
+ * the charge representable even when many fields share long keys.
+ */
+pub finish(fields: List[{String, JsonNode}], bytes: Int, fuel: Int): Option[{JsonNode, Int}] ->
+    let count = fields.length();
+    let height = levels(count, 0);
+    if {
+        height == 0 -> Some({JsonObject(fields), fuel});
+        bytes > fuel div height -> None;
+        _ -> Some({canonical(fields), fuel - bytes * height})
+    }.
+
+/**
+ * Copy the prefix through the replaced element and share the suffix.
+ */
+prepend[T](prefix: List[T], suffix: List[T]): List[T] ->
+    case prefix {
+        [] -> suffix;
+        [head | more] -> prepend(more, [head | suffix])
+    }.
+
+pub replace(items: List[JsonNode], index: Int, value: JsonNode, prefix: List[JsonNode]): List[JsonNode] ->
+    case items {
+        [] -> prefix;
+        [_ | more] where index == 0 -> prepend(prefix, [value | more]);
+        [head | more] -> replace(more, index - 1, value, [head | prefix])
+    }.
+
+canonical(fields: List[{String, JsonNode}]): JsonNode ->
+    if {
+        fields.length() < 2 -> JsonObject(fields);
+        _ -> JsonObject(ordered(fields, 0, fields.length()))
+    }.
+
+pub change(fields: List[{String, JsonNode}], key: String, value: Option[JsonNode], fuel: Int, slots: Int): Outcome ->
+    member(fields, key, value, [], key.byte_size() + 1, fuel, slots).
+
+member(fields: List[{String, JsonNode}], key: String, value: Option[JsonNode],
+    prefix: List[{String, JsonNode}], cost: Int, fuel: Int, slots: Int): Outcome ->
+    when { true <- fuel >= cost } else { _ -> Outcome(fuel, slots, Err(CodecIssue.FUEL)) };
+    let left = fuel - cost;
+    case fields {
+        [{name, child} | rest] where name < key -> if {
+            slots < 2 -> Outcome(left, slots, Err(CodecIssue.LIMIT));
+            _ -> member(rest, key, value, [{name, child} | prefix], cost, left, slots - 2)
+        };
+        _ ->
+            let found = case fields { [{name, _} | _] -> name == key; [] -> false };
+            let tail = case fields { [_ | rest] where found -> rest; _ -> fields };
+            case value {
+                None where not found -> Outcome(left, slots, Err(CodecIssue.VALUE));
+                None -> Outcome(left, slots, Ok(JsonObject(prepend(prefix, tail))));
+                Some(_) where slots < 2 -> Outcome(left, slots, Err(CodecIssue.LIMIT));
+                Some(child) -> Outcome(left, slots - 2, Ok(JsonObject(prepend(prefix, [{key, child} | tail]))))
+            }
+    }.

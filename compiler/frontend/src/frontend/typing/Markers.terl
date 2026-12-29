@@ -1,8 +1,10 @@
 import frontend.linking.Marker.
 import frontend.syntax.Kind.{Kind}.
+import frontend.typing.JsonCalls.
 import frontend.typing.Unification.{merge}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, parts, type_at, variable}.
-import std.collections.{List, Set}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, parts, provider, substitute, type_at, variable}.
+import std.collections.{List, Map, Set}.
+import vm.executable.Provider.Provider.
 import std.core.Option.{None, Option, Some}.
 
 /**
@@ -11,7 +13,7 @@ import std.core.Option.{None, Option, Some}.
  */
 module frontend.typing.Markers.
 
-forwarded(context: Context, contract: Owner, origin: Int, ids: List[Int]): Bool ->
+pub forwarded(context: Context, contract: Owner, origin: Int, ids: List[Int]): Bool ->
     case ids {
         [] -> false;
         [id | more] ->
@@ -35,7 +37,7 @@ matches(context: Context, contract: Owner, receiver: ValueType, entries: List[{I
             true <- parts(context.sources[origin].doc, entry.interface).is_empty();
             subject <- type_at(context, origin, entry.subject);
             true <- if {
-                context.sources[origin].doc.tree.nodes[entry.subject].kind == Kind.STRUCTURE -> subject.owner == receiver.owner and receiver.owner != None;
+                context.sources[origin].doc.tree.nodes[entry.subject].declares_contracts() -> subject.owner == receiver.owner and receiver.owner != None;
                 _ -> merge(context, receiver, subject) != None and merge(context, subject, receiver) != None
             }
         } else {
@@ -50,7 +52,61 @@ published_in(context: Context, contract: Owner, receiver: ValueType, origin: Int
         _ -> matches(context, contract, receiver, context.scopes[origin].extensions.markers, Some(origin), seen)
     }.
 
-pub proven(context: Context, contract: Owner, receiver: ValueType): Bool ->
+/** Anonymous encoder arguments carry a snapshot at the call site. A named generic
+ * must keep the original value, so its erased body can only encode VM-native shapes. */
+pub proven(context: Context, contract: Owner, receiver: ValueType, argument: Bool): Bool ->
+    if {
+        JsonCalls.encoder(context, contract) -> encodable(context, contract, receiver, 0, argument);
+        _ -> declared_marker(context, contract, receiver)
+    }.
+
+encodable(context: Context, contract: Owner, receiver: ValueType, depth: Int, records: Bool): Bool ->
+    if {
+        depth > 128 -> false;
+        _ -> case JsonCalls.collection_value(context, receiver) {
+            Some(item) -> encodable(context, contract, item, depth + 1, records);
+            None -> case JsonCalls.fields(context, receiver) {
+                Some(fields) -> records and encodable_fields(context, contract, fields, depth + 1);
+                None -> scalar_union(context, contract, receiver)
+            }
+        }
+    }.
+
+/** A union has no single record layout. Every alternative must already have
+ * a scalar representation that the JSON primitive can snapshot directly. */
+scalar_union(context: Context, contract: Owner, receiver: ValueType): Bool ->
+    when {
+        Some(target) <- receiver.owner;
+        Some(data) <- context.union_data(target);
+        false <- data.alternatives.is_empty()
+    } else { _ -> declared_marker(context, contract, receiver) };
+    scalar_members(context, contract, target.module_id, data.alternatives,
+        arguments(context, receiver, target, data.variables)).
+
+scalar_members(context: Context, contract: Owner, origin: Int, members: List[Int], bindings: Map[Int, ValueType]): Bool ->
+    case members {
+        [] -> true;
+        [id | more] ->
+            let item = substitute(context, origin, id, bindings);
+            let kind = provider(context, item);
+            let scalar = if {
+                kind == Provider.INTEGER or kind == Provider.FLOAT or kind == Provider.STRING or kind == Provider.BOOL -> true;
+                _ -> case item.owner {
+                    Some(owner) -> owner.module_id == contract.module_id;
+                    None -> false
+                }
+            };
+            scalar and declared_marker(context, contract, item) and scalar_members(context, contract, origin, more, bindings)
+    }.
+
+encodable_fields(context: Context, contract: Owner, fields: List[{String, ValueType}], depth: Int): Bool ->
+    case fields {
+        [] -> true;
+        [{_, field} | rest] -> encodable(context, contract, field, depth, true)
+            and encodable_fields(context, contract, rest, depth)
+    }.
+
+declared_marker(context: Context, contract: Owner, receiver: ValueType): Bool ->
     case variable(context, receiver) {
         Some({origin, id}) ->
             let doc = context.sources[origin].doc;

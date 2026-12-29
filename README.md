@@ -168,6 +168,32 @@ are unchanged and their imports are independent of the application.
 It rebuilds application bindings and runs the tests again. A new process
 starts cold.
 
+### Scoped file operations on the self-hosted VM
+
+Pass grants before source paths with `terlc --run` or `terlc --test`.
+For a saved image, pass them after the image name to `terlan-vm`.
+Each grant lasts for one launch. Building an image never records the grant.
+
+- `--allow-temporary PREFIX` lets the guest create a private directory with
+  that exact prefix and remove the directory it received.
+- `--allow-temporary-publish PREFIX` also permits `File.write_text_many`
+  and `File.write_bytes_many` to create new files inside those directories.
+  Removing a directory revokes publication there. Existing files, sibling
+  paths and paths containing relative traversal components are excluded.
+- `--allow-replace PATH` permits `File.replace_bytes` at that exact path.
+  Use a directory whose mutations you control. The Linux backend syncs a
+  private file, renames it over the destination, then syncs the directory.
+  A failed directory sync can return an error after the new file is visible.
+- `--allow-store PATH` permits a supervised child to checkpoint, append
+  events and recover a byte store at that exact path. It grants no general
+  file replacement permission.
+- `--allow-temporary-store PREFIX/LEAF` permits the same operations on
+  one filename under a live temporary directory created by this launch.
+  Pair it with `--allow-temporary PREFIX`.
+
+The VM checks these grants independently of `--allow-process`. A program
+launched as a native child has the host user's filesystem access.
+
 ### Tasks on the self-hosted VM
 
 `Task.spawn` queues work immediately. `Task.deferred` waits for the first

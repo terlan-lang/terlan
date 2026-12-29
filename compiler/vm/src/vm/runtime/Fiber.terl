@@ -1,6 +1,8 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option}.
 import vm.executable.Instruction.
+import vm.executable.Variants.
+import vm.runtime.Child.
 import vm.runtime.Continuation.{Continuation}.
 import vm.runtime.Dispatch.{Dispatch}.
 import vm.runtime.Frame.
@@ -23,4 +25,6 @@ pub struct Fiber {
     value: RuntimeValue,
     parked: Option[Instruction],
     cancelled: Option[Trap] = None,
+    lookup: Option[{Child, Variants}] = None,
+    actor: Int = 0, // Preserved across suspension, cancellation and resumption.
 }.

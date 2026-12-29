@@ -1,7 +1,9 @@
 import std.core.Result.{Err, Ok}.
 import std.crypto.Hash.{LabeledFile}.
 import std.crypto.{FileDigest, Hash}.
+import std.io.File.
 import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
+import std.vm.Bytes.
 
 /**
  * compiler/test.sh creates these inputs in a private working directory.
@@ -9,9 +11,19 @@ import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
  */
 module crypto.FileDigestTest.
 
+/**
+ * Nonzero guards catch both an ignored view offset and a read through
+ * the view end. Only the streaming test may exceed the guest budget.
+ */
+view_matches(path: String, size: Int, hex: String): Bool ->
+    when { Ok(data) <- File.read_bytes_bounded(path, 16_385) } else { _ -> false };
+    let guarded = Bytes.from_list([1]).concat(data).concat(Bytes.from_list([2]));
+    Hash.sha256_bytes(guarded.slice(1, size)) == hex.
+
 matches(path: String, size: Int, hex: String): Bool ->
     case FileDigest.read(path, size) {
-        Ok(value) -> value.byte_count == size and value.hex == hex;
+        Ok(value) -> value.byte_count == size and value.hex == hex
+            and (size > 16_385 or view_matches(path, size, hex));
         Err(_) -> false
     }.
 

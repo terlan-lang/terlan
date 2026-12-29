@@ -1,0 +1,6 @@
+module frontend.typing.TransferRule.
+
+pub type TransferRule: Int =
+    LOCAL = 1      // Mailboxes in this VM may carry local process addresses.
+    | REMOTE = 2   // Cluster payloads must be independent of this VM.
+    | DURABLE = 3. // Checkpoints must survive replacement of the owning process.

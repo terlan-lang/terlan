@@ -1,0 +1,100 @@
+import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{slot_bytes}.
+import vm.executable.Variants.
+import vm.runtime.ActorStore.{ActorStore, Journal}.
+import vm.runtime.Fiber.
+import vm.runtime.RunQueue.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, RecordValue, RuntimeValue, StringValue, VariantValue, symbol, tagged, tuple}.
+import vm.runtime.StateCodec.
+import vm.runtime.StateSchema.{StateSchema, decode}.
+
+/**
+ * A binding expires with its PID. Each access still resolves the live
+ * owner and launch grant. The storage header uses the logical child ID.
+ */
+module vm.runtime.TypedStore.
+
+checked(store: ActorStore, value: RuntimeValue): Option[StateSchema] ->
+    when {
+        RecordValue(_, fields) <- value;
+        [StringValue(name), IntValue(version), BytesValue(bytes)] <- fields.fields;
+        true <- store.schema == name and store.version == version
+    } else { _ -> None };
+    decode(bytes).
+
+pub acquire(current: Option[ActorStore], queue: RunQueue, caller: Fiber, tags: Variants,
+    policy: RuntimeValue, schema: RuntimeValue): RunQueue ->
+    when {
+        Some(store) <- current;
+        VariantValue(_, fields) <- policy;
+        [IntValue(name), _, _, _] <- fields.fields;
+        true <- name == store.supervisor;
+        Some(_) <- checked(store, schema)
+    } else { _ -> queue.enqueue(caller {value: symbol(tags.absent)}) };
+    queue.enqueue(caller {value: tagged(tags.present, [IntValue(caller.actor)])}).
+
+resolve(current: Option[ActorStore], caller: Fiber, binding: RuntimeValue): Option[{ActorStore, StateSchema}] ->
+    when {
+        Some(store) <- current;
+        RecordValue(_, fields) <- binding;
+        [IntValue(owner), value] <- fields.fields;
+        true <- owner == caller.actor;
+        Some(schema) <- checked(store, value)
+    } else { _ -> None };
+    Some({store {identity: Some(schema.identity)}, schema}).
+
+/**
+ * Never replace a checkpoint that restore would reject. Validate even a
+ * correctly checksummed body against the concrete state layout.
+ */
+read_state(log: Journal, schema: StateSchema, fuel: Int, available: Int): Option[{RuntimeValue, Int}] ->
+    let limit = available div slot_bytes();
+    let visits = if { limit < fuel -> limit; _ -> fuel };
+    when {
+        true <- log.generation > 0 and log.events.is_empty() and log.payload_bytes <= available
+    } else { _ -> None };
+    StateCodec.decode(schema, log.state, visits).
+
+pub save(current: Option[ActorStore], queue: RunQueue, caller: Fiber, binding: RuntimeValue,
+    sequence: Int, value: RuntimeValue, fuel: Int, available: Int): RunQueue ->
+    when {
+        true <- sequence >= 0;
+        Some({store, schema}) <- resolve(current, caller, binding);
+        Some({bytes, cost}) <- StateCodec.encode(schema, value, fuel)
+    } else { _ -> queue.enqueue(caller {value: BoolValue(false)}) };
+    let {prior, read} = store.open(fuel - cost);
+    let left = fuel - read - cost;
+    when {
+        Some(log) <- prior;
+        Some(checked) <- if {
+            log.generation == 0 and log.events.is_empty() -> Some(0);
+            _ -> case read_state(log, schema, left, available) {
+                Some({_, used}) -> Some(used);
+                None -> None
+            }
+        }
+    } else { _ -> (queue {io_fuel: cost + read}).enqueue(caller {value: BoolValue(false)}) };
+    let {ok, written} = store.commit(log, false, sequence, bytes, left - checked);
+    (queue {io_fuel: cost + read + checked + written}).enqueue(caller {value: BoolValue(ok)}).
+
+pub load(current: Option[ActorStore], queue: RunQueue, caller: Fiber, tags: Variants,
+    binding: RuntimeValue, fuel: Int, available: Int): RunQueue ->
+    let rejected = caller {value: symbol(tags.absent)};
+    when { Some({store, schema}) <- resolve(current, caller, binding) } else { _ -> queue.enqueue(rejected) };
+    let {prior, read} = store.open(fuel);
+    let charged = queue {io_fuel: read};
+    when { Some(log) <- prior; true <- log.events.is_empty() } else { _ -> charged.enqueue(rejected) };
+    if {
+        log.generation == 0 -> charged.enqueue(caller {value: tagged(tags.present, [symbol(tags.absent)])});
+        _ ->
+            let width = slot_bytes();
+            let limit = available div width;
+            when {
+                Some({state, cost}) <- read_state(log, schema, fuel - read, available);
+                slots <- 3 + cost + (log.payload_bytes + width - 1) div width;
+                true <- slots <= limit
+            } else { _ -> charged.enqueue(rejected) };
+            let snapshot = tuple([IntValue(log.sequence), state]);
+            let found = tagged(tags.present, [tagged(tags.present, [snapshot])]);
+            (charged {slots: charged.slots + slots, io_fuel: read + cost}).enqueue(caller {value: found})
+    }.

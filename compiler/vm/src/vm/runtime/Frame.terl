@@ -3,6 +3,7 @@ import std.core.Float.{FloatArithmeticError, from_string}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
+import std.crypto.Hash.
 import std.io.{Console, File}.
 import std.system.{Child, Environment, Platform}.
 import std.time.Clock.
@@ -215,7 +216,13 @@ members(items: List[RuntimeValue], index: OrderedIndex): RuntimeValue ->
  * ordered slots before inserting the first item.
  */
 (frame: Frame) bulk(item: Instruction, state: State, items: List[RuntimeValue], pairs: Bool): Result[State, Trap] ->
-    when { Ok(ready) <- state.reserve_slots(frame.address, item, items.length()) } else {
+    // All arguments have completed. A skipped branch or a failed argument
+    // must never count as entry into the folded constructor.
+    let entered = case item.target {
+        Some(origin) where frame.launch.coverage -> state {profile: state.profile.enter(origin)};
+        _ -> state
+    };
+    when { Ok(ready) <- entered.reserve_slots(frame.address, item, items.length()) } else {
         Err(issue) -> Err(issue)
     };
     if {
@@ -399,6 +406,7 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
             Err(code) -> Err(frame.trap(item, state, code));
             Ok(cost) -> Ok(state.charge(cost, 0).with_value(reason))
         };
+        {Primitive.EXIT_REASON, [IntValue(code)]} where code > 0 -> Ok(state.with_value(IntValue(code)));
         {Primitive.EXIT_FAILURE, [reason]} -> case check_transfer(reason, state.fuel, TrapCode.FAILURE_VALUE) {
             Err(code) -> Err(frame.trap(item, state, code));
             Ok(cost) ->
@@ -512,6 +520,13 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
                 let next = state.charge(root.length(), 0);
                 frame.pack_bytes(item, next, root, [])
         };
+        {Primitive.BYTES_DIGEST, [BytesValue(bytes)]} ->
+            let chunks = (bytes.length() + 16_383) div 16_384;
+            if {
+                state.bytes < 64 -> Err(frame.trap(item, state, TrapCode.LIMIT));
+                state.fuel < chunks -> Err(frame.trap(item, state, TrapCode.FUEL));
+                _ -> Ok(state.charge(chunks, 64).with_value(StringValue(Hash.sha256_bytes(bytes))))
+            };
         {Primitive.BYTES_SIZE, [BytesValue(bytes)]} -> Ok(state.with_value(IntValue(bytes.length())));
         {op, [BytesValue(bytes), IntValue(offset), IntValue(width)]}
             where op == Primitive.BYTES_UNSIGNED or op == Primitive.BYTES_SIGNED -> if {
@@ -582,7 +597,7 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
 
 pub (frame: Frame) construct(item: Instruction, fields: List[RuntimeValue], state: State): Result[State, Trap] ->
     case item.target {
-        None where item.op == Op.INTRINSIC -> case item.intrinsic {
+        _ where item.op == Op.INTRINSIC -> case item.intrinsic {
             Some(binding) -> frame.primitive(item, binding, fields, state);
             None -> Err(invalid(frame.address))
         };

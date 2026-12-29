@@ -1,9 +1,10 @@
 import frontend.driver.Action.{Action}.
-import std.collections.List.
+import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
 import std.system.Arguments.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.runtime.FilePermission.{FilePermission, permission}.
 
 /**
  * Decode command options before opening a source or output. The first
@@ -21,6 +22,7 @@ pub struct Command {
     arguments: List[String],
     environment: List[String] = [],
     repositories: List[String] = [],
+    grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
     processes: Bool = false,
     listing: Bool,
     pending: Bool,
@@ -34,6 +36,7 @@ struct Options {
     platform: Option[String] = None,
     environment: List[String] = [],
     repositories: List[String] = [],
+    grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
     processes: Bool = false,
     target: Option[String] = None,
     listing: Bool = false,
@@ -85,6 +88,12 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
         ["--profile" | more] where not seen.profile ->
             options(more, seen {profile: true});
         [first | _] where path(first) -> Some({seen, items});
+        [flag, target | more] where path(target) -> when {
+            Some(right) <- permission(flag)
+        } else { _ -> None };
+        let grants = seen.grants;
+        let _granted = grants.add({right, target});
+        options(more, seen {grants});
         _ -> None
     }.
 
@@ -113,7 +122,7 @@ pub parse(items: List[String]): Option[Command] ->
         };
         build <- action == Action.BUILD or action == Action.BUILD_TESTS;
         Some({flags, inputs}) <- options(rest, Options());
-        true <- (flags.environment.is_empty() and flags.repositories.is_empty() and not flags.processes) or action == Action.RUN or action == Action.TEST;
+        true <- (flags.environment.is_empty() and flags.repositories.is_empty() and flags.grants.size() == 0 and not flags.processes) or action == Action.RUN or action == Action.TEST;
         true <- not action.formatting() or flags == Options();
         coverage <- flags.coverage or not flags.coverage_sources.is_empty() or flags.threshold != None;
         true <- (action != Action.SESSION and action != Action.SESSION_TESTS) or (flags.platform != None and not flags.pending and not flags.listing);
@@ -139,7 +148,7 @@ pub parse(items: List[String]): Option[Command] ->
     };
     let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
     Some(Command {output, action, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
-        arguments: args, environment: flags.environment, repositories: flags.repositories, processes: flags.processes, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
+        arguments: args, environment: flags.environment, repositories: flags.repositories, grants: flags.grants, processes: flags.processes, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
 
 roots(index: Int, paths: List[String]): List[String] ->
     case Arguments.get(index) {

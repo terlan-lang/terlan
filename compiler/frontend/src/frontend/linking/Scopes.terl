@@ -101,14 +101,37 @@ bind(source: Source, remote: Source, site: Int, key: Int, target: Binding, scope
             };
             let _remember = imported.add({binding.target, symbol});
             let _bound = names.put(key, binding);
-            Ok(scope {names, imported});
+            let next = scope {names, imported};
+            if {
+                target.qualified -> Ok(opened_aliases(source, remote, target.target, next));
+                _ -> Ok(next)
+            };
         None -> Err(source.failure(site, DiagnosticCode.IMPORT_CONFLICT))
     }.
 
-/**
- * Translate method symbols once while opening a trait. A renamed import
- * still names the original contract in the implementation's document.
- */
+/** A transparent alias resolves to its underlying owner during typing.
+ * Preserve implementations declared on the exported alias at the import site.
+ * An imported or qualified foreign subject is not a local alias. */
+alias_subject(target: Source, subject: Int, selected: Option[Int]): Bool ->
+    let node = target.doc.tree.nodes[subject];
+    when {
+        true <- node.kind == Kind.TYPE_NAME or node.first == subject - 1;
+        name <- if { node.kind == Kind.TYPE_NAME -> node; _ -> target.doc.tree.nodes[node.first] };
+        true <- name.kind == Kind.TYPE_NAME;
+        true <- selected == None or selected == Some(name.anchor.symbol);
+        Some(entries) <- target.definitions.get(name.anchor.symbol)
+    } else { _ -> false };
+    not [entry | entry <- entries, entry.exported, target.doc.tree.nodes[entry.node].kind == Kind.ALIAS].is_empty().
+
+/** A module qualifier exposes its aliases without opening unrelated extensions. */
+opened_aliases(source: Source, target: Source, index: Int, scope: Scope): Scope ->
+    let items = [item | item <- target.implementations, alias_subject(target, item.subject, None)];
+    let entries = [item | item <- target.markers, alias_subject(target, item.subject, None)];
+    let groups = extensions(source, target, index, items, None, false,
+        markers(target, index, entries, None, false, scope.extensions));
+    scope {extensions: groups}.
+
+/** A renamed import still names the original contract or alias in the declaring document. */
 markers(target: Source, index: Int, entries: List[Marker], selected: Option[Int], local: Bool, methods: Methods): Methods ->
     case entries {
         [] -> methods;
@@ -116,7 +139,7 @@ markers(target: Source, index: Int, entries: List[Marker], selected: Option[Int]
             let base = target.doc.tree.nodes[entry.interface].first;
             let name = target.doc.tree.nodes[base].anchor.symbol;
             let next = if {
-                (local or entry.exported) and (selected == None or selected == Some(name)) ->
+                (local or entry.exported) and (selected == None or selected == Some(name) or alias_subject(target, entry.subject, selected)) ->
                     Methods {named: methods.named, visible: methods.visible, markers: [{index, entry} | methods.markers]};
                 _ -> methods
             };
@@ -131,7 +154,7 @@ extensions(source: Source, target: Source, index: Int, entries: List[Implementat
             let base = target.doc.tree.nodes[item.interface].first;
             let name = target.doc.tree.nodes[base].anchor.symbol;
             if {
-                (not local and not item.method.exported) or (selected != None and selected != Some(name)) ->
+                (not local and not item.method.exported) or (selected != None and selected != Some(name) and not alias_subject(target, item.subject, selected)) ->
                     extensions(source, target, index, more, selected, local, methods);
                 _ ->
                     let candidate = Candidate {origin: index, implementation: item};
@@ -203,6 +226,9 @@ import_site(source: Source, target: Source, link: Link, scope: Scope): Result[Sc
         };
         node.kind == Kind.IMPORT_PATH ->
             module_path(source, target, link.target, source.doc.children(id), scope);
+        node.kind == Kind.TYPE_NAME ->
+            let tail = if { source.doc.tree.nodes[id + 1].kind == Kind.IMPORT_ALIAS -> [id, id + 1]; _ -> [id] };
+            selection(source, target, link.target, tail, scope);
         node.kind == Kind.IMPORT_ALL ->
             let token = target.doc.tree.nodes[target.declaration - 1].anchor;
             case Lexer.lookup(target.doc.text, token, source.doc.text, source.doc.scan.symbols) {

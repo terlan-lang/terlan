@@ -181,6 +181,13 @@ pub read_bytes(path: String): Result[Bytes, FileError].
 pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError].
 
 /**
+ * Read a bounded regular file without following links in any component.
+ * The size check and read use the same descriptor.
+ */
+@compiler.intrinsic
+pub read_regular_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError].
+
+/**
  * Reads UTF-8 text through the same atomic bounded-file contract.
  */
 @compiler.intrinsic
@@ -197,6 +204,15 @@ pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileErro
  */
 @compiler.intrinsic
 pub write_bytes(path: String, content: Bytes): Result[Unit, FileError].
+
+/**
+ * Publish a private file through atomic replacement in an existing directory.
+ * Success includes synchronization of both the new file and its parent.
+ * On a directory sync failure the new contents may already be visible.
+ * The caller must control directory mutations. Links are never followed.
+ */
+@compiler.intrinsic
+pub replace_bytes(path: String, content: Bytes): Result[Unit, FileError].
 
 /**
  * Publishes a bounded ordered set of exact byte files atomically.

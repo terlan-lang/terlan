@@ -118,3 +118,18 @@ pub set_filter_keeps_matching_values(): Bool ->
 @test
 pub set_fold_accumulates_values(): Bool ->
     assert_equal(6, Set(1, 2, 3).fold(0, sum_int)).
+
+matches_bob(found: Bool, entry: {String, Bool}): Bool ->
+    let {key, matches} = entry;
+    found or (key == "bob" and matches).
+
+keyed[C[_, _]: KeyedEnumerable](values: C[String, Int]): Bool ->
+    let _seen = values.each(ignore_entry);
+    let filtered = values.filter(entry_value_is_two);
+    let mapped = filtered.map(greater_than_one);
+    mapped.fold(false, matches_bob).
+
+@test
+pub bounded_map_preserves_keys_when_value_type_changes(): Bool ->
+    keyed[Map](Map({"alice", 1}, {"bob", 2}))
+        and not keyed[Map](Map({"alice", 2}, {"bob", 1})).

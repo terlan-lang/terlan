@@ -1,0 +1,17 @@
+import std.data.Json.
+
+/**
+ * Construct through a callback before rendering. Native emission needs
+ * each linked body even when no direct call references the constructor.
+ */
+module json.Constructors.
+
+render[T](create: (T) -> Json, value: T): String -> create(value).to_string().
+
+empty(create: () -> Json): String -> create().to_string().
+
+@test
+pub json_constructor_callbacks_keep_their_linked_bodies(): Bool ->
+    render(Json.string, "tea") == "\"tea\"" and render(Json.int, 7) == "7"
+        and render(Json.bool, false) == "false" and empty(Json.null) == "null"
+        and empty(Json.array) == "[]" and empty(Json.object) == "{}".

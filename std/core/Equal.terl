@@ -1,5 +1,4 @@
 import std.core.Ordering.{Comparison}.
-import std.core.Unit.
 
 /**
  * Core equality trait.
@@ -28,71 +27,6 @@ module std.core.Equal.
  */
 pub trait Equal[T] {
     (left: T) equal(right: T): Bool.
-}.
-
-/**
- * Implements equality for `Bool`.
- *
- * Input: two `Bool` values.
- * Output: `true` when both inputs have the same truth value.
- * Transformation: delegates to exact Terlan equality for the closed boolean
- * domain.
- */
-pub impl Equal for Bool {
-    (left: Bool) equal(right: Bool): Bool ->
-        left == right.
-}.
-
-/**
- * Implements equality for `Int`.
- *
- * Input: two `Int` values.
- * Output: `true` when both inputs represent the same integer.
- * Transformation: delegates to exact Terlan equality for the primitive integer
- * domain.
- */
-pub impl Equal for Int {
-    (left: Int) equal(right: Int): Bool ->
-        left == right.
-}.
-
-/**
- * Implements equality for `Float`.
- *
- * Input: two finite `Float` values.
- * Output: `true` when both inputs represent the same finite floating-point
- * value.
- * Transformation: delegates to exact Terlan equality for the finite float
- * domain selected by the source contract.
- */
-pub impl Equal for Float {
-    (left: Float) equal(right: Float): Bool ->
-        left == right.
-}.
-
-/**
- * Implements equality for `String`.
- *
- * Input: two UTF-8 `String` values.
- * Output: `true` when both inputs contain the same text.
- * Transformation: delegates to exact Terlan equality for the primitive string
- * domain.
- */
-pub impl Equal for String {
-    (left: String) equal(right: String): Bool ->
-        left == right.
-}.
-
-/**
- * Implements equality for `Unit`.
- *
- * Input: two `Unit` values.
- * Output: always `true`.
- * Transformation: maps the singleton `Unit` domain to equality without
- * inspecting either value.
- */
-pub impl Equal for Unit {
-    (_left: Unit) equal(_right: Unit): Bool -> true.
 }.
 
 /**

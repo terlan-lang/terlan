@@ -1,9 +1,10 @@
 import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{entry_fuel}.
 import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.Buffers.
 import vm.backend.amd64.Equality.
-import vm.backend.amd64.{Regions, Storage, Value}.
+import vm.backend.amd64.{ActorSwitch, Regions, Storage, Value}.
 import vm.backend.linux.Elf64.
 import vm.backend.linux.LaunchArguments.
 import vm.executable.AtomName.
@@ -77,6 +78,14 @@ pub line(out: Assembler, diagnostic: Bool): Assembler ->
     written.emit([0x48, 0x83, 0xc4, 40, 0x4c, 0x39, 0xc0]).branch([0x0f, 0x85], {-2, 74}).
 
 /**
+ * A standalone process has one runnable continuation. Yield its time
+ * slice to Linux and resume at the instruction after sched_yield.
+ * VM actor scheduling remains in the Terlan run queue.
+ */
+pub yield_now(out: Assembler): Assembler ->
+    out.emit([0xb8, 24, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], {-2, 80}).
+
+/**
  * clock_gettime(CLOCK_REALTIME or CLOCK_MONOTONIC, &timespec).
  * The two stack words are private to the syscall. Use the full signed
  * product so a negative second plus its fractional part rounds correctly.
@@ -101,9 +110,26 @@ pub clock(out: Assembler, elapsed: Bool): Assembler ->
     };
     result.emit([0x31, 0xd2]).
 
+/**
+ * A native entry has one runnable continuation. The VM calls this only
+ * after draining its ready queue. Linux nanosleep measures elapsed time
+ * against CLOCK_MONOTONIC and writes the remainder on interruption.
+ */
+pub wait_ns(out: Assembler): Option[Assembler] ->
+    let retry = {-227, out.position};
+    let typed = out.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let valid = typed.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x8e], {-2, 73});
+    // RDX:RAX / 10^9 gives seconds in RAX and nanoseconds in RDX.
+    let split = valid.emit([0xb9]).emit(little(1_000_000_000, 4)).emit([0x48, 0xf7, 0xf1]);
+    // The syscall consumes the request before copying out the remainder.
+    let slot = split.emit([0x52, 0x50, 0x48, 0x89, 0xe7, 0x48, 0x89, 0xe6]);
+    let result = slot.label(retry).emit([0xb8, 35, 0, 0, 0, 0x0f, 0x05]);
+    let done = result.emit([0x48, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], retry);
+    Value.result(done.emit([0x48, 0x83, 0xc4, 16, 0x48, 0x85, 0xc0, 0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0]), Provider.BOOL).
+
 pub prepare(space: Int, host: Bool): Assembler ->
     let initial = if { host -> hosted(); _ -> Assembler() };
-    let fuel = if { host -> 1073741824; _ -> 1000000 };
+    let fuel = if { host -> 1073741824; _ -> entry_fuel() };
     let depth = 128;
     let arena = initial.emit([0x4c, 0x8d, 0x25]).emit(little(Elf64.displacement(), 4));
     let ready = LaunchArguments.capture(arena);
@@ -113,7 +139,7 @@ pub prepare(space: Int, host: Bool): Assembler ->
     let work = cursor.emit([0x49, 0xbf]).emit(little(fuel, 8));
     let limit = work.emit([0x49, 0xbe]).emit(little(depth, 8));
     let area = space + Regions.extra(limit);
-    let reserved = limit.emit([0x48, 0x81, 0xec]).emit(little(area, 4));
+    let reserved = ActorSwitch.prepare(limit).emit([0x48, 0x81, 0xec]).emit(little(area, 4));
     Regions.enter(reserved, space).
 
 pub start(address: {Int, Int}, kind: Provider, space: Int, host: Bool): Assembler ->
@@ -153,14 +179,18 @@ single(out: Assembler): Assembler ->
     Storage.field(one, 0).
 
 pub finish(done: Assembler): Assembler ->
-    let arithmetic = terminate(done.label({-2, 70}), 70);
+    let arithmetic = terminate(ActorSwitch.fault(done.label({-2, 70})), 70);
     let exhausted = terminate(arithmetic.label({-2, 71}), 71);
     let deep = terminate(exhausted.label({-2, 72}), 72);
     let unmatched = terminate(deep.label({-2, 73}), 73);
-    let failed = terminate(unmatched.label({-2, 74}), 74);
+    let no_match = terminate(ActorSwitch.fault(unmatched.label({-2, 83})), 73);
+    let failed = terminate(no_match.label({-2, 74}), 74);
     let full = terminate(failed.label({-2, 75}), 75);
-    let bounds = terminate(full.label({-2, 76}), 76);
-    let utf8 = terminate(bounds.label({-2, 77}), 77);
-    let invalid = terminate(utf8.label({-2, 78}), 78);
+    let bounds = terminate(ActorSwitch.fault(full.label({-2, 76})), 76);
+    let utf8 = terminate(ActorSwitch.fault(bounds.label({-2, 77})), 77);
+    let invalid = terminate(ActorSwitch.fault(utf8.label({-2, 78})), 78);
     let clock_failure = terminate(invalid.label({-2, 79}), 79);
-    Regions.routine(Equality.routine(terminate(clock_failure.label({-2, 80}), 80))).
+    let host = terminate(clock_failure.label({-2, 80}), 80);
+    // Standalone executions have no parent continuation to resume.
+    let failed_plan = terminate(ActorSwitch.fault(host.label({-2, 81})), 81);
+    Regions.routine(Equality.routine(terminate(ActorSwitch.fault(failed_plan.label({-2, 82})), 82))).

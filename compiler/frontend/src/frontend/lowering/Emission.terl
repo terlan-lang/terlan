@@ -130,7 +130,7 @@ pub instruction(frame: Frame, node: Node, op: Op, output: Shape, inputs: List[In
     let unit = if {
         op == Op.COMMAND or op == Op.FIELD_WRITE -> unit_name(context, output);
         _ -> case intrinsic {
-            Some(binding) where binding.operation.writes() or binding.operation.console() or binding.operation == Primitive.YIELD_NOW or binding.operation == Primitive.PROCESS_SEND -> unit_name(context, output);
+            Some(binding) where binding.operation.writes() or binding.operation.console() or binding.operation.process_command() -> unit_name(context, output);
             _ -> None
         }
     };
@@ -158,7 +158,10 @@ pub emit(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[
         None -> None
     };
     let dependencies = case target {
-        Some(item) -> [item | build.dependencies];
+        Some(item) -> case intrinsic {
+            Some(binding) where binding.operation.fused_constructor() -> build.dependencies;
+            _ -> [item | build.dependencies]
+        };
         None -> build.dependencies
     };
     let direct = if {
@@ -189,7 +192,11 @@ pub put(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[I
             let node = frame.source.doc.tree.nodes[id];
             let item = Instruction(op, None, result_provider(frame, kind), None, [], [], inputs, [], Operator.NONE,
                 constant, None, node.start, node.stop);
-            record_slot(build, id, item, kind, build.lambdas, build.dependencies);
+            let result = if {
+                op == Op.CONSTANT and (node.kind == Kind.LITERAL or node.kind == Kind.UNARY) -> kind {exact: constant};
+                _ -> kind
+            };
+            record_slot(build, id, item, result, build.lambdas, build.dependencies);
         _ -> emit(frame, build, id, op, kind, inputs, constant, target, [], [], [], None)
     }.
 

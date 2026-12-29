@@ -1,9 +1,9 @@
-import std.vm.Process.{Process}.
+import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
 
 module tests.language.VmRecordMessageTest.
 
-type Request = {reply: Process[Int], delay: Int, value: Int}.
+type Request implements ActorMessage = {reply: Process[Int], delay: Int, value: Int}.
 
 /**
  * Project the payload on both sides of a suspension.

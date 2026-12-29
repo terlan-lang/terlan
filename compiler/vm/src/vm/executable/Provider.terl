@@ -15,11 +15,14 @@ pub type Provider: Int =
     | NUMBER = 9   // The standard numeric union of integers and floating-point values.
     | TYPE = 10     // First-class semantic type descriptors.
     | NEVER = 11    // Uninhabited element type.
-    | DYNAMIC = 12. // Universal type predicate.
+    | DYNAMIC = 12  // Universal type predicate.
+    | BINARY = 13   // Immutable binary data with a distinct type descriptor.
+    | TERM = 14.    // An explicitly abstract value with no scalar operations.
 
 /**
  * Stable scalar identifiers for images and mailbox discriminators.
  */
 pub vocabulary(): List[Provider] ->
     [Provider.ORDINARY, Provider.LIST, Provider.INTEGER, Provider.FLOAT, Provider.STRING,
-        Provider.BOOL, Provider.ATOM, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE, Provider.NEVER, Provider.DYNAMIC].
+        Provider.BOOL, Provider.ATOM, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE, Provider.NEVER, Provider.DYNAMIC,
+        Provider.BINARY, Provider.TERM].

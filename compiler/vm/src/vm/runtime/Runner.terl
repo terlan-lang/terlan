@@ -4,6 +4,7 @@ import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import std.time.Clock.
 import std.vm.Execution.
+import vm.executable.Program.{entry_budget}.
 import vm.executable.{EntryPoint, Program}.
 import vm.runtime.Prepared.{Initializers, Prepared, Stored}.
 import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
@@ -167,9 +168,10 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
             let {_, ready} = fixtures.ready.take(address);
             {fixtures {ready}, result, total, true};
         None ->
-            // Bound work between handoffs separately from the fixed budget
-            // of each guest entry and the 1 MiB isolated response.
-            let setup = TestSetup.start(worker, launch, 3000000, 410000);
+            // An inspected value is not a wire byte. A large shared graph
+            // can produce a small delta. Enforce the full inspection budget
+            // per launch, the 1 MiB reply and the stored history separately.
+            let setup = TestSetup.start(worker, launch, 3000000, entry_budget().fuel);
             let ready = fixtures.ready;
             let result = case setup.result {
                 Ok(saved) where keep ->

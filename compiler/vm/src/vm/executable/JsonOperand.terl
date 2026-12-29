@@ -1,0 +1,31 @@
+import std.collections.{List, Set}.
+
+/**
+ * The image stores a declaration address for each checked operand.
+ * Keep the order identical in source lowering and native dispatch.
+ */
+module vm.executable.JsonOperand.
+
+pub type JsonOperand: Int =
+    INTEGER = 1 // A signed integer, with no floating-point conversion.
+    | BOOLEAN = 2 // A Boolean with its own tag.
+    | STRING = 3 // An immutable UTF-8 string.
+    | FLOAT = 4 // A finite binary64 value.
+    | ARRAY = 5 // The elements of a list.
+    | OBJECT = 6 // The entries of a string-keyed map.
+    | DOCUMENT = 7. // The captured root of a JSON cell.
+
+pub ordered(): List[JsonOperand] ->
+    [JsonOperand.INTEGER, JsonOperand.BOOLEAN, JsonOperand.STRING, JsonOperand.FLOAT,
+        JsonOperand.ARRAY, JsonOperand.OBJECT, JsonOperand.DOCUMENT].
+
+pub valid_layout(ids: List[Int]): Bool ->
+    ids.length() == ordered().length() * 2 and distinct(ids, Set[{Int, Int}]()).
+
+distinct(ids: List[Int], seen: Set[{Int, Int}]): Bool ->
+    case ids {
+        [] -> true;
+        [origin, id | more] where origin >= 0 and id > 0 and not seen.contains({origin, id}) ->
+            (seen.add({origin, id}); distinct(more, seen));
+        _ -> false
+    }.

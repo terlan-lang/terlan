@@ -1,0 +1,58 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.lowering.RuntimeTypes.{Shape, shape}.
+import frontend.lowering.TypeDescriptor.{node}.
+import frontend.typing.ValueTypes.{Context, ValueType}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Instruction.{channel_limit}.
+
+/**
+ * Size of one mailbox descriptor before specialization. Each unresolved
+ * occurrence costs at least one node. Keep repeated parameters separate
+ * so Pair[T, T] charges both children, including after forwarding.
+ */
+module frontend.typing.ChannelDemand.
+
+pub struct ChannelDemand {
+    fixed: Int = 0,
+    slots: List[{Int, Int}] = [],
+}.
+
+(demand: ChannelDemand) append(context: Context, item: Shape): Option[ChannelDemand] ->
+    when { true <- (demand.fixed + demand.slots.length()) * 3 < channel_limit() } else { _ -> None };
+    case item.variable {
+        Some(key) -> Some(demand {slots: [key | demand.slots]});
+        None where item.descriptor_leaf() -> Some(demand {fixed: demand.fixed + 1});
+        None -> when {
+            Some({origin, _, children}) <- node(context, item);
+            true <- origin >= 0
+        } else { _ -> None };
+        let next = demand {fixed: demand.fixed + 1};
+        next.parts(context, children)
+    }.
+
+(demand: ChannelDemand) parts(context: Context, items: List[Shape]): Option[ChannelDemand] ->
+    case items {
+        [] -> Some(demand);
+        [item | more] -> when {
+            Some(next) <- demand.append(context, item)
+        } else { _ -> None };
+        next.parts(context, more)
+    }.
+
+/**
+ * A call substitutes all siblings together. Checking each argument
+ * independently would lose the enclosing record and its other children.
+ */
+pub (demand: ChannelDemand) specialize(context: Context, bindings: Map[Int, ValueType]): Option[ChannelDemand] ->
+    expand(context, bindings, demand.slots, ChannelDemand {fixed: demand.fixed}).
+
+expand(context: Context, bindings: Map[Int, ValueType], slots: List[{Int, Int}], demand: ChannelDemand): Option[ChannelDemand] ->
+    case slots {
+        [] -> Some(demand);
+        [{origin, id} | more] -> when {
+            Some(value) <- bindings.get(binder(context.sources[origin].doc, id));
+            Some(next) <- demand.append(context, shape(context, value))
+        } else { _ -> None };
+        expand(context, bindings, more, next)
+    }.

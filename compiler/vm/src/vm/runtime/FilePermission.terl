@@ -1,3 +1,5 @@
+import std.core.Option.{None, Option, Some}.
+
 module vm.runtime.FilePermission.
 
 pub type FilePermission: Int =
@@ -7,4 +9,21 @@ pub type FilePermission: Int =
     | METADATA = 4   // Change timestamps or the executable marker.
     | REMOVE_TREE = 5 // Remove one entire directory tree.
     | TEMPORARY = 6 // Create a private directory for this prefix and remove that exact result.
-    | GIT = 7. // Run the fixed read queries in this repository only.
+    | GIT = 7 // Run the fixed read queries in this repository only.
+    | REPLACE = 8 // Atomically publish one exact destination without granting arbitrary sibling writes.
+    | TEMPORARY_PUBLISH = 9 // Also allow new byte and text batches inside this launch's temporary roots.
+    | STORE = 10 // Allow one exact path for supervised checkpoint and replay.
+    | TEMPORARY_STORE = 11. // Allow one named leaf in a live temporary directory for this prefix.
+
+/**
+ * Direct source execution and image replay share these grants.
+ */
+pub permission(flag: String): Option[FilePermission] ->
+    case flag {
+        "--allow-temporary" -> Some(FilePermission.TEMPORARY);
+        "--allow-temporary-publish" -> Some(FilePermission.TEMPORARY_PUBLISH);
+        "--allow-replace" -> Some(FilePermission.REPLACE);
+        "--allow-store" -> Some(FilePermission.STORE);
+        "--allow-temporary-store" -> Some(FilePermission.TEMPORARY_STORE);
+        _ -> None
+    }.

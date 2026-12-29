@@ -1,0 +1,114 @@
+import frontend.driver.Compiler.
+import frontend.linking.Modules.{Failure, Source, read}.
+import frontend.linking.Package.{RootScan, project_roots}.
+import frontend.linking.ProjectFiles.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Pending, Ready, Stage, run as verify}.
+
+module frontend.driver.DiscoveryTest.
+
+backend(): String -> "../vm/src/vm/backend/".
+
+resume(scan: RootScan, index: Int): Stage[Option[ProjectFiles]] ->
+    case scan.window() {
+        Ok(next) where next.complete() -> Ready(() -> case next.finish(None) {
+            Ok(files) -> Some(files);
+            Err(_) -> None
+        });
+        Ok(next) -> Pending(index, () -> resume(next, index + 1));
+        Err(_) -> Ready(() -> None)
+    }.
+
+start(): Stage[Option[ProjectFiles]] ->
+    let dir = backend();
+    let path = dir + "amd64/ActorSwitch.terl";
+    let paths = [dir + "HostImage.terl", dir + "OutputTarget.terl", path, path, dir + "amd64/Assembler.terl"];
+    case project_roots(paths, false, defaults()) {
+        Ok(scan) -> resume(scan, 1);
+        Err(_) -> Ready(() -> None)
+    }.
+
+/**
+ * This backend module exceeds one interpreted launch. Resume within it
+ * and keep both the preceding sources and the following sibling in order.
+ */
+@test
+pub resumes_large_compiler_roots_once_in_order(): Bool ->
+    verify(start(), (input) ->
+        when {
+            Some(project) <- input;
+            [host, output, actor, assembler] <- project.sources
+        } else { _ -> false };
+        let dir = backend();
+        project.scans == 4 and project.entry_start == 0 and project.platform_start == None
+            and host.path == dir + "HostImage.terl" and output.path == dir + "OutputTarget.terl"
+            and actor.path == dir + "amd64/ActorSwitch.terl" and assembler.path == dir + "amd64/Assembler.terl"
+            and actor.doc.kind == SourceKind.MODULE and actor.doc.tree.nodes.length() > 0
+            and actor.doc.scan.scanned == actor.doc.text.byte_size()).
+
+@test
+pub script_roots_keep_their_kind_when_resumed(): Bool ->
+    let path = "../programs/inputs/scripts/Receivers.terls";
+    when {
+        Ok(start) <- project_roots([path, path], false, defaults());
+        Ok(next) <- start.window();
+        Ok(done) <- next.finish(None);
+        [script] <- done.sources
+    } else { _ -> false };
+    done.scans == 1 and script.doc.kind == SourceKind.SCRIPT and script.path == path.
+
+@test
+pub command_resumes_platform_imports_before_execution(): Bool ->
+    let path = "../programs/inputs/prepared/CounterMain.terl";
+    when {
+        Ok(start) <- Compiler.start_discovery(["--run", "--std", "../programs/inputs/platform", path]);
+        false <- start.complete();
+        Ok(roots) <- start.window();
+        false <- roots.complete();
+        Ok(imports) <- roots.window();
+        true <- imports.complete();
+        Ok(idle) <- imports.window();
+        Ok(input) <- idle.finish();
+        Ok(linked) <- input.link();
+        Ok(_) <- linked.finish()
+    } else { _ -> false };
+    true.
+
+@test
+pub session_discovery_defers_reads_and_invalid_commands_fail(): Bool ->
+    when {
+        Err(_) <- Compiler.start_discovery(["--invalid"]);
+        Ok(start) <- Compiler.start_discovery(["--session", "--std", "missing", "missing.terl"]);
+        true <- start.complete();
+        Ok(idle) <- start.window();
+        Ok(_) <- idle.finish()
+    } else { _ -> false };
+    true.
+
+/**
+ * The on-disk main imports Counter. Only the parser snapshot can
+ * produce this import-free application and run without the platform.
+ */
+isolated(path: String, limits: Limits): Result[Source, Failure] ->
+    read(path, "module saved.Main. pub main(): Bool -> true.", limits).
+
+@test
+pub isolated_build_keeps_only_the_requested_snapshot(): Bool ->
+    let path = "../programs/inputs/prepared/CounterMain.terl";
+    when {
+        Err(_) <- Compiler.prepare_parsed(["--session", "--std", "missing", path], isolated);
+        Err(_) <- Compiler.prepare_parsed(["--build", "--invalid"], isolated);
+        Ok(build) <- Compiler.prepare_parsed(["--build", "unpublished", path, path], isolated);
+        Some(files) <- build.snapshot();
+        [source] <- files.sources;
+        Ok(linked) <- build.link();
+        Ok(generating) <- linked.start_lower();
+        Ok(_) <- generating.encode();
+        Err(issue) <- Compiler.prepare_parsed(["--build-tests", "unpublished", path],
+            (file: String, budget: Limits) -> read(file, "module broken.Main. pub x(: Bool -> .", budget))
+    } else { _ -> false };
+    files.scans == 1 and source.path == path and source.doc.text.starts_with("module saved.Main.")
+        and issue.contains(path) and not issue.contains("[package.read]").

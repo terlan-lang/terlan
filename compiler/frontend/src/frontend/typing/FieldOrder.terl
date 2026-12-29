@@ -26,6 +26,11 @@ key(text: String, token: Token): Option[{String, Token}] ->
         Some({value, Token(Tag.NAME, 0, value.byte_size(), 0)})
     }.
 
+/** Decode the field name exactly as it was compared during slot assignment. */
+pub spelling(doc: Document, pair: Int): Option[String] ->
+    when { Some({text, token}) <- key(doc.text, label(doc, pair)) } else { _ -> None };
+    Some(text.utf8_slice(token.start, token.stop - token.start)).
+
 compare(left: String, a: Token, right: String, b: Token, offset: Int): Int ->
     if {
         b.start + offset == b.stop or a.start + offset == a.stop ->

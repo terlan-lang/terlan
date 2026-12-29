@@ -1,0 +1,9 @@
+/**
+ * The rendering contract shared by interpolation and scalar types.
+ * Implementing it requires only the built-in String type.
+ */
+module std.core.Show.
+
+pub trait Show[T] {
+    (value: T) to_string(): String.
+}.

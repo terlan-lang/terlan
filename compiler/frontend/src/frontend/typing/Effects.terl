@@ -97,6 +97,13 @@ captured(graph: Graph, index: Int, table: Table, id: Int, pending: List[{Int, In
     };
     [{index, slot} | pending].
 
+effectful_callback(table: Table, id: Int): Bool ->
+    when {
+        Some(call) <- table.sites.get(id);
+        Some(value) <- table.values.get(call.callee)
+    } else { _ -> false };
+    not value.effects.is_empty().
+
 /**
  * Arena intervals include calls inside guards, lambdas and interpolation.
  * Visit each reachable declaration once, keeping the failing call's span.
@@ -120,6 +127,8 @@ edges(graph: Graph, index: Int, table: Table, named: Map[Int, Target], id: Int, 
                 true -> Err(source.failure(id, DiagnosticCode.GUARD_WRITE))
             };
             case candidate {
+                None where node.kind == Kind.APPLY and effectful_callback(table, id) ->
+                    Err(source.failure(id, DiagnosticCode.EFFECT_PURE));
                 None ->
                     let linked = if {
                         node.kind == Kind.REF and (guard or nodes[stop].kind == Kind.LET_BINDING) ->

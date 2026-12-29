@@ -1,6 +1,6 @@
 import frontend.parsing.Cursor.
 import frontend.syntax.Syntax.{Diagnostic, Limits, Node}.
-import std.collections.{List, Map}.
+import std.collections.{List, Map, Set}.
 import vm.executable.Provider.{Provider}.
 
 /**
@@ -12,6 +12,8 @@ module frontend.syntax.SyntaxTree.
 pub struct SyntaxTree {
     nodes: List[Node],
     parsed_nodes: Int,
+    redirects: Map[Int, Int] = Map[Int, Int](), // Authored clause bodies to their inferred functions.
+    nonempty: Set[Int] = Set[Int](), // Inferred parameters requiring a statically nonempty list.
     errors: List[Diagnostic],
     checks: List[Int],
     limits: Limits,

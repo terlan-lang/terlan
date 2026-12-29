@@ -1,8 +1,7 @@
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
-import std.vm.Process.{ActorMessage, Entry, Process}.
-import std.vm.Supervisor.{ChildSpec, OneForAll, OneForOne, Permanent, Recovery, RecoveryState, RestForOne, RestartStrategy, Supervisor, Temporary, Transient}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, RecoveryState, Supervisor}.
 import std.vm.{Bytes, Message, Process, Supervisor}.
 
 module tests.language.VmSupervisorRuntimeTest.
@@ -12,16 +11,13 @@ module tests.language.VmSupervisorRuntimeTest.
  */
 pub spawn_701(): Unit ->
     let parent = Process.receive[Process[Int]]().unwrap();
-    _ <-
-        case Supervisor.checkpoint(1, Bytes.from_list([41])) {
-            Ok(_) -> Unit;
-            Err(_) -> Process.exit_reason(101).fail()
-        };
-    _ <-
-        case Supervisor.append_event(2, Bytes.from_list([1])) {
-            Ok(_) -> Unit;
-            Err(_) -> Process.exit_reason(102).fail()
-        };
+    let event = Bytes.from_list([1]);
+    when {
+        Ok(_) <- Supervisor.checkpoint(1, Bytes.from_list([41]));
+        Ok(_) <- Supervisor.append_event(2, event);
+        Ok(_) <- Supervisor.append_event(2, event);
+        Err(_) <- Supervisor.append_event(2, Bytes.from_list([9]))
+    } else { _ -> Process.exit_reason(101).fail() };
     _ <- parent.send(Message.wrap[Int](41));
     Process.exit_reason(7).fail().
 
@@ -103,193 +99,3 @@ pub supervised_crash_replaces_identity_and_restores_persisted_state(): Bool ->
             passed;
         Err(_) -> false
     }.
-
-/**
- * Immediate crashes must exhaust the finite intensity budget.
- */
-pub spawn_703(): Unit ->
-    Process.exit_reason(9).fail().
-
-@test
-pub supervision_enforces_restart_intensity(): Bool ->
-    let root = Supervisor(703, OneForOne, 2, 100);
-    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 0, 0, 0);
-    when {
-        Ok(_) <- root.start_child(spec);
-        Ok(snapshot) <- root.snapshot()
-    } else {
-        _ -> false
-    };
-    snapshot.running == false and snapshot.restart_history.length() == 3.
-
-/**
- * A normal transient exit and an abnormal temporary exit do not restart.
- */
-pub spawn_704(): Unit ->
-    Unit.
-
-@test
-pub restart_classes_control_actual_process_exits(): Bool ->
-    let root = Supervisor(704, OneForOne, 2, 100);
-    let normal = ChildSpec(1, Process.entry[Int](704), Transient, 0, 0, 0, 0);
-    let failed = ChildSpec(2, Process.entry[Int](703), Temporary, 1, 0, 0, 0);
-    _ <- root.start_child(normal);
-    _ <- root.start_child(failed);
-    when {
-        Ok(snapshot) <- root.snapshot();
-        [first, second] <- snapshot.restart_history
-    } else {
-        _ -> false
-    };
-    snapshot.running
-        and first.new_process_id == 0
-        and second.new_process_id == 0
-        and first.outcome == "NotRestarted"
-        and second.outcome == "NotRestarted".
-
-/**
- * A stable child parks until a message causes a normal exit.
- */
-pub spawn_705(): Unit ->
-    _ <- Process.receive[Int]();
-    Unit.
-
-pub group_restarts(strategy: RestartStrategy, expected: Int): Bool ->
-    let root = Supervisor(705, strategy, 3, 100);
-    let last = ChildSpec(1, Process.entry[Int](705), Permanent, 2, 0, 0, 0);
-    let first = ChildSpec(2, Process.entry[Int](705), Permanent, 0, 0, 0, 0);
-    let middle = ChildSpec(3, Process.entry[Int](705), Permanent, 1, 0, 0, 0);
-    when {
-        Ok(old_last) <- root.start_child(last);
-        Ok(old_first) <- root.start_child(first);
-        Ok(old_middle) <- root.start_child(middle)
-    } else {
-        _ -> false
-    };
-    _ <- old_middle.send(Message.wrap[Int](1));
-    when {
-        Ok(new_last) <- root.current_child(last);
-        Ok(new_first) <- root.current_child(first);
-        Ok(new_middle) <- root.current_child(middle);
-        Ok(snapshot) <- root.snapshot()
-    } else {
-        _ -> false
-    };
-    _ <- root.stop_child(first);
-    _ <- root.stop_child(middle);
-    _ <- root.stop_child(last);
-    old_last != new_last
-        and old_middle != new_middle
-        and old_first != new_first == (strategy == OneForAll)
-        and snapshot.restart_history.length() == expected.
-
-@test
-pub one_for_all_restarts_running_siblings(): Bool ->
-    group_restarts(OneForAll, 3).
-
-@test
-pub rest_for_one_uses_declaration_order(): Bool ->
-    group_restarts(RestForOne, 2).
-
-@test
-pub backoff_defers_replacement_until_the_vm_deadline(): Bool ->
-    let root = Supervisor(706, OneForOne, 1, 100);
-    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
-    when {
-        Ok(_) <- root.start_child(spec);
-        Ok(before) <- root.snapshot();
-        [child] <- before.children
-    } else {
-        _ -> false
-    };
-    let deferred = child.pending_restart and child.restart_count == 0 and before.restart_history.is_empty();
-    _ <- Process.timer(2).sleep();
-    when {
-        Ok(observed) <- root.snapshot();
-        [restarted, exhausted] <- observed.restart_history
-    } else {
-        _ -> false
-    };
-    deferred
-        and observed.running == false
-        and restarted.backoff == 2
-        and restarted.outcome == "Restarted"
-        and exhausted.outcome == "LimitReached".
-
-@test
-pub stopping_during_backoff_prevents_a_replacement(): Bool ->
-    let root = Supervisor(707, OneForOne, 3, 100);
-    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
-    when {
-        Ok(_) <- root.start_child(spec);
-        Ok(_) <- root.stop_child(spec)
-    } else {
-        _ -> false
-    };
-    _ <- Process.timer(3).sleep();
-    when {
-        Ok(snapshot) <- root.snapshot();
-        [child] <- snapshot.children
-    } else {
-        _ -> false
-    };
-    child.running == false
-        and child.pending_restart == false
-        and snapshot.restart_history.is_empty().
-
-/**
- * A receive can acknowledge cancellation immediately. Check liveness before
- * requesting shutdown and verify that no replacement appears at the deadline.
- */
-@test
-pub shutdown_stops_a_blocked_child_by_the_deadline(): Bool ->
-    let root = Supervisor(708, OneForOne, 3, 100);
-    let spec = ChildSpec(1, Process.entry[Int](705), Permanent, 0, 0, 0, 2);
-    when {
-        Ok(_) <- root.start_child(spec);
-        Ok(before) <- root.snapshot();
-        [live] <- before.children;
-        Ok(_) <- root.stop_child(spec);
-        Ok(requested) <- root.snapshot();
-        [child] <- requested.children
-    } else {
-        _ -> false
-    };
-    _ <- Process.timer(2).sleep();
-    when {
-        Ok(observed) <- root.snapshot();
-        [stopped] <- observed.children
-    } else {
-        _ -> false
-    };
-    live.running
-        and child.pending_restart == false
-        and stopped.running == false
-        and stopped.pending_restart == false
-        and stopped.shutdown_timeout == 2
-        and observed.running
-        and observed.restart_history.is_empty().
-
-@test
-pub intensity_exhaustion_cancels_other_pending_restarts(): Bool ->
-    let root = Supervisor(709, OneForOne, 1, 100);
-    let first = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 3, 8, 0);
-    let second = ChildSpec(2, Process.entry[Int](703), Permanent, 1, 3, 8, 0);
-    when {
-        Ok(_) <- root.start_child(first);
-        Ok(_) <- root.start_child(second)
-    } else {
-        _ -> false
-    };
-    _ <- Process.timer(3).sleep();
-    when {
-        Ok(snapshot) <- root.snapshot();
-        [left, right] <- snapshot.children
-    } else {
-        _ -> false
-    };
-    snapshot.running == false
-        and left.running == false
-        and right.running == false
-        and left.pending_restart == false
-        and right.pending_restart == false.

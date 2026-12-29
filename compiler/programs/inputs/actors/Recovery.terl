@@ -1,0 +1,26 @@
+import std.core.Result.{Err, Ok}.
+import std.vm.Process.{PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Supervisor}.
+import std.vm.{Message, Process}.
+
+module actors.Recovery.
+
+pub spawn_75(): Unit ->
+    _ <- Process.receive[Bool]();
+    Process.exit_reason(7).fail().
+
+pub main(): Bool ->
+    let root = Supervisor(75, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[Bool](75), Permanent, 0, 0, 0, 0);
+    when {
+        Ok(first) <- root.start_child(spec);
+        watch <- first.monitor();
+        _ <- first.send(Message.wrap[Bool](true));
+        Err(PeerDown) <- watch.receive_reply[Bool](4, (_value: Bool) -> true);
+        Ok(next) <- root.current_child(spec);
+        Ok(snapshot) <- root.snapshot();
+        [restart] <- snapshot.restart_history;
+        Ok(_) <- root.stop_child(spec);
+        Err(_) <- root.current_child(spec)
+    } else { _ -> false };
+    first != next and snapshot.running and restart.restart_count == 1.

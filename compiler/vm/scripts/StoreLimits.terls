@@ -1,0 +1,37 @@
+import std.collections.Set.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.vm.Execution.
+import vm.image.ImageDecoder.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+
+/**
+ * Run one store request per launch with an explicit execution budget.
+ * A full journal needs room for its returned fields and its payloads.
+ */
+run(): Bool ->
+    when {
+        Some(image) <- Arguments.get(0);
+        Some(action) <- Arguments.get(1);
+        Ok(data) <- File.read_bytes_bounded(image, 1_048_576);
+        Some({program, false}) <- ImageDecoder.decode(data);
+        [entry] <- program.entries
+    } else { _ -> false };
+    let grant = Set[{FilePermission, String}]({FilePermission.STORE, "journal"});
+    let launch = Launch([action], grants = grant);
+    let fuel = if { action == "low_fuel" -> 2_000; _ -> 50_000 };
+    let budget = if { action == "low_memory" -> 16_777_216; _ -> 67_108_864 + 4096 };
+    let before = Execution.remaining_fuel();
+    case program.execute_with(entry.address, launch, fuel, 128, budget) {
+        Ok(done) ->
+            let spent = before - Execution.remaining_fuel();
+            _ <- Console.println("${action} steps=${done.steps} allocated_bytes=${done.allocated_bytes} host_steps=${spent}");
+            done.passed_test() and done.steps <= fuel and done.allocated_bytes <= budget;
+        Err(issue) -> (Console.eprintln(issue.issue.message()); false)
+    }.
+
+assert(run());
+Unit.

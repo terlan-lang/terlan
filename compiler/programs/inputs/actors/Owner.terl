@@ -1,0 +1,27 @@
+import std.core.Result.{Err, Ok}.
+import std.vm.Process.{PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.vm.{Message, Process}.
+
+module actors.Owner.
+
+pub spawn_76(): Unit ->
+    _ <- Process.receive[Bool]();
+    Unit.
+
+pub spawn_77(): Unit ->
+    let parent = Process.receive[Process[Process[Bool]]]().unwrap();
+    let spec = ChildSpec(1, Process.entry[Bool](76), Temporary, 0, 0, 0, 0);
+    when { Ok(child) <- Supervisor(76, OneForOne, 1, 100).start_child(spec) } else {
+        _ -> Process.exit_reason(7).fail()
+    };
+    parent.send(Message.wrap[Process[Bool]](child)).
+
+pub main(): Bool ->
+    let owner = Process.entry[Process[Process[Bool]]](77).spawn();
+    _ <- owner.send(Message.wrap[Process[Process[Bool]]](Process.current[Process[Bool]]()));
+    let watch = Process.receive[Process[Bool]]().unwrap().monitor();
+    when { Err(PeerDown) <- watch.receive_reply[Bool](4, (_value: Bool) -> true) } else {
+        _ -> false
+    };
+    true.

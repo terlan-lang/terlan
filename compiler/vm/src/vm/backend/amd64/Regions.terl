@@ -6,8 +6,8 @@ import vm.backend.amd64.{Storage, Value}.
  * call saves its allocation frontier after evaluating its arguments.
  * The caller can hold older references, including partially initialized
  * records, but cannot see allocations above this frontier. Tail transfers
- * inherit the frontier. The only live younger roots at these safe points
- * are the transferred arguments and closure, or the returned value.
+ * inherit the frontier. Younger roots include the transferred
+ * arguments and closure or return value, plus pending local messages.
  */
 module vm.backend.amd64.Regions.
 
@@ -61,8 +61,14 @@ collect(out: Assembler): Assembler ->
     let frame_code = entry_step.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x56, 0x41, 0x57, 0x56, 0x41, 0x55]);
     let capacity = frame_code.emit([0xbb]).emit(little(Storage.capacity(out), 4));
     let scratch_code = capacity.emit([0x4d, 0x8d, 0x34, 0x1c, 0x4c, 0x8b, 0x3e, 0x4d, 0x89, 0xfd]);
-    let roots_code = scratch_code.emit([0x4c, 0x8d, 0x45, 0x10, 0x48, 0xc1, 0xe2, 4, 0x4d, 0x8d, 0xc, 0x10]);
-    let evacuate_step = roots_code.branch([0xe8], evacuate_point);
+    // Suspended native frames may refer to any slot allocated before
+    // the switch. Collect newer allocations against the higher floor.
+    let pinned = scratch_code.emit([0x4d, 0x3b, 0x7c, 0x24, 0x80, 0x4d, 0x0f, 0x42, 0x7c, 0x24, 0x80, 0x4d, 0x89, 0xfd]);
+    let roots_code = pinned.emit([0x4c, 0x8d, 0x45, 0x10, 0x48, 0xc1, 0xe2, 4, 0x4d, 0x8d, 0xc, 0x10]);
+    let stack = roots_code.branch([0xe8], evacuate_point);
+    // One tagged inbox slot at [R12 - 64, R12 - 48).
+    let inbox = stack.emit([0x4d, 0x8d, 0x44, 0x24, 0xc0, 0x4d, 0x8d, 0x4c, 0x24, 0xd0]);
+    let evacuate_step = inbox.branch([0xe8], evacuate_point);
     let cursor_code = evacuate_step.emit([0x4d, 0x89, 0xfa]).label(scan_point);
     let more_code = cursor_code.emit([0x4d, 0x39, 0xea]).branch([0xf, 0x83], install_point);
     let header_code = more_code.emit([0x4f, 0x8d, 4, 0x16, 0x41, 0x8b, 0x50, 4, 0x41, 0xc7, 0x40, 4, 0, 0, 0, 0, 0xf, 0xba, 0xf2, 0x1f]);

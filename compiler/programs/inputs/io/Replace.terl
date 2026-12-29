@@ -1,0 +1,28 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.crypto.Hash.
+import std.io.File.
+import std.io.File.{PermissionDenied}.
+import std.system.Arguments.
+import std.vm.Bytes.
+
+/**
+ * Use an exact slice so an incorrect backing-buffer write is visible.
+ * The harness keeps the previous inode open through another name.
+ */
+module io.Replace.
+
+pub main(): Bool ->
+    when { Some(path) <- Arguments.get(0) } else { _ -> false };
+    let choice = Arguments.get(1);
+    let view = Bytes.from_list([11, 0, 10, 128, 255, 12]).slice(1, 4);
+    let contents = if { choice == Some("empty") -> Bytes.from_list([]); _ -> view };
+    case File.replace_bytes(path, contents) {
+        Err(issue) -> issue.path == path and (choice == Some("error")
+            or (choice == Some("denied") and issue.code == PermissionDenied));
+        Ok(_) -> when {
+            Ok(snapshot) <- File.read_regular_bytes_bounded(path, contents.length())
+        } else { _ -> false };
+        choice != Some("error") and choice != Some("denied") and File.read_bytes(path) == Ok(contents)
+            and snapshot == contents and Hash.sha256_bytes(snapshot) == Hash.sha256_bytes(contents)
+    }.

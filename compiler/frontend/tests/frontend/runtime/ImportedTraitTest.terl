@@ -16,12 +16,12 @@ import vm.runtime.RuntimeValue.{BoolValue}.
  */
 module frontend.runtime.ImportedTraitTest.
 
-compile(imports: String, visibility: String): Result[Program, Failure] ->
-    let contract = "pub trait Valid[T] { (value:T) valid():Bool. }.";
+compile(imports: String, visibility: String, member: String = "valid"): Result[Program, Failure] ->
+    let contract = "pub trait Valid[T] { (value:T) valid():Bool. (value:T) checked():Bool -> value.valid(). }.";
     let implementation = "import lib.Valid.{Valid as Rule}. module lib.Stamp. pub struct Stamp {tick:Int}. "
         + visibility + "impl Rule for Stamp { (value:Stamp) valid():Bool -> value.tick >= 0. }.";
     let caller = "import lib.Stamp.{Stamp}. " + imports + " module app.Main. struct Event {time:Stamp}. "
-        + "pub main():Bool -> let first = Stamp(0); let event = Event(Stamp(-1)); first.valid() and not event.time.valid().";
+        + "pub main():Bool -> let first = Stamp(0); let event = Event(Stamp(-1)); first." + member + "() and not event.time." + member + "().";
     when {
         Ok(api) <- read("lib/Valid.terl", "module lib.Valid. " + contract, defaults());
         Ok(other) <- read("other/Valid.terl", "module other.Valid. " + contract, defaults());
@@ -48,6 +48,7 @@ runs(compiled: Result[Program, Failure]): Bool ->
 
 @test
 pub receiver_contract_visibility_uses_declaration_identity(): Bool ->
+    runs(compile("import lib.Valid.", "pub ", "checked")) and runs(compile("import lib.Valid.{Valid as Check}.", "pub ", "checked")) and
     runs(compile("import lib.Valid.", "pub ")) and runs(compile("import lib.Valid.{Valid as Check}.", "pub ")).
 
 @test
@@ -55,17 +56,26 @@ pub missing_unrelated_and_private_contracts_do_not_leak(): Bool ->
     when {
         Err(missing) <- compile("", "pub ");
         Err(wrong) <- compile("import other.Valid.", "pub ");
-        Err(hidden) <- compile("import lib.Valid.", "")
+        Err(hidden) <- compile("import lib.Valid.", "");
+        Err(absent) <- compile("", "pub ", "checked");
+        Err(unrelated) <- compile("import other.Valid.", "pub ", "checked");
+        Err(private_impl) <- compile("import lib.Valid.", "", "checked")
     } else {
         _ -> false
     };
-    missing.issue.code == DiagnosticCode.LOWER_CALL and wrong.issue.code == DiagnosticCode.LOWER_CALL
+    absent.issue.code == DiagnosticCode.LOWER_CALL and unrelated.issue.code == DiagnosticCode.LOWER_CALL
+        and private_impl.issue.code == DiagnosticCode.LOWER_CALL
+        and missing.issue.code == DiagnosticCode.LOWER_CALL and wrong.issue.code == DiagnosticCode.LOWER_CALL
         and hidden.issue.code == DiagnosticCode.LOWER_CALL.
 
-declared(membership: String, method: String): Result[Program, Failure] ->
+declared(membership: String, method: String, hidden: Bool = false): Result[Program, Failure] ->
     let contract = "module lib.Api. pub trait Read[Output, Owner] { (value:Owner) read():Output. }. ";
-    let definition = "import lib.Api.{Read as Get}. module lib.Model. pub struct Box[Item] " + membership
-        + " {item:Item}. " + method + " pub make():Box[Bool] -> Box(true).";
+    let owner = if {
+        hidden -> "opaque type Box[Item] " + membership + " = Item.";
+        _ -> "struct Box[Item] " + membership + " {item:Item}."
+    };
+    let definition = "import lib.Api.{Read as Get}. module lib.Model. pub " + owner
+        + " " + method + " pub make():Box[Bool] -> Box(true).";
     let caller = "import lib.Api.{Read}. import lib.Model.{make}. module app.Main. "
         + "get[Out, T: Read[Out]](x:T): Out -> x.read(). pub main():Bool -> get(make()).";
     when {
@@ -92,3 +102,137 @@ pub an_inherent_method_alone_does_not_publish_a_contract(): Bool ->
         _ -> false
     };
     hidden.issue.code == DiagnosticCode.LOWER_GENERIC and absent.issue.code == DiagnosticCode.LOWER_GENERIC.
+
+@test
+pub opaque_membership_uses_only_public_uniform_receivers(): Bool ->
+    let contract = "implements Get[Item]";
+    let method = "(x:Box[Value]) read():Value -> x.";
+    when {
+        Err(private_method) <- declared(contract, method, true);
+        Err(missing) <- declared("", "pub " + method, true);
+        Err(specialized) <- declared(contract, "pub (x:Box[Bool]) read():Bool -> true.", true)
+    } else { _ -> false };
+    private_method.issue.code == DiagnosticCode.LOWER_GENERIC and missing.issue.code == DiagnosticCode.LOWER_GENERIC
+        and specialized.issue.code == DiagnosticCode.LOWER_GENERIC and runs(declared(contract, "pub " + method, true)).
+
+/** Bound arguments and the default body's parameter names belong to different modules. */
+snapshot(overrides: String, result: String, direct: Bool = false, argument: String = "7"): Result[Program, Failure] ->
+    let contract = "module lib.Api. pub trait Snapshot[Self, Key, Change] { "
+        + "(row:Self) replacement(key:Key):Change -> row.read(key). "
+        + "(row:Self) read(key:Key):Change. }.";
+    let implementation = "import lib.Api.Snapshot. module lib.Model. pub struct Box {name:String}. "
+        + "pub impl Snapshot[Int, String] for Box { "
+        + "(row:Box) read(id:Int):String -> if { id == 7 -> row.name; _ -> \"missing\" }. " + overrides + " }.";
+    let caller = if {
+        direct -> "import lib.Api.Snapshot. import lib.Model.Box. module app.Main. pub main():Bool -> Box(name=\"North\").replacement(" + argument + ") == \"" + result + "\".";
+        _ -> "import lib.Api.Snapshot. import lib.Model.Box. module app.Main. "
+        + "struct Layout[Item, Input, Output] {value:Item, key:Input, expected:Output}. "
+        + "(x:Layout[V,K,C]) check[V: Snapshot[K,C]]():Bool -> x.value.replacement(x.key) == x.expected. "
+        + "pub main():Bool -> Layout[Box,Int,String](value=Box(name=\"North\"),key=7,expected=\"" + result + "\").check()."
+    };
+    when {
+        Ok(api) <- read("lib/Api.terl", contract, defaults());
+        Ok(model) <- read("lib/Model.terl", implementation, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, model, api])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub generic_defaults_preserve_independent_types_and_explicit_overrides(): Bool ->
+    runs(snapshot("", "North"))
+        and runs(snapshot("(row:Box) replacement(id:Int):String -> \"override\".", "override")).
+
+@test
+pub generic_override_must_return_the_declared_change_type(): Bool ->
+    case snapshot("(row:Box) replacement(id:Int):Int -> id.", "North") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_GENERIC;
+        _ -> false
+    }.
+
+@test
+pub concrete_defaults_preserve_independent_types_and_explicit_overrides(): Bool ->
+    runs(snapshot("", "North", true))
+        and runs(snapshot("(row:Box) replacement(id:Int):String -> \"override\".", "override", true)).
+
+/** The implementation fixes Key to Int even when the caller uses the inherited body directly. */
+@test
+pub concrete_default_rejects_a_foreign_key(): Bool ->
+    case snapshot("", "North", true, "true") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        _ -> false
+    }.
+
+@test
+pub competing_concrete_defaults_are_ambiguous(): Bool ->
+    let contract = "module lib.Api. pub trait First[T] { (x:T) read():Int. (x:T) check():Bool -> x.read() == 1. }. "
+        + "pub trait Second[T] { (x:T) count():Int. (x:T) check():Bool -> x.count() == 2. }.";
+    let implementation = "import lib.Api.{First, Second}. module lib.Model. pub struct Box {value:Int}. "
+        + "pub impl First for Box { (x:Box) read():Int -> x.value. }. "
+        + "pub impl Second for Box { (x:Box) count():Int -> x.value. }.";
+    let caller = "import lib.Api.{First, Second}. import lib.Model.Box. module app.Main. pub main():Bool -> Box(1).check().";
+    when {
+        Ok(api) <- read("lib/Api.terl", contract, defaults());
+        Ok(model) <- read("lib/Model.terl", implementation, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, model, api]);
+        Err(issue) <- lower_package(package, Mode.RUN)
+    } else {
+        _ -> false
+    };
+    issue.issue.code == DiagnosticCode.LOWER_CALL.
+
+@test
+pub imported_empty_implementation_keeps_the_callers_record_type(): Bool ->
+    let contract = "module lib.Events. pub trait Created[L,R] { (listener:L) created(record:R):Bool -> true. }. "
+        + "pub struct NoEvent[M] {value:M}. pub impl Created[M] for NoEvent[M] {}.";
+    let caller = "import lib.Events.{Created,NoEvent}. module app.Main. struct Writer[R] {record:R}. "
+        + "pub (w:Writer[R]) write(listener:Created[R]):Bool -> listener.created(w.record). "
+        + "pub (w:Writer[R]) forward():Bool -> w.write(NoEvent(w.record)). "
+        + "pub main():Bool -> Writer(1).forward().";
+    when {
+        Ok(api) <- read("lib/Events.terl", contract, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, api])
+    } else { _ -> false };
+    runs(lower_package(package, Mode.RUN)).
+
+/** A specialized receiver and a default may share a name and arity. */
+specialized(action: String, imports: String = "import lib.Model.Fallback. "): Result[Program, Failure] ->
+    let model = "module lib.Model. pub struct Box[T] {value:T}. pub struct Key {id:Int}. "
+        + "pub struct Row[T] {value:T}. pub struct Policy {active:Bool}. "
+        + "pub (box:Box[Policy]) merge(only:Int):Int -> 11. "
+        + "pub (box:Box[T]) unlink[A](key:Row[A]):Int -> 12. "
+        + "pub trait Fallback[Self] { (box:Self) value():Int. "
+        + "(box:Self) merge(only:Int):Int -> box.value() + only. "
+        + "(box:Self) unlink(key:Key):Int -> box.value() + key.id. }. "
+        + "pub impl Fallback for Box[T] { (box:Box[T]) value():Int -> 20. }.";
+    let caller = "import lib.Model.{Box, Policy, Key, Row}. " + imports + "module app.Main. pub main():Bool -> " + action + ".";
+    when {
+        Ok(source) <- read("lib/Model.terl", model, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub incompatible_receiver_specialization_allows_a_visible_default(): Bool ->
+    runs(specialized("Box(1).merge(only=2) == 22")) and runs(specialized("Box(Policy(true)).merge(only=2) == 11")).
+
+@test
+pub incompatible_argument_allows_a_visible_default(): Bool ->
+    runs(specialized("Box(1).unlink(Key(3)) == 23"))
+        and runs(specialized("Box(1).unlink(key=Key(3)) == 23"))
+        and runs(specialized("Box(1).unlink(Row(false)) == 12")).
+
+@test
+pub default_fallback_requires_visibility_and_matching_arguments(): Bool ->
+    when {
+        Err(_) <- specialized("Box(1).merge(2) == 22", "");
+        Err(_) <- specialized("Box(1).unlink(Key(3)) == 23", "");
+        Err(_) <- specialized("Box(1).unlink(Policy(true)) == 23");
+        Err(_) <- specialized("Box(1).merge(false) == 22")
+    } else { _ -> false };
+    true.

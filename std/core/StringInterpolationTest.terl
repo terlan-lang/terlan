@@ -1,4 +1,5 @@
 import std.core.Result.{Ok}.
+import std.core.Show.{Show as Display}.
 import std.core.String.{Show}.
 import std.data.Json.
 import std.test.Test.{assert_equal}.
@@ -14,8 +15,21 @@ impl Show for Label {
         "label:${value.value}".
 }.
 
+render_declared[T: Display](value: T): String -> value.to_string().
+
 render(value: Show): String ->
     "<${value}>".
+
+apply_render[T](value: T, format: (T) -> String): String -> format(value).
+
+@test
+pub named_callback_keeps_the_selected_show_method(): Bool ->
+    apply_render(true, render) == "<true>"
+        and apply_render(42, render) == "<42>"
+        and apply_render(1.5, render) == "<1.5>"
+        and apply_render("text", render) == "<text>"
+        and apply_render(Unit, render) == "<unit>"
+        and apply_render(Label {value: 7}, render) == "<label:7>".
 
 @test
 pub interpolation_renders_primitive_values(): Bool ->
@@ -23,7 +37,9 @@ pub interpolation_renders_primitive_values(): Bool ->
 
 @test
 pub interpolation_uses_custom_and_generic_show(): Bool ->
-    assert_equal("<label:7>", render(Label {value: 7})) and assert_equal("<42>", render(42)).
+    let label = Label {value: 7};
+    assert_equal("<label:7>", render(label)) and assert_equal("<42>", render(42))
+        and render_declared(label) == "label:7" and render_declared(Unit) == "unit".
 
 @test
 pub interpolation_preserves_literals_and_nested_expressions(): Bool ->

@@ -202,12 +202,15 @@ leaf(nodes: List[Node], kind: Kind, token: Token): List[Node] ->
     let _type = typed.push(Node(Kind.RETURN_TYPE, result, name.start, name.stop, name));
     let body = typed.length();
     let full = supplied == init.fields.length();
+    let tuple = init.owner.kind == Kind.TYPE_GROUP;
     let fields = if {
+        tuple -> init.pairs(typed, init.fields);
         full -> init.pairs(leaf(typed, Kind.REF, name), init.fields);
         _ -> init.field_arguments(init.callee(typed, None), 0, supplied)
     };
-    let kind = if { full -> Kind.RECORD; _ -> Kind.APPLY };
-    let _record = fields.push(Node(kind, body, name.start, init.owner.stop, name));
+    let kind = if { tuple -> Kind.TUPLE; full -> Kind.RECORD; _ -> Kind.APPLY };
+    let anchor = if { tuple -> init.owner.anchor; _ -> name };
+    let _record = fields.push(Node(kind, body, name.start, init.owner.stop, anchor));
     let _clause = fields.push(Node(Kind.CONSTRUCTOR_CLAUSE, first, name.start, init.owner.stop, name));
     fields.
 
@@ -366,6 +369,27 @@ has_parents(doc: Document, children: List[Int]): Bool ->
         }
     }.
 
+/** Only fully labelled, transparent tuples have a complete parameter list.
+ * Positional, tagged, opaque and quoted-key aliases keep their existing rules. */
+tuple_initializer(doc: Document, id: Int, exported: Bool, names: Set[Int]): Option[Initializer] ->
+    when {
+        node <- doc.tree.nodes[id];
+        true <- node.start == node.anchor.start and node.anchor.tag == Tag.TYPE and id > node.first;
+        group <- doc.tree.nodes[id - 1];
+        true <- group.kind == Kind.TYPE_GROUP and group.anchor.tag == Tag.LC;
+        name <- doc.tree.nodes[node.first].anchor;
+        false <- names.contains(name.symbol);
+        ids <- doc.children(id - 1);
+        false <- ids.is_empty();
+        [] <- [field | field <- ids, doc.tree.nodes[field].kind != Kind.FIELD or doc.tree.nodes[field].anchor.tag != Tag.NAME];
+        children <- doc.children(id);
+        {variables, _} <- members(doc, children, [], []);
+        true <- children.length() == variables.length() + 2;
+        {_, fields} <- members(doc, ids, [], []);
+        true <- fields.length() == ids.length()
+    } else { _ -> None };
+    Some(Initializer {doc: doc, owner: group, name: name, generics: variables, fields: fields, exported: exported}).
+
 derive(doc: Document, roots: List[Int], names: Set[Int], nodes: List[Node]): Result[Document, Diagnostic] ->
     case roots {
         [] -> Ok(doc.with_nodes(nodes));
@@ -383,6 +407,13 @@ derive(doc: Document, roots: List[Int], names: Set[Int], nodes: List[Node]): Res
                         Err(issue) -> Err(issue);
                         Ok(next) -> derive(doc, more, names, next)
                     };
+                node.kind == Kind.ALIAS -> case tuple_initializer(doc, id, doc.tree.nodes[root].kind == Kind.EXPORTED, names) {
+                    None -> derive(doc, more, names, nodes);
+                    Some(init) -> case init.emit(nodes, init.fields.length()) {
+                        Err(issue) -> Err(issue);
+                        Ok(next) -> derive(doc, more, names, next)
+                    }
+                };
                 node.kind != Kind.STRUCTURE -> derive(doc, more, names, nodes);
                 _ ->
                     let name = doc.tree.nodes[node.first].anchor;

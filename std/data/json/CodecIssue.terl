@@ -1,0 +1,10 @@
+/**
+ * Resource and representation failures are distinct from invalid JSON text.
+ */
+module std.data.json.CodecIssue.
+
+pub type CodecIssue: Int =
+    FUEL = 1 // The remaining work allowance cannot cover the next operation.
+    | LIMIT = 2 // Decoded slots or rendered bytes would exceed the allocation limit.
+    | INVALID = 3 // The traversal reached an inconsistent internal state.
+    | VALUE = 4. // A value cannot participate in the requested operation.

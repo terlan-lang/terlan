@@ -1,5 +1,5 @@
 import frontend.driver.Coverage.
-import frontend.driver.SourceRunner.{run_program}.
+import frontend.driver.SourceRunner.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -24,7 +24,7 @@ run(body: String, mode: Mode, profile: Bool, expected: Bool): Bool ->
     } else {
         _ -> false
     };
-    run_program(package, program, Launch([], profile = profile), mode, 0, 0, "", Coverage()) == expected.
+    SourceRunner(package, program, Launch([], profile = profile), mode, 0, 0, "", Coverage()).run() == expected.
 
 @test
 pub source_runner_distinguishes_false_results_from_failed_tests(): Bool ->
@@ -50,9 +50,15 @@ pub coverage_counts_unreachable_bodies_and_deduplicates_test_calls(): Bool ->
         _ -> false
     };
     let coverage = Coverage(true, ["app", "app/Trial.terl"], 75);
-    run_program(package, program, Launch([], profile = false), Mode.TEST, 0, 0, "", coverage)
-        and not run_program(package, program, Launch([], profile = true), Mode.TEST, 0, 0, "", coverage {threshold: 76})
-        and not run_program(package, program, Launch([], profile = false), Mode.TEST, 0, 0, "", Coverage(true, ["app", "missing"])).
+    // The live runner and image builder count the same four source bodies.
+    when {
+        Some(plan) <- coverage.select(package);
+        Ok(live) <- coverage.plan(package)
+    } else { _ -> false };
+    let request = SourceRunner(package, program, Launch([], profile = false), Mode.TEST, 0, 0, "", coverage);
+    plan == live and plan.declarations.length() == 4 and plan.required() == 3 and request.run()
+        and not SourceRunner(package, program, Launch([], profile = true), Mode.TEST, 0, 0, "", coverage {threshold: 76}).run()
+        and not SourceRunner(package, program, Launch([], profile = false), Mode.TEST, 0, 0, "", Coverage(true, ["app", "missing"])).run().
 
 /**
  * The failed expression allocates its input before the arithmetic trap.

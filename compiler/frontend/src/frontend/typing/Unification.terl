@@ -97,6 +97,18 @@ scalar_arm(context: Context, origin: Int, choices: List[Int], bindings: Map[Int,
             provider(context, member) == kind or scalar_arm(context, origin, more, bindings, kind)
     }.
 
+/** A generic operand may enter a union only through its own binder.
+ * Matching the spelling of a type parameter would conflate unrelated scopes. */
+pub admits_variable(context: Context, expected: ValueType, key: {Int, Int}): Bool ->
+    when {
+        Some(outer) <- expected.owner;
+        Some(data) <- context.union_data(outer);
+        false <- data.alternatives.is_empty()
+    } else { _ -> false };
+    let bindings = arguments(context, expected, outer, data.variables);
+    [id | id <- data.alternatives,
+        variable(context, substitute(context, outer.module_id, id, bindings)) == Some(key)].length() == 1.
+
 pub admits_scalar(context: Context, expected: ValueType, kind: Provider): Bool ->
     when {
         true <- kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.FLOAT or kind == Provider.STRING;
@@ -241,6 +253,22 @@ pub empty_list(context: Context, value: ValueType): Bool ->
     let node = context.sources[value.module_id].doc.tree.nodes[value.node];
     node.kind == Kind.LIST and node.first == value.node.
 
+/** A parameter in an inline union may itself be bound to a named union.
+ * Inspect only the substituted arm. Keep nominal payload arguments invariant. */
+bound_variant(context: Context, expected: ValueType, target: Owner): Option[ValueType] ->
+    when {
+        true <- context.inline_type(expected) and not expected.bindings.is_empty();
+        Some(outer) <- expected.owner;
+        Some(data) <- context.union_data(outer);
+        doc <- context.sources[outer.module_id].doc;
+        [member] <- [value | id <- data.alternatives,
+            name <- [doc.tree.nodes[id]], name.kind == Kind.TYPE_NAME,
+            Some(bound) <- [expected.bindings.get(name.anchor.symbol)],
+            bound.owner != Some(target),
+            Some(value) <- [variant(context, bound, target)]]
+    } else { _ -> None };
+    Some(member).
+
 /**
  * Only a declared union can widen an alternative. Its substituted payload
  * must match exactly, even when the union occurs inside a tuple.
@@ -248,7 +276,10 @@ pub empty_list(context: Context, value: ValueType): Bool ->
 admits_variant(context: Context, expected: ValueType, actual: ValueType, depth: Int): Bool ->
     when {
         Some(target) <- actual.owner;
-        Some(member) <- variant(context, expected, target)
+        Some(member) <- case variant(context, expected, target) {
+            None -> bound_variant(context, expected, target);
+            found -> found
+        }
     } else {
         _ -> false
     };
@@ -355,7 +386,8 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
                 Some(a {fixed: Some(FixedArray(x, part))});
             _ -> None
         };
-        a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components -> Some(a);
+        a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components
+            and a.signature == b.signature and a.effects == b.effects -> Some(a);
         // A shared nominal owner excludes scalar widening and union lookup.
         // Generic arguments still merge recursively in the requested mode.
         a.owner != None and a.owner == b.owner and a.labels.is_empty() and b.labels.is_empty() ->
@@ -366,7 +398,8 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
         a.owner == None and b.owner == None and (not a.signature.is_empty() or not b.signature.is_empty()
             or not callback(context, a).is_empty()) ->
             if {
-                same_signature(context, callback(context, a), callback(context, b), depth + 1) -> Some(a);
+                (mode == MergeMode.EXPECTED and b.effects.is_empty() or same_signature(context, a.effects, b.effects, depth + 1))
+                    and same_signature(context, callback(context, a), callback(context, b), depth + 1) -> Some(a);
                 _ -> None
             };
         a.owner == None and variable(context, a) != None ->

@@ -1,3 +1,4 @@
+import std.core.Functional.{Apply, Functor, Monad}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 
 /**
@@ -59,7 +60,7 @@ pub type Some[T](value: T).
  *    Some(x).
  * ```
  */
-pub type Option[T] = None | Some[T].
+pub type Option[T] implements Functor, Apply, Monad = None | Some[T].
 
 /**
  * Returns whether an optional value is present.
@@ -183,6 +184,12 @@ pub (value: Option[A]) and_then[B](f: (A) -> Option[B]): Option[B] ->
         None -> None;
         Some(x) -> f(x)
     }.
+
+/**
+ * Sequence a callback through the Monad receiver contract.
+ */
+pub (value: Option[A]) flat_map[B](f: (A) -> Option[B]): Option[B] ->
+    value.and_then(f).
 
 /**
  * Compares two optional values using `None < Some(_)`.

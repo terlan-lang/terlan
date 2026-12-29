@@ -1,0 +1,15 @@
+import std.core.Result.
+import std.data.json.CodecIssue.{CodecIssue}.
+import std.data.json.JsonNode.{JsonNode}.
+
+/**
+ * A failed operation leaves the previous root intact. Retain the remaining
+ * budget even on failure so a trap reports exactly the work done.
+ */
+module std.data.json.Outcome.
+
+pub struct Outcome {
+    fuel: Int,
+    slots: Int,
+    result: Result[JsonNode, CodecIssue],
+}.

@@ -74,7 +74,7 @@ pub constructor Failure {
 pub struct Catalog {
     atoms: Set[AtomName] = Set[AtomName](),
     providers: Map[Provider, Int] = Map[Provider, Int](),
-    edges: Map[{Int, Int}, Int] = Map[{Int, Int}, Int](),
+    edges: Map[Int, Int] = Map[Int, Int](),
     modules: Map[Int, Int] = Map[Int, Int](),
     children: Map[Int, List[Int]] = Map[Int, List[Int]](),
 }.
@@ -112,9 +112,11 @@ assertion_names(doc: Document, names: List[String], tokens: List[Token]): List[T
             assertion_names(doc, more, tokens)
     }.
 
+pub source_kind(path: String): SourceKind ->
+    if { path.ends_with(".terls") -> SourceKind.SCRIPT; _ -> SourceKind.MODULE }.
+
 pub read(path: String, text: String, limits: Limits): Result[Source, Failure] ->
-    let kind = if { path.ends_with(".terls") -> SourceKind.SCRIPT; _ -> SourceKind.MODULE };
-    analyze(path, Document(text, kind, limits)).
+    analyze(path, Document(text, source_kind(path), limits)).
 
 pub analyze(path: String, parsed: Document): Result[Source, Failure] ->
     let kind = parsed.kind;
@@ -145,12 +147,20 @@ pub analyze(path: String, parsed: Document): Result[Source, Failure] ->
             }
     }.
 
-pub intern(edges: Map[{Int, Int}, Int], prefix: Int, text: String, i: Int, stop: Int): {Int, Map[{Int, Int}, Int]} ->
+/**
+ * Prefix IDs are nonnegative edge ordinals. Reserve the low byte for
+ * one UTF-8 byte or the zero separator after an identifier. These packed
+ * edges are exact keys, including across module and field name lookups.
+ */
+edge(prefix: Int, text: String, i: Int, stop: Int): Int ->
+    let byte = if { i == stop -> 0; _ -> text.utf8_byte_at(i) };
+    prefix * 256 + byte.
+
+pub intern(edges: Map[Int, Int], prefix: Int, text: String, i: Int, stop: Int): {Int, Map[Int, Int]} ->
     if {
         i > stop -> {prefix, edges};
         _ ->
-            let byte = if { i == stop -> 0; _ -> text.utf8_byte_at(i) };
-            let key = {prefix, byte};
+            let key = edge(prefix, text, i, stop);
             case edges.get(key) {
                 Some(child) -> intern(edges, child, text, i + 1, stop);
                 None -> (
@@ -160,7 +170,7 @@ pub intern(edges: Map[{Int, Int}, Int], prefix: Int, text: String, i: Int, stop:
             }
     }.
 
-register(source: Source, ids: List[Int], prefix: Int, parent: Int, edges: Map[{Int, Int}, Int]): {Int, Int, Map[{Int, Int}, Int]} ->
+register(source: Source, ids: List[Int], prefix: Int, parent: Int, edges: Map[Int, Int]): {Int, Int, Map[Int, Int]} ->
     case ids {
         [] -> {parent, prefix, edges};
         [id | more] ->
@@ -214,12 +224,11 @@ pub (catalog: Catalog) insert(source: Source, index: Int): Result[Catalog, Failu
             }
     }.
 
-pub lookup(edges: Map[{Int, Int}, Int], prefix: Int, text: String, i: Int, stop: Int): Option[Int] ->
+pub lookup(edges: Map[Int, Int], prefix: Int, text: String, i: Int, stop: Int): Option[Int] ->
     if {
         i > stop -> Some(prefix);
         _ ->
-            let byte = if { i == stop -> 0; _ -> text.utf8_byte_at(i) };
-            let key = {prefix, byte};
+            let key = edge(prefix, text, i, stop);
             case edges.get(key) {
                 None -> None;
                 Some(child) -> lookup(edges, child, text, i + 1, stop)

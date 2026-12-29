@@ -1,0 +1,25 @@
+import std.core.Result.{Err}.
+import std.vm.Process.{PeerDown}.
+import std.vm.{Message, Process}.
+
+module actors.Cancellation.
+
+pub spawn_74(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    _ <- parent.send(Message.wrap[Bool](true));
+    _ <- Process.timer(1000).sleep();
+    parent.send(Message.wrap[Bool](false)).
+
+pub main(): Bool ->
+    let peer = Process.entry[Process[Bool]](74).spawn();
+    _ <- peer.link();
+    let watch = peer.monitor();
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    when {
+        true <- Process.receive[Bool]().unwrap();
+        true <- peer.unlink();
+        false <- peer.unlink();
+        _ <- peer.cancel();
+        Err(PeerDown) <- watch.receive_reply[Bool](4, (_value: Bool) -> true)
+    } else { _ -> false };
+    not watch.demonitor().

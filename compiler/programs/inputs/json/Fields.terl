@@ -1,0 +1,16 @@
+import std.collections.Map.
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+module json.Fields.
+
+struct Base[T] {value: T}.
+struct Row[T] includes Base[T] {visible: Bool}.
+
+pub main(): Bool ->
+    let input = Map({"record", Row[Int](3, true)});
+    let original = Json.encode(input);
+    let list = Json.array().push(original);
+    _ <- original.put("more", false);
+    list.stringify() == Ok("[{\"record\":{\"value\":3,\"visible\":true}}]")
+        and original.get[Bool]("more") == Ok(false).

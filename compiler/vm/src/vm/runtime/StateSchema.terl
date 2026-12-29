@@ -1,0 +1,112 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.crypto.Hash.
+import std.vm.Bytes.
+import vm.image.LiteralKind.{LiteralKind}.
+import vm.image.{Codebook, LiteralCodec, Reader, Writer}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.StateKind.{StateKind, vocabulary}.
+
+/**
+ * Schema identity covers the structural graph and fully qualified names.
+ * The parallel table of program addresses is local to this executable.
+ */
+module vm.runtime.StateSchema.
+
+pub struct StateNode {
+    kind: StateKind,
+    link: {Int, Int},
+    symbol: String,
+    fields: List[Int],
+    width: Int,
+    constants: List[RuntimeValue] = [],
+}.
+
+pub struct StateSchema {
+    identity: String,
+    nodes: Map[Int, StateNode],
+}.
+
+pub struct Graph {
+    next: Int = 0,
+    #nodes: Writer = Writer(),
+    #links: Writer = Writer(),
+    #codes: Codebook[StateKind] = vocabulary(),
+}.
+
+encode_cases(book: Codebook[LiteralKind], out: Writer, items: List[RuntimeValue]): Option[Writer] ->
+    case items {
+        [] -> Some(out);
+        [item | more] -> when { Some(next) <- LiteralCodec.encode(book, out, item) } else { _ -> None };
+        encode_cases(book, next, more)
+    }.
+
+decode_cases(book: Codebook[LiteralKind], start: Reader, count: Int, items: List[RuntimeValue]): Option[{List[RuntimeValue], Reader}] ->
+    if {
+        count == 0 -> Some({items, start});
+        _ -> when {
+            Some({kind, input}) <- book.read(start);
+            Some({item, next}) <- LiteralCodec.decode(kind, input)
+        } else { _ -> None };
+        (items.push(item); decode_cases(book, next, count - 1, items))
+    }.
+
+pub (graph: Graph) define(id: Int, name: String, parameters: List[Int], labels: List[String], node: StateNode): Option[Graph] ->
+    when { Some(out) <- graph.#codes.write(graph.#nodes.number(id), node.kind) } else { _ -> None };
+    let named = out.text(name).ids(parameters).number(labels.length());
+    let prefix = labels.fold[Writer](named, (bytes: Writer, label: String) -> bytes.text(label));
+    let header = prefix.text(node.symbol).number(node.width).ids(node.fields);
+    when {
+        Some(body) <- if {
+            node.kind == StateKind.ENUMERATION -> encode_cases(LiteralCodec.vocabulary(), header.number(node.constants.length()), node.constants);
+            _ -> Some(header)
+        }
+    } else { _ -> None };
+    Some(graph {#nodes: body, #links: graph.#links.pair(node.link)}).
+
+pub (graph: Graph) finish(): Bytes ->
+    let body = graph.#nodes.finish();
+    Writer().number(graph.next).number(body.length()).raw(body).raw(graph.#links.finish()).finish().
+
+labels(input: Reader, count: Int): Option[Reader] ->
+    if {
+        count == 0 -> Some(input);
+        _ -> when { Some({_, more}) <- input.text() } else { _ -> None };
+        labels(more, count - 1)
+    }.
+
+read_nodes(book: Codebook[StateKind], input: Reader, links: Reader, count: Int,
+    nodes: Map[Int, StateNode]): Option[Map[Int, StateNode]] ->
+    if {
+        nodes.size() == count -> if { input.remaining() == 0 and links.remaining() == 0 -> Some(nodes); _ -> None };
+        _ -> when {
+            Some({id, first}) <- input.number();
+            true <- id >= 0 and id < count and not nodes.contains_key(id);
+            Some({kind, a}) <- book.read(first);
+            Some({_, b}) <- a.text();
+            Some({_, c}) <- b.ids();
+            Some({size, d}) <- c.count();
+            Some(e) <- labels(d, size);
+            Some({symbol, f}) <- e.text();
+            Some({width, g}) <- f.number();
+            Some({fields, tail_fields}) <- g.ids();
+            Some({constants, more}) <- if {
+                kind == StateKind.ENUMERATION -> when { Some({n, first_case}) <- tail_fields.count() } else { _ -> None };
+                decode_cases(LiteralCodec.vocabulary(), first_case, n, []);
+                _ -> Some({[], tail_fields})
+            };
+            Some({link, tail}) <- links.pair()
+        } else { _ -> None };
+        let _added = nodes.put(id, StateNode {kind, link, symbol, width, fields, constants});
+        read_nodes(book, more, tail, count, nodes)
+    }.
+
+pub decode(bytes: Bytes): Option[StateSchema] ->
+    when {
+        Some({count, first}) <- Reader(bytes).count();
+        true <- count > 0 and count <= 100_000;
+        Some({size, start}) <- first.count();
+        body <- bytes.slice(start.at, size);
+        Some(nodes) <- read_nodes(vocabulary(), Reader(body), Reader(bytes, start.at + size), count, Map[Int, StateNode]())
+    } else { _ -> None };
+    Some(StateSchema(Hash.sha256_bytes(body), nodes)).

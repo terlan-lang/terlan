@@ -22,7 +22,7 @@ receiver(doc: Document, ids: List[Int], symbol: Int): Option[Int] ->
         [_ | more] -> receiver(doc, more, symbol)
     }.
 
-(index: DefaultMethods) include_methods(doc: Document, owner: Int, param: Int, entries: List[Definition]): DefaultMethods ->
+(index: DefaultMethods) include_methods(doc: Document, owner: Int, param: Int, independent: List[Int], entries: List[Definition]): DefaultMethods ->
     case entries {
         [] -> index;
         [entry | more] -> when {
@@ -30,16 +30,16 @@ receiver(doc: Document, ids: List[Int], symbol: Int): Option[Int] ->
             Some(result) <- head.result;
             true <- result < entry.node - 1 and doc.tree.nodes[entry.node - 1].first == result + 1
         } else {
-            _ -> index.include_methods(doc, owner, param, more)
+            _ -> index.include_methods(doc, owner, param, independent, more)
         };
-        let body = head.with_receiver_parameter(param);
+        let body = head.with_receiver_parameter(param, independent);
         let bodies = index.bodies;
         let traits = index.traits;
         let _body = bodies.put(entry.node, body);
         let _method = traits.put(entry.node, owner);
         let _bound = traits.put(doc.tree.nodes[param].first, owner);
         let next = DefaultMethods {bodies: bodies, traits: traits};
-        next.include_methods(doc, owner, param, more)
+        next.include_methods(doc, owner, param, independent, more)
     }.
 
 (index: DefaultMethods) collect(doc: Document, declarations: Iterator[{Int, Data}]): DefaultMethods ->
@@ -51,7 +51,7 @@ receiver(doc: Document, ids: List[Int], symbol: Int): Option[Int] ->
         } else {
             _ -> index.collect(doc, more)
         };
-        let next = index.include_methods(doc, id, param, info.ordered);
+        let next = index.include_methods(doc, id, param, data.variables, info.ordered);
         next.collect(doc, more)
     }.
 

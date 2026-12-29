@@ -1,8 +1,8 @@
 import frontend.linking.Declarations.{binder}.
-import frontend.lowering.Emission.{Build, Frame, instruction, put, record_slot, synthetic}.
+import frontend.lowering.Emission.{Build, Frame, instruction, record_slot, synthetic}.
 import frontend.lowering.Patterns.{discriminator, ignored}.
 import frontend.lowering.RuntimeTypes.{Shape, callback_shape, scalar, shape}.
-import frontend.lowering.TypeDescriptor.{node, variables}.
+import frontend.lowering.TypeDescriptor.{free_variables, node, variables}.
 import frontend.syntax.Document.{Document}.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.ValueTypes.{Context, ValueType, arguments, substitute}.
@@ -25,8 +25,11 @@ import vm.runtime.RuntimeValue.{IntValue}.
 module frontend.lowering.PayloadType.
 
 pub channel(context: Context, subject: ValueType): Option[List[Int]] ->
+    layout_for(context, shape(context, subject)).
+
+layout_for(context: Context, kind: Shape): Option[List[Int]] ->
     when {
-        Some(ids) <- encode(context, shape(context, subject), []);
+        Some(ids) <- encode(context, kind, []);
         true <- valid_channel(ids)
     } else {
         _ -> None
@@ -101,10 +104,10 @@ reader_type(): Shape ->
 
 resolve(frame: Frame, build: Build, site: Int, slot: Int, origin: Int, id: Int, inputs: List[Int]): Option[Build] ->
     when {
-        true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, Primitive.TYPE_OF)
+        true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id)
     } else { _ -> None };
     let source = frame.source.doc.tree.nodes[site];
-    let local = MailboxPlan.slot(frame.context, origin, id, Primitive.TYPE_OF);
+    let local = MailboxPlan.slot(id);
     let reserved = build.types;
     let _slot = reserved.put(slot, scalar(Provider.TYPE));
     let start = build {types: reserved};
@@ -156,12 +159,30 @@ branches(frame: Frame, build: Build, site: Int, subject: ValueType): Option[{Bui
     let bindings = arguments(frame.context, subject, owner, data.variables);
     alternatives(frame, build, site, owner.module_id, data.alternatives, bindings, Set[Pattern](), []).
 
-witness(frame: Frame, build: Build, site: Int, slot: Int, subject: ValueType): Option[Build] ->
+/**
+ * A closed channel-only reader points at its immutable image layout.
+ * Open descriptors still compose their children at runtime. Reflection
+ * retains the full tree and its active-variant selection.
+ */
+reader(frame: Frame, build: Build, site: Int, declared: Int, subject: ValueType, kind: Shape, layout: Option[List[Int]]): Option[{Build, List[Rule]}] ->
+    case layout {
+        Some(key) ->
+            let result = scalar(Provider.TYPE);
+            let source = frame.source.doc.tree.nodes[site];
+            let load = instruction(frame, source, Op.CHANNEL_KEY, result, [], None, None, [], [], key, None);
+            Some({record_slot(build, declared, load, result, build.lambdas, build.dependencies), []});
+        None -> when {
+            Some(base) <- describe(frame, build, site, declared, kind)
+        } else { _ -> None };
+        branches(frame, base, site, subject)
+    }.
+
+witness(frame: Frame, build: Build, site: Int, slot: Int, subject: ValueType, kind: Shape, reflected: Bool): Option[Build] ->
     let source = frame.source.doc.tree.nodes[site];
     let declared = synthetic(frame, build);
+    let layout = if { reflected -> None; _ -> layout_for(frame.context, kind) };
     when {
-        Some(base) <- describe(frame, build, site, declared, shape(frame.context, subject));
-        Some({next, arms}) <- branches(frame, base, site, subject)
+        Some({next, arms}) <- reader(frame, build, site, declared, subject, kind, layout)
     } else { _ -> None };
     let parameter = synthetic(frame, next);
     let {done, entry} = if {
@@ -176,75 +197,64 @@ witness(frame: Frame, build: Build, site: Int, slot: Int, subject: ValueType): O
             let index = synthetic(frame, local);
             {record_slot(local, index, select, result, local.lambdas, local.dependencies), index}
     };
-    let {_, captures} = capture_variables(frame, variables(frame.context, subject), Primitive.TYPE_OF, Set[Int](), []);
+    let free = if { layout == None -> free_variables(frame.context, kind); _ -> [] };
+    let {_, captures} = capture_variables(frame, free, Set[Int](), []);
     let closure = instruction(frame, source, Op.CLOSURE, reader_type(), [entry, parameter], None, Some({frame.module_id, slot}), [], [], captures, None);
     Some(record_slot(done, slot, closure, reader_type(), [slot | done.lambdas], done.dependencies)).
 
-/**
- * Mailbox operations use zero-argument callbacks. Type queries use a
- * single parameter to preserve the active variant through generic calls.
- */
-pub parameters(context: Context, origin: Int, operations: List[{Int, Primitive}], result: List[Int]): List[Int] ->
+pub parameters(operations: List[Int], result: List[Int]): List[Int] ->
     case operations {
         [] -> result;
-        [{id, op} | more] -> (
-            result.push(MailboxPlan.slot(context, origin, id, op));
-            parameters(context, origin, more, result))
+        [id | more] -> (result.push(MailboxPlan.slot(id)); parameters(more, result))
     }.
 
-forwarded(frame: Frame, subject: ValueType, op: Primitive): Option[Int] ->
+forwarded(frame: Frame, kind: Shape): Option[Int] ->
     when {
-        Some({origin, id}) <- shape(frame.context, subject).variable;
-        true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, op)
-    } else {
-        _ -> None
-    };
-    Some(MailboxPlan.slot(frame.context, origin, id, op)).
+        Some({origin, id}) <- kind.variable;
+        true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id)
+    } else { _ -> None };
+    Some(MailboxPlan.slot(id)).
 
+/**
+ * A closed channel is stored directly in the image. For Envelope[T],
+ * only T is supplied by the caller. Compose the declared tree here so
+ * both sender and receiver retain the enclosing type and all arguments.
+ */
 pub invoke(frame: Frame, build: Build, id: Int, callee: Int, result: Shape, op: Primitive, subject: ValueType): Option[Build] ->
-    case forwarded(frame, subject, op) {
-        Some(slot) ->
-            let local = put(frame, build, callee, Op.LOCAL, callback_shape([result]), [slot], None, None);
-            Some(put(frame, local, id, Op.INVOKE, result, [callee], None, None));
+    let kind = shape(frame.context, subject);
+    case layout_for(frame.context, kind) {
+        Some(key) -> Some(mailbox(frame, build, id, result, op, [], key));
         None -> when {
-            Some(layout) <- channel(frame.context, subject)
-        } else {
-            _ -> None
-        };
-        let binding = Binding(op, None, None, None, None);
-        let item = instruction(frame, frame.source.doc.tree.nodes[id], Op.INTRINSIC, result, [], None, None, [], [], layout, Some(binding));
-        Some(record_slot(build, id, item, result, build.lambdas, build.dependencies))
+            false <- free_variables(frame.context, kind).is_empty();
+            Some(next) <- describe(frame, build, id, callee, kind)
+        } else { _ -> None };
+        Some(mailbox(frame, next, id, result, op, [callee], []))
     }.
 
-pub supply(frame: Frame, build: Build, id: Int, target: Target, call: Call, operations: List[{Int, Primitive}],
+mailbox(frame: Frame, ready: Build, id: Int, result: Shape, op: Primitive, inputs: List[Int], layout: List[Int]): Build ->
+    let binding = Binding(op, None, None, None, None);
+    let item = instruction(frame, frame.source.doc.tree.nodes[id], Op.INTRINSIC, result, inputs, None, None, [], [], layout, Some(binding));
+    record_slot(ready, id, item, result, ready.lambdas, ready.dependencies).
+
+pub supply(frame: Frame, build: Build, id: Int, target: Target, call: Call, operations: List[Int],
     slot: Int, args: List[Int]): Option[{Build, List[Int], Int}] ->
     case operations {
         [] -> Some({build, args, slot});
-        [{param, op} | more] -> when {
+        [param | more] -> when {
             Some(instance) <- call.instance;
-            Some(subject) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, param))
+            Some(subject) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, param));
+            true <- frame.package.mailboxes.accepts(frame.context, target.module_id, param, instance.bindings)
         } else {
             _ -> None
         };
         let node = frame.source.doc.tree.nodes[id];
-        let result = scalar(Provider.ORDINARY);
-        let signature = if { op == Primitive.TYPE_OF -> reader_type(); _ -> callback_shape([result]) };
-        let actual = case forwarded(frame, subject, op) {
+        let signature = reader_type();
+        let kind = shape(frame.context, subject);
+        let actual = case forwarded(frame, kind) {
             Some(source) ->
                 let read = instruction(frame, node, Op.LOCAL, signature, [source], None, None, [], [], [], None);
                 Some(record_slot(build, slot, read, signature, build.lambdas, build.dependencies));
-            None where op == Primitive.TYPE_OF -> witness(frame, build, id, slot, subject);
-            None -> when {
-                Some(layout) <- channel(frame.context, subject)
-            } else {
-                _ -> None
-            };
-            let entry = synthetic(frame, build);
-            let binding = Binding(op, None, None, None, None);
-            let action = instruction(frame, node, Op.INTRINSIC, result, [], None, None, [], [], layout, Some(binding));
-            let next = record_slot(build, entry, action, result, build.lambdas, build.dependencies);
-            let closure = instruction(frame, node, Op.CLOSURE, signature, [entry], None, Some({frame.module_id, slot}), [], [], [], None);
-            Some(record_slot(next, slot, closure, signature, [slot | next.lambdas], next.dependencies))
+            None -> witness(frame, build, id, slot, subject, kind, frame.package.mailboxes.reflected(target.module_id, param))
         };
         when { Some(done) <- actual } else { _ -> None };
         let _added = args.push(slot);
@@ -255,33 +265,33 @@ pub capture(frame: Frame, call: Call, seen: Set[Int], slots: List[Int]): {Set[In
     when {
         Some(target) <- call.decision.target;
         Some(instance) <- call.instance;
-        required <- frame.package.mailboxes.operations(target.module_id, target.signature.generics, []);
+        required <- frame.package.mailboxes.operations(target);
         false <- required.is_empty()
     } else {
         _ -> {seen, slots}
     };
     captures(frame, frame.package.sources[target.module_id].doc, instance.bindings, required, seen, slots).
 
-captures(frame: Frame, doc: Document, bindings: Map[Int, ValueType], operations: List[{Int, Primitive}],
+captures(frame: Frame, doc: Document, bindings: Map[Int, ValueType], operations: List[Int],
     seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
     case operations {
         [] -> {seen, slots};
-        [{id, op} | more] -> when {
+        [id | more] -> when {
             Some(subject) <- bindings.get(binder(doc, id))
         } else {
             _ -> captures(frame, doc, bindings, more, seen, slots)
         };
-        let {known, saved} = capture_variables(frame, variables(frame.context, subject), op, seen, slots);
+        let {known, saved} = capture_variables(frame, variables(frame.context, subject), seen, slots);
         captures(frame, doc, bindings, more, known, saved)
     }.
 
-capture_variables(frame: Frame, ids: List[{Int, Int}], op: Primitive, seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
+capture_variables(frame: Frame, ids: List[{Int, Int}], seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
     case ids {
         [] -> {seen, slots};
         [{origin, id} | more] -> when {
-            true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, op);
-            slot <- MailboxPlan.slot(frame.context, origin, id, op);
+            true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id);
+            slot <- MailboxPlan.slot(id);
             false <- seen.contains(slot)
-        } else { _ -> capture_variables(frame, more, op, seen, slots) };
-        (seen.add(slot); slots.push(slot); capture_variables(frame, more, op, seen, slots))
+        } else { _ -> capture_variables(frame, more, seen, slots) };
+        (seen.add(slot); slots.push(slot); capture_variables(frame, more, seen, slots))
     }.

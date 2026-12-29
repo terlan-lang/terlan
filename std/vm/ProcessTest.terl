@@ -1,6 +1,6 @@
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
-import std.vm.Process.{ActorMessage, Process, ReplyTimeout}.
+import std.vm.Process.{ActorMessage, PeerDown, Process, ReplyTimeout}.
 import std.vm.{Message, Process}.
 
 module std.vm.ProcessTest.
@@ -50,5 +50,78 @@ pub silent_peer_exhausts_the_monitor_budget(): Bool ->
     let _stopped = peer.cancel();
     case result {
         Err(ReplyTimeout) -> not removed;
+        _ -> false
+    }.
+
+@test
+pub monitored_reply_requires_the_observed_sender(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let watch = peer.monitor();
+    let owner = Process.current[Int]();
+    _ <- owner.send(Message.wrap[Int](99));
+    _ <- peer.send(Message.wrap[Process[Int]](owner));
+    case watch.receive_reply[Int](32, (_value: Int) -> true) {
+        Ok(reply) ->
+            let first = Process.receive[Int]().unwrap();
+            let last = Process.receive[Int]().unwrap();
+            reply.unwrap() == 11 and first == 99 and last == 23;
+        Err(_) -> false
+    }.
+
+@test
+pub exhausted_search_releases_the_rejected_reply(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let watch = peer.monitor();
+    _ <- peer.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    _ <- Process.timer(5).sleep();
+    case watch.receive_reply[Int](1, (_value: Int) -> false) {
+        Err(ReplyTimeout) ->
+            let first = Process.receive[Int]().unwrap();
+            let last = Process.receive[Int]().unwrap();
+            first == 11 and last == 23 and not watch.demonitor();
+        _ -> false
+    }.
+
+@test
+pub cancellation_before_and_after_monitoring_reports_peer_down(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let early = peer.monitor();
+    _ <- peer.cancel();
+    let late = peer.monitor();
+    _ <- peer.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    let first = early.receive_reply[Int](4, (_value: Int) -> true);
+    let last = late.receive_reply[Int](4, (_value: Int) -> true);
+    case {first, last} {
+        {Err(PeerDown), Err(PeerDown)} -> not early.demonitor() and not late.demonitor();
+        _ -> false
+    }.
+
+@test
+pub unlink_detaches_both_peers_before_cancellation(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    _ <- peer.link();
+    _ <- peer.link();
+    let removed = peer.unlink();
+    let again = peer.unlink();
+    _ <- peer.cancel();
+    removed and not again.
+
+pub spawn_43(): Unit ->
+    _ <- Process.receive[Int]();
+    Process.exit_reason(7).fail().
+
+pub spawn_44(): Unit ->
+    let leaf = Process.entry[Int](43).spawn();
+    _ <- leaf.link();
+    _ <- leaf.send(Message.wrap[Int](1));
+    _ <- Process.receive[Int]();
+    Process.yield_now().
+
+@test
+pub linked_failure_stops_the_peer_and_spares_the_watcher(): Bool ->
+    let peer = Process.entry[Int](44).spawn();
+    let watch = peer.monitor();
+    case watch.receive_reply[Int](32, (_value: Int) -> true) {
+        Err(PeerDown) -> true;
         _ -> false
     }.

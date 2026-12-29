@@ -1,3 +1,6 @@
+import std.core.Option.{None, Some}.
+import vm.runtime.Alarm.{Expire, Restart}.
+import vm.runtime.Timers.
 import vm.runtime.Timing.{nanoseconds}.
 
 module vm.TimingTest.
@@ -12,3 +15,22 @@ pub durations_retain_decimal_boundaries_and_full_precision(): Bool ->
         and nanoseconds(1020304050607080900) == "1020304050607080900"
         and nanoseconds(9223372036854775807) == "9223372036854775807"
         and nanoseconds(-1) == "-1".
+
+/**
+ * A rejected wait does not advance the clock. Only the affected alarm
+ * leaves the queue. The next restart must keep its original deadline.
+ */
+@test
+pub rejected_wait_preserves_later_deadlines_and_the_prior_queue(): Bool ->
+    let first = Expire(7, 1);
+    let next = Restart(7, 1, 3, 5);
+    let timers = Timers().schedule(11, next).schedule(4, first);
+    when {
+        Some({failed, remaining}) <- timers.reject_first();
+        {early, []} <- remaining.advance_by(10);
+        {ready, [due]} <- early.advance_by(1);
+        Some({only, empty}) <- remaining.reject_first();
+        None <- empty.reject_first()
+    } else { _ -> false };
+    failed == first and due == next and only == next and ready.idle()
+        and empty.idle() and timers.next_delay() == Some(4).

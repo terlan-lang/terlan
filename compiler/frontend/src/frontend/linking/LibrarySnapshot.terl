@@ -65,7 +65,8 @@ pub (snapshot: LibrarySnapshot) reusable(root: String, previous: String, path: S
 /**
  * A library cannot observe a renamed application outside std when every
  * one of its imports stays inside std. Named arguments can synthesize
- * forwarders in another module, so those still need package preparation.
+ * forwarders in another module. Only the replay path regenerates them
+ * and compares every generated node against the checked library.
  */
 platform_imports(source: Source, sites: List[Int]): Bool ->
     case sites {
@@ -76,22 +77,22 @@ platform_imports(source: Source, sites: List[Int]): Bool ->
         }
     }.
 
-pub isolated(sources: List[Source]): Bool ->
+pub isolated(sources: List[Source], replay: Bool = false): Bool ->
     case sources {
         [] -> true;
         [source | more] -> platform_imports(source, source.imports)
-            and not NamedArguments.requested(source.doc, source.doc.tree.checks) and isolated(more)
+            and (replay or not NamedArguments.needs_preparation(source.doc, source.doc.tree.checks)) and isolated(more, replay)
     }.
 
 /**
  * Keep module zero free. A failed insertion never changes the snapshot,
  * and a new dependency closure always starts without a cached catalog.
  */
-pub (snapshot: LibrarySnapshot) independent(): Option[Catalog] ->
+pub (snapshot: LibrarySnapshot) independent(replay: Bool = false): Option[Catalog] ->
     case snapshot.catalog {
         Some(_) -> snapshot.catalog;
         None -> when {
-            true <- isolated(snapshot.sources);
+            true <- isolated(snapshot.sources, replay);
             Ok(catalog) <- index_modules(snapshot.sources, 1, Catalog())
         } else {
             _ -> None

@@ -773,6 +773,8 @@ pub reindex(text: String, word: Symbol, names: Map[Int, Symbol]): {Int, Map[Int,
     let _record = case found { None -> names.put(slot, word {id}); Some(_) -> Unit };
     {id, names, (slot - hash) >> 31}.
 
+pub (input: Scanner) complete(): Bool -> input.#state.complete.
+
 pub (input: Scanner) scanned(): Int -> input.#state.scan.scanned.
 
 pub (input: Scanner) finish(): {String, SourceKind, Limits, Scan, Int} ->

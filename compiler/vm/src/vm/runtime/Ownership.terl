@@ -1,11 +1,11 @@
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.vm.ExecutionLimits.{slot_bytes}.
 import std.vm.{References, Storage}.
 import vm.runtime.ListRoot.
-import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, JsonHandle, ProcessHandle, TaskHandle, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, EntryHandle, FloatValue, IntValue, JsonHandle, MonitorHandle, ProcessHandle, TaskHandle, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.{slot_bytes}.
 
 /**
  * Account guest payloads independently of host headers and allocator capacity.
@@ -32,8 +32,10 @@ pub managed(value: RuntimeValue): Bool ->
         FloatValue(_) -> false;
         IntValue(_) -> false;
         JsonHandle(_) -> false;
+        MonitorHandle(_, _) -> false;
         TaskHandle(_) -> false;
-        ProcessHandle(_) -> false;
+        EntryHandle(_, _) -> false;
+        ProcessHandle(_, _) -> false;
         _ -> true
     }.
 

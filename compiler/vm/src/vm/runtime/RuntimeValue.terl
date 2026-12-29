@@ -29,8 +29,11 @@ pub type MapValue(data: OrderedIndex).
 pub type ClosureValue(value: Closure).
 pub type JsonHandle(slot: Int).
 pub type TaskHandle(slot: Int).
-pub type ProcessHandle(channel: List[Int]).
-pub type RuntimeValue = ProcessHandle | TaskHandle | JsonHandle | AtomValue | ClosureValue | IntValue | FloatValue | BoolValue | StringValue | VariantValue | TupleValue | ListValue | RecordValue | StructuralValue | MapValue | SetValue | BytesValue | BitsValue.
+pub type MonitorHandle(owner: Int, reference: Int).
+pub type ChannelKey(layout: List[Int]).
+pub type ProcessHandle(actor: Int, channel: List[Int]).
+pub type EntryHandle(address: {Int, Int}, channel: List[Int]).
+pub type RuntimeValue = EntryHandle | ProcessHandle | ChannelKey | MonitorHandle | TaskHandle | JsonHandle | AtomValue | ClosureValue | IntValue | FloatValue | BoolValue | StringValue | VariantValue | TupleValue | ListValue | RecordValue | StructuralValue | MapValue | SetValue | BytesValue | BitsValue.
 
 pub symbol(name: AtomName): RuntimeValue -> AtomValue(name).
 
@@ -42,7 +45,10 @@ pub describe(value: RuntimeValue): String ->
     case value {
         JsonHandle(_) -> "Json";
         TaskHandle(_) -> "Task";
-        ProcessHandle(_) -> "Process";
+        MonitorHandle(_, _) -> "Monitor";
+        EntryHandle(_, _) -> "Entry";
+        ProcessHandle(_, _) -> "Process";
+        ChannelKey(_) -> "mailbox type";
         ClosureValue(_) -> "callback";
         AtomValue(key) -> key.text;
         BoolValue(b) -> b.to_string();

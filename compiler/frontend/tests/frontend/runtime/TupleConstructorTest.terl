@@ -90,3 +90,37 @@ pub declared_tuple_tag_retains_the_imported_receiver(): Bool ->
     };
     direct == saved and saved.value == BoolValue(true)
         and extra.issue.code == DiagnosticCode.LOWER_PATTERN and other.issue.code == DiagnosticCode.LOWER_PATTERN.
+
+/** A caller can supply a public named tuple through a variant in a third module. */
+scoped_key(declaration: String, argument: String): Result[Program, Failure] ->
+    let keys = "module lib.Keys. " + declaration;
+    let links = "import lib.Keys.Key. module lib.Links. pub type Item(key:Key).";
+    let main = "import lib.Links.Item. module app.Main. pub main():Bool -> let selected = Item(" + argument + "); "
+        + "case selected { Item(key) -> key.project == \"east\" and key.code == 7 }.";
+    when {
+        Ok(source) <- read("lib/Keys.terl", keys, defaults());
+        Ok(model) <- read("lib/Links.terl", links, defaults());
+        Ok(caller) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([caller, model, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub imported_named_tuples_keep_their_declared_layout_and_visibility(): Bool ->
+    let fields = "type Key = {project:String, code:Int}.";
+    let value = "{code:7, project:\"east\"}";
+    when {
+        Ok(program) <- scoped_key("pub " + fields, value);
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 500, 32, 32768);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 500, 32, 32768);
+        Err(hidden) <- scoped_key("pub opaque " + fields, value);
+        Err(wrong) <- scoped_key("pub " + fields, "{project:7, code:\"east\"}");
+        Err(unknown) <- scoped_key("pub " + fields, "{project:\"east\", other:7}");
+        Err(bypass) <- scoped_key("pub " + fields + " pub constructor Key { ():Key -> " + value + " }.", value)
+    } else { _ -> false };
+    direct == saved and saved.value == BoolValue(true) and hidden.issue.code == DiagnosticCode.LOWER_TYPE
+        and wrong.issue.code == DiagnosticCode.LOWER_TYPE and unknown.issue.code == DiagnosticCode.LOWER_TYPE
+        and bypass.issue.code == DiagnosticCode.LOWER_TYPE.

@@ -1,9 +1,13 @@
 import frontend.lexing.Lexer.
+import frontend.linking.Marker.
 import frontend.linking.Scopes.{Candidate}.
 import frontend.syntax.Syntax.{Token}.
-import frontend.typing.ValueTypes.{Context}.
+import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.Substitutions.{align_receiver}.
+import frontend.typing.Unification.{merge}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, substitute, type_at}.
 import std.collections.{List, Map, Set}.
-import std.core.Option.{Some}.
+import std.core.Option.{None, Option, Some}.
 
 /**
  * Only the defining module can publish its own implementations.
@@ -25,6 +29,9 @@ visible(context: Context, item: Candidate): Bool ->
     } else {
         _ -> false
     };
+    in_scope(context, contract).
+
+in_scope(context: Context, contract: Owner): Bool ->
     let scope = context.scopes[context.current];
     contract.module_id == context.current
         or scope.imported.contains({contract.module_id, contract.symbol})
@@ -49,3 +56,88 @@ pub published_in(context: Context, origin: Int, text: String, name: Token, direc
         _ -> matches
     };
     published(context, origin, group, direct, matches).
+
+/** Defaults have no entry under their own name in an implementation block. */
+pub visible_blocks(context: Context, origin: Int): List[Candidate] ->
+    let local = context.scopes[context.current].extensions.visible;
+    if {
+        origin == context.current -> local;
+        _ -> published(context, origin, context.scopes[origin].extensions.visible, true, local)
+    }.
+
+type Matches = {seen: Set[{Int, Int}], blocks: List[{Int, Int, Map[Int, ValueType]}]}.
+
+/**
+ * Identify an implementation by its declared subject even if its method
+ * is ill-typed. Such a method must not disappear behind a default.
+ */
+pub subject_bindings(context: Context, origin: Int, id: Int, subject: ValueType, receiver: ValueType): Option[Map[Int, ValueType]] ->
+    let bindings = align_receiver(context, origin, subject, receiver, InferenceMode.RECEIVER);
+    let resolved = substitute(context, origin, id, bindings);
+    when {
+        Some(_) <- merge(context, receiver, resolved);
+        Some(_) <- merge(context, resolved, receiver)
+    } else { _ -> None };
+    Some(bindings).
+
+/**
+ * An inline contract names a declaration, whereas an explicit impl names
+ * an applied type. Both supply the bindings for inherited method bodies.
+ */
+membership_bindings(context: Context, origin: Int, id: Int, receiver: ValueType): Option[Map[Int, ValueType]] ->
+    when { Some(owner) <- receiver.owner } else { _ -> None };
+    if {
+        context.sources[origin].doc.tree.nodes[id].declares_contracts() -> when {
+            true <- owner.module_id == origin and owner.declaration == id;
+            Some(data) <- context.sources[origin].data.get(id);
+            bindings <- arguments(context, receiver, owner, data.variables);
+            true <- bindings.size() == data.variables.length()
+        } else { _ -> None };
+        Some(bindings);
+        _ ->
+            let subject = type_at(context, origin, id);
+            if {
+                subject.owner == receiver.owner -> subject_bindings(context, origin, id, subject, receiver);
+                _ -> None
+            }
+    }.
+
+matching_memberships(context: Context, receiver: ValueType, entries: List[{Int, Marker}], published_by: Option[Int],
+    required: Option[Owner], found: Matches): Matches ->
+    case entries {
+        [] -> found;
+        [{origin, entry} | more] -> when {
+            true <- published_by == None or (published_by == Some(origin) and entry.exported);
+            key <- {origin, entry.interface};
+            false <- found.seen.contains(key);
+            Some(contract) <- type_at(context, origin, entry.interface).owner;
+            true <- case required {
+                Some(target) -> target == contract;
+                None -> published_by == None or in_scope(context, contract)
+            };
+            Some(bindings) <- membership_bindings(context, origin, entry.subject, receiver)
+        } else {
+            _ -> matching_memberships(context, receiver, more, published_by, required, found)
+        };
+        let seen = found.seen;
+        let blocks = found.blocks;
+        let _mark = seen.add(key);
+        let _save = blocks.push({origin, entry.interface, bindings});
+        matching_memberships(context, receiver, more, published_by, required, {seen: seen, blocks: blocks})
+    }.
+
+/** A bound can also discover an implementation published alongside its trait. */
+pub memberships(context: Context, receiver: ValueType, required: Option[Owner]): List[{Int, Int, Map[Int, ValueType]}] ->
+    let start = {seen: Set[{Int, Int}](), blocks: List[{Int, Int, Map[Int, ValueType]}]()};
+    let local = matching_memberships(context, receiver, context.scopes[context.current].extensions.markers, None, required, start);
+    let owned = case receiver.owner {
+        Some(owner) where owner.module_id != context.current ->
+            matching_memberships(context, receiver, context.scopes[owner.module_id].extensions.markers, Some(owner.module_id), required, local);
+        _ -> local
+    };
+    let all = case required {
+        Some(trait_owner) where trait_owner.module_id != context.current ->
+            matching_memberships(context, receiver, context.scopes[trait_owner.module_id].extensions.markers, Some(trait_owner.module_id), required, owned);
+        _ -> owned
+    };
+    all.blocks.

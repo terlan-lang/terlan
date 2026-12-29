@@ -1,4 +1,3 @@
-import std.collections.List.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage, Entry, PeerDown, ReplyTimeout}.
@@ -52,28 +51,11 @@ pub type GenServerCommand[Value](
  */
 pub type ServerRef[Value](process: Process[GenServerCommand[Value]], witness: Value).
 
-struct SendRequest[T] {
-    process: Process[T],
-    value: T,
-}.
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for GenServerCommand[T] {}.
 
-struct ReplyRequest[T] {
-    reply_to: Process[GenServerReply[T]],
-    request_id: Int,
-    value: T,
-}.
-
-receive_value[T](_witness: List[T]): T ->
-    let message = Process.receive[T]();
-    message.unwrap().
-
-send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
-    let message = Message.wrap[T](request.value);
-    request.process.send(message).
-
-send_reply_value[T](request: ReplyRequest[T]): Unit ->
-    let reply = GenServerReply(request.request_id, request.value);
-    send_value(SendRequest {process: request.reply_to, value: reply}).
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for GenServerReply[T] {}.
 
 /**
  * Runs a replacement-policy server loop.
@@ -94,9 +76,9 @@ pub serve[Value](initial: Value): Unit ->
 pub (server: ServerRef[Value]) call(request_id: Int, request: Value): Value ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
-        {GenServerTag, process, witness} ->
+        ServerRef(process, witness) ->
             let command = GenServerCommand(GenServerCall, request_id, reply_to, request);
-            let _sent = send_value(SendRequest {process: process, value: command});
+            let _sent = process.send(Message.wrap(command));
             await_reply[Value](request_id, witness)
     }.
 
@@ -107,9 +89,9 @@ pub (server: ServerRef[Value]) call(request_id: Int, request: Value): Value ->
 pub (server: ServerRef[Value]) cast(event: Value): Unit ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
-        {GenServerTag, process, _witness} ->
+        ServerRef(process, _witness) ->
             let command = GenServerCommand(GenServerCast, 0, reply_to, event);
-            send_value(SendRequest {process: process, value: command})
+            process.send(Message.wrap(command))
     }.
 
 /**
@@ -119,9 +101,9 @@ pub (server: ServerRef[Value]) cast(event: Value): Unit ->
 pub (server: ServerRef[Value]) stop(request_id: Int): Value ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
-        {GenServerTag, process, witness} ->
+        ServerRef(process, witness) ->
             let command = GenServerCommand(GenServerStop, request_id, reply_to, witness);
-            let _sent = send_value(SendRequest {process: process, value: command});
+            let _sent = process.send(Message.wrap(command));
             await_reply[Value](request_id, witness)
     }.
 
@@ -138,7 +120,7 @@ pub timeout(ticks: Int): Unit ->
 @target.vm {process_mailbox: true}
 pub (server: ServerRef[Value]) relate_peer(): Unit ->
     case server {
-        {GenServerTag, process, _witness} -> process.link()
+        ServerRef(process, _witness) -> process.link()
     }.
 
 /**
@@ -147,7 +129,7 @@ pub (server: ServerRef[Value]) relate_peer(): Unit ->
 @target.vm {process_mailbox: true}
 pub (server: ServerRef[Value]) monitor(): Unit ->
     case server {
-        {GenServerTag, process, _witness} ->
+        ServerRef(process, _witness) ->
             let _monitor = process.monitor();
             Unit
     }.
@@ -158,23 +140,19 @@ pub (server: ServerRef[Value]) monitor(): Unit ->
 @target.vm {process_mailbox: true}
 pub (server: ServerRef[Value]) cancel(): Unit ->
     case server {
-        {GenServerTag, process, _witness} -> process.cancel()
+        ServerRef(process, _witness) -> process.cancel()
     }.
 
 pub serve_state[Value](state: Value): Unit ->
-    let command = receive_value(List[GenServerCommand[Value]]());
+    let command = Process.receive[GenServerCommand[Value]]().unwrap();
     case command {
-        {GenServerCommandTag, kind, request_id, reply_to, value} ->
+        GenServerCommand(kind, request_id, reply_to, value) ->
             if {
                 kind == GenServerCall -> let _sent =
-                    send_reply_value(
-                        ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
-                    );
+                    send_reply(reply_to, request_id, state);
                 serve_state(value);
                 kind == GenServerCast -> serve_state(value);
-                _ -> send_reply_value(
-                    ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
-                )
+                _ -> send_reply(reply_to, request_id, state)
             }
     }.
 
@@ -183,7 +161,7 @@ pub send_reply[Value](
     request_id: Int,
     reply: Value,
 ): Unit ->
-    send_reply_value(ReplyRequest {reply_to: reply_to, request_id: request_id, value: reply}).
+    reply_to.send(Message.wrap(GenServerReply(request_id, reply))).
 
 /**
  * Selects the first matching request without consuming other queued replies.
@@ -221,7 +199,7 @@ pub type CallFailure = ServiceUnavailable | PeerDown | ReplyTimeout.
 pub (server: Supervised[Value]) call_within(request: Value, attempts: Int): Result[Value, CallFailure] ->
     if {
         attempts <= 0 -> Err(ReplyTimeout);
-        _ -> let {_, root, spec} = server;
+        _ -> let Supervised(root, spec) = server;
         case root.current_child(spec) {
             Err(_) -> Err(ServiceUnavailable);
             Ok(child) ->
@@ -229,7 +207,7 @@ pub (server: Supervised[Value]) call_within(request: Value, attempts: Int): Resu
                 let id = watch.request_id();
                 let reply_to = Process.current[GenServerReply[Value]]();
                 let command = GenServerCommand(GenServerCall, id, reply_to, request);
-                let _sent = send_value(SendRequest {process: child, value: command});
+                let _sent = child.send(Message.wrap(command));
                 let result =
                     watch
                         .receive_reply[GenServerReply[Value]](

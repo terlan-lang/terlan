@@ -1,3 +1,4 @@
+import std.core.Functional.{ResultFunctor, ResultMonad}.
 /**
  * Core success-or-error value type.
  *
@@ -60,7 +61,7 @@ pub type Err[E](reason: E).
  *    Err(problem).
  * ```
  */
-pub type Result[T, E] = Ok[T] | Err[E].
+pub type Result[T, E] implements ResultFunctor, ResultMonad = Ok[T] | Err[E].
 
 /**
  * Returns whether a result is successful.
@@ -180,6 +181,12 @@ pub (value: Result[A, E]) and_then[B](f: (A) -> Result[B, E]): Result[B, E] ->
         Ok(x) -> f(x);
         Err(reason) -> Err(reason)
     }.
+
+/**
+ * Sequence a callback through the Monad receiver contract.
+ */
+pub (value: Result[A, E]) flat_map[B](f: (A) -> Result[B, E]): Result[B, E] ->
+    value.and_then(f).
 
 /**
  * Extracts a successful value or returns the provided default.

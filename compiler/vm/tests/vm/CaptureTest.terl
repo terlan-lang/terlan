@@ -76,7 +76,7 @@ rejected(item: RuntimeValue): Bool ->
 @test
 pub captures_have_no_wire_form_for_handles_or_nested_code(): Bool ->
     rejected(ClosureValue(capture(IntValue(1)))) and rejected(TaskHandle(1))
-        and rejected(ProcessHandle([2])) and rejected(JsonHandle(3)).
+        and rejected(ProcessHandle(0, [2])) and rejected(JsonHandle(3)).
 
 @test
 pub preparation_reports_bound_counts_and_preserve_file_samples(): Bool ->

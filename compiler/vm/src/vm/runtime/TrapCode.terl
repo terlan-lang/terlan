@@ -21,6 +21,15 @@ pub type TrapCode: Int =
     | CAPTURE = 17          // Prepared entry is invalid or captures launch-local state.
     | NO_MATCH = 18.         // No arm accepted the supplied value.
 
+/**
+ * Only failures of guest work may be isolated to a child. Resource
+ * limits, invalid images and transfer violations stop the launch.
+ */
+pub (code: TrapCode) actor_failure(): Bool ->
+    code == TrapCode.FAILED or code == TrapCode.CANCELLED or code == TrapCode.NO_MATCH
+        or code == TrapCode.ARITHMETIC or code == TrapCode.INDEX or code == TrapCode.UTF8
+        or code == TrapCode.BYTE_SEARCH or code == TrapCode.OCTET or code == TrapCode.JSON.
+
 pub (code: TrapCode) message(): String ->
     case code {
         TrapCode.LIMIT -> "[exec.limit] Execution exhausted the allocation budget";

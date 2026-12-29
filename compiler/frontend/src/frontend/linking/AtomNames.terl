@@ -1,6 +1,7 @@
 import frontend.lexing.ByteClass.{digit}.
 import frontend.lexing.TextLiteral.{literal}.
 import frontend.syntax.Document.{Document}.
+import frontend.syntax.Syntax.{singleton}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
@@ -50,6 +51,6 @@ pub declared_name(doc: Document, id: Int): Option[AtomName] ->
             _ -> None
         };
         Some(AtomName(text));
-        node.first == id - 1 -> spelling(doc.text, name.start, name.stop, -1, []);
+        singleton(doc.tree.nodes, node.first, id) -> spelling(doc.text, name.start, name.stop, -1, []);
         _ -> None
     }.

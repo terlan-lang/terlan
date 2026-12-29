@@ -3,14 +3,14 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
 import std.core.UnicodeEscape.{escaped_scalar}.
 import std.core.{Float, Int, String}.
+import std.data.json.JsonNode.{JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonText}.
 import std.vm.{BitString, Bytes}.
-import vm.json.JsonNode.{JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonText}.
 
 /**
  * Scan validated UTF-8 by byte offset. Delimiters and escape introducers
  * are ASCII, so every slice begins and ends on a scalar boundary.
  */
-module vm.json.Input.
+module std.data.json.Input.
 
 pub struct Input {
     text: String,

@@ -1,4 +1,5 @@
-import std.collections.{Iterator, List}.
+import std.collections.{Enumerable, Iterable, Iterator, List, Set}.
+import std.core.Functional.{Functor}.
 import std.core.Unit.
 
 /**
@@ -16,7 +17,7 @@ module std.collections.Set.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.Set` API.
  */
-pub opaque type Set[T].
+pub opaque type Set[T] implements Enumerable, Iterable[T], Functor.
 
 /**
  * Constructs a set from zero or more positional values. Duplicate values are kept once.
@@ -70,6 +71,25 @@ pub (set: Set[T]) iterator(): Iterator[T] ->
     Iterator[T](set.ordered_items()).
 
 /**
+ * Traverse the insertion order captured before the first callback.
+ */
+pub (values: Set[T]) each(cb: (T) -> Unit): Unit ->
+    values.iterator().each(cb).
+
+pub (values: Set[T]) filter(predicate: (T) -> Bool): Set[T] ->
+    from_list(values.ordered_items().filter(predicate)).
+
+pub (values: Set[T]) fold[U](initial: U, reducer: (U, T) -> U): U ->
+    values.ordered_items().fold(initial, reducer).
+
+/**
+ * Map each value in insertion order, keeping the first occurrence of
+ * each distinct result.
+ */
+pub (values: Set[A]) map[B](callback: (A) -> B): Set[B] ->
+    from_list(values.ordered_items().map(callback)).
+
+/**
  * Adds a value to a set.
  *
  * Input: a mutable `Set[T]` receiver and one value of type `T`.
@@ -108,7 +128,7 @@ pub (mut set: Set[T]) clear(): Unit.
  */
 pub trait ToSet[Source, T] {
     @pure
-    (values: Source) to_set(): std.collections.Set[T].
+    (values: Source) to_set(): Set[T].
 }.
 
 /**

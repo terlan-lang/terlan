@@ -1,56 +1,10 @@
-import std.collections.{Iterator, List, Map, Set}.
+import std.collections.Iterator.
 
-/**
- * Core iterable trait.
- *
- * `std.collections.Iterable` is the portable contract used by collection traversal.
- */
 module std.collections.Iterable.
 
 /**
- * Iterable connects a collection type `C` to the item type `T` it yields.
- *
- * Input: collection type `C` and yielded item type `T`.
- * Output: a trait requiring an `iterator(collection)` method.
- * Transformation: exposes traversal as explicit state creation instead of
- * depending on a platform-native iterator protocol.
+ * A collection creates a snapshot iterator over its items.
  */
 pub trait Iterable[C, T] {
     (collection: C) iterator(): Iterator[T].
-}.
-
-/**
- * Connects the portable List type to Iterable traversal.
- *
- * Input: one `List[T]`.
- * Output: an `Iterator[T]` positioned at the beginning of the list.
- * Delegates to the same snapshot cursor used by direct receiver calls.
- */
-pub impl Iterable[T] for List[T] {
-    (collection: List[T]) iterator(): Iterator[T] ->
-        collection.iterator().
-}.
-
-/**
- * Connects the portable Map type to Iterable traversal.
- *
- * Input: one `Map[K, V]`.
- * Output: an `Iterator[{K, V}]` yielding key-value pairs.
- * Delegates to the same snapshot cursor used by direct receiver calls.
- */
-pub impl Iterable[{K, V}] for Map[K, V] {
-    (collection: Map[K, V]) iterator(): Iterator[{K, V}] ->
-        collection.iterator().
-}.
-
-/**
- * Connects the portable Set type to Iterable traversal.
- *
- * Input: one `Set[T]`.
- * Output: an `Iterator[T]` yielding each unique value.
- * Delegates to the same snapshot cursor used by direct receiver calls.
- */
-pub impl Iterable[T] for Set[T] {
-    (collection: Set[T]) iterator(): Iterator[T] ->
-        collection.iterator().
 }.

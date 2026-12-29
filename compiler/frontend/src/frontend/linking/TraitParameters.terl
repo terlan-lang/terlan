@@ -3,8 +3,11 @@ import frontend.linking.Declarations.{Constraint, Definition, Implementation, La
 import frontend.linking.ImplementationHead.
 import frontend.linking.Marker.
 import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.Substitutions.{align_receiver}.
 import frontend.typing.ValueTypes.{Context, ValueType, parts, provider, type_at}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Some}.
@@ -36,12 +39,26 @@ parameters(context: Context, ids: List[Int], position: Int, found: List[Constrai
             parameters(context, more, position + 1, found)
     }.
 
+// Trait members live in the contract, outside the free declaration index.
+// Their argument evidence is supplied by each invocation, independently
+// of the implementation selected for the receiver.
+members(context: Context, items: List[Definition], index: Map[Int, List[Constraint]]): Map[Int, List[Constraint]] ->
+    case items {
+        [] -> index;
+        [item | more] -> members(context, more, add(context, item, index))
+    }.
+
 add(context: Context, item: Definition, index: Map[Int, List[Constraint]]): Map[Int, List[Constraint]] ->
     when {
         Some(head) <- item.signature;
         bounds <- parameters(context, head.parameters, 0, head.constraints);
         false <- bounds.is_empty()
     } else {
+        _ where context.sources[context.current].doc.tree.nodes[item.node].kind == Kind.TRAIT_DECL -> when {
+            Some(data) <- context.sources[context.current].data.get(item.node);
+            Some(contract) <- data.contract
+        } else { _ -> index };
+        members(context, contract.ordered, index);
         _ -> index
     };
     let _saved = index.put(item.node, bounds);
@@ -66,17 +83,30 @@ implementation_head(context: Context, subject: Int, interface: Int): Implementat
     let target = type_at(context, origin, subject);
     let contract = type_at(context, origin, interface);
     let arity = parts(context.sources[origin].doc, interface).length();
-    ImplementationHead(target, contract, arity, projectable(context, target)).
+    let parameters = if {
+        arity == 0 -> [];
+        _ -> align_receiver(context, origin, contract, contract, InferenceMode.SIGNATURE).entries()
+    };
+    ImplementationHead(target, contract, arity, projectable(context, target), parameters).
 
 declared_headers(context: Context, markers: List[Marker], headers: Map[Int, ImplementationHead]): Map[Int, ImplementationHead] ->
     let origin = context.current;
     let doc = context.sources[origin].doc;
     case markers {
         [] -> headers;
-        [entry | more] where doc.tree.nodes[entry.subject].kind == Kind.STRUCTURE ->
-            let _added = headers.put(entry.interface, implementation_head(context, entry.subject, entry.interface));
-            declared_headers(context, more, headers);
-        [_ | more] -> declared_headers(context, more, headers)
+        [entry | more] ->
+            let node = doc.tree.nodes[entry.subject];
+            let subject = if { node.declares_contracts() -> node.first; _ -> entry.subject };
+            let header = implementation_head(context, subject, entry.interface);
+            // Primitive types are owned by their module. An empty local
+            // implementation declares membership in place of an inline clause.
+            let _added = case header.subject.owner {
+                Some(owner) where owner.module_id == origin and (node.declares_contracts()
+                    or owner.declaration == context.sources[origin].declaration) ->
+                    headers.put(entry.interface, header);
+                _ -> Unit
+            };
+            declared_headers(context, more, headers)
     }.
 
 methods(context: Context, items: List[Implementation], index: Map[Int, List[Constraint]],
@@ -139,17 +169,17 @@ pub link_scope(context: Context): Result[Scope, Failure] ->
     let scope = context.scopes[context.current];
     Ok(scope {bounds, headers}).
 
-pub link_parameters(sources: List[Source], scopes: List[Scope], layouts: Map[{Int, Int}, Layout], index: Int, stop: Int, linked: List[Scope]): Result[List[Scope], Failure] ->
+pub link_parameters(sources: List[Source], scopes: List[Scope], layouts: Map[{Int, Int}, Layout], index: Int, reuse: ScopeReuse, linked: List[Scope]): Result[List[Scope], Failure] ->
     if {
         index >= sources.length() -> Ok(linked);
         _ -> when {
             Ok(scope) <- if {
-                index >= stop -> Ok(scopes[index]);
+                reuse.contains(index) -> Ok(scopes[index]);
                 _ -> link_scope(Context(sources, index, scopes, layouts))
             }
         } else {
             Err(issue) -> Err(issue)
         };
             linked.push(scope);
-            link_parameters(sources, scopes, layouts, index + 1, stop, linked)
+            link_parameters(sources, scopes, layouts, index + 1, reuse, linked)
     }.

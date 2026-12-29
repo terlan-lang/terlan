@@ -1,0 +1,161 @@
+import frontend.linking.Scopes.{Binding}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node, Token}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ClauseType.{ClauseType, Solution}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Append one typed declaration without altering source nodes. Private
+ * symbols are below the range reserved for default-argument forwarding.
+ * Every synthetic node retains the original pattern or result span.
+ */
+module frontend.typing.ClauseWriter.
+
+pub struct Arm {
+    params: List[Int],
+    body: Int,
+}.
+
+pub struct ClauseWriter {
+    doc: Document,
+    solution: Solution,
+    nodes: List[Node],
+    names: Map[Int, Binding],
+    variables: Map[Int, Token] = Map[Int, Token](),
+}.
+
+(writer: ClauseWriter) symbol(): Int ->
+    -2 - writer.doc.text.byte_size() - writer.doc.tree.limits.nodes - writer.nodes.length().
+
+(writer: ClauseWriter) emit(kind: Kind, first: Int, token: Token): ClauseWriter ->
+    let nodes = writer.nodes;
+    if {
+        nodes.length() > writer.doc.tree.limits.nodes -> writer;
+        _ ->
+            let _nodes = nodes.push(Node(kind, first, token.start, token.stop, token));
+            writer {nodes}
+    }.
+
+(writer: ClauseWriter) leaf(kind: Kind, token: Token): ClauseWriter ->
+    writer.emit(kind, writer.nodes.length(), token).
+
+(writer: ClauseWriter) generics(items: List[ClauseType]): ClauseWriter ->
+    case items {
+        [] -> writer;
+        [item | more] ->
+            let value = writer.solution.resolve(item);
+            let variables = writer.variables;
+            case value.variable {
+                None -> writer.generics(value.parts).generics(more);
+                Some(key) where variables.contains_key(key) -> writer.generics(more);
+                Some(key) ->
+                    let token = value.token;
+                    let name = token {tag: Tag.UPPER, symbol: writer.symbol()};
+                    let _variables = variables.put(key, name);
+                    let head = writer.leaf(Kind.TYPE_NAME, name).emit(Kind.GENERIC, writer.nodes.length(), name);
+                    (head {variables}).generics(more)
+            }
+    }.
+
+(writer: ClauseWriter) parts(items: List[ClauseType], kind: Kind): ClauseWriter ->
+    case items {
+        [] -> writer;
+        [item | more] -> writer.annotation(item, kind).parts(more, kind)
+    }.
+
+(writer: ClauseWriter) annotation(item: ClauseType, kind: Kind): ClauseWriter ->
+    let first = writer.nodes.length();
+    let value = writer.solution.resolve(item);
+    case {value.variable, value.owner} {
+        {Some(key), _} -> case writer.variables.get(key) {
+            Some(name) -> writer.leaf(Kind.TYPE_NAME, name).emit(kind, first, name);
+            None -> writer
+        };
+        {_, Some(target)} ->
+            let token = item.token;
+            let name = token {symbol: writer.symbol(), tag: Tag.UPPER};
+            let names = writer.names;
+            let _names = names.put(name.symbol, Binding {target: target.module_id, member: Some(target.symbol)});
+            let base = (writer {names}).leaf(Kind.TYPE_NAME, name);
+            let typed = if {
+                value.parts.is_empty() -> base;
+                _ -> base.parts(value.parts, Kind.TYPE_ARGUMENT).emit(Kind.TYPE_APPLY, first, name)
+            };
+            typed.emit(kind, first, name);
+        _ where value.token.tag == Tag.LC ->
+            writer.parts(value.parts, Kind.MEMBER_TYPE).emit(Kind.TYPE_GROUP, first, value.token)
+                .emit(kind, first, value.token);
+        _ -> writer.leaf(Kind.LITERAL, value.token).emit(kind, first, value.token)
+    }.
+
+(writer: ClauseWriter) parameters(items: List[ClauseType], refs: List[Token]): {ClauseWriter, List[Token]} ->
+    case items {
+        [] -> {writer, refs};
+        [item | more] ->
+            let token = item.token;
+            let name = token {tag: Tag.NAME, symbol: writer.symbol()};
+            let _refs = refs.push(name);
+            writer.leaf(Kind.BINDING, name).annotation(item, Kind.PARAM_TYPE)
+                .emit(Kind.PARAM, writer.nodes.length(), name).parameters(more, refs)
+    }.
+
+(writer: ClauseWriter) references(refs: List[Token]): ClauseWriter ->
+    case refs {
+        [] -> writer;
+        [name | more] -> writer.leaf(Kind.REF, name).references(more)
+    }.
+
+(writer: ClauseWriter) copy(at: Int, stop: Int, shift: Int): ClauseWriter ->
+    let nodes = writer.nodes;
+    if {
+        at >= stop or nodes.length() > writer.doc.tree.limits.nodes -> writer;
+        _ ->
+            let original = writer.doc.tree.nodes[at];
+            let _nodes = nodes.push(original {first: original.first + shift});
+            (writer {nodes}).copy(at + 1, stop, shift)
+    }.
+
+(writer: ClauseWriter) subtree(id: Int): ClauseWriter ->
+    let first = writer.doc.tree.nodes[id].first;
+    writer.copy(first, id + 1, writer.nodes.length() - first).
+
+(writer: ClauseWriter) patterns(ids: List[Int]): ClauseWriter ->
+    case ids {
+        [] -> writer;
+        [id | more] -> writer.subtree(id - 1).patterns(more)
+    }.
+
+(writer: ClauseWriter) arms(items: List[Arm]): ClauseWriter ->
+    case items {
+        [] -> writer;
+        [arm | more] ->
+            let start = writer.nodes.length();
+            let token = writer.doc.tree.nodes[arm.params[0]].anchor;
+            let fields = writer.patterns(arm.params);
+            let pattern = if {
+                arm.params.length() == 1 -> fields;
+                _ -> fields.emit(Kind.PATTERN_GROUP, start, token {tag: Tag.LC})
+            };
+            pattern.subtree(arm.body).emit(Kind.ARM, start, token {tag: Tag.ARROW}).arms(more)
+    }.
+
+pub (writer: ClauseWriter) function(id: Int, exported: Bool, args: List[ClauseType], result: ClauseType, arms: List[Arm]): ClauseWriter ->
+    let name = writer.doc.tree.nodes[id].anchor;
+    let first = writer.nodes.length();
+    let head = writer.leaf(Kind.BINDING, name).generics(args);
+    let {params, refs} = head.parameters(args, []);
+    let signature = params.annotation(result, Kind.RETURN_TYPE);
+    let start = signature.nodes.length();
+    let values = signature.references(refs);
+    let subject = if {
+        refs.length() == 1 -> values;
+        _ -> values.emit(Kind.TUPLE, start, name {tag: Tag.LC})
+    };
+    let body = subject.arms(arms).emit(Kind.MATCH, start, name).emit(Kind.FUNCTION, first, name);
+    if {
+        exported -> body.emit(Kind.EXPORTED, first, name);
+        _ -> body
+    }.

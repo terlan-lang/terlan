@@ -5,16 +5,18 @@ import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider, vocabulary}.
 import vm.executable.TestKind.{TestKind}.
 import vm.image.Codebook.
+import vm.image.LiteralCodec.
 import vm.image.LiteralKind.{LiteralKind}.
 
 /**
- * Version ten adds local allocation indexing to the primitive table.
+ * Version thirteen links JSON operations to their checked native bodies.
+ * Older images have no body addresses or typed native input layout.
  * Changing the vocabulary order requires a new version.
  * Only the seven file errors listed below are admitted.
  */
 module vm.image.ImageCodes.
 
-pub version(): Int -> 10.
+pub version(): Int -> 13.
 
 pub struct ImageCodes {
     operations: Codebook[Op],
@@ -35,7 +37,7 @@ pub constructor ImageCodes {
                 Op.GUARD, Op.TUPLE, Op.LIST, Op.RECORD, Op.PROJECT,
                 Op.INTRINSIC, Op.COMMAND, Op.UPDATE, Op.CONS, Op.FIELD_WRITE,
                 Op.RECORD_COPY, Op.INTERPOLATE, Op.CLOSURE, Op.INVOKE, Op.STRUCTURAL, Op.FIELD_READ, Op.CHECK_CALL,
-                Op.LOCAL_RECORD, Op.LOCAL_CALL, Op.LOCAL_LITERAL]),
+                Op.LOCAL_RECORD, Op.LOCAL_CALL, Op.LOCAL_LITERAL, Op.CHANNEL_KEY]),
             primitives: Codebook[Primitive]([
                 Primitive.MAP_ENTRIES, Primitive.MAP_FROM_LIST, Primitive.SET_ITEMS, Primitive.SET_FROM_LIST, Primitive.MAP_GET,
                 Primitive.MAP_TAKE, Primitive.MAP_PUT, Primitive.LIST_INDEX, Primitive.LIST_SIZE, Primitive.LIST_ITEMS,
@@ -80,13 +82,19 @@ pub constructor ImageCodes {
                 Primitive.ENVIRONMENT_GET, Primitive.CURRENT_DIRECTORY,
                 Primitive.GIT_REVISION, Primitive.GIT_TRACKED, Primitive.GIT_UNTRACKED, Primitive.READ_LINK, Primitive.EXTEND_DIGEST, Primitive.CHILD_CAPTURE,
                 Primitive.JSON_PARSE, Primitive.JSON_PRETTY, Primitive.JSON_FIELD_LENGTH, Primitive.JSON_KEYS,
-                Primitive.FILES_EXCLUDING, Primitive.INTEGER_TAG]),
+                Primitive.FILES_EXCLUDING, Primitive.INTEGER_TAG, Primitive.JSON_ENCODE, Primitive.PROCESS_ENTRY, Primitive.PROCESS_SPAWN,
+                Primitive.PROCESS_TIMER, Primitive.PROCESS_SLEEP, Primitive.MESSAGE_NEXT, Primitive.MESSAGE_INSPECT, Primitive.MESSAGE_ACCEPT,
+                Primitive.PROCESS_LINK, Primitive.PROCESS_UNLINK, Primitive.PROCESS_MONITOR,
+                Primitive.PROCESS_DEMONITOR, Primitive.MONITOR_ID, Primitive.PROCESS_CANCEL,
+                Primitive.EXIT_REASON, Primitive.MESSAGE_POLL, Primitive.MESSAGE_RELEASE,
+                Primitive.CHILD_START, Primitive.CHILD_LOOKUP, Primitive.CHILD_STOP, Primitive.CHILD_SNAPSHOT,
+                Primitive.REPLACE_BYTES, Primitive.WAIT_NS, Primitive.READ_REGULAR, Primitive.CHILD_COMMIT, Primitive.CHILD_LOAD,
+                Primitive.CHILD_BIND, Primitive.CHILD_SAVE_STATE, Primitive.CHILD_READ_STATE, Primitive.BYTES_DIGEST,
+                Primitive.JSON_INPUT, Primitive.JSON_CELL]),
             patterns: Codebook[TestKind]([
                 TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
                 TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP, TestKind.STRUCTURAL]),
-            literals: Codebook[LiteralKind]([
-                LiteralKind.ABSENT, LiteralKind.INTEGER, LiteralKind.BINARY64, LiteralKind.FALSE, LiteralKind.TRUE,
-                LiteralKind.TEXT, LiteralKind.SYMBOL, LiteralKind.VARIANT]),
+            literals: LiteralCodec.vocabulary(),
             providers: Codebook[Provider](vocabulary()),
             operators: Codebook[Operator]([
                 Operator.NONE, Operator.ADD, Operator.SUB, Operator.MUL,

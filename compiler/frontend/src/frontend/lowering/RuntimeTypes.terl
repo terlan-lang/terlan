@@ -1,12 +1,16 @@
 import frontend.linking.Declarations.{binder}.
+import frontend.lowering.LiteralDecoder.{decoded}.
+import frontend.parsing.Forms.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Unification.{admits, admits_scalar, matching_parts, tuple_parts, variant}.
+import frontend.typing.Unification.{admits, admits_scalar, admits_variable, matching_parts, tuple_parts, variant}.
 import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, arguments, atom_name, atom_value, callback, element, numeric, provider, resolved_width, substitute, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
 import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
 
 /**
  * Preserve an applied nominal type until its layout is selected. Module and
@@ -22,24 +26,42 @@ pub struct Shape {
     parts: List[Shape],
     primitive: Provider,
     applied: Option[ValueType],
+    effects: List[Shape], // Effect witnesses never consume argument slots.
+    exact: Option[RuntimeValue], // A literal constraint on a scalar.
 }.
 
-pub scalar(kind: Provider): Shape -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: kind, applied: None}.
+pub scalar(kind: Provider): Shape -> Shape {effects: [], exact: None, signature: [], callback: [], variable: None, parts: [], primitive: kind, applied: None}.
 
 pub product(parts: List[Shape]): Shape ->
-    Shape {signature: [], callback: [], variable: None, parts: parts, primitive: Provider.ORDINARY, applied: None}.
+    Shape {effects: [], exact: None, signature: [], callback: [], variable: None, parts: parts, primitive: Provider.ORDINARY, applied: None}.
 
-tuple_types(context: Context, item: ValueType, doc: Document, ids: List[Int], parts: List[Shape]): Shape ->
+/**
+ * Unqualified names in one product share a document and substitutions.
+ * Reuse their resolved shape within that product only. Applied, qualified
+ * and literal types must still be resolved at their own source node.
+ */
+tuple_types(context: Context, item: ValueType, doc: Document, ids: List[Int], parts: List[Shape],
+    names: Map[Int, Shape] = Map[Int, Shape]()): Shape ->
     case ids {
         [] -> product(parts);
         [id | more] where doc.tree.nodes[id].kind == Kind.MEMBER_TYPE ->
-            let component = substitute(context, item.module_id, id, item.bindings);
-            let part = shape(context, component);
+            let field = doc.tree.nodes[id];
+            let name = doc.tree.nodes[field.first];
+            let simple = field.first == id - 1 and name.kind == Kind.TYPE_NAME and name.anchor.tag == Tag.UPPER;
+            let prior = if { simple -> names.get(name.anchor.symbol); _ -> None };
+            let part = case prior {
+                Some(known) -> known;
+                None -> shape(context, substitute(context, item.module_id, id, item.bindings))
+            };
             if {
                 not part.known() -> scalar(Provider.ORDINARY);
                 _ ->
+                    let _cache = if {
+                        simple and prior == None -> names.put(name.anchor.symbol, part);
+                        _ -> Unit
+                    };
                     parts.push(part);
-                    tuple_types(context, item, doc, more, parts)
+                    tuple_types(context, item, doc, more, parts, names)
             };
         _ -> scalar(Provider.ORDINARY)
     }.
@@ -54,11 +76,11 @@ tuple_items(context: Context, items: List[Option[ValueType]], parts: List[Shape]
     }.
 
 pub callback_shape(parts: List[Shape]): Shape ->
-    Shape {signature: [], callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None}.
+    Shape {effects: [], exact: None, signature: [], callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None}.
 
 callable(context: Context, signature: List[ValueType], items: List[ValueType], parts: List[Shape]): Shape ->
     case items {
-        [] -> Shape {signature: signature, callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None};
+        [] -> Shape {effects: [], exact: None, signature: signature, callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None};
         [item | more] -> (parts.push(shape(context, item)); callable(context, signature, more, parts))
     }.
 
@@ -69,18 +91,23 @@ pub shape(context: Context, item: ValueType): Shape ->
             if {
                 target.declaration == origin.declaration -> scalar(origin.provider);
                 origin.doc.tree.nodes[target.declaration].kind == Kind.TRAIT_DECL ->
-                    Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: Provider.ORDINARY, applied: None};
+                    Shape {effects: [], exact: None, signature: [], callback: [], variable: variable(context, item), parts: [], primitive: Provider.ORDINARY, applied: None};
                 origin.provider == Provider.NUMBER and provider(context, item) == Provider.NUMBER -> scalar(Provider.NUMBER);
-                _ -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)}
+                _ -> Shape {effects: [], exact: None, signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)}
             };
-        None where not item.signature.is_empty() -> callable(context, item.signature, item.signature, []);
+        None where not item.signature.is_empty() ->
+            let typed = callable(context, item.signature, item.signature, []);
+            if {
+                item.effects.is_empty() -> typed;
+                _ -> typed {effects: callable(context, [], item.effects, []).callback}
+            };
         None where item.fixed != None -> case item.fixed {
             Some(FixedArray(size, _)) where resolved_width(context, size) ->
-                Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
+                Shape {effects: [], exact: None, signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
             _ -> scalar(Provider.ORDINARY)
         };
         None where not item.labels.is_empty() ->
-            Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
+            Shape {effects: [], exact: None, signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
         None where not item.components.is_empty() -> tuple_items(context, item.components, []);
         None ->
             let doc = context.sources[item.module_id].doc;
@@ -90,6 +117,15 @@ pub shape(context: Context, item: ValueType): Shape ->
             let source = nodes[item.node];
             let inner = item.node - 1;
             if {
+                (source.kind == Kind.TYPE_NAME or source.first == inner)
+                    and nodes[source.first].kind == Kind.TYPE_NAME
+                    and Forms.literal(nodes[source.first].anchor.tag) ->
+                    case decoded(doc, source.first) {
+                        Some(value) ->
+                            let base = scalar(nodes[source.first].anchor.tag.literal_provider());
+                            base {exact: Some(value)};
+                        None -> scalar(Provider.ORDINARY)
+                    };
                 source.kind == Kind.TYPE_GROUP and source.anchor.tag == Tag.LC ->
                     tuple_types(context, item, doc, doc.children(item.node), []);
                 source.first < item.node and nodes[inner].first == source.first and nodes[inner].kind == Kind.FUNCTION_TYPE ->
@@ -98,7 +134,13 @@ pub shape(context: Context, item: ValueType): Shape ->
                 source.first < item.node and nodes[inner].first == source.first and nodes[inner].kind == Kind.TYPE_GROUP
                     and nodes[inner].anchor.tag == Tag.LC ->
                     tuple_types(context, item, doc, doc.children(inner), []);
-                _ -> Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: provider(context, item), applied: None}
+                _ ->
+                    let kind = provider(context, item);
+                    let binding = if {
+                        kind == Provider.DYNAMIC and source.kind == Kind.PARAM_TYPE -> Some({item.module_id, item.node});
+                        _ -> variable(context, item)
+                    };
+                    Shape {effects: [], exact: None, signature: [], callback: [], variable: binding, parts: [], primitive: kind, applied: None}
             }
     }.
 
@@ -118,10 +160,15 @@ pub tuple_positions(context: Context, required: Shape, first: Option[ValueType])
         None -> required.parts
     }.
 
+pub (kind: Shape) descriptor_leaf(): Bool ->
+    kind.variable == None and kind.parts.is_empty() and kind.callback.is_empty()
+        and kind.primitive != Provider.ORDINARY and kind.primitive != Provider.LIST.
+
 pub (kind: Shape) known(): Bool ->
-    kind.variable != None or not kind.parts.is_empty() or not kind.callback.is_empty() or kind.applied != None or numeric(kind.primitive)
+    kind.applied != None or numeric(kind.primitive) or kind.variable != None or not kind.parts.is_empty() or not kind.callback.is_empty()
         or kind.primitive == Provider.STRING or kind.primitive == Provider.BOOL or kind.primitive == Provider.ATOM
-        or kind.primitive == Provider.TYPE or kind.primitive == Provider.NEVER.
+        or kind.primitive == Provider.TYPE or kind.primitive == Provider.NEVER
+        or kind.primitive == Provider.BINARY or kind.primitive == Provider.TERM or kind.primitive == Provider.DYNAMIC.
 
 /**
  * A known outer declaration does not prove that the argument is closed.
@@ -154,7 +201,8 @@ pub complete(context: Context, kind: Shape, depth: Int): Bool ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth or not kind.known() -> false;
         _ -> case kind.applied {
-            None where not kind.callback.is_empty() -> complete_parts(context, kind.callback, depth);
+            None where not kind.callback.is_empty() -> complete_parts(context, kind.callback, depth)
+                and complete_parts(context, kind.effects, depth);
             None -> complete_parts(context, kind.parts, depth);
             Some(item) where item.fixed != None -> case item.fixed {
                 Some(FixedArray(_, part)) -> complete(context, shape(context, part), depth + 1);
@@ -194,9 +242,18 @@ parts_match(context: Context, required: List[Shape], actual: List[Shape]): Bool 
 
 pub accepts(context: Context, required: Shape, actual: Shape): Bool ->
     case {required.applied, actual.applied} {
+        _ where required.primitive == Provider.DYNAMIC -> actual.known();
+        _ where required.primitive == Provider.TERM -> actual.known() and actual.callback.is_empty();
+        {None, None} where required.primitive == Provider.BINARY and actual.primitive == Provider.STRING ->
+            actual.exact != None;
+        {None, None} where required.exact != None ->
+            required.primitive == actual.primitive and required.exact == actual.exact;
         {None, None} where not required.callback.is_empty() or not actual.callback.is_empty() ->
             case {required.callback, actual.callback} {
-                {[result | inputs], [output | params]} -> accepts(context, result, output) and parts_match(context, params, inputs);
+                {[result | inputs], [output | params]} ->
+                    (actual.effects.is_empty() or parts_match(context, required.effects, actual.effects)
+                        and parts_match(context, actual.effects, required.effects))
+                        and accepts(context, result, output) and parts_match(context, params, inputs);
                 _ -> false
             };
         {None, None} where required.variable != None or actual.variable != None -> required.variable == actual.variable;
@@ -207,15 +264,36 @@ pub accepts(context: Context, required: Shape, actual: Shape): Bool ->
         {None, None} where required.primitive == Provider.NUMBER -> numeric(actual.primitive);
         {None, None} -> required.known() and required.primitive == actual.primitive;
         {None, Some(inner)} where required.primitive == Provider.ATOM -> atom_value(context, inner);
-        {Some(outer), None} -> admits_scalar(context, outer, actual.primitive);
+        {Some(outer), None} -> case actual.variable {
+            Some(key) -> admits_variable(context, outer, key);
+            None -> admits_scalar(context, outer, actual.primitive)
+        };
         {Some(outer), Some(inner)} -> admits(context, outer, inner);
         _ -> false
+    }.
+
+/**
+ * A known value can prove a singleton argument, but matching and
+ * comparing it still use its scalar domain, including inside products.
+ */
+pub (kind: Shape) domain(): Shape ->
+    if {
+        kind.exact != None -> scalar(kind.primitive);
+        kind.parts.is_empty() -> kind;
+        _ -> product(domains(kind.parts, []))
+    }.
+
+domains(parts: List[Shape], result: List[Shape]): List[Shape] ->
+    case parts {
+        [] -> result;
+        [head | more] -> (result.push(head.domain()); domains(more, result))
     }.
 
 pub common(context: Context, left: Shape, right: Shape): Shape ->
     if {
         accepts(context, left, right) -> left;
         accepts(context, right, left) -> right;
+        left.exact != None and right.exact != None and left.primitive == right.primitive -> scalar(left.primitive);
         _ -> scalar(Provider.ORDINARY)
     }.
 

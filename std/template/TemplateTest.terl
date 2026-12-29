@@ -27,5 +27,5 @@ pub join_concatenates_trusted_fragments(): Bool ->
 
 @test
 pub trusted_bytes_are_preserved(): Bool ->
-    assert_equal("<&\"'>", Template.to_string(Template.trusted("<&\"'>")))
-        and assert_equal("", Template.to_string(List[Html]().join())).
+    assert_equal("<&\"'>", Template.trusted("<&\"'>").to_string())
+        and assert_equal("", List[Html]().join().to_string()).
