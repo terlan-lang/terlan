@@ -1,24 +1,18 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import vm.executable.AtomName.
-import vm.executable.Binding.
-import vm.executable.EntryPoint.
-import vm.executable.Function.
-import vm.executable.Instruction.
+import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
-import vm.executable.Program.
+import vm.executable.Program.{Program, entry_budget}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.ResultTags.
-import vm.executable.Variants.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.executable.{AtomName, Binding, EntryPoint, Function, Instruction, ResultTags, Variants}.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.numeric.Binary64.
-import vm.runtime.Launch.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue}.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, ListValue}.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Frame, Launch, ListRoot, RunSummary, State}.
 
 /**
  * Run with only the VM package and standard library.
@@ -269,6 +263,39 @@ pub coverage_records_only_admitted_frames_across_slices_and_traps(): Bool ->
         and split.result == Ok(direct) and split.slices == 3 and direct.profile.entered.size() == 2
         and stop.profile.entered == short.profile.entered and short.profile.entered.size() == 1
         and short.profile.entered.contains({0, 1}) and failed.profile.entered == direct.profile.entered.
+
+/**
+ * A twelve-byte pack needs twelve steps in addition to the instruction
+ * dispatch. The two short launches reproduce balances seen in the backend
+ * tests. The worker must report only the work admitted before the pack.
+ */
+@test
+pub rejected_byte_packs_preserve_unspent_fuel_and_heap(): Bool ->
+    let pack = intrinsic_instruction(Primitive.BYTES_PACK, [1], None);
+    let body = Function(None, Set[Int](), None, [1], Map[Int, Instruction]({2, pack}), 2);
+    let program = Program(Map[{Int, Int}, Function]({{0, 1}, body}), [], 1);
+    let frame = Frame(Launch([]), program.functions, {0, 1}, body);
+    let octet = IntValue(255);
+    let input = ListValue(ListRoot().prepended([octet, octet, octet, octet, octet, octet,
+        octet, octet, octet, octet, octet, octet]));
+    let budget = entry_budget();
+    let used = 12 * slot_bytes();
+    let heap = budget.bytes - used;
+    when {
+        Err(first) <- frame.construct(pack, [input], State(4, heap));
+        Err(second) <- frame.construct(pack, [input], State(11, heap));
+        Some(a) <- first.remaining;
+        Some(b) <- second.remaining;
+        Ok(exact) <- frame.construct(pack, [input], State(12, heap));
+        left <- RunSummary().trapped(first);
+        right <- RunSummary().trapped(second);
+        Some(total) <- left.include_entry(right.encode_entry())
+    } else { _ -> false };
+    first.issue.code == TrapCode.FUEL and second.issue.code == TrapCode.FUEL
+        and a.fuel == 4 and b.fuel == 11 and a.bytes == heap and b.bytes == heap
+        and exact.fuel == 0 and exact.bytes == heap - 12
+        and total.trapped_steps == 2 * budget.fuel - 15 and total.allocated_bytes == 2 * used
+        and total.executed == 2 and total.failed == 2 and total.unmetered == 0 and total.completed_steps == 0.
 
 @test
 pub fuel_read_is_charged_and_cannot_access_the_parent_budget(): Bool ->
