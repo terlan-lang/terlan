@@ -1,6 +1,6 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, indexing, lists, scalar, text_library}.
+import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, indexing, lists, reflection, scalar, text_library}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -47,6 +47,14 @@ emitted(program: Program, expected: RuntimeValue): Bool ->
         _ -> false
     };
     done.value == expected and data.slice(0, 7) == Bytes.from_list([127, 69, 76, 70, 2, 1, 1]).
+
+@test
+pub native_reflection_preserves_both_numeric_tags(): Bool ->
+    verify(reflection(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let choose = "choose(flag: Bool): Number -> if { flag -> 3; _ -> 3.0 }. ";
+        let main = "pub main(): Bool -> is_type(choose(true), Int) and type_of(choose(false)) == Float.";
+        check_with(library, "", choose + main, BoolValue(true))).
 
 @test
 pub native_scalar_match_preserves_subject_across_a_false_predicate(): Bool ->

@@ -1,0 +1,71 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.lowering.RuntimeTypes.{Shape, shape}.
+import frontend.syntax.Document.{Document}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, type_parameters}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider, vocabulary}.
+
+/**
+ * Share semantic identities between mailbox routing and type reflection.
+ * Only expand arguments, never the fields of a recursive type.
+ */
+module frontend.lowering.TypeDescriptor.
+
+scalar_index(kind: Provider, rest: List[Provider], index: Int): Option[Int] ->
+    case rest {
+        [] -> None;
+        [first | _] where first == kind -> Some(index);
+        [_ | more] -> scalar_index(kind, more, index + 1)
+    }.
+
+/**
+ * A descriptor node has a constructor identity and ordered children.
+ * Negative origins separate arrays and signatures from mailbox types.
+ */
+pub node(context: Context, kind: Shape): Option[{Int, Int, List[Shape]}] ->
+    if {
+        kind.variable != None -> None;
+        not kind.parts.is_empty() -> Some({0, 0, kind.parts});
+        not kind.callback.is_empty() -> Some({-1, 0, kind.callback});
+        kind.primitive != Provider.ORDINARY and kind.primitive != Provider.LIST -> when {
+            Some(code) <- scalar_index(kind.primitive, vocabulary(), 0)
+        } else { _ -> None };
+        Some({0, code, []});
+        _ -> when { Some(item) <- kind.applied } else { _ -> None };
+        case item.fixed {
+            Some({length, element}) -> Some({-2, length, [shape(context, element)]});
+            None -> when {
+                Some(owner) <- item.owner;
+                Some(params) <- type_parameters(context, owner);
+                bound <- arguments(context, item, owner, params);
+                Some(children) <- named(context, context.sources[owner.module_id].doc, params, bound, [])
+            } else { _ -> None };
+            Some({owner.module_id + 1, owner.declaration, children})
+        }
+    }.
+
+named(context: Context, doc: Document, params: List[Int], bound: Map[Int, ValueType], items: List[Shape]): Option[List[Shape]] ->
+    case params {
+        [] -> Some(items);
+        [param | more] -> when {
+            Some(part) <- bound.get(binder(doc, param))
+        } else { _ -> None };
+        (items.push(shape(context, part)); named(context, doc, more, bound, items))
+    }.
+
+pub variables(context: Context, item: ValueType): List[{Int, Int}] ->
+    collect(context, [shape(context, item)], [], 0).
+
+collect(context: Context, items: List[Shape], found: List[{Int, Int}], depth: Int): List[{Int, Int}] ->
+    case items {
+        [] -> found;
+        _ where depth >= context.sources[context.current].doc.tree.limits.depth -> found;
+        [item | rest] -> case item.variable {
+            Some(key) -> collect(context, rest, [key | found], depth);
+            None -> case node(context, item) {
+                Some({_, _, children}) -> collect(context, rest, collect(context, children, found, depth + 1), depth);
+                None -> collect(context, rest, found, depth)
+            }
+        }
+    }.

@@ -371,7 +371,7 @@ run_native_suite() {
     # Repeat the same assertions without a prepared standard library.
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
-    for name in scalar text map project list indexing float bytes results booleans options units directories files \
+    for name in scalar text map project list indexing reflection float bytes results booleans options units directories files \
         bit_strings generators ranges objects file_bytes file_digest effects task_mail mailboxes assertions \
         list_ranges arguments file_clock yielding_tasks yielding_json json_effects list_memory timed_tasks cancellation waiting processes conditions console list_files isolation; do
         grep -qx "cold_library=$name" "$work/cold"
@@ -698,6 +698,12 @@ check_build_rejection() {
     test ! -e "$work/rejected.bin"
 }
 check_guest_replay() {
+    # Semantic descriptors cannot be forged from their storage. The
+    # operand must still resolve even if its descriptor is known.
+    check_build_rejection lower.type '' 'pub main(): Bool -> type_of(1) == 1.'
+    check_build_rejection lower.type '' 'pub main(): Bool -> type_of(1) == {0, 2}.'
+    check_build_rejection lower.type '' 'pub main(): Bool -> is_type(1, Missing).'
+    check_build_rejection lower.call '' 'pub main(): Bool -> type_of(unknown(1)) == Int.'
     # Subscripts require the actual platform contract. Never redirect a
     # read to a namesake, or discard a command's updated receiver.
     local index_import='import std.collections.Index.{IndexGet, IndexSet}.'
@@ -1019,7 +1025,7 @@ check_project_replay() {
     env -i "$tools/Compile" --session --std ../programs/inputs/platform "$project" "$project" \
         > "$work/projects" 2>&1
     grep -Eq '^project=.* scans=0 parses=0 resolved_modules=0 linked_modules=0$' "$work/projects"
-    for suite in generics:68 records:9 traits:21 tasks:21 mail:28 overloads:23; do
+    for suite in generics:94 records:9 traits:21 tasks:21 mail:28 overloads:23; do
         matrix="../programs/tests/${suite%:*}"
         count=${suite#*:}
         env -i "$tools/Compile" --session-tests --std ../../std "$matrix" "$matrix" \

@@ -107,7 +107,8 @@ pub tuple_positions(context: Context, required: Shape, first: Option[ValueType])
 
 pub (kind: Shape) known(): Bool ->
     kind.variable != None or not kind.parts.is_empty() or not kind.callback.is_empty() or kind.applied != None or numeric(kind.primitive)
-        or kind.primitive == Provider.STRING or kind.primitive == Provider.BOOL or kind.primitive == Provider.ATOM.
+        or kind.primitive == Provider.STRING or kind.primitive == Provider.BOOL or kind.primitive == Provider.ATOM
+        or kind.primitive == Provider.TYPE or kind.primitive == Provider.NEVER.
 
 /**
  * A known outer declaration does not prove that the argument is closed.

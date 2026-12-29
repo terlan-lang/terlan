@@ -1135,7 +1135,7 @@ matrix(root: String, expected: Int): Bool ->
 
 @test
 pub generic_function_bodies_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/generics", 68).
+    matrix("../programs/tests/generics", 94).
 
 @test
 pub record_projections_run_across_the_type_matrix(): Bool ->

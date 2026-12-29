@@ -1,0 +1,29 @@
+/**
+ * Semantic type identities preserve owners and their concrete arguments.
+ */
+module std.core.Type.
+
+@compiler.intrinsic
+declared_type[T](value: T): Type.
+
+@compiler.intrinsic
+integer_tag[T](value: T): Bool.
+
+/**
+ * Evaluate the operand once. Only a numeric union needs the storage
+ * tag to distinguish an Int from a Float.
+ */
+pub type_of[T](value: T): Type ->
+    let declared = declared_type(value);
+    if {
+        declared != Number -> declared;
+        integer_tag(value) -> Int;
+        _ -> Float
+    }.
+
+/**
+ * Compare against a first-class type, preserving operand order.
+ */
+pub is_type[T](value: T, expected: Type): Bool ->
+    let actual = type_of(value);
+    expected == Dynamic or actual == expected or (expected == Number and (actual == Int or actual == Float)).

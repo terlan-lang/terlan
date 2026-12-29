@@ -18,7 +18,7 @@ import frontend.typing.Bounds.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{signature_scope}.
-import frontend.typing.ValueTypes.{Context, atom_name, element, provider, arithmetic_kind, operator_result, type_at}.
+import frontend.typing.ValueTypes.{Context, atom_name, element, provider, arithmetic_kind, operator_result, type_at, type_literal}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -459,8 +459,17 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
                 Ok(put(frame, build, id, Op.LOCAL, actual, [slot], None, None));
             None -> case frame.package.calls[frame.module_id].values.get(id) {
                 Some(item) where not item.signature.is_empty() -> named_callback(frame, build, id);
+                Some(item) where provider(frame.context, item) == Provider.TYPE -> when {
+                    Some(kind) <- type_literal(frame.context, node.anchor);
+                    Some(next) <- PayloadType.describe(frame, build, id, id, scalar(kind))
+                } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+                Ok(next);
                 Some(item) -> case item.owner {
                     Some(target) -> case atom_name(frame.context, target) {
+                        Some(_) where frame.expectations.required(id).primitive == Provider.TYPE -> when {
+                            Some(next) <- PayloadType.describe(frame, build, id, id, shape(frame.context, item))
+                        } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+                        Ok(next);
                         Some(name) -> Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(symbol(name)), None));
                         None -> Ok(build)
                     };

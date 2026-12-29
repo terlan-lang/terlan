@@ -124,6 +124,7 @@ implicit(source: Source, root: String, candidates: List[Provider], paths: List[S
                 let file = case entry {
                     Provider.INTEGER -> "Int.terl";
                     Provider.FLOAT -> "Float.terl";
+                    Provider.TYPE -> "Type.terl";
                     Provider.NUMBER -> "Number.terl";
                     Provider.STRING -> "String.terl";
                     Provider.BOOL -> "Bool.terl";
@@ -148,7 +149,7 @@ pub dependencies(source: Source, root: String, index: LibraryIndex, dispatch: Bo
         or not qualified(source, source.doc.tree.checks);
     let required = if {
         eager -> helpers();
-        _ -> [Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER]
+        _ -> [Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE]
     };
     let paths = implicit(source, root, required, []);
     let _tests = if {

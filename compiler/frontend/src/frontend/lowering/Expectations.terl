@@ -301,10 +301,32 @@ binary_inputs(context: Context, id: Int, doc: Document, plan: Plan): Plan ->
         _ -> call_inputs(context, id, plan)
     }.
 
-required_inputs(context: Context, id: Int, plan: Plan): Map[Int, Shape] ->
+reference(context: Context, doc: Document, id: Int, plan: Plan): Plan ->
     let table = plan.table;
-    let doc = context.sources[context.current].doc;
-    let kind = doc.tree.nodes[id].kind;
+    when {
+        Some(binding) <- table.references.get(id)
+    } else {
+        _ where table.values.contains_key(id) -> plan;
+        _ -> function_value(context, id, plan)
+    };
+    let observed = plan.observed;
+    let _mark = if { observed.contains(id) -> observed.add(binding); _ -> Unit };
+    let types = plan.types;
+    when {
+        Some(demand) <- types.get(id);
+        kind <- doc.tree.nodes[binding].kind;
+        true <- kind == Kind.LET_BINDING or kind == Kind.BINDING;
+        true <- unresolved(context, table, binding) and complete(context, demand, 0)
+    } else { _ -> plan {observed} };
+    let shared = case types.get(binding) {
+        Some(previous) -> common(context, previous, demand);
+        None -> demand
+    };
+    let _keep = if { shared.known() -> types.put(binding, shared); _ -> Unit };
+    plan {types, observed}.
+
+required_inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan): Map[Int, Shape] ->
+    let table = plan.table;
     let types = plan.types;
     if {
         kind == Kind.LAMBDA -> case {doc.children(id), plan.required(id).callback} {
@@ -350,21 +372,6 @@ required_inputs(context: Context, id: Int, plan: Plan): Map[Int, Shape] ->
             };
         kind == Kind.LET_BINDING -> initializer(context, plan, id);
         not types.contains_key(id) -> types;
-        kind == Kind.REF -> case table.references.get(id) {
-            Some(binding) -> if {
-                (doc.tree.nodes[binding].kind == Kind.LET_BINDING or doc.tree.nodes[binding].kind == Kind.BINDING)
-                    and unresolved(context, table, binding) and complete(context, plan.required(id), 0) ->
-                    let demand = plan.required(id);
-                    let shared = case types.get(binding) {
-                        Some(previous) -> common(context, previous, demand);
-                        None -> demand
-                    };
-                    let _keep = if { shared.known() -> types.put(binding, shared); _ -> Unit };
-                    types;
-                _ -> types
-            };
-            _ -> types
-        };
         kind == Kind.TUPLE ->
             let ids = doc.children(id);
             let first = case ids { [head | _] -> table.values.get(head); [] -> None };
@@ -426,10 +433,6 @@ observations(context: Context, id: Int, kind: Kind, plan: Plan): Set[Int] ->
         };
         (observed.add(site); observed);
         not observed.contains(id) -> observed;
-        kind == Kind.REF -> case plan.table.references.get(id) {
-            Some(slot) -> (observed.add(slot); observed);
-            None -> observed
-        };
         kind == Kind.LET_BINDING or kind == Kind.GROUP -> (observed.add(id - 1); observed);
         _ -> observed
     }.
@@ -477,15 +480,9 @@ layout_call(table: Table, id: Int): Bool ->
         None -> false
     }.
 
-inputs(context: Context, id: Int, plan: Plan): Plan ->
+inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan): Plan ->
     let table = plan.table;
-    let doc = context.sources[context.current].doc;
-    let kind = doc.tree.nodes[id].kind;
     if {
-        // A lexical read must propagate the demand back to its binding.
-        // Only unresolved names can introduce a new function edge.
-        (kind == Kind.REF or kind == Kind.SELECT) and not table.references.contains_key(id)
-            and not table.values.contains_key(id) -> function_value(context, id, plan);
         kind == Kind.RECORD or kind == Kind.RECORD_UPDATE or (kind == Kind.TUPLE and doc.tree.nodes[id - 1].kind == Kind.PAIR)
             or (kind == Kind.APPLY and layout_call(table, id)) ->
             case record_type(context, table, id, plan.required(id)) {
@@ -518,23 +515,55 @@ inputs(context: Context, id: Int, plan: Plan): Plan ->
             };
             let observed = observations(context, id, kind, checked);
             if {
-                kind == Kind.APPLY or kind == Kind.GENERATOR or kind == Kind.INTERPOLATED_VALUE or kind == Kind.INDEX ->
+                kind == Kind.APPLY ->
                     call_inputs(context, id, checked {observed});
-                kind == Kind.BINARY -> binary_inputs(context, id, doc, checked {observed});
-                _ -> checked {types: required_inputs(context, id, checked), observed}
+                _ -> checked {types: required_inputs(context, doc, id, kind, checked), observed}
             }
     }.
 
-walk(context: Context, start: Int, id: Int, plan: Plan): Plan ->
+/**
+ * Propagate demand only from nodes with contextual inputs. A lexical
+ * read transfers both the observation and the expected type in one visit.
+ */
+walk(context: Context, doc: Document, start: Int, id: Int, plan: Plan): Plan ->
     if {
         id < start -> plan;
-        _ -> walk(context, start, id - 1, inputs(context, id, plan))
+        _ ->
+            let kind = doc.tree.nodes[id].kind;
+            let next = case kind {
+                Kind.REF -> reference(context, doc, id, plan);
+                Kind.LITERAL -> plan;
+                Kind.SELECT -> if {
+                    plan.table.references.contains_key(id) or plan.table.values.contains_key(id) -> plan;
+                    _ -> function_value(context, id, plan)
+                };
+                Kind.BINARY -> binary_inputs(context, id, doc, plan);
+                Kind.GENERATOR -> call_inputs(context, id, plan);
+                Kind.INDEX -> call_inputs(context, id, plan);
+                Kind.INTERPOLATED_VALUE -> call_inputs(context, id, plan);
+                Kind.APPLY -> inputs(context, doc, id, kind, plan);
+                Kind.RECORD -> inputs(context, doc, id, kind, plan);
+                Kind.RECORD_UPDATE -> inputs(context, doc, id, kind, plan);
+                Kind.TUPLE -> inputs(context, doc, id, kind, plan);
+                Kind.LAMBDA -> inputs(context, doc, id, kind, plan);
+                Kind.MATCH -> inputs(context, doc, id, kind, plan);
+                Kind.LET_BINDING -> inputs(context, doc, id, kind, plan);
+                Kind.GROUP -> inputs(context, doc, id, kind, plan);
+                Kind.LIST -> inputs(context, doc, id, kind, plan);
+                Kind.PROJECTION -> inputs(context, doc, id, kind, plan);
+                Kind.ARRAY -> inputs(context, doc, id, kind, plan);
+                Kind.SEQUENCE -> inputs(context, doc, id, kind, plan);
+                Kind.CONDITIONAL -> inputs(context, doc, id, kind, plan);
+                Kind.GUARD -> inputs(context, doc, id, kind, plan);
+                _ -> plan
+            };
+            walk(context, doc, start, id - 1, next)
     }.
 
 pub requirements(context: Context, table: Table, end: Int, expected: Shape): Plan ->
     let types = Map[Int, Shape]({end, expected});
     let start = context.sources[context.current].doc.tree.nodes[end].first;
-    walk(context, start, end, Plan {named: table.named, table: table, types: types, slots: Map[Int, Int](), observed: Set[Int]()}).
+    walk(context, context.sources[context.current].doc, start, end, Plan {named: table.named, table: table, types: types, slots: Map[Int, Int](), observed: Set[Int]()}).
 
 /**
  * A mutable body may return a replacement or finish with a command

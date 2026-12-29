@@ -603,6 +603,7 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
 
 with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int], depth: Int, mask: Int): Option[Assembler] ->
     case {binding.operation, args} {
+        {Primitive.INTEGER_TAG, []} -> Value.integer_tag(source);
         {Primitive.SAME_ALLOCATION, [other]} -> case operand(frame, Value.push(source), other, depth, (mask & 1) != 0) {
             None -> None;
             Some(right) -> Some(Value.same_allocation(right))
@@ -778,7 +779,8 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
 admissible(kind: Provider, depth: Int, position: Int): Bool ->
     depth < 128 and position < 67108864 and
         (kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.ORDINARY or kind == Provider.ATOM
-            or kind == Provider.STRING or kind == Provider.LIST or kind == Provider.UNIT or kind == Provider.FLOAT).
+            or kind == Provider.STRING or kind == Provider.LIST or kind == Provider.UNIT or kind == Provider.FLOAT
+            or kind == Provider.TYPE or kind == Provider.NUMBER).
 
 /**
  * Match the evaluator's work and depth checks, including short-circuit
@@ -851,6 +853,7 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
             _ -> None
         };
         if {
+            item.provider == Provider.NUMBER -> None;
             item.provider != Provider.FLOAT -> Scalar.unary(next, item.operator);
             item.operator == Operator.SUB -> Some(Floating.negate(next));
             _ -> None

@@ -12,11 +12,14 @@ pub type Provider: Int =
     | ATOM = 6      // Atom operations supplied by std.core.Atom.
     | UNIT = 7      // The singleton returned by an assignment.
     | RANGE = 8     // The standard library range constructor used by the .. operator.
-    | NUMBER = 9.   // The standard numeric union of integers and floating-point values.
+    | NUMBER = 9   // The standard numeric union of integers and floating-point values.
+    | TYPE = 10     // First-class semantic type descriptors.
+    | NEVER = 11    // Uninhabited element type.
+    | DYNAMIC = 12. // Universal type predicate.
 
 /**
  * Stable scalar identifiers for images and mailbox discriminators.
  */
 pub vocabulary(): List[Provider] ->
     [Provider.ORDINARY, Provider.LIST, Provider.INTEGER, Provider.FLOAT, Provider.STRING,
-        Provider.BOOL, Provider.ATOM, Provider.UNIT, Provider.RANGE, Provider.NUMBER].
+        Provider.BOOL, Provider.ATOM, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE, Provider.NEVER, Provider.DYNAMIC].

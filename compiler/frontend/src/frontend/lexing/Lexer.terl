@@ -188,7 +188,8 @@ intern(text: String, start: Int, stop: Int, hash: Int, table: Map[Int, Symbol]):
             let tag = keyword(name, text.utf8_byte_at(start));
             let entry = Symbol(slot + 1, start, stop, tag);
             let _put = table.put(slot, entry);
-            {entry, table, 0, collisions, primitive(name)}
+            let helper = case name { "type_of" -> Provider.TYPE; "is_type" -> Provider.TYPE; _ -> primitive(name) };
+            {entry, table, 0, collisions, helper}
     }.
 
 /**
@@ -355,6 +356,10 @@ identifier(text: String, acc: Scan, start: Int, limit: Int, c: Int): {Scan, Tag}
     tokens.push(token);
     let primitives = acc.primitives;
     let _type = if {
+        helper == Provider.TYPE and word.tag == Tag.NAME -> if {
+            primitives.contains_key(helper) -> Unit;
+            _ -> primitives.put(helper, 0)
+        };
         helper != Provider.ORDINARY -> primitives.put(helper, word.id);
         word.tag == Tag.BOOLEAN and not primitives.contains_key(Provider.BOOL) -> primitives.put(Provider.BOOL, 0);
         _ -> Unit

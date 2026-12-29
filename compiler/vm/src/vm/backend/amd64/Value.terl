@@ -87,6 +87,13 @@ pub result(out: Assembler, provider: Provider): Option[Assembler] ->
 
 
 /**
+ * An Int carries discriminator zero in RDX. Return a canonical Bool
+ * after testing the tag without inspecting the numeric payload.
+ */
+pub integer_tag(out: Assembler): Option[Assembler] ->
+    result(out.emit([0x48, 0x85, 0xd2, 0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0]), Provider.BOOL).
+
+/**
  * The left tagged slot is on the stack, the right in RAX and RDX.
  * Both are live across evaluation of the right operand. Compare the
  * payload and tag together, excluding scalar tags and binary64.

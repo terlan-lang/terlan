@@ -14,6 +14,8 @@ module frontend.syntax.Syntax.
 pub primitive(name: String): Provider ->
     case name {
         "Int" -> Provider.INTEGER;
+        "Type" -> Provider.TYPE;
+        "Never" -> Provider.NEVER;
         "Number" -> Provider.NUMBER;
         "Float" -> Provider.FLOAT;
         "String" -> Provider.STRING;
@@ -25,7 +27,7 @@ pub primitive(name: String): Provider ->
     }.
 
 pub helpers(): List[Provider] ->
-    [Provider.INTEGER, Provider.FLOAT, Provider.STRING, Provider.BOOL, Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER].
+    [Provider.INTEGER, Provider.FLOAT, Provider.STRING, Provider.BOOL, Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER, Provider.TYPE].
 
 pub struct Token {
     tag: Tag,

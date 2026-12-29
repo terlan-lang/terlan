@@ -164,7 +164,14 @@ unqualified(context: Context, token: Token, arity: Int, locals: Map[Int, Int], e
             // A factory can return another type without declaring a type of its own.
             None -> free_function(context, token, Some(arity))
         };
-        _ -> free_function(context, token, Some(arity))
+        _ ->
+            let selected = free_function(context, token, Some(arity));
+            when {
+                Resolution.UNBOUND <- selected.kind;
+                Some(index) <- context.scopes[context.current].core.get(Provider.TYPE);
+                Ok(symbol) <- member(context.sources[context.current].doc.text, token, context.sources[index])
+            } else { _ -> selected };
+            declared(context, index, symbol, Some(arity))
     }.
 
 /**

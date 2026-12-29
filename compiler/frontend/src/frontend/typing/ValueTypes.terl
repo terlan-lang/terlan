@@ -244,6 +244,34 @@ pub atom_name(context: Context, target: Owner): Option[AtomName] ->
     }.
 
 /**
+ * Only primitives that denote types in expression position can be used
+ * without a constructor. A lexical binding or local declaration wins.
+ */
+pub type_literal(context: Context, token: Token): Option[Provider] ->
+    when {
+        true <- Forms.upper(token.tag);
+        source <- context.sources[context.current];
+        false <- source.definitions.contains_key(token.symbol);
+        name <- source.doc.text.utf8_slice(token.start, token.stop - token.start);
+        kind <- case name { "Dynamic" -> Provider.DYNAMIC; _ -> primitive(name) };
+        true <- numeric(kind) or kind == Provider.BOOL or kind == Provider.STRING or kind == Provider.TYPE
+            or kind == Provider.NEVER or kind == Provider.DYNAMIC
+    } else { _ -> None };
+    case context.scopes[context.current].names.get(token.symbol) {
+        Some(binding) where context.scopes[context.current].core.get(kind) != Some(binding.target) -> None;
+        _ -> Some(kind)
+    }.
+
+pub type_value(context: Context, token: Token): Option[ValueType] ->
+    when {
+        Some(index) <- context.scopes[context.current].core.get(Provider.TYPE);
+        Some(_) <- type_literal(context, token);
+        source <- context.sources[index];
+        Some(target) <- declared(context, context.current, index, source.doc.tree.nodes[source.declaration - 1].anchor.symbol)
+    } else { _ -> None };
+    Some(ValueType(index, source.declaration, owner = Some(target))).
+
+/**
  * Only a singleton alias with a linked spelling is
  * a value by name. An opaque declaration, record or generic type still
  * needs a constructor. Follow the actual import even when renamed.

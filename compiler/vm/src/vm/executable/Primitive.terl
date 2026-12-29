@@ -161,7 +161,9 @@ pub type Primitive: Int =
     | JSON_PRETTY = 160 // Render sorted JSON with two spaces per level.
     | JSON_FIELD_LENGTH = 161 // Measure an array member without publishing a subtree.
     | JSON_KEYS = 162 // Return an ordered snapshot of object keys.
-    | FILES_EXCLUDING = 163. // List regular files, pruning exact directory names.
+    | FILES_EXCLUDING = 163 // List regular files, pruning exact directory names.
+    | TYPE_OF = 164 // Reify checked type arguments during lowering.
+    | INTEGER_TAG = 165. // Distinguish the two representations of Number.
 
 pub (op: Primitive) git_query(): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.

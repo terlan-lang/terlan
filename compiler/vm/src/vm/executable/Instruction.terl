@@ -125,7 +125,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         op == Primitive.REMAINING_FUEL or op == Primitive.SUPPORTS_ISOLATION or op == Primitive.EXIT_CANCELLED -> Some(0);
         op.mailbox() or op.host_text() -> Some(0);
         op == Primitive.PROCESS_SEND -> Some(2);
-        op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES -> Some(1);
+        op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES or op == Primitive.INTEGER_TAG -> Some(1);
         op == Primitive.SAME_ALLOCATION -> Some(2);
         op == Primitive.CHILD_CAPTURE -> Some(6);
         _ -> op.json_arity()
@@ -134,7 +134,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         Some(read) -> read.valid(op) and item.provider == Provider.ORDINARY;
         None -> not op.json_read()
     };
-    linked and projection and op != Primitive.MEMORY_LAYOUT
+    linked and projection and op != Primitive.MEMORY_LAYOUT and op != Primitive.TYPE_OF
         and (op != Primitive.CHILD_CAPTURE or item.provider == Provider.ORDINARY)
         and (not op.binary_input() or (binding.file != None and binding.variants == None
             and binding.destination == None and item.target == None and item.unit == None
@@ -161,6 +161,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         and (not op.measures_value() or item.provider == Provider.INTEGER)
         and (op != Primitive.FIRST_REFERENCES or item.provider == Provider.ORDINARY)
         and (op != Primitive.SAME_ALLOCATION or item.provider == Provider.BOOL)
+        and (op != Primitive.INTEGER_TAG or item.provider == Provider.BOOL)
         and case arity {
             None -> true;
             Some(width) -> width == count and binding.destination == None and binding.file == None

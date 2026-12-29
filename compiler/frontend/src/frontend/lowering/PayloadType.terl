@@ -1,18 +1,20 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.lowering.Emission.{Build, Frame, instruction, put, record_slot, synthetic}.
 import frontend.lowering.RuntimeTypes.{Shape, callback_shape, scalar, shape}.
+import frontend.lowering.TypeDescriptor.{node, variables}.
 import frontend.syntax.Document.{Document}.
 import frontend.typing.Call.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.MailboxPlan.
-import frontend.typing.ValueTypes.{Context, ValueType, arguments, type_parameters}.
+import frontend.typing.ValueTypes.{Context, ValueType}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Binding.
 import vm.executable.Instruction.{channel_limit, valid_channel}.
 import vm.executable.Op.{Op}.
 import vm.executable.Primitive.{Primitive}.
-import vm.executable.Provider.{Provider, vocabulary}.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{IntValue}.
 
 /**
  * Preserve the concrete payload across erasure. Use linked declarations
@@ -29,52 +31,67 @@ pub channel(context: Context, subject: ValueType): Option[List[Int]] ->
     };
     Some(ids).
 
-scalar_index(kind: Provider, rest: List[Provider], index: Int): Option[Int] ->
-    case rest {
-        [] -> None;
-        [first | _] where first == kind -> Some(index);
-        [_ | more] -> scalar_index(kind, more, index + 1)
-    }.
-
 encode(context: Context, kind: Shape, ids: List[Int]): Option[List[Int]] ->
-    if {
-        ids.length() >= channel_limit() or kind.variable != None -> None;
-        not kind.parts.is_empty() -> parts(context, kind.parts, ids.concat([0, 0, kind.parts.length()]));
-        kind.primitive != Provider.ORDINARY and kind.primitive != Provider.LIST -> when {
-            Some(code) <- scalar_index(kind.primitive, vocabulary(), 0)
-        } else {
-            _ -> None
-        };
-        Some(ids.concat([0, code, 0]));
-        _ -> when {
-            Some(item) <- kind.applied;
-            Some(owner) <- item.owner;
-            Some(params) <- type_parameters(context, owner)
-        } else {
-            _ -> None
-        };
-        let bound = arguments(context, item, owner, params);
-        let head = ids.concat([owner.module_id + 1, owner.declaration, params.length()]);
-        named(context, context.sources[owner.module_id].doc, params, bound, head)
-    }.
-
-named(context: Context, doc: Document, params: List[Int], bound: Map[Int, ValueType], ids: List[Int]): Option[List[Int]] ->
-    case params {
-        [] -> Some(ids);
-        [param | more] -> when {
-            Some(part) <- bound.get(binder(doc, param));
-            Some(next) <- encode(context, shape(context, part), ids)
-        } else {
-            _ -> None
-        };
-        named(context, doc, more, bound, next)
-    }.
+    when {
+        true <- ids.length() < channel_limit();
+        Some({origin, key, children}) <- node(context, kind);
+        true <- origin >= 0
+    } else { _ -> None };
+    parts(context, children, ids.concat([origin, key, children.length()])).
 
 parts(context: Context, items: List[Shape], ids: List[Int]): Option[List[Int]] ->
     case items {
         [] -> Some(ids);
         [part | more] -> when { Some(next) <- encode(context, part, ids) } else { _ -> None };
         parts(context, more, next)
+    }.
+
+/**
+ * Materialize the same tree as opaque tuple values so a generic child
+ * supplied by a caller is interchangeable with a concrete child.
+ */
+pub describe(frame: Frame, build: Build, site: Int, slot: Int, kind: Shape): Option[Build] ->
+    descriptor(frame, build, site, slot, kind, 0).
+
+descriptor(frame: Frame, build: Build, site: Int, slot: Int, kind: Shape, depth: Int): Option[Build] ->
+    let source = frame.source.doc.tree.nodes[site];
+    let result = scalar(Provider.TYPE);
+    case kind.variable {
+        Some({origin, id}) -> when {
+            true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, Primitive.TYPE_OF)
+        } else { _ -> None };
+        let local = MailboxPlan.slot(frame.context, origin, id, Primitive.TYPE_OF);
+        let read = instruction(frame, source, Op.LOCAL, result, [local], None, None, [], [], [], None);
+        Some(record_slot(build, slot, read, result, build.lambdas, build.dependencies));
+        None -> when {
+            true <- depth < frame.source.doc.tree.limits.depth;
+            Some({origin, key, children}) <- node(frame.context, kind);
+            reserved <- build.types;
+            _slot <- reserved.put(slot, result);
+            start <- build {types: reserved};
+            left <- synthetic(frame, start);
+            first <- constant(frame, start, site, left, origin);
+            right <- synthetic(frame, first);
+            second <- constant(frame, first, site, right, key);
+            Some({done, inputs}) <- descriptors(frame, second, site, children, [left, right], depth + 1)
+        } else { _ -> None };
+        let tuple = instruction(frame, source, Op.TUPLE, result, inputs, None, None, [], [], [], None);
+        Some(record_slot(done, slot, tuple, result, done.lambdas, done.dependencies))
+    }.
+
+constant(frame: Frame, build: Build, site: Int, slot: Int, value: Int): Build ->
+    let kind = scalar(Provider.INTEGER);
+    let load = instruction(frame, frame.source.doc.tree.nodes[site], Op.CONSTANT, kind, [], Some(IntValue(value)), None, [], [], [], None);
+    record_slot(build, slot, load, kind, build.lambdas, build.dependencies).
+
+descriptors(frame: Frame, build: Build, site: Int, items: List[Shape], inputs: List[Int], depth: Int): Option[{Build, List[Int]}] ->
+    case items {
+        [] -> Some({build, inputs});
+        [item | more] -> when {
+            slot <- synthetic(frame, build);
+            Some(next) <- descriptor(frame, build, site, slot, item, depth)
+        } else { _ -> None };
+        (inputs.push(slot); descriptors(frame, next, site, more, inputs, depth))
     }.
 
 /**
@@ -128,6 +145,7 @@ pub supply(frame: Frame, build: Build, id: Int, target: Target, call: Call, oper
         let result = scalar(Provider.ORDINARY);
         let signature = callback_shape([result]);
         let actual = case forwarded(frame, subject, op) {
+            _ where op == Primitive.TYPE_OF -> describe(frame, build, id, slot, shape(frame.context, subject));
             Some(source) ->
                 let read = instruction(frame, node, Op.LOCAL, signature, [source], None, None, [], [], [], None);
                 Some(record_slot(build, slot, read, signature, build.lambdas, build.dependencies));
@@ -164,11 +182,21 @@ captures(frame: Frame, doc: Document, bindings: Map[Int, ValueType], operations:
     case operations {
         [] -> {seen, slots};
         [{id, op} | more] -> when {
-            Some(subject) <- bindings.get(binder(doc, id));
-            Some(slot) <- forwarded(frame, subject, op);
-            false <- seen.contains(slot)
+            Some(subject) <- bindings.get(binder(doc, id))
         } else {
             _ -> captures(frame, doc, bindings, more, seen, slots)
         };
-        (seen.add(slot); slots.push(slot); captures(frame, doc, bindings, more, seen, slots))
+        let {known, saved} = capture_variables(frame, variables(frame.context, subject), op, seen, slots);
+        captures(frame, doc, bindings, more, known, saved)
+    }.
+
+capture_variables(frame: Frame, ids: List[{Int, Int}], op: Primitive, seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
+    case ids {
+        [] -> {seen, slots};
+        [{origin, id} | more] -> when {
+            true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, op);
+            slot <- MailboxPlan.slot(frame.context, origin, id, op);
+            false <- seen.contains(slot)
+        } else { _ -> capture_variables(frame, more, op, seen, slots) };
+        (seen.add(slot); slots.push(slot); capture_variables(frame, more, op, seen, slots))
     }.

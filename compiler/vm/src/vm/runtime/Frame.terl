@@ -387,6 +387,8 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
             };
             let roots = Ownership.first_references(data.snapshot());
             Ok(reserved.charge(count, 0).with_value(ListValue(roots)));
+        {Primitive.INTEGER_TAG, [IntValue(_)]} -> Ok(state.with_value(BoolValue(true)));
+        {Primitive.INTEGER_TAG, [_]} -> Ok(state.with_value(BoolValue(false)));
         {Primitive.SAME_ALLOCATION, [left, right]} ->
             Ok(state.with_value(BoolValue(Ownership.shared(left, right))));
         {op, [value]} where op.measures_value() -> case Ownership.measure(value, op == Primitive.RETAINED_SIZE, state.fuel) {

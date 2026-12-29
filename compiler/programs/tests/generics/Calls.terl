@@ -911,3 +911,157 @@ pub failure_projection(): Bool ->
 @test
 pub optional_record_projection(): Bool ->
     nested[Option[Position]](Some(Position {x: 9, y: 4})) and nested(produce(optional_record_value)).
+
+/**
+ * Compare descriptor construction at concrete and generic sites. Capture
+ * the nested descriptor in a callback after its defining call returns.
+ */
+delayed[T](item: T): () -> Type ->
+    () -> type_of([item]).
+
+reflect[T](item: T, expected: Type, grouped: Type): Bool ->
+    let read = delayed(item);
+    let kinds = [type_of(item), read()];
+    kinds[0] == expected and kinds[1] == grouped and expected != grouped
+        and is_type(item, expected) and not is_type(item, grouped)
+        and type_of(kinds[0]) == Type.
+
+@test
+pub integer_identity(): Bool ->
+    let item = integer_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub float_identity(): Bool ->
+    let item = float_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub boolean_identity(): Bool ->
+    let item = boolean_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub text_identity(): Bool ->
+    let item = text_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub unit_identity(): Bool ->
+    let item = unit_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub record_identity(): Bool ->
+    let item = record_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub applied_record_identity(): Bool ->
+    let item = applied_record_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub enumeration_identity(): Bool ->
+    let item = enumeration_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub tuple_identity(): Bool ->
+    let item = tuple_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub nested_tuple_identity(): Bool ->
+    let item = nested_tuple_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub integers_identity(): Bool ->
+    let item = integers_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub flags_identity(): Bool ->
+    let item = flags_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub strings_identity(): Bool ->
+    let item = strings_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub nested_lists_identity(): Bool ->
+    let item = nested_lists_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub records_identity(): Bool ->
+    let item = records_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub dictionary_identity(): Bool ->
+    let item = dictionary_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub set_identity(): Bool ->
+    let item = set_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub present_identity(): Bool ->
+    let item = present_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub absent_identity(): Bool ->
+    let item = absent_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub success_identity(): Bool ->
+    let item = success_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub failure_identity(): Bool ->
+    let item = failure_value();
+    reflect(item, type_of(item), type_of([item])).
+
+@test
+pub optional_record_identity(): Bool ->
+    let item = optional_record_value();
+    reflect(item, type_of(item), type_of([item])).
+
+type Direction: Int =
+    NORTH = 1  // The first direction.
+    | SOUTH = 2. // The opposite direction.
+
+@test
+pub owners_distinguish_identical_storage(): Bool ->
+    type_of(Direction.NORTH) != type_of(Side.UP) and not is_type(Side.UP, Int)
+        and type_of([Direction.SOUTH]) != type_of([Side.UP])
+        and type_of({Side.UP, 2}) != type_of({Direction.NORTH, 2}).
+
+@test
+pub signatures_and_lengths_are_part_of_identity(): Bool ->
+    type_of(integer_value) != type_of(float_value)
+        and type_of(#[1]) != type_of(#[1, 2])
+        and type_of(#[1]) != type_of([1])
+        and type_of([1]) == type_of([2, 3]).
+
+numeric(flag: Bool): Number ->
+    if { flag -> 1; _ -> 1.0 }.
+
+@test
+pub numeric_tags_follow_the_selected_branch(): Bool ->
+    type_of(numeric(true)) == Int and type_of(numeric(false)) == Float
+        and is_type(numeric(false), Number) and not is_type(numeric(true), Float).
+
+@test
+pub predicates_respect_the_type_domain(): Bool ->
+    is_type(Unit, Dynamic) and not is_type(1, Never)
+        and is_type(Int, Type) and not is_type(true, Int).

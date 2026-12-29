@@ -104,6 +104,13 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
             let owner = named(doc, name);
             let group = named(doc, namespace);
             if {
+                group == "core" and owner == "Type" and target.owner == None
+                    and target.signature.generics.length() == 1 and target.signature.parameters.length() == 1
+                    and marked(source, target, Word.INTRINSIC) -> case named(doc, target.function) {
+                        "declared_type" -> Some(Primitive.TYPE_OF);
+                        "integer_tag" -> Some(Primitive.INTEGER_TAG);
+                        _ -> None
+                    };
                 group == "core" and owner == "Memory" and target.owner == None
                     and target.signature.generics.length() == 1 and marked(source, target, Word.INTRINSIC) ->
                     case {named(doc, target.function), target.signature.parameters.length()} {

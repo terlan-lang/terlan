@@ -12,7 +12,7 @@ import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
 import frontend.typing.Unification.{admits, tuple_parts}.
-import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
+import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, type_value, variable}.
 import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -1043,7 +1043,11 @@ free_reference(context: Context, frame: Frame, table: Table, id: Int): Table ->
             let doc = context.sources[context.current].doc;
             let value = if {
                 doc.tree.nodes[id].kind == Kind.SELECT -> selected(context, doc.tree.nodes[id - 1].anchor, token);
-                _ -> singleton(context, token)
+                frame.parent == Some(Kind.SELECT) or frame.parent == Some(Kind.APPLY) and frame.subject == Some(id) -> singleton(context, token);
+                _ -> case singleton(context, token) {
+                    None -> type_value(context, token);
+                    item -> item
+                }
             };
             remember(table, id, value)
     };
