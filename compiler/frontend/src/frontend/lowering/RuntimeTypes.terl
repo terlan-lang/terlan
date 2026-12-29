@@ -64,12 +64,13 @@ callable(context: Context, signature: List[ValueType], items: List[ValueType], p
 
 pub shape(context: Context, item: ValueType): Shape ->
     case item.owner {
-        Some(target) where context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TRAIT_DECL ->
-            Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: Provider.ORDINARY, applied: None};
-        Some(target) where target.declaration != context.sources[target.module_id].declaration ->
+        Some(target) ->
+            let origin = context.sources[target.module_id];
             if {
-                context.sources[target.module_id].provider == Provider.NUMBER and provider(context, item) == Provider.NUMBER ->
-                    scalar(Provider.NUMBER);
+                target.declaration == origin.declaration -> scalar(origin.provider);
+                origin.doc.tree.nodes[target.declaration].kind == Kind.TRAIT_DECL ->
+                    Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: Provider.ORDINARY, applied: None};
+                origin.provider == Provider.NUMBER and provider(context, item) == Provider.NUMBER -> scalar(Provider.NUMBER);
                 _ -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)}
             };
         None where not item.signature.is_empty() -> callable(context, item.signature, item.signature, []);
@@ -85,8 +86,7 @@ pub shape(context: Context, item: ValueType): Shape ->
                 [id] where doc.tree.nodes[id].kind == Kind.TYPE_GROUP and doc.tree.nodes[id].anchor.tag == Tag.LC ->
                     tuple_types(context, item, doc, doc.children(id), []);
                 _ -> Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: provider(context, item), applied: None}
-            };
-        _ -> scalar(provider(context, item))
+            }
     }.
 
 pub positions(context: Context, kind: Shape): List[Shape] ->

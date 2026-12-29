@@ -499,8 +499,9 @@ fixed_array(context: Context, doc: Document, item: ValueType, depth: Int): Value
 resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, ValueType], depth: Int): ValueType ->
     let doc = context.sources[module_id].doc;
     let node = doc.tree.nodes[id];
+    let bare = node.first == id - 1 and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME;
     let bound = if {
-        simple_name(doc, id) -> bindings.get(node.anchor.symbol);
+        node.kind == Kind.TYPE_NAME or bare -> bindings.get(node.anchor.symbol);
         _ -> None
     };
     case bound {
@@ -511,7 +512,10 @@ resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, Value
                 node.kind == Kind.ALIAS or node.kind == Kind.STRUCTURE -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
                 node.kind == Kind.TYPE_APPLY or node.kind == Kind.RETURN_TYPE or node.kind == Kind.PARAM_TYPE
                     or node.kind == Kind.PROPERTY_TYPE or node.kind == Kind.MEMBER_TYPE or node.kind == Kind.CONSTRAINT or node.kind == Kind.TYPE_ARGUMENT ->
-                    applied_owner(context, module_id, doc, id, bindings);
+                    if {
+                        bare -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
+                        _ -> applied_owner(context, module_id, doc, id, bindings)
+                    };
                 _ -> None
             };
             let item = ValueType(module_id, id, owner = resolved, bindings = bindings);
@@ -621,14 +625,13 @@ type_arguments(doc: Document, ids: List[Int]): List[Int] ->
     }.
 
 pub parts(doc: Document, id: Int): List[Int] ->
-    let ids = if {
-        doc.tree.nodes[id].kind == Kind.TYPE_APPLY -> doc.children(id);
-        _ -> case doc.children(id) {
-            [app] where doc.tree.nodes[app].kind == Kind.TYPE_APPLY -> doc.children(app);
-            _ -> []
-        }
-    };
-    type_arguments(doc, ids).
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.TYPE_APPLY -> type_arguments(doc, doc.children(id));
+        node.first < id and doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY
+            and node.first == doc.tree.nodes[id - 1].first -> type_arguments(doc, doc.children(id - 1));
+        _ -> []
+    }.
 
 /**
  * A type application binds the declaration's symbols to arguments in the

@@ -5,7 +5,7 @@ import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider, vocabulary}.
-import vm.executable.{AtomName, BinaryOperands, Binding, Rule}.
+import vm.executable.{AtomName, BinaryOperands, Binding, JsonRead, Rule}.
 import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
 
 /**
@@ -129,7 +129,12 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         op == Primitive.SAME_ALLOCATION -> Some(2);
         _ -> op.json_arity()
     };
-    linked and op != Primitive.MEMORY_LAYOUT
+    let projection = case binding.json {
+        Some(read) -> read.valid(op) and item.provider == Provider.ORDINARY;
+        None -> not op.json_read()
+    };
+    linked and projection and op != Primitive.MEMORY_LAYOUT
+        and (op != Primitive.JSON_IS_NULL or item.provider == Provider.BOOL)
         and (op != Primitive.YIELD_NOW or (count == 0 and item.unit != None and item.provider == Provider.UNIT
             and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
         and (not op.mailbox() or (item.provider == Provider.ORDINARY and valid_channel(item.layout)))

@@ -12,4 +12,5 @@ pub type JsonInt(value: Int). // A signed integer.
 pub type JsonFloat(value: Float). // A finite number.
 pub type JsonText(value: String). // Unescaped UTF-8 data.
 pub type JsonArray(items: List[JsonNode]). // An ordered snapshot.
-pub type JsonNode = JsonNull | JsonBool | JsonInt | JsonFloat | JsonText | JsonArray.
+pub type JsonObject(fields: List[{String, JsonNode}]). // Unique members in UTF-8 byte order.
+pub type JsonNode = JsonNull | JsonBool | JsonInt | JsonFloat | JsonText | JsonArray | JsonObject.

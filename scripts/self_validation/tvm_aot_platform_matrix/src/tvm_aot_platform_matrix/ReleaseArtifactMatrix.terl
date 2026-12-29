@@ -1,4 +1,4 @@
-import std.collections.List.{List, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
@@ -87,7 +87,7 @@ extract_evidence(
             HostEvidence(
                 artifact_path = relative,
                 artifact_sha256 = actual,
-                file_count = length(files),
+                file_count = files.length(),
             ),
         ),
     ).
@@ -297,8 +297,8 @@ report_value(
         .put("version", Json.string(version))
         .put("source_revision", Json.string(ReleasePlatform.source_revision(root)))
         .put("host", host_json)
-        .put("target_count", Json.int(length(values)))
-        .put("payload_file_count", Json.int(length(payloads)))
+        .put("target_count", Json.int(values.length()))
+        .put("payload_file_count", Json.int(payloads.length()))
         .put("targets", target_rows(values, host, hashes, evidence, Json.array()))
         .put("adversarial_checks", adversarial_json())
         .put(
@@ -341,7 +341,7 @@ pub run(root: String): Bool ->
             String.concat(
                 [
                     "Release artifact matrix checks passed: 6 targets, ",
-                    Int.to_string(length(payloads)),
+                    Int.to_string(payloads.length()),
                     " payload files.",
                 ],
             ),

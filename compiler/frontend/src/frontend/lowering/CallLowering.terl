@@ -6,6 +6,7 @@ import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, mut
 import frontend.lowering.Expectations.{parameter}.
 import frontend.lowering.FileResults.{bind_result}.
 import frontend.lowering.Intrinsics.{result_owners, variants}.
+import frontend.lowering.JsonResults.
 import frontend.lowering.PayloadType.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, payload, scalar, shape}.
 import frontend.syntax.Kind.{Kind}.
@@ -158,12 +159,14 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
         Some(ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration}));
         _ -> None
     };
+    let json = if { op.json_read() -> JsonResults.projection(frame.context, kind, op); _ -> None };
     let file = if { op.file_result() -> bind_result(frame.context, kind, op); _ -> None };
     if {
         (op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE) and kind.primitive != Provider.STRING ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.SUPPORTS_ISOLATION and kind.primitive != Provider.BOOL -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.REMAINING_FUEL and kind.primitive != Provider.INTEGER -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        op.json_read() and json == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op.result_tags() and result == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op.file_result() and file == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         (op.console() or op == Primitive.YIELD_NOW or op == Primitive.PROCESS_SEND) and (not is_unit(frame.package, kind) or unit_name(frame.context, kind) == None) ->
@@ -173,7 +176,8 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
         op.writes() and (slot == None or unit_name(frame.context, kind) == None) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING));
         _ ->
-            let binding = Binding(op, tags, slot, file, result);
+            let base = Binding(op, tags, slot, file, result);
+            let binding = case json { Some(_) -> base {json}; None -> base };
             Ok(emit(frame, build, id, Op.INTRINSIC, kind, args, None, None, [], [], [], Some(binding)))
     }.
 

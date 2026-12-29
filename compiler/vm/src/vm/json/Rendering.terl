@@ -1,7 +1,8 @@
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonText}.
+import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 /**
@@ -85,42 +86,53 @@ escape(c: Int): String ->
                         ready.quoted(text, 0, 0, n)
                 }
             };
-        JsonArray(_) -> Err(TrapCode.INVALID)
+        JsonArray(_) -> Err(TrapCode.INVALID);
+        JsonObject(_) -> Err(TrapCode.INVALID)
     }.
 
 /**
- * Suspended sibling lists replace recursion over the JSON tree. Even
- * self-insertion can only revisit earlier snapshots within the budget.
+ * A suspended container holds just the unvisited siblings. The current
+ * node and every key are admitted before escaping any text. The root
+ * has no enclosing container and never emits a trailing delimiter.
  */
-(out: Rendering) visit(items: List[JsonNode], pending: List[List[JsonNode]], comma: Bool): Result[Rendering, TrapCode] ->
-    case items {
-        [] -> case pending {
-            [] -> Ok(out);
-            [rest | stack] -> case out.add("]") {
-                Err(issue) -> Err(issue);
-                Ok(next) -> next.visit(rest, stack, true)
-            }
+(out: Rendering) visit(item: Option[JsonNode], pending: List[JsonNode], more: Bool): Result[Rendering, TrapCode] ->
+    case {item, pending} {
+        {Some(_), _} where out.fuel <= 0 -> Err(TrapCode.FUEL);
+        {Some(node), _} ->
+            let ready = out {fuel: out.fuel - 1};
+            case node {
+                JsonArray(_) -> ready.visit(None, [node | pending], false);
+                JsonObject(_) -> ready.visit(None, [node | pending], false);
+                _ -> case ready.scalar(node) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> next.visit(None, pending, true)
+                }
+            };
+        {None, []} -> Ok(out);
+        {None, [JsonArray([]) | stack]} -> case out.add(if { more -> "]"; _ -> "[]" }) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> next.visit(None, stack, true)
         };
-        [_ | _] where out.fuel <= 0 -> Err(TrapCode.FUEL);
-        [node | rest] -> when {
-            Ok(part) <- if { comma -> out.add(","); _ -> Ok(out) }
+        {None, [JsonObject([]) | stack]} -> case out.add(if { more -> "}"; _ -> "{}" }) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> next.visit(None, stack, true)
+        };
+        {None, [JsonArray([child | rest]) | stack]} -> case out.add(if { more -> ","; _ -> "[" }) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> next.visit(Some(child), [JsonArray(rest) | stack], true)
+        };
+        {None, [JsonObject([{key, child} | rest]) | stack]} -> when {
+            Ok(start) <- out.add(if { more -> ","; _ -> "{" });
+            Ok(name) <- start.scalar(JsonText(key));
+            Ok(next) <- name.add(":")
         } else {
             Err(issue) -> Err(issue)
         };
-        let ready = part {fuel: part.fuel - 1};
-        case node {
-            JsonArray(children) -> case ready.add("[") {
-                Err(issue) -> Err(issue);
-                Ok(next) -> next.visit(children, [rest | pending], false)
-            };
-            _ -> case ready.scalar(node) {
-                Err(issue) -> Err(issue);
-                Ok(next) -> next.visit(rest, pending, true)
-            }
-        }
+        next.visit(Some(child), [JsonObject(rest) | stack], true);
+        _ -> Err(TrapCode.INVALID)
     }.
 
 pub (out: Rendering) render(node: JsonNode): Result[Rendering, TrapCode] ->
-    out.visit([node], [], false).
+    out.visit(Some(node), [], false).
 
 pub (out: Rendering) text(): String -> String.concat(out.parts).

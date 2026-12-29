@@ -204,7 +204,7 @@ pub common_core_features(): List[String] -> ["native-codegen"].
  */
 pub core_features(os: String): List[String] ->
     if {
-        os == "linux" -> List.concat(common_core_features(), ["postgres-libpq"]);
+        os == "linux" -> common_core_features().concat(["postgres-libpq"]);
         _ -> common_core_features()
     }.
 
@@ -217,7 +217,7 @@ pub editor_features(): List[String] -> ["editor-lsp", "serve-runtime-bin"].
  * Archive-wide feature inventory. Each binary also records its own component.
  */
 pub (platform: ReleasePlatform) release_features(): List[String] ->
-    List.concat(core_features(platform.operating_system), editor_features()).
+    core_features(platform.operating_system).concat(editor_features()).
 
 /**
  * Emits the stable line protocol consumed by artifact-matrix checks.

@@ -4,7 +4,8 @@ import std.vm.Bytes.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
 import vm.executable.Pattern.{Pattern}.
 import vm.executable.TestKind.{TestKind}.
-import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instruction, Program, Rule, Variants}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instruction, JsonRead, Program, Rule, Variants}.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
 import vm.image.{Codebook, Writer}.
@@ -111,7 +112,19 @@ binding(codes: ImageCodes, out: Writer, value: Option[Binding]): Option[Writer] 
                 None -> first;
                 Some(tags) -> first.pair(tags.success).pair(tags.failure)
             };
-            let second = linked.slot(item.destination);
+            when {
+                Some(cursor) <- case item.json {
+                    Some(read) where read.valid(item.operation) -> case codes.providers.write(linked, read.provider) {
+                        Some(next) -> Some(next.pair(read.error));
+                        None -> None
+                    };
+                    None where not item.operation.json_read() -> Some(linked);
+                    _ -> None
+                }
+            } else {
+                _ -> None
+            };
+            let second = cursor.slot(item.destination);
             let third = case item.variants {
                 None -> second.number(0);
                 Some(tags) -> second.number(1).pair(tags.present).text(tags.absent.text)

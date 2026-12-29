@@ -111,7 +111,7 @@ collect_prerequisites(
     let trimmed = String.trim(declaration);
     let continued = String.ends_with(trimmed, "\\");
     let words = nonempty_words(String.split(without_continuation(trimmed), " "), List[String]());
-    let next = List.concat(result, words);
+    let next = result.concat(words);
     if {
         not continued -> next;
         _ -> case lines {

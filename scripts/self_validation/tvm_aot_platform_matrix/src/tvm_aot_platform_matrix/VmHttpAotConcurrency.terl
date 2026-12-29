@@ -1,4 +1,4 @@
-import std.collections.List.{List, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
@@ -61,7 +61,7 @@ contains(values: List[String], expected: String): Bool ->
 keys_exact(value: Json, expected: List[String]): Bool ->
     case value.keys() {
         Err(_reason) -> false;
-        Ok(keys) -> length(keys) == length(expected) and keys_contain(keys, expected)
+        Ok(keys) -> keys.length() == expected.length() and keys_contain(keys, expected)
     }.
 
 keys_contain(keys: List[String], expected: List[String]): Bool ->
@@ -361,7 +361,7 @@ realism_valid(report: Json): Bool ->
     } else {
         _ -> false
     };
-    length(keys) == length(required_workloads()) * 2
+    keys.length() == required_workloads().length() * 2
         and realism_workloads_valid(matrix, "axum", required_workloads())
         and realism_workloads_valid(matrix, "plain-hyper", required_workloads()).
 

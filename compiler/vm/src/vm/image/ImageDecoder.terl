@@ -9,6 +9,7 @@ import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}
 import vm.executable.FileResult.
 import vm.executable.Function.
 import vm.executable.Instruction.
+import vm.executable.JsonRead.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Pattern.{Pattern}.
@@ -190,6 +191,18 @@ variants(input: Reader): Option[{Option[Variants], Reader}] ->
         _ -> None
     }.
 
+json_read(codes: ImageCodes, input: Reader, op: Primitive): Option[{Option[JsonRead], Reader}] ->
+    when { true <- op.json_read() } else { _ -> Some({None, input}) };
+    when {
+        Some({provider, cursor}) <- codes.providers.read(input);
+        Some({record, next}) <- cursor.pair();
+        read <- JsonRead(provider, record);
+        true <- read.valid(op)
+    } else {
+        _ -> None
+    };
+    Some({Some(read), next}).
+
 binding(codes: ImageCodes, input: Reader): Option[{Option[Binding], Reader}] ->
     case input.number() {
         Some({0, start}) -> Some({None, start});
@@ -197,7 +210,8 @@ binding(codes: ImageCodes, input: Reader): Option[{Option[Binding], Reader}] ->
             when {
                 Some({op, a}) <- codes.primitives.read(start);
                 Some({result, linked}) <- read_result(a, op.result_tags());
-                Some({slot, b}) <- linked.slot();
+                Some({json, cursor}) <- json_read(codes, linked, op);
+                Some({slot, b}) <- cursor.slot();
                 true <- op.writes() or slot == None;
                 Some({tags, c}) <- variants(b);
                 Some({file, next}) <- file_result(codes, c);
@@ -209,7 +223,7 @@ binding(codes: ImageCodes, input: Reader): Option[{Option[Binding], Reader}] ->
                 _ -> None
             };
             let value = Binding(op, tags, slot, file, result);
-            Some({Some(value), next});
+            Some({Some(value {json}), next});
         _ -> None
     }.
 

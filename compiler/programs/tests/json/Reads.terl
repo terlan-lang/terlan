@@ -1,0 +1,85 @@
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+
+module json.Reads.
+
+@test
+pub independent_subtrees(): Bool ->
+    let row = Json.object().put("count", 1);
+    let doc = Json.object().put("items", Json.array().push(row));
+    let _later = row.put("count", 7);
+    when {
+        Ok(items) <- doc.get("items");
+        Ok(item) <- items.at(0);
+        Ok(another) <- doc.get[Json]("items")
+    } else {
+        _ -> false
+    };
+    let changed = item.put("count", 2);
+    let _appended = another.push(changed);
+    items.length() == Ok(1) and another.length() == Ok(2)
+        and items.to_string() == "[{\"count\":1}]"
+        and another.to_string() == "[{\"count\":1},{\"count\":2}]".
+
+@test
+pub typed_members_and_elements(): Bool ->
+    let doc = Json.object().put("name", "Ada").put("count", 4).put("ratio", 1.5).put("active", false);
+    let arr = Json.array().push("").push(-7).push(1.5).push(true);
+    doc.get[String]("name") == Ok("Ada") and doc.get[Int]("count") == Ok(4)
+        and doc.get[Float]("ratio") == Ok(1.5) and doc.get[Bool]("active") == Ok(false)
+        and doc.get[Float]("count") == Ok(4.0)
+        and arr.at[String](0) == Ok("") and arr.at[Int](1) == Ok(-7)
+        and arr.at[Float](2) == Ok(1.5) and arr.at[Bool](3) == Ok(true).
+
+@test
+pub nominal_errors(): Bool ->
+    let value = Json.object().put("name", "Ada").put("items", Json.array().push(2));
+    when {
+        Ok(items) <- value.get("items");
+        Err(missing) <- value.get[String]("missing");
+        Err(wrong) <- value.get[Int]("name");
+        Err(index) <- items.at[Bool](-1);
+        Err(element) <- items.at[String](0);
+        Err(array) <- value.at[Int](0);
+        Err(object) <- items.get[Bool]("name")
+    } else {
+        _ -> false
+    };
+    missing.code.to_string() == "json.key_not_found" and missing.offset == 0
+        and wrong.code.to_string() == "json.not_int"
+        and index.code.to_string() == "json.index_out_of_bounds"
+        and element.code.to_string() == "json.not_string"
+        and array.code.to_string() == "json.not_array"
+        and object.code.to_string() == "json.not_object"
+        and items.at[Int](0) == Ok(2).
+
+@test
+pub sorted_rendering_and_mutation(): Bool ->
+    let o = Json.object().put("z", 8).put("a", Json.null()).put("b", true).put("z", 9);
+    let alias = o;
+    let _removed = o.remove("b");
+    alias.object_length() == Ok(2) and alias.to_string() == "{\"a\":null,\"z\":9}"
+        and Json.int(3).as_float() == Ok(3.0) and Json.bool(true).as_bool() == Ok(true)
+        and Json.null().is_null() and not o.is_null().
+
+@test
+pub scalar_reads_validate_the_requested_type(): Bool ->
+    let value = Json.string("7");
+    when {
+        Err(boolean) <- value.as_bool();
+        Err(decimal) <- value.as_float();
+        Err(high) <- Json.array().at(0);
+        Err(wrong) <- Json.int(3).as_string()
+    } else {
+        _ -> false
+    };
+    value.as_string() == Ok("7") and Json.int(-8).as_int() == Ok(-8)
+        and boolean.code.to_string() == "json.not_bool"
+        and decimal.code.to_string() == "json.not_float"
+        and high.code.to_string() == "json.index_out_of_bounds"
+        and wrong.code.to_string() == "json.not_string".
+
+@test
+pub keys_and_empty_containers_are_escaped(): Bool ->
+    let data = Json.object().put("λ", Json.array()).put("\"\n", Json.object());
+    data.stringify() == Ok("{\"\\\"\\n\":{},\"λ\":[]}").

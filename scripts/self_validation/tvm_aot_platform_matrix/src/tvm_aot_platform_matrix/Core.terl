@@ -1,5 +1,5 @@
 import release_reports.ReportContract.
-import std.collections.List.{List, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
@@ -631,31 +631,27 @@ pub run_target(): Bool ->
 release_component_bins(names: List[String]): List[String] ->
     case names {
         [] -> [];
-        [name | rest] -> List.concat(["--bin", name], release_component_bins(rest))
+        [name | rest] -> ["--bin", name].concat(release_component_bins(rest))
     }.
 
 run_release_component(root: String, stage: String, features: String, bins: List[String]): Bool ->
-    let arguments =
-        List.concat(
-            [
-                "build",
-                "--locked",
-                "--no-default-features",
-                "--release",
-                "-p",
-                "terlan",
-                "--features",
-                features,
-            ],
-            release_component_bins(bins),
-        );
+    let arguments = [
+        "build",
+        "--locked",
+        "--no-default-features",
+        "--release",
+        "-p",
+        "terlan",
+        "--features",
+        features,
+    ].concat(release_component_bins(bins));
     case run_command(root, stage, "cargo", arguments) {
         None -> false;
         Some(_release_output) -> true
     }.
 
 pub occurrences(source: String, fragment: String): Int ->
-    length(String.split(source, fragment)) - 1.
+    source.split(fragment).length() - 1.
 
 pub fragments_present(source: String, fragments: List[String]): Bool ->
     case fragments {
@@ -1378,7 +1374,7 @@ append_valid_targets(
 
 pub build_matrix(reports: List[Report]): Option[Json] ->
     if {
-        length(reports) != 6 -> json_failure("aggregate", "platform attestation count is not six");
+        reports.length() != 6 -> json_failure("aggregate", "platform attestation count is not six");
         _ -> case reports {
             [] -> json_failure("aggregate", "platform attestations are empty");
             [first | _rest] ->

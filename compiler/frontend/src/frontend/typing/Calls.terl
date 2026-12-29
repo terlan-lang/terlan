@@ -13,7 +13,7 @@ import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
 import frontend.typing.Unification.{admits, tuple_parts}.
 import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
-import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
+import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -227,6 +227,8 @@ bind_call(context: Context, callee: Int, supplied: Option[ExplicitArguments], in
                 };
                 open and target.signature.generics.is_empty() ->
                     Some(from_inputs(context, target.module_id, target.signature, inputs, values));
+                types == None and target.signature.receiver != None and not target.signature.generics.is_empty() ->
+                    JsonCalls.defaults(context, target, decision.receiver_bindings);
                 _ -> decision.receiver_bindings
             };
             Some(instantiate(context, target.module_id, target.signature, receiver, types, inputs, values));

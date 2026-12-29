@@ -108,3 +108,23 @@ pub hard_limits_survive_resumption(): Bool ->
         and resumed(text, SourceKind.MODULE, limits {nodes: 3})
         and resumed(text, SourceKind.MODULE, limits {errors: 0})
         and resumed(text, SourceKind.MODULE, limits {bytes: 2}).
+
+@test
+pub child_ranges_skip_whole_nested_expressions_in_source_order(): Bool ->
+    let doc = Document("[1, [2], [3, 4], [5, [6, 7], 8]].", SourceKind.SCRIPT, defaults());
+    when {
+        [] <- doc.tree.errors;
+        [entry] <- doc.roots();
+        [list] <- doc.children(entry);
+        [one, single, pair, three] <- doc.children(list);
+        [] <- doc.children(one);
+        [two] <- doc.children(single);
+        [a, b] <- doc.children(pair);
+        [start, nested, last] <- doc.children(three);
+        [c, d] <- doc.children(nested)
+    } else {
+        _ -> false
+    };
+    let nodes = doc.tree.nodes;
+    nodes[one].start == 1 and nodes[two].start == 5 and nodes[a].start == 10 and nodes[b].start == 13
+        and nodes[start].start == 18 and nodes[c].start == 22 and nodes[d].start == 25 and nodes[last].start == 29.

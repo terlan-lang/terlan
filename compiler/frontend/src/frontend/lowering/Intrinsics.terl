@@ -1,10 +1,19 @@
-import frontend.lowering.RuntimeTypes.{Shape}.
+import frontend.lowering.RuntimeTypes.{Shape, shape}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, atom_name, substitute}.
 import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
 import vm.executable.Variants.
 
 module frontend.lowering.Intrinsics.
+
+pub field(context: Context, item: ValueType, name: String, position: Int, kind: Provider): Bool ->
+    when {
+        Some({index, actual}) <- context.public_field(item, name)
+    } else {
+        _ -> false
+    };
+    index == position and shape(context, actual).primitive == kind.
 
 pub variants(context: Context, kind: Shape): Option[Variants] ->
     when {

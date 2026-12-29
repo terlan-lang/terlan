@@ -1,5 +1,6 @@
 import std.core.Option.{None, Option}.
 import vm.executable.FileResult.
+import vm.executable.JsonRead.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.ResultTags.
 import vm.executable.Variants.
@@ -12,6 +13,7 @@ pub struct Binding {
     variants: Option[Variants],
     destination: Option[Int],
     result: Option[ResultTags],
+    json: Option[JsonRead] = None,
 }.
 
 pub constructor Binding {

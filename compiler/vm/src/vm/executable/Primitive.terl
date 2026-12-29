@@ -139,7 +139,16 @@ pub type Primitive: Int =
     | DIRECTORY_LINK = 137 // Create a link to an existing directory without replacing entries.
     | TEMPORARY_DIRECTORY = 138 // Create a private directory under the host temporary root.
     | HOST_SYSTEM = 139 // Operating system of the executing runtime.
-    | HOST_ARCHITECTURE = 140. // Architecture of the executing runtime.
+    | HOST_ARCHITECTURE = 140 // Architecture of the executing runtime.
+    | JSON_OBJECT = 141 // Create an empty JSON object.
+    | JSON_PUT = 142 // Store a snapshot under a member name.
+    | JSON_REMOVE = 143 // Remove one existing member.
+    | JSON_GET = 144 // Read a typed member or an independent subtree.
+    | JSON_AT = 145 // Read a typed element or an independent subtree.
+    | JSON_SCALAR = 146 // Check the linked scalar type of a JSON value.
+    | JSON_LENGTH = 147 // Count elements of a JSON array.
+    | JSON_OBJECT_LENGTH = 148 // Count members of a JSON object.
+    | JSON_IS_NULL = 149. // Examine a JSON null value.
 
 pub (op: Primitive) mailbox(): Bool ->
     op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
@@ -163,11 +172,24 @@ pub (op: Primitive) json_arity(): Option[Int] ->
         Primitive.JSON_SET -> Some(3);
         Primitive.JSON_STRINGIFY -> Some(1);
         Primitive.JSON_TEXT -> Some(1);
+        Primitive.JSON_OBJECT -> Some(0);
+        Primitive.JSON_PUT -> Some(3);
+        Primitive.JSON_REMOVE -> Some(2);
+        Primitive.JSON_GET -> Some(2);
+        Primitive.JSON_AT -> Some(2);
+        Primitive.JSON_SCALAR -> Some(1);
+        Primitive.JSON_LENGTH -> Some(1);
+        Primitive.JSON_OBJECT_LENGTH -> Some(1);
+        Primitive.JSON_IS_NULL -> Some(1);
         _ -> None
     }.
 
+pub (op: Primitive) json_read(): Bool ->
+    op == Primitive.JSON_GET or op == Primitive.JSON_AT or op == Primitive.JSON_SCALAR
+        or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH.
+
 pub (op: Primitive) result_tags(): Bool ->
-    op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
+    op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
 
 pub (op: Primitive) option_result(): Bool ->
     op == Primitive.MAP_GET or op == Primitive.ARG_GET or op == Primitive.ISOLATE

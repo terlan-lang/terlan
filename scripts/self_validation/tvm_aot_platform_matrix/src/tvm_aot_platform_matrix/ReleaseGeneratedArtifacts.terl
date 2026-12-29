@@ -1,4 +1,4 @@
-import std.collections.List.{List, concat, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
@@ -54,7 +54,7 @@ contains(values: List[String], expected: String): Bool ->
 add_unique(values: List[String], value: String): List[String] ->
     if {
         contains(values, value) -> values;
-        _ -> concat(values, [value])
+        _ -> values.concat([value])
     }.
 
 strings_at(array: Json, index: Int, count: Int, result: List[String]): Option[List[String]] ->
@@ -66,7 +66,7 @@ strings_at(array: Json, index: Int, count: Int, result: List[String]): Option[Li
         } else {
             _ -> None
         };
-        strings_at(array, index + 1, count, concat(result, [text]))
+        strings_at(array, index + 1, count, result.concat([text]))
     }.
 
 json_strings(array: Json): Option[List[String]] ->
@@ -109,7 +109,7 @@ artifacts_at(
         } else {
             _ -> None
         };
-        artifacts_at(array, index + 1, count, concat(result, [artifact | List[Artifact]()]))
+        artifacts_at(array, index + 1, count, result.concat([artifact | List[Artifact]()]))
     }.
 
 parse_inventory(source: String): Option[List[Artifact]] ->
@@ -366,7 +366,7 @@ json_string_array(values: List[String], result: Json): Json ->
 artifact_ids_at(values: List[Artifact], result: List[String]): List[String] ->
     case values {
         [] -> result;
-        [value | rest] -> artifact_ids_at(rest, concat(result, [value.id]))
+        [value | rest] -> artifact_ids_at(rest, result.concat([value.id]))
     }.
 
 freshness_gates_at(values: List[Artifact], result: List[String]): List[String] ->
@@ -415,7 +415,7 @@ report_json(artifacts: List[Artifact], before: Snapshot, after_snapshot: Snapsho
                     Json.string(String.append("sha256:", after_snapshot.inventory_sha256)),
                 ),
         )
-        .put("artifact_count", Json.int(length(artifacts)))
+        .put("artifact_count", Json.int(artifacts.length()))
         .put("artifact_file_count", Json.int(after_snapshot.file_count))
         .put("classifications", classifications)
         .put(
@@ -436,7 +436,7 @@ report_json(artifacts: List[Artifact], before: Snapshot, after_snapshot: Snapsho
             "drift_summary",
             Json.object()
                 .put("changed_after_regeneration", Json.int(0))
-                .put("freshness_gate_count", Json.int(length(freshness_gates_at(artifacts, [])))),
+                .put("freshness_gate_count", Json.int(freshness_gates_at(artifacts, []).length())),
         )
         .put("decision", Json.string("pass")).
 

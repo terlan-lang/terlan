@@ -1,4 +1,4 @@
-import std.collections.List.{List, concat, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
@@ -128,7 +128,7 @@ publishable_docs(root: String): Option[List[Payload]] ->
 pub publishable_docs_valid(root: String): Bool ->
     case publishable_docs(root) {
         None -> false;
-        Some(files) -> length(files) > 0
+        Some(files) -> files.length() > 0
     }.
 
 fixed_payloads(root: String): List[Payload] ->
@@ -211,7 +211,7 @@ all_roots(roots: List[PayloadRoot], values: List[Payload]): Option[List[Payload]
             } else {
                 _ -> None
             };
-            all_roots(rest, concat(values, found))
+            all_roots(rest, values.concat(found))
     }.
 
 fixed_exist(values: List[Payload]): Bool ->
@@ -229,7 +229,7 @@ pub all(root: String): Option[List[Payload]] ->
         not fixed_exist(fixed) -> None;
         _ -> case publishable_docs(root) {
             None -> None;
-            Some(docs) -> all_roots(payload_roots(root), concat(fixed, docs))
+            Some(docs) -> all_roots(payload_roots(root), fixed.concat(docs))
         }
     }.
 

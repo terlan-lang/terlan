@@ -1,4 +1,4 @@
-import std.collections.List.{List, length}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
@@ -111,7 +111,7 @@ put_payload_contract(
     metadata
         .put("binary_hashes", binary_hash_values)
         .put("payload_hashes", hashes)
-        .put("payload_file_count", Json.int(length(payloads))).
+        .put("payload_file_count", Json.int(payloads.length())).
 
 base_value(
     root: String,

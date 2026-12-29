@@ -623,3 +623,33 @@ pub generic_mailbox_payloads_enforce_the_complete_descriptor_limit(): Bool ->
         replay_program(program)
             and library.program(run + "{" + fields + ", Bool}" + tail).is_err()
             and library.program(run + "(Int) -> Int" + tail).is_err()).
+
+@test
+pub json_projections_keep_linked_errors_and_separate_subtree_handles(): Bool ->
+    verify(yielding_json(), (input) ->
+        let head = "import std.data.Json. import std.core.Result.{Err, Ok}. import std.vm.Process. module app.Main. ";
+        let create = "pub main(): Bool -> let obj = Json.object().put(\"a\", Json.array().push(2)).put(\"b\", true); ";
+        let read = "when { Ok(a) <- obj.get(\"a\"); Ok(n) <- a.at[Int](0); Err(e) <- a.at[String](0) } else { _ -> false }; ";
+        let update = "let _park = Process.yield_now(); let _more = a.push(n); let _less = obj.remove(\"b\"); ";
+        let check = "a.length() == Ok(2) and e.code.to_string() == \"json.not_string\" and obj.to_string() == \"{\\\"a\\\":[2]}\".";
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(head + create + read + update + check);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 64, 4096);
+            replayed <- copy.run_sliced(entry.address, Launch([]), 1000, 64, 4096, 1, None);
+            Err(short) <- copy.execute(entry.address, 1000, 64, done.allocated_bytes - 1)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true) and replayed.result == Ok(done) and short.issue.code == TrapCode.LIMIT).
+
+@test
+pub json_reader_defaults_never_override_type_arguments_or_foreign_methods(): Bool ->
+    let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+    let bad = "pub main(): Bool -> case Json.array().at[List[Int]](0) { _ -> false }.";
+    let other = "module app.Main. struct Box { v: Int }. (b: Box) get[T](k: String): T -> b.v. ";
+    let call = "pub main(): Bool -> Box(1).get(\"v\") == 1.";
+    compile(head + bad, true) == None and compile(other + call, false) == None.

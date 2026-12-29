@@ -82,8 +82,24 @@ pub (doc: Document) roots(): List[Int] ->
 pub (doc: Document) declarations(): List[Int] ->
     child_ids(doc.tree.nodes, doc.tree.nodes.length() - 1, 0, []).
 
+/**
+ * Most nodes have zero, one or two children. Skip complete subtrees
+ * using their arena bounds before allocating the ordered child list.
+ */
 pub (doc: Document) children(id: Int): List[Int] ->
-    child_ids(doc.tree.nodes, id - 1, doc.tree.nodes[id].first, []).
+    let nodes = doc.tree.nodes;
+    let first = nodes[id].first;
+    let last = id - 1;
+    if {
+        first > last -> [];
+        _ ->
+            let previous = nodes[last].first - 1;
+            if {
+                previous < first -> [last];
+                nodes[previous].first == first -> [previous, last];
+                _ -> child_ids(nodes, nodes[previous].first - 1, first, [previous, last])
+            }
+    }.
 
 /**
  * Parameters and fields end in either their annotation or an initializer.

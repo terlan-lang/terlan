@@ -34,7 +34,7 @@ manifest_fixture(source: String, include_second: Bool, expected: Bool): Bool ->
 pub current_release_payload_inputs_exist(): Bool ->
     case ReleasePayload.all(Environment.current_directory()) {
         None -> false;
-        Some(payloads) -> List.length(payloads) > 0
+        Some(payloads) -> payloads.length() > 0
     }.
 
 @test

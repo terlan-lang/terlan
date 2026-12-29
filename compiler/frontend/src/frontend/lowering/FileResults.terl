@@ -1,9 +1,9 @@
 import frontend.lexing.Lexer.
-import frontend.lowering.Intrinsics.{named, result_owners}.
+import frontend.lowering.Intrinsics.{field, named, result_owners}.
 import frontend.lowering.RuntimeTypes.{Shape, payload, shape}.
 import frontend.syntax.Syntax.{Token}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.ValueTypes.{Context, ValueType, atom_name, element, owner}.
+import frontend.typing.ValueTypes.{Context, atom_name, element, owner}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
@@ -33,14 +33,6 @@ code_tags(context: Context, index: Int, entries: List[{Atom, String}], tags: Map
             let _tag = tags.put(code, atom);
             code_tags(context, index, more, tags)
     }.
-
-field(context: Context, item: ValueType, name: String, position: Int, kind: Provider): Bool ->
-    when {
-        Some({index, actual}) <- context.public_field(item, name)
-    } else {
-        _ -> false
-    };
-    index == position and shape(context, actual).primitive == kind.
 
 directory_value(context: Context, value: Shape): Bool ->
     when {

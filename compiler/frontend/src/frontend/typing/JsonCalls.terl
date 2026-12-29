@@ -1,0 +1,100 @@
+import frontend.annotations.Word.{Word}.
+import frontend.linking.Declarations.{binder}.
+import frontend.linking.Modules.{Source}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.ValueTypes.{Context, ValueType, type_at}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Primitive.{Primitive}.
+
+/**
+ * Select the platform contract once, before generic bounds are solved.
+ * Only the two native subtree readers accept an omitted read type.
+ */
+module frontend.typing.JsonCalls.
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+pub defaults(context: Context, target: Target, receiver: Option[Map[Int, ValueType]]): Option[Map[Int, ValueType]] ->
+    when {
+        [generic] <- target.signature.generics;
+        Some(slot) <- target.signature.receiver;
+        source <- context.sources[target.module_id];
+        true <- source.analysis.bindings.contains_key(target.function);
+        doc <- source.doc;
+        [root, namespace, name] <- doc.children(source.declaration);
+        Tag.STD <- doc.tree.nodes[root].anchor.tag;
+        true <- named(doc, namespace) == "data" and named(doc, name) == "Json";
+        Some(op) <- operation(source, target, doc.tree.nodes[name].anchor.symbol);
+        true <- op == Primitive.JSON_GET or op == Primitive.JSON_AT;
+        Some(annotation) <- doc.formal_annotation(slot)
+    } else {
+        _ -> receiver
+    };
+    let bindings = case receiver { None -> Map[Int, ValueType](); Some(data) -> data };
+    let _type = bindings.put(binder(doc, generic), type_at(context, target.module_id, annotation));
+    Some(bindings).
+
+/**
+ * Named mutations bind by the complete platform path as well as receiver
+ * and arity. An unrelated native declaration must never acquire access.
+ */
+pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
+    let doc = source.doc;
+    let id = target.function;
+    when {
+        true <- target.signature.result == Some(id - 1) and doc.tree.nodes[id].kind == Kind.FUNCTION;
+        true <- target.owner == None or target.owner == Some(owner);
+        Some(binding) <- source.analysis.bindings.get(id);
+        Word.NATIVE <- binding.kind;
+        key <- {named(doc, id), target.owner != None}
+    } else {
+        _ -> None
+    };
+    let selected = case binding.path {
+        None -> case key {
+            {"null", false} -> Some(Primitive.JSON_NULL);
+            {"bool", false} -> Some(Primitive.JSON_BOOL);
+            {"int", false} -> Some(Primitive.JSON_INT);
+            {"float", false} -> Some(Primitive.JSON_FLOAT);
+            {"string", false} -> Some(Primitive.JSON_STRING);
+            {"array", false} -> Some(Primitive.JSON_ARRAY);
+            {"object", false} -> Some(Primitive.JSON_OBJECT);
+            {"get", true} -> Some(Primitive.JSON_GET);
+            {"at", true} -> Some(Primitive.JSON_AT);
+            {"as_int", true} -> Some(Primitive.JSON_SCALAR);
+            {"as_string", true} -> Some(Primitive.JSON_SCALAR);
+            {"as_bool", true} -> Some(Primitive.JSON_SCALAR);
+            {"as_float", true} -> Some(Primitive.JSON_SCALAR);
+            {"length", true} -> Some(Primitive.JSON_LENGTH);
+            {"object_length", true} -> Some(Primitive.JSON_OBJECT_LENGTH);
+            {"is_null", true} -> Some(Primitive.JSON_IS_NULL);
+            {"stringify", true} -> Some(Primitive.JSON_STRINGIFY);
+            {"to_string", true} -> Some(Primitive.JSON_TEXT);
+            _ -> None
+        };
+        Some(path) -> when {
+            [root, group, module_id, method] <- doc.children(path);
+            true <- named(doc, root) == "std" and named(doc, group) == "data" and named(doc, module_id) == "json"
+        } else {
+            _ -> None
+        };
+        case {key, named(doc, method)} {
+            {{"put", true}, "object_put"} -> Some(Primitive.JSON_PUT);
+            {{"remove", true}, "object_remove"} -> Some(Primitive.JSON_REMOVE);
+            {{"push", true}, "array_push"} -> Some(Primitive.JSON_PUSH);
+            {{"extend", true}, "array_extend"} -> Some(Primitive.JSON_EXTEND);
+            {{"set", true}, "array_set"} -> Some(Primitive.JSON_SET);
+            _ -> None
+        }
+    };
+    let receiver = if { target.signature.receiver == None -> 0; _ -> 1 };
+    case selected {
+        Some(op) where op.json_arity() == Some(target.signature.parameters.length() + receiver) -> selected;
+        _ -> None
+    }.
