@@ -471,7 +471,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
                         } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
                         Ok(next);
                         Some(name) -> Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(symbol(name)), None));
-                        None -> Ok(build)
+                        None -> select(frame, build, id)
                     };
                     None -> Ok(build)
                 };

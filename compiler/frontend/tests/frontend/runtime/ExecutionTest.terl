@@ -267,9 +267,9 @@ pub heterogeneous_guards_project_only_applicable_failures(): Bool ->
 
 @test
 pub renamed_valued_types_retain_their_owner(): Bool ->
-    let lib = "module lib.Mode. pub type Mode: Int = RUN = 1 | TEST = 2.";
-    let head = "import lib.Mode.{Mode as Task}. module app.Main. mode(m: Task): Bool -> case m { Task.TEST -> false; Task.RUN -> true }. ";
-    let text = head + "pub main(): Bool -> mode(Task.RUN) and not mode(Task.TEST).";
+    let lib = "module lib.Mode. pub type Mode: Int = RUN = 1 | TEST = 2. pub const START: Mode = Mode.RUN.";
+    let head = "import lib.Mode.{Mode as Task, START as INITIAL}. module app.Main. mode(m: Task): Bool -> case m { Task.TEST -> false; Task.RUN -> true }. ";
+    let text = head + "pub main(): Bool -> mode(Task.RUN) and not mode(Task.TEST) and mode(INITIAL) and Task.parse(1) == INITIAL.";
     when {
         Ok(left) <- read("lib/Mode.terl", lib, defaults());
         Ok(right) <- read("app/Main.terl", text, defaults());
@@ -283,9 +283,23 @@ pub renamed_valued_types_retain_their_owner(): Bool ->
     result.value == BoolValue(true).
 
 @test
+pub unlisted_values_trap_at_the_checked_parse(): Bool ->
+    let head = "type Code: Int = GOOD = 200. read(n: Int): Code -> ";
+    when {
+        Ok(program) <- compile(head + "Code.parse(n). pub main(): Bool -> read(500) == Code.GOOD.", Mode.RUN);
+        [entry] <- program.entries;
+        Err(error) <- program.execute(entry.address, 100, 30, 1024)
+    } else { _ -> false };
+    error.issue.code == TrapCode.NO_MATCH and error.issue.start == ("module app.Main. " + head).byte_size()
+        and error.issue.stop - error.issue.start == "Code.parse(n)".byte_size().
+
+@test
 pub matching_discriminants_do_not_make_enum_owners_interchangeable(): Bool ->
     let head = "type A: Int = X = 1 | Y = 2. type B: Int = X = 1 | Y = 2. ";
     rejected(head + "pub main(): Bool -> A.X == B.X.", DiagnosticCode.LOWER_TYPE)
+        and rejected(head + "pub main(): Bool -> A.parse(true) == A.X.", DiagnosticCode.LOWER_TYPE)
+        and rejected(head + "pub main(): Bool -> A.parse(B.X) == A.X.", DiagnosticCode.LOWER_TYPE)
+        and rejected(head + "const C: A = B.X. pub main(): Bool -> C == B.X.", DiagnosticCode.LOWER_TYPE)
         and rejected(head + "pub main(): Bool -> case A.X { A.X -> true }.", DiagnosticCode.LOWER_EXHAUSTIVE)
         and rejected(head + "pub main(): Bool -> case A.X { B.X -> true; _ -> false }.", DiagnosticCode.LOWER_PATTERN).
 

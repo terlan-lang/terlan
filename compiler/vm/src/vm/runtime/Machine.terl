@@ -106,26 +106,26 @@ changed(base: RuntimeValue, path: List[Int], replacement: RuntimeValue): Option[
                 stack: [{m.depth, action} | m.stack]})
     }.
 
-(m: Machine) select_arm(arms: List[Rule]): Result[Machine, Trap] ->
+(m: Machine) select_arm(item: Instruction, arms: List[Rule]): Result[Machine, Trap] ->
     case arms {
-        [] -> Err(invalid(m.frame.address));
+        [] -> Err(m.frame.trap(item, m.state, TrapCode.NO_MATCH));
         [arm | more] -> case arm.pattern.bind(m.state.value, m.state.locals) {
-            None -> m.select_arm(more);
+            None -> m.select_arm(item, more);
             Some(locals) ->
                 let bound = m.context(m.state.with_locals(locals));
                 case arm.predicate {
                     None -> bound.forward(arm.expression);
-                    Some(id) -> bound.descend(id, Predicate(arm.expression, more, m.state.value, m.state.locals))
+                    Some(id) -> bound.descend(id, Predicate(item, arm.expression, more, m.state.value, m.state.locals))
                 }
         }
     }.
 
 (m: Machine) dispatch(item: Instruction): Result[Machine, Trap] ->
     case item.dispatch {
-        None -> m.select_arm(item.arms);
+        None -> m.select_arm(item, item.arms);
         Some(index) -> case index.target(m.state.value) {
             Some(body) -> m.forward(body);
-            None -> m.select_arm(index.rest)
+            None -> m.select_arm(item, index.rest)
         }
     }.
 
@@ -378,9 +378,9 @@ copied_slots(base: RuntimeValue, path: List[Int], count: Int): Option[Int] ->
             }
         }, slots);
         Fragments(item, rest, parts) -> m.advance(m.fragment(item, rest, parts), slots);
-        Predicate(body, rest, subject, saved) -> m.advance(case actual {
+        Predicate(item, body, rest, subject, saved) -> m.advance(case actual {
             BoolValue(true) -> m.forward(body);
-            BoolValue(false) -> m.context(m.state.with_value(subject).with_locals(saved)).select_arm(rest);
+            BoolValue(false) -> m.context(m.state.with_value(subject).with_locals(saved)).select_arm(item, rest);
             _ -> Err(invalid(m.frame.address))
         }, slots);
         Clause(item, rules, rest, saved) -> m.advance(case rules {

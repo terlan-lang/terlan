@@ -1,0 +1,62 @@
+import frontend.lexing.Lexer.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.typing.CallTargets.{Decision}.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.Substitutions.{Instantiation}.
+import frontend.typing.ValueTypes.{Context, ValueType, owner, selected, type_at, type_value}.
+import frontend.typing.Call.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Resolve the declaring type while its import scope is available. An
+ * ordinary callable or a local receiver always keeps its own meaning.
+ */
+module frontend.typing.ValuedTypes.
+
+pub parser(context: Context, callee: Int, inputs: List[Int], locals: Map[Int, Int]): Option[Call] ->
+    when {
+        [argument] <- inputs;
+        doc <- context.sources[context.current].doc;
+        node <- doc.tree.nodes[callee];
+        Kind.SELECT <- node.kind;
+        true <- node.anchor.stop - node.anchor.start == 5 and Lexer.same_bytes(doc.text, node.anchor.start, "parse", 0, 5);
+        name <- doc.tree.nodes[callee - 1];
+        Kind.REF <- name.kind;
+        false <- locals.contains_key(name.anchor.symbol);
+        Some(target) <- owner(context, context.current, name.anchor);
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        true <- not data.constants.is_empty() and data.variables.is_empty()
+    } else { _ -> None };
+    let item = ValueType(target.module_id, target.declaration, owner = Some(target));
+    let instance = Instantiation(Map[Int, ValueType](), Some(item));
+    Some(Call(callee, [argument], Decision(Resolution.VALUED_PARSE), Some(instance))).
+
+/**
+ * Resolve a member initializer in its own module. Carry its literal
+ * node and owner together, even across a renamed constant import.
+ */
+pub reference(context: Context, token: Token): Option[ValueType] ->
+    let origin = context.current;
+    let {index, key} = case context.scopes[origin].names.get(token.symbol) {
+        Some(binding) -> case binding.member {
+            Some(member) -> {binding.target, member};
+            None -> {origin, token.symbol}
+        };
+        None -> {origin, token.symbol}
+    };
+    when {
+        source <- context.sources[index];
+        Some([definition]) <- source.definitions.get(key);
+        true <- index == origin or definition.exported;
+        doc <- source.doc;
+        Kind.CONSTANT <- doc.tree.nodes[definition.node].kind;
+        [_, annotation, value] <- doc.children(definition.node);
+        Kind.SELECT <- doc.tree.nodes[value].kind;
+        Kind.REF <- doc.tree.nodes[value - 1].kind;
+        scope <- Context(context.sources, index, context.scopes, context.layouts);
+        Some(item) <- selected(scope, doc.tree.nodes[value - 1].anchor, doc.tree.nodes[value].anchor);
+        true <- type_at(scope, index, annotation).owner == item.owner
+    } else { _ -> type_value(context, token) };
+    Some(item).

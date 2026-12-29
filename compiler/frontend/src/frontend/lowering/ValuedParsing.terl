@@ -1,0 +1,57 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Emission.{Build, Frame, emit, instruction, output, record_slot, synthetic}.
+import frontend.lowering.LiteralDecoder.{decoded}.
+import frontend.lowering.RuntimeTypes.{Shape, shape}.
+import frontend.syntax.Document.{Document}.
+import frontend.typing.Call.
+import frontend.typing.ValueTypes.{provider, type_at}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Op.{Op}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.{Pattern, Rule}.
+import vm.runtime.RuntimeValue.{tagged}.
+
+/**
+ * A checked parse is a single match over the original operand. Each arm
+ * produces the same nominal value as selecting the corresponding member.
+ */
+module frontend.lowering.ValuedParsing.
+
+members(frame: Frame, build: Build, site: Int, result: Shape, domain: Provider, doc: Document,
+    entries: Iterator[{Int, Int}], arms: List[Rule]): Option[{Build, List[Rule]}] ->
+    case entries.next() {
+        None -> Some({build, arms});
+        Some({value: {_, id}, next}) -> when {
+            Some(address) <- result.address();
+            true <- doc.tree.nodes[id].anchor.tag.literal_provider() == domain;
+            Some(raw) <- decoded(doc, id)
+        } else { _ -> None };
+        let slot = synthetic(frame, build);
+        let value = tagged(address, [raw]);
+        let load = instruction(frame, frame.source.doc.tree.nodes[site], Op.CONSTANT, result, [], Some(value), None, [], [], [], None);
+        let linked = record_slot(build, slot, load, result, build.lambdas, build.dependencies);
+        let test = Pattern(TestKind.EXACT, site, None, Some(raw), []);
+        let _arm = arms.push(Rule(test, None, slot));
+        members(frame, linked, site, result, domain, doc, next, arms)
+    }.
+
+pub lower(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Failure] ->
+    when {
+        [subject] <- call.arguments;
+        Some(instance) <- call.instance;
+        Some(item) <- instance.result;
+        Some(target) <- item.owner;
+        source <- frame.package.sources[target.module_id];
+        Some(data) <- source.data.get(target.declaration);
+        [_, base | _] <- source.doc.children(target.declaration);
+        domain <- provider(frame.context, type_at(frame.context, target.module_id, base));
+        true <- domain != Provider.ORDINARY and output(build, subject).primitive == domain;
+        result <- shape(frame.context, item);
+        Some({ready, arms}) <- members(frame, build, id, result, domain, source.doc, data.constants.iterator(), []);
+        false <- arms.is_empty()
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    Ok(emit(frame, ready, id, Op.MATCH, result, [subject], None, None, [], arms, [], None)).

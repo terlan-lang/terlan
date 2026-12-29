@@ -12,7 +12,8 @@ import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
 import frontend.typing.Unification.{admits, tuple_parts}.
-import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, type_value, variable}.
+import frontend.typing.ValuedTypes.
+import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
 import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -191,6 +192,13 @@ ordinary_call(context: Context, callee: Int, supplied: Option[ExplicitArguments]
     case application_target(context, callee, args, locals, values, enclosing) {
         Err(issue) -> Err(issue);
         Ok({decision, site, inputs}) ->
+            when { None <- if {
+                decision.target == None and decision.alternatives.is_empty() and decision.counts == None and supplied == None ->
+                    ValuedTypes.parser(context, callee, inputs, locals);
+                _ -> None
+            } } else {
+                Some(call) -> Ok(call)
+            };
             let fallback = bind_call(context, callee, supplied, inputs, values, decision, site);
             if {
                 decision.alternatives.is_empty() -> Ok(fallback);
@@ -466,7 +474,7 @@ record(context: Context, table: Table, id: Int, candidate: Call): Table ->
         _ -> counts.put(kind, n + delta)
     };
     let {methods, constructors} = case call.decision.target {
-        None where kind == Resolution.RECORD -> {table.methods, table.constructors + delta};
+        None where kind == Resolution.RECORD or kind == Resolution.VALUED_PARSE -> {table.methods, table.constructors + delta};
         None -> {table.methods, table.constructors};
         Some(target) ->
             let method = if { kind == Resolution.DIRECT and target.owner != None -> table.methods + delta; _ -> table.methods };
@@ -478,7 +486,7 @@ record(context: Context, table: Table, id: Int, candidate: Call): Table ->
             {method, ctor_count}
     };
     let dynamic_calls = if {
-        kind != Resolution.RECORD and call.decision.target == None and call.instance != None -> table.indirect_calls + delta;
+        kind != Resolution.RECORD and kind != Resolution.VALUED_PARSE and call.decision.target == None and call.instance != None -> table.indirect_calls + delta;
         _ -> table.indirect_calls
     };
     table {counts, methods, constructors, indirect_calls: dynamic_calls}.
@@ -1045,7 +1053,7 @@ free_reference(context: Context, frame: Frame, table: Table, id: Int): Table ->
                 doc.tree.nodes[id].kind == Kind.SELECT -> selected(context, doc.tree.nodes[id - 1].anchor, token);
                 frame.parent == Some(Kind.SELECT) or frame.parent == Some(Kind.APPLY) and frame.subject == Some(id) -> singleton(context, token);
                 _ -> case singleton(context, token) {
-                    None -> type_value(context, token);
+                    None -> ValuedTypes.reference(context, token);
                     item -> item
                 }
             };

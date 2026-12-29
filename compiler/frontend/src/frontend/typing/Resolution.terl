@@ -10,4 +10,5 @@ pub type Resolution: Int =
     | UNBOUND = 7     // No local declaration or imported member supplied a target.
     | TRAIT = 8       // The method contract is known and the implementation depends on the receiver.
     | RECORD = 9      // A complete linked layout supplies the implicit constructor.
-    | PRIVATE_CONSTRUCTOR = 10. // The type is visible but its constructor group is private.
+    | PRIVATE_CONSTRUCTOR = 10 // The type is visible but its constructor group is private.
+    | VALUED_PARSE = 11. // Check a scalar against a valued type's declared members.

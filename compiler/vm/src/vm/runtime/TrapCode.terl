@@ -18,7 +18,8 @@ pub type TrapCode: Int =
     | WORKER = 14           // A native worker exited without a valid result.
     | BLOCKED = 15          // All remaining continuations are waiting for a message.
     | MESSAGE_VALUE = 16    // A message contains a local handle or callback.
-    | CAPTURE = 17.         // Prepared entry is invalid or captures launch-local state.
+    | CAPTURE = 17          // Prepared entry is invalid or captures launch-local state.
+    | NO_MATCH = 18.         // No arm accepted the supplied value.
 
 pub (code: TrapCode) message(): String ->
     case code {
@@ -39,5 +40,6 @@ pub (code: TrapCode) message(): String ->
         TrapCode.BLOCKED -> "[exec.blocked] No runnable sender remains for a waiting receiver";
         TrapCode.MESSAGE_VALUE -> "[exec.message_value] A message cannot contain a callback or local handle";
         TrapCode.CAPTURE -> "[exec.capture] Expected a zero-argument callback with transferable captures";
+        TrapCode.NO_MATCH -> "[exec.no_match] No pattern matched the supplied value";
         TrapCode.ASSERTION -> "[exec.assertion] Script assertion failed"
     }.

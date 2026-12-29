@@ -21,7 +21,7 @@ pub type Prefix(rest: List[Int], reversed: List[RuntimeValue]).
 pub type Fragments(item: Instruction, rest: List[Int], parts: List[String]).
 pub type Statements(rest: List[Int]).
 pub type Branch(body: Int, rest: List[Int]).
-pub type Predicate(body: Int, rest: List[Rule], subject: RuntimeValue, saved: Map[Int, RuntimeValue]).
+pub type Predicate(item: Instruction, body: Int, rest: List[Rule], subject: RuntimeValue, saved: Map[Int, RuntimeValue]).
 pub type Clause(item: Instruction, clauses: List[Rule], rest: List[Int], saved: Map[Int, RuntimeValue]).
 pub type Argument(item: Instruction, tail_call: Bool, callee: Frame,
     arguments: List[Int], parameters: List[Int], bound: Map[Int, RuntimeValue]).

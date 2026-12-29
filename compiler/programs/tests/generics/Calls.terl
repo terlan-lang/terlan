@@ -1057,6 +1057,21 @@ type Direction: Int =
     NORTH = 1  // The first direction.
     | SOUTH = 2. // The opposite direction.
 
+const SELECTED: Side = Side.UP.
+
+type Code: Int =
+    SMALL = -10          // A negative code.
+    | LARGE = 4294967297. // A code wider than 32 bits.
+
+type Letter: String =
+    LAMBDA = "λ". // A multibyte character.
+
+type Answer: Bool =
+    YES = true. // An affirmative answer.
+
+type Ratio: Float =
+    QUARTER = 0.25. // A fractional coefficient.
+
 struct Offset {x: Int, y: Int}.
 
 type Coordinate = Position | Offset.
@@ -1067,6 +1082,11 @@ coordinate(value: Coordinate): Type ->
 @test
 pub owners_distinguish_identical_storage(): Bool ->
     type_of(Direction.NORTH) != type_of(Side.UP) and not is_type(Side.UP, Int)
+        and id(SELECTED) == Side.parse(1) and type_of(SELECTED) == type_of(Side.DOWN)
+        and type_of(Direction.parse(1)) != type_of(SELECTED)
+        and Code.parse(id(-10)) == Code.SMALL and Code.parse(4294967297) == Code.LARGE
+        and Letter.parse(id("λ")) == Letter.LAMBDA and Answer.parse(id(true)) == Answer.YES
+        and Ratio.parse(id(0.25)) == Ratio.QUARTER
         and type_of([Direction.SOUTH]) != type_of([Side.UP])
         and type_of({Side.UP, 2}) != type_of({Direction.NORTH, 2})
         and coordinate(Position {x: 1, y: 2}) == type_of(Position {x: 3, y: 4})

@@ -7,7 +7,7 @@ import frontend.lowering.Expectations.{parameter}.
 import frontend.lowering.FileResults.{bind_result}.
 import frontend.lowering.Intrinsics.{result_owners, variants}.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, scalar, shape}.
-import frontend.lowering.{JsonResults, PayloadType}.
+import frontend.lowering.{JsonResults, PayloadType, ValuedParsing}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.syntax.Tag.{Tag}.
@@ -636,6 +636,7 @@ pub application(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_CALL))
     };
     case call.decision.kind {
+        Resolution.VALUED_PARSE -> ValuedParsing.lower(frame, build, id, call);
         Resolution.LEXICAL -> callback_call(frame, build, id, call);
         Resolution.COMPUTED -> callback_call(frame, build, id, call);
         Resolution.TRAIT where call.decision.binding != None -> direct_call(frame, build, id, call);
