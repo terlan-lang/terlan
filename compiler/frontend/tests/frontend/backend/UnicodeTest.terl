@@ -1,11 +1,13 @@
 import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input}.
 import frontend.fixtures.Library.{Library, bit_strings, scalar}.
+import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok}.
-import std.io.File.
-import std.test.Fixture.{run as verify}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -13,8 +15,11 @@ import vm.runtime.TrapCode.{TrapCode}.
 module frontend.backend.UnicodeTest.
 
 check(library: Library, path: String, text: String, expected: Option[TrapCode]): Bool ->
+    check_program(library.program(text, path), expected).
+
+check_program(input: Result[Program, Failure], expected: Option[TrapCode]): Bool ->
     when {
-        Ok(program) <- library.program(text, path);
+        Ok(program) <- input;
         Some(data) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(data);
         Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
@@ -33,14 +38,12 @@ check(library: Library, path: String, text: String, expected: Option[TrapCode]):
 unicode(library: Library, text: String, expected: Option[TrapCode]): Bool ->
     check(library, "output/Unicode.terl", text, expected).
 
+scalar_boundaries(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/output/Unicode.terl", "unicode_boundaries").
+
 @test
 pub native_scalar_boundaries_preserve_bit_lengths_and_views(): Bool ->
-    verify(bit_strings(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        case File.read_text_bounded("../programs/tests/output/Unicode.terl", 4096) {
-            Ok(text) -> unicode(library, text, None);
-            Err(_) -> false
-        }).
+    verify(scalar_boundaries(), (input) -> check_program(input, None)).
 
 @test
 pub native_scalars_reject_surrogates_before_publication(): Bool ->
@@ -54,14 +57,12 @@ pub native_scalars_validate_before_narrowing_to_one_word(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         unicode(library, "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8))).
 
+byte_search(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/output/ByteSearch.terl", "unicode_byte_search").
+
 @test
 pub native_search_finds_ascii_at_byte_offsets(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        case File.read_text_bounded("../programs/tests/output/ByteSearch.terl", 4096) {
-            Ok(text) -> check(library, "output/ByteSearch.terl", text, None);
-            Err(_) -> false
-        }).
+    verify(byte_search(), (input) -> check_program(input, None)).
 
 invalid_search(library: Library, expression: String): Bool ->
     let head = "import std.core.String. module output.ByteSearch. pub main(): Int -> ";

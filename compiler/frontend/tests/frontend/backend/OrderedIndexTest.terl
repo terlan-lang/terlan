@@ -1,13 +1,15 @@
 import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input}.
 import frontend.fixtures.Library.{Library, mapping, scalar}.
+import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{Some}.
-import std.core.Result.{Ok}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok, Result}.
 import std.io.File.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -17,26 +19,62 @@ import vm.runtime.RuntimeValue.{BoolValue}.
 module frontend.backend.OrderedIndexTest.
 
 check(library: Library, path: String): Bool ->
+    when { Ok(source) <- File.read_text_bounded("../programs/tests/" + path, 8192) } else { _ -> false };
+    check_program(library.program(source, path)).
+
+decoded(input: Result[Program, Failure]): Option[{Program, Program}] ->
     when {
-        Ok(source) <- File.read_text_bounded("../programs/tests/" + path, 8192);
-        Ok(program) <- library.program(source, path);
+        Ok(program) <- input;
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data)
+    } else { _ -> None };
+    Some({program, copy}).
+
+agrees(program: Program, copy: Program): Bool ->
+    when {
         [entry] <- program.entries;
         Ok(direct) <- program.execute(entry.address, 4096, 128, 1048576);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Ok(saved) <- copy.execute(entry.address, 4096, 128, 1048576);
-        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
-        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
-    } else {
-        _ -> false
-    };
+        Ok(saved) <- copy.execute(entry.address, 4096, 128, 1048576)
+    } else { _ -> false };
     direct == saved and saved.value == BoolValue(true).
+
+emits(copy: Program, target: OutputTarget): Bool ->
+    case Artifact.encode(copy, Mode.RUN, target) {
+        Some(bytes) -> bytes.length() > 0;
+        None -> false
+    }.
+
+check_program(input: Result[Program, Failure]): Bool ->
+    when { Some({program, copy}) <- decoded(input) } else { _ -> false };
+    agrees(program, copy) and emits(copy, OutputTarget.LINUX_X86_64) and emits(copy, OutputTarget.LINUX_X86_64_HOST).
+
+/**
+ * For the two largest inputs, share the checked program between the
+ * execution comparison and each native target. Every assertion decodes
+ * the image itself, under the same instruction and allocation limits.
+ */
+compare_entries(input: Result[Program, Failure]): Bool ->
+    when { Some({program, copy}) <- decoded(input) } else { _ -> false };
+    agrees(program, copy).
+
+check_target(input: Result[Program, Failure], target: OutputTarget): Bool ->
+    when { Some({_, copy}) <- decoded(input) } else { _ -> false };
+    emits(copy, target).
+
+matrix(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/snapshots/Matrix.terl", "snapshot_matrix").
 
 @test
 pub map_and_set_keys_preserve_checked_types(): Bool ->
-    verify(mapping(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        check(library, "snapshots/Matrix.terl")).
+    verify(matrix(), (input) -> compare_entries(input)).
+
+@test
+pub matrix_image_emits_a_linux_application(): Bool ->
+    verify(matrix(), (input) -> check_target(input, OutputTarget.LINUX_X86_64)).
+
+@test
+pub matrix_image_emits_a_linux_host(): Bool ->
+    verify(matrix(), (input) -> check_target(input, OutputTarget.LINUX_X86_64_HOST)).
 
 @test
 pub map_take_distinguishes_none_from_absence(): Bool ->
@@ -50,11 +88,12 @@ pub set_changes_leave_existing_membership_unchanged(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         check(library, "snapshots/SetSnapshot.terl")).
 
+ordered(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/snapshots/Ordered.terl", "snapshot_ordered").
+
 @test
 pub replacement_and_reinsertion_preserve_iteration_order(): Bool ->
-    verify(mapping(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        check(library, "snapshots/Ordered.terl")).
+    verify(ordered(), (input) -> check_program(input)).
 
 @test
 pub appending_to_an_older_prefix_forks_storage(): Bool ->
@@ -68,8 +107,17 @@ pub key_equality_preserves_float_text_and_integer_semantics(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         check(library, "snapshots/EqualKeys.terl")).
 
+growth(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/snapshots/Growth.terl", "snapshot_growth").
+
 @test
 pub replacements_and_removals_survive_backing_storage_growth(): Bool ->
-    verify(mapping(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        check(library, "snapshots/Growth.terl")).
+    verify(growth(), (input) -> compare_entries(input)).
+
+@test
+pub growth_image_emits_a_linux_application(): Bool ->
+    verify(growth(), (input) -> check_target(input, OutputTarget.LINUX_X86_64)).
+
+@test
+pub growth_image_emits_a_linux_host(): Bool ->
+    verify(growth(), (input) -> check_target(input, OutputTarget.LINUX_X86_64_HOST)).

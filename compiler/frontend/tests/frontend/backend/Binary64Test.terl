@@ -1,18 +1,18 @@
 import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{from_input}.
 import frontend.fixtures.Library.{Library, floats, lists, scalar}.
-import frontend.linking.Modules.{read}.
+import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.io.File.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.numeric.Binary64.
 import vm.runtime.RuntimeValue.{BoolValue}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -70,11 +70,14 @@ pub native_promoted_fields_survive_calls_and_captures(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         example(library, "numeric/Arithmetic.terl")).
 
+decimal_text(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/numeric/DecimalText.terl", "numeric_decimal_text").
+
 @test
 pub native_decimal_text_roundtrips_after_image_decoding(): Bool ->
-    verify(floats(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        example(library, "numeric/DecimalText.terl")).
+    verify(decimal_text(), (input) ->
+        when { Ok(program) <- input } else { _ -> false };
+        matches(program, true)).
 
 @test
 pub native_square_root_preserves_subnormals_and_signed_zero(): Bool ->
@@ -125,11 +128,14 @@ pub native_extended_math_preserves_values_across_calls(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         example(library, "numeric/ExtendedMath.terl")).
 
+powers(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/numeric/Powers.terl", "numeric_powers").
+
 @test
 pub native_powers_and_hyperbolic_functions_keep_their_domains(): Bool ->
-    verify(floats(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        example(library, "numeric/Powers.terl")).
+    verify(powers(), (input) ->
+        when { Ok(program) <- input } else { _ -> false };
+        matches(program, true)).
 
 @test
 pub native_trigonometry_reduces_the_full_exponent_range(): Bool ->
