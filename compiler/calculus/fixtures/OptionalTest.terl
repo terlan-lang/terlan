@@ -1,0 +1,11 @@
+import std.core.Option.{None, Option, Some}.
+
+module calculus.OptionalTest.
+
+convert(input: Option[Int]): Option[Bool] ->
+    Some(value) <- input;
+    Some(value > 0).
+
+@test
+pub option_can_change_its_success_type(): Bool ->
+    convert(Some(5)) == Some(true) and convert(None) == None.

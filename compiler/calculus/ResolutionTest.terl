@@ -1,0 +1,44 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.Lowering.{begin_body}.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.typing.CallTargets.{entry_target}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+/** Compare a resolved local with the same use marked as awaiting a type check. */
+module calculus.ResolutionTest.
+
+@test
+pub pending_reference_fails_at_its_own_node_after_resume(): Bool ->
+    let text = "module app.Main. pub main(): Bool -> let value = 7; value == 7.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        doc <- source.doc;
+        [_, root] <- doc.roots();
+        id <- declaration(doc, root);
+        Some(entries) <- source.definitions.get(doc.tree.nodes[id].anchor.symbol);
+        Some(target) <- entry_target(entries, 0, id);
+        [_, _, body] <- doc.children(id);
+        [slot, test] <- doc.children(body);
+        [reference, _] <- doc.children(test);
+        table <- package.calls[0];
+        true <- table.expected.is_empty() and table.references.get(reference) == Some(slot);
+        Some(item) <- table.values.get(reference);
+        Ok(start) <- begin_body(package, target, None);
+        Ok(first) <- start.finish();
+        index <- table.expected;
+        _marked <- index.put(reference, item);
+        changed <- package {calls: [table {expected: index}]};
+        Ok(blocked) <- begin_body(changed, target, None);
+        Ok(before) <- blocked.advance(reference - doc.tree.nodes[body].first);
+        Some(_) <- before.emitted(slot);
+        None <- before.emitted(reference);
+        Err(resumed) <- before.advance(1);
+        Err(cold) <- blocked.finish();
+        Ok(second) <- start.finish()
+    } else { _ -> false };
+    resumed == source.failure(reference, DiagnosticCode.LOWER_TYPE) and cold == resumed and first == second.

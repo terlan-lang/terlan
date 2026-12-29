@@ -471,6 +471,37 @@ tuple_complete(context: Context, types: Plan, member: ValueType, items: List[Rul
     let fields = tuple_value(member.module_id, member.node, rest);
     not rows.is_empty() and total(context, types, positions(context, shape(context, fields)), rows, 0).
 
+/**
+ * A bare binding can change the success type of a sum. Only discard an
+ * alternative if the pattern covers its entire payload. Every remaining
+ * member must fit the continuation's result with its original arguments.
+ */
+pub propagates(context: Context, types: Plan, subject: Shape, clause: Rule, result: Shape): Bool ->
+    if {
+        accepts(context, result, subject) or exhaustive(context, types, subject, [clause]) -> true;
+        _ -> when {
+            Some(item) <- subject.applied;
+            Some(target) <- item.owner;
+            Some(data) <- context.union_data(target);
+            false <- data.alternatives.is_empty()
+        } else { _ -> false };
+        let bindings = arguments(context, item, target, data.variables);
+        residual(context, types, subject, clause, result, target.module_id, data.alternatives, bindings)
+    }.
+
+residual(context: Context, types: Plan, subject: Shape, clause: Rule, result: Shape,
+    origin: Int, ids: List[Int], bindings: Map[Int, ValueType]): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] ->
+            let member = substitute(context, origin, id, bindings);
+            let accepted = accepts(context, result, shape(context, member)) or case member.owner {
+                Some(target) -> tag_complete(context, types, subject, target, [clause]);
+                None -> false
+            };
+            accepted and residual(context, types, subject, clause, result, origin, more, bindings)
+    }.
+
 all_tags(context: Context, types: Plan, subject: Shape, items: List[Rule], index: Int, ids: List[Int], bindings: Map[Int, ValueType]): Bool ->
     case ids {
         [] -> true;

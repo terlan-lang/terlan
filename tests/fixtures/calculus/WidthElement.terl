@@ -1,0 +1,6 @@
+module calculus.WidthElement.
+
+pair[const N: Int, T](a: Array[N, T], b: Array[N, T]): T -> b[0].
+
+@test
+pub repeated(): Bool -> pair(#[11, 23], #[true, false]) == 41.

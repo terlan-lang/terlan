@@ -1,0 +1,6 @@
+module calculus.NegativeBound.
+
+read(xs: Array[2, Int]): Int -> xs[-1].
+
+@test
+pub outside_width(): Bool -> read(#[11, 23]) == 23.

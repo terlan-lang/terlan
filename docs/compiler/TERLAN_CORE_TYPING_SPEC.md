@@ -8,6 +8,12 @@ forms mean after name resolution and typechecking.
 The machine-readable companion index is
 `docs/compiler/type_spec/terlan_core_typing_spec.toml`.
 
+The [self-hosted calculus](calculus/README.md) fixes a fragment of these
+rules, relates its judgments to the frontend and VM, and separates the
+written metatheory from executable checks. Run `make calculus-check` with
+freshly built tools. The indexed CoreV0 classifications retain their
+original scope.
+
 ## Typing Judgment
 
 The core judgment is:
@@ -187,7 +193,7 @@ Dispatch and representation access alone imply no numeric invariant.
 A contract about this constructor says nothing about other introduction
 sites, generic aliases, additional overloads or executable preservation.
 
-### Case And Patterns
+### Case And Patterns (T-Case, T-ConstructorPattern, T-GuardedArm)
 
 Case expressions typecheck the scrutinee, typecheck every pattern against the
 scrutinee type, extend branch environments with pattern bindings, and require a
@@ -195,14 +201,18 @@ common result type.
 
 ```text
 Gamma |- scrutinee : T
-Pattern_i : T => Gamma_i
-Gamma, Gamma_i |- branch_i : R
---------------------------------
-Gamma |- case scrutinee { Pattern_i -> branch_i } : R
+Pattern_i : T => Gamma_i                  for every arm i
+Gamma, Gamma_i |- guard_i : Bool          when a guard is present
+Gamma, Gamma_i |- branch_i : R            for every arm i
+residual(T, arms) = empty
+------------------------------------------------------------
+Gamma |- case scrutinee { arms } : R
 ```
 
-Constructor patterns require a resolved constructor identity and arity-compatible
-field types.
+Constructor patterns require a resolved constructor identity and
+arity-compatible field types. A row contributes bindings to its own
+guard and result only. [Matching and propagation](calculus/MATCHING.md)
+defines pattern typing, selection and the residual domain separately.
 
 Cases over open scalar types (`Int`, `Float`, `String`, and `Atom`) require an
 unguarded covering arm, such as `_ -> fallback` or `other -> fallback(other)`.
@@ -230,7 +240,7 @@ The VM evaluates guards in source order and evaluates only the first
 selected body. If all Boolean guards are false, it evaluates the fallback.
 There is no run-time exhaustion case for a checked conditional.
 
-### Refutable Bindings
+### Refutable Bindings (T-RefutableBinding)
 
 A bare `Pattern <- value; continuation` returns the unmatched value on failure.
 Its result type joins the continuation type with the possible failure types,
@@ -238,11 +248,32 @@ excluding variants fully covered by the success pattern. Thus unguarded
 `Ok(value) <- input` can map `Result[A, E]` to `Result[B, E]`: only `Err[E]`
 propagates. The same rule applies to `Some(value)` and to consecutive bindings.
 
-Guards and restricted payload patterns can reject success values too, so those
-values remain possible failures. An irrefutable binding has no failure result.
+Restricted payload patterns can reject success values too, so those
+values remain possible failures. A bare binding has no `where` guard.
+An explicit `when` tests its fallback arms, including their guards,
+against the first unmatched value. An irrefutable binding has no failure result.
 When a propagated tagged value crosses a different enclosing result layout,
 native lowering preserves its tag and payload fields in the destination layout
 without re-running user constructor code.
+
+The self-hosted frontend uses the same `GUARD` operation for a refutable
+bare pattern and a `when` block. The implicit fallback captures the
+unmatched subject and reads that slot once. For the supported tagged
+sums, only complete alternatives can be removed from the propagated type.
+An ordinary `let` still requires an irrefutable binding. See the [binding
+and guard controls](calculus/MATCHING.md#executable-controls).
+
+### Arrays and width parameters (K-ConstWidth, T-Array, T-ArrayRead)
+
+For the built-in `Array[N, T]`, require a nonnegative literal width or
+an in-scope `const N: Int` binder and a well-formed element type. A width
+is distinct from a type variable. Two rigid widths are equal only when
+they refer to the same binder. Instantiate all occurrences consistently,
+including the result. A literal with n elements of T has type
+`Array[n, T]`. A read requires an Int index and returns T when in bounds.
+Reject a known negative position or a position at least the known length.
+A dynamic read can fail with `exec.index`. The [array rules](calculus/EXTENSIONS.md#arrays-and-widths)
+give the scope of constant evaluation and name resolution.
 
 ### Traits And Constraints
 

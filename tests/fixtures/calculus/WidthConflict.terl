@@ -1,0 +1,6 @@
+module calculus.WidthConflict.
+
+pick[const N: Int](a: Array[N, Int], b: Array[N, Int], c: Array[N, Int]): Int -> 3.
+
+@test
+pub probe(): Bool -> pick(#[1,2], #[3], #[1,2]) == 3.

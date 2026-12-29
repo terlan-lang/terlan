@@ -1,0 +1,99 @@
+import calculus.Replay.{Site, unique}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{Context, owner}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.{Function, Pattern, Program}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/** Compare the compiled rows with the ordered source arms and their bindings. */
+module calculus.Matching.
+
+variant(p: Package, id: Int, pattern: Pattern): Bool ->
+    when {
+        ctx <- Context(p.sources, 0, p.scopes, p.layouts);
+        node <- p.sources[0].doc.tree.nodes[id];
+        Kind.VARIANT <- node.kind;
+        Some(target) <- owner(ctx, 0, node.anchor)
+    } else { _ -> false };
+    pattern.kind == TestKind.VARIANT and pattern.slot == id
+        and pattern.tag == Some({target.module_id, target.declaration}).
+
+read(p: Package, body: Function, id: Int, slot: Int): Bool ->
+    when { Some(item) <- body.code.get(id) } else { _ -> false };
+    p.calls[0].references.get(id) == Some(slot) and item.op == Op.LOCAL and item.inputs == [slot].
+
+/**
+ * Ok({n, x}) where n > 0 selects x. On a false guard the next Ok
+ * refers to the outer n. Err selects its own payload.
+ */
+pub ordered(p: Package, program: Program): Option[Site] ->
+    when {
+        Some(site) <- unique(program, Op.MATCH);
+        Some(body) <- program.functions.get(site.address);
+        [input] <- body.parameters;
+        doc <- p.sources[0].doc;
+        Kind.MATCH <- doc.tree.nodes[site.id].kind;
+        [outer, selected] <- doc.children(body.result);
+        true <- selected == site.id;
+        [subject, a, b, c] <- doc.children(selected);
+        true <- site.item.inputs == [subject] and read(p, body, subject, input);
+        [first, second, last] <- site.item.arms;
+        [ok, where_id, hit] <- doc.children(a);
+        [other, miss] <- doc.children(b);
+        [err, error] <- doc.children(c);
+        true <- variant(p, ok, first.pattern) and variant(p, other, second.pattern) and variant(p, err, last.pattern);
+        true <- first.pattern.tag == second.pattern.tag and second.pattern.tag != last.pattern.tag;
+        [tuple] <- first.pattern.fields;
+        TestKind.TUPLE <- tuple.kind;
+        [n, x] <- tuple.fields;
+        [e] <- last.pattern.fields;
+        true <- n.kind == TestKind.CAPTURE and x.kind == TestKind.CAPTURE and e.kind == TestKind.CAPTURE;
+        true <- n.slot != outer and first.expression == hit and read(p, body, hit, x.slot);
+        true <- second.predicate == None and second.expression == miss and read(p, body, miss, outer);
+        true <- last.predicate == None and last.expression == error and read(p, body, error, e.slot);
+        Some(id) <- first.predicate;
+        true <- doc.tree.nodes[where_id].anchor.tag == Tag.WHERE and doc.children(where_id) == [id];
+        Tag.GT <- doc.tree.nodes[id].anchor.tag;
+        [ref, _] <- doc.children(id);
+        true <- p.calls[0].references.get(ref) == Some(n.slot);
+        Some(test) <- body.code.get(id);
+        true <- test.op == Op.LOCAL_LITERAL and test.inputs == [n.slot];
+        true <- test.operator == Operator.GT and test.constant == Some(IntValue(0))
+    } else { _ -> None };
+    Some(Site(site.address, id, test {operator: Operator.GE})).
+
+/** An implicit fallback must read the capture of the failed subject. */
+pub propagation(p: Package, program: Program): Option[Site] ->
+    when {
+        Some(site) <- unique(program, Op.GUARD);
+        Some(body) <- program.functions.get(site.address);
+        [input, spare] <- body.parameters;
+        doc <- p.sources[0].doc;
+        Kind.REFUTABLE <- doc.tree.nodes[site.id].kind;
+        [binding, success] <- doc.children(body.result);
+        true <- binding == site.id;
+        Some(sequence) <- body.code.get(body.result);
+        true <- sequence.op == Op.SEQUENCE and sequence.inputs == [binding, success];
+        [pattern, rhs] <- doc.children(binding);
+        [clause] <- site.item.clauses;
+        true <- clause.predicate == None and clause.expression == rhs and read(p, body, rhs, input);
+        true <- variant(p, pattern, clause.pattern);
+        [value] <- clause.pattern.fields;
+        TestKind.CAPTURE <- value.kind;
+        Some(pack) <- body.code.get(success);
+        true <- pack.op == Op.CONSTRUCT and pack.target == clause.pattern.tag;
+        [comparison] <- pack.inputs;
+        Some(test) <- body.code.get(comparison);
+        true <- test.op == Op.LOCAL_LITERAL and test.inputs == [value.slot];
+        [fallback] <- site.item.arms;
+        true <- fallback.predicate == None and fallback.pattern.kind == TestKind.CAPTURE;
+        true <- fallback.pattern.slot == binding and spare != binding;
+        Some(load) <- body.code.get(fallback.expression);
+        true <- load.op == Op.LOCAL and load.inputs == [binding]
+    } else { _ -> None };
+    Some(Site(site.address, fallback.expression, load {inputs: [spare]})).

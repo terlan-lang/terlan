@@ -1,0 +1,42 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/** Exercise the lowering rule independently of the standard Result owners. */
+module frontend.runtime.RefutableBindingTest.
+
+compile(binding: String, result: String, entry: String): Result[Program, Failure] ->
+    let types = "module app.Main. type Pass[T](x: T). type Fail[E](e: E). type Both[T, E] = Pass[T] | Fail[E]. ";
+    let body = "map(v: Both[Int, Int]): " + result + " -> " + binding + "; Pass(true). ";
+    when {
+        Ok(source) <- read("app/Main.terl", types + body + "pub main(): Bool -> " + entry + ".", defaults());
+        Ok(package) <- assemble([source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub propagate_the_original_union_member_and_skip_the_continuation(): Bool ->
+    let entry = "map(Pass(5)) == Pass(true) and map(Fail(41)) == Fail(41)";
+    when {
+        Ok(program) <- compile("Pass(_) <- v", "Both[Bool, Int]", entry);
+        [main] <- program.entries;
+        Ok(done) <- program.execute(main.address, 500, 60, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub retain_partially_covered_payloads_in_the_residual(): Bool ->
+    let entry = "map(Pass(4)) == Pass(true)";
+    when {
+        Err(partial) <- compile("Pass(3) <- v", "Both[Bool, Int]", entry);
+        Err(other) <- compile("Pass(_) <- v", "Both[Bool, Bool]", entry);
+        Err(plain) <- compile("let Pass(_) = v", "Both[Bool, Int]", entry)
+    } else { _ -> false };
+    partial.issue.code == DiagnosticCode.LOWER_TYPE and other.issue.code == DiagnosticCode.LOWER_TYPE
+        and plain.issue.code == DiagnosticCode.LOWER_PATTERN.

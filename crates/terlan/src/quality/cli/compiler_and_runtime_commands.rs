@@ -131,16 +131,6 @@ pub(super) fn run_compiler_and_runtime_command(
             }
             Err(message) => failure(message),
         },
-        Some("core-typing-spec") => match run_core_typing_spec(Path::new(".")) {
-            Ok(summary) => {
-                println!(
-                    "[core-typing-spec] {} core typing forms classified.",
-                    summary.classified_form_count
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => failure(message),
-        },
         Some("binary-descriptor-contract") => {
             match run_binary_descriptor_contract(Path::new(".")) {
                 Ok(summary) => {

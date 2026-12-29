@@ -1,0 +1,15 @@
+import std.core.Result.{Err, Ok, Result}.
+
+module calculus.WrongArity.
+
+choose(input: Result[{Int, Int}, Int]): Int ->
+    let n = 9;
+    case input {
+        Ok({n, x}) where n > 0 -> x;
+        Ok({_, _}) -> n;
+        Err(e, f) -> e
+    }.
+
+@test
+pub invalid_match(): Bool ->
+    choose(Ok({1, 21})) == 21 and choose(Ok({0, 3})) == 9 and choose(Err(49)) == 49.

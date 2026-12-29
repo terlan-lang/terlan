@@ -1,0 +1,14 @@
+import std.core.Result.{Err, Ok, Result}.
+
+module calculus.BindingTest.
+
+// The second parameter supplies a different well-typed slot for the
+// changed-edge control. A mismatch must still return the first argument.
+convert(input: Result[Int, Int], spare: Result[Bool, Int]): Result[Bool, Int] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+
+@test
+pub propagate_original_error(): Bool ->
+    convert(Ok(5), Err(83)) == Ok(true) and convert(Ok(0), Err(83)) == Ok(false)
+        and convert(Err(37), Err(83)) == Err(37).

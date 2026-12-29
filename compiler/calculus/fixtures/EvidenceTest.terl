@@ -1,0 +1,9 @@
+module calculus.EvidenceTest.
+
+struct Row {key: Int, other: Int}.
+
+read[T => {key: Int}](x: T): Int -> x.key.
+
+@test
+pub selects_named_field(): Bool ->
+    read(Row {other: 29, key: 13}) == 13.

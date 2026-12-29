@@ -1,9 +1,10 @@
 import frontend.linking.Declarations.{Constraint, Signature, binder, outer_name}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Unification.{admits, common_argument, matching_parts, merge, record_branch, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, absent_parameter, applied, arguments, callback, field_projection, provider, scoped_type, substitute, type_at, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, WidthArgument, WidthParameter, absent_parameter, applied, arguments, callback, field_projection, provider, scoped_type, substitute, type_at, type_parameters, variable, width_argument, width_binder}.
 import frontend.typing.{ExplicitArguments, FieldOrder}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -31,6 +32,12 @@ variables(doc: Document, ids: List[Int], names: Set[Int]): Set[Int] ->
 
 specified(context: Context, doc: Document, ids: List[Int], arguments: List[Int], bindings: Map[Int, ValueType]): Map[Int, ValueType] ->
     case {ids, arguments} {
+        {[id | more], [arg | rest]} where doc.tree.nodes[id].anchor.tag == Tag.CONST -> when {
+            true <- width_binder(doc, id);
+            Some(size) <- width_argument(context, arg)
+        } else { _ -> Map[Int, ValueType]() };
+        let _put = bindings.put(binder(doc, id), size);
+        specified(context, doc, more, rest, bindings);
         {[id | more], [arg | rest]} -> (
             bindings.put(binder(doc, id), scoped_type(context, arg));
             specified(context, doc, more, rest, bindings));
@@ -172,7 +179,13 @@ infer_type(context: Context, state: Inference, item: ValueType, actual: ValueTyp
                 _ -> state
             };
         formal.fixed != None -> case {formal.fixed, actual.fixed} {
-            {Some({size, part}), Some({length, value})} where size == length ->
+            {Some(FixedArray(WidthParameter(origin, ref), part)), Some(FixedArray(length, value))}
+                where origin == state.origin and state.mode == InferenceMode.DECLARED ->
+                let symbol = context.sources[origin].doc.tree.nodes[ref].anchor.symbol;
+                when { true <- state.names.contains(symbol) } else { _ -> state };
+                let n = ValueType(origin, ref, fixed = Some(WidthArgument(length)));
+                infer_type(context, constrain(context, state, symbol, n), part, value, depth + 1);
+            {Some(FixedArray(size, part)), Some(FixedArray(length, value))} where size == length ->
                 infer_type(context, state, part, value, depth + 1);
             _ -> state
         };

@@ -1,0 +1,88 @@
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import vm.executable.Op.{Op}.
+import vm.executable.{Function, Instruction, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Test one changed instruction in isolation. Keep all other functions in
+ * link order, then use the real test image encoder, decoder and evaluator.
+ */
+module calculus.Replay.
+
+pub struct Site {
+    address: {Int, Int},
+    id: Int,
+    item: Instruction,
+}.
+
+collect(items: Iterator[{Int, Instruction}], op: Op, ids: List[Int]): List[Int] ->
+    case items.next() {
+        None -> ids;
+        Some({value: {id, item}, next}) ->
+            if { item.op == op -> collect(next, op, [id | ids]); _ -> collect(next, op, ids) }
+    }.
+
+pub slots(body: Function, op: Op): List[Int] -> collect(body.code.iterator(), op, []).
+
+// Select exactly one non-entry definition in the application module.
+// Imported library code is outside the search.
+definitions(items: Iterator[{{Int, Int}, Function}], entry: {Int, Int}, op: Op, found: List[Site]): List[Site] ->
+    case items.next() {
+        None -> found;
+        Some({value: {address, body}, next}) ->
+            let {m, _} = address;
+            if {
+                m != 0 or address == entry -> definitions(next, entry, op, found);
+                _ -> case slots(body, op) {
+                    [] -> definitions(next, entry, op, found);
+                    [id] -> when { Some(item) <- body.code.get(id) } else { _ -> [] };
+                        definitions(next, entry, op, [Site(address, id, item) | found]);
+                    _ -> []
+                }
+            }
+    }.
+
+pub unique(program: Program, op: Op): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        [site] <- definitions(program.functions.iterator(), entry.address, op, [])
+    } else { _ -> None };
+    Some(site).
+
+copy(items: Iterator[{{Int, Int}, Function}], edit: Site, found: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
+    case items.next() {
+        None -> found;
+        Some({value: {address, body}, next}) ->
+            let code = body.code;
+            let _edit = if { address == edit.address -> code.put(edit.id, edit.item); _ -> Unit };
+            let _write = found.put(address, body {code});
+            copy(next, edit, found)
+    }.
+
+pub change(program: Program, edit: Site): Option[Program] ->
+    when {
+        Some(body) <- program.functions.get(edit.address);
+        Some(before) <- body.code.get(edit.id);
+        true <- before != edit.item and before.provider == edit.item.provider;
+        Some(original) <- ImageEncoder.encode(program, true);
+        functions <- copy(program.functions.iterator(), edit, Map[{Int, Int}, Function]());
+        changed <- Program(functions, program.entries, program.instructions);
+        Some(bytes) <- ImageEncoder.encode(changed, true);
+        true <- original != bytes and ImageEncoder.encode(program, true) == Some(original);
+        Some({decoded, true}) <- ImageDecoder.decode(bytes);
+        Some(after) <- decoded.functions.get(edit.address);
+        true <- after.code.get(edit.id) == Some(edit.item)
+    } else { _ -> None };
+    Some(decoded).
+
+/** A trap, a missing entry or exhausted fuel cannot stand in for false. */
+pub returns(program: Program, args: List[String], expected: Bool): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.execute_with(entry.address, Launch(args), 10000, 128, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(expected).

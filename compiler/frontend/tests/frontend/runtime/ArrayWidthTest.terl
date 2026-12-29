@@ -1,0 +1,67 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/** Exercise widths in bodies and in the caller's separate type environment. */
+module frontend.runtime.ArrayWidthTest.
+
+compile(text: String): Result[Program, Failure] ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Ok(package) <- assemble([source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+succeeds(program: Program): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
+pub forwarded_width_keeps_the_callers_binder_across_modules(): Bool ->
+    let lib = "module lib.Select. pub keep[const N: Int, T](xs: Array[N, T]): Array[N, T] -> xs.";
+    let decl = "pass[const K: Int](xs: Array[K, Bool]): Array[K, Bool] -> keep[K, Bool](xs). ";
+    let app = "import lib.Select.{keep}. module app.Main. " + decl + "pub main(): Bool -> pass(#[false, true])[1].";
+    when {
+        Ok(a) <- read("app/Main.terl", app, defaults());
+        Ok(b) <- read("lib/Select.terl", lib, defaults());
+        Ok(package) <- assemble([a, b]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    succeeds(program).
+
+@test
+pub repeated_width_and_element_type_are_inferred_together(): Bool ->
+    let decl = "pair[const N: Int, T](a: Array[N, T], b: Array[N, T]): T -> b[0]. ";
+    let main = "pub main(): Bool -> pair(#[11, 23], #[41, 12]) == 41 and pair[1, Bool](#[false], #[true]).";
+    when { Ok(program) <- compile(decl + main) } else { _ -> false };
+    succeeds(program).
+
+@test
+pub equal_arguments_do_not_equate_distinct_binders_in_the_body(): Bool ->
+    let head = "pick[const N: Int, const M: Int](a: Array[N, Int], b: Array[M, Int]): Array[N, Int] -> ";
+    let tail = ". pub main(): Bool -> pick(#[11], #[23]) == #[11].";
+    when {
+        Ok(program) <- compile(head + "a" + tail);
+        Err(bad) <- compile(head + "b" + tail)
+    } else { _ -> false };
+    bad.issue.code == DiagnosticCode.LOWER_TYPE and succeeds(program).
+
+@test
+pub closed_negative_expressions_are_outside_every_array(): Bool ->
+    let fixed = "read(xs: Array[2, Int]): Int -> xs[(-1)]. ";
+    let generic = "read[const N: Int](xs: Array[N, Int]): Int -> xs[0 + -1]. ";
+    let main = "pub main(): Int -> read(#[11, 23]).";
+    when {
+        Err(a) <- compile(fixed + main);
+        Err(b) <- compile(generic + main)
+    } else { _ -> false };
+    a.issue.code == DiagnosticCode.LOWER_TYPE and b.issue.code == DiagnosticCode.LOWER_TYPE.

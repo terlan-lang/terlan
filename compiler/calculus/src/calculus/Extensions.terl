@@ -1,0 +1,206 @@
+import calculus.Replay.{Site, slots}.
+import frontend.linking.Declarations.{binder}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, WidthArgument, WidthParameter, arguments, provider, type_parameters, width_binder}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/**
+ * Each probe selects one source edge whose replacement preserves the VM
+ * result provider. These checks cover named closed examples only.
+ */
+module calculus.Extensions.
+
+linked(p: Package, id: Int, item: Instruction): Bool ->
+    when {
+        Some(call) <- p.calls[0].sites.get(id);
+        Some(target) <- call.decision.target
+    } else { _ -> false };
+    item.target == Some({target.module_id, target.function}).
+
+/** Both captured Int slots are live when the recursive call invokes f. */
+pub closure(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [id] <- slots(body, Op.CLOSURE);
+        Some(pack) <- body.code.get(id);
+        Some(address) <- pack.target;
+        true <- address == {0, id};
+        Some(callback) <- program.functions.get(address);
+        true <- callback.owner == Some(entry.address);
+        [param] <- callback.parameters;
+        [outer, other] <- pack.layout;
+        doc <- p.sources[0].doc;
+        Kind.LAMBDA <- doc.tree.nodes[id].kind;
+        [add, right] <- doc.children(callback.result);
+        Tag.ADD <- doc.tree.nodes[add].anchor.tag;
+        [x, left] <- doc.children(add);
+        refs <- p.calls[0].references;
+        true <- refs.get(x) == Some(param) and refs.get(left) == Some(outer) and refs.get(right) == Some(other);
+        Some(sum) <- callback.code.get(add);
+        Some(binary) <- sum.binary;
+        true <- binary.mask == 3 and binary.left == Provider.INTEGER and binary.right == Provider.INTEGER;
+        true <- sum.operator == Operator.ADD and sum.inputs == [param, outer] and outer != other;
+        [call] <- slots(body, Op.CALL);
+        Some(apply) <- body.code.get(call);
+        true <- linked(p, call, apply);
+        Some(target) <- apply.target;
+        Some(loop) <- program.functions.get(target);
+        [again] <- slots(loop, Op.LOCAL_CALL);
+        Some(recur) <- loop.code.get(again);
+        true <- recur.target == Some(target) and linked(p, again, recur) and loop.tails.contains(again);
+        [_] <- slots(loop, Op.INVOKE)
+    } else { _ -> None };
+    Some(Site(entry.address, add, sum {inputs: [param, other]})).
+
+/** A unary type constructor transports a function from Int to Bool. */
+pub polymorphism(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [id] <- slots(body, Op.CLOSURE);
+        Some(pack) <- body.code.get(id);
+        Some(f) <- p.calls[0].named.get(id);
+        true <- pack.target == Some({f.module_id, f.function});
+        Some(result) <- body.code.get(body.result);
+        [equality, negation] <- result.inputs;
+        Some(eq) <- body.code.get(equality);
+        [apply, _] <- eq.inputs;
+        Some(call) <- body.code.get(apply);
+        true <- linked(p, apply, call);
+        Some(target) <- call.target;
+        Some(implementation) <- program.functions.get(target);
+        [_] <- slots(implementation, Op.INVOKE);
+        [_] <- slots(implementation, Op.MATCH);
+        Some(neg) <- body.code.get(negation);
+        [other] <- neg.inputs;
+        Some(g) <- body.code.get(other);
+        true <- linked(p, other, g) and g.target != pack.target
+    } else { _ -> None };
+    Some(Site(entry.address, id, pack {target: g.target})).
+
+/** The visible label is independent of the hidden witness in the empty slot. */
+pub abstract_slot(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [call] <- slots(body, Op.LOCAL_CALL);
+        Some(item) <- body.code.get(call);
+        true <- linked(p, call, item);
+        Some(address) <- item.target;
+        Some(keep) <- program.functions.get(address);
+        [a, b] <- keep.parameters;
+        true <- a != b and p.calls[0].references.get(keep.result) == Some(a);
+        Some(local) <- keep.code.get(keep.result);
+        true <- local.op == Op.LOCAL and local.inputs == [a];
+        Some(input) <- p.calls[0].values.get(a);
+        Some(other) <- p.calls[0].values.get(b);
+        Some(result) <- p.calls[0].values.get(call);
+        Some(owner) <- input.owner;
+        true <- owner.module_id == 0 and input.owner == other.owner and result.owner == input.owner;
+        ctx <- Context(p.sources, 0, p.scopes, p.layouts);
+        doc <- p.sources[0].doc;
+        Some([param]) <- type_parameters(ctx, owner);
+        key <- binder(doc, param);
+        Some(hidden) <- arguments(ctx, input, owner, [param]).get(key);
+        Some(peer) <- arguments(ctx, other, owner, [param]).get(key);
+        Some(returned) <- arguments(ctx, result, owner, [param]).get(key);
+        Some(target) <- hidden.owner;
+        true <- hidden.owner == peer.owner and hidden.owner == returned.owner and target.module_id == 0;
+        Kind.ALIAS <- doc.tree.nodes[target.declaration].kind;
+        Kind.EXISTENTIAL <- doc.tree.nodes[target.declaration - 1].kind
+    } else { _ -> None };
+    Some(Site(address, keep.result, local {inputs: [b]})).
+
+bound(p: Package, call: Int, input: ValueType, generic: Bool): Bool ->
+    when {
+        Some(site) <- p.calls[0].sites.get(call);
+        Some(target) <- site.decision.target;
+        Some(FixedArray(width, element)) <- input.fixed;
+        Provider.INTEGER <- provider(Context(p.sources, 0, p.scopes, p.layouts), element)
+    } else { _ -> false };
+    if {
+        not generic -> target.signature.generics.is_empty() and width == KnownWidth(2);
+        _ -> when {
+            [id] <- target.signature.generics;
+            doc <- p.sources[0].doc;
+            true <- width_binder(doc, id);
+            WidthParameter(0, ref) <- width;
+            true <- ref == id;
+            Some(instance) <- site.instance;
+            Some(value) <- instance.bindings.get(binder(doc, id));
+            Some(WidthArgument(KnownWidth(2))) <- value.fixed
+        } else { _ -> false };
+        true
+    }.
+
+/** Width is static. The dynamic index retains its bounds check. */
+pub array(p: Package, program: Program, generic: Bool): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [id] <- slots(body, Op.LIST);
+        Some(values) <- body.code.get(id);
+        doc <- p.sources[0].doc;
+        Kind.ARRAY <- doc.tree.nodes[id].kind;
+        [first, second] <- doc.children(id);
+        true <- values.inputs == [first, second] and first != second;
+        [call] <- slots(body, Op.CALL);
+        Some(item) <- body.code.get(call);
+        true <- linked(p, call, item);
+        Some(address) <- item.target;
+        Some(read) <- program.functions.get(address);
+        [xs, i] <- read.parameters;
+        Some(input) <- p.calls[0].values.get(xs);
+        true <- bound(p, call, input, generic);
+        Some(index) <- read.code.get(read.result);
+        Some(binding) <- index.intrinsic;
+        true <- binding.operation == Primitive.LIST_INDEX and index.inputs == [xs, i]
+    } else { _ -> None };
+    Some(Site(entry.address, id, values {inputs: [second, first]})).
+
+/** Check the field reader against its resolved structural obligation. */
+pub evidence(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [id] <- slots(body, Op.CALL);
+        Some(call) <- p.calls[0].sites.get(id);
+        [witness] <- call.readers;
+        Some(item) <- body.code.get(id);
+        true <- linked(p, id, item) and witness.position == 0;
+        [row, reader] <- item.inputs;
+        Some(record) <- body.code.get(row);
+        true <- record.op == Op.RECORD and record.layout == [1, 0];
+        Some(pack) <- body.code.get(reader);
+        Some(target) <- pack.target;
+        Some(callback) <- program.functions.get(target);
+        true <- callback.owner == Some(entry.address);
+        [param] <- callback.parameters;
+        Some(field) <- callback.code.get(callback.result);
+        true <- field.op == Op.PROJECT and field.inputs == [param, witness.position]
+    } else { _ -> None };
+    Some(Site(entry.address, callback.result, field {inputs: [param, 1]})).
+
+/** The empty launch alone cannot distinguish an argument read from zero. */
+pub host(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        [id] <- slots(body, Op.INTRINSIC);
+        Some(call) <- p.calls[0].sites.get(id);
+        Some(target) <- call.decision.target;
+        true <- target.module_id >= p.platform_start and call.arguments.is_empty();
+        Some(item) <- body.code.get(id);
+        Some(binding) <- item.intrinsic;
+        true <- binding.operation == Primitive.ARG_COUNT and item.provider == Provider.INTEGER
+    } else { _ -> None };
+    Some(Site(entry.address, id, item {op: Op.CONSTANT, intrinsic: None, constant: Some(IntValue(0))})).

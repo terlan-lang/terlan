@@ -1,0 +1,24 @@
+module calculus.PolymorphismTest.
+
+type Some[T](value: T).
+type None.
+type Option[T] = Some[T] | None.
+
+trait Apply[F[_]] {
+    (f: F[(A) -> B]) apply(x: F[A]): F[B].
+}.
+
+impl Apply for Option {
+    (f: Option[(I) -> O]) apply(x: Option[I]): Option[O] ->
+        case {f, x} {
+            {Some(g), Some(v)} -> Some(g(v));
+            _ -> None
+        }.
+}.
+
+positive(n: Int): Bool -> n > 0.
+negative(n: Int): Bool -> n < 0.
+
+@test
+pub specialize(): Bool ->
+    Some(positive).apply(Some(7)) == Some(true) and not negative(7).

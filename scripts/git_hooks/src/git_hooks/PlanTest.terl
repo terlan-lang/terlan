@@ -390,7 +390,7 @@ pub mixed_test_only_changes_avoid_the_workspace_superset(): Bool ->
         Plan.execution_lanes(
             [
                 "crates/terlan/src/compiler/syntax/ebnf_test.rs",
-                "crates/terlan/src/quality/core_typing_spec_test.rs",
+                "crates/terlan/src/quality/cli_exact_selectors_test.rs",
                 "crates/terlan/src/runtime/native_boundary/metadata_test.rs",
                 "crates/terlan/src/runtime/native_boundary/dispatch_test/value.rs",
                 "crates/terlan/src/commands/emit_js/js_bindings_test.rs",

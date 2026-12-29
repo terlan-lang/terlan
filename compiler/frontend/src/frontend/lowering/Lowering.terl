@@ -6,14 +6,16 @@ import frontend.lowering.CallLowering.{application, capture_bounds, capture_read
 import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, local_read, mutable_receiver, output, parameters, put, record_slot, synthetic}.
 import frontend.lowering.Expectations.{expected_result, parameter, writeback}.
 import frontend.lowering.LiteralDecoder.{decoded, numeric, signed_literal}.
-import frontend.lowering.Patterns.{ArmIndex, exhaustive, for_subjects, ignored, plan}.
+import frontend.lowering.Patterns.{ArmIndex, exhaustive, for_subjects, ignored, plan, propagates}.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, branch_result, common, complete, representation, scalar, shape}.
 import frontend.lowering.TailCalls.{returning}.
 import frontend.lowering.{InstructionReuse, LoweredBody, PayloadType}.
+import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Bounds.
 import frontend.typing.CallTargets.{Target}.
+import frontend.typing.Calls.{Table}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{signature_scope}.
 import frontend.typing.ValueTypes.{Context, arithmetic_kind, atom_name, element, operator_result, provider, type_at, type_literal}.
@@ -22,7 +24,9 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Instruction.{Instruction, literal_provider}.
 import vm.executable.Op.{Op}.
+import vm.executable.Pattern.{Pattern}.
 import vm.executable.Provider.{Provider}.
+import vm.executable.TestKind.{TestKind}.
 import vm.executable.{Function, Rule}.
 import vm.runtime.RuntimeValue.{symbol}.
 
@@ -320,17 +324,32 @@ arm_type(frame: Frame, build: Build, arms: List[Rule], kind: Shape): Shape ->
             }
     }.
 
-bind_product(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+/**
+ * The failure arm captures the original subject in the binding node's
+ * private slot. A synthetic read returns it without repeating the RHS.
+ * The sequence checks its residual type once the continuation is known.
+ */
+bind_pattern(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     when {
         [pattern, rhs] <- frame.source.doc.children(id);
         subject <- output(build, rhs);
-        Some(test) <- plan(frame.context, frame.expectations, pattern, subject);
-        true <- test.always() or (test.product_binding()
-            and exhaustive(frame.context, frame.expectations, subject, [Rule(test, None, rhs)]))
+        Some(test) <- plan(frame.context, frame.expectations, pattern, subject)
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_PATTERN))
     };
-    Ok(emit(frame, build, id, Op.STORE, output(build, rhs), [rhs], None, None, [Rule(test, None, rhs)], [], [], None)).
+    let node = frame.source.doc.tree.nodes[id];
+    let clauses = [Rule(test, None, rhs)];
+    if {
+        test.always() or (test.product_binding() and exhaustive(frame.context, frame.expectations, subject, clauses)) ->
+            Ok(emit(frame, build, id, Op.STORE, subject, [rhs], None, None, clauses, [], [], None));
+        node.kind != Kind.REFUTABLE or not subject.known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_PATTERN));
+        _ ->
+            let slot = synthetic(frame, build);
+            let read = instruction(frame, node, Op.LOCAL, subject, [id], None, None, [], [], [], None);
+            let with_read = record_slot(build, slot, read, subject, build.lambdas, build.dependencies);
+            let fallback = Rule(Pattern(TestKind.CAPTURE, id, None, None, []), None, slot);
+            Ok(emit(frame, with_read, id, Op.GUARD, subject, [], None, None, clauses, [fallback], [], None))
+    }.
 
 match_expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     when {
@@ -397,19 +416,27 @@ returns(frame: Frame, build: Build, ids: List[Int], result: Shape): Bool ->
     case ids {
         [] -> true;
         [id | more] -> case build.code.get(id) {
-            Some(item) where item.op == Op.GUARD -> accepts(frame.context, result, output(build, id)) and returns(frame, build, more, result);
+            Some(item) where item.op == Op.GUARD ->
+                let actual = output(build, id);
+                let safe = if {
+                    frame.source.doc.tree.nodes[id].kind == Kind.REFUTABLE -> case item.clauses {
+                        [clause] -> propagates(frame.context, frame.expectations, actual, clause, result);
+                        _ -> false
+                    };
+                    _ -> accepts(frame.context, result, actual)
+                };
+                safe and returns(frame, build, more, result);
             _ -> returns(frame, build, more, result)
         }
     }.
 
-expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
-    let doc = frame.source.doc;
+expression(frame: Frame, doc: Document, calls: Table, build: Build, id: Int): Result[Build, Failure] ->
     let node = doc.tree.nodes[id];
     let kind = node.kind;
     // References and applications dominate a full project replay. Handle
     // these distinct node kinds before the less frequent syntax checks.
     if {
-        kind == Kind.REF -> case frame.package.calls[frame.module_id].references.get(id) {
+        kind == Kind.REF -> case calls.references.get(id) {
             Some(slot) ->
                 let bound = output(build, slot);
                 let actual = if {
@@ -417,7 +444,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
                     _ -> frame.expectations.binding(frame.context, slot)
                 };
                 Ok(put(frame, build, id, Op.LOCAL, actual, [slot], None, None));
-            None -> case frame.package.calls[frame.module_id].values.get(id) {
+            None -> case calls.values.get(id) {
                 Some(item) where not item.signature.is_empty() -> named_callback(frame, build, id);
                 Some(item) where provider(frame.context, item) == Provider.TYPE -> when {
                     Some(kind) <- type_literal(frame.context, node.anchor);
@@ -476,7 +503,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         kind == Kind.TUPLE or kind == Kind.ARRAY or kind == Kind.LIST or kind == Kind.PROJECTION -> aggregate(frame, build, id);
         kind == Kind.CONS -> Ok(build);
         kind == Kind.PAIR -> if {
-            node.first == id - 1 and not frame.package.calls[frame.module_id].references.contains_key(id - 1) ->
+            node.first == id - 1 and not calls.references.contains_key(id - 1) ->
                 Err(frame.source.failure(id - 1, DiagnosticCode.LOWER_BINDING));
             _ -> Ok(build)
         };
@@ -484,7 +511,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         kind == Kind.INDEX -> index_value(frame, build, id);
         kind == Kind.INDEX_TARGET -> Ok(build);
         kind == Kind.INTERPOLATED_VALUE or (kind == Kind.BINARY and (node.anchor.tag == Tag.RANGE or node.anchor.tag == Tag.IN)) ->
-            case frame.package.calls[frame.module_id].sites.get(id) {
+            case calls.sites.get(id) {
                 Some(call) where call.decision.target != None and call.instance != None -> application(frame, build, id);
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
             };
@@ -508,7 +535,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         kind == Kind.LET_BINDING and doc.tree.nodes[node.first].kind == Kind.BINDING
             and doc.tree.nodes[id - 1].first == node.first + 1 and output(build, id - 1).known() ->
             Ok(put(frame, build, id, Op.STORE, output(build, id - 1), [id - 1], None, None));
-        kind == Kind.LET_BINDING or kind == Kind.REFUTABLE -> bind_product(frame, build, id);
+        kind == Kind.LET_BINDING or kind == Kind.REFUTABLE -> bind_pattern(frame, build, id);
         kind == Kind.GROUP or kind == Kind.SEQUENCE ->
             let inputs = doc.children(id);
             let required = frame.expectations.required(id);
@@ -561,13 +588,16 @@ expose(frame: Frame, build: Build, id: Int): Build ->
         put(frame, next, id, Op.PROJECT, backing, [original, 0], None, None)
     }.
 
-body(frame: Frame, id: Int, end: Int, build: Build): Result[Build, Failure] ->
+// The document and resolved call table are fixed throughout this slice.
+// Only look up pending type obligations when the module has any. Keep
+// the original table separate from the plan refined for this body.
+body(frame: Frame, doc: Document, calls: Table, has_pending: Bool, id: Int, end: Int, build: Build): Result[Build, Failure] ->
     if {
         id > end -> Ok(build);
-        frame.package.calls[frame.module_id].expected.contains_key(id) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        _ -> case expression(frame, build, id) {
+        has_pending and calls.expected.contains_key(id) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        _ -> case expression(frame, doc, calls, build, id) {
             Err(issue) -> Err(issue);
-            Ok(next) -> body(frame, id + 1, end, expose(frame, next, id))
+            Ok(next) -> body(frame, doc, calls, has_pending, id + 1, end, expose(frame, next, id))
         }
     }.
 
@@ -632,7 +662,12 @@ pub (session: BodySession) advance(nodes: Int): Result[BodySession, Failure] ->
         nodes >= limit - first -> limit;
         _ -> first + nodes
     };
-    when { Ok(built) <- body(session.#frame, first, stop - 1, session.#built) } else { Err(issue) -> Err(issue) };
+    let frame = session.#frame;
+    let calls = frame.package.calls[frame.module_id];
+    let has_pending = not calls.expected.is_empty();
+    when { Ok(built) <- body(frame, frame.source.doc, calls, has_pending, first, stop - 1, session.#built) } else {
+        Err(issue) -> Err(issue)
+    };
     Ok(session {#cursor: stop, #built: built}).
 
 (session: BodySession) checked(): Result[Build, Failure] ->

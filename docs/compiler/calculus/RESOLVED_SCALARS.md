@@ -218,21 +218,17 @@ preservation of resource exhaustion remain outside the claim.
 
 The [index](../type_spec/terlan_core_typing_spec.toml) uses `core-subset`
 for structural CoreV0 membership. `proof-model-required` leaves the
-modeling obligation open. For example, the VariableReference row points
-to `formal-cli-phase-contract-gate` in [cli.mk](../../../crates/terlan/cli.mk).
-Its `run_phase_contract_fixtures_match_golden` [test](../../../crates/terlan/src/tests/mod.rs)
-compares resolution, diagnostics and CoreIR snapshots. The
-[identity fixture](../../../tests/fixtures/phase_contract/phase_core_identity.terl)
-and [golden](../../../tests/fixtures/phase_contract/phase_core_identity.core.golden)
-pair the function parameter X and its reference. This describes the
-indexed assertion. The self-hosted evidence here comes from the separate
-gate and changed-edge controls above.
+modeling obligation open. The VariableReference row points to
+`proof-correspondence-check`. Its [gate](../../../compiler/proof/correspondence.sh)
+checks the resolved reference and its emitted consumer, including
+the consistent rename and same-type redirection. The [inventory](README.md#rule-inventory-and-audit)
+distinguishes the historical profile from the self-hosted checks.
 
 | Rule and grammar production | Premises and conclusion | Self-hosted evidence and limit |
 |---|---|---|
 | T-Var, Binding | Nearest visible d with Γ(d) = T gives a reference of type T | `Calls.reference`, typed use and declaration, ordinary and folded reads. A same-type swap fails. |
 | T-Call, FunCallSuffix | Resolve a visible, applicable declaration. Check the arguments and instantiate its result. | `Calls.application`, `CallLowering` and [opaque dispatch](../TERLAN_CORE_TYPING_SPEC.md#monomorphic-opaque-construction-t-opaqueconstructor). Positive passes and wrong arity fails. General calls remain outside the scalar relation. |
-| T-Case, CaseExpr | Type the scrutinee and each arm under its pattern assumptions. Join results and check coverage. | `Lowering.match_expression` and `Patterns.exhaustive`. Only the separate [Positive client](../../../tests/language/opaque_admission/src/admission/PositiveTest.terl) exercises Ok and Err here. |
+| T-Case, CaseExpr | Type the scrutinee and each arm under its pattern assumptions. Join results and check coverage. | `Lowering.match_expression` and `Patterns.exhaustive`. [PatternTest](../../../compiler/calculus/fixtures/PatternTest.terl) exercises both tags and guard failure. |
 | T-ConstructorPattern, ConstructorPattern | Resolve the nominal constructor of the subject, check arity and payload patterns, extend Γ on success. | `PatternTypes.assign` and `Patterns.plan`. The Positive client binds both payloads. No general pattern simulation is claimed. |
 
 These are specification rules, a written derivation and executable

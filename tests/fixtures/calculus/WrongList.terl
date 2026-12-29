@@ -1,0 +1,9 @@
+import std.collections.List.
+
+module calculus.WrongList.
+
+first(values: List[String]): String -> values[0].
+
+@test
+pub reject_mixed_elements(): Bool ->
+    first(["left", 7]) == "left".

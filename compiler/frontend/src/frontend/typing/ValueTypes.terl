@@ -101,6 +101,15 @@ pub (context: Context) layout(target: Owner): Option[Layout] ->
     let key = {target.module_id, target.declaration};
     context.layouts.get(key).
 
+/** Keep each symbolic size in its declaring arena, even across imports. */
+pub type KnownWidth(length: Int).
+pub type WidthParameter(origin: Int, node: Int).
+pub type Width = KnownWidth | WidthParameter.
+
+pub type FixedArray(width: Width, element: ValueType).
+pub type WidthArgument(width: Width).
+pub type ArrayInfo = FixedArray | WidthArgument.
+
 pub struct ValueType {
     module_id: Int,
     node: Int,
@@ -110,7 +119,7 @@ pub struct ValueType {
     components: List[Option[ValueType]] = [],
     signature: List[ValueType] = [],
     absent: Bool = false,
-    fixed: Option[{Int, ValueType}] = None, // Array length and element, independent of storage.
+    fixed: Option[ArrayInfo] = None, // Keep a width argument distinct from a type.
 }.
 
 /**
@@ -527,6 +536,58 @@ applied_owner(context: Context, origin: Int, doc: Document, id: Int, bindings: M
     };
     Some(target).
 
+/** Recognize the declared kind, including the const binder wrapper. */
+pub width_binder(doc: Document, id: Int): Bool ->
+    when {
+        Kind.GENERIC <- doc.tree.nodes[id].kind;
+        [param] <- doc.children(id);
+        Kind.CONST_PARAM <- doc.tree.nodes[param].kind;
+        [_, kind] <- doc.children(param);
+        token <- doc.tree.nodes[kind].anchor
+    } else { _ -> false };
+    doc.text.utf8_slice(token.start, token.stop - token.start) == "Int".
+
+/** Inference can see a formal occurrence. Only a declaration can escape it. */
+pub resolved_width(context: Context, size: Width): Bool ->
+    case size {
+        KnownWidth(n) -> n >= 0;
+        WidthParameter(origin, id) -> width_binder(context.sources[origin].doc, id)
+    }.
+
+/** A declaration contributes a rigid width. A call may supply a literal. */
+pub width_argument(context: Context, id: Int): Option[ValueType] ->
+    let doc = context.sources[context.current].doc;
+    let node = doc.tree.nodes[id];
+    let token = doc.tree.nodes[node.first].anchor;
+    let value = ValueType(context.current, id);
+    if {
+        width_binder(doc, id) -> Some(value {fixed: Some(WidthArgument(WidthParameter(context.current, id)))});
+        node.first != id - 1 or doc.tree.nodes[node.first].kind != Kind.TYPE_NAME -> None;
+        token.tag == Tag.INTEGER -> when { Some(n) <- integer(doc.text, token) } else { _ -> None };
+            Some(value {fixed: Some(WidthArgument(KnownWidth(n)))});
+        _ -> when {
+            Some(bound) <- context.variables.get(token.symbol);
+            Some(WidthArgument(_)) <- bound.fixed
+        } else { _ -> None };
+        Some(bound)
+    }.
+
+width(doc: Document, item: ValueType, id: Int): Option[Width] ->
+    let token = doc.tree.nodes[id].anchor;
+    if {
+        token.tag == Tag.INTEGER -> when { Some(n) <- integer(doc.text, token) } else { _ -> None };
+            Some(KnownWidth(n));
+        _ -> case item.bindings.get(token.symbol) {
+            Some(bound) -> case bound.fixed {
+                Some(WidthArgument(size)) -> Some(size);
+                _ -> None
+            };
+            // Only inference can use this unresolved type-name occurrence.
+            // A checked body must refer to a declared const parameter.
+            None -> Some(WidthParameter(item.module_id, id))
+        }
+    }.
+
 /**
  * Only an unqualified, otherwise unresolved Array can denote the built-in
  * type. Preserve the element's original owner and generic substitutions.
@@ -545,14 +606,12 @@ fixed_array(context: Context, doc: Document, item: ValueType, depth: Int): Value
         Kind.TYPE_ARGUMENT <- doc.tree.nodes[part].kind;
         [literal] <- doc.children(length);
         Kind.TYPE_NAME <- doc.tree.nodes[literal].kind;
-        number <- doc.tree.nodes[literal].anchor;
-        Tag.INTEGER <- number.tag;
-        Some(width) <- integer(doc.text, number)
+        Some(size) <- width(doc, item, literal)
     } else {
         _ -> item
     };
     let element = resolve_type(context, item.module_id, part, item.bindings, depth + 1);
-    item {fixed: Some({width, element})}.
+    item {fixed: Some(FixedArray(size, element))}.
 
 resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, ValueType], depth: Int): ValueType ->
     let doc = context.sources[module_id].doc;
@@ -731,7 +790,8 @@ pub arguments(context: Context, actual: ValueType, nominal_type: Owner, variable
  */
 pub indexed_element(context: Context, item: ValueType): Option[ValueType] ->
     case item.fixed {
-        Some({_, part}) -> Some(part);
+        Some(FixedArray(_, part)) -> Some(part);
+        Some(WidthArgument(_)) -> None;
         None -> element(context, item)
     }.
 

@@ -1,0 +1,6 @@
+import std.system.Arguments.
+
+module calculus.HostTest.
+
+@test
+pub reads_launch(): Bool -> Arguments.count() == 0.

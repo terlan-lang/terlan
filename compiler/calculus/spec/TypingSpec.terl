@@ -1,0 +1,146 @@
+import frontend.packages.Reader.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Validate the typing index against the specification, grammar and Make
+ * targets. Use the same bounded TOML reader as the package manifest.
+ */
+module spec.TypingSpec.
+
+struct Rules {
+    productions: Set[String],
+    gates: Set[String],
+}.
+
+terms(text: String, required: List[String]): Result[Unit, String] ->
+    case required {
+        [] -> Ok(Unit);
+        [term | more] where text.contains(term) -> terms(text, more);
+        [term | _] -> Err("missing required term ${term}")
+    }.
+
+/** All rows may point to a shared grammar rule or gate. Their names are unique. */
+required_rows(seen: Set[String], names: List[String]): Result[Int, String] ->
+    case names {
+        [] -> Ok(seen.size());
+        [name | more] where seen.contains(name) -> required_rows(seen, more);
+        [name | _] -> Err("missing required initial core form ${name}")
+    }.
+
+finish(seen: Set[String]): Result[Int, String] ->
+    required_rows(seen, [
+        "IntLiteral", "StringLiteral", "VariableReference", "TupleExpression",
+        "ListExpression", "NamedCall", "CaseExpression", "ConstructorPattern",
+        "TraitTargetCall", "TypeParameters"
+    ]).
+
+// Index only literal definitions, excluding variables, recipes and comments.
+definitions(lines: List[String], separator: String, names: Set[String]): Set[String] ->
+    case lines {
+        [] -> names;
+        [line | more] ->
+            let _add = case line.split_once(separator) {
+                Some({head, tail}) ->
+                    let name = head.trim();
+                    if {
+                        name == "" or name.contains(" ") or name.contains("\t") or name.contains("$")
+                            or name.starts_with(".") or name.starts_with("#") or line.starts_with("\t")
+                            or tail.starts_with("=") -> Unit;
+                        _ -> names.add(name)
+                    };
+                None -> Unit
+            };
+            definitions(more, separator, names)
+    }.
+
+valid_field(key: String): Bool ->
+    key == "name" or key == "ebnf" or key == "type_rule" or key == "core_ir" or key == "status" or key == "gate".
+
+valid_status(value: String): Bool ->
+    value == "core-subset" or value == "proof-model-required" or value == "runtime-boundary" or value == "artifact-only".
+
+validate(fields: Map[String, String], rules: Rules): Result[String, String] ->
+    when {
+        Some(name) <- fields.get("name");
+        Some(grammar) <- fields.get("ebnf");
+        Some(status) <- fields.get("status");
+        Some(gate) <- fields.get("gate");
+        true <- fields.contains_key("type_rule") and fields.contains_key("core_ir")
+    } else { _ -> Err("missing required field in [[forms]]") };
+    let syntax = if { rules.productions.contains(grammar) -> ""; _ -> " missing EBNF rule ${grammar}" };
+    let target = if { rules.gates.contains(gate) -> ""; _ -> " missing gate ${gate}" };
+    if {
+        not valid_status(status) -> Err("${name} has invalid status ${status}");
+        syntax != "" or target != "" -> Err("row ${name}${syntax}${target}");
+        _ -> Ok(name)
+    }.
+
+// Each form is a table with six nonempty string fields, in any order.
+fields(r: Reader, i: Int, row: Map[String, String]): Result[{Map[String, String], Int}, String] ->
+    if {
+        r.byte(i) < 0 or r.byte(i) == 91 -> Ok({row, i});
+        _ -> when { Ok({key, end}) <- r.key(i) } else { _ -> Err("invalid key at byte ${i}") };
+            if {
+                not valid_field(key) -> Err("unknown field ${key}");
+                row.contains_key(key) -> Err("duplicate field ${key}");
+                _ -> when {
+                    Ok(first) <- r.expect(end, 61);
+                    Ok({value, stop}) <- r.string(first);
+                    Ok(next) <- r.end_line(stop)
+                } else { _ -> Err("invalid string for ${key} at byte ${i}") };
+                when { false <- value.trim() == "" } else { _ -> Err("empty ${key} at byte ${i}") };
+                let _put = row.put(key, value);
+                fields(r, next, row)
+            }
+    }.
+
+rows(r: Reader, i: Int, seen: Set[String], rules: Rules): Result[Int, String] ->
+    if {
+        r.byte(i) < 0 -> finish(seen);
+        _ -> when {
+            91 <- r.byte(i);
+            91 <- r.byte(i + 1);
+            Ok({"forms", end}) <- r.key(r.spaces(i + 2));
+            93 <- r.byte(end);
+            93 <- r.byte(end + 1);
+            Ok(start) <- r.end_line(end + 2)
+        } else { _ -> Err("expected [[forms]] at byte ${i}") };
+        when {
+            Ok({row, next}) <- fields(r, start, Map[String, String]());
+            Ok(name) <- validate(row, rules)
+        } else { Err(issue) -> Err(issue) };
+        when { false <- seen.contains(name) } else { _ -> Err("duplicate core typing spec row ${name}") };
+        let _claim = seen.add(name);
+        rows(r, next, seen, rules)
+    }.
+
+/** Return the number of classified rows only after all inputs pass. */
+pub check(doc: String, index: String, ebnf: String, makefile: String): Result[Int, String] ->
+    when { Ok(_) <- terms(doc, [
+        "Gamma; Delta; Kappa; Constraints |- expr : Type", "CoreIR Preservation",
+        "core-subset", "proof-model-required", "runtime-boundary", "artifact-only", "make core-typing-spec-check"
+    ]) } else { Err(issue) -> Err(issue) };
+    let r = Reader("docs/compiler/type_spec/terlan_core_typing_spec.toml", index);
+    when {
+        Ok({"schema", end}) <- r.key(r.skip(0));
+        Ok(version) <- r.expect(end, 61);
+        49 <- r.byte(version);
+        Ok(start) <- r.end_line(version + 1)
+    } else { _ -> Err("schema must be 1") };
+    let seen = Set[String]();
+    if {
+        r.byte(start) == 91 ->
+            let grammar = definitions(ebnf.split("\n"), "::=", Set[String]());
+            let targets = definitions(makefile.split("\n"), ":", Set[String]());
+            rows(r, start, seen, Rules(grammar, targets));
+        _ -> when {
+            Ok({"forms", key}) <- r.key(start);
+            Ok(open) <- r.expect(key, 61);
+            Ok({[], stop}) <- r.strings(open);
+            Ok(last) <- r.end_line(stop);
+            true <- last == index.byte_size()
+        } else { _ -> Err("expected forms after schema") };
+        finish(seen)
+    }.

@@ -1,0 +1,16 @@
+module calculus.WitnessEscape.
+
+opaque type Box[T].
+type Hidden = exists T. Box[T].
+type Empty.
+type Full[T](value: T).
+type Slot[T] = Full[T] | Empty.
+struct Envelope[T] {label: Int, slot: Slot[T]}.
+
+keep(a: Envelope[Hidden], b: Envelope[Hidden]): Envelope[Box[Int]] -> a.
+
+@test
+pub keep_abstract_argument(): Bool ->
+    let left = Envelope[Hidden](13, Empty);
+    let right = Envelope[Hidden](21, Empty);
+    keep(left, right).label == 13.

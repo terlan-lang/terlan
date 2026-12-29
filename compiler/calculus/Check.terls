@@ -1,0 +1,51 @@
+import calculus.Extensions.{abstract_slot, array, closure, evidence, host, polymorphism}.
+import calculus.Matching.{ordered, propagation}.
+import calculus.Replay.{Site, change, returns}.
+import frontend.linking.Package.{Package, load_project}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Artifact.{test_image}.
+import vm.executable.Program.
+
+inspect(label: String, p: Package, program: Program): Option[Site] ->
+    case label {
+        "Pattern" -> ordered(p, program);
+        "Binding" -> propagation(p, program);
+        "Array" -> array(p, program, false);
+        "Size" -> array(p, program, true);
+        "Abstract" -> abstract_slot(p, program);
+        "Closure" -> closure(p, program);
+        "Evidence" -> evidence(p, program);
+        "Host" -> host(p, program);
+        "Polymorphism" -> polymorphism(p, program);
+        _ -> None
+    }.
+
+check(): Bool ->
+    when {
+        Some(label) <- Arguments.get(0);
+        Some(source) <- Arguments.get(1);
+        Some(image) <- Arguments.get(2);
+        Ok(project) <- load_project([source], Some("std"), true, defaults());
+        Some({p, program, _}) <- test_image(project, image);
+        true <- p.platform_start == 1 and returns(program, [], true);
+        Some(site) <- inspect(label, p, program);
+        Some(mutant) <- change(program, site);
+        None <- inspect(label, p, mutant);
+        true <- inspect(label, p, program) == Some(site);
+        true <- if {
+            label == "Host" -> returns(mutant, [], true) and returns(program, ["x"], false) and returns(mutant, ["x"], true);
+            _ -> returns(mutant, [], false)
+        }
+    } else { _ -> false };
+    let {m, body} = site.address;
+    let id = site.id;
+    let outcomes = if { label == "Host" -> "empty=true/true one=false/true"; _ -> "original=true changed=false" };
+    let _trace = Console.println("case=${label} address=${m}/${body} slot=${id} ${outcomes}");
+    true.
+
+assert(check());
+Console.println("calculus checks passed").

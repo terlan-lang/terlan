@@ -1,0 +1,6 @@
+module calculus.WidthAsType.
+
+as_type[const N: Int](a: Array[N, Int]): N -> a.
+
+@test
+pub reject(): Bool -> as_type(#[1, 2]) == #[1, 2].

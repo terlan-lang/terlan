@@ -1,0 +1,10 @@
+import std.collections.List.
+
+module calculus.DataTest.
+
+first(values: List[String]): String -> values[0].
+
+@test
+pub keep_literal_and_list_order(): Bool ->
+    let pair = {first(["left", "right"]), 7};
+    pair == {"left", 7}.

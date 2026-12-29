@@ -6,7 +6,7 @@ ebnf = "Int"
 type_rule = "T-IntLiteral"
 core_ir = "Expr.int"
 status = "core-subset"
-gate = "formal-cli-phase-contract-gate"
+gate = "proof-correspondence-check"
 
 [[forms]]
 name = "StringLiteral"
@@ -14,7 +14,7 @@ ebnf = "StringLiteral"
 type_rule = "T-StringLiteral"
 core_ir = "Expr.binary"
 status = "core-subset"
-gate = "formal-cli-phase-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "VariableReference"
@@ -22,7 +22,7 @@ ebnf = "Binding"
 type_rule = "T-Var"
 core_ir = "Expr.var"
 status = "core-subset"
-gate = "formal-cli-phase-contract-gate"
+gate = "proof-correspondence-check"
 
 [[forms]]
 name = "TupleExpression"
@@ -30,7 +30,7 @@ ebnf = "TupleExpr"
 type_rule = "T-Tuple"
 core_ir = "Expr.tuple"
 status = "core-subset"
-gate = "formal-cli-a0-59-data-form-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "ListExpression"
@@ -38,7 +38,7 @@ ebnf = "ListExpr"
 type_rule = "T-List"
 core_ir = "Expr.list"
 status = "core-subset"
-gate = "formal-cli-a0-59-data-form-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "NamedCall"
@@ -46,7 +46,7 @@ ebnf = "FunCallSuffix"
 type_rule = "T-Call"
 core_ir = "Expr.call"
 status = "core-subset"
-gate = "formal-cli-a0-58-calls-and-references-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "CaseExpression"
@@ -54,7 +54,7 @@ ebnf = "CaseExpr"
 type_rule = "T-Case"
 core_ir = "Expr.caseOf"
 status = "core-subset"
-gate = "formal-cli-a0-57-keyword-expression-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "ConstructorPattern"
@@ -62,7 +62,7 @@ ebnf = "ConstructorPattern"
 type_rule = "T-ConstructorPattern"
 core_ir = "Pattern.constructor"
 status = "core-subset"
-gate = "formal-cli-a0-60-pattern-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "TraitTargetCall"
@@ -71,7 +71,7 @@ ebnf = "FunCallSuffix"
 type_rule = "T-TraitTargetCall"
 core_ir = "CoreCall.trait"
 status = "proof-model-required"
-gate = "formal-cli-a0-58-calls-and-references-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "TypeParameters"
@@ -79,7 +79,7 @@ ebnf = "TypeParams"
 type_rule = "K-TypeParams"
 core_ir = "CoreType.params"
 status = "proof-model-required"
-gate = "formal-cli-a0-55-function-clause-contract-gate"
+gate = "calculus-fragment-check"
 
 [[forms]]
 name = "OpaqueConstructor"
@@ -104,3 +104,131 @@ type_rule = "T-If"
 core_ir = "CHOICE"
 status = "proof-model-required"
 gate = "proof-correspondence-check"
+
+[[forms]]
+name = "GuardedArm"
+ebnf = "Clause"
+type_rule = "T-GuardedArm"
+core_ir = "MATCH predicate and expression"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "RefutableBinding"
+ebnf = "RefutableBinding"
+type_rule = "T-RefutableBinding"
+core_ir = "GUARD or STORE"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "LambdaExpression"
+ebnf = "LambdaExpr"
+type_rule = "T-Lambda"
+core_ir = "CLOSURE and INVOKE"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "ConstructorKind"
+ebnf = "HigherKindArity"
+type_rule = "K-Constructor"
+core_ir = "CALL with resolved trait implementation"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "FixedArray"
+ebnf = "ArrayExpr"
+type_rule = "T-Array"
+core_ir = "LIST and LIST_INDEX"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "StructuralReader"
+ebnf = "ImplicationConstraint"
+type_rule = "T-Reader"
+core_ir = "CLOSURE and PROJECT"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "BoolLiteral"
+ebnf = "ConfigBool"
+type_rule = "T-BoolLiteral"
+core_ir = "CONSTANT"
+status = "proof-model-required"
+gate = "proof-correspondence-check"
+
+[[forms]]
+name = "ScalarEquality"
+ebnf = "CmpOp"
+type_rule = "T-Equal"
+core_ir = "BINARY or LOCAL_LITERAL"
+status = "proof-model-required"
+gate = "proof-correspondence-check"
+
+[[forms]]
+name = "SignedComparison"
+ebnf = "CmpOp"
+type_rule = "T-Less"
+core_ir = "BINARY or LOCAL_LITERAL"
+status = "proof-model-required"
+gate = "proof-fusion-check"
+
+[[forms]]
+name = "ShortCircuitAnd"
+ebnf = "AndOp"
+type_rule = "T-And"
+core_ir = "BINARY"
+status = "proof-model-required"
+gate = "proof-correspondence-check"
+
+[[forms]]
+name = "SignedDivision"
+ebnf = "MulOp"
+type_rule = "T-Div"
+core_ir = "BINARY or LOCAL_LITERAL"
+status = "proof-model-required"
+gate = "proof-correspondence-check"
+
+[[forms]]
+name = "ExistentialCarrier"
+ebnf = "ExistentialType"
+type_rule = "K-Existential"
+core_ir = "Nominal type argument on a checked call"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "ArrayWidth"
+ebnf = "ConstTypeParam"
+type_rule = "K-ConstWidth"
+core_ir = "Rigid width or instantiated width"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "ArrayRead"
+ebnf = "IndexSuffix"
+type_rule = "T-ArrayRead"
+core_ir = "LIST_INDEX"
+status = "proof-model-required"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "LaunchCount"
+ebnf = "FunCallSuffix"
+type_rule = "T-LaunchCount"
+core_ir = "ARG_COUNT"
+status = "runtime-boundary"
+gate = "calculus-fragment-check"
+
+[[forms]]
+name = "SelfMailbox"
+ebnf = "FunCallSuffix"
+type_rule = "T-SelfMail"
+core_ir = "PROCESS_SEND and PROCESS_RECEIVE"
+status = "runtime-boundary"
+gate = "calculus-fragment-check"

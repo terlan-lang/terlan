@@ -124,6 +124,11 @@ Run `make proof-check` to exercise the constructive proof library and
 images from both self-hosted compiler paths. This focused gate also runs
 during `make check`. It uses the current toolchain without rebuilding it.
 
+Run `make calculus-check` to check the [resolved language fragment](docs/compiler/calculus/README.md)
+against freshly emitted VM programs. Run `make core-typing-spec-check`
+alone to validate the typing specification and rule index with the
+self-hosted tools.
+
 Run `make test-sources` to rebuild the compiler and test images from
 sources read and parsed by the interpreter. Each guest reads its file once.
 Large files share that snapshot across workers and split at declaration

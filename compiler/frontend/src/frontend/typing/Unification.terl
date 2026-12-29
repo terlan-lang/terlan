@@ -4,7 +4,7 @@ import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.FieldOrder.
 import frontend.typing.MergeMode.{MergeMode}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, element, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, WidthArgument, applied, arguments, atom_name, atom_value, callback, element, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -348,15 +348,13 @@ nominal(context: Context, target: Owner, a: ValueType, b: ValueType, depth: Int,
 unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth -> None;
-        a.fixed != None or b.fixed != None -> when {
-            Some({width, first}) <- a.fixed;
-            Some({length, second}) <- b.fixed;
-            true <- width == length;
-            Some(part) <- unify(context, first, second, depth + 1, mode)
-        } else {
+        a.fixed != None or b.fixed != None -> case {a.fixed, b.fixed} {
+            {Some(WidthArgument(x)), Some(WidthArgument(y))} where x == y -> Some(a);
+            {Some(FixedArray(x, left)), Some(FixedArray(y, right))} where x == y ->
+                when { Some(part) <- unify(context, left, right, depth + 1, mode) } else { _ -> None };
+                Some(a {fixed: Some(FixedArray(x, part))});
             _ -> None
         };
-        Some(a {fixed: Some({width, part})});
         a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components -> Some(a);
         // A shared nominal owner excludes scalar widening and union lookup.
         // Generic arguments still merge recursively in the requested mode.

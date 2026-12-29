@@ -313,7 +313,7 @@ pub binder(doc: Document, id: Int): Int ->
         _ -> node.anchor.symbol
     }.
 
-contains_parameter(doc: Document, ids: List[Int], symbol: Int): Bool ->
+pub contains_parameter(doc: Document, ids: List[Int], symbol: Int): Bool ->
     case ids {
         [] -> false;
         [id | more] -> binder(doc, id) == symbol or contains_parameter(doc, more, symbol)

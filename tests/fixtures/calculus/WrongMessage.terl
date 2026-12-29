@@ -1,0 +1,12 @@
+import std.vm.{Message, Process}.
+
+module calculus.WrongMessage.
+
+@test
+pub ordered_mail(): Bool ->
+    let p = Process.current[Int]();
+    _ <- p.send(Message.wrap[Bool](true));
+    _ <- p.send(Message.wrap[Int](29));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    first == 17 and second == 29.

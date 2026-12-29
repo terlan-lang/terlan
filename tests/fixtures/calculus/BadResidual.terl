@@ -1,0 +1,11 @@
+import std.core.Result.{Err, Ok, Result}.
+
+module calculus.BadResidual.
+
+convert(input: Result[Int, Int]): Result[Bool, Int] ->
+    Ok(3) <- input;
+    Ok(true).
+
+@test
+pub propagate(): Bool ->
+    convert(Ok(5)) == Ok(true).

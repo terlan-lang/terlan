@@ -74,3 +74,27 @@ pub paused_library_resumes_after_the_checked_root(): Bool ->
     };
     build.completed_modules() == 1 and warm.sources().files_read == 0
         and cold.sources().files_read == 1 and program == reference and runs(program).
+
+/**
+ * A direct call on the same local sum needs no scalar modules. The
+ * platform fixture intentionally has no Bool implementation. Rebinding
+ * the selector to a Bool argument must reopen that dependency.
+ */
+@test
+pub forwarding_on_a_local_sum_keeps_scalar_helpers_deferred(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "module app.Main. struct Present {value: Bool}. struct Empty {reason: Bool}. type Cell = Present | Empty. "
+        + "(value: Cell) is_false(): Bool -> true. ";
+    let tail = "pub main(): Bool -> Present(false).relay(false).";
+    let nominal = header + "(value: Cell) relay(flag: Bool): Bool -> value.is_false(). " + tail;
+    let scalar = header + "(other: Cell) relay(value: Bool): Bool -> value.is_false(). " + tail;
+    when {
+        Ok({first, small, program}) <- session.compile(path, nominal);
+        Err(issue) <- first.compile(path, scalar);
+        Err(cold) <- session.compile(path, scalar);
+        Ok({again, restored, copy}) <- first.compile(path, nominal)
+    } else { _ -> false };
+    small.sources.length() == 1 and restored.sources.length() == 1 and again.program_reused
+        and issue == cold and issue.issue.code == DiagnosticCode.PACKAGE_READ
+        and issue.path == "../programs/inputs/platform/core/Bool.terl" and program == copy and runs(program).

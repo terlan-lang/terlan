@@ -1,0 +1,6 @@
+module calculus.WrongWidth.
+
+at(xs: Array[2, Int], i: Int): Int -> xs[i].
+
+@test
+pub read_index(): Bool -> at(#[23], 1) == 23.

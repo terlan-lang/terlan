@@ -1,0 +1,58 @@
+import calculus.Extensions.{host}.
+import calculus.Replay.{change, returns}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{arguments, options}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.test.Fixture.{run as verify}.
+import verification.Artifact.{test_image}.
+
+/**
+ * Prepare the actual platform imports in metered stages, then lower each
+ * application again. Require the exact bytes emitted by the cold native
+ * driver before executing or changing the independently lowered image.
+ */
+module calculus.PlatformTest.
+
+@test
+pub optional_payload_can_change_after_staged_linking(): Bool ->
+    verify(options(), (input) ->
+        when {
+            Ok(library) <- input;
+            Some(dir) <- Arguments.get(0);
+            Ok(source) <- File.read_text_bounded("../calculus/fixtures/OptionalTest.terl", 4096);
+            Ok({_, package}) <- library.session.link("calculus/OptionalTest.terl", source);
+            Some({p, program, _}) <- test_image(package, dir + "/native-Optional.bin")
+        } else { _ -> false };
+        p.platform_start == 1 and returns(program, [], true)).
+
+@test
+pub argument_count_distinguishes_the_launch_from_a_constant(): Bool ->
+    verify(arguments(), (input) ->
+        when {
+            Ok(library) <- input;
+            Some(dir) <- Arguments.get(0);
+            Ok(source) <- File.read_text_bounded("../calculus/fixtures/HostTest.terl", 4096);
+            Ok({_, package}) <- library.session.link("calculus/HostTest.terl", source);
+            Some({p, program, _}) <- test_image(package, dir + "/native-Host.bin");
+            true <- p.platform_start == 1;
+            Some(site) <- host(p, program);
+            Some(mutant) <- change(program, site);
+            None <- host(p, mutant);
+            true <- host(p, program) == Some(site)
+        } else { _ -> false };
+        returns(program, [], true) and returns(mutant, [], true)
+            and returns(program, ["x"], false) and returns(mutant, ["x"], true)).
+
+@test
+pub pure_declarations_cannot_read_the_launch(): Bool ->
+    verify(arguments(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(source) <- File.read_text_bounded("../../tests/fixtures/calculus/ImpureRead.terl", 4096);
+            Err(issue) <- library.program(source, "calculus/ImpureRead.terl", Mode.TEST)
+        } else { _ -> false };
+        issue.issue.code == DiagnosticCode.EFFECT_PURE).

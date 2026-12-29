@@ -1,0 +1,56 @@
+import calculus.Replay.{Site, change, returns, slots}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library, lists}.
+import frontend.lowering.CompilerSession.{begin_lowering}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Kind.{Kind}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.test.Fixture.{run as verify}.
+import vm.executable.Op.{Op}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+/** Relate the data forms in the typing index to emitted operations. */
+module calculus.DataFormsTest.
+
+check(library: Library): Bool ->
+    when {
+        Ok(source) <- File.read_text_bounded("../calculus/fixtures/DataTest.terl", 4096);
+        Ok({_, package}) <- library.session.link("calculus/DataTest.terl", source);
+        Ok(session) <- begin_lowering(package, Mode.TEST, false);
+        Ok({p, program}) <- session.finish();
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({copy, true}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Some(body) <- copy.functions.get(entry.address);
+        [id] <- slots(body, Op.LIST);
+        Some(values) <- body.code.get(id);
+        doc <- p.sources[0].doc;
+        Kind.LIST <- doc.tree.nodes[id].kind;
+        [a, b] <- doc.children(id);
+        true <- values.inputs == [a, b] and a != b;
+        Some(left) <- body.code.get(a);
+        Some(right) <- body.code.get(b);
+        true <- left.constant == Some(StringValue("left")) and right.constant == Some(StringValue("right"));
+        [_, _] <- slots(body, Op.TUPLE);
+        Some(mutant) <- change(copy, Site(entry.address, id, values {inputs: [b, a]}))
+    } else { _ -> false };
+    returns(copy, [], true) and returns(mutant, [], false).
+
+@test
+pub literal_order_survives_list_construction_and_tuple_comparison(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library)).
+
+@test
+pub a_list_of_strings_rejects_an_integer(): Bool ->
+    verify(lists(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(source) <- File.read_text_bounded("../../tests/fixtures/calculus/WrongList.terl", 4096);
+            Err(issue) <- library.program(source, "calculus/WrongList.terl", Mode.TEST)
+        } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).

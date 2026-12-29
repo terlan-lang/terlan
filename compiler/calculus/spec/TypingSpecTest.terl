@@ -1,0 +1,80 @@
+import spec.TypingSpec.{check}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+
+/** Exercise the validator independently of the checked-in index. */
+module spec.TypingSpecTest.
+
+document(): String ->
+    "Gamma; Delta; Kappa; Constraints |- expr : Type\nCoreIR Preservation\ncore-subset proof-model-required "
+        + "runtime-boundary artifact-only make core-typing-spec-check".
+
+row(name: String): String ->
+    "\n[[forms]]\nname = '" + name + "'\nebnf = 'Int'\ntype_rule = 'T-Int'\n"
+        + "core_ir = 'CONSTANT'\nstatus = 'core-subset'\ngate = 'example'\n".
+
+append(names: List[String], output: String): String ->
+    case names {
+        [] -> output;
+        [name | more] -> append(more, output + row(name))
+    }.
+
+seed(): String ->
+    append(["IntLiteral", "StringLiteral", "VariableReference", "TupleExpression",
+        "ListExpression", "NamedCall", "CaseExpression", "ConstructorPattern",
+        "TraitTargetCall", "TypeParameters"], "schema = 1\n").
+
+sample(index: String): Result[Int, String] ->
+    check(document(), index, "Int ::= DecimalInt .\n", "example: extra\n").
+
+fails(index: String, term: String): Bool ->
+    case sample(index) { Err(message) -> message.contains(term); _ -> false }.
+
+@test
+pub accepts_initial_classifications(): Bool ->
+    sample(seed()) == Ok(10).
+
+@test
+pub rejects_extra_evidence_fields(): Bool ->
+    fails(seed() + "claim = 'verified'\n", "unknown field claim").
+
+@test
+pub requires_initial_rows(): Bool ->
+    fails("schema = 1\nforms = []\n", "IntLiteral").
+
+@test
+pub rejects_unsupported_status(): Bool ->
+    let form = row("IntLiteral").replace("core-subset", "unverified-claim");
+    fails("schema = 1" + form, "invalid status").
+
+@test
+pub reports_missing_grammar_production_and_gate(): Bool ->
+    when { Err(message) <- check(document(), seed(), "", "") } else { _ -> false };
+    message.contains("missing EBNF rule Int") and message.contains("missing gate example").
+
+@test
+pub requires_the_typing_judgment_in_the_document(): Bool ->
+    when { Err(message) <- check("CoreIR Preservation", seed(), "", "") } else { _ -> false };
+    message.contains("Gamma; Delta; Kappa").
+
+@test
+pub rejects_bad_version_and_duplicate_row(): Bool ->
+    fails("schema = 2\n", "schema must be 1") and fails(seed() + row("IntLiteral"), "duplicate core typing spec row").
+
+@test
+pub rejects_empty_missing_and_duplicate_fields(): Bool ->
+    let input = "schema = 1" + row("IntLiteral");
+    fails(input.replace("'T-Int'", "'  '"), "empty type_rule")
+        and fails(input.replace("gate = 'example'", ""), "missing required field")
+        and fails(input + "name = 'Extra'\n", "duplicate field name").
+
+@test
+pub rejects_malformed_strings_and_tables(): Bool ->
+    fails("schema = 1\n[[forms]]\nname = 'unterminated\n", "invalid string")
+        and fails("schema = 1\n[forms]\n", "expected [[forms]]").
+
+@test
+pub similar_names_comments_and_assignments_are_not_definitions(): Bool ->
+    let makefile = "# example:\nexample-more:\nexample := value\n";
+    when { Err(message) <- check(document(), seed(), "IntList ::= Int .", makefile) } else { _ -> false };
+    message.contains("missing EBNF rule Int") and message.contains("missing gate example").

@@ -1,0 +1,112 @@
+import calculus.Replay.{Site, change}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library, mailboxes}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.CompilerSession.{begin_lowering}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.test.Fixture.{run as verify}.
+import vm.executable.Op.{Op}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.{Function, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/** Stage platform discovery under the same per-launch limits as the frontend tests. */
+module calculus.MailboxTest.
+
+operation(body: Function, id: Int, op: Primitive): Bool ->
+    when {
+        Some(item) <- body.code.get(id);
+        Op.INTRINSIC <- item.op;
+        Some(binding) <- item.intrinsic
+    } else { _ -> false };
+    binding.operation == op.
+
+subject(body: Function, id: Int): Option[Int] ->
+    when {
+        Some(item) <- body.code.get(id);
+        Op.STORE <- item.op;
+        [value] <- item.inputs
+    } else { _ -> None };
+    Some(value).
+
+receive_channel(body: Function, id: Int, channel: Int): Bool ->
+    when {
+        Some(call) <- subject(body, id);
+        Some(unwrap) <- body.code.get(call);
+        [read] <- unwrap.inputs;
+        true <- operation(body, read, Primitive.PROCESS_RECEIVE);
+        Some(receive) <- body.code.get(read);
+        Some(current) <- body.code.get(channel)
+    } else { _ -> false };
+    not current.layout.is_empty() and receive.layout == current.layout.
+
+ordered(p: Package, program: Program): Option[Site] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        Some(sequence) <- body.code.get(body.result);
+        Op.SEQUENCE <- sequence.op;
+        true <- sequence.inputs == p.sources[0].doc.children(body.result);
+        [handle, a, b, x, y, check] <- sequence.inputs;
+        Some(current) <- subject(body, handle);
+        true <- operation(body, current, Primitive.PROCESS_CURRENT);
+        Some(first) <- subject(body, a);
+        Some(second) <- subject(body, b);
+        true <- operation(body, first, Primitive.PROCESS_SEND) and operation(body, second, Primitive.PROCESS_SEND);
+        Some(left) <- body.code.get(first);
+        Some(right) <- body.code.get(second);
+        [sender, _] <- left.inputs;
+        [other, _] <- right.inputs;
+        true <- sender == handle and other == handle;
+        true <- receive_channel(body, x, current) and receive_channel(body, y, current)
+    } else { _ -> None };
+    Some(Site(entry.address, body.result, sequence {inputs: [handle, b, a, x, y, check]})).
+
+slices(program: Program, expected: Bool): Bool ->
+    when {
+        [entry] <- program.entries;
+        launch <- Launch([]);
+        Ok(full) <- program.execute_with(entry.address, launch, 10000, 64, 4096);
+        true <- full.value == BoolValue(expected);
+        small <- program.run_sliced(entry.address, launch, 10000, 64, 4096, 1, None);
+        packed <- program.run_sliced(entry.address, launch, 10000, 64, 4096, 7, None)
+    } else { _ -> false };
+    // A transfer can charge several steps in one slice. Compare the
+    // complete outcome and require both schedules to suspend.
+    small.result == Ok(full) and packed.result == Ok(full)
+        and small.slices > packed.slices and packed.slices > 1.
+
+check(library: Library): Bool ->
+    when {
+        Ok(source) <- File.read_text_bounded("../calculus/fixtures/MailTest.terl", 4096);
+        Ok({_, package}) <- library.session.link("calculus/MailTest.terl", source);
+        Ok(session) <- begin_lowering(package, Mode.TEST, false);
+        Ok({p, program}) <- session.finish();
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({copy, true}) <- ImageDecoder.decode(data);
+        Some(site) <- ordered(p, copy);
+        Some(mutant) <- change(copy, site);
+        None <- ordered(p, mutant)
+    } else { _ -> false };
+    slices(copy, true) and slices(mutant, false).
+
+@test
+pub fifo_survives_suspension_but_reordering_changes_the_result(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library)).
+
+@test
+pub mailbox_payload_must_match_the_channel(): Bool ->
+    verify(mailboxes(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(source) <- File.read_text_bounded("../../tests/fixtures/calculus/WrongMessage.terl", 4096);
+            Err(issue) <- library.program(source, "calculus/WrongMessage.terl", Mode.TEST)
+        } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).

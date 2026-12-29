@@ -1,0 +1,6 @@
+module calculus.WidthTypeArgument.
+
+at[const N: Int](xs: Array[N, Int], i: Int): Int -> xs[i].
+
+@test
+pub read_index(): Bool -> at[Int](#[11, 23], 1) == 23.

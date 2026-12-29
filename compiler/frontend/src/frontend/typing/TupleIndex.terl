@@ -1,28 +1,40 @@
-import frontend.syntax.Document.{Document, integer}.
+import frontend.syntax.Document.{Document, integer, integer_value}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import std.core.Option.{None, Option, Some}.
 
 /**
- * Only closed integer arithmetic can select a heterogeneous slot.
+ * Check closed integer indices without evaluating user code.
  * Never fold a call, lexical reference, overflow or division by zero.
  */
 module frontend.typing.TupleIndex.
 
 pub position(doc: Document, id: Int): Option[Int] ->
-    evaluate(doc, id, doc.tree.limits.depth).
+    evaluate(doc, id, doc.tree.limits.depth, false).
 
-evaluate(doc: Document, id: Int, depth: Int): Option[Int] ->
+/** Array bounds include signed expressions. Leave tuple selection unchanged. */
+pub array_position(doc: Document, id: Int): Option[Int] ->
+    evaluate(doc, id, doc.tree.limits.depth, true).
+
+evaluate(doc: Document, id: Int, depth: Int, signed: Bool): Option[Int] ->
     let node = doc.tree.nodes[id];
     let op = node.anchor.tag;
     if {
         depth <= 0 -> None;
         node.kind == Kind.LITERAL and op == Tag.INTEGER -> integer(doc.text, node.anchor);
-        node.kind == Kind.GROUP -> evaluate(doc, id - 1, depth - 1);
+        node.kind == Kind.GROUP -> evaluate(doc, id - 1, depth - 1, signed);
+        signed and node.kind == Kind.UNARY and op == Tag.SUB ->
+            let operand = doc.tree.nodes[id - 1];
+            if {
+                operand.kind == Kind.LITERAL and operand.anchor.tag == Tag.INTEGER -> integer_value(doc.text, operand.anchor, true);
+                _ -> when { Some(n) <- evaluate(doc, id - 1, depth - 1, signed) } else { _ -> None };
+                    let zero = 0;
+                    zero.checked_sub(n)
+            };
         node.kind == Kind.BINARY -> when {
             [left, right] <- doc.children(id);
-            Some(a) <- evaluate(doc, left, depth - 1);
-            Some(b) <- evaluate(doc, right, depth - 1)
+            Some(a) <- evaluate(doc, left, depth - 1, signed);
+            Some(b) <- evaluate(doc, right, depth - 1, signed)
         } else {
             _ -> None
         };

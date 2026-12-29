@@ -6,7 +6,6 @@ mod binary_descriptor_contract;
 mod cli;
 mod cli_exact_selectors;
 mod compiler_incremental_cache;
-mod core_typing_spec;
 mod cuda_package_availability;
 mod device_target_planner;
 mod dormant_runtime_code;

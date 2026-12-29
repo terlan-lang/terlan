@@ -1,0 +1,6 @@
+module calculus.WidthUnbound.
+
+at(xs: Array[N, Int]): Int -> xs[0].
+
+@test
+pub constant_index(): Bool -> at(#[11, 23]) == 11.

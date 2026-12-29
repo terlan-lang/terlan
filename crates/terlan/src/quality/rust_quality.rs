@@ -18,7 +18,6 @@ pub use super::cli_exact_selectors::{run_cli_exact_selectors, CliExactSelectorSu
 pub use super::compiler_incremental_cache::{
     run_compiler_incremental_cache, CompilerIncrementalCacheSummary,
 };
-pub use super::core_typing_spec::{run_core_typing_spec, CoreTypingSpecSummary};
 pub use super::cuda_package_availability::{
     run_cuda_package_availability, run_cuda_package_check, CudaPackageAvailabilitySummary,
 };

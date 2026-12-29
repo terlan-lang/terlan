@@ -9,7 +9,7 @@ import frontend.typing.Calls.{Table, bind_callback}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{abstract_collection}.
 import frontend.typing.Unification.{list_branch, record_branch, variant}.
-import frontend.typing.ValueTypes.{Context, ValueType, element, field_projection, substitute, type_at}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, element, field_projection, substitute, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -337,7 +337,7 @@ required_inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan
         };
         kind == Kind.ARRAY -> when {
             Some(item) <- plan.fixed_array(id);
-            Some({width, part}) <- item.fixed;
+            Some(FixedArray(KnownWidth(width), part)) <- item.fixed;
             ids <- doc.children(id);
             true <- width == ids.length()
         } else {
@@ -577,7 +577,11 @@ pub writeback(doc: Document, signature: Signature): Option[Int] ->
     }.
 
 pub expected_result(context: Context, signature: Signature, result: Int, actual: Option[ValueType]): Shape ->
-    let declared = type_at(context, context.current, result);
+    let raw = type_at(context, context.current, result);
+    let declared = if {
+        raw.fixed != None and not context.variables.is_empty() -> substitute(context, context.current, result, context.variables);
+        _ -> raw
+    };
     case writeback(context.sources[context.current].doc, signature) {
         Some(receiver) -> when {
             Some(owner) <- declared.owner;

@@ -1,0 +1,11 @@
+import std.core.Result.{Err, Ok, Result}.
+
+module calculus.BadErrorType.
+
+convert(input: Result[Int, Int]): Result[Bool, Bool] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+
+@test
+pub propagate(): Bool ->
+    convert(Ok(5)) == Ok(true).

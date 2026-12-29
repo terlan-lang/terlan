@@ -16,8 +16,8 @@ import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Primitives.{identify, managed_container}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{instantiate, receiver_types}.
-import frontend.typing.ValueTypes.{Context, ValueType, atom_value, collection, constructor_arity, indexed_element, provider, substitute, type_at}.
-import frontend.typing.{Bounds, Call, ExplicitArguments, FieldWitness, Obligation, Witness}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, WidthArgument, atom_value, collection, constructor_arity, indexed_element, provider, resolved_width, substitute, type_at, width_binder}.
+import frontend.typing.{Bounds, Call, ExplicitArguments, FieldWitness, Obligation, TupleIndex, Witness}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -164,6 +164,18 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
             Ok(emit(frame, build, id, Op.INTRINSIC, kind, args, None, None, [], [], [], Some(binding)))
     }.
 
+// A symbolic width has the same zero lower bound as a literal one.
+// Leave dynamic indices and arithmetic failures to execution.
+outside_array(frame: Frame, item: ValueType, index: Int): Bool ->
+    when {
+        Some(FixedArray(size, _)) <- item.fixed;
+        Some(position) <- TupleIndex.array_position(frame.source.doc, index)
+    } else { _ -> false };
+    position < 0 or case size {
+        KnownWidth(length) -> position >= length;
+        _ -> false
+    }.
+
 pub index_value(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     when { false <- frame.expectations.table.sites.contains_key(id) } else { _ -> application(frame, build, id) };
     let args = frame.source.doc.children(id);
@@ -191,6 +203,7 @@ pub index_value(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     };
     let kind = shape(frame.context, part);
     if {
+        outside_array(frame, list, index) -> Err(frame.source.failure(index, DiagnosticCode.LOWER_TYPE));
         not kind.known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         _ -> primitive_call(frame, build, id, kind, Primitive.LIST_INDEX, args)
     }.
@@ -259,19 +272,25 @@ bound_parameters(frame: Frame, origin: Int, ids: List[Int], bindings: Map[Int, V
         [] -> true;
         [id | more] ->
             let doc = frame.package.sources[origin].doc;
-            when {
-                [name | bounds] <- doc.children(id);
-                Kind.TYPE_NAME <- doc.tree.nodes[name].kind;
-                true <- valid_bounds(frame.package.sources[origin], bounds);
-                Some(item) <- bindings.get(binder(doc, id))
-            } else {
-                _ -> false
-            };
-            let _consumed = bindings.remove(binder(doc, id));
-            let arity = constructor_slots(doc, bounds, []).length();
+            let key = binder(doc, id);
+            when { Some(item) <- bindings.get(key) } else { _ -> false };
+            let _consumed = bindings.remove(key);
             let valid = if {
-                arity == 0 -> complete(frame.context, shape(frame.context, item), 0);
-                _ -> constructor_arity(frame.context, item, arity)
+                doc.tree.nodes[id].anchor.tag == Tag.CONST -> when {
+                    true <- width_binder(doc, id);
+                    Some(WidthArgument(size)) <- item.fixed
+                } else { _ -> false };
+                resolved_width(frame.context, size);
+                _ -> when {
+                    [name | bounds] <- doc.children(id);
+                    Kind.TYPE_NAME <- doc.tree.nodes[name].kind;
+                    true <- valid_bounds(frame.package.sources[origin], bounds)
+                } else { _ -> false };
+                let arity = constructor_slots(doc, bounds, []).length();
+                if {
+                    arity == 0 -> complete(frame.context, shape(frame.context, item), 0);
+                    _ -> constructor_arity(frame.context, item, arity)
+                }
             };
             valid and bound_parameters(frame, origin, more, bindings)
     }.

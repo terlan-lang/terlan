@@ -1,0 +1,5 @@
+module calculus.PartialScalar.
+
+@test
+pub partial(): Bool ->
+    case 1 { 1 -> true; 2 -> false }.

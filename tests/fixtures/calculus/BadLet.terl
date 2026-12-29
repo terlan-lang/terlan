@@ -1,0 +1,11 @@
+import std.core.Result.{Err, Ok, Result}.
+
+module calculus.BadLet.
+
+convert(input: Result[Int, Int]): Result[Bool, Int] ->
+    let Ok(value) = input;
+    Ok(value > 0).
+
+@test
+pub propagate(): Bool ->
+    convert(Ok(5)) == Ok(true) and convert(Err(37)) == Err(37).

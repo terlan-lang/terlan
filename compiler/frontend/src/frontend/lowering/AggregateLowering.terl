@@ -7,7 +7,7 @@ import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete,
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.typing.FieldDefault.
-import frontend.typing.ValueTypes.{ValueType, declared_slot, element}.
+import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType, declared_slot, element}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -324,7 +324,7 @@ pub aggregate(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             Ok(put(frame, build, id, Op.TUPLE, product(components(build, inputs, [])), inputs, None, None));
         doc.tree.nodes[id].kind == Kind.ARRAY -> when {
             Some(item) <- frame.expectations.fixed_array(id);
-            Some({length, part}) <- item.fixed;
+            Some(FixedArray(KnownWidth(length), part)) <- item.fixed;
             true <- inputs.length() == length and complete(frame.context, shape(frame.context, part), 0);
             true <- homogeneous(frame, build, shape(frame.context, part), inputs)
         } else {

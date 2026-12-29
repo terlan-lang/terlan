@@ -1,0 +1,7 @@
+import std.system.Arguments.
+
+module calculus.ImpureRead.
+
+@pure
+@test
+pub reads_launch(): Bool -> Arguments.count() == 0.

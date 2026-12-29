@@ -115,9 +115,12 @@ pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
             // A projection never invokes a receiver. A selector followed by
             // arguments can, including a type argument list before the call.
             // Keep bare qualifiers for named function references as well.
-            // Preserve the address of a call result until its owner is known.
+            // Keep the address of a call result or a leading receiver
+            // call for discovery. The linker must confirm the owner.
             let deferred = kind == Kind.SELECT and not p.dispatch and (
                 (first + 1 == position and mark.current.tag == Tag.UPPER and p.nodes[first].kind == Kind.REF)
+                or (first + 1 == position and first > 0 and mark.current.tag == Tag.NAME and p.at(Tag.LP)
+                    and p.nodes[first].kind == Kind.REF and p.nodes[first - 1].kind == Kind.RETURN_TYPE)
                 or (position > first and p.nodes[position - 1].kind == Kind.APPLY
                     and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP))));
             let checks = case kind {

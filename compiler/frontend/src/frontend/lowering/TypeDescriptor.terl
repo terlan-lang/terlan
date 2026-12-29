@@ -1,7 +1,7 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.lowering.RuntimeTypes.{Shape, shape}.
 import frontend.syntax.Document.{Document}.
-import frontend.typing.ValueTypes.{Context, ValueType, arguments, type_parameters}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, arguments, type_parameters}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider, vocabulary}.
@@ -34,7 +34,8 @@ pub node(context: Context, kind: Shape): Option[{Int, Int, List[Shape]}] ->
         Some({0, code, []});
         _ -> when { Some(item) <- kind.applied } else { _ -> None };
         case item.fixed {
-            Some({length, element}) -> Some({-2, length, [shape(context, element)]});
+            Some(FixedArray(KnownWidth(length), element)) -> Some({-2, length, [shape(context, element)]});
+            Some(_) -> None;
             None -> when {
                 Some(owner) <- item.owner;
                 Some(params) <- type_parameters(context, owner);

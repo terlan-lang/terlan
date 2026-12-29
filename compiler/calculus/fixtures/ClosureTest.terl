@@ -1,0 +1,11 @@
+module calculus.ClosureTest.
+
+again(x: Int, f: (Int) -> Int, n: Int): Int ->
+    if { n == 0 -> f(x); _ -> again(x, f, n - 1) }.
+
+@test
+pub capture_survives_tail_calls(): Bool ->
+    let offset = 17;
+    let other = 13;
+    let y = again(4, (x) -> x + offset - other, 3);
+    y == 8.

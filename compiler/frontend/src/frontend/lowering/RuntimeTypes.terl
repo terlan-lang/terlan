@@ -3,7 +3,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Unification.{admits, admits_scalar, matching_parts, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, atom_value, callback, element, numeric, provider, substitute, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, arguments, atom_name, atom_value, callback, element, numeric, provider, resolved_width, substitute, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -74,7 +74,12 @@ pub shape(context: Context, item: ValueType): Shape ->
                 _ -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)}
             };
         None where not item.signature.is_empty() -> callable(context, item.signature, item.signature, []);
-        None where item.fixed != None or not item.labels.is_empty() ->
+        None where item.fixed != None -> case item.fixed {
+            Some(FixedArray(size, _)) where resolved_width(context, size) ->
+                Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
+            _ -> scalar(Provider.ORDINARY)
+        };
+        None where not item.labels.is_empty() ->
             Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
         None where not item.components.is_empty() -> tuple_items(context, item.components, []);
         None ->
@@ -152,8 +157,8 @@ pub complete(context: Context, kind: Shape, depth: Int): Bool ->
             None where not kind.callback.is_empty() -> complete_parts(context, kind.callback, depth);
             None -> complete_parts(context, kind.parts, depth);
             Some(item) where item.fixed != None -> case item.fixed {
-                Some({_, part}) -> complete(context, shape(context, part), depth + 1);
-                None -> false
+                Some(FixedArray(_, part)) -> complete(context, shape(context, part), depth + 1);
+                _ -> false
             };
             Some(item) where not item.labels.is_empty() ->
                 complete(context, tuple_items(context, item.components, []), depth + 1);

@@ -3,7 +3,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.typing.Substitutions.{infer_union}.
 import frontend.typing.Unification.{admits, empty_list, merge, variant}.
-import frontend.typing.ValueTypes.{Context, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
 import frontend.typing.{Call, FieldOrder}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -388,7 +388,7 @@ pub aggregate(context: Context, id: Int, ids: List[Int], values: Map[Int, ValueT
             Some(tuple_value(context.current, id, components(ids, values, [])));
         doc.tree.nodes[id].kind == Kind.ARRAY -> case branches(context, ids, values, None) {
             None -> None;
-            Some(part) -> Some(ValueType(context.current, id, fixed = Some({ids.length(), part})))
+            Some(part) -> Some(ValueType(context.current, id, fixed = Some(FixedArray(KnownWidth(ids.length()), part))))
         };
         ids.is_empty() -> collection(context, id, None);
         _ -> case branches(context, ids, values, None) {
