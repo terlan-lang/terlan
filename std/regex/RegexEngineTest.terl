@@ -1,0 +1,146 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.regex.Regex.
+import std.test.Test.{assert, assert_equal}.
+
+module std.regex.RegexEngineTest.
+
+@test
+pub digests_use_anchored_exact_counts(): Bool ->
+    let value = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    when { Ok(pattern) <- Regex.compile("^[0-9a-f]{64}$") } else { _ -> false };
+    assert(pattern.is_match(value) and not pattern.is_match("0" + value)
+        and not pattern.is_match(value + "\n") and not pattern.is_match("0123456789abcdef")).
+
+@test
+pub revisions_reject_invalid_characters(): Bool ->
+    when { Ok(pattern) <- Regex.compile("^[0-9a-f]{40}$") } else { _ -> false };
+    assert(pattern.is_match("0123456789abcdef0123456789abcdef01234567")
+        and not pattern.is_match("0123456789abcdef0123456789abcdef0123456g")).
+
+@test
+pub split_workflow_at_job_boundaries(): Bool ->
+    when { Ok(pattern) <- Regex.compile("\n  [A-Za-z0-9_-]+:\n") } else { _ -> false };
+    assert_equal(["before", "    steps:", "tail"], pattern.split("before\n  prepare_1:\n    steps:\n  build-x:\ntail")).
+
+@test
+pub unicode_classes_use_original_byte_spans(): Bool ->
+    when { Ok(pattern) <- Regex.compile("\\b(\\w+)\\s+(\\d+)\\b") } else { _ -> false };
+    assert_equal(Some("東京"), pattern.capture("!東京　١٢!", 1))
+        and assert_equal(Some("١٢"), pattern.capture("!東京　١٢!", 2)).
+
+@test
+pub simple_case_folding_is_scoped(): Bool ->
+    when { Ok(pattern) <- Regex.compile("(?i:σk[a-z])Z") } else { _ -> false };
+    assert_equal(Some("ςKſZ"), pattern.find("ςKſz ςKſZ")).
+
+@test
+pub leftmost_branch_wins_before_longer_branch(): Bool ->
+    when {
+        Ok(first) <- Regex.compile("ab|abcd|bc");
+        Ok(second) <- Regex.compile("abcd|ab|bc")
+    } else { _ -> false };
+    assert_equal(Some("ab"), first.find("xabcd")) and assert_equal(Some("ab"), second.find("xabc")).
+
+@test
+pub greedy_and_lazy_groups_keep_their_own_captures(): Bool ->
+    when { Ok(pattern) <- Regex.compile("^(a{1,3}?)(a{2,})$") } else { _ -> false };
+    assert_equal(Some("a"), pattern.capture("aaaaa", 1)) and assert_equal(Some("aaaa"), pattern.capture("aaaaa", 2)).
+
+@test
+pub capture_replacement_expands_names_and_literal_dollars(): Bool ->
+    when { Ok(pattern) <- Regex.compile("(?<name>[a-z]+)([0-9])?") } else { _ -> false };
+    assert_equal("a:1/$/a1 b:/$/b", pattern.replace("a1 b", "\${name}:$2/$$/$0"))
+        and assert_equal(None, pattern.capture("b", 2)).
+
+@test
+pub empty_matches_advance_by_scalar(): Bool ->
+    when { Ok(empty) <- Regex.compile(""); Ok(star) <- Regex.compile("a*") } else { _ -> false };
+    assert_equal(["", "é", "🐈", ""], empty.split("é🐈"))
+        and assert_equal(["aa", ""], star.find_all("aaé"))
+        and assert_equal("-é-🐈-", empty.replace("é🐈", "-")).
+
+@test
+pub anchors_respect_lines_and_search_offsets(): Bool ->
+    when {
+        Ok(lines) <- Regex.compile("(?m)^a$");
+        Ok(absolute) <- Regex.compile("\\Aa\\z");
+        Ok(single) <- Regex.compile("(?s)^a.b$")
+    } else { _ -> false };
+    assert_equal(["a", "a"], lines.find_all("a\nb\na"))
+        and assert_equal([1, 3], absolute.matching_line_numbers("a\r\nb\na"))
+        and assert(single.is_match("a\nb") and not absolute.is_match("a\n")).
+
+@test
+pub invalid_syntax_reports_byte_offsets(): Bool ->
+    case Regex.compile("é[z-a]") {
+        Err(issue) -> assert_equal(4, issue.offset);
+        _ -> false
+    }.
+
+@test
+pub malformed_or_excessive_repetition_fails_before_expansion(): Bool ->
+    assert(Regex.compile("a{4,2}").is_err() and Regex.compile("(ab){4096}").is_err()
+        and Regex.compile("a{999999999999999999999999999999}").is_err()
+        and Regex.compile("a{2").is_err() and Regex.compile("*a").is_err()).
+
+@test
+pub invalid_classes_groups_and_escapes_fail_explicitly(): Bool ->
+    assert(Regex.compile("[a-").is_err() and Regex.compile("a)").is_err()
+        and Regex.compile("(?ii)").is_err() and Regex.compile("(?i-)").is_err()
+        and Regex.compile("(?=x)").is_err() and Regex.compile("\\1").is_err()
+        and Regex.compile("(?P<x>a)(?P<x>b)").is_err() and Regex.compile("\\").is_err()).
+
+@test
+pub ambiguous_nested_repetitions_do_not_backtrack(): Bool ->
+    when { Ok(pattern) <- Regex.compile("^(a|aa|a?)*b$") } else { _ -> false };
+    assert(not pattern.is_match("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).
+
+@test
+pub literal_escape_round_trip_includes_all_metacharacters(): Bool ->
+    let value = "é🐈\\.+*?()|[]{}^$#&-~";
+    when { Ok(pattern) <- Regex.compile(Regex.escape(value)) } else { _ -> false };
+    assert_equal(Some(value), pattern.find(value)).
+
+@test
+pub multipart_fields_exclude_control_bytes(): Bool ->
+    when {
+        Ok(pattern) <- Regex.compile(
+            "(?i)^form-data[ \\t]*;[ \\t]*name=\"([^\"\\x00-\\x1F]+)\"(?:[ \\t]*;[ \\t]*filename=\"([^\"\\x00-\\x1F]*)\")?$",
+        )
+    } else { _ -> false };
+    let value = "FORM-DATA; name=\"photo\"; filename=\"cat.jpg\"";
+    assert_equal(Some("photo"), pattern.capture(value, 1))
+        and assert_equal(Some("cat.jpg"), pattern.capture(value, 2))
+        and assert(not pattern.is_match("form-data; name=\"bad\nname\"")).
+
+@test
+pub scalar_escapes_validate_unicode_limits(): Bool ->
+    when { Ok(pattern) <- Regex.compile("\\x41\\u03C3\\x{1F408}\\U00000021") } else { _ -> false };
+    assert(pattern.is_match("Aσ🐈!") and Regex.compile("\\x{}").is_err()
+        and Regex.compile("\\uD800").is_err() and Regex.compile("\\x{110000}").is_err()).
+
+@test
+pub nullable_loops_terminate_and_keep_the_first_empty_capture(): Bool ->
+    when { Ok(pattern) <- Regex.compile("^(a?)*$") } else { _ -> false };
+    assert_equal(Some(""), pattern.capture("", 1))
+        and assert_equal(Some("a"), pattern.capture("aaa", 1)).
+
+@test
+pub nesting_limit_returns_a_typed_error_before_vm_depth_exhaustion(): Bool ->
+    let group = "((((((((((((((((((((((((((((((((((((((((((((((((x))))))))))))))))))))))))))))))))))))))))))))))))";
+    when { Ok(pattern) <- Regex.compile(group) } else { _ -> false };
+    assert(pattern.is_match("x") and Regex.compile("(" + group + ")").is_err()).
+
+double(text: String, times: Int): String ->
+    if { times == 0 -> text; _ -> double(text + text, times - 1) }.
+
+@test
+pub sparse_matches_skip_unrelated_bytes_without_losing_overlaps(): Bool ->
+    let block = double("    value: 12345678901234567\n", 10);
+    when {
+        Ok(jobs) <- Regex.compile("\n  [A-Za-z0-9_-]+:\n");
+        Ok(overlap) <- Regex.compile("aaab")
+    } else { _ -> false };
+    assert_equal([block, "end"], jobs.split(block + "\n  build-x:\nend"))
+        and assert_equal(Some("aaab"), overlap.find("猫aaaaab")).

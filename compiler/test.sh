@@ -697,6 +697,7 @@ pub main(): Option[Side] -> Some(2).'
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
+        ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl \
         ../../std/io/{Path,PathProperty}Test.terl \
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
         ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
@@ -714,6 +715,9 @@ pub main(): Option[Side] -> Some(2).'
             */NumberTest.terl) count=5 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
+            */RegexTest.terl) count=14 ;;
+            */RegexEngineTest.terl) count=20 ;;
+            */RegexPropertyTest.terl) count=1 ;;
             */PathTest.terl) count=11 ;;
             */Sha256Test.terl) count=12 ;;
             */PathPropertyTest.terl) count=1 ;;
@@ -1013,6 +1017,8 @@ case "${1:-}" in
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
+        check_std_suite 35 ../../std/regex/{Regex,Pattern,Program,CharacterData}.terl -- \
+            ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl
         check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl
         check_programs
         check_library_reuse

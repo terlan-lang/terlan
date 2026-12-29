@@ -378,16 +378,16 @@ compiler-owned validation annotation or a required standard-library trait.
 Use a bodyless typed declaration to select a native implementation:
 
 ```terlan
-module std.regex.Regex.
+module std.vm.DistributedState.
 
+@target.vm {process_mailbox: true}
 @compiler.native
-pub matching_line_numbers(regex: Regex, text: String): List[Int].
+pub version(sequence: Int, node_id: String): Version.
 ```
 
 The default operation key is the module path with each segment converted to
 lower snake case, followed by the callable name. The declaration above binds to
-`std.regex.regex.matching_line_numbers`; `std.vm.DistributedState.version`
-binds to `std.vm.distributed_state.version`. Receiver methods use the same rule
+`std.vm.distributed_state.version`. Receiver methods use the same rule
 and include the receiver in their native parameter list.
 
 Keep an explicit key when a callable aliases a differently named operation:

@@ -1,0 +1,406 @@
+import std.collections.{List, Map}.
+import std.core.Result.{Err, Ok}.
+import std.core.UnicodeScalar.{scalar, width}.
+import std.core.{Result, String}.
+import std.regex.Program.{Accept, Band, Begin, Boundary, Digit, End, Fork, Jump, Mark, Member, Op, Program, Select, Space, Word}.
+
+/**
+ * Compile expressions directly to an ordered Thompson program. Counts are
+ * checked before expansion. An explicit stack holds the open groups.
+ */
+module std.regex.Pattern.
+
+max_code(): Int -> 4096.
+
+pub struct Issue {
+    offset: Int,
+    message: String,
+}.
+
+struct Flags {
+    insensitive: Bool = false,
+    lines: Bool = false,
+    dot_all: Bool = false,
+}.
+
+struct Parser {
+    text: String,
+    names: Map[String, Int],
+    pos: Int = 0,
+    groups: Int = 0,
+    flags: Flags = Flags(),
+}.
+
+struct Fragment {
+    cursor: Parser,
+    code: List[Op],
+}.
+
+struct Repeat {
+    stop: Int,
+    least: Int,
+    most: Int,
+}.
+
+byte(text: String, pos: Int): Int ->
+    if { pos >= text.byte_size() -> -1; _ -> text.utf8_byte_at(pos) }.
+
+(p: Parser) peek(): Int -> byte(p.text, p.pos).
+
+(p: Parser) skip(count: Int): Parser -> p {pos: p.pos + count}.
+
+(p: Parser) error(message: String): Issue -> Issue(p.pos, message).
+
+(p: Parser) one(op: Op): Fragment -> Fragment(p, [op]).
+
+(p: Parser) select_member(value: Member): Fragment ->
+    p.one(Select([value], false, p.flags.insensitive)).
+
+(p: Parser) literal(): {Parser, Member} ->
+    let first = p.peek();
+    let point = scalar(p.text, p.pos, first);
+    {p.skip(width(first)), Band(point, point)}.
+
+ascii_digit(c: Int): Bool -> c >= 48 and c <= 57.
+
+name_byte(c: Int): Bool ->
+    c == 95 or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or ascii_digit(c).
+
+pub name_end(text: String, pos: Int): Int ->
+    if { name_byte(byte(text, pos)) -> name_end(text, pos + 1); _ -> pos }.
+
+(p: Parser) hex(digits: Int, count: Int, value: Int): Result[{Parser, Member}, Issue] ->
+    let c = p.peek();
+    let digit = if {
+        ascii_digit(c) -> c - 48;
+        c >= 65 and c <= 70 -> c - 55;
+        c >= 97 and c <= 102 -> c - 87;
+        _ -> -1
+    };
+    if {
+        (digits > 0 and count == digits) or (digits == 0 and c == 125 and count > 0) ->
+            let stop = if { digits == 0 -> p.skip(1); _ -> p };
+            if {
+                value > 0x10FFFF or (value >= 0xD800 and value <= 0xDFFF) -> Err(p.error("Invalid Unicode scalar."));
+                _ -> Ok({stop, Band(value, value)})
+            };
+        digit < 0 or count >= 8 -> Err(p.error("Invalid hexadecimal escape."));
+        _ -> p.skip(1).hex(digits, count + 1, value * 16 + digit)
+    }.
+
+(p: Parser) escaped(): Result[{Parser, Member}, Issue] ->
+    let c = p.peek();
+    let next = p.skip(1);
+    case c {
+        -1 -> Err(p.error("Expected an escape after backslash."));
+        120 -> if { next.peek() == 123 -> next.skip(1).hex(0, 0, 0); _ -> next.hex(2, 0, 0) };
+        117 -> if { next.peek() == 123 -> next.skip(1).hex(0, 0, 0); _ -> next.hex(4, 0, 0) };
+        85 -> if { next.peek() == 123 -> next.skip(1).hex(0, 0, 0); _ -> next.hex(8, 0, 0) };
+        110 -> Ok({next, Band(10, 10)});
+        114 -> Ok({next, Band(13, 13)});
+        116 -> Ok({next, Band(9, 9)});
+        102 -> Ok({next, Band(12, 12)});
+        118 -> Ok({next, Band(11, 11)});
+        97 -> Ok({next, Band(7, 7)});
+        100 -> Ok({next, Digit(true)});
+        68 -> Ok({next, Digit(false)});
+        119 -> Ok({next, Word(true)});
+        87 -> Ok({next, Word(false)});
+        115 -> Ok({next, Space(true)});
+        83 -> Ok({next, Space(false)});
+        _ -> if {
+            (name_byte(c) and c != 95) or c >= 128 -> Err(p.error("Unsupported escape."));
+            _ -> Ok(p.literal())
+        }
+    }.
+
+(p: Parser) member(): Result[{Parser, Member}, Issue] ->
+    case p.peek() {
+        92 -> p.skip(1).escaped();
+        91 -> Err(p.error("Nested character classes are unsupported."));
+        _ -> Ok(p.literal())
+    }.
+
+(p: Parser) members(values: List[Member], inverted: Bool): Result[Fragment, Issue] ->
+    let c = p.peek();
+    if {
+        values.length() > max_code() -> Err(p.error("Character class is too large."));
+        c < 0 -> Err(p.error("Unclosed character class."));
+        c == 93 and not values.is_empty() -> Ok(p.skip(1).one(Select(values, inverted, p.flags.insensitive)));
+        (c == 38 or c == 45 or c == 126) and byte(p.text, p.pos + 1) == c ->
+            Err(p.error("Set operations are unsupported."));
+        _ ->
+            when { Ok({next, item}) <- p.member() } else { Err(issue) -> Err(issue) };
+            if {
+                next.peek() != 45 or byte(p.text, next.pos + 1) == 93 -> next.members([item | values], inverted);
+                byte(p.text, next.pos + 1) < 0 -> Err(next.error("Missing range endpoint."));
+                _ ->
+                    when { Ok({tail, last}) <- next.skip(1).member() } else { Err(issue) -> Err(issue) };
+                    case {item, last} {
+                        {Band(low, _), Band(high, _)} -> if {
+                            low > high -> Err(next.error("Reversed character range."));
+                            _ -> tail.members([Band(low, high) | values], inverted)
+                        };
+                        _ -> Err(next.error("Expected scalar range endpoints."))
+                    }
+            }
+    }.
+
+(p: Parser) escape_op(): Result[Fragment, Issue] ->
+    case p.peek() {
+        65 -> Ok(p.skip(1).one(Begin(false)));
+        122 -> Ok(p.skip(1).one(End(false)));
+        98 -> Ok(p.skip(1).one(Boundary(true)));
+        66 -> Ok(p.skip(1).one(Boundary(false)));
+        _ -> case p.escaped() {
+            Ok({next, value}) -> Ok(next.select_member(value));
+            Err(issue) -> Err(issue)
+        }
+    }.
+
+(p: Parser) number(value: Int): {Parser, Int} ->
+    let c = p.peek();
+    if {
+        value > max_code() or not ascii_digit(c) -> {p, value};
+        _ -> p.skip(1).number(value * 10 + c - 48)
+    }.
+
+(p: Parser) counts(): Result[Repeat, Issue] ->
+    let {next, low} = p.number(0);
+    if {
+        p.pos == next.pos or low > max_code() -> Err(p.error("Invalid repetition count."));
+        next.peek() == 125 -> Ok(Repeat(next.pos + 1, low, low));
+        next.peek() != 44 -> Err(next.error("Expected comma or closing brace."));
+        byte(p.text, next.pos + 1) == 125 -> Ok(Repeat(next.pos + 2, low, -1));
+        _ ->
+            let {tail, high} = next.skip(1).number(0);
+            if {
+                high < low or high > max_code() or tail.peek() != 125 -> Err(next.error("Invalid repetition range."));
+                _ -> Ok(Repeat(tail.pos + 1, low, high))
+            }
+    }.
+
+(p: Parser) quantifier(): Result[Repeat, Issue] ->
+    case p.peek() {
+        42 -> Ok(Repeat(p.pos + 1, 0, -1));
+        43 -> Ok(Repeat(p.pos + 1, 1, -1));
+        63 -> Ok(Repeat(p.pos + 1, 0, 1));
+        123 -> p.skip(1).counts();
+        _ -> Ok(Repeat(p.pos, 1, 1))
+    }.
+
+choice(skip: Int, lazy: Bool): Op ->
+    if { lazy -> Fork(skip, 1); _ -> Fork(1, skip) }.
+
+copies(code: List[Op], count: Int, output: List[Op]): List[Op] ->
+    if {
+        count == 0 -> output;
+        _ -> copies(code, count - 1, output.concat(code))
+    }.
+
+/**
+ * Skipping an optional copy skips all later copies, so an upper bound
+ * does not introduce multiple paths for the same repetition count.
+ */
+optional_copies(code: List[Op], count: Int, lazy: Bool, output: List[Op]): List[Op] ->
+    if {
+        count == 0 -> output;
+        _ ->
+            let _fork = output.push(choice(count * (code.length() + 1), lazy));
+            optional_copies(code, count - 1, lazy, output.concat(code))
+    }.
+
+(fragment: Fragment) repeat(): Result[Fragment, Issue] ->
+    let p = fragment.cursor;
+    let code = fragment.code;
+    when { Ok(bounds) <- p.quantifier() } else { Err(issue) -> Err(issue) };
+    let lazy = byte(p.text, bounds.stop) == 63;
+    let next = p {pos: if { lazy -> bounds.stop + 1; _ -> bounds.stop }};
+    let size = code.length();
+    let extra = if {
+        bounds.most >= 0 -> (bounds.most - bounds.least) * (size + 1);
+        bounds.least == 0 -> size + 2;
+        _ -> 1
+    };
+    if {
+        bounds.stop == p.pos -> Ok(fragment);
+        size * bounds.least + extra > max_code() -> Err(p.error("Expanded expression is too large."));
+        size == 0 -> Ok(Fragment(next, []));
+        _ ->
+            let required = copies(code, bounds.least, []);
+            if {
+                bounds.most >= 0 ->
+                    Ok(Fragment(next, optional_copies(code, bounds.most - bounds.least, lazy, required)));
+                _ ->
+                    // Distinct entry and loop forks preserve captures in an empty first iteration.
+                    let loop = if { bounds.least == 0 -> [choice(size + 2, lazy) | code]; _ -> required };
+                    let _back = loop.push(choice(0 - size, not lazy));
+                    Ok(Fragment(next, loop))
+            }
+    }.
+
+(p: Parser) options(enabled: Bool, seen: Int): Result[Parser, Issue] ->
+    let flags = p.flags;
+    let c = p.peek();
+    let next = p.skip(1);
+    let flag = case c { 105 -> 1; 109 -> 2; 115 -> 4; _ -> 0 };
+    if {
+        c == 41 or c == 58 -> Ok(p);
+        c == 45 and enabled and next.peek() != 41 and next.peek() != 58 -> next.options(false, seen);
+        flag == 0 -> Err(p.error("Unsupported group or flag."));
+        (seen & flag) != 0 -> Err(p.error("Duplicate flag."));
+        _ ->
+            let changed = case c {
+                105 -> flags {insensitive: enabled};
+                109 -> flags {lines: enabled};
+                _ -> flags {dot_all: enabled}
+            };
+            let cursor = next {flags: changed};
+            cursor.options(enabled, seen + flag)
+    }.
+
+struct Header {
+    cursor: Parser,
+    capture: Int,
+    scoped: Bool,
+}.
+
+struct Group {
+    outer: Flags,
+    capture: Int,
+    code: List[Op] = [],
+    branches: List[List[Op]] = [],
+    size: Int = 0,
+}.
+
+(p: Parser) capturing(): Header ->
+    let index = p.groups + 1;
+    Header(p {groups: index}, index, true).
+
+(p: Parser) named(): Result[Header, Issue] ->
+    let stop = name_end(p.text, p.pos);
+    let name = p.text.utf8_slice(p.pos, stop - p.pos);
+    if {
+        name == "" or ascii_digit(p.peek()) or byte(p.text, stop) != 62 -> Err(p.error("Invalid capture name."));
+        p.names.contains_key(name) -> Err(p.error("Duplicate capture name."));
+        _ ->
+            let names = p.names;
+            let _added = names.put(name, p.groups + 1);
+            let next = p {names, pos: stop + 1};
+            Ok(next.capturing())
+    }.
+
+(p: Parser) parenthesis(): Result[Header, Issue] ->
+    let next = p.skip(1);
+    if {
+        p.peek() != 63 -> Ok(p.capturing());
+        next.peek() == 60 -> next.skip(1).named();
+        next.peek() == 80 and byte(p.text, next.pos + 1) == 60 -> next.skip(2).named();
+        next.peek() == 41 -> Err(next.error("Missing group flags."));
+        _ ->
+            when { Ok(last) <- next.options(true, 0) } else { Err(issue) -> Err(issue) };
+            Ok(Header(last.skip(1), 0, last.peek() == 58))
+    }.
+
+(p: Parser) term(): Result[Fragment, Issue] ->
+    let c = p.peek();
+    let next = p.skip(1);
+    if {
+        c == 92 -> next.escape_op();
+        c == 91 and next.peek() == 94 -> next.skip(1).members([], true);
+        c == 91 -> next.members([], false);
+        c == 94 -> Ok(next.one(Begin(p.flags.lines)));
+        c == 36 -> Ok(next.one(End(p.flags.lines)));
+        c == 46 and p.flags.dot_all -> Ok(next.one(Select([], true, false)));
+        c == 46 -> Ok(next.one(Select([Band(10, 10)], true, false)));
+        c == 42 or c == 43 or c == 63 or c == 123 -> Err(p.error("Missing expression before repetition."));
+        _ ->
+            let {tail, value} = p.literal();
+            Ok(tail.select_member(value))
+    }.
+
+/**
+ * A branch either continues into its body or jumps over it. Successful
+ * branches jump directly to the shared end, whose offset is known once
+ * the closing delimiter has been reached.
+ */
+merge(parts: List[List[Op]], remaining: Int, output: List[Op]): List[Op] ->
+    case parts {
+        [] -> output;
+        [head | tail] ->
+            let rest = remaining - head.length() - 2;
+            let _fork = output.push(Fork(1, head.length() + 2));
+            let joined = output.concat(head);
+            let _done = joined.push(Jump(rest + 1));
+            merge(tail, rest, joined)
+    }.
+
+(group: Group) finish(): List[Op] ->
+    let index = group.capture;
+    let code = if {
+        group.branches.is_empty() -> group.code;
+        _ -> merge(group.branches.reverse(), group.size + group.code.length(), []).concat(group.code)
+    };
+    if {
+        index == 0 -> code;
+        _ ->
+            let marked = List[Op](Mark(2 * index)).concat(code);
+            let _end = marked.push(Mark(2 * index + 1));
+            marked
+    }.
+
+(p: Parser) expression(group: Group, stack: List[Group]): Result[Fragment, Issue] ->
+    let c = p.peek();
+    let size = group.size + group.code.length();
+    if {
+        size > max_code() -> Err(p.error("Expression is too large."));
+        c < 0 and not stack.is_empty() -> Err(p.error("Expected closing parenthesis."));
+        c < 0 -> Ok(Fragment(p, group.finish()));
+        c == 124 ->
+            let next = group {code: [], branches: [group.code | group.branches], size: size + 2};
+            p.skip(1).expression(next, stack);
+        c == 40 ->
+            when { Ok(header) <- p.skip(1).parenthesis() } else { Err(issue) -> Err(issue) };
+            if {
+                not header.scoped -> header.cursor.expression(group, stack);
+                stack.length() >= 48 -> Err(p.error("Expression nesting is too deep."));
+                _ -> header.cursor.expression(Group(p.flags, header.capture), [group | stack])
+            };
+        c == 41 -> case stack {
+            [] -> Err(p.error("Unexpected closing parenthesis."));
+            [parent | rest] ->
+                let next = p {pos: p.pos + 1, flags: group.outer};
+                let item = Fragment(next, group.finish());
+                when { Ok(part) <- item.repeat() } else { Err(issue) -> Err(issue) };
+                part.cursor.expression(parent {code: parent.code.concat(part.code)}, rest)
+        };
+        _ ->
+            when {
+                Ok(item) <- p.term();
+                Ok(part) <- item.repeat()
+            } else { Err(issue) -> Err(issue) };
+            part.cursor.expression(group {code: group.code.concat(part.code)}, stack)
+    }.
+
+index_code(code: List[Op], index: Int, table: Map[Int, Op]): Map[Int, Op] ->
+    case code {
+        [] ->
+            let _added = table.put(index, Accept);
+            table;
+        [op | rest] ->
+            let _added = table.put(index, op);
+            index_code(rest, index + 1, table)
+    }.
+
+pub parse(text: String): Result[Program, Issue] ->
+    let start = Parser(text, Map[String, Int]());
+    if {
+        text.byte_size() > 16384 -> Err(start.error("Pattern exceeds 16384 UTF-8 bytes."));
+        _ ->
+            when { Ok(body) <- start.expression(Group(start.flags, 0), []) } else { Err(issue) -> Err(issue) };
+            let first = case body.code {
+                [Select([Band(low, high)], false, false) | _] where low == high and low < 128 -> low;
+                _ -> -1
+            };
+            Ok(Program(index_code(body.code, 0, Map[Int, Op]()), body.cursor.names, first))
+    }.

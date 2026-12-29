@@ -18,7 +18,7 @@ module std.regex.RegexPropertyTest.
  * Output: `true` when every escaped sample compiles and matches the original
  * text.
  * Transformation: applies property generation to regex escaping so
- * metacharacter handling stays delegated to the maintained Rust regex engine.
+ * the compiled expression must match the original text.
  */
 @test
 pub generated_escaped_text_matches_literal_text(): Bool ->

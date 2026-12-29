@@ -99,16 +99,6 @@ std.random.Random	std/random/Random.terl	rand_chacha	std.random.random.bool	bool
 std.random.Random	std/random/Random.terl	rand_chacha	std.random.random.choice	choice	2
 std.random.Random	std/random/Random.terl	rand_chacha	std.random.random.shuffle	shuffle	2
 std.random.Random	std/random/Random.terl	rand_chacha	std.random.random.sample	sample	3
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.compile	compile	1
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.is_match	is_match	2
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.matching_line_numbers	matching_line_numbers	2
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.find	find	2
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.find_all	find_all	2
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.capture	capture	3
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.named_capture	named_capture	3
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.replace	replace	3
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.split	split	2
-std.regex.Regex	std/regex/Regex.terl	regex	std.regex.regex.escape	escape	1
 std.http.Cookies	std/http/Cookies.terl	terlan-http-native	std.http.cookies.encode	encode	9
 std.http.Cookies	std/http/Cookies.terl	terlan-http-native	std.http.cookies.decode	decode	1
 std.http.Session	std/http/Session.terl	terlan-http-native	std.http.session.lookup	lookup	1

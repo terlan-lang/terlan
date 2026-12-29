@@ -28,7 +28,6 @@ std.io.Path	filesystem.path	nonblocking	not-required	none	direct	value-only	type
 std.net.Uri	network.parse	nonblocking	not-required	none	direct	value-only	typed-result	URI APIs parse and inspect value data only.
 std.package.Registry	package.registry	nonblocking	not-required	none	direct	value-only	typed-result	Registry publication parsing applies the compiler-owned strict protocol model and shared bounded admission policy, returning only VM-owned primitive metadata.
 std.random.Random	random	nonblocking	not-required	none	direct	value-only	typed-result	Random APIs use maintained Rust RNG crates and return explicit VM-owned generator state.
-std.regex.Regex	text.regex	nonblocking	not-required	none	direct	value-only	typed-result	Regex APIs use the maintained Rust regex engine and return opaque VM-owned regex values.
 std.system.Arguments	system.arguments	nonblocking	not-required	none	direct	value-only	typed-result	Argument inspection reads immutable process-start metadata and returns VM-owned values.
 std.system.Environment	system.environment	nonblocking	not-required	none	direct	value-only	typed-result	Environment and current-directory inspection perform bounded host metadata reads and return VM-owned values.
 std.system.Platform	system.platform	nonblocking	not-required	none	direct	value-only	typed-result	Platform current reads immutable target constants; dynamic metrics use a separate VM-owned capability transition.

@@ -1,146 +1,168 @@
 import std.collections.List.
-import std.core.{Error, Option, Result}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Int, Option, Result, String, Unit}.
+import std.regex.Pattern.{name_end, parse}.
+import std.regex.Program.{Hit, Program}.
 
 /**
- * Portable regular expression contract.
- *
- * `std.regex.Regex` exposes regex compilation, matching, capture, replacement,
- * splitting, and literal escaping through a target-neutral Terlan API. The VM
- * implementation delegates parsing and matching to the maintained Rust
- * `regex` crate.
+ * Portable regular expressions. Search is leftmost first. Capture and
+ * match text always refer to complete scalars from the original string.
  */
 module std.regex.Regex.
 
-/**
- * Regex represents a compiled regular expression.
- *
- * Input: no type parameter.
- * Output: an opaque compiled regex value whose runtime representation is
- * target-owned.
- * Transformation: hides the selected target regex engine behind a stable
- * portable API.
- */
-pub opaque type Regex.
+pub opaque type Regex = Program.
+
+const CompileFailure = "regex.compile".
 
 /**
- * RegexError is the portable error returned by regex compilation.
- *
- * Input: includes the neutral `code` and `message` fields from
- * `std.core.Error` and adds the byte offset reported by the regex engine
- * when available.
- * Output: a typed error value usable anywhere `Error`-including values are
- * accepted.
- * Transformation: maps backend pattern parser failures into a portable data
- * shape without exposing target-specific exception values.
+ * The zero-based UTF-8 byte offset identifies the invalid pattern input.
  */
 pub struct RegexError includes Error {
     offset: Int,
 }.
 
 /**
- * Compiles a regex pattern.
- *
- * Input: one UTF-8 regex pattern.
- * Output: `Ok(regex)` when compilation succeeds, otherwise `Err(RegexError)`.
- * Transformation: delegates pattern compilation to the selected target regex
- * engine and maps parser failures into `RegexError`.
+ * Compile once for reuse across any number of searches.
  */
-@compiler.native
-pub compile(pattern: String): Result[Regex, RegexError].
+pub compile(pattern: String): Result[Regex, RegexError] ->
+    case parse(pattern) {
+        Ok(program) -> Ok(Regex(program));
+        Err(issue) -> Err(RegexError {code: CompileFailure, message: issue.message, offset: issue.offset})
+    }.
+
+(regex: Regex) program(): Program -> regex.
 
 /**
- * Returns whether a regex matches text.
- *
- * Input: one compiled regex and one UTF-8 text value.
- * Output: `true` when the regex matches anywhere in the text.
- * Transformation: delegates matching to the selected target regex engine.
+ * Return whether the pattern matches anywhere in the input.
  */
-@compiler.native
-pub (regex: Regex) is_match(text: String): Bool.
+pub (regex: Regex) is_match(text: String): Bool ->
+    regex.program().search(text, 0).is_some().
+
+(regex: Regex) lines(text: String, start: Int, line: Int, output: List[Int]): List[Int] ->
+    if {
+        start == text.byte_size() -> output;
+        _ ->
+            let newline = text.utf8_find_any_byte(start, "\n");
+            let stop = if {
+                newline < 0 -> text.byte_size();
+                newline > start and text.utf8_byte_at(newline - 1) == 13 -> newline - 1;
+                _ -> newline
+            };
+            let _emit = if {
+                regex.is_match(text.utf8_slice(start, stop - start)) -> output.push(line);
+                _ -> Unit
+            };
+            if {
+                newline < 0 -> output;
+                _ -> regex.lines(text, newline + 1, line + 1, output)
+            }
+    }.
 
 /**
- * Returns the one-based numbers of every matching text line.
- *
- * Input: one compiled regex and UTF-8 text containing zero or more lines.
- * Output: line numbers in ascending source order for lines matching anywhere.
- * Transformation: performs line iteration inside the selected regex adapter,
- * avoiding one runtime transition and one actor-heap allocation per line.
+ * Return one-based matching line numbers. LF and CRLF terminate lines.
  */
-@compiler.native
-pub (regex: Regex) matching_line_numbers(text: String): List[Int].
+pub (regex: Regex) matching_line_numbers(text: String): List[Int] ->
+    regex.lines(text, 0, 1, []).
 
 /**
- * Returns the first regex match when present.
- *
- * Input: one compiled regex and one UTF-8 text value.
- * Output: `Some(match)` for the first match, otherwise `None`.
- * Transformation: returns matched text without exposing backend span values.
+ * Return the first match, including an empty match if present.
  */
-@compiler.native
-pub (regex: Regex) find(text: String): Option[String].
+pub (regex: Regex) find(text: String): Option[String] ->
+    regex.capture(text, 0).
 
 /**
- * Returns all non-overlapping regex matches.
- *
- * Input: one compiled regex and one UTF-8 text value.
- * Output: a list of matched text values in source order.
- * Transformation: materializes backend match iteration into a portable list.
+ * Return non-overlapping matches in input order.
  */
-@compiler.native
-pub (regex: Regex) find_all(text: String): List[String].
+pub (regex: Regex) find_all(text: String): List[String] ->
+    regex.program().all(text).map((hit) -> text.utf8_slice(hit.start, hit.stop - hit.start)).
 
 /**
- * Returns one positional capture group when present.
- *
- * Input: one compiled regex, one UTF-8 text value, and a zero-based capture
- * index.
- * Output: `Some(capture)` when the capture exists in the first match,
- * otherwise `None`.
- * Transformation: validates capture presence without exposing backend capture
- * storage.
+ * Read a positional group from the first match. Group zero is the whole
+ * match. An absent optional group has no value.
  */
-@compiler.native
-pub (regex: Regex) capture(text: String, index: Int): Option[String].
+pub (regex: Regex) capture(text: String, index: Int): Option[String] ->
+    case regex.program().search(text, 0) {
+        Some(hit) -> hit.part(text, index);
+        None -> None
+    }.
 
 /**
- * Returns one named capture group when present.
- *
- * Input: one compiled regex, one UTF-8 text value, and one capture name.
- * Output: `Some(capture)` when the named capture exists in the first match,
- * otherwise `None`.
- * Transformation: resolves named capture storage through the selected target
- * regex engine.
+ * Read a named group from the first match.
  */
-@compiler.native
-pub (regex: Regex) named_capture(text: String, name: String): Option[String].
+pub (regex: Regex) named_capture(text: String, name: String): Option[String] ->
+    case regex.program().names.get(name) {
+        Some(index) -> regex.capture(text, index);
+        None -> None
+    }.
+
+(regex: Regex) expand(text: String, hit: Hit, format: String, pos: Int, pieces: List[String]): List[String] ->
+    let mark = format.utf8_find_any_byte(pos, "$");
+    if {
+        mark < 0 ->
+            let _last = pieces.push(format.utf8_slice(pos, format.byte_size() - pos));
+            pieces;
+        _ ->
+            let _prefix = pieces.push(format.utf8_slice(pos, mark - pos));
+            let next = if { mark + 1 < format.byte_size() -> format.utf8_byte_at(mark + 1); _ -> -1 };
+            let start = if { next == 123 -> mark + 2; _ -> mark + 1 };
+            let stop = if { next == 123 -> format.utf8_find_any_byte(start, "}"); _ -> name_end(format, start) };
+            if {
+                stop <= start ->
+                    let _literal = pieces.push("$");
+                    regex.expand(text, hit, format, if { next == 36 -> mark + 2; _ -> mark + 1 }, pieces);
+                _ ->
+                    let name = format.utf8_slice(start, stop - start);
+                    let index = case Int.from_string(name) {
+                        Some(value) -> value;
+                        None -> regex.program().names.get(name).with_default(-1)
+                    };
+                    let _value = pieces.push(hit.part(text, index).with_default(""));
+                    regex.expand(text, hit, format, if { next == 123 -> stop + 1; _ -> stop }, pieces)
+            }
+    }.
+
+(regex: Regex) segments(text: String, hits: List[Hit], last: Int, replacement: Option[String],
+    output: List[String]): List[String] ->
+    case hits {
+        [] ->
+            let _end = output.push(text.utf8_slice(last, text.byte_size() - last));
+            output;
+        [head | tail] ->
+            let _before = output.push(text.utf8_slice(last, head.start - last));
+            let pieces = case replacement {
+                Some(format) -> regex.expand(text, head, format, 0, output);
+                None -> output
+            };
+            regex.segments(text, tail, head.stop, replacement, pieces)
+    }.
 
 /**
- * Replaces every regex match with replacement text.
- *
- * Input: one compiled regex, one UTF-8 text value, and one replacement string.
- * Output: text with every match replaced.
- * Transformation: delegates replacement expansion to the selected target regex
- * engine.
+ * Replace every match. Expand $1, $name and braced references, and
+ * interpret two adjacent dollar signs as one literal dollar sign.
  */
-@compiler.native
-pub (regex: Regex) replace(text: String, replacement: String): String.
+pub (regex: Regex) replace(text: String, replacement: String): String ->
+    String.concat(regex.segments(text, regex.program().all(text), 0, Some(replacement), [])).
 
 /**
- * Splits text around regex matches.
- *
- * Input: one compiled regex and one UTF-8 text value.
- * Output: list of split text segments.
- * Transformation: materializes backend split iteration into a portable list.
+ * Preserve leading, trailing and adjacent empty segments.
  */
-@compiler.native
-pub (regex: Regex) split(text: String): List[String].
+pub (regex: Regex) split(text: String): List[String] ->
+    regex.segments(text, regex.program().all(text), 0, None, []).
+
+escaped(text: String, start: Int, pieces: List[String]): String ->
+    let pos = text.utf8_find_any_byte(start, "\\.+*?()|[]{}^$#&-~");
+    if {
+        pos < 0 ->
+            let _end = pieces.push(text.utf8_slice(start, text.byte_size() - start));
+            String.concat(pieces);
+        _ ->
+            let _piece = pieces.push(text.utf8_slice(start, pos - start) + "\\" + text.utf8_slice(pos, 1));
+            escaped(text, pos + 1, pieces)
+    }.
 
 /**
- * Escapes literal text so it can be used as a regex pattern.
- *
- * Input: one UTF-8 text value.
- * Output: regex pattern text that matches the input literally.
- * Transformation: delegates escaping to the selected target regex engine.
+ * Quote metacharacters so the pattern matches the literal input.
  */
-@compiler.native
-pub escape(text: String): String.
+pub escape(text: String): String ->
+    escaped(text, 0, []).

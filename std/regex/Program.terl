@@ -1,0 +1,200 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.UnicodeScalar.{boundary, leading, scalar, width}.
+import std.core.{Option, String, Unit}.
+import std.regex.CharacterData.{digit, equivalent, word}.
+
+/**
+ * Relative branches keep a repeated fragment independent of its position.
+ * A fork always schedules its first successor before its second.
+ */
+module std.regex.Program.
+
+pub type Band(low: Int, high: Int).
+pub type Word(positive: Bool).
+pub type Digit(positive: Bool).
+pub type Space(positive: Bool).
+
+pub type Member = Band | Word | Digit | Space.
+
+pub type Select(members: List[Member], inverted: Bool, insensitive: Bool).
+pub type Begin(lines: Bool).
+pub type End(lines: Bool).
+pub type Boundary(positive: Bool).
+pub type Mark(slot: Int).
+pub type Fork(first: Int, second: Int).
+pub type Jump(distance: Int).
+pub type Accept.
+
+pub type Op = Select | Begin | End | Boundary | Mark | Fork | Jump | Accept.
+
+pub struct Program {
+    code: Map[Int, Op],
+    names: Map[String, Int],
+    first: Int,
+}.
+
+pub struct Hit {
+    start: Int,
+    stop: Int,
+    marks: Map[Int, Int],
+}.
+
+struct Thread {
+    pc: Int,
+    start: Int,
+    marks: Map[Int, Int],
+}.
+
+struct Input {
+    text: String,
+    pos: Int,
+    point: Int,
+    next: Int,
+}.
+
+read(text: String, pos: Int): Input ->
+    if {
+        pos == text.byte_size() -> Input(text, pos, -1, pos);
+        _ ->
+            let first = text.utf8_byte_at(pos);
+            Input(text, pos, scalar(text, pos, first), pos + width(first))
+    }.
+
+(input: Input) after_word(): Bool ->
+    if {
+        input.pos == 0 -> false;
+        _ ->
+            let pos = boundary(input.text, input.pos - 1);
+            word(scalar(input.text, pos, input.text.utf8_byte_at(pos)))
+    }.
+
+folded(first: Int, point: Int, low: Int, high: Int): Bool ->
+    if {
+        point < 0 or first == point -> false;
+        low <= point and point <= high -> true;
+        _ -> folded(first, equivalent(point), low, high)
+    }.
+
+(input: Input) matches(members: List[Member], insensitive: Bool): Bool ->
+    let point = input.point;
+    case members {
+        [] -> false;
+        [head | rest] ->
+            let found = case head {
+                Band(low, high) -> (low <= point and point <= high)
+                    or (insensitive and folded(point, equivalent(point), low, high));
+                Word(positive) -> word(point) == positive;
+                Digit(positive) -> digit(point) == positive;
+                Space(positive) -> (leading(input.text.utf8_slice(input.pos, input.next - input.pos), 0) > 0) == positive
+            };
+            found or input.matches(rest, insensitive)
+    }.
+
+(thread: Thread) move(distance: Int): Thread -> thread {pc: thread.pc + distance}.
+
+(thread: Thread) resume_if(test: Bool, tail: List[Thread]): List[Thread] ->
+    if { test -> [thread.move(1) | tail]; _ -> tail }.
+
+/**
+ * An unambiguous ASCII first byte lets an idle matcher skip over all
+ * other bytes. Such a byte can only begin a scalar. Active threads must
+ * still be advanced at every scalar, including overlapping starts.
+ */
+seek(text: String, pos: Int, stop: Int, first: Int): Int ->
+    if {
+        pos == stop or text.utf8_byte_at(pos) == first -> pos;
+        _ -> seek(text, pos + 1, stop, first)
+    }.
+
+/**
+ * A successful lower-priority alternative is retained only while the
+ * earlier alternatives can still consume input. Stop scheduling new starts
+ * once any match has succeeded.
+ */
+(program: Program) scan(input: Input, work: List[Thread], pending: List[Thread],
+    seen: Set[Int], best: Option[Hit]): Option[Hit] ->
+    case work {
+        [] -> if {
+            input.point < 0 or (pending.is_empty() and best.is_some()) -> best;
+            _ ->
+                let pos = if {
+                    pending.is_empty() and program.first >= 0 ->
+                        seek(input.text, input.next, input.text.byte_size(), program.first);
+                    _ -> input.next
+                };
+                let next = read(input.text, pos);
+                let ready = pending.reverse();
+                let _start = if {
+                    best.is_none() and (program.first < 0 or program.first == next.point) ->
+                        ready.push(Thread(0, pos, Map[Int, Int]()));
+                    _ -> Unit
+                };
+                program.scan(next, ready, [], Set[Int](), best)
+        };
+        [current | rest] -> if {
+            seen.contains(current.pc) -> program.scan(input, rest, pending, seen, best);
+            _ ->
+                let _visit = seen.add(current.pc);
+                let pos = input.pos;
+                case program.code.get(current.pc) {
+                    Some(Accept) -> program.scan(input, [], pending, seen, Some(Hit(current.start, pos, current.marks)));
+                    Some(Fork(first, second)) ->
+                        let queue = [current.move(first), current.move(second) | rest];
+                        program.scan(input, queue, pending, seen, best);
+                    Some(Jump(distance)) -> program.scan(input, [current.move(distance) | rest], pending, seen, best);
+                    Some(Mark(slot)) ->
+                        let marks = current.marks;
+                        let _save = marks.put(slot, pos);
+                        let next = Thread(current.pc + 1, current.start, marks);
+                        program.scan(input, [next | rest], pending, seen, best);
+                    Some(Begin(lines)) ->
+                        let pass = pos == 0 or (lines and input.text.utf8_byte_at(pos - 1) == 10);
+                        program.scan(input, current.resume_if(pass, rest), pending, seen, best);
+                    Some(End(lines)) ->
+                        let pass = input.point < 0 or (lines and input.point == 10);
+                        program.scan(input, current.resume_if(pass, rest), pending, seen, best);
+                    Some(Boundary(positive)) ->
+                        let pass = (input.after_word() != word(input.point)) == positive;
+                        program.scan(input, current.resume_if(pass, rest), pending, seen, best);
+                    Some(Select(members, inverted, insensitive)) ->
+                        let pass = input.point >= 0 and input.matches(members, insensitive) != inverted;
+                        program.scan(input, rest, current.resume_if(pass, pending), seen, best);
+                    None -> best
+                }
+        }
+    }.
+
+pub (program: Program) search(text: String, pos: Int): Option[Hit] ->
+    program.scan(read(text, pos), [Thread(0, pos, Map[Int, Int]())], [], Set[Int](), None).
+
+pub (hit: Hit) part(text: String, index: Int): Option[String] ->
+    if {
+        index == 0 -> Some(text.utf8_slice(hit.start, hit.stop - hit.start));
+        index < 0 or index > 0x3FFFFFFFFFFFFFFF -> None;
+        _ ->
+            when {
+                Some(first) <- hit.marks.get(index * 2);
+                Some(last) <- hit.marks.get(index * 2 + 1)
+            } else { None -> None };
+            Some(text.utf8_slice(first, last - first))
+    }.
+
+/**
+ * Suppress an empty match immediately following a nonempty one. Empty
+ * matches advance one whole scalar, including across multibyte text.
+ */
+(program: Program) collect(text: String, pos: Int, last: Int, output: List[Hit]): List[Hit] ->
+    case program.search(text, pos) {
+        None -> output;
+        Some(hit) ->
+            let _emit = if { hit.stop != last -> output.push(hit); _ -> Unit };
+            if {
+                hit.start != hit.stop -> program.collect(text, hit.stop, hit.stop, output);
+                hit.stop == text.byte_size() -> output;
+                _ -> program.collect(text, hit.stop + width(text.utf8_byte_at(hit.stop)), hit.stop, output)
+            }
+    }.
+
+pub (program: Program) all(text: String): List[Hit] ->
+    program.collect(text, 0, -1, []).
