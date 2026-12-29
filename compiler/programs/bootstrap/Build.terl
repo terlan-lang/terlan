@@ -1,0 +1,21 @@
+import frontend.driver.{Command, Compiler}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Only the transition stage uses this entry. Reach the current emitter
+ * without asking the previous seed to execute or lower guest services
+ * that depend on newly introduced primitives.
+ */
+module compiler.Build.
+
+pub main(): Result[Unit, String] ->
+    when {
+        Ok(input) <- Compiler.prepare(Command.arguments());
+        Ok(linked) <- input.link();
+        Ok(work) <- linked.start_lower();
+        Ok(artifact) <- work.encode()
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    artifact.publish().

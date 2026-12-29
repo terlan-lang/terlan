@@ -301,6 +301,20 @@ children(doc: Document, id: Int): List[Int] ->
         _ -> doc.children(id)
     }.
 
+/**
+ * Groups and updates forward a value already owned by
+ * this table. Keep that exact type, including owner and type arguments.
+ * Literals have unique source nodes and also bypass the scratch pool.
+ */
+forward(table: Table, id: Int, result: Option[ValueType]): Table ->
+    case result {
+        None -> table;
+        Some(item) ->
+            let values = table.values;
+            let _slot = values.put(id, item);
+            table {values}
+    }.
+
 remember(table: Table, id: Int, result: Option[ValueType]): Table ->
     case result {
         None -> table;
@@ -496,8 +510,9 @@ assign(context: Context, table: Table, id: Int, expression: Int): Table ->
 reference(table: Table, id: Int, binding: Int, item: Option[ValueType]): Table ->
     let references = table.references;
     let _recorded = references.put(id, binding);
-    let next = table {references};
-    remember(next, id, item).
+    let values = table.values;
+    let _type = case item { None -> Unit; Some(value) -> values.put(id, value) };
+    table {references, values}.
 
 implicit_call(context: Context, table: Table, id: Int, choice: Decision, args: List[Int]): Table ->
     let instance = case choice.target {
@@ -596,7 +611,7 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
             None -> table
         };
         kind == Kind.LIST and not frame.ids.is_empty() and doc.tree.nodes[id - 1].kind == Kind.COMPREHENSION ->
-            remember(table, id, table.values.get(id - 1));
+            forward(table, id, table.values.get(id - 1));
         kind == Kind.LIST and not frame.ids.is_empty() and doc.tree.nodes[id - 1].kind == Kind.CONS ->
             let {result, expected} = cons(context, id, table.values, table.expected);
             let next = table {expected};
@@ -606,8 +621,8 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
         kind == Kind.UNARY or kind == Kind.BINARY ->
             remember(table, id, operation_type(context, id, frame.ids, table.values));
         kind == Kind.INTERPOLATION ->
-            remember(table, id, literal(context, id));
-        kind == Kind.RECORD_UPDATE -> remember(table, id, table.values.get(doc.tree.nodes[id].first));
+            forward(table, id, literal(context, id));
+        kind == Kind.RECORD_UPDATE -> forward(table, id, table.values.get(doc.tree.nodes[id].first));
         kind == Kind.RECORD -> record_literal(context, table, id, frame.ids);
         kind == Kind.INDEX -> case frame.ids {
             [collection, index] -> case table.values.get(collection) {
@@ -650,10 +665,10 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
         kind == Kind.CLAUSE or kind == Kind.REFUTABLE or kind == Kind.GENERATOR -> assign(context, table, id, id - 1);
         kind == Kind.LET_BINDING ->
             let next = assign(context, table, id, id - 1);
-            remember(next, id, table.values.get(id - 1));
+            forward(next, id, table.values.get(id - 1));
         kind == Kind.TEMPLATE_VALUE or kind == Kind.SQL_PARAMETER
             or kind == Kind.ARM or kind == Kind.GROUP ->
-            remember(table, id, table.values.get(id - 1));
+            forward(table, id, table.values.get(id - 1));
         _ -> case frame.ids {
             [_, name | _] where doc.tree.nodes[name].kind == Kind.PARAM_TYPE or doc.tree.nodes[name].kind == Kind.PROPERTY_TYPE ->
                 declared_value(context, table, id, kind, name);
@@ -1157,7 +1172,7 @@ visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[C
                                     None -> free_reference(context, frame, table, id)
                                 };
                                 visit(base, left, siblings(frame, more, rest), next);
-                            Kind.LITERAL -> visit(base, left, siblings(frame, more, rest), remember(table, id, literal(context, id)));
+                            Kind.LITERAL -> visit(base, left, siblings(frame, more, rest), forward(table, id, literal(context, id)));
                             Kind.EXPORTED where node.first < id and doc.tree.nodes[id - 1].first == node.first ->
                                 visit(base, left, siblings(frame, [id - 1 | more], rest), table);
                             Kind.BINDING where frame.parent != Some(Kind.ARM) ->

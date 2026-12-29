@@ -12,6 +12,7 @@ pub struct Launch {
     grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
     profile: Bool = false,
     coverage: Bool = false,
+    directory_links: Set[{String, String}] = Set[{String, String}](),
 }.
 
 pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->

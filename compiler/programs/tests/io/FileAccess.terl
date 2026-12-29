@@ -1,7 +1,6 @@
 import std.core.Result.{Err, Ok}.
-import std.io.Directory.
-import std.io.File.
 import std.io.File.{BytesWritePlan, CopyPlan, NotFound, PermissionDenied, TextWritePlan}.
+import std.io.{Directory, File}.
 import std.vm.Bytes.
 
 /**
@@ -38,12 +37,14 @@ denied(): Bool ->
 pub no_implicit_file_permissions(): Bool ->
     when {
         Err(directory) <- Directory.create_all("ungranted");
+        Err(link) <- Directory.create_symbolic_link("missing", "ungranted");
         Err(edit) <- File.append_text("ungranted", "data");
         Err(remove) <- File.delete("ungranted")
     } else {
         _ -> false
     };
-    directory.path == "ungranted" and edit.code == PermissionDenied and remove.code == PermissionDenied.
+    directory.path == "ungranted" and link.code == PermissionDenied and link.path == "ungranted"
+        and edit.code == PermissionDenied and remove.code == PermissionDenied.
 
 pub main(): Bool ->
     let octets = Bytes.from_list([0, 10, 128, 255]);

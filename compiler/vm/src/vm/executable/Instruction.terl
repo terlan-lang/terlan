@@ -1,14 +1,11 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.AtomName.
-import vm.executable.BinaryOperands.
-import vm.executable.Binding.
 import vm.executable.MatchIndex.{MatchIndex, prepare}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider, vocabulary}.
-import vm.executable.Rule.
+import vm.executable.{AtomName, BinaryOperands, Binding, Rule}.
 import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
 
 /**
@@ -133,6 +130,8 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         _ -> op.json_arity()
     };
     linked and op != Primitive.MEMORY_LAYOUT
+        and (op != Primitive.YIELD_NOW or (count == 0 and item.unit != None and item.provider == Provider.UNIT
+            and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
         and (not op.mailbox() or (item.provider == Provider.ORDINARY and valid_channel(item.layout)))
         and (op != Primitive.PROCESS_SEND or item.provider == Provider.UNIT)
         and (not op.task() or item.provider == Provider.ORDINARY)
@@ -194,9 +193,7 @@ pub (item: Instruction) valid_form(): Bool ->
         and (op == Op.CONSTANT or op == Op.LOCAL_LITERAL) == (item.constant != None)
         and (op == Op.INTRINSIC) == (item.intrinsic != None)
         and (item.binary == None or (op == Op.BINARY and item.inputs_only() and item.valid_mask(n)))
-        and item.valid_binding(n)
-        and (not item.yields() or (n == 0 and item.unit != None and item.provider == Provider.UNIT
-            and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
+        and (op != Op.INTRINSIC or item.valid_binding(n))
         and case op {
             Op.CONSTANT -> n == 0;
             Op.LOCAL -> n == 1;

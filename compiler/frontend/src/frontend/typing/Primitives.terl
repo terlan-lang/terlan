@@ -208,6 +208,10 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"get", 1} -> Some(Primitive.ARG_GET);
                         _ -> None
                     };
+                group == "crypto" and owner == "FileDigest" and target.owner == None
+                    and named(doc, target.function) == "read" and target.signature.parameters.length() == 2
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    Some(Primitive.FILE_DIGEST);
                 group == "io" and target.owner == None and marked(source, target, Word.INTRINSIC) ->
                     case {owner, named(doc, target.function), target.signature.parameters.length()} {
                         {"File", "write_bytes_many", 1} -> Some(Primitive.WRITE_BYTES_MANY);
@@ -216,6 +220,7 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "write_bytes", 2} -> Some(Primitive.WRITE_BYTES);
                         {"File", "append_text", 2} -> Some(Primitive.APPEND_TEXT);
                         {"File", "copy", 2} -> Some(Primitive.COPY_FILE);
+                        {"Directory", "create_symbolic_link", 2} -> Some(Primitive.DIRECTORY_LINK);
                         {"Directory", "create_all", 1} -> Some(Primitive.CREATE_DIRECTORY);
                         {"File", "size", 1} -> Some(Primitive.FILE_SIZE);
                         {"File", "is_executable", 1} -> Some(Primitive.IS_EXECUTABLE);

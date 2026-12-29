@@ -7,11 +7,10 @@ import frontend.typing.ValueTypes.{Context, ValueType, atom_name, element, owner
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
-import vm.executable.AtomName.
 import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
-import vm.executable.FileResult.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{AtomName, FileResult}.
 
 /**
  * Bind host results to declarations in the program being compiled. Only
@@ -65,13 +64,16 @@ standard_codes(): List[{Atom, String}] ->
 success_record(context: Context, value: Shape, op: Primitive): Option[FilePayload] ->
     when {
         Some(actual) <- value.applied;
-        Some(record) <- if { op == Primitive.TIMESTAMPS -> Some(actual); _ -> element(context, actual) };
+        Some(record) <- if { op == Primitive.TIMESTAMPS or op == Primitive.FILE_DIGEST -> Some(actual); _ -> element(context, actual) };
         Some(owner) <- record.owner;
         Some(2) <- context.record_size(record)
     } else {
         _ -> None
     };
     let valid = if {
+        op == Primitive.FILE_DIGEST -> named(context, owner, "FileDigest")
+            and field(context, record, "hex", 0, Provider.STRING)
+            and field(context, record, "byte_count", 1, Provider.INTEGER);
         op == Primitive.TIMESTAMPS -> named(context, owner, "FileTimestamps")
             and field(context, record, "accessed_unix_ns", 0, Provider.INTEGER)
             and field(context, record, "modified_unix_ns", 1, Provider.INTEGER);
@@ -113,7 +115,7 @@ pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult
         op.file_unit() -> case unit { Some(name) -> Some(FileUnit(name)); None -> None };
         _ -> Some(FileScalar)
     };
-    let directory = op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE;
+    let directory = op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK;
     let entries = standard_codes();
     let codes = if {
         named(context, error, "FileError") and (binary or (op == Primitive.READ_TEXT and value.primitive == Provider.STRING)

@@ -134,7 +134,9 @@ pub type Primitive: Int =
     | PROCESS_CURRENT = 132 // Refer to the current actor with a concrete mailbox type.
     | PROCESS_SEND = 133 // Deliver an immutable payload to a typed process.
     | PROCESS_RECEIVE = 134 // Take the oldest matching message or park the caller.
-    | FIRST_REFERENCES = 135. // First index of each managed reference in one list.
+    | FIRST_REFERENCES = 135 // First index of each managed reference in one list.
+    | FILE_DIGEST = 136 // Stream a regular file and report its SHA-256 and actual byte count.
+    | DIRECTORY_LINK = 137. // Create a link to an existing directory without replacing entries.
 
 pub (op: Primitive) mailbox(): Bool ->
     op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
@@ -172,11 +174,11 @@ pub (op: Primitive) file_unit(): Bool ->
     op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY
         or op == Primitive.WRITE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT
         or op == Primitive.DELETE_FILE or op == Primitive.COPY_FILE or op == Primitive.COPY_MANY
-        or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE
+        or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK
         or op == Primitive.SET_TIMESTAMPS or op == Primitive.SET_EXECUTABLE.
 
 pub (op: Primitive) file_record(): Bool ->
-    op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
+    op == Primitive.FILE_DIGEST or op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
         or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE.
 
 pub (op: Primitive) file_result(): Bool ->

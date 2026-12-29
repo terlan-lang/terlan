@@ -1,14 +1,7 @@
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.Assembler.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Value.
-import vm.backend.linux.DirectoryOutput.
-import vm.backend.linux.FileReply.
-import vm.backend.linux.PathBuffer.
-import vm.backend.linux.Publication.
-import vm.backend.linux.TreeRemoval.
-import vm.backend.linux.WriteSyscall.
+import vm.backend.amd64.{Assembler, Buffers, Value}.
+import vm.backend.linux.{DirectoryLink, DirectoryOutput, FileReply, PathBuffer, Publication, TreeRemoval, WriteSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileUnit}.
 import vm.executable.Primitive.{Primitive}.
@@ -39,6 +32,7 @@ arguments(out: Assembler, op: Primitive): Option[Assembler] ->
         _ where publishes(op) -> Publication.arguments(out, op);
         Primitive.DELETE_FILE -> Some(out);
         Primitive.CREATE_DIRECTORY -> Some(out);
+        Primitive.DIRECTORY_LINK -> Some(Buffers.require_kind(out, BufferKind.TEXT).emit([0x49, 0x89, 0xc0]));
         Primitive.REMOVE_TREE -> Some(out);
         Primitive.SET_TIMESTAMPS -> Some(integer(out).emit([0x49, 0x89, 0xc1, 0x41, 0x58, 0x5a]));
         Primitive.SET_EXECUTABLE ->
@@ -64,6 +58,7 @@ pub request(out: Assembler, binding: Binding): Option[Assembler] ->
     let scratch = PathBuffer.reserve(start);
     let call = if {
         publishes(binding.operation) -> Publication.request(scratch);
+        binding.operation == Primitive.DIRECTORY_LINK -> DirectoryLink.request(scratch);
         binding.operation == Primitive.CREATE_DIRECTORY -> DirectoryOutput.request(scratch);
         binding.operation == Primitive.REMOVE_TREE -> TreeRemoval.request(scratch);
         _ -> WriteSyscall.request(scratch, binding.operation)

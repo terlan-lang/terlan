@@ -11,7 +11,9 @@ module std.crypto.Sha256Test.
 @test
 pub empty_messages_share_the_initial_digest(): Bool ->
     let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    sha256("") == empty and sha256_bytes(Bytes.from_list([])) == empty
+    let initial = Sha256.initial_words();
+    initial[0] == 0x6a09e667 and initial[7] == 0x5be0cd19
+        and sha256("") == empty and sha256_bytes(Bytes.from_list([])) == empty
         and sha256_framed([]) == empty and sha256_nul_separated([]) == empty.
 
 @test

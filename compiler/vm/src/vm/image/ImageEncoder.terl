@@ -1,22 +1,13 @@
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
-import vm.executable.AtomName.
-import vm.executable.Binding.
-import vm.executable.EntryPoint.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
-import vm.executable.FileResult.
-import vm.executable.Function.
-import vm.executable.Instruction.
 import vm.executable.Pattern.{Pattern}.
-import vm.executable.Program.
-import vm.executable.Rule.
 import vm.executable.TestKind.{TestKind}.
-import vm.executable.Variants.
-import vm.image.Codebook.
+import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instruction, Program, Rule, Variants}.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
-import vm.image.Writer.
+import vm.image.{Codebook, Writer}.
 import vm.numeric.Binary64.
 import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue}.
 import vm.runtime.ValueFields.
@@ -138,16 +129,16 @@ binding(codes: ImageCodes, out: Writer, value: Option[Binding]): Option[Writer] 
             }
     }.
 
-instruction(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
+instruction(codes: ImageCodes, out: Writer, id: Int, item: Instruction): Option[Writer] ->
     when {
         true <- item.valid_form();
-        Some(a) <- codes.operations.write(out, item.op);
-        Some(b) <- codes.providers.write(a, item.provider);
-        Some(c) <- codes.operators.write(b, item.operator)
+        Some(op) <- codes.operations.ranks.get(item.op);
+        Some(provider) <- codes.providers.ranks.get(item.provider);
+        Some(operator) <- codes.operators.ranks.get(item.operator)
     } else {
         _ -> None
     };
-    let head = c.pair({item.start, item.stop}).ids(item.inputs);
+    let head = out.instruction(id, op, provider, operator, item.start, item.stop, item.inputs);
     if {
         item.binary != None -> when {
             Some(operands) <- item.binary;
@@ -167,7 +158,16 @@ operands(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
     };
     let args = head.ids(item.layout).address(item.target);
     when {
-        Some(d) <- literal(codes, args, item.constant);
+        Some(d) <- literal(codes, args, item.constant)
+    } else {
+        _ -> None
+    };
+    when {
+        false <- item.intrinsic == None and item.clauses.is_empty() and item.arms.is_empty()
+    } else {
+        _ -> Some(d.empty_metadata())
+    };
+    when {
         Some(e) <- binding(codes, d, item.intrinsic);
         Some(f) <- rules(codes, e.number(item.clauses.length()), item.clauses)
     } else {
@@ -179,7 +179,7 @@ body(codes: ImageCodes, out: Writer, items: Iterator[{Int, Instruction}]): Optio
     case items.next() {
         None -> Some(out);
         Some({value: {id, item}, next: rest}) ->
-            case instruction(codes, out.number(id), item) {
+            case instruction(codes, out, id, item) {
                 None -> None;
                 Some(next) -> body(codes, next, rest)
             }

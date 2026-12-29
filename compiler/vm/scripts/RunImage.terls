@@ -9,11 +9,10 @@ import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.image.ImageDecoder.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Launch.
-import vm.runtime.Runner.
 import vm.runtime.RuntimeValue.{describe}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
+import vm.runtime.{Launch, Runner}.
 
 arguments(index: Int, items: List[String]): List[String] ->
     case Arguments.get(index) {
@@ -35,10 +34,20 @@ permission(flag: String): Option[FilePermission] ->
         _ -> None
     }.
 
-options(index: Int, grants: Set[{FilePermission, String}]): Option[Launch] ->
+options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}]): Option[Launch] ->
     case Arguments.get(index) {
-        None -> Some(Launch([], grants));
-        Some("--") -> Some(Launch(arguments(index + 1, []), grants));
+        None -> Some(Launch([], grants, directory_links = links));
+        Some("--") -> Some(Launch(arguments(index + 1, []), grants, directory_links = links));
+        Some("--allow-directory-link") ->
+            when {
+                Some(target) <- Arguments.get(index + 1);
+                Some(path) <- Arguments.get(index + 2);
+                true <- target != "" and path != "" and not target.starts_with("--") and not path.starts_with("--")
+            } else {
+                _ -> None
+            };
+            let _link = links.add({target, path});
+            options(index + 3, grants, links);
         Some(flag) ->
             when {
                 Some(right) <- permission(flag);
@@ -48,7 +57,7 @@ options(index: Int, grants: Set[{FilePermission, String}]): Option[Launch] ->
                 _ -> None
             };
             let _allow = grants.add({right, path});
-            options(index + 2, grants)
+            options(index + 2, grants, links)
     }.
 
 emit_host(target: OutputTarget): Bool ->
@@ -76,9 +85,9 @@ entry(): Bool ->
     let profile = Arguments.get(1) == Some("--profile");
     let offset = if { profile -> 2; _ -> 1 };
     when {
-        Some(launch) <- options(offset, Set[{FilePermission, String}]())
+        Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}]())
     } else {
-        _ -> (Console.eprintln("Pass an image [--profile] [--allow-create <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+        _ -> (Console.eprintln("Pass an image [--profile] [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
     };
     when {
         Ok(data) <- File.read_bytes_bounded(path, 67108864)

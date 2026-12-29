@@ -5,35 +5,16 @@ import vm.backend.OutputTarget.{OutputTarget}.
 import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
 import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Callbacks.
-import vm.backend.amd64.CompactIndex.
-import vm.backend.amd64.Decimal.
-import vm.backend.amd64.Extended.
-import vm.backend.amd64.Floating.
 import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.LabelTable.
-import vm.backend.amd64.ListStorage.
-import vm.backend.amd64.PackedBits.
-import vm.backend.amd64.Patterns.
-import vm.backend.amd64.ReferenceIndex.
-import vm.backend.amd64.Regions.
-import vm.backend.amd64.Scalar.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Utf8.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, LabelTable, ListStorage, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Utf8, Value}.
 import vm.backend.linux.{Elf64, FileInput, FileOutput, Isolation, LaunchArguments, Process, TestCoverage, TestProcess, TreeWalk}.
-import vm.executable.Binding.
-import vm.executable.CoveragePlan.
-import vm.executable.Function.
 import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
-import vm.executable.Rule.
 import vm.executable.TestKind.{TestKind}.
+import vm.executable.{Binding, CoveragePlan, Function, Program, Rule}.
 import vm.runtime.RuntimeValue.{symbol}.
 
 /**
@@ -627,7 +608,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         {op, []} where op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE ->
             FileOutput.request(FileInput.save_path(source), binding);
         {op, [value]} where op == Primitive.WRITE_TEXT or op == Primitive.WRITE_BYTES
-            or op == Primitive.APPEND_TEXT or op == Primitive.SET_EXECUTABLE or op == Primitive.COPY_FILE -> when {
+            or op == Primitive.APPEND_TEXT or op == Primitive.SET_EXECUTABLE or op == Primitive.COPY_FILE or op == Primitive.DIRECTORY_LINK -> when {
             Some(data) <- operand(frame, FileInput.save_path(source), value, depth, (mask & 1) != 0)
         } else {
             _ -> None
@@ -650,7 +631,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         {Primitive.FILE_EXISTS, []} -> Some(FileInput.exists(source));
         {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS
             or op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> FileInput.request(source, binding, false);
-        {op, [limit]} where op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> when {
+        {op, [limit]} where op == Primitive.READ_BYTES or op == Primitive.READ_TEXT or op == Primitive.FILE_DIGEST -> when {
             Some(bound) <- operand(frame, FileInput.save_path(source), limit, depth, (mask & 1) != 0)
         } else {
             _ -> None

@@ -77,7 +77,8 @@ build_stage() {
 
 # The transition compiler reads the new source with the old toolchain.
 # After that, each generation loads its own image with its own rebuilt VM.
-compile "$seed" "$stage/transition"
+env -i "$seed" --build --target linux-x86_64-host --std ../../std \
+    "$stage/transition" src ../vm/src ../programs/bootstrap/Build.terl
 build_stage "$stage/transition" "$stage/second"
 build_stage "$stage/second/Compile" "$stage/third"
 compile "$stage/third/Compile" "$stage/direct"
@@ -118,7 +119,8 @@ verify_seed() {
     digest=$(sha256sum < "$file")
     mkdir "$clean"
     tar -C ../.. --exclude=_build --exclude=.terlan -cf - compiler/build.sh \
-        compiler/{frontend,vm,programs}/{src,terlan.toml} compiler/vm/scripts/RunImage.terls std |
+        compiler/{frontend,vm,programs}/{src,terlan.toml} compiler/vm/scripts/RunImage.terls \
+        compiler/programs/bootstrap/Build.terl std |
         tar -C "$clean" -xf -
     (
         cd "$clean"

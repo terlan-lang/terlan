@@ -29,16 +29,74 @@ check_std_suite() {
     shift
     local roots=("$@")
     env -i "$tools/Compile" --build-tests --target linux-x86_64-tests --list \
-        "${coverage[@]}" --coverage-threshold 100 --std ../../std \
+        "${coverage[@]}" --coverage-threshold 100 --std "${standard:-../../std}" \
         "$work/suite" "${roots[@]}" > "$work/discovery"
     check_suite
     test "$(wc -l < "$work/passed")" = "$expected"
     rm -- "$work/suite"
-    env -i "$tools/Compile" --build-tests --std ../../std "$work/std.bin" "${roots[@]}"
+    env -i "$tools/Compile" --build-tests --std "${standard:-../../std}" "$work/std.bin" "${roots[@]}"
     env -i "$tools/RunImage" --emit-tests "$work/std.bin" "$work/suite"
     check_suite
     rm -- "$work/suite" "$work/std.bin"
 }
+# Use an isolated directory for reads. The linked installation root
+# follows a directory link, while the link inside it must be ignored.
+check_file_digests() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/crypto/FileDigestTest.terl"
+    local size mode
+    mkdir -p "$work/digests/tree/nested"
+    cd "$work/digests"
+    printf a > tree/a.txt
+    printf b > tree/nested/δ
+    ln -s tree share
+    ln -s ../0 tree/skip
+    mkfifo pipe
+    for size in 0 55 56 63 64 65 16383 16384 16385; do
+        truncate -s "$size" "$size"
+    done
+    truncate -s 33554433 large
+    check_std_suite 17 "$standard"/crypto/{Sha256,Hash}.terl -- "$standard/crypto/Sha256Test.terl" "$source"
+    env -i "$tools/Compile" --test --profile --std "$standard" "$source" > direct 2>&1
+    env -i "$tools/Compile" --build-tests --std "$standard" saved.bin "$source"
+    env -i "$tools/RunImage" saved.bin --profile > saved 2>&1
+    for mode in direct saved; do
+        grep -q '^executed=6 failed=0 .* trapped_steps=0 .* unmetered=0$' "$mode"
+        grep -q 'larger_than_guest_heap .* allocated_bytes=112 ok=true$' "$mode"
+        grep -q ' read_bytes=33554433 ' "$mode"
+        awk '/ host_steps=.* ok=true$/ {print $(NF-6),$(NF-2),$(NF-1)}' "$mode" > "$mode.charges"
+        test "$(wc -l < "$mode.charges")" = 6
+    done
+    cmp direct.charges saved.charges
+)
+# Neither a plain create grant nor two grants with swapped targets
+# authorize a different pair. Check both VM denial and native effects.
+check_directory_links() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/io/DirectoryLink.terl"
+    local grants=(--allow-directory-link missing out/a --allow-directory-link source/value out/b
+        --allow-directory-link source out/sentinel --allow-directory-link source out/δ)
+    mkdir -p "$work/links/source" "$work/links/out"
+    cd "$work/links"
+    printf payload >source/value
+    printf original >out/sentinel
+    ln -s source alias
+    env -i "$tools/Compile" --build --std "$standard" link.bin "$source"
+    env -i "$tools/RunImage" link.bin "${grants[@]}" --allow-create out/δ \
+        --allow-directory-link alias out/a -- --allow-directory-link alias out/δ | grep -Fx 'main = false'
+    test ! -L out/δ
+    env -i "$tools/RunImage" link.bin "${grants[@]}" --allow-directory-link alias out/δ | grep -Fx 'main = true'
+    test "$(readlink out/δ)" = "$PWD/source"
+    rm out/δ
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" link "$source"
+    env -i "$tools/RunImage" --emit-host link.bin replay
+    cmp link replay
+    env -i ./link | grep -Fx true
+    test "$(readlink out/δ)" = "$PWD/source"
+    test ! -L out/a
+    test ! -L out/b
+    test "$(cat out/sentinel)" = original
+)
 run_native_suite() {
     local compiler=$1
     env -i "$compiler" --build-tests --target linux-x86_64-tests --list \
@@ -49,7 +107,7 @@ run_native_suite() {
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
     for name in scalar text map project list float bytes results booleans options units directories files \
-        bit_strings generators ranges objects file_bytes effects task_mail mailboxes assertions \
+        bit_strings generators ranges objects file_bytes file_digest effects task_mail mailboxes assertions \
         list_ranges arguments file_clock yielding_tasks yielding_json json_effects list_memory timed_tasks cancellation waiting processes conditions console list_files isolation; do
         grep -qx "cold_library=$name" "$work/cold"
     done
@@ -667,6 +725,26 @@ check_project_replay() {
     env -i "$work/project-replay" "$work/revised.bin"
     env -i "$tools/Compile" --build-tests --std ../../std "$work/fresh.bin" src ../vm/src tests
     cmp "$work/revised.bin" "$work/fresh.bin"
+    # Exercise growth without writing generated sources into a live checkout.
+    # Preserve the relative project roots so a cold image must match exactly.
+    (
+        local compiler="$PWD/$tools/Compile" expanded="$work/expanded" i
+        mkdir -p "$expanded/compiler/"{frontend,vm}
+        ln -s "$PWD/../../std" "$expanded/std"
+        cp -R src tests "$expanded/compiler/frontend/"
+        cp -R ../vm/src ../vm/tests "$expanded/compiler/vm/"
+        cd "$expanded/compiler/frontend"
+        {
+            echo 'module frontend.StressTest.'
+            for ((i=1; i<=128; i++)); do
+                echo "@test pub extra_$i(): Bool -> $i == $i."
+            done
+        } > tests/frontend/StressTest.terl
+        env -i "$work/project-replay" revised.bin
+        env -i "$compiler" --build-tests --list --std ../../std fresh.bin src ../vm/src tests > discovered
+        test "$(grep -c '^test extra_[0-9][0-9]*$' discovered)" = 128
+        cmp fresh.bin revised.bin
+    )
 }
 
 case "${1:-}" in
@@ -680,7 +758,8 @@ case "${1:-}" in
         check_guest_replay
         check_std_suite 24 ../../std/encoding/Base64.terl -- \
             ../../std/encoding/{Base64,Base64Property}Test.terl ../programs/inputs/encoding/Base64ScaleTest.terl
-        check_std_suite 11 ../../std/crypto/{Sha256,Hash}.terl -- ../../std/crypto/Sha256Test.terl
+        check_file_digests
+        check_directory_links
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
         check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl

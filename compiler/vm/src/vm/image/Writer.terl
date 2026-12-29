@@ -111,6 +111,53 @@ numbers(output: Writer, items: List[Int]): Writer ->
         [n | more] -> numbers(output.number(n), more)
     }.
 
+/**
+ * Most instruction headers fit three small offsets and four single-byte
+ * tags or counts. Reserve their whole span once and keep the general
+ * integer encoding for larger offsets and page boundaries.
+ */
+short(data: List[Int], n: Int): List[Int] ->
+    if {
+        n < 252 -> (data.push(n); data);
+        _ -> (data.push(252); data.push(n >> 8); data.push(n & 255); data)
+    }.
+
+pub (output: Writer) instruction(id: Int, op: Int, provider: Int, operator: Int,
+    start: Int, stop: Int, inputs: List[Int]): Writer ->
+    let offsets = id | start | stop;
+    let codes = op | provider | operator;
+    let count = inputs.length();
+    let data = output.#data;
+    if {
+        offsets >= 0 and offsets <= 65535 and codes >= 0 and codes < 252
+            and count < 252 and data.length() <= 4096 - 13 ->
+            let tags = short(data, id);
+            let _op = tags.push(op);
+            let _provider = tags.push(provider);
+            let _operator = tags.push(operator);
+            let span = short(short(tags, start), stop);
+            let _count = span.push(count);
+            case inputs {
+                [] -> output {#data: span};
+                [n] where n >= 0 and n <= 65535 and span.length() <= 4093 -> output {#data: short(span, n)};
+                [a, b] where (a | b) >= 0 and (a | b) <= 65535 and span.length() <= 4090 ->
+                    output {#data: short(short(span, a), b)};
+                _ -> numbers(output {#data: span}, inputs)
+            };
+        _ -> output.number(id).number(op).number(provider).number(operator).number(start).number(stop).ids(inputs)
+    }.
+
+/**
+ * A missing binding and two empty rule lists each encode as zero.
+ * Append all three in one page when possible.
+ */
+pub (output: Writer) empty_metadata(): Writer ->
+    let data = output.#data;
+    if {
+        data.length() > 4093 -> output.number(0).number(0).number(0);
+        _ -> (data.push(0); data.push(0); data.push(0); output {#data: data})
+    }.
+
 pub (output: Writer) ids(items: List[Int]): Writer ->
     numbers(output.number(items.length()), items).
 

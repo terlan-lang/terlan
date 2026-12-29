@@ -1,0 +1,76 @@
+import std.core.Result.{Err, Ok}.
+import std.crypto.Hash.{LabeledFile}.
+import std.crypto.{FileDigest, Hash}.
+import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
+
+/**
+ * compiler/test.sh creates these inputs in a private working directory.
+ * The largest file is sparse and exceeds the entire guest heap.
+ */
+module crypto.FileDigestTest.
+
+matches(path: String, size: Int, hex: String): Bool ->
+    case FileDigest.read(path, size) {
+        Ok(value) -> value.byte_count == size and value.hex == hex;
+        Err(_) -> false
+    }.
+
+@test
+pub padding_and_short_blocks(): Bool ->
+    matches("0", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        and matches("55", 55, "02779466cdec163811d078815c633f21901413081449002f24aa3e80f0b88ef7")
+        and matches("56", 56, "d4817aa5497628e7c77e6b606107042bbba3130888c5f47a375e6179be789fbb")
+        and matches("63", 63, "c7723fa1e0127975e49e62e753db53924c1bd84b8ac1ac08df78d09270f3d971")
+        and matches("64", 64, "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b")
+        and matches("65", 65, "98ce42deef51d40269d542f5314bef2c7468d401ad5d85168bfab4c0108f75f7").
+
+@test
+pub final_chunk_and_stream_length(): Bool ->
+    matches("16383", 16383, "3202cc6a8c4ac4b66337a899428e1bc94f2ab7695c2ac7271c91324010f1c452")
+        and matches("16384", 16384, "4fe7b59af6de3b665b67788cc2f99892ab827efae3a467342b3bb4e3bc8e5bfe")
+        and matches("16385", 16385, "4465d89da4f7f71b0ce211c9a63e834aa9c869358b85a9a64a9988eea3d6b7f0").
+
+@test
+pub larger_than_guest_heap(): Bool ->
+    matches("large", 33554433, "bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a").
+
+@test
+pub rejects_nonregular_missing_and_over_limit_files(): Bool ->
+    when {
+        Err(directory) <- Hash.sha256_file("tree");
+        Err(pipe) <- Hash.sha256_file("pipe");
+        Err(missing) <- Hash.sha256_file("absent");
+        Err(negative) <- FileDigest.read("0", -1);
+        Err(short) <- FileDigest.read("16385", 16384)
+    } else {
+        _ -> false
+    };
+    directory.code == InvalidPath and pipe.code == InvalidPath and missing.code == NotFound
+        and missing.path == "absent" and negative.code == InvalidLimit and short.code == LimitExceeded.
+
+@test
+pub installed_tree_follows_only_the_root_link(): Bool ->
+    let expected = "620004883ddc298ec7b12bd2e4cc0987ba379d885b9e5ccf14dc56bb4643f294";
+    when {
+        Ok(direct) <- Hash.sha256_tree("./tree/");
+        Ok(linked) <- Hash.sha256_tree("share");
+        Err(regular) <- Hash.sha256_tree("tree/a.txt");
+        Err(missing) <- Hash.sha256_tree("absent")
+    } else {
+        _ -> false
+    };
+    direct == expected and linked == expected and regular.code == InvalidPath and missing.code == NotFound.
+
+@test
+pub labels_use_caller_order_and_normalized_separators(): Bool ->
+    let first = LabeledFile("tree/nested/δ", "nested\\δ");
+    let second = LabeledFile("tree/a.txt", "a.txt");
+    when {
+        Ok(hex) <- Hash.sha256_labeled_file_digests([first, second]);
+        Err(bad) <- Hash.sha256_labeled_file_digests([LabeledFile("absent", "a/../b")]);
+        Err(missing) <- Hash.sha256_labeled_file_digests([LabeledFile("absent", "a")])
+    } else {
+        _ -> false
+    };
+    hex == "105c5c550227f118f484cbc08bb3e9b8a8c3feded6180bcc410e5f7f0d38da07"
+        and bad.code == InvalidPath and missing.code == NotFound.

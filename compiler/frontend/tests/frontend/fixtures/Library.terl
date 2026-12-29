@@ -97,6 +97,9 @@ pub ranges(): Stage[Result[Library, Failure]] ->
 pub objects(): Stage[Result[Library, Failure]] ->
     with_integers("import std.core.Object. ", "objects").
 
+pub file_digest(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.crypto.FileDigest. ", "file_digest").
+
 pub file_bytes(): Stage[Result[Library, Failure]] ->
     with_integers("import std.io.File. ", "file_bytes").
 

@@ -1,0 +1,20 @@
+import std.core.Result.
+import std.io.File.{FileError}.
+
+/**
+ * A digest and byte count from one opened regular file. The count is
+ * observed during hashing, even if the file changed after it was opened.
+ */
+module std.crypto.FileDigest.
+
+pub struct FileDigest {
+    hex: String,
+    byte_count: Int,
+}.
+
+/**
+ * Read to EOF without putting file contents in the caller's heap.
+ * A negative limit is invalid. No prefix digest escapes on overflow.
+ */
+@compiler.intrinsic
+pub read(path: String, maximum_bytes: Int): Result[FileDigest, FileError].

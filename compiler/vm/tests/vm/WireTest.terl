@@ -3,8 +3,7 @@ import std.core.Option.{None, Some}.
 import std.vm.Bytes.
 import vm.executable.Pattern.{Pattern}.
 import vm.executable.TestKind.{TestKind}.
-import vm.image.Reader.
-import vm.image.Writer.
+import vm.image.{Reader, Writer}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
 
 module vm.WireTest.
@@ -110,3 +109,13 @@ pub map_patterns_require_complete_distinct_keys_of_one_domain(): Bool ->
         and not (pattern {fields: [invalid, value]}).valid_map()
         and not (pattern {fields: [key, value, key, value]}).valid_map()
         and not (pattern {fields: [key, value, word, value]}).valid_map().
+
+@test
+pub instruction_headers_match_individual_numbers(): Bool ->
+    let prefix = Writer().number(17);
+    let compact = prefix.instruction(251, 1, 2, 3, 252, 65535, [251, 252]);
+    let wide = compact.instruction(65536, 252, 1, 0, 0, 65536, [-1]);
+    let expected = prefix.number(251).number(1).number(2).number(3).pair({252, 65535}).ids([251, 252]);
+    compact.finish() == expected.finish() and prefix.finish() == Bytes.from_list([17])
+        and compact.empty_metadata().finish() == expected.number(0).number(0).number(0).finish()
+        and wide.finish() == expected.number(65536).number(252).number(1).number(0).pair({0, 65536}).ids([-1]).finish().

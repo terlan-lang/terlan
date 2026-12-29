@@ -2,21 +2,18 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import std.io.File.{BytesWritePlan, CopyPlan, FileError, PermissionDenied, TextFile, TextWritePlan}.
+import std.crypto.FileDigest.
+import std.io.File.{BytesWritePlan, CopyPlan, FileError, LimitExceeded, PermissionDenied, TextFile, TextWritePlan}.
 import std.io.{Directory, File}.
 import std.vm.Bytes.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
-import vm.executable.FileResult.
-import vm.executable.Instruction.
 import vm.executable.Primitive.{Primitive}.
+import vm.executable.{FileResult, Instruction}.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Launch.
-import vm.runtime.ListRoot.
 import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, ListValue, RecordValue, RuntimeValue, StringValue, symbol, tagged}.
-import vm.runtime.State.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.
+import vm.runtime.{Launch, ListRoot, State, ValueFields}.
 
 /**
  * Each operation uses the caller's grants, the program's linked record
@@ -195,6 +192,15 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
         {Primitive.WRITE_BYTES_MANY, [ListValue(root)]} -> access.publish(state, root, true, [], []);
         {Primitive.WRITE_TEXT_MANY, [ListValue(root)]} -> access.publish(state, root, false, [], []);
         {Primitive.COPY_MANY, [ListValue(root)]} -> access.copies(state, root, []);
+        {Primitive.DIRECTORY_LINK, [StringValue(target), StringValue(path)]} -> case access.file.payload {
+            FileUnit(unit) where access.launch.directory_links.contains({target, path}) ->
+                case Directory.create_symbolic_link(target, path) {
+                    Ok(_) -> Ok(state.with_value(tagged(access.file.success, [symbol(unit)])));
+                    Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
+                };
+            FileUnit(_) -> access.file_failure(state, PermissionDenied, "Directory link not granted", path);
+            _ -> Err(invalid(access.address))
+        };
         {Primitive.CREATE_DIRECTORY, [StringValue(path)]} -> access.directory(state, path, false);
         {Primitive.REMOVE_TREE, [StringValue(path)]} -> access.directory(state, path, true);
         {Primitive.COPY_FILE, [StringValue(source), StringValue(path)]} -> if {
@@ -279,8 +285,35 @@ strings(root: ListRoot, values: List[String]): Option[List[String]] ->
         _ -> Err(invalid(access.address))
     }.
 
+/**
+ * Bound work before opening the descriptor. Charge one unit per started
+ * 16 KiB chunk and retain only the result slots and the 64 hex bytes.
+ * Profile bytes read independently of bytes in the guest heap.
+ */
+(access: FileAccess) digest(state: State, owner: {Int, Int}, path: String, limit: Int): Result[State, Trap] ->
+    let chunk = 16384;
+    let maximum = 0x1fffffffffffffff;
+    let budget = if { state.fuel > maximum div chunk -> maximum; _ -> state.fuel * chunk };
+    let bound = if { limit > budget -> budget; _ -> limit };
+    let size = 64 + 3 * ValueFields.slot_bytes();
+    if {
+        state.bytes < size -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
+        _ -> case FileDigest.read(path, bound) {
+            Err(issue) where issue.code == LimitExceeded and limit > budget ->
+                Err(state.failure(access.address, access.item, TrapCode.FUEL));
+            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
+            Ok(summary) ->
+                let count = summary.byte_count;
+                let fields = ValueFields([StringValue(summary.hex), IntValue(count)]);
+                let result = tagged(access.file.success, [RecordValue(owner, fields)]);
+                let charged = state.charge((count + chunk - 1) div chunk, size);
+                Ok(charged.with_value(result).sample(access.launch.profile, access.address, access.item, Some(count)))
+        }
+    }.
+
 (access: FileAccess) records(state: State, op: Primitive, args: List[RuntimeValue], owner: {Int, Int}): Result[State, Trap] ->
     case {op, args} {
+        {Primitive.FILE_DIGEST, [StringValue(path), IntValue(limit)]} -> access.digest(state, owner, path, limit);
         {Primitive.TIMESTAMPS, [StringValue(path)]} -> case File.timestamps(path) {
             Ok(times) ->
                 let fields = ValueFields([IntValue(times.accessed_unix_ns), IntValue(times.modified_unix_ns)]);

@@ -1,0 +1,26 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.{InvalidPath, NotFound}.
+import std.io.{Directory, File}.
+
+/**
+ * Relative targets resolve in the caller's working directory. Exercise
+ * a symlink target, a different destination parent and repeated creation.
+ */
+module io.DirectoryLink.
+
+pub main(): Bool ->
+    when {
+        Err(absent) <- Directory.create_symbolic_link("missing", "out/a");
+        Err(file) <- Directory.create_symbolic_link("source/value", "out/b");
+        Err(existing) <- Directory.create_symbolic_link("source", "out/sentinel");
+        Ok(_) <- Directory.create_symbolic_link("alias", "out/δ");
+        Err(again) <- Directory.create_symbolic_link("source", "out/δ");
+        Ok("payload") <- File.read_text("out/δ/value");
+        Ok("original") <- File.read_text("out/sentinel")
+    } else {
+        _ -> false
+    };
+    absent.code == NotFound and absent.path == "missing"
+        and file.code == InvalidPath and file.path == "source/value"
+        and existing.code == InvalidPath and existing.path == "out/sentinel"
+        and again.code == InvalidPath and again.path == "out/δ".

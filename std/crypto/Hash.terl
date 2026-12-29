@@ -1,6 +1,9 @@
-import std.core.Result.
-import std.crypto.Sha256.
-import std.io.File.{FileError}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.crypto.{FileDigest, Sha256}.
+import std.io.Directory.
+import std.io.File.{FileError, InvalidPath, NotFound, PermissionDenied, Unknown}.
 import std.vm.Bytes.
 
 /**
@@ -83,11 +86,11 @@ pub verify_hmac_sha256(key: String, payload: String, tag: String): Bool.
  * Hashes ordered UTF-8 fields with unsigned 64-bit length framing.
  */
 @pure
-pub sha256_framed(fields: List[String]): String -> framed(Sha256(), fields).
+pub sha256_framed(fields: List[String]): String -> framed(Sha256(), fields).finish().
 
-framed(digest: Sha256, fields: List[String]): String ->
+framed(digest: Sha256, fields: List[String]): Sha256 ->
     case fields {
-        [] -> digest.finish();
+        [] -> digest;
         [field | more] ->
             let bytes = Bytes.from_utf8(field);
             let n = bytes.length();
@@ -102,7 +105,7 @@ framed(digest: Sha256, fields: List[String]): String ->
  */
 @pure
 pub sha256_domain_framed(domain: String, fields: List[String]): String ->
-    framed(Sha256().update(Bytes.from_utf8(domain)).update(Bytes.from_list([0])), fields).
+    framed(Sha256().update(Bytes.from_utf8(domain)).update(Bytes.from_list([0])), fields).finish().
 
 /**
  * Hashes text fields joined by one NUL octet without materializing that control
@@ -125,8 +128,11 @@ separated(digest: Sha256, fields: List[String]): String ->
 /**
  * Streams one regular file through SHA-256 without materializing it in an actor heap.
  */
-@compiler.intrinsic
-pub sha256_file(path: String): Result[String, FileError].
+pub sha256_file(path: String): Result[String, FileError] ->
+    case FileDigest.read(path, 0x1fffffffffffffff) {
+        Ok(value) -> Ok(value.hex);
+        Err(issue) -> Err(issue)
+    }.
 
 /**
  * Streams and verifies a canonical SHA256SUMS manifest below one root.
@@ -146,8 +152,43 @@ pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileErr
  * digest is fed into the same unsigned 64-bit framing used by `sha256_framed`.
  * Symbolic links are ignored, matching recursive directory inventory APIs.
  */
-@compiler.intrinsic
-pub sha256_tree(root: String): Result[String, FileError].
+pub sha256_tree(root: String): Result[String, FileError] ->
+    // A final dot requires a directory and follows an installed root
+    // link. Links encountered below that directory remain excluded.
+    when { false <- root == "" } else { _ -> Err(FileError(InvalidPath, "Empty tree root", root)) };
+    let folder = root + "/.";
+    case Directory.files_recursive(folder) {
+        Err(issue) -> case issue.code {
+            NotFound -> Err(FileError(NotFound, issue.message, root));
+            InvalidPath -> Err(FileError(InvalidPath, issue.message, root));
+            PermissionDenied -> Err(FileError(PermissionDenied, issue.message, root));
+            _ -> Err(FileError(Unknown, issue.message, root))
+        };
+        Ok(paths) ->
+            let base = if {
+                folder.starts_with("./") -> folder.utf8_slice(2, folder.byte_size() - 2);
+                _ -> folder
+            };
+            let prefix = if { base == "." -> ""; _ -> base + "/" };
+            tree_files(paths, prefix, Sha256())
+    }.
+
+tree_files(paths: List[String], prefix: String, digest: Sha256): Result[String, FileError] ->
+    case paths {
+        [] -> Ok(digest.finish());
+        [path | more] ->
+            let size = prefix.byte_size();
+            if {
+                not path.starts_with(prefix) or path.byte_size() <= size ->
+                    Err(FileError(InvalidPath, "Path outside tree", path));
+                _ -> case sha256_file(path) {
+                    Err(issue) -> Err(issue);
+                    Ok(hex) ->
+                        let relative = path.utf8_slice(size, path.byte_size() - size).replace("\\", "/");
+                        tree_files(more, prefix, framed(digest, [relative, hex]))
+                }
+            }
+    }.
 
 /**
  * Streams a deterministic digest over selected files in caller order.
@@ -165,8 +206,35 @@ pub sha256_selected_files(root: String, relative_paths: List[String]): Result[St
  * SHA-256 text of the file contents, and one newline. Labels must be safe
  * relative paths. Files are streamed and never materialized in the actor heap.
  */
-@compiler.intrinsic
-pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileError].
+pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileError] ->
+    if {
+        files.length() > 65536 -> Err(FileError(InvalidPath, "Too many labeled files", ""));
+        _ -> labeled(files, Sha256())
+    }.
+
+safe_parts(parts: List[String]): Bool ->
+    case parts {
+        [] -> true;
+        [".." | _] -> false;
+        [_ | more] -> safe_parts(more)
+    }.
+
+labeled(files: List[LabeledFile], digest: Sha256): Result[String, FileError] ->
+    case files {
+        [] -> Ok(digest.finish());
+        [file | more] ->
+            let label = file.label.replace("\\", "/");
+            if {
+                label == "" or label.starts_with("/") or not safe_parts(label.split("/")) ->
+                    Err(FileError(InvalidPath, "Expected a safe relative label", file.label));
+                _ -> case sha256_file(file.path) {
+                    Err(issue) -> Err(issue);
+                    Ok(hex) ->
+                        let row = digest.update(Bytes.from_utf8(label)).update(Bytes.from_list([0]));
+                        labeled(more, row.update(Bytes.from_utf8(hex + "\n")))
+                }
+            }
+    }.
 
 /**
  * Streams caller-ordered labeled files using the compilation-input contract.

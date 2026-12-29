@@ -71,7 +71,8 @@ pub constructor ImageCodes {
                 Primitive.SAME_ALLOCATION, Primitive.SHALLOW_SIZE, Primitive.RETAINED_SIZE, Primitive.REMAINING_FUEL,
                 Primitive.SUPPORTS_ISOLATION, Primitive.ISOLATE,
                 Primitive.TASK_DEFER, Primitive.TASK_SPAWN, Primitive.TASK_OBSERVE,
-                Primitive.PROCESS_CURRENT, Primitive.PROCESS_SEND, Primitive.PROCESS_RECEIVE, Primitive.FIRST_REFERENCES]),
+                Primitive.PROCESS_CURRENT, Primitive.PROCESS_SEND, Primitive.PROCESS_RECEIVE, Primitive.FIRST_REFERENCES,
+                Primitive.FILE_DIGEST, Primitive.DIRECTORY_LINK]),
             patterns: Codebook[TestKind]([
                 TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
                 TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP]),

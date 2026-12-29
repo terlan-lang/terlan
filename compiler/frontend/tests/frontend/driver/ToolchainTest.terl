@@ -114,7 +114,8 @@ pub host_io_programs_compile_and_ungranted_writes_are_denied(): Bool ->
     } else {
         _ -> false
     };
-    done.passed_test() and host(base + "FileAccess.terl") and host(base + "FileWrites.terl") and host(base + "FileTree.terl").
+    done.passed_test() and host(base + "FileAccess.terl") and host(base + "FileWrites.terl") and host(base + "FileTree.terl")
+        and host("../programs/inputs/io/DirectoryLink.terl").
 
 @test
 pub signed_identity_checks_reports_and_compiles_for_the_host(): Bool ->

@@ -1,5 +1,6 @@
+import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, effects, file_bytes, file_clock, files, floats, generators, list_ranges, lists, mapping, objects, options, ranges, results, scalar, text_library, units}.
+import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, effects, file_bytes, file_clock, file_digest, files, floats, generators, list_ranges, lists, mapping, objects, options, ranges, results, scalar, text_library, units}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
 import frontend.linking.Package.{assemble, link_source, load_with_std}.
@@ -10,6 +11,7 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Fixture.{run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.{EntryPoint, Program}.
 import vm.image.{ImageDecoder, ImageEncoder}.
@@ -2839,6 +2841,34 @@ pub failures_report_unspent_resources_without_retaining_frames(): Bool ->
     bytes.issue.code == TrapCode.LIMIT and a.bytes == 2 and a.fuel == 100 - done.steps
         and fuel.issue.code == TrapCode.FUEL and b.fuel == 0 and b.bytes == 3
         and done.allocated_bytes == 5 and invalid.remaining == None.
+
+/**
+ * A streamed file can exceed the remaining guest heap. Only the hex
+ * string and three result slots escape. Enforce that bound on replay.
+ */
+@test
+pub streamed_digest_owns_its_record_and_profiles_the_input(): Bool ->
+    verify(file_digest(), (input) ->
+        let head = "import std.crypto.FileDigest. import std.core.Result.{Ok, Err}. module app.Main. ";
+        let read = "pub main(): Bool -> case FileDigest.read(\"../../std/io/File.terl\", 1000000) { ";
+        let check = "Ok(d) -> d.byte_count > 112; Err(_) -> false }.";
+        let launch = Launch([]).profiled(true);
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(head + read + check);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute_with(entry.address, launch, 500, 48, 112);
+            [point] <- done.profile.samples;
+            Some(size) <- point.read_bytes;
+            Err(short) <- copy.execute(entry.address, 500, 48, 111)
+        } else {
+            _ -> false
+        };
+        native.length() > 0 and done.passed_test() and size > done.allocated_bytes
+            and done.allocated_bytes == 112 and short.issue.code == TrapCode.LIMIT).
 
 @test
 pub checkpoints_preserve_work_across_calls_and_traps(): Bool ->

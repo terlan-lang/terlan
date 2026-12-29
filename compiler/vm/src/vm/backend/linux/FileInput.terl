@@ -1,13 +1,8 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Utf8.
-import vm.backend.amd64.Value.
-import vm.backend.linux.FileReply.
-import vm.backend.linux.PathBuffer.
-import vm.backend.linux.ReadSyscall.
+import vm.backend.amd64.{Buffers, Storage, Utf8, Value}.
+import vm.backend.linux.{FileReply, PathBuffer, ReadSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileRecord, FileScalar}.
 import vm.executable.Primitive.{Primitive}.
@@ -50,6 +45,16 @@ times(out: Assembler, owner: {Int, Int}, overflow: {Int, Int}): Option[Assembler
     let first = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0x31, 0xd2]), 0);
     Some(Storage.restore(Storage.initialize(first.emit([0x4c, 0x89, 0xc8]), 1))).
 
+digest(out: Assembler, owner: {Int, Int}): Option[Assembler] ->
+    when {
+        Some({start, tag}) <- Storage.identity(out, TestKind.RECORD, Some(owner));
+        Some(root) <- Storage.fresh(start.emit([0x49, 0x89, 0xc0]), tag, 2)
+    } else {
+        _ -> None
+    };
+    let text = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0xba, 5, 0, 0, 0]), 0);
+    Some(Storage.restore(Storage.initialize(text.emit([0x4c, 0x89, 0xd0, 0x31, 0xd2]), 1))).
+
 metadata(out: Assembler, binding: Binding, invalid: {Int, Int}, overflow: {Int, Int}): Option[Assembler] ->
     let mode = out.emit([0x8b, 0x4c, 0x24, 24, 0x89, 0xc8, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
     let regular = mode.branch([0x0f, 0x85], invalid);
@@ -91,12 +96,16 @@ pub request(out: Assembler, binding: Binding, bounded: Bool): Option[Assembler] 
         bounded -> out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
         _ -> save_path(out).emit([0xb8]).emit(little(Storage.capacity(out), 4))
     };
-    let input = if { read -> Storage.reserve(cap, 49); _ -> cap };
-    let result = ReadSyscall.request(PathBuffer.reserve(input), read);
+    let result = if {
+        op == Primitive.FILE_DIGEST -> ReadSyscall.digest(PathBuffer.reserve(Storage.reserve(cap, 160)));
+        read -> ReadSyscall.request(PathBuffer.reserve(Storage.reserve(cap, 49)), true);
+        _ -> ReadSyscall.request(PathBuffer.reserve(cap), false)
+    };
     let ok = result.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
     when {
         Some(file) <- binding.file;
         Some(value) <- case {op, file.payload} {
+            {Primitive.FILE_DIGEST, FileRecord(owner)} -> digest(ok, owner);
             {Primitive.READ_BYTES, FileScalar} -> Some(ok);
             {Primitive.READ_TEXT, FileScalar} -> Some(decode(ok, invalid));
             _ -> metadata(ok, binding, invalid, overflow)

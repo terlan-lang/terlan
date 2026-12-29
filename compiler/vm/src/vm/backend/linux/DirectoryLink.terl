@@ -1,0 +1,60 @@
+import vm.backend.amd64.Assembler.
+import vm.backend.linux.PathBuffer.
+
+/**
+ * Resolve an existing directory relative to the caller, even when the
+ * destination has a different parent. Never change the working directory.
+ * The target path stays on the expression stack until resolution succeeds.
+ */
+module vm.backend.linux.DirectoryLink.
+
+/**
+ * Convert the open descriptor in EAX to /proc/self/fd/<decimal> in
+ * the caller's stat buffer. Keep the descriptor in R9 until close.
+ */
+descriptor(out: Assembler): Assembler ->
+    let digits = {-153, 0};
+    let end = out.emit([0x41, 0x89, 0xc1, 0x48, 0x8d, 0x7c, 0x24, 64, 0xc6, 7, 0, 0xb9, 10, 0, 0, 0]);
+    let divide = end.label(digits).emit([0x31, 0xd2, 0xf7, 0xf1, 0x80, 0xc2, 48, 0x48, 0xff, 0xcf, 0x88, 0x17]);
+    let prefix = divide.emit([0x85, 0xc0]).branch([0x0f, 0x85], digits);
+    let first = prefix.emit([0x48, 0xba, 47, 112, 114, 111, 99, 47, 115, 101, 0x48, 0x89, 0x57, 242]);
+    first.emit([0x48, 0xba, 115, 101, 108, 102, 47, 102, 100, 47, 0x48, 0x89, 0x57, 248, 0x48, 0x83, 0xef, 14]).
+
+/**
+ * Allocate a separate page for the resolved target. readlink does not
+ * terminate or report truncation. Close before validating the destination.
+ */
+resolve(out: Assembler, invalid: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let name = descriptor(out);
+    let buffer = name.emit([0x48, 0x81, 0xec, 0, 16, 0, 0, 0x48, 0x89, 0xe6, 0xba, 0, 16, 0, 0]);
+    let link = buffer.emit([0xb8, 89, 0, 0, 0, 0x0f, 5, 0x49, 0x89, 0xc2]);
+    let close = link.emit([0x44, 0x89, 0xcf, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let size = close.emit([0x4c, 0x89, 0xd0, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let fits = size.emit([0x3d, 0, 16, 0, 0]).branch([0x0f, 0x83], invalid);
+    let absolute = fits.emit([0x80, 0x3c, 0x24, 47]).branch([0x0f, 0x85], invalid);
+    absolute.emit([0xc6, 4, 4, 0]).
+
+pub request(out: Assembler): Assembler ->
+    let entry = {-153, 1};
+    let done = {-153, 2};
+    let invalid = {-153, 3};
+    let failed = {-153, 4};
+    let bad_link = {-153, 5};
+    let release = {-153, 6};
+    let call = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> call };
+    let path = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
+    // O_PATH | O_DIRECTORY | O_CLOEXEC. No target contents are opened.
+    let open = PathBuffer.invoke(path.emit([0xbe, 0, 0, 41, 0, 0x31, 0xd2, 0xb8, 2, 0, 0, 0]));
+    let checked = open.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let target = resolve(checked, bad_link, release);
+    // Replace the error path with the destination held in R8.
+    let slot = target.emit([0x4c, 0x89, 0x84, 0x24, 152, 16, 0, 0, 0x4c, 0x89, 0xc0]);
+    let dest = PathBuffer.prepare_handle(slot, bad_link, release);
+    // symlink creates exactly one entry and atomically refuses EEXIST.
+    let args = dest.emit([0x48, 0x89, 0xfe, 0x48, 0x8d, 0xbc, 0x24, 0, 16, 0, 0]);
+    let result = PathBuffer.invoke(args.emit([0xb8, 88, 0, 0, 0]));
+    let status = result.emit([0x83, 0xf8, 239]).branch([0x0f, 0x85], release);
+    let error = status.label(bad_link).emit([0xb8, 234, 255, 255, 255]);
+    let returned = error.label(release).emit([0x48, 0x81, 0xc4, 0, 16, 0, 0, 0xc3]);
+    returned.label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed).emit([0xc3]).label(done).

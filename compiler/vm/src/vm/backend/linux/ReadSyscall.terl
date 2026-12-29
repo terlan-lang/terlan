@@ -1,6 +1,6 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.Storage.
-import vm.backend.linux.PathBuffer.
+import vm.backend.linux.{FileHash, PathBuffer}.
 
 /**
  * Linux x86-64 stat and bounded snapshot calls. On entry the caller has
@@ -18,6 +18,44 @@ path(out: Assembler, read: Bool, invalid: {Int, Int}, failed: {Int, Int}): Assem
     PathBuffer.invoke(request).
 
 /**
+ * Check the opened descriptor itself. Every branch after open must
+ * have exactly one close, including failed fstat and rejected sizes.
+ */
+regular(out: Assembler, failed: {Int, Int}, close: {Int, Int}, bad: {Int, Int}, large: {Int, Int}): Assembler ->
+    let opened = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let fd = opened.emit([0x89, 0xc7, 0x45, 0x31, 0xd2, 0x48, 0x8d, 0x74, 0x24, 8]);
+    let metadata = fd.emit([0xb8, 5, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], close);
+    let mode = metadata.emit([0x8b, 0x44, 0x24, 32, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
+    let regular = mode.branch([0x0f, 0x85], bad);
+    regular.emit([0x4c, 0x39, 0x44, 0x24, 56]).branch([0x0f, 0x87], large).
+
+/**
+ * A digest has a fixed result size. Only the bit-length encoding and
+ * the caller bound the input. R8 survives path preparation and fstat.
+ */
+pub digest(out: Assembler): Assembler ->
+    let entry = {-54, 2};
+    let done = {-55, 2};
+    let called = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> called };
+    let invalid = {-56, 2};
+    let failed = {-57, 2};
+    let valid = {-58, 2};
+    let close = {-152, 0};
+    let bad = {-152, 1};
+    let large = {-152, 2};
+    let begin = called.branch([0xe9], done).label(entry);
+    let limit = begin.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x89], valid).emit([0xb8, 222, 255, 255, 255, 0xc3]);
+    let cap = limit.label(valid).emit([0x49, 0xb8]).emit(little(0x1fffffffffffffff, 8));
+    let setup = cap.emit([0x4c, 0x39, 0xc0, 0x4c, 0x0f, 0x42, 0xc0]);
+    let opened = path(setup, true, invalid, failed);
+    let result = FileHash.stream(regular(opened, failed, close, bad, large));
+    let overflow = result.label(large).emit([0xb8, 229, 255, 255, 255]).branch([0xe9], close);
+    let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
+    let closed = error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0xc3]);
+    closed.label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed).emit([0xc3]).label(done).
+
+/**
  * r8 holds the original cap clamped to physical room for the snapshot,
  * its header, the Result and one extra byte. A changing file can shrink
  * or grow after fstat. Only EOF within the cap publishes a value.
@@ -28,12 +66,7 @@ snapshot(out: Assembler, failed: {Int, Int}): Assembler ->
     let bad = {-53, 2};
     let large = {-53, 3};
     let loaded = {-53, 4};
-    let opened = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
-    let fd = opened.emit([0x89, 0xc7, 0x45, 0x31, 0xd2, 0x48, 0x8d, 0x74, 0x24, 8]);
-    let metadata = fd.emit([0xb8, 5, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], close);
-    let mode = metadata.emit([0x8b, 0x44, 0x24, 32, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
-    let regular = mode.branch([0x0f, 0x85], bad);
-    let size = regular.emit([0x4c, 0x39, 0x44, 0x24, 56]).branch([0x0f, 0x87], large);
+    let size = regular(out, failed, close, bad, large);
     // RSI advances within the unpublished bytes. R10 counts bytes read.
     let buffer = size.emit([0x4b, 0x8d, 0x74, 0x2c, 16]);
     let room = buffer.label(loop).emit([0x49, 0x8d, 0x50, 1, 0x4c, 0x29, 0xd2]);
