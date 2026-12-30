@@ -11,16 +11,21 @@ import vm.backend.amd64.{Buffers, Storage}.
 module vm.backend.linux.ChildCapture.
 
 pub request(out: Assembler): Option[Assembler] ->
+    response(supervisor(out.branch([0xe8], {-221, 0}))).
+
+pub supervisor(out: Assembler): Assembler ->
     let entry = {-221, 0};
     let resume = {-222, 0};
-    let call = out.branch([0xe8], entry);
-    let returned = if {
-        out.defined(entry) -> call;
+    if {
+        out.defined(entry) -> out;
         _ ->
-            let start = call.branch([0xe9], resume);
+            let start = out.branch([0xe9], resume);
             let parent = cleanup(exchange(supervise(prepare(start))));
             execute(inherit(spawn(support(parent)))).label(resume)
-    };
+    }.
+
+/** Copy the status and both captured streams, then release the private mapping. */
+pub response(returned: Assembler): Option[Assembler] ->
     when { Some(root) <- Storage.fresh(returned, 3, 3) } else { _ -> None };
     let status = Storage.initialize(root.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x31, 0xd2]), 0);
     let output = channel(status, 32, 80, 1);
@@ -58,7 +63,7 @@ prepare(out: Assembler): Assembler ->
     // xor eax,eax | mov ecx,36 | rep stosq | mov rdi,rsp
     let step4 = step3.emit([0x31, 0xc0, 0xb9, 0x24, 0, 0, 0, 0xf3, 0x48, 0xab, 0x48, 0x89, 0xe7]);
     // dec rax | mov ecx,4 | rep stosq
-    let step5 = step4.emit([0x48, 0xff, 0xc8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xab]);
+    let step5 = step4.label({-221, 61}).emit([0x48, 0xff, 0xc8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xab]);
     // mov qword ptr [rbx+80],-5 | cmp qword ptr [rbp+24],0
     let step6 = step5.emit([0x48, 0xc7, 0x43, 0x50, 0xfb, 0xff, 0xff, 0xff, 0x48, 0x83, 0x7d, 0x18, 0]).branch([0xf, 0x85], to_bad_type);
     // cmp qword ptr [rbp+40],0
@@ -155,7 +160,10 @@ supervise(out: Assembler): Assembler ->
     let step9 = step8.branch([0xe8], to_close_input);
     // Observe exit without reaping, so the PID cannot be reused
     // before the process group has been terminated.
-    let step10 = step9.label(to_observe);
+    // Single-command calls keep polling. A group yields its slot after
+    // each exchange so another child can drain its pipes or expire.
+    let repeat = step9.label(to_observe).emit([0x80, 0xbb, 0x18, 1, 0, 0, 0]).branch([0x0f, 0x85], {-221, 63});
+    let step10 = repeat.label({-221, 62});
     // cmp qword ptr [rbx+64],0
     let step11 = step10.emit([0x48, 0x83, 0x7b, 0x40, 0]).branch([0xf, 0x84], to_drained);
     // mov edi,1 | mov esi,[rbx+64] | lea rdx,[rbx+144]
@@ -210,7 +218,9 @@ exchange(out: Assembler): Assembler ->
     let step4 = step3.emit([0x48, 0x83, 0xfa, 5]).branch([0xf, 0x86], to_polling);
     // mov edx,5
     let step5 = step4.emit([0xba, 5, 0, 0, 0]);
-    let step6 = step5.label(to_polling);
+    // Group polling is nonblocking. A stream waits at most one poll interval.
+    let single = step5.label(to_polling).emit([0x80, 0xbb, 0x18, 1, 0, 0, 1]).branch([0x0f, 0x85], {-221, 64});
+    let step6 = single.emit([0x31, 0xd2]).label({-221, 64});
     // lea rdi,[rbx+32] | mov esi,3 | mov eax,7 | syscall
     let step7 = step6.emit([0x48, 0x8d, 0x7b, 0x20, 0xbe, 3, 0, 0, 0, 0xb8, 7, 0, 0, 0, 0xf, 5]);
     // cmp eax,-4
@@ -244,14 +254,26 @@ exchange(out: Assembler): Assembler ->
     let step24 = step23.emit([0x42, 0x8b, 0x7c, 0x33, 0x28, 0x4a, 0x8b, 0x74, 0x33, 0x60, 0x4c, 1, 0xfe, 0x48, 0x8b, 0x55, 0x10]);
     // inc rdx | sub rdx,[rbx+96] | sub rdx,[rbx+104] | xor eax,eax
     let step25 = step24.emit([0x48, 0xff, 0xc2, 0x48, 0x2b, 0x53, 0x60, 0x48, 0x2b, 0x53, 0x68, 0x31, 0xc0]);
+    // A stream must deliver its entire admitted prefix before probing
+    // either pipe for overflow. Hold the probe until stdout is drained.
+    let whole = step25.emit([0x80, 0xbb, 0x18, 1, 0, 0, 3]).branch([0x0f, 0x85], {-221, 66});
+    // sub rdx,[rbx+432] | cmp rdx,1
+    let room = whole.emit([0x48, 0x2b, 0x93, 0xb0, 1, 0, 0, 0x48, 0x83, 0xfa, 1]).branch([0x0f, 0x87], {-221, 69});
+    // cmp qword ptr [rbx+96],0
+    let probe = room.emit([0x48, 0x83, 0x7b, 0x60, 0]).branch([0x0f, 0x85], to_next_channel).branch([0xe9], {-221, 66});
+    // dec rdx | cmp rdx,[rbx+424] | cmova rdx,[rbx+424]
+    let chunk = probe.label({-221, 69}).emit([0x48, 0xff, 0xca, 0x48, 0x3b, 0x93, 0xa8, 1, 0, 0, 0x48, 0x0f, 0x47, 0x93, 0xa8, 1, 0, 0]);
     // syscall | cmp rax,-4
-    let step26 = step25.emit([0xf, 5, 0x48, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_next_channel);
+    let step26 = chunk.label({-221, 66}).emit([0xf, 5, 0x48, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_next_channel);
     // test rax,rax
     let step27 = step26.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_abort);
     let step28 = step27.branch([0xf, 0x84], to_eof);
     // add [rbx+r14+96],rax | mov rax,[rbx+96] | add rax,[rbx+104] | cmp rax,[rbp+16]
-    let step29 = step28.emit([0x4a, 1, 0x44, 0x33, 0x60, 0x48, 0x8b, 0x43, 0x60, 0x48, 3, 0x43, 0x68, 0x48, 0x3b, 0x45, 0x10]).branch([0xf, 0x87], to_excess);
-    let step30 = step29.branch([0xe9], to_next_channel);
+    let step29 = step28.emit([0x4a, 1, 0x44, 0x33, 0x60, 0x48, 0x8b, 0x43, 0x60, 0x48, 3, 0x43, 0x68]);
+    let amount = step29.emit([0x80, 0xbb, 0x18, 1, 0, 0, 3]).branch([0x0f, 0x85], {-221, 67});
+    let counted = amount.emit([0x48, 3, 0x83, 0xb0, 1, 0, 0]).label({-221, 67});
+    let within = counted.emit([0x48, 0x3b, 0x45, 0x10]).branch([0xf, 0x87], to_excess);
+    let step30 = within.branch([0xe9], to_next_channel);
     let step31 = step30.label(to_eof);
     // mov dword ptr [rbx+r14+40],-1
     let step32 = step31.emit([0x42, 0xc7, 0x44, 0x33, 0x28, 0xff, 0xff, 0xff, 0xff]);
@@ -308,10 +330,13 @@ cleanup(out: Assembler): Assembler ->
     // mov rcx,[rbx+96] | mov rdx,[rbx+104]
     let step21 = step20.emit([0x48, 0x8b, 0x4b, 0x60, 0x48, 0x8b, 0x53, 0x68]);
     let step22 = step21.label(to_empty);
-    // mov [rbp+80],rcx | mov [rbp+96],rdx | add rsp,288 | pop r15
-    let step23 = step22.emit([0x48, 0x89, 0x4d, 0x50, 0x48, 0x89, 0x55, 0x60, 0x48, 0x81, 0xc4, 0x20, 1, 0, 0, 0x41, 0x5f]);
-    // pop r14 | pop rbx | pop rbp | ret
-    step23.emit([0x41, 0x5e, 0x5b, 0x5d, 0xc3]).
+    // mov [rbp+80],rcx | mov [rbp+96],rdx | cmp byte ptr [rbx+280],0
+    let saved = step22.emit([0x48, 0x89, 0x4d, 0x50, 0x48, 0x89, 0x55, 0x60, 0x80, 0xbb, 0x18, 1, 0, 0, 0]);
+    let single = saved.branch([0x0f, 0x85], {-221, 65});
+    // add rsp,288 | pop r15 | pop r14 | pop rbx | pop rbp | ret
+    let returned = single.emit([0x48, 0x81, 0xc4, 0x20, 1, 0, 0, 0x41, 0x5f, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]);
+    // Mark this slot finished only after reaping and closing descriptors.
+    returned.label({-221, 65}).emit([0xc6, 0x83, 0x18, 1, 0, 0, 2]).label({-221, 63}).emit([0xc3]).
 
 support(out: Assembler): Assembler ->
     let to_close_input = {-221, 24};
@@ -320,7 +345,11 @@ support(out: Assembler): Assembler ->
     let to_wait_child = {-221, 27};
     let to_clock = {-221, 28};
     let to_allocate = {-221, 29};
-    let step1 = out.label(to_close_input);
+    // A phased exchange keeps stdin open but skips POLLOUT until the
+    // next input prefix is released. Cleanup still owns the original fd.
+    let input = out.label(to_close_input).emit([0x80, 0xbb, 0x19, 1, 0, 0, 0]).branch([0x0f, 0x84], {-221, 68});
+    let waiting = input.emit([0xc7, 0x43, 0x20, 0xff, 0xff, 0xff, 0xff, 0xc3]);
+    let step1 = waiting.label({-221, 68});
     // mov edi,[rbx] | test edi,edi
     let step2 = step1.emit([0x8b, 0x3b, 0x85, 0xff]).branch([0xf, 0x88], to_closed);
     // mov dword ptr [rbx],-1 | mov dword ptr [rbx+32],-1 | mov eax,3

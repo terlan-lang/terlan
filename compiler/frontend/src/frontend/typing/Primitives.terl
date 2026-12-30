@@ -210,9 +210,13 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         _ -> None
                     };
                 group == "system" and owner == "Child" and target.owner == None
-                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC)
-                    and named(doc, target.function) == "capture" and target.signature.parameters.length() == 6 ->
-                    Some(Primitive.CHILD_CAPTURE);
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"capture", 6} -> Some(Primitive.CHILD_CAPTURE);
+                        {"open_channel", 3} -> Some(Primitive.PIPE_OPEN);
+                        {"channel_step", 3} -> Some(Primitive.PIPE_STEP);
+                        _ -> None
+                    };
                 group == "system" and owner == "Environment" and target.owner == None
                     and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
                     case {named(doc, target.function), target.signature.parameters.length()} {

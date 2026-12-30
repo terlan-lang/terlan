@@ -1,3 +1,4 @@
+import std.collections.List.
 import std.vm.Bytes.
 
 /**
@@ -14,3 +15,27 @@ module std.system.Child.
  */
 @compiler.intrinsic
 pub capture(argv: String, environment: String, directory: String, input: String, timeout_ms: Int, limit: Int): {Int, Bytes, Bytes}.
+
+/**
+ * Reverse stack order lets the native supervisor consume the same
+ * six arguments as capture. Each tuple is private to one launch.
+ */
+pub type Request = {Int, Int, String, String, String, String}.
+
+pub type Response = {Int, Bytes, Bytes}.
+
+/**
+ * Start a bounded channel under the calling actor. Only a positive serial
+ * identifies a live channel. Staged channels hold their input until released.
+ */
+@compiler.intrinsic
+pub open_channel(command: Request, chunk: Int, staged: Bool): Int.
+
+/**
+ * Release one prefix of the outstanding input and read at most one chunk.
+ * A negative count of -1 closes the channel. Events 256 and 257 carry raw
+ * stdout and stderr. 258 means pending, 259 means closed. Other codes
+ * follow the status and error conventions of capture.
+ */
+@compiler.intrinsic
+pub channel_step(serial: Int, count: Int, finish: Bool): {Int, Bytes}.

@@ -235,6 +235,8 @@ channel_key(pending: List[RuntimeValue], key: List[Int]): Option[List[Int]] ->
                     Ok(m {next: Suspend(item), state: m.state.with_value(tuple(items))});
                 _ -> Err(m.failure(item, TrapCode.INVALID))
             };
+            Some(binding) where binding.operation == Primitive.PIPE_OPEN or binding.operation == Primitive.PIPE_STEP ->
+                m.prepare_child(item, tuple(items), 2, false);
             Some(binding) where binding.operation.supervised() ->
                 let op = binding.operation;
                 let slots = if { op == Primitive.CHILD_START -> 5; _ -> 1 };
@@ -847,6 +849,9 @@ event_values(events: List[{Int, Bytes}], root: ListRoot): ListRoot ->
         _ -> queue.complete(m.state.actor, id, Err(m.failure(item, TrapCode.CANCELLED)))
     };
     let caller = m.park(id, Some(item));
+    when { false <- binding.operation == Primitive.PIPE_OPEN or binding.operation == Primitive.PIPE_STEP } else {
+        _ -> queue.pipe(caller, binding.operation)
+    };
     when { false <- binding.operation == Primitive.PROCESS_RECEIVE } else {
         _ -> queue.receive(item.layout, caller)
     };
@@ -1000,36 +1005,36 @@ valid_observation(job: Fiber): Bool ->
 
 (next: Machine) resume_ready(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int],
     count: Int, ready: RunQueue, suspended: Option[Instruction]): Scheduled ->
-    when { None <- ready.stopped } else { Some(issue) -> stopped(count, issue) };
+    when { None <- ready.stopped } else { Some(issue) -> ready.finish(stopped(count, issue)) };
     when { false <- cancel_after == Some(count) } else {
-        _ -> stopped(count, next.boundary(suspended, TrapCode.CANCELLED))
+        _ -> ready.finish(stopped(count, next.boundary(suspended, TrapCode.CANCELLED)))
     };
     when { Some({job, rest}) <- ready.take() } else {
         _ -> when {
             Some(waiter) <- ready.blocked();
             Some(read) <- waiter.parked
         } else {
-            _ -> stopped(count, next.boundary(suspended, TrapCode.INVALID))
+            _ -> ready.finish(stopped(count, next.boundary(suspended, TrapCode.INVALID)))
         };
         let blocked = waiter.frame.trap(read, next.state, TrapCode.BLOCKED);
-        stopped(count, trace(waiter.frame.address, waiter.stack, blocked))
+        ready.finish(stopped(count, trace(waiter.frame.address, waiter.stack, blocked)))
     };
     let cost = rest.slots;
-    when { true <- cost <= next.state.bytes div slot_bytes() } else {
-        _ -> stopped(count, next.boundary(suspended, TrapCode.LIMIT))
+    when { true <- rest.io_bytes <= next.state.bytes and cost <= (next.state.bytes - rest.io_bytes) div slot_bytes() } else {
+        _ -> ready.finish(stopped(count, next.boundary(suspended, TrapCode.LIMIT)))
     };
     when { true <- rest.io_fuel <= next.state.fuel } else {
-        _ -> stopped(count, next.boundary(suspended, TrapCode.FUEL))
+        _ -> ready.finish(stopped(count, next.boundary(suspended, TrapCode.FUEL)))
     };
-    let state = next.state.charge(rest.io_fuel, cost * slot_bytes());
-    let charged = rest {slots: 0, io_fuel: 0};
+    let state = next.state.charge(rest.io_fuel, cost * slot_bytes() + rest.io_bytes);
+    let charged = rest {slots: 0, io_fuel: 0, io_bytes: 0};
     let resumed = Machine {frame: job.frame, state: state {locals: job.locals, value: job.value, actor: job.actor},
         depth: job.depth, stack: job.stack, next: job.next};
     case job.cancelled {
         Some(issue) ->
             let remaining = Some(Remaining(state.fuel, state.bytes));
             resumed.child_exit(kind, initial, quantum, cancel_after, count, charged, issue {remaining, profile: state.profile});
-        None where not valid_observation(job) -> stopped(count, resumed.boundary(job.parked, TrapCode.INVALID));
+        None where not valid_observation(job) -> ready.finish(stopped(count, resumed.boundary(job.parked, TrapCode.INVALID)));
         None -> resumed.schedule(kind, initial, quantum, cancel_after, count, job.parked, charged, job.id)
     }.
 
@@ -1044,7 +1049,7 @@ valid_observation(job: Fiber): Bool ->
     when {
         true <- m.state.actor != 0 and code.actor_failure();
         Some(remaining) <- issue.remaining
-    } else { _ -> stopped(count, issue) };
+    } else { _ -> queue.finish(stopped(count, issue)) };
     let charged = m.state;
     let state = charged {fuel: remaining.fuel, bytes: remaining.bytes, profile: issue.profile};
     let ready = queue.retire(state.actor, Some(issue));
@@ -1053,19 +1058,19 @@ valid_observation(job: Fiber): Bool ->
 (m: Machine) schedule(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int], count: Int,
     parked: Option[Instruction], queue: RunQueue, id: Int): Scheduled ->
     if {
-        cancel_after == Some(count) -> stopped(count, m.boundary(parked, TrapCode.CANCELLED));
+        cancel_after == Some(count) -> queue.finish(stopped(count, m.boundary(parked, TrapCode.CANCELLED)));
         _ -> case m.slice(quantum) {
             Err(issue) -> m.child_exit(kind, initial, quantum, cancel_after, count + 1, queue, issue);
             Ok({next, Some(item)}) where id == 0 and next.state.actor == 0 and cancels(item) ->
-                stopped(count + 1, next.failure(item, TrapCode.CANCELLED));
+                queue.finish(stopped(count + 1, next.failure(item, TrapCode.CANCELLED)));
             Ok({next, None}) where next.next == Deliver and id == 0 and next.state.actor == 0 ->
-                Scheduled(count + 1, Ok(Output(kind, initial, next.state)));
+                queue.finish(Scheduled(count + 1, Ok(Output(kind, initial, next.state))));
             Ok({next, None}) where next.next != Deliver and queue.idle() ->
                 next.schedule(kind, initial, quantum, cancel_after, count + 1, None, queue, id);
             Ok({next, suspended}) -> when {
                 Some(ready) <- next.rotate(queue, id, suspended)
             } else {
-                _ -> stopped(count + 1, next.boundary(suspended, TrapCode.INVALID))
+                _ -> queue.finish(stopped(count + 1, next.boundary(suspended, TrapCode.INVALID)))
             };
             next.resume_ready(kind, initial, quantum, cancel_after, count + 1, ready, suspended)
         }

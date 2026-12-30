@@ -2,12 +2,40 @@ import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
 import std.system.Process.{InvalidRequest, Stream, command}.
 import std.vm.Process.{PeerDown, Process}.
-import std.vm.{Message, Process}.
+import std.vm.{Bytes, Message, Process}.
 
 /**
  * A stream handle is usable only by its owning VM actor.
  */
 module std.system.ProcessStreamTest.
+
+read_frame(stream: Stream, data: Bytes): Bool ->
+    when { Ok(chunk) <- stream.next_chunk() } else { _ -> false };
+    case chunk.source {
+        "pending" -> read_frame(stream, data);
+        "stdout" ->
+            let next = data.concat(chunk.data);
+            if {
+                next.length() < 4 -> read_frame(stream, next);
+                _ -> next.to_utf8() == Ok("aλb")
+            };
+        _ -> false
+    }.
+
+/** A listener can require EOF on stdin before sending its first frame.
+ * The owner must see that frame while the child is still alive. */
+@test
+pub stream_delivers_split_utf8_before_child_exit(): Bool ->
+    let child = command("/bin/sh").with_arguments(["-c", "cat; exec sleep 30"]);
+    when {
+        Ok(stream) <- child.with_stdin("aλb").with_timeout_ms(3_000).stream(2)
+    } else { _ -> false };
+    let received = read_frame(stream, Bytes.from_utf8(""));
+    let closed = stream.close();
+    received and closed == Ok(Unit) and case stream.next_chunk() {
+        Err(issue) -> issue.code == InvalidRequest;
+        _ -> false
+    }.
 
 struct Attempt {
     stream: Stream,

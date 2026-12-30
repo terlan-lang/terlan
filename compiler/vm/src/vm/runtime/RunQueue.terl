@@ -13,6 +13,8 @@ import vm.runtime.Fiber.
 import vm.runtime.Fifo.
 import vm.runtime.Mailbox.
 import vm.runtime.ManagedChild.
+import vm.runtime.PipeRegistry.
+import vm.runtime.Scheduled.
 import vm.runtime.Supervision.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle, symbol, tagged}.
 import vm.runtime.TaskStatus.{Completed, Deferred, Running}.
@@ -33,6 +35,8 @@ pub struct RunQueue {
     #reference: Int = 1,
     slots: Int = 0,
     io_fuel: Int = 0,
+    io_bytes: Int = 0,
+    #pipes: PipeRegistry = PipeRegistry(),
     #stores: Map[String, Int] = Map[String, Int](),
     #burst: Int = 0,
     stopped: Option[Trap] = None,
@@ -40,6 +44,17 @@ pub struct RunQueue {
     #elapsed: Timers = Timers(),
     #sample_ns: Int = 0,
 }.
+
+pub (queue: RunQueue) pipe(caller: Fiber, operation: Primitive): Option[RunQueue] ->
+    when {
+        Some({pipes, value, bytes}) <- queue.#pipes.request(caller.actor, caller.frame.launch.processes, operation, caller.value)
+    } else { _ -> None };
+    let ready = queue {#pipes: pipes, io_bytes: queue.io_bytes + bytes};
+    Some(ready.enqueue(caller {value})).
+
+pub (queue: RunQueue) finish(outcome: Scheduled): Scheduled ->
+    let _closed = queue.#pipes.retire(None);
+    outcome.
 
 pub (queue: RunQueue) idle(): Bool ->
     queue.#ready.idle() and queue.#restarts.idle() and queue.#timers.idle() and queue.#elapsed.idle().
@@ -418,7 +433,8 @@ release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] 
         let _drop = actors.remove(owner);
         let stopped = if { owner == 0 -> issue; _ -> queue.stopped };
         let stores = release_claims(queue.#stores, actor.stores);
-        let next = (queue {#actors: actors, #stores: stores, stopped}).discard_alarms(owner);
+        let pipes = queue.#pipes.retire(Some(owner));
+        let next = (queue {#actors: actors, #stores: stores, #pipes: pipes, stopped}).discard_alarms(owner);
         let {clean, more} = next.disconnect(owner, actor.links.iterator(), issue != None, rest);
         let settled = clean.supervise(owner, actor, issue);
         settled.exits(actor.dependents().concat(more), issue)

@@ -22,8 +22,12 @@ import vm.runtime.RuntimeValue.{symbol}.
 module vm.backend.linux.Process.
 
 pub terminate(out: Assembler, status: Int): Assembler ->
+    // Release all actor-owned pipes before an ordinary exit or a trap.
+    // cmp qword ptr [r12-296],0 | je exit | mov rdi,-1 | call [r12-296]
+    let hook = out.emit([0x49, 0x83, 0xbc, 0x24, 0xd8, 0xfe, 0xff, 0xff, 0, 0x74, 15]);
+    let clean = hook.emit([0x48, 0xc7, 0xc7, 0xff, 0xff, 0xff, 0xff, 0x41, 0xff, 0x94, 0x24, 0xd8, 0xfe, 0xff, 0xff]);
     // exit(status)
-    out.emit([0xbf, status, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]).
+    clean.emit([0xbf, status, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]).
 
 integer(out: Assembler): Assembler ->
     // Save the sign in R8. Negating the minimum integer gives its

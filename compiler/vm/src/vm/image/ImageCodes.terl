@@ -90,7 +90,7 @@ pub constructor ImageCodes {
                 Primitive.CHILD_START, Primitive.CHILD_LOOKUP, Primitive.CHILD_STOP, Primitive.CHILD_SNAPSHOT,
                 Primitive.REPLACE_BYTES, Primitive.WAIT_NS, Primitive.READ_REGULAR, Primitive.CHILD_COMMIT, Primitive.CHILD_LOAD,
                 Primitive.CHILD_BIND, Primitive.CHILD_SAVE_STATE, Primitive.CHILD_READ_STATE, Primitive.BYTES_DIGEST,
-                Primitive.JSON_INPUT, Primitive.JSON_CELL]),
+                Primitive.JSON_INPUT, Primitive.JSON_CELL, Primitive.PIPE_OPEN, Primitive.PIPE_STEP]),
             patterns: Codebook[TestKind]([
                 TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
                 TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP, TestKind.STRUCTURAL]),

@@ -293,6 +293,12 @@ pub (command: Command) with_output_limit_bytes(limit: Int): Command ->
  * beyond the deadline; terminating that peer is not guaranteed by this API.
  */
 pub (command: Command) run(): Result[Output, ProcessError] ->
+    when { Some({limit, timeout, input, directory, env, argv}) <- command.request() } else {
+        _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", command.program))
+    };
+    command.completed(Child.capture(argv, env, directory, input, timeout, limit)).
+
+(command: Command) request(): Option[Child.Request] ->
     let bounds = limits();
     when {
         true <- command.program != "" and command.timeout_ms > 0 and command.timeout_ms <= bounds.maximum_timeout_ms;
@@ -305,17 +311,24 @@ pub (command: Command) run(): Result[Output, ProcessError] ->
         Some(deleted) <- removals(command.removed_environment, []);
         Some(entries) <- overlay(command.environment, deleted);
         Some(env) <- vector(entries, nul, [])
-    } else {
-        _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", command.program))
-    };
-    let {status, output, errors} = Child.capture(argv, env, directory, command.stdin, command.timeout_ms, command.output_limit_bytes);
-    case status {
-        -2 -> Err(ProcessError(SpawnFailed, "cannot spawn child", command.program));
-        -3 -> Err(ProcessError(TimedOut, "child exceeded deadline", command.program));
-        -4 -> Err(ProcessError(OutputLimitExceeded, "child exceeded combined output limit", command.program));
-        -5 -> Err(ProcessError(InvalidRequest, "invalid child request", command.program));
-        -6 -> Err(ProcessError(SpawnFailed, "process execution not granted", command.program));
+    } else { _ -> None };
+    Some({command.output_limit_bytes, command.timeout_ms, command.stdin, directory, env, argv}).
+
+(command: Command) completed(reply: Child.Response): Result[Output, ProcessError] ->
+    let {status, output, errors} = reply;
+    if {
+        status < -1 -> Err(failure(command.program, status));
         _ -> Ok(Output(status, decoded(output), decoded(errors)))
+    }.
+
+failure(program: String, status: Int): ProcessError ->
+    case status {
+        -2 -> ProcessError(SpawnFailed, "cannot spawn child", program);
+        -3 -> ProcessError(TimedOut, "child exceeded deadline", program);
+        -4 -> ProcessError(OutputLimitExceeded, "child exceeded combined output limit", program);
+        -6 -> ProcessError(SpawnFailed, "process execution not granted", program);
+        -7 -> ProcessError(Cancelled, "cancelled after sibling failure", program);
+        _ -> ProcessError(InvalidRequest, "invalid child request", program)
     }.
 
 /**
@@ -436,8 +449,8 @@ pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessEr
  * The actor also releases outstanding streams when it terminates.
  */
 pub struct Stream {
-    #id: Int,
-    #generation: Int,
+    #serial: Int,
+    #program: String,
 }.
 
 /**
@@ -450,53 +463,45 @@ pub struct Chunk {
     status: Int,
 }.
 
-/**
- * Internal process capability request including the caller's maximum chunk size.
- */
-struct StreamRequest {
-    command: Command,
-    chunk_bytes: Int,
-}.
+(command: Command) open_channel(chunk: Int, staged: Bool): Result[Stream, ProcessError] ->
+    when {
+        true <- chunk > 0 and chunk <= 65_536;
+        Some(input) <- command.request()
+    } else { _ -> Err(failure(command.program, -5)) };
+    let serial = Child.open_channel(input, chunk, staged);
+    if {
+        serial > 0 -> Ok(Stream {#serial: serial, #program: command.program});
+        _ -> Err(failure(command.program, serial))
+    }.
 
 /**
- * Internal actor-owned read or close request.
- */
-struct StreamAction {
-    id: Int,
-    generation: Int,
-    close: Bool,
-}.
-
-/**
- * Register the child with the VM before returning its owner-checked handle.
- */
-@compiler.intrinsic
-open_stream(request: StreamRequest): Result[Stream, ProcessError].
-
-/**
- * Read one event or release a handle through the same resource registry.
- */
-@compiler.intrinsic
-stream_step(action: StreamAction): Result[Chunk, ProcessError].
-
-/**
- * Start a streaming command on Linux or macOS. Choose 1 through 65536 bytes per read.
- * The combined output limit and wall-clock deadline apply throughout the child lifetime.
+ * Start a child with one bounded buffer per pipe. The combined output
+ * limit and wall-clock deadline apply throughout the child lifetime.
  */
 pub (command: Command) stream(chunk_bytes: Int): Result[Stream, ProcessError] ->
-    open_stream(StreamRequest(command = command, chunk_bytes = chunk_bytes)).
+    command.open_channel(chunk_bytes, false).
+
+(stream: Stream) exchange_step(count: Int, finish: Bool): Result[Chunk, ProcessError] ->
+    let {code, data} = Child.channel_step(stream.#serial, count, finish);
+    case code {
+        256 -> Ok(Chunk("stdout", data, 0));
+        257 -> Ok(Chunk("stderr", data, 0));
+        258 -> Ok(Chunk("pending", data, 0));
+        _ where code >= -1 and code <= 255 -> Ok(Chunk("exit", data, code));
+        _ -> Err(failure(stream.#program, code))
+    }.
 
 /**
  * Read one chunk. A pending result gives the caller a cancellation check while the child is idle.
  */
 pub (stream: Stream) next_chunk(): Result[Chunk, ProcessError] ->
-    stream_step(StreamAction(id = stream.#id, generation = stream.#generation, close = false)).
+    stream.exchange_step(0, true).
 
 /**
- * Terminate any remaining child, join its reader and invalidate the handle.
+ * Terminate any remaining child and invalidate every copy of the handle.
  */
 pub (stream: Stream) close(): Result[Unit, ProcessError] ->
-    case stream_step(StreamAction(id = stream.#id, generation = stream.#generation, close = true)) {
-        Ok(_) -> Ok(Unit);
-        Err(reason) -> Err(reason)
+    case Child.channel_step(stream.#serial, -1, true) {
+        {259, _} -> Ok(Unit);
+        {code, _} -> Err(failure(stream.#program, code))
     }.

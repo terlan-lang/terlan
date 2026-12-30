@@ -7,7 +7,7 @@ import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
 import vm.backend.amd64.{ActorSwitch, Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, Inbox, JsonCells, LabelTable, ListStorage, Numeric, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Transfer, Utf8, Value}.
-import vm.backend.linux.{ChildCapture, Elf64, FileHash, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
+import vm.backend.linux.{ChildCapture, ChildPipe, Elf64, FileHash, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
 import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
@@ -672,6 +672,12 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
             _ -> None
         };
         ChildCapture.request(values);
+        {op, [_, _]} where op == Primitive.PIPE_OPEN or op == Primitive.PIPE_STEP -> when {
+            Some(values) <- arguments(frame, Value.push(source), args, depth, mask)
+        } else {
+            _ -> None
+        };
+        ChildPipe.request(values, op == Primitive.PIPE_OPEN);
         {Primitive.ENVIRONMENT_GET, []} -> case binding.variants {
             Some(tags) -> LaunchArguments.environment(source, tags);
             None -> None

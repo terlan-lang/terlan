@@ -18,7 +18,8 @@ arena_offset(): Int -> 83886080.
  * argument vector and clock state. The seven-byte RIP-relative load points
  * just beyond it. All arena space remains available for allocations.
  */
-process_bytes(): Int -> 176.
+// Four private words below the actor header hold the child pipe registry.
+process_bytes(): Int -> 304.
 
 pub displacement(): Int -> arena_offset() + process_bytes() - entry_offset() - 7.
 

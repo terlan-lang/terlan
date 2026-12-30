@@ -1,0 +1,66 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.system.Child.
+import std.vm.Bytes.
+import vm.executable.Primitive.{Primitive}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, RuntimeValue, StringValue, TupleValue, tuple}.
+
+/**
+ * Only the scheduler can hold live pipes. Replaying a value cannot
+ * transfer authority across actors, nested executions or launches.
+ */
+module vm.runtime.PipeRegistry.
+
+pub struct PipeRegistry {
+    #owners: Map[Int, Int] = Map[Int, Int](),
+}.
+
+pub (registry: PipeRegistry) request(actor: Int, granted: Bool, operation: Primitive, args: RuntimeValue)
+    : Option[{PipeRegistry, RuntimeValue, Int}] ->
+    when { TupleValue(items) <- args } else { _ -> None };
+    let owners = registry.#owners;
+    case {operation, items.fields} {
+        {Primitive.PIPE_OPEN, [TupleValue(command), IntValue(chunk), BoolValue(staged)]} ->
+            when {
+                [IntValue(limit), IntValue(timeout), StringValue(input), StringValue(cwd), StringValue(env), StringValue(argv)] <- command.fields
+            } else { _ -> None };
+            let serial = if {
+                granted -> Child.open_channel({limit, timeout, input, cwd, env, argv}, chunk, staged);
+                _ -> -6
+            };
+            let _registered = if {
+                serial > 0 -> owners.put(serial, actor);
+                _ -> Unit
+            };
+            Some({registry {#owners: owners}, IntValue(serial), 0});
+        {Primitive.PIPE_STEP, [IntValue(serial), IntValue(count), BoolValue(finish)]} ->
+            let {code, data} = if {
+                granted and owners.get(serial) == Some(actor) -> Child.channel_step(serial, count, finish);
+                _ -> {-5, Bytes.from_list([])}
+            };
+            let _release = if { code == 259 -> owners.remove(serial); _ -> Unit };
+            let event = tuple([IntValue(code), BytesValue(data)]);
+            Some({registry {#owners: owners}, event, data.length()});
+        _ -> None
+    }.
+
+release(entries: List[{Int, Int}], actor: Option[Int], owners: Map[Int, Int]): Map[Int, Int] ->
+    case entries {
+        [] -> owners;
+        [{serial, owner} | more] where actor == None or actor == Some(owner) ->
+            let _closed = Child.channel_step(serial, -1, true);
+            let _release = owners.remove(serial);
+            release(more, actor, owners);
+        [_ | more] -> release(more, actor, owners)
+    }.
+
+/**
+ * Retire resources before the actor's monitors wake. A terminal launch
+ * also drains peers that never reached a normal exit.
+ */
+pub (registry: PipeRegistry) retire(actor: Option[Int]): PipeRegistry ->
+    let owners = registry.#owners;
+    if {
+        owners.is_empty() -> registry;
+        _ -> registry {#owners: release(owners.entries(), actor, owners)}
+    }.

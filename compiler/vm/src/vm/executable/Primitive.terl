@@ -196,7 +196,9 @@ pub type Primitive: Int =
     | CHILD_READ_STATE = 194 // Restore typed state for the current generation.
     | BYTES_DIGEST = 195 // Produce the SHA-256 of one byte view.
     | JSON_INPUT = 196 // Open one checked native operand into its typed variant.
-    | JSON_CELL = 197. // Give a native root a stable execution-local identity.
+    | JSON_CELL = 197 // Give a native root a stable execution-local identity.
+    | PIPE_OPEN = 209 // Start a process pipe owned by the invoking actor.
+    | PIPE_STEP = 210. // Release input, take one bounded event or close the pipe.
 
 /**
  * The compiler can fold a complete variadic constructor into its allocator.
@@ -330,6 +332,7 @@ pub (op: Primitive) writes(): Bool ->
 pub (op: Primitive) observes_host(): Bool ->
     op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS or op == Primitive.WAIT_NS
         or op.host_text() or op.launch_lookup() or op == Primitive.CHILD_CAPTURE
+        or op == Primitive.PIPE_OPEN or op == Primitive.PIPE_STEP
         or op == Primitive.ARG_COUNT or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
         or op.supervised() or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SPAWN
