@@ -6,7 +6,8 @@ import frontend.driver.{Command, Coverage, Formatter, PackageReport, SessionRunn
 import frontend.linking.Modules.{Failure, Source}.
 import frontend.linking.Package.{LinkSession, Package, PlatformScan, RootScan, begin_link, discover_parsed, project_roots}.
 import frontend.linking.{ProjectFiles, SourceSession}.
-import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering}.
+import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering, begin_selected}.
+import frontend.lowering.Exports.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{Limits, defaults}.
 import std.collections.List.
@@ -18,7 +19,8 @@ import std.time.Clock.
 import std.vm.Bytes.
 import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
-import vm.executable.{CoveragePlan, Program}.
+import vm.executable.{CoveragePlan, Export, Program}.
+import vm.image.ImageEncoder.
 import vm.runtime.Launch.
 import vm.runtime.Timing.{nanoseconds}.
 
@@ -246,6 +248,7 @@ session_command(command: Command): Result[Unit, String] ->
  * spent compiling. Waiting for the next launch does not affect the profile.
  */
 pub struct Generating {
+    #exports: List[Export] = [],
     #command: Command,
     #work: Option[{Mode, LoweringSession}],
     #package_ns: Int,
@@ -265,6 +268,11 @@ pub (input: Linked) start_lower(): Result[Generating, String] ->
     };
     when { Some(target) <- mode } else { None -> Ok(idle) };
     let start = Clock.monotonic_time_ns();
+    when { true <- command.exports.is_empty() } else {
+        _ -> when { Ok({roots, exports}) <- Exports.select(package, command.exports) } else { Err(issue) -> Err(issue) };
+        let library = begin_selected(package, roots, command.profile);
+        Ok(idle {#exports: exports, #work: Some({target, library}), #lower_ns: Clock.monotonic_time_ns() - start})
+    };
     when { Ok(session) <- begin_lowering(package, target, command.profile) } else {
         Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
     };
@@ -292,6 +300,7 @@ pub (input: Generating) advance(visits: Int): Result[Generating, String] ->
  * so the host can reclaim syntax arenas and resolution tables first.
  */
 struct ImageRequest {
+    exports: List[Export],
     program: Program,
     plan: CoveragePlan,
     mode: Mode,
@@ -316,11 +325,14 @@ struct ImageRequest {
     };
     let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
     when { Some(plan) <- coverage.select(package) } else { None -> Err("Invalid coverage selection") };
-    Ok(ImageRequest {program, plan, mode, output: command.output, destination, profile: command.profile}).
+    Ok(ImageRequest {program, exports: input.#exports, plan, mode, output: command.output, destination, profile: command.profile}).
 
 (request: ImageRequest) encode(): Result[Publication, String] ->
     let start = Clock.monotonic_time_ns();
-    when { Some(data) <- Artifact.encode_with(request.program, request.mode, request.output, request.plan) } else {
+    when { Some(data) <- if {
+        request.exports.is_empty() -> Artifact.encode_with(request.program, request.mode, request.output, request.plan);
+        _ -> ImageEncoder.library(request.program, request.exports)
+    } } else {
         None -> Err("Cannot encode executable image")
     };
     Ok(Publication {#output: request.output, #destination: request.destination, #data: data,

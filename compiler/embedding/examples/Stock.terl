@@ -1,0 +1,14 @@
+import std.core.String.
+
+module inventory.Stock.
+
+shortfall(quantity: Int, minimum: Int): Int ->
+    if { quantity < minimum -> minimum - quantity; _ -> 0 }.
+
+pub reorder(quantity: Int, minimum: Int): Int -> shortfall(quantity, minimum).
+
+pub label(code: String, quantity: Int, minimum: Int): String ->
+    let units = shortfall(quantity, minimum);
+    if { units == 0 -> code + " ready"; _ -> code + " order ${units}" }.
+
+pub internal_only(): Int -> 17.

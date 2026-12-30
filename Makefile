@@ -1,5 +1,12 @@
 include compiler/toolchain.mk
 
+.PHONY: embedding embedding-check
+embedding:
+	$(MAKE) -C compiler/embedding all
+
+embedding-check:
+	$(MAKE) -C compiler/embedding check
+
 PROOF_GATES := proof-opaque-check proof-kernel-check proof-constructor-check \
                proof-certificate-check proof-correspondence-check proof-owner-check \
                proof-fusion-check
@@ -43,7 +50,7 @@ docs-light-check:
 
 # Building and testing the compiler needs only its Terlan sources and seed.
 # Load packaging and auxiliary rules only for explicitly requested targets.
-ifneq ($(strip $(filter-out docs-light-check build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
+ifneq ($(strip $(filter-out embedding embedding-check docs-light-check build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
 CARGO := cargo --locked
 RUST_TEST := $(CARGO) test --profile dev
 RELEASE_VERSION ?= $(shell sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)

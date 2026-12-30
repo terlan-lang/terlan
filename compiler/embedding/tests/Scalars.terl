@@ -1,0 +1,10 @@
+import std.vm.Bytes.
+
+module test.Scalars.
+
+pub echo(input: Bytes): Bytes -> input.
+pub enabled(): Bool -> true.
+pub rate(value: Float, double_it: Bool): Float -> if { double_it -> value * 2.0; _ -> value }.
+pub divide(a: Int, b: Int): Int -> a div b.
+pub generic[T](x: T): T -> x.
+pub tuple(x: Int): {Int, Int} -> {x, x}.

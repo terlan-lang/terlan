@@ -168,6 +168,20 @@ are unchanged and their imports are independent of the application.
 It rebuilds application bindings and runs the tests again. A new process
 starts cold.
 
+### Embed Terlan in a C or C++ host
+
+Run `make embedding` with the current self-hosted compiler to build the
+experimental Linux x86-64 C ABI and its evaluator. A host can evaluate scripts,
+prepare typed calls, load application images and read nested results.
+Use `terlc --build --export inventory.Stock.reorder --std std Stock.tlib compiler/embedding/examples/Stock.terl`
+to publish a named function for hosts to call without compiling source.
+Repeat `--export` to include additional functions in the same library.
+
+Run `make embedding-check` for the Terlan, C and C++ tests and a data-to-SVG
+example. The [embedding guide](compiler/embedding/README.md) covers library
+loading, worker lifetimes and invocation. The optional PostgreSQL binding
+generator lives in the `functions` directory of [terlan-postgres](https://github.com/terlan-lang/terlan-postgres).
+
 ### Scoped file operations on the self-hosted VM
 
 Pass grants before source paths with `terlc --run` or `terlc --test`.

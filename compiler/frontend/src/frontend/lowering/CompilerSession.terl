@@ -204,10 +204,13 @@ pub begin_lowering(package: Package, mode: Mode, profile: Bool): Result[Lowering
     when { Ok(roots) <- EntrySelection.select(package, mode) } else {
         Err(issue) -> Err(issue)
     };
+    Ok(begin_selected(package, roots, profile)).
+
+pub begin_selected(package: Package, roots: EntrySelection, profile: Bool): LoweringSession ->
     let empty = Assembly {functions: Map[{Int, Int}, Function](), bodies: BodyCache(),
         instructions: 0, lowered: 0, reused: 0};
-    Ok(LoweringSession {#package: package, #profile: profile, #entries: roots.entries,
-        #pending: [roots.targets], #state: empty}).
+    LoweringSession {#package: package, #profile: profile, #entries: roots.entries,
+        #pending: [roots.targets], #state: empty}.
 
 pub (session: LoweringSession) complete(): Bool ->
     session.#pending.is_empty().

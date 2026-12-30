@@ -1,0 +1,78 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.image.Writer.
+import vm.numeric.Binary64.
+import vm.runtime.Ownership.{payload_items}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue, describe}.
+
+/**
+ * A node contains its public kind, exact scalar word, length-prefixed
+ * payload, NUL sentinel and child count, followed by its children in order.
+ * Bound both expanded data and visits, including shared subgraphs.
+ */
+module embedding.Values.
+
+struct Sink {
+    output: Writer = Writer(),
+    available: Int = 8388608,
+    remaining: Int = 65536,
+}.
+
+kind(value: RuntimeValue): Int ->
+    case value {
+        IntValue(_) -> 2;
+        FloatValue(_) -> 3;
+        BoolValue(_) -> 4;
+        StringValue(_) -> 5;
+        BytesValue(_) -> 7;
+        ListValue(_) -> 8;
+        TupleValue(_) -> 9;
+        RecordValue(_, _) -> 10;
+        StructuralValue(_) -> 10;
+        VariantValue(_, _) -> 11;
+        MapValue(_) -> 12;
+        SetValue(_) -> 13;
+        _ -> 6
+    }.
+
+word(value: RuntimeValue): Option[Int] ->
+    case value {
+        IntValue(n) -> Some(n);
+        BoolValue(b) -> Some(if { b -> 1; _ -> 0 });
+        FloatValue(f) -> Binary64.bits(f);
+        _ -> Some(0)
+    }.
+
+children(sink: Sink, items: List[RuntimeValue], depth: Int): Option[Sink] ->
+    case items {
+        [] -> Some(sink);
+        [item | more] ->
+            when { Some(next) <- write(sink, item, depth) } else { _ -> None };
+            children(next, more, depth)
+    }.
+
+write(sink: Sink, value: RuntimeValue, depth: Int): Option[Sink] ->
+    when {
+        true <- depth > 0 and sink.remaining > 0;
+        Some(bits) <- word(value);
+        items <- payload_items(value, sink.remaining);
+        true <- items.length() < sink.remaining
+    } else { _ -> None };
+    let header = sink.output.number(kind(value)).number(bits);
+    let {out, size} = case value {
+        BytesValue(data) where data.length() <= sink.available -> {header.number(data.length()).raw(data), data.length()};
+        BytesValue(_) -> {header, -1};
+        _ ->
+            let text = describe(value);
+            if { text.byte_size() <= sink.available -> {header.text(text), text.byte_size()}; _ -> {header, -1} }
+    };
+    when { true <- size >= 0 } else { _ -> None };
+    let next = Sink(out.number(0).number(items.length()), sink.available - size, sink.remaining - 1);
+    children(next, items, depth - 1).
+
+pub encode(value: RuntimeValue): Option[Bytes] ->
+    when { Some(done) <- write(Sink(), value, 64) } else { _ -> None };
+    Some(done.output.finish()).
+
+pub defined(): Bytes -> Bytes.from_list([1, 0, 0, 0, 0]).

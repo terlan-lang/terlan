@@ -3,14 +3,16 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.ExecutionLimits.{reply_bytes}.
 import std.vm.{Bytes, Execution}.
+import vm.executable.Export.
 import vm.executable.Op.{Op}.
+import vm.executable.Primitive.{Primitive}.
 import vm.executable.Program.{Program, entry_budget}.
 import vm.executable.{EntryPoint, Function, FunctionTable}.
 import vm.image.{Reader, Writer}.
 import vm.runtime.Capture.{Base, snapshot}.
 import vm.runtime.Machine.{start}.
 import vm.runtime.PreparationWorker.{TargetIndex}.
-import vm.runtime.RuntimeValue.{ClosureValue, IntValue, RuntimeValue, VariantValue, tagged}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue, tagged}.
 import vm.runtime.Transfer.{check_captures}.
 import vm.runtime.Trap.{Trap, TrapIssue, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -108,6 +110,69 @@ pub (ready: Prepared) assertion(entry: EntryPoint): Option[Prepared] ->
     let stage = tagged(tag, [ClosureValue(ready.#entry)]);
     let root = Closure(entry.address, Map[Int, RuntimeValue]({slot, stage}));
     Some(Prepared {#functions: ready.#functions, #entry: root, #root: Some(body {code})}).
+
+/**
+ * Bind host data only at a direct, already type-checked call. Each slot
+ * must be a scalar literal of the same kind or the empty Bytes constructor.
+ * Keep the original table immutable and expose no general code override.
+ */
+pub (entry: Prepared) bind_arguments(values: List[RuntimeValue]): Option[Prepared] ->
+    when {
+        None <- entry.#root;
+        true <- entry.#entry.captures.is_empty();
+        Some(body) <- entry.root();
+        true <- body.parameters.is_empty() and body.owner == None;
+        Some(call) <- body.code.get(body.result);
+        true <- call.op == Op.CALL and call.target != None and call.inputs.length() == values.length();
+        Some(root) <- arguments(body, call.inputs, values)
+    } else { _ -> None };
+    Some(entry {#root: Some(root)}).
+
+arguments(body: Function, slots: List[Int], values: List[RuntimeValue]): Option[Function] ->
+    case {slots, values} {
+        {[], []} -> Some(body);
+        {[slot | more], [value | rest]} -> when {
+            Some(item) <- body.code.get(slot);
+            true <- case {item.op, item.constant, value} {
+                {Op.CONSTANT, Some(IntValue(_)), IntValue(_)} -> true;
+                {Op.CONSTANT, Some(FloatValue(_)), FloatValue(_)} -> true;
+                {Op.CONSTANT, Some(BoolValue(_)), BoolValue(_)} -> true;
+                {Op.CONSTANT, Some(StringValue(_)), StringValue(_)} -> true;
+                {Op.CONSTANT, Some(BytesValue(_)), BytesValue(_)} -> true;
+                {Op.INTRINSIC, None, BytesValue(_)} -> when {
+                    Some(binding) <- item.intrinsic;
+                    true <- binding.operation == Primitive.BYTES_PACK;
+                    [id] <- item.inputs;
+                    Some(literal) <- body.code.get(id)
+                } else { _ -> false };
+                literal.op == Op.LIST and literal.inputs.is_empty();
+                _ -> false
+            }
+        } else { _ -> None };
+        let code = body.code;
+        let _bind = code.put(slot, item {op: Op.CONSTANT, inputs: [], intrinsic: None, constant: Some(value)});
+        arguments(body {code}, more, rest);
+        _ -> None
+    }.
+
+/** Seed only the initial frame with checked scalar parameters. Recursive
+ * calls resolve the original function in the immutable table. */
+export_locals(slots: List[Int], kinds: List[Int], values: List[RuntimeValue],
+    locals: Map[Int, RuntimeValue]): Option[Map[Int, RuntimeValue]] ->
+    case {slots, kinds, values} {
+        {[], [], []} -> Some(locals);
+        {[slot | more], [kind | kinds_left], [value | rest]} where Export.kind(value) == kind and not locals.contains_key(slot) ->
+            (locals.put(slot, value); export_locals(more, kinds_left, rest, locals));
+        _ -> None
+    }.
+
+pub exported(functions: FunctionTable, item: Export, values: List[RuntimeValue]): Option[Prepared] ->
+    when {
+        Some(body) <- functions.get(item.address);
+        true <- item.valid(body);
+        Some(locals) <- export_locals(body.parameters, item.inputs, values, Map[Int, RuntimeValue]())
+    } else { _ -> None };
+    Some(Prepared {#functions: functions, #entry: Closure(item.address, locals), #root: Some(body {parameters: []})}).
 
 struct Handoff {
     address: {Int, Int},

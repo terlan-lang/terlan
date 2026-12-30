@@ -4,7 +4,7 @@ import std.vm.Bytes.
 import vm.executable.AtomName.
 import vm.executable.BinaryOperands.
 import vm.executable.Binding.
-import vm.executable.EntryPoint.
+import vm.executable.{EntryPoint, Export, FunctionTable}.
 import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
 import vm.executable.FileResult.
 import vm.executable.Function.
@@ -412,3 +412,46 @@ pub decode(data: Bytes): Option[{Program, Bool}] ->
         _ -> None
     };
     Some({Program(table, items, instructions), mode == 1}).
+
+contracts(input: Reader, n: Int, names: Set[String], addresses: Set[{Int, Int}],
+    items: List[Export]): Option[{List[Export], Reader}] ->
+    when { true <- n > 0 } else { _ -> Some({items, input}) };
+    when {
+        Some({name, a}) <- input.text();
+        true <- name.byte_size() <= 1024 and not names.contains(name);
+        Some({address, b}) <- a.pair();
+        false <- addresses.contains(address);
+        Some({arity, _}) <- b.count();
+        true <- arity <= 128;
+        Some({inputs, c}) <- b.ids();
+        Some({output, next}) <- c.number()
+    } else { _ -> None };
+    let _name = names.add(name);
+    let _address = addresses.add(address);
+    let _item = items.push(Export(name, address, inputs, output));
+    contracts(next, n - 1, names, addresses, items).
+
+valid_exports(table: Map[{Int, Int}, Function], items: List[Export]): Bool ->
+    case items {
+        [] -> true;
+        [item | more] -> when {
+            Some(body) <- table.get(item.address);
+            true <- item.valid(body)
+        } else { _ -> false };
+        valid_exports(table, more)
+    }.
+
+pub library(data: Bytes): Option[{FunctionTable, List[Export]}] ->
+    when {
+        Some({"TLIB", a}) <- Reader(data).text();
+        Some({1, b}) <- a.number();
+        Some({format, c}) <- b.number();
+        true <- format == version();
+        Some({n, d}) <- c.count();
+        true <- n > 0 and n <= 256;
+        Some({items, e}) <- contracts(d, n, Set[String](), Set[{Int, Int}](), []);
+        Some({size, start}) <- e.count();
+        Some({table, _}) <- functions(ImageCodes(), start, size, Map[{Int, Int}, Function](), 0);
+        true <- valid_exports(table, items)
+    } else { _ -> None };
+    Some({FunctionTable(table), items}).

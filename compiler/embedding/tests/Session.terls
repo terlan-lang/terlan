@@ -1,0 +1,24 @@
+import embedding.Session.{Defined, Evaluated, Session}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/** Reuse the compiler in Terlan, including two independent branches. */
+check(): Bool ->
+    let initial = Session("../../std");
+    when {
+        Ok({first, Defined}) <- initial.eval("square(x: Int): Int -> x * x.");
+        Ok({second, Evaluated(IntValue(144))}) <- first.eval("square(12)");
+        Err(issue) <- second.eval("4 / 0");
+        true <- issue.stage == "runtime" and issue.start == 0 and issue.stop == 5;
+        Ok({third, Evaluated(IntValue(9))}) <- second.eval("  square(3).");
+        true <- third.declarations == first.declarations;
+        Ok({fourth, Evaluated(IntValue(11))}) <- third.eval("extra(): Int -> 2. square(3) + extra().");
+        Ok({_, Evaluated(IntValue(2))}) <- fourth.eval("extra()");
+        Err(_) <- third.eval("extra()");
+        Err(_) <- initial.eval("square(10)");
+        Ok({_, Evaluated(IntValue(25))}) <- first.eval("square(5)")
+    } else { _ -> false };
+    true.
+
+assert(check());
+Unit.

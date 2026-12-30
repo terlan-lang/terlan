@@ -1,0 +1,27 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.image.LiteralKind.{LiteralKind}.
+import vm.image.{Codebook, LiteralCodec, Reader}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+
+/** Read only scalar data. No addresses, symbols or executable handles. */
+module embedding.Arguments.
+
+read(book: Codebook[LiteralKind], input: Reader, values: List[RuntimeValue]): Option[List[RuntimeValue]] ->
+    when { true <- input.remaining() > 0 } else { _ -> Some(values) };
+    when {
+        true <- values.length() < 128;
+        Some({kind, start}) <- book.read(input);
+        true <- kind == LiteralKind.INTEGER or kind == LiteralKind.BINARY64 or kind == LiteralKind.TEXT
+            or kind == LiteralKind.BYTES or kind == LiteralKind.TRUE or kind == LiteralKind.FALSE;
+        Some({value, next}) <- LiteralCodec.decode(kind, start)
+    } else { _ -> None };
+    let _append = values.push(value);
+    read(book, next, values).
+
+pub decode(bytes: Bytes): Option[List[RuntimeValue]] ->
+    decode_from(Reader(bytes)).
+
+pub decode_from(input: Reader): Option[List[RuntimeValue]] ->
+    read(LiteralCodec.vocabulary(), input, []).

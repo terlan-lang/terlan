@@ -1,0 +1,26 @@
+import std.core.Int.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.system.Arguments.
+import std.vm.Bytes.
+
+// Two illustrative observations. The host chooses how to display the SVG.
+bar(x: Int, height: Int): String ->
+    "<rect x='${x}' y='${100 - height}' width='28' height='${height}' rx='3'/>".
+
+chart(first: Int, second: Int): Bytes ->
+    let bars = bar(14, first) + bar(58, second);
+    Bytes.from_utf8("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='#18786f'>${bars}</svg>").
+
+render(): Result[Bytes, String] ->
+    when {
+        Some(data) <- Arguments.get(0);
+        Some({left, right}) <- data.split_once(",");
+        Some(first) <- Int.from_string(left);
+        Some(second) <- Int.from_string(right);
+        true <- first >= 0 and first <= 100 and second >= 0 and second <= 100
+    } else { _ -> Err("Expected two comma-separated integers from 0 to 100") };
+    Ok(chart(first, second)).
+
+render().

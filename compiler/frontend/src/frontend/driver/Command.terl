@@ -30,9 +30,11 @@ pub struct Command {
     coverage: Bool,
     coverage_sources: List[String],
     threshold: Int,
+    exports: List[String] = [],
 }.
 
 struct Options {
+    exports: List[String] = [],
     platform: Option[String] = None,
     environment: List[String] = [],
     repositories: List[String] = [],
@@ -57,6 +59,10 @@ path(value: String): Bool ->
  */
 options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
     case items {
+        ["--export", name | more] where path(name) ->
+            let exports = seen.exports;
+            let _item = exports.push(name);
+            options(more, seen {exports});
         ["--target", name | more] where seen.target == None and path(name) ->
             options(more, seen {target: Some(name)});
         ["--std", root | more] where seen.platform == None and path(root) ->
@@ -134,6 +140,7 @@ pub parse(items: List[String]): Option[Command] ->
             Some("vm") where build -> Some(OutputTarget.VM);
             _ -> None
         };
+        true <- flags.exports.is_empty() or (action == Action.BUILD and output == OutputTarget.VM);
         true <- not coverage or action == Action.TEST or action == Action.SESSION_TESTS or output == OutputTarget.LINUX_X86_64_TESTS;
         Some({paths, args}) <- split(inputs, []);
         true <- args.is_empty() or action == Action.RUN or action == Action.TEST;
@@ -147,7 +154,7 @@ pub parse(items: List[String]): Option[Command] ->
         _ -> None
     };
     let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
-    Some(Command {output, action, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
+    Some(Command {output, action, exports: flags.exports, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
         arguments: args, environment: flags.environment, repositories: flags.repositories, grants: flags.grants, processes: flags.processes, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
 
 roots(index: Int, paths: List[String]): List[String] ->

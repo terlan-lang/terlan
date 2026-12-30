@@ -5,7 +5,7 @@ import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
 import vm.executable.Pattern.{Pattern}.
 import vm.executable.TestKind.{TestKind}.
 import vm.executable.Primitive.{Primitive}.
-import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instruction, JsonRead, Program, Rule, Variants}.
+import vm.executable.{AtomName, Binding, EntryPoint, Export, FileResult, Function, Instruction, JsonRead, Program, Rule, Variants}.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
 import vm.image.{Codebook, Writer}.
@@ -209,6 +209,28 @@ pub encode(program: Program, tests: Bool): Option[Bytes] ->
     let header = Writer().text("TERL").number(version()).number(mode).number(program.entries.length());
     let start = entries(header, program.entries).number(program.functions.size());
     case functions(ImageCodes(), start, program.functions.iterator()) {
+        Some(output) -> Some(output.finish());
+        None -> None
+    }.
+
+/** A library has its own magic and contract version. The linked function
+ * records use the ordinary VM vocabulary and retain their original order. */
+contracts(program: Program, out: Writer, items: List[Export]): Option[Writer] ->
+    case items {
+        [] -> Some(out);
+        [item | more] ->
+            when {
+                Some(func) <- program.functions.get(item.address);
+                true <- item.valid(func)
+            } else { _ -> None };
+            contracts(program, out.text(item.name).pair(item.address).ids(item.inputs).number(item.output), more)
+    }.
+
+pub library(program: Program, exports: List[Export]): Option[Bytes] ->
+    let header = Writer().text("TLIB").number(1).number(version()).number(exports.length());
+    when { Some(out) <- contracts(program, header, exports) } else { _ -> None };
+    let size = program.functions.size();
+    case functions(ImageCodes(), out.number(size), program.functions.iterator()) {
         Some(output) -> Some(output.finish());
         None -> None
     }.

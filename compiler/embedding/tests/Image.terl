@@ -1,0 +1,5 @@
+import std.system.Arguments.
+
+module embedding.Image.
+
+pub main(): Int -> 42 + Arguments.count().

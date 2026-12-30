@@ -1,0 +1,123 @@
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.EntrySelection.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.typing.CallTargets.{Target, declaration_target}.
+import frontend.typing.Primitives.
+import frontend.typing.ValueTypes.{Context, provider, type_at}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{EntryPoint, Export}.
+
+/** Resolve explicit public names against checked application declarations.
+ * Only these roots are visible outside the linked program. */
+module frontend.lowering.Exports.
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+scalar(package: Package, context: Context, index: Int, id: Int): Option[Int] ->
+    let item = type_at(context, index, id);
+    case provider(context, item) {
+        Provider.INTEGER -> Some(2);
+        Provider.FLOAT -> Some(3);
+        Provider.BOOL -> Some(4);
+        Provider.STRING -> Some(5);
+        _ -> when {
+            Some(owner) <- item.owner;
+            true <- owner.module_id >= package.platform_start;
+            Some({"vm", "Bytes"}) <- Primitives.platform_type(package.sources[owner.module_id], owner.symbol)
+        } else { _ -> None };
+        Some(7)
+    }.
+
+parameters(package: Package, context: Context, index: Int, ids: List[Int], kinds: List[Int]): Option[List[Int]] ->
+    case ids {
+        [] -> Some(kinds);
+        [param | more] -> when {
+            Some(annotation) <- package.sources[index].doc.formal_annotation(param);
+            Some(kind) <- scalar(package, context, index, annotation)
+        } else { _ -> None };
+        (kinds.push(kind); parameters(package, context, index, more, kinds))
+    }.
+
+signature(package: Package, name: String, target: Target): Option[Export] ->
+    let index = target.module_id;
+    let context = Context(package.sources, index, package.scopes, package.layouts);
+    let head = target.signature;
+    when {
+        true <- head.receiver == None and head.owner == None and not head.variadic and not target.needs_instantiation(context);
+        true <- head.parameters.length() <= 128;
+        Some(inputs) <- parameters(package, context, index, head.parameters, []);
+        Some(id) <- head.result;
+        Some(output) <- scalar(package, context, index, id)
+    } else { _ -> None };
+    Some(Export(name, {index, target.function}, inputs, output)).
+
+find(source: Source, index: Int, ids: List[Int], name: String, found: Option[Target]): Result[Option[Target], String] ->
+    case ids {
+        [] -> Ok(found);
+        [root | more] ->
+            let doc = source.doc;
+            let id = declaration(doc, root);
+            when {
+                Kind.EXPORTED <- doc.tree.nodes[root].kind;
+                Kind.FUNCTION <- doc.tree.nodes[id].kind;
+                true <- named(doc, id) == name;
+                Some(group) <- source.definitions.get(doc.tree.nodes[id].anchor.symbol);
+                Some(target) <- declaration_target(group, index, id);
+                None <- target.signature.receiver
+            } else { _ -> find(source, index, more, name, found) };
+            if {
+                found != None -> Err("Ambiguous library export " + name);
+                _ -> find(source, index, more, name, Some(target))
+            }
+    }.
+
+resolve(package: Package, name: String, index: Int): Result[Target, String] ->
+    when { true <- index < package.platform_start } else { _ -> Err("Unknown public library export " + name) };
+    let source = package.sources[index];
+    let doc = source.doc;
+    when { SourceKind.MODULE <- doc.kind } else { _ -> resolve(package, name, index + 1) };
+    let prefix = doc.children(source.declaration).fold[String]("", (base: String, part: Int) -> base + named(doc, part) + ".");
+    when { true <- name.starts_with(prefix) } else { _ -> resolve(package, name, index + 1) };
+    let local = name.utf8_slice(prefix.byte_size(), name.byte_size() - prefix.byte_size());
+    case find(source, index, doc.roots(), local, None) {
+        Err(issue) -> Err(issue);
+        Ok(None) -> resolve(package, name, index + 1);
+        Ok(Some(target)) -> Ok(target)
+    }.
+
+collect(package: Package, names: List[String], seen: Set[String], targets: List[Target],
+    entries: List[EntryPoint], exports: List[Export]): Result[{EntrySelection, List[Export]}, String] ->
+    case names {
+        [] -> Ok({EntrySelection {targets, entries}, exports});
+        [name | more] ->
+            when {
+                false <- seen.contains(name);
+                Ok(target) <- resolve(package, name, package.entry_start);
+                Some(item) <- signature(package, name, target)
+            } else {
+                true -> Err("Duplicate library export " + name);
+                Err(issue) -> Err(issue);
+                None -> Err("Expected a concrete scalar signature for library export " + name)
+            };
+            let _key = seen.add(name);
+            let _target = targets.push(target);
+            let _entry = entries.push(EntryPoint(item.address, name, None));
+            let _export = exports.push(item);
+            collect(package, more, seen, targets, entries, exports)
+    }.
+
+pub select(package: Package, names: List[String]): Result[{EntrySelection, List[Export]}, String] ->
+    if {
+        names.is_empty() or names.length() > 256 -> Err("Expected between 1 and 256 library exports");
+        _ -> collect(package, names, Set[String](), [], [], [])
+    }.

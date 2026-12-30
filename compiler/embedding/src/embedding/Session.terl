@@ -1,0 +1,168 @@
+import embedding.Arguments as HostArguments.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{Package}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import vm.executable.{EntryPoint, Program}.
+import vm.image.ImageDecoder.
+import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
+import vm.runtime.Trap.{TrapIssue}.
+import vm.runtime.{Launch, Prepared}.
+
+/**
+ * A session is an immutable checkpoint. Hosts commit it only after success.
+ * Only declarations are retained. The next script has a fresh expression
+ * and a fresh application launch with no filesystem or process grants.
+ */
+module embedding.Session.
+
+pub struct Session {
+    #compiler: CompilerSession,
+    declarations: String,
+}.
+
+pub constructor Session {
+    (platform: String, declarations: String = ""): Session ->
+        Session {#compiler: CompilerSession(SourceSession(platform, defaults()), Mode.RUN), declarations}
+}.
+
+pub struct Problem {
+    stage: String,
+    message: String,
+    start: Int = -1,
+    stop: Int = -1,
+}.
+
+pub type Defined.
+pub type Evaluated(value: RuntimeValue).
+pub type Outcome = Defined | Evaluated.
+
+(session: Session) failure(problem: Failure): Problem ->
+    let issue = problem.issue;
+    let offset = session.declarations.byte_size();
+    if {
+        (problem.path == "Cell.terls" or problem.path == "Main.terl") and issue.start >= offset ->
+            let local = issue {start: issue.start - offset, stop: issue.stop - offset};
+            let text = problem.text.utf8_slice(offset, problem.text.byte_size() - offset);
+            Problem("compile", Diagnostics.render(local, problem.path, text), local.start, local.stop);
+        _ -> Problem("compile", Diagnostics.render(issue, problem.path, problem.text))
+    }.
+
+(session: Session) run(package: Package, program: Program, arguments: List[String]): Result[{Session, Outcome}, Problem] ->
+    when { [entry] <- program.entries } else { _ -> Err(Problem("host", "Expected one script entry")) };
+    let {origin, id} = entry.address;
+    let doc = package.sources[origin].doc;
+    let script = doc.tree.nodes[id];
+    let offset = session.declarations.byte_size();
+    let saved = if {
+        doc.kind == SourceKind.MODULE or script.first == 0 or doc.tree.nodes[script.first - 1].start < offset -> session.declarations;
+        _ -> doc.text.utf8_slice(0, script.start)
+    };
+    let worker = Prepared(program.functions, entry.address);
+    case worker.run(Launch(arguments)) {
+        Err(trap) ->
+            let {index, _} = trap.address;
+            let source = package.sources[index];
+            let issue = trap.issue;
+            if {
+                index == origin and issue.start >= offset ->
+                    let text = doc.text.utf8_slice(offset, doc.text.byte_size() - offset);
+                    let start = issue.start - offset;
+                    let stop = issue.stop - offset;
+                    let message = Diagnostics.render_at(source.path, text, start, stop, issue.message());
+                    Err(Problem("runtime", message, start, stop));
+                _ -> Err(Problem("runtime", Diagnostics.render_at(source.path, source.doc.text, issue.start, issue.stop, issue.message())))
+            };
+        Ok(done) -> case entry.outcome(done.value) {
+            Err(value) -> Err(Problem("runtime", describe(value)));
+            Ok(value) -> Ok({session {declarations: saved}, Evaluated(value)})
+        }
+    }.
+
+/**
+ * Ask the script parser to distinguish declarations from expressions.
+ * A declaration-only script still needs a body for checking and lowering.
+ * Never execute that synthetic entry or publish it in the checkpoint.
+ */
+(session: Session) check(text: String, allow_period: Bool, arguments: List[String]): Result[{Session, Outcome}, Problem] ->
+    case session.#compiler.compile("Cell.terls", text) {
+        Ok({compiler, package, program}) -> (session {#compiler: compiler}).run(package, program, arguments);
+        Err(problem) where problem.path == "Cell.terls" and problem.issue.code == DiagnosticCode.SCRIPT_BODY ->
+            case session.#compiler.compile("Cell.terls", text + "\n0.") {
+                Err(issue) -> Err(session.failure(issue));
+                Ok({compiler, _, _}) -> Ok({Session {#compiler: compiler, declarations: text + "\n"}, Defined})
+            };
+        Err(problem) where allow_period and problem.path == "Cell.terls"
+            and problem.issue.code == DiagnosticCode.DECL_PERIOD and problem.issue.start == text.byte_size() ->
+            session.check(text + "\n.", false, arguments);
+        Err(problem) -> Err(session.failure(problem))
+    }.
+
+pub (session: Session) eval(cell: String, arguments: List[String] = []): Result[{Session, Outcome}, Problem] ->
+    session.check(session.declarations + cell, true, arguments).
+
+/** A standalone main has its own imports and leaves any script session alone. */
+pub run_module(platform: String, source: String, arguments: List[String]): Result[{Session, Outcome}, Problem] ->
+    let session = Session(platform);
+    case session.#compiler.compile("Main.terl", source) {
+        Ok({compiler, package, program}) -> (session {#compiler: compiler}).run(package, program, arguments);
+        Err(problem) -> Err(session.failure(problem))
+    }.
+
+/** Prepared programs keep the checked VM entry and optionally its captured
+ * initialization state. An invocation cannot extend the application budget. */
+pub struct Resident {
+    #worker: Prepared,
+    #entry: EntryPoint,
+}.
+
+pub (program: Resident) invoke(arguments: List[String]): Result[Outcome, Problem] ->
+    case program.#worker.run(Launch(arguments)) {
+        Err(trap) -> Err(Problem("runtime", trap.issue.message()));
+        Ok(done) -> case program.#entry.outcome(done.value) {
+            Err(value) -> Err(Problem("runtime", describe(value)));
+            Ok(value) -> Ok(Evaluated(value))
+        }
+    }.
+
+pub (session: Session) prepare(text: String, standalone: Bool, capture: Bool): Result[Resident, Problem] ->
+    let path = if { standalone -> "Main.terl"; _ -> "Cell.terls" };
+    let source = if { standalone -> text; _ -> session.declarations + text };
+    when {
+        Ok({_, _, program}) <- session.#compiler.compile(path, source);
+        [entry] <- program.entries
+    } else {
+        Err(problem) -> Err(session.failure(problem));
+        _ -> Err(Problem("host", "Expected one program entry"))
+    };
+    if {
+        not capture -> Ok(Resident {#worker: Prepared(program.functions, entry.address), #entry: entry});
+        _ -> case Prepared.prepare(program, Launch([])) {
+            Err(trap) -> Err(Problem("runtime", trap.issue.message()));
+            Ok(worker) -> Ok(Resident {#worker: worker, #entry: entry})
+        }
+    }.
+
+/** A saved application has exactly one entry and no compiler privileges. */
+pub load_image(bytes: Bytes): Result[Resident, Problem] ->
+    when {
+        Some({program, false}) <- ImageDecoder.decode(bytes);
+        [entry] <- program.entries
+    } else { _ -> Err(Problem("host", "Expected a complete Terlan application image")) };
+    Ok(Resident {#worker: Prepared(program.functions, entry.address), #entry: entry}).
+
+pub (program: Resident) bind(bytes: Bytes): Result[Resident, Problem] ->
+    when {
+        Some(values) <- HostArguments.decode(bytes);
+        Some(worker) <- program.#worker.bind_arguments(values)
+    } else { _ -> Err(Problem("host", "Expected matching scalar arguments for a direct function call")) };
+    Ok(program {#worker: worker}).

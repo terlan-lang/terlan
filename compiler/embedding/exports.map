@@ -1,0 +1,4 @@
+TERLAN_1 {
+    global: terlan_*;
+    local: *;
+};
