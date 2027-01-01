@@ -1,12 +1,18 @@
+import frontend.diagnostics.ConstructorParameter.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.syntax.Syntax.{Diagnostic}.
+import frontend.syntax.Syntax.{ArgumentTypes, Diagnostic, MissingTrait, PrivateAccess}.
 import std.core.Option.{None, Some}.
+import vm.release.Toolchain.{RELEASE}.
 
 module frontend.diagnostics.Diagnostics.
 
 pub message(code: DiagnosticCode): String ->
     case code {
         DiagnosticCode.ARGUMENT_COUNT -> "[call.arity]";
+        DiagnosticCode.TYPE_ARGUMENT_COUNT -> "[type.arity]";
+        DiagnosticCode.FIELD_SHADOW -> "[field.shadow] A method name or binding cannot hide a field of its owner";
+        DiagnosticCode.TYPE_CONSTRUCTOR -> "[type.constructor] Expected an unapplied type constructor";
+        DiagnosticCode.TYPE_UNKNOWN -> "[type.unknown] This type has no visible declaration or binding";
         DiagnosticCode.RECORD_PARENT -> "[record.parent] Expected a visible record with the declared number of type arguments";
         DiagnosticCode.RECORD_DUPLICATE -> "[record.duplicate] A field appears more than once in the record";
         DiagnosticCode.RECORD_CYCLE -> "[record.cycle] A record cannot include itself directly or indirectly";
@@ -20,6 +26,7 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.LOWER_GENERIC -> "[lower.generic] Expected one consistent, known type for each generic parameter";
         DiagnosticCode.SAME_REGION -> "[binding.same_region] This name is already bound in the same lexical region";
         DiagnosticCode.RECEIVER_OWNER -> "[receiver.owner] Declare this method in the receiver type's module or use a trait implementation";
+        DiagnosticCode.INACCESSIBLE_FIELD -> "[field.private] This field is private to its defining module";
         DiagnosticCode.PRIVATE_CONSTRUCTOR -> "[constructor.private] This constructor is private to its defining module";
         DiagnosticCode.LOWER_CALL -> "[lower.call] The call has no statically executable target";
         DiagnosticCode.LOWER_TYPE -> "[lower.type] The value type does not match the required type";
@@ -32,7 +39,16 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.MANIFEST_SYNTAX -> "[manifest.syntax] Expected a supported TOML value or delimiter";
         DiagnosticCode.MANIFEST_DUPLICATE -> "[manifest.duplicate] Manifest table or key was declared twice";
         DiagnosticCode.MANIFEST_UNSUPPORTED -> "[manifest.unsupported] Unsupported manifest setting or mixed package and source roots";
-        DiagnosticCode.MANIFEST_DEPENDENCY -> "[manifest.dependency] Expected a local dependency with a relative path";
+        DiagnosticCode.MANIFEST_DEPENDENCY -> "[manifest.dependency] Expected a relative path or a Git URL and full revision";
+        DiagnosticCode.MANIFEST_COMPILER -> "[manifest.compiler] Invalid requirement or incompatible with Terlan " + RELEASE;
+        DiagnosticCode.MANIFEST_ADAPTER -> "[manifest.adapter] Expected a native crate, local path, helper and environment name";
+        DiagnosticCode.MANIFEST_LIMITS -> "[manifest.limits] Expected a positive request limit and a body limit no larger than the request";
+        DiagnosticCode.MANIFEST_HEALTH -> "[manifest.health] Expected an absolute path without query or fragment and a positive timeout shorter than the interval";
+        DiagnosticCode.IMPORT_TRAIT -> "[import.trait] Import the trait that provides this method";
+        DiagnosticCode.MANIFEST_VERIFIER -> "[manifest.verifier] sql_verifier must name a pinned Git dependency";
+        DiagnosticCode.PACKAGE_LOCK -> "[package.lock] Expected a matching locked Git dependency and tree";
+        DiagnosticCode.PACKAGE_CHECKOUT -> "[package.checkout] Cannot verify the cached Git package and its source tree";
+        DiagnosticCode.PACKAGE_VERIFIER -> "[package.verifier] The pinned SQL verifier requires an authorized WebAssembly host";
         DiagnosticCode.MANIFEST_REQUIRED -> "[manifest.required] Expected a package name and nonempty build source roots";
         DiagnosticCode.PACKAGE_CYCLE -> "[package.cycle] Local dependency cycle reaches this manifest";
         DiagnosticCode.PACKAGE_LIMIT -> "[package.limit] Local package count, dependency depth or manifest path exceeds its limit";
@@ -60,8 +76,9 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.ANNOTATION_KEY_TARGET -> "[annotation.key_target] Annotation key does not apply to this declaration";
         DiagnosticCode.META_DUPLICATE -> "[meta.duplicate] Duplicate metadata key";
         DiagnosticCode.GENERIC_EVIDENCE -> "[generic.evidence] Expected named fields or a qualified evidence type after =>";
-        DiagnosticCode.GENERIC_BOUND -> "[generic.bound] Only callable type parameters accept a colon bound";
+        DiagnosticCode.GENERIC_BOUND -> "[generic.bound] Only functions, constructors and structs accept a colon bound";
         DiagnosticCode.TYPE_EXISTENTIAL -> "[type.existential] Expected type variables followed by a dot after exists";
+        DiagnosticCode.TEMPLATE_CONTEXT -> "[template.context] Use element text, a supported attribute or a query value in a quoted local URL";
         DiagnosticCode.TEMPLATE_PROPERTY -> "[template.property] Expected a property name";
         DiagnosticCode.TEST_MARKERS -> "[test.markers] A function cannot be both a test and a benchmark";
         DiagnosticCode.TEST_PARAMETERS -> "[test.parameters] A test or benchmark must take zero parameters";
@@ -84,6 +101,9 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.LAYOUT_COLON -> "[layout.colon] Expected a colon before the descriptor";
         DiagnosticCode.LAYOUT_CLOSE -> "[layout.close] Expected a comma or } after the descriptor";
         DiagnosticCode.LAYOUT_EMPTY -> "[layout.empty] A binary layout needs at least one field";
+        DiagnosticCode.SQL_BOUNDARY -> "[sql.boundary] Separate the bound parameter from adjacent identifiers or digits";
+        DiagnosticCode.SQL_POSITIONAL -> "[sql.positional] Bind a Terlan expression instead of supplying a positional parameter";
+        DiagnosticCode.SQL_RECEIVER -> "[sql.receiver] Run typed SQL on an explicit pool or connection";
         DiagnosticCode.SQL_TYPE -> "[sql.type] Expected one result type before the SQL body";
         DiagnosticCode.META_NAME -> "[meta.name] Expected a metadata name";
         DiagnosticCode.META_OPEN -> "[meta.open] Expected { before the schema entries";
@@ -106,7 +126,7 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.ARM_OPEN -> "[arm.open] Expected { before the first arm";
         DiagnosticCode.ARM_SEPARATOR -> "[arm.separator] Separate arms with a semicolon";
         DiagnosticCode.CONSTRUCTOR_CLOSE -> "[constructor.close] Expected } after the constructor";
-        DiagnosticCode.CONSTRUCTOR_OPEN -> "[constructor.open] Expected { before the constructor clauses";
+        DiagnosticCode.CONSTRUCTOR_OPEN -> "[constructor.open] Expected ( for parameters or { for constructor clauses";
         DiagnosticCode.DECL_ARROW -> "[decl.arrow] Expected -> before the function body";
         DiagnosticCode.DECL_CLOSE -> "[decl.close] Expected a comma or closing delimiter";
         DiagnosticCode.DECL_EXPECTED -> "[decl.expected] Expected a declaration";
@@ -116,10 +136,12 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.DECL_NAME -> "[decl.name] Expected a declaration name";
         DiagnosticCode.DECL_PARAMETERS -> "[decl.parameters] Expected ( before the parameters";
         DiagnosticCode.DECL_PERIOD -> "[decl.period] End the declaration with a period";
+        DiagnosticCode.DECL_VARIADIC -> "[decl.variadic] A variadic parameter must be last and cannot have a default";
         DiagnosticCode.EXPR_CLOSE -> "[expr.close] Expected a comma or closing delimiter";
         DiagnosticCode.EXPR_EXPECTED -> "[expr.expected] Expected an expression";
         DiagnosticCode.EXPR_INTERPOLATION -> "[expr.interpolation] Expected } after the interpolated expression";
         DiagnosticCode.EXPR_TAIL_CLOSE -> "[expr.tail_close] Expected ] after the list tail";
+        DiagnosticCode.EXPR_PROJECTION -> "[expr.projection] Expected one expression before the comprehension bar";
         DiagnosticCode.GENERIC_CLOSE -> "[generic.close] Expected ] after the type parameters";
         DiagnosticCode.GENERIC_PARAMETER -> "[generic.parameter] Expected a type parameter";
         DiagnosticCode.IMPL_FOR -> "[impl.for] Expected for before the implementation owner";
@@ -150,7 +172,7 @@ pub message(code: DiagnosticCode): String ->
         DiagnosticCode.SCRIPT_BODY -> "[script.body] Expected a top-level expression after the declarations";
         DiagnosticCode.SCRIPT_END -> "[script.end] Unexpected tokens after the script body";
         DiagnosticCode.SHAPE_EQUALS -> "[shape.equals] Expected = before the shape pattern";
-        DiagnosticCode.STRUCT_OPEN -> "[struct.open] Expected { before the struct fields";
+        DiagnosticCode.STRUCT_OPEN -> "[struct.open] Expected { before struct fields or . to end the declaration";
         DiagnosticCode.TRAIT_OPEN -> "[trait.open] Expected { before the trait members";
         DiagnosticCode.TYPE_ARGUMENT -> "[type.argument] Expected a type argument";
         DiagnosticCode.TYPE_CLOSE -> "[type.close] Expected a closing type delimiter";
@@ -179,10 +201,32 @@ position(source: String, offset: Int, line: Int, start: Int): {Int, Int} ->
 
 pub render(issue: Diagnostic, path: String, source: String): String ->
     let reason = case issue.counts {
+        None where issue.persistent_layout and issue.code == DiagnosticCode.LOWER_GENERIC ->
+            "[lower.generic] Cannot derive a persistent state layout. Check every field and variant for unsupported types, callbacks or live handles";
+        None where issue.code == DiagnosticCode.LOWER_TYPE or issue.code == DiagnosticCode.IMPORT_TRAIT -> case issue.type_detail {
+            Some(MissingTrait(method, provider)) -> "[import.trait] Method " + method + " requires trait " + provider + " in scope";
+            Some(PrivateAccess(field)) -> "[lower.type] Cannot access private field #" + field + " outside its defining module";
+            Some(ArgumentTypes(expected, actual)) -> "[lower.type] Expected " + expected + ", found " + actual;
+            None -> message(issue.code)
+        };
         None -> message(issue.code);
+        Some(counts) where issue.code == DiagnosticCode.TYPE_CONSTRUCTOR -> case counts.exact {
+            [arity] -> message(issue.code) + " of arity ${arity}, found arity ${counts.provided}";
+            _ -> message(issue.code)
+        };
+        Some(counts) where issue.code == DiagnosticCode.LOWER_GENERIC ->
+            "[lower.generic] " + counts.describe() + " for the trait. The receiver type is implicit";
         Some(counts) -> message(issue.code) + " " + counts.describe()
     };
-    render_at(path, source, issue.start, issue.stop, reason).
+    let detail = case issue.constructor_argument {
+        Some(position) -> reason + " at constructor argument ${position}";
+        None -> reason
+    };
+    let description = case issue.constructor_parameter {
+        Some(problem) -> ConstructorParameter.describe(problem, detail);
+        None -> detail
+    };
+    render_at(path, source, issue.start, issue.stop, description).
 
 pub render_at(path: String, source: String, start: Int, stop: Int, reason: String): String ->
     let {line, column} = position(source, start, 1, 0);

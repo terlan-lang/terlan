@@ -1,9 +1,6 @@
-import frontend.lexing.Lexer.
 import frontend.lowering.Intrinsics.{field, named, result_owners}.
 import frontend.lowering.RuntimeTypes.{Shape, payload, string_list}.
-import frontend.syntax.Syntax.Token.
-import frontend.syntax.Tag.{Tag}.
-import frontend.typing.CallTargets.{Target, declaration_target}.
+import frontend.typing.CallTargets.{Target, platform_helper}.
 import frontend.typing.ValueTypes.{Context, type_at}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
@@ -69,20 +66,7 @@ pub body(context: Context, target: Target, count: Int, op: Primitive, json: Opti
         }
     };
     let name = "image_" + doc.text.utf8_slice(token.start, token.stop - token.start) + suffix;
-    helper(context, target.module_id, name, count).
-
-pub helper(context: Context, origin: Int, name: String, count: Int): Option[Target] ->
-    let source = context.sources[origin];
-    let doc = source.doc;
-    when {
-        Some(symbol) <- Lexer.lookup(name, Token(Tag.NAME, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
-        Some([definition]) <- source.definitions.get(symbol.id);
-        false <- definition.exported;
-        Some(helper) <- declaration_target([definition], origin, definition.node);
-        None <- helper.signature.receiver;
-        true <- helper.signature.parameters.length() == count and helper.signature.generics.is_empty()
-    } else { _ -> None };
-    Some(helper).
+    platform_helper(context, target.module_id, name, count).
 
 /**
  * Resolve the seven alternatives in the checked input contract. Only

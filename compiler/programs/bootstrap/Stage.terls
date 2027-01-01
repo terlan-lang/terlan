@@ -10,13 +10,13 @@ import std.io.Console.
  */
 stage(): Result[Unit, String] ->
     when {
-        [image | args] <- Command.arguments();
-        Ok(parser) <- SourceParser.open(image);
+        [planner, image | args] <- Command.arguments();
+        Ok(parser) <- SourceParser.open(planner, image);
         Ok(input) <- parser.discover(args);
-        Ok(linked) <- input.link()
+        Ok(linked) <- input.link(parser.indexer())
     } else {
         Err(issue) -> Err(issue);
-        _ -> Err("Expected parser image followed by a build command")
+        _ -> Err("Expected discovery and parser images followed by a build command")
     };
     linked.finish().
 

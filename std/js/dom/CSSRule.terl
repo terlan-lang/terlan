@@ -19,37 +19,39 @@ module std.js.Dom.CSSRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule)
  */
-pub opaque type CSSRule.
+pub opaque type CSSRule {
+    impl {
+        /**
+         * The **`cssText`** property of the CSSRule interface returns the actual text of a CSSStyleSheet style-rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/cssText)
+         */
+        @compiler.intrinsic
+        pub css_text(): std.js.String.JsString.
 
-/**
- * The **`cssText`** property of the CSSRule interface returns the actual text of a CSSStyleSheet style-rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/cssText)
- */
-@compiler.intrinsic
-pub (receiver: CSSRule) css_text(): std.js.String.JsString.
+        /**
+         * The **`parentRule`** property of the CSSRule interface returns the containing rule of the current rule if this exists, or otherwise returns null.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/parentRule)
+         */
+        @compiler.intrinsic
+        pub parent_rule(): Option[CSSRule].
 
-/**
- * The **`parentRule`** property of the CSSRule interface returns the containing rule of the current rule if this exists, or otherwise returns null.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/parentRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSRule) parent_rule(): Option[CSSRule].
+        /**
+         * The **`parentStyleSheet`** property of the the current rule is defined.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/parentStyleSheet)
+         */
+        @compiler.intrinsic
+        pub parent_style_sheet(): Option[std.js.Dom.CSSStyleSheet].
 
-/**
- * The **`parentStyleSheet`** property of the the current rule is defined.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/parentStyleSheet)
- */
-@compiler.intrinsic
-pub (receiver: CSSRule) parent_style_sheet(): Option[std.js.Dom.CSSStyleSheet].
-
-/**
- * The read-only **`type`** property of the indicating which type of rule the CSSRule represents.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/type)
- */
-@compiler.intrinsic
-pub (receiver: CSSRule) type_(): std.js.Number.JsNumber.
+        /**
+         * The read-only **`type`** property of the indicating which type of rule the CSSRule represents.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRule/type)
+         */
+        @compiler.intrinsic
+        pub type_(): std.js.Number.JsNumber.
+    }
+}.

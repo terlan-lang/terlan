@@ -1,5 +1,5 @@
 import std.collections.{Map, Set}.
-import std.vm.Process.{ActorMessage, Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
+import std.vm.Process.{ActorMessage, Entry, ExitReason, Monitor, Process, SchedulingClass, Timer}.
 import std.vm.{Bytes, Message, Process}.
 
 module direct_aot.
@@ -297,21 +297,6 @@ pub monitor_call_capture(target: Process[Int], value: Int): Int ->
     let reference = monitor_only(target);
     value + 1.
 
-pub resource_capture(kind: ResourceKind[Int], value: Int): Int ->
-    let resource = Process.acquire[Int](kind);
-    value + 1.
-
-pub resource_only(kind: ResourceKind[Int]): Resource[Int] ->
-    Process.acquire[Int](kind).
-
-pub resource_call_capture(kind: ResourceKind[Int], value: Int): Int ->
-    let resource = resource_only(kind);
-    value + 1.
-
-pub resource_then_true(): Bool ->
-    let resource = Process.acquire[Int](Process.resource_kind[Int](7));
-    true.
-
 pub cancellation_capture(target: Process[Int], value: Int): Int ->
     Process.cancel[Int](target);
     value + 1.
@@ -367,10 +352,6 @@ pub schedule_normal_then_true(): Bool ->
 
 pub schedule_background_then_true(): Bool ->
     Process.schedule(Process.background());
-    true.
-
-pub resource_zero_invalid(): Bool ->
-    let resource = Process.acquire[Int](Process.resource_kind[Int](0));
     true.
 
 pub unit_identity(value: Unit): Unit ->
@@ -825,7 +806,6 @@ local_shard_transition_roots(): Bool ->
     send_then_receive_call();
     spawn_then_send();
     timer_then_true();
-    resource_then_true();
     schedule_priority_then_true();
     schedule_background_then_true();
     call_then_direct_yield_completes();
@@ -866,18 +846,6 @@ pub send_bytes(recipient: Int, payload: Bytes): Unit ->
 
 pub receive_bytes(): Bytes ->
     Process.receive_bytes().
-
-pub send_binary(recipient: Int, payload: Binary): Unit ->
-    Process.send_binary(recipient, payload).
-
-pub receive_binary(): Binary ->
-    Process.receive_binary().
-
-pub send_atom(recipient: Int, payload: Atom): Unit ->
-    Process.send_atom(recipient, payload).
-
-pub receive_atom(): Atom ->
-    Process.receive_atom().
 
 pub send_pair(recipient: Process[Pair], payload: Pair): Unit ->
     Process.send[Pair](recipient, Message.wrap[Pair](payload)).

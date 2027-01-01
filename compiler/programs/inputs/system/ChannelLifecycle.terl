@@ -1,0 +1,56 @@
+import std.system.Child.
+import std.vm.Bytes.
+
+/**
+ * The scheduler supplies these operations through a deterministic host.
+ * No program here should start an external process.
+ */
+module system.ChannelLifecycle.
+
+request(input: String): Child.Request ->
+    {16777216, 60000, input, "", "", "/provider\u0000"}.
+
+finish(id: Int, status: Int): Bool ->
+    let {closed, _end} = Child.channel_step(id, -1, true);
+    status == 256 and closed == 259.
+
+@test
+pub port(): Bool ->
+    let id = Child.open_port(request(""));
+    let {status, _data} = Child.read_port(id, 3);
+    finish(id, status).
+
+@test
+pub pipe(): Bool ->
+    let id = Child.open_channel(request(""), 3, true);
+    let {status, _data} = Child.channel_step(id, 0, false);
+    finish(id, status).
+
+@test
+pub provider(): Bool ->
+    let id = Child.open_service(request(""), 65536, true);
+    let {status, _data} = Child.channel_send(id, "query", false);
+    finish(id, status).
+
+@test
+pub wait_on_pipe(): Bool ->
+    let id = Child.open_channel(request("x"), 3, true);
+    let {status, _data} = Child.channel_wait(id, 1, true);
+    finish(id, status).
+
+@test
+pub write(): Bool ->
+    let id = Child.open_port(request(""));
+    Child.write_port(id, Bytes.from_utf8("xyz"), 1) == 2.
+
+@test
+pub kinds(): Bool ->
+    let stream = Child.open_channel(request(""), 3, true);
+    let binary = Child.open_port(request(""));
+    let {bad_read, _first} = Child.read_port(stream, 3);
+    let {bad_send, _second} = Child.channel_send(binary, "query", false);
+    let bad_write = Child.write_port(stream, Bytes.from_utf8("xyz"), 1);
+    let {a, _third} = Child.channel_step(stream, -1, true);
+    let {b, _fourth} = Child.channel_step(binary, -1, true);
+    let {again, _last} = Child.channel_step(binary, -1, true);
+    bad_read == -5 and bad_send == -5 and bad_write == -5 and a == 259 and b == 259 and again == -5.

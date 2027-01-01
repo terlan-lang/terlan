@@ -17,12 +17,14 @@ module std.js.Dom.RTCDTMFToneChangeEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDTMFToneChangeEvent)
  */
-pub opaque type RTCDTMFToneChangeEvent.
-
-/**
- * The read-only property **`RTCDTMFToneChangeEvent.tone`** returns the DTMF character which has just begun to play, or an empty string (`''`).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDTMFToneChangeEvent/tone)
- */
-@compiler.intrinsic
-pub (receiver: RTCDTMFToneChangeEvent) tone(): std.js.String.JsString.
+pub opaque type RTCDTMFToneChangeEvent {
+    impl {
+        /**
+         * The read-only property **`RTCDTMFToneChangeEvent.tone`** returns the DTMF character which has just begun to play, or an empty string (`''`).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDTMFToneChangeEvent/tone)
+         */
+        @compiler.intrinsic
+        pub tone(): std.js.String.JsString.
+    }
+}.

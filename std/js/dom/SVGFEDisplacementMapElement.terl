@@ -21,58 +21,60 @@ module std.js.Dom.SVGFEDisplacementMapElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement)
  */
-pub opaque type SVGFEDisplacementMapElement.
+pub opaque type SVGFEDisplacementMapElement {
+    impl {
+        /**
+         * The **`in1`** read-only property of the SVGFEDisplacementMapElement interface reflects the in attribute of the given feDisplacementMap element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/in1)
+         */
+        @compiler.intrinsic
+        pub in1(): SVGAnimatedString.
 
-/**
- * The **`in1`** read-only property of the SVGFEDisplacementMapElement interface reflects the in attribute of the given feDisplacementMap element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/in1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) in1(): SVGAnimatedString.
+        /**
+         * The **`in2`** read-only property of the SVGFEDisplacementMapElement interface reflects the in2 attribute of the given feDisplacementMap element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/in2)
+         */
+        @compiler.intrinsic
+        pub in2(): SVGAnimatedString.
 
-/**
- * The **`in2`** read-only property of the SVGFEDisplacementMapElement interface reflects the in2 attribute of the given feDisplacementMap element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/in2)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) in2(): SVGAnimatedString.
+        /**
+         * The **`scale`** read-only property of the SVGFEDisplacementMapElement interface reflects the scale attribute of the given feDisplacementMap element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/scale)
+         */
+        @compiler.intrinsic
+        pub scale(): std.js.Dom.SVGAnimatedNumber.
 
-/**
- * The **`scale`** read-only property of the SVGFEDisplacementMapElement interface reflects the scale attribute of the given feDisplacementMap element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/scale)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) scale(): std.js.Dom.SVGAnimatedNumber.
+        /**
+         * The **`xChannelSelector`** read-only property of the SVGFEDisplacementMapElement interface reflects the xChannelSelector attribute of the given feDisplacementMap element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/xChannelSelector)
+         */
+        @compiler.intrinsic
+        pub x_channel_selector(): SVGAnimatedEnumeration.
 
-/**
- * The **`xChannelSelector`** read-only property of the SVGFEDisplacementMapElement interface reflects the xChannelSelector attribute of the given feDisplacementMap element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/xChannelSelector)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) x_channel_selector(): SVGAnimatedEnumeration.
+        /**
+         * The **`yChannelSelector`** read-only property of the SVGFEDisplacementMapElement interface reflects the yChannelSelector attribute of the given feDisplacementMap element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/yChannelSelector)
+         */
+        @compiler.intrinsic
+        pub y_channel_selector(): SVGAnimatedEnumeration.
 
-/**
- * The **`yChannelSelector`** read-only property of the SVGFEDisplacementMapElement interface reflects the yChannelSelector attribute of the given feDisplacementMap element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDisplacementMapElement/yChannelSelector)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) y_channel_selector(): SVGAnimatedEnumeration.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFEDisplacementMapElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

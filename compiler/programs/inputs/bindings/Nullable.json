@@ -1,0 +1,36 @@
+{
+  "schema":"terlan.cpp.binding.v1",
+  "package":{"adapter":"cxx","crate_name":"demo-native","namespace":"demo"},
+  "cpp_metadata":{"schema":"terlan.cpp.metadata.v1","namespace":"example","symbols":[
+    {"id":"status","kind":"function","cpp_name":"take_status","overload_set":"example::take_status","overload_candidates":1,
+     "noexcept":true,"parameters":[],"variadic":false,"template_parameters":[],
+     "returns":{"canonical":"long","spelling":"std::int64_t","pointer_depth":0,"function_pointer":false,"reference":"none","template_dependent":false}},
+    {"id":"frame","kind":"record","overload_set":"example::Frame"},
+    {"id":"open","kind":"function","noexcept":true,"variadic":false,"template_parameters":[],
+     "parameters":[{"direction":"input","ty":{"canonical":"long"}}],
+     "returns":{"canonical":"std::unique_ptr<example::Frame>","pointer_depth":0,"function_pointer":false,"reference":"none","template_dependent":false}},
+    {"id":"set","kind":"method","noexcept":true,"variadic":false,"template_parameters":[],
+     "receiver":"example::Frame","receiver_mutable":true,"parameters":[{"direction":"input","ty":{"canonical":"double"}}],
+     "returns":{"canonical":"bool","pointer_depth":0,"function_pointer":false,"reference":"none","template_dependent":false}}
+  ]},
+  "mapping":{"schema":"terlan.cpp.mapping.v1","symbols":[
+    {"symbol":"status","disposition":"bind"},
+    {"symbol":"frame","disposition":"bind","ownership":"unique","thread_safety":"thread_confined"},
+    {"symbol":"open","disposition":"bind"},{"symbol":"set","disposition":"bind"}
+  ]},
+  "null_failure":{"probe_symbol":"status","cases":[
+    {"value":1,"code":"demo.empty","message":"Empty frame"},
+    {"value":2,"code":"demo.invalid","message":"Bad \"frame\""}
+  ],"fallback":{"code":"demo.invalid","message":"Unknown failure"}},
+  "modules":[
+    {"module":"demo.Api","types":[{"name":"Frame","kind":"opaque_resource","cpp_symbol":"frame"}],
+     "functions":[
+       {"name":"make","operation":"demo.open","resource":"nullable_handle","role":"constructor",
+        "cpp_symbol":"open","args":[{"name":"count","ty":"Int"}],"returns":"Frame"},
+       {"name":"adjust","operation":"demo.adjust","resource":"mutable_handle","role":"mutable_method",
+        "cpp_symbol":"set","args":[{"name":"frame","ty":"Frame"},{"name":"amount","ty":"Float"}],"returns":"Bool"},
+       {"name":"dispose","operation":"demo.dispose","resource":"dispose_handle","role":"dispose",
+        "args":[{"name":"frame","ty":"Frame"}],"returns":"Unit"}
+     ]}
+  ]
+}

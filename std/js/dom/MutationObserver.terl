@@ -19,31 +19,33 @@ module std.js.Dom.MutationObserver.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver)
  */
-pub opaque type MutationObserver.
+pub opaque type MutationObserver {
+    impl {
+        /**
+         * The MutationObserver method **`disconnect()`** tells the observer to stop watching for mutations.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/disconnect)
+         */
+        @compiler.intrinsic
+        pub disconnect(): Unit.
 
-/**
- * The MutationObserver method **`disconnect()`** tells the observer to stop watching for mutations.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/disconnect)
- */
-@compiler.intrinsic
-pub (receiver: MutationObserver) disconnect(): Unit.
+        /**
+         * The MutationObserver method **`observe()`** configures the `MutationObserver` callback to begin receiving notifications of changes to the DOM that match the given options.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/observe)
+         */
+        @compiler.intrinsic
+        pub observe(
+            target_: std.js.Dom.Node,
+            options: std.core.Option[std.js.Dom.MutationObserverInit],
+        ): Unit.
 
-/**
- * The MutationObserver method **`observe()`** configures the `MutationObserver` callback to begin receiving notifications of changes to the DOM that match the given options.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/observe)
- */
-@compiler.intrinsic
-pub (receiver: MutationObserver) observe(
-    target_: std.js.Dom.Node,
-    options: std.core.Option[std.js.Dom.MutationObserverInit],
-): Unit.
-
-/**
- * The MutationObserver method **`takeRecords()`** returns a list of all matching DOM changes that have been detected but not yet processed by the observer's callback function, leaving the mutation queue empty.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/takeRecords)
- */
-@compiler.intrinsic
-pub (receiver: MutationObserver) take_records(): std.js.Array[std.js.Dom.MutationRecord].
+        /**
+         * The MutationObserver method **`takeRecords()`** returns a list of all matching DOM changes that have been detected but not yet processed by the observer's callback function, leaving the mutation queue empty.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationObserver/takeRecords)
+         */
+        @compiler.intrinsic
+        pub take_records(): std.js.Array[std.js.Dom.MutationRecord].
+    }
+}.

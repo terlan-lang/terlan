@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCRtpCodingParameters.
 
-pub opaque type RTCRtpCodingParameters.
-
-@compiler.intrinsic
-pub (receiver: RTCRtpCodingParameters) rid(): std.core.Option[std.js.String.JsString].
+pub opaque type RTCRtpCodingParameters {
+    impl {
+        @compiler.intrinsic
+        pub rid(): std.core.Option[std.js.String.JsString].
+    }
+}.

@@ -9,20 +9,22 @@ module text.Ordering.
 struct Sample {
     text: String,
     rank: Int,
+
+    impl {
+        agrees_with(right: String, other_rank: Int): Bool ->
+            let a = text;
+            let i = rank;
+            (a < right) == (i < other_rank) and (a <= right) == (i <= other_rank)
+                and (a == right) == (i == other_rank) and (a != right) == (i != other_rank)
+                and (a >= right) == (i >= other_rank) and (a > right) == (i > other_rank).
+
+        check_row(rest: List[String], other_rank: Int): Bool ->
+            case rest {
+                [] -> other_rank == 20;
+                [right | more] -> agrees_with(right, other_rank) and check_row(more, other_rank + 1)
+            }.
+    }
 }.
-
-(left: Sample) agrees_with(right: String, rank: Int): Bool ->
-    let a = left.text;
-    let i = left.rank;
-    (a < right) == (i < rank) and (a <= right) == (i <= rank)
-        and (a == right) == (i == rank) and (a != right) == (i != rank)
-        and (a >= right) == (i >= rank) and (a > right) == (i > rank).
-
-(left: Sample) check_row(rest: List[String], rank: Int): Bool ->
-    case rest {
-        [] -> rank == 20;
-        [right | more] -> left.agrees_with(right, rank) and left.check_row(more, rank + 1)
-    }.
 
 check_rows(all: List[String], rest: List[String], rank: Int): Bool ->
     case rest {

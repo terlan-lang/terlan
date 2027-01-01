@@ -12,7 +12,9 @@
  */
 module std.js.Dom.StereoPannerOptions.
 
-pub opaque type StereoPannerOptions.
-
-@compiler.intrinsic
-pub (receiver: StereoPannerOptions) pan(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type StereoPannerOptions {
+    impl {
+        @compiler.intrinsic
+        pub pan(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

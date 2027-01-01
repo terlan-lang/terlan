@@ -1,0 +1,140 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.vm.Bytes.
+import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
+
+/**
+ * Incremental length-framed UTF-8 responses. Only header bytes are
+ * scanned for delimiters. Body lengths always refer to bytes, and
+ * the decoder retains incomplete scalars between reads.
+ */
+module std.system.FrameReader.
+
+pub type Malformed.
+pub type Overflow.
+pub type Fault = Malformed | Overflow.
+
+pub struct FrameReader {
+    name: String,
+    limit: Int,
+    frames: List[String] = [],
+    #header: Bytes = Bytes.from_list([]),
+    #remaining: Int = 0,
+    #decoder: Utf8Decoder = utf8_decoder(),
+    #parts: List[String] = [],
+
+    impl {
+        body(bytes: Bytes, start: Int): Result[FrameReader, Fault] ->
+            let available = bytes.length() - start;
+            let size = if { available < #remaining -> available; _ -> #remaining };
+            when {
+                Ok({part, decoder}) <- #decoder.feed(bytes.slice(start, size))
+            } else { _ -> Err(Malformed) };
+            let parts = #parts;
+            let _add = parts.push(part);
+            if {
+                size < #remaining -> Ok(FrameReader {
+                    name, limit, frames, #header,
+                    #decoder: decoder, #parts: parts, #remaining: #remaining - size});
+                _ ->
+                    when { Ok(_) <- decoder.finish() } else { _ -> Err(Malformed) };
+                    let local_frames = frames;
+                    let _frame = local_frames.push(String.concat(parts));
+                    let next = FrameReader {name: name, limit: limit, frames: local_frames};
+                    if {
+                        available == size -> Ok(next);
+                        _ -> next.header(bytes.slice(start + size, available - size))
+                    }
+            }.
+
+        pub feed(bytes: Bytes): Result[FrameReader, Fault] ->
+            if {
+                #remaining > 0 -> body(bytes, 0);
+                _ -> header(bytes)
+            }.
+
+        header(bytes: Bytes): Result[FrameReader, Fault] ->
+            let before = #header.length();
+            let buffer = if { before == 0 -> bytes; _ -> #header.concat(bytes) };
+            let at = boundary(buffer, if { before > 3 -> before - 3; _ -> 0 });
+            if {
+                at < 0 and buffer.length() < 65_536 -> Ok(FrameReader {
+                    name, limit, frames, #remaining, #decoder, #parts,
+                    #header: buffer});
+                at < 0 or at + 4 > 65_536 -> Err(Malformed);
+                _ ->
+                    when {
+                        Ok(text) <- buffer.slice(0, at).to_utf8()
+                    } else { _ -> Err(Malformed) };
+                    when {
+                        Ok(size) <- fields(text.split("\r\n"), None)
+                    } else { Err(issue) -> Err(issue) };
+                    let next = FrameReader {
+                        name, limit, frames, #decoder, #parts,
+                        #header: Bytes.from_list([]), #remaining: size};
+                    next.body(buffer, at + 4)
+            }.
+
+        fields(lines: List[String], size: Option[Int]): Result[Int, Fault] ->
+            case lines {
+                [] -> case size { Some(n) -> Ok(n); _ -> Err(Malformed) };
+                [line | more] ->
+                    when {
+                        Some({key, value}) <- line.split_once(":");
+                        true <- valid(key, 0)
+                    } else { _ -> Err(Malformed) };
+                    if {
+                        key.lowercase() != name -> fields(more, size);
+                        size != None -> Err(Malformed);
+                        _ -> case decimal(value.trim(), 0, 0, limit) {
+                            Ok(n) -> fields(more, Some(n));
+                            Err(issue) -> Err(issue)
+                        }
+                    }
+            }.
+
+        pub complete(): Bool ->
+            #remaining == 0 and #header.length() == 0.
+    }
+}.
+
+token(c: Int): Bool ->
+    c >= 48 and c <= 57 or c >= 65 and c <= 90 or c >= 97 and c <= 122
+        or c == 33 or c >= 35 and c <= 39 or c == 42 or c == 43 or c == 45 or c == 46
+        or c >= 94 and c <= 96 or c == 124 or c == 126.
+
+valid(text: String, offset: Int): Bool ->
+    if {
+        offset == text.byte_size() -> offset > 0;
+        token(text.utf8_byte_at(offset)) -> valid(text, offset + 1);
+        _ -> false
+    }.
+
+pub reader(name: String, limit: Int): Option[FrameReader] ->
+    if {
+        limit > 0 and valid(name, 0) -> Some(FrameReader {name: name.lowercase(), limit});
+        _ -> None
+    }.
+
+decimal(text: String, offset: Int, value: Int, limit: Int): Result[Int, Fault] ->
+    if {
+        offset == text.byte_size() and offset > 0 -> Ok(value);
+        offset == text.byte_size() -> Err(Malformed);
+        _ ->
+            let digit = text.utf8_byte_at(offset) - 48;
+            if {
+                digit < 0 or digit > 9 -> Err(Malformed);
+                digit > limit or value > (limit - digit) div 10 -> Err(Overflow);
+                _ -> decimal(text, offset + 1, value * 10 + digit, limit)
+            }
+    }.
+
+// Only the last three bytes of an incomplete header can start the delimiter.
+boundary(bytes: Bytes, i: Int): Int ->
+    if {
+        i + 4 > bytes.length() -> -1;
+        bytes.read_uint_be(i * 8, 32) == 0x0d0a0d0a -> i;
+        _ -> boundary(bytes, i + 1)
+    }.

@@ -2,6 +2,7 @@ import std.core.Option.{None, Option, Some}.
 import std.system.Process.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.{Buffers, Storage}.
+import vm.backend.linux.{ChildOwner, PortIo}.
 
 /**
  * Bounded Linux x86-64 child execution. Emit the supervisor once per
@@ -10,8 +11,9 @@ import vm.backend.amd64.{Buffers, Storage}.
  */
 module vm.backend.linux.ChildCapture.
 
-pub request(out: Assembler): Option[Assembler] ->
-    response(supervisor(out.branch([0xe8], {-221, 0}))).
+pub request(out: Assembler, observed: Bool): Option[Assembler] ->
+    let call = out.emit([0x41, 0xb2, if { observed -> 1; _ -> 0 }]);
+    response(supervisor(call.branch([0xe8], {-221, 0})), observed).
 
 pub supervisor(out: Assembler): Assembler ->
     let entry = {-221, 0};
@@ -25,11 +27,21 @@ pub supervisor(out: Assembler): Assembler ->
     }.
 
 /** Copy the status and both captured streams, then release the private mapping. */
-pub response(returned: Assembler): Option[Assembler] ->
-    when { Some(root) <- Storage.fresh(returned, 3, 3) } else { _ -> None };
+pub response(returned: Assembler, observed: Bool): Option[Assembler] ->
+    let count = if { observed -> 7; _ -> 3 };
+    when { Some(root) <- Storage.fresh(returned, 3, count) } else { _ -> None };
     let status = Storage.initialize(root.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x31, 0xd2]), 0);
     let output = channel(status, 32, 80, 1);
-    let errors = channel(output, 48, 96, 2);
+    let streams = channel(output, 48, 96, 2);
+    let errors = if {
+        observed ->
+            // getpid identifies the waiter. Only wait4 can supply the reaped PID.
+            let owner = Storage.initialize(streams.emit([0xb8, 39, 0, 0, 0, 0x0f, 5, 0x31, 0xd2]), 3);
+            let child = Storage.initialize(owner.emit([0x48, 0x8b, 0x44, 0x24, 24]), 4);
+            let spawned = Storage.initialize(child.emit([0x48, 0x8b, 0x44, 0x24, 40]), 5);
+            Storage.initialize(spawned.emit([0x48, 0x8b, 0x44, 0x24, 72]), 6);
+        _ -> streams
+    };
     // munmap is only needed when the supervisor allocated buffers.
     let done = {-223, errors.position};
     let address = errors.emit([0x48, 0x8b, 0x7c, 0x24, 32, 0x48, 0x85, 0xff]).branch([0x0f, 0x84], done);
@@ -51,7 +63,6 @@ prepare(out: Assembler): Assembler ->
     let to_open_pipe = {-221, 2};
     let to_relocate = {-221, 3};
     let to_next_fd = {-221, 4};
-    let to_child = {-221, 30};
     // RBX points at private scratch. Slots 0..31 own all descriptors,
     // 32..55 describe poll requests and 56..143 hold progress and time.
     // RBP indexes the six already evaluated tagged arguments in reverse.
@@ -62,8 +73,11 @@ prepare(out: Assembler): Assembler ->
     let step3 = step2.emit([0x41, 0x57, 0x48, 0x81, 0xec, 0x20, 1, 0, 0, 0x48, 0x89, 0xe3, 0x48, 0x89, 0xe7]);
     // xor eax,eax | mov ecx,36 | rep stosq | mov rdi,rsp
     let step4 = step3.emit([0x31, 0xc0, 0xb9, 0x24, 0, 0, 0, 0xf3, 0x48, 0xab, 0x48, 0x89, 0xe7]);
+    // Keep supervision (280), phased stdin (281) and observation (282)
+    // independent. Neither a batch nor a port enters through this path.
+    let mode = step4.emit([0x44, 0x88, 0x93, 0x1a, 1, 0, 0]);
     // dec rax | mov ecx,4 | rep stosq
-    let step5 = step4.label({-221, 61}).emit([0x48, 0xff, 0xc8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xab]);
+    let step5 = mode.label({-221, 61}).emit([0x48, 0xff, 0xc8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xab]);
     // mov qword ptr [rbx+80],-5 | cmp qword ptr [rbp+24],0
     let step6 = step5.emit([0x48, 0xc7, 0x43, 0x50, 0xfb, 0xff, 0xff, 0xff, 0x48, 0x83, 0x7d, 0x18, 0]).branch([0xf, 0x85], to_bad_type);
     // cmp qword ptr [rbp+40],0
@@ -77,7 +91,18 @@ prepare(out: Assembler): Assembler ->
     let step11 = step10.emit([0x83, 0xc1, 0x10, 0x83, 0xf9, 0x78]).branch([0xf, 0x82], to_check_text);
     // Defensive bounds also cover direct calls to the low-level primitive.
     // mov rax,[rbp+16] | dec rax | cmp rax,output cap - 1
-    let step12 = step11.emit([0x48, 0x8b, 0x45, 0x10, 0x48, 0xff, 0xc8, 0x48, 0x3d]).emit(little(bounds.maximum_output_bytes - 1, 4)).branch([0xf, 0x87], to_finish);
+    let output_ok = {-221, 70};
+    let checked = unobserved(step11, 71).emit([0x48, 0xc7, 0x45, 72, 0, 0, 0, 0]).label({-221, 71});
+    let normal = checked.emit([0x48, 0x8b, 0x45, 0x10, 0x48, 0xff, 0xc8, 0x48, 0x3d])
+        .emit(little(bounds.maximum_output_bytes - 1, 4)).branch([0x0f, 0x86], output_ok);
+    // Only persistent services can request room for two layers of base64.
+    // Test channel mode before reading the lease outside capture's frame.
+    // cmp byte ptr [rbx+280],3 | jne finish | cmp qword ptr [rbx+488],0 | je finish
+    let channel = normal.emit([0x80, 0xbb, 0x18, 1, 0, 0, 3]).branch([0x0f, 0x85], to_finish);
+    let service = channel.emit([0x48, 0x83, 0xbb, 0xe8, 1, 0, 0, 0]).branch([0x0f, 0x84], to_finish);
+    // cmp rax,service cap - 1 | ja finish
+    let step12 = service.emit([0x48, 0x3d]).emit(little(2 * bounds.maximum_output_bytes - 1, 4))
+        .branch([0x0f, 0x87], to_finish).label(output_ok);
     // mov rax,[rbp+32] | dec rax | cmp rax,timeout cap - 1
     let step13 = step12.emit([0x48, 0x8b, 0x45, 0x20, 0x48, 0xff, 0xc8, 0x48, 0x3d]).emit(little(bounds.maximum_timeout_ms - 1, 4)).branch([0xf, 0x87], to_finish);
     // mov rax,[rbp+48] | mov rcx,[r12+rax] | cmp rcx,stdin cap
@@ -109,11 +134,13 @@ prepare(out: Assembler): Assembler ->
     let step25 = step24.emit([0x4a, 0x8d, 0x3c, 0x33, 0xbe, 0, 0, 8, 0, 0xb8, 0x25, 1, 0, 0, 0xf, 5]);
     // test eax,eax
     let step26 = step25.emit([0x85, 0xc0]).branch([0xf, 0x88], to_finish);
-    // add r14d,8 | cmp r14d,32
-    let step27 = step26.emit([0x41, 0x83, 0xc6, 8, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_open_pipe);
+    // add r14d,8 | cmp r14d,24
+    let step27 = step26.emit([0x41, 0x83, 0xc6, 8, 0x41, 0x83, 0xfe, 0x18]).branch([0xf, 0x82], to_open_pipe);
+    // socketpair for exec notification and cancellation in opposite directions
+    let sockets = step27.emit([0xbf, 1, 0, 0, 0, 0xbe, 1, 0, 8, 0, 0x31, 0xd2, 0x4c, 0x8d, 0x53, 0x18, 0xb8, 0x35, 0, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0x0f, 0x88], to_finish);
     // Move descriptors away from 0..2 even if a caller closed stdio.
     // xor r14d,r14d
-    let step28 = step27.emit([0x45, 0x31, 0xf6]);
+    let step28 = sockets.emit([0x45, 0x31, 0xf6]);
     let step29 = step28.label(to_relocate);
     // mov edi,[rbx+r14] | cmp edi,3
     let step30 = step29.emit([0x42, 0x8b, 0x3c, 0x33, 0x83, 0xff, 3]).branch([0xf, 0x83], to_next_fd);
@@ -126,9 +153,20 @@ prepare(out: Assembler): Assembler ->
     let step34 = step33.label(to_next_fd);
     // add r14d,4 | cmp r14d,32
     let step35 = step34.emit([0x41, 0x83, 0xc6, 4, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_relocate);
-    // mov eax,57 | syscall | test rax,rax
-    let step36 = step35.emit([0xb8, 0x39, 0, 0, 0, 0xf, 5, 0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_finish);
-    step36.branch([0xf, 0x84], to_child).
+    ChildOwner.start(step35, to_finish).
+
+// The low byte selects single (0), batch or port. Only a single call
+// with R10B set at entry may reuse the consumed argument tag words.
+unobserved(out: Assembler, skip: Int): Assembler ->
+    out.emit([0x81, 0xbb, 0x18, 1, 0, 0, 0, 0, 1, 0]).branch([0x0f, 0x85], {-221, skip}).
+
+// Convert the supervisor's last CLOCK_MONOTONIC sample to nanoseconds.
+sample(out: Assembler): Assembler ->
+    out.emit([0x48, 0x69, 0x83, 0x80, 0, 0, 0]).emit(little(1_000_000_000, 4))
+        .emit([0x48, 0x03, 0x83, 0x88, 0, 0, 0]).
+
+elapsed(out: Assembler, slot: Int): Assembler ->
+    sample(out.branch([0xe8], {-221, 28})).emit([0x48, 0x2b, 0x45, 56, 0x48, 0x89, 0x45, slot]).
 
 supervise(out: Assembler): Assembler ->
     let to_drop_child = {-221, 5};
@@ -140,13 +178,15 @@ supervise(out: Assembler): Assembler ->
     let to_reap = {-221, 26};
     let to_finish = {-221, 20};
     let to_completed = {-221, 7};
-    // Both sides establish the process group before execution.
+    // Isolate the supervisor from the calling process group.
     // Drop child ends immediately so EOF and broken input are observable.
     // mov [rbx+64],rax | mov edi,eax | mov esi,eax | mov eax,109
     let step1 = out.emit([0x48, 0x89, 0x43, 0x40, 0x89, 0xc7, 0x89, 0xc6, 0xb8, 0x6d, 0, 0, 0]);
     // syscall | mov r14d,4
     let step2 = step1.emit([0xf, 5, 0x41, 0xbe, 4, 0, 0, 0]);
-    let step3 = step2.label(to_drop_child);
+    // The original deadline sample predates descriptor setup and fork.
+    let origin = sample(unobserved(step2, 72)).emit([0x48, 0x89, 0x45, 56]);
+    let step3 = elapsed(origin, 40).label({-221, 72}).label(to_drop_child);
     // mov edi,[rbx+r14] | mov dword ptr [rbx+r14],-1 | mov eax,3
     let step4 = step3.emit([0x42, 0x8b, 0x3c, 0x33, 0x42, 0xc7, 4, 0x33, 0xff, 0xff, 0xff, 0xff, 0xb8, 3, 0, 0, 0]);
     // syscall | add r14d,8 | cmp r14d,32
@@ -178,7 +218,7 @@ supervise(out: Assembler): Assembler ->
     let step16 = step15.emit([0x83, 0xbb, 0xa0, 0, 0, 0, 0]).branch([0xf, 0x84], to_deadline);
     let step17 = step16.branch([0xe8], to_reap);
     let step18 = step17.branch([0xe8], to_close_input);
-    // The error pipe carries one byte only on pre-exec failure.
+    // The control socket carries one byte only on pre-exec failure.
     // mov edi,[rbx+24] | lea rsi,[rbx+144] | mov edx,1 | xor eax,eax
     let step19 = step18.emit([0x8b, 0x7b, 0x18, 0x48, 0x8d, 0xb3, 0x90, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x31, 0xc0]);
     // syscall | test eax,eax
@@ -360,17 +400,16 @@ support(out: Assembler): Assembler ->
     // ret
     let step6 = step5.emit([0xc3]);
     let step7 = step6.label(to_reap);
-    // mov edi,[rbx+64] | neg edi | mov esi,9 | mov eax,62
-    let step8 = step7.emit([0x8b, 0x7b, 0x40, 0xf7, 0xdf, 0xbe, 9, 0, 0, 0, 0xb8, 0x3e, 0, 0, 0]);
-    // syscall | mov edi,[rbx+64] | mov eax,62 | syscall
-    let step9 = step8.emit([0xf, 5, 0x8b, 0x7b, 0x40, 0xb8, 0x3e, 0, 0, 0, 0xf, 5]);
-    let step10 = step9.label(to_wait_child);
+    let step10 = ChildOwner.cancel(step7).label(to_wait_child);
     // lea rsi,[rbx+72] | xor edx,edx | xor r10d,r10d | mov eax,61
     let step11 = step10.emit([0x48, 0x8d, 0x73, 0x48, 0x31, 0xd2, 0x45, 0x31, 0xd2, 0xb8, 0x3d, 0, 0, 0]);
     // syscall | cmp eax,-4
     let step12 = step11.emit([0xf, 5, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_wait_child);
+    // Keep the actual wait result, including errors, before dropping ownership.
+    let waited = unobserved(step12, 73).emit([0x48, 0x89, 0x45, 24]);
+    let measured = elapsed(waited, 72).label({-221, 73});
     // mov qword ptr [rbx+64],0 | ret
-    let step13 = step12.emit([0x48, 0xc7, 0x43, 0x40, 0, 0, 0, 0, 0xc3]);
+    let step13 = measured.emit([0x48, 0xc7, 0x43, 0x40, 0, 0, 0, 0, 0xc3]);
     let step14 = step13.label(to_clock);
     // mov edi,1 | lea rsi,[rbx+128] | mov eax,228
     let step15 = step14.emit([0xbf, 1, 0, 0, 0, 0x48, 0x8d, 0xb3, 0x80, 0, 0, 0, 0xb8, 0xe4, 0, 0, 0]);
@@ -397,7 +436,7 @@ spawn(out: Assembler): Assembler ->
     let to_next_argument = {-221, 33};
     // Keep the child in its own process group. Only the three redirected
     // standard descriptors may survive execve. The error marker is CLOEXEC.
-    let step1 = out.label(to_child);
+    let step1 = ChildOwner.supervisor(out, to_child, to_failed).label(to_child);
     // xor edi,edi | xor esi,esi | mov eax,109 | syscall
     let step2 = step1.emit([0x31, 0xff, 0x31, 0xf6, 0xb8, 0x6d, 0, 0, 0, 0xf, 5]);
     // test eax,eax
@@ -416,7 +455,7 @@ spawn(out: Assembler): Assembler ->
     // Anonymous child-only scratch, discarded by execve or _exit.
     // 4 MiB of terminated strings, then disjoint argv and envp vectors.
     // mov esi,67108864
-    let step10 = step9.emit([0xbe, 0, 0, 0, 4]).branch([0xe8], to_allocate);
+    let step10 = PortIo.redirect(step9, to_failed).emit([0xbe, 0, 0, 0, 4]).branch([0xe8], to_allocate);
     // test rax,rax
     let step11 = step10.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_failed);
     // mov r14,rax | lea r15,[rax+4194304] | lea r10,[rax+25165824]

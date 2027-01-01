@@ -14,10 +14,12 @@ import std.js.Dom.{BufferSource}.
  */
 module std.js.Dom.AuthenticationExtensionsPRFValues.
 
-pub opaque type AuthenticationExtensionsPRFValues.
+pub opaque type AuthenticationExtensionsPRFValues {
+    impl {
+        @compiler.intrinsic
+        pub first(): BufferSource.
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsPRFValues) first(): BufferSource.
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsPRFValues) second(): std.core.Option[BufferSource].
+        @compiler.intrinsic
+        pub second(): std.core.Option[BufferSource].
+    }
+}.

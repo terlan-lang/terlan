@@ -1,0 +1,136 @@
+import std.core.Option.{None, Some}.
+import std.core.{Option, Unit}.
+import std.http.Error.{HttpError}.
+import std.http.Router.{Continue, Respond}.
+import std.http.{Request, Response, Router, Testing}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
+import std.vm.Process.
+
+module http.DispatchTest.
+
+pub spawn_9561(): Unit ->
+    let _waiting = Process.receive[String]();
+    Unit.
+
+child(): Unit ->
+    let _started = Process.entry[String](9561).spawn();
+    Unit.
+
+routes(prefix: String): Router ->
+    Router()
+        .use((request: Request) ->
+            _ <- child();
+            if { request.path() == "/denied" -> Respond(Response.text("denied", 403)); _ -> Continue })
+        .map_response((request: Request, response: Response) ->
+            _ <- child();
+            response.with_header("x-prefix", prefix))
+        .get("/hello/:name", (request: Request) ->
+            _ <- child();
+            _ <- Process.timer(1).sleep();
+            case {request.param("name"), request.query("suffix")} {
+                {Some(name), Some(suffix)} -> Response.text(prefix + name + suffix);
+                _ -> Response.text("bad request", 400)
+            })
+        .get("/denied", (request: Request) -> Response.text("unreachable"))
+        .get("/method", (request: Request) -> Response.text(request.method())).
+
+matches(value: Option[Response], status: Int, body: String, prefix: String): Bool ->
+    case value {
+        Some(response) -> response.status_code() == status and response.body_text() == Some(body)
+            and response.header_values("x-prefix") == [prefix];
+        None -> false
+    }.
+
+@test
+pub closures_and_middleware(): Bool ->
+    let first = routes("Hello ");
+    let second = routes("Welcome ");
+    let request = Request(path = "/hello/Ada", query_string = "suffix=%21", params = [{"name", "wrong"}]);
+    matches(Testing.dispatch(first, request), 200, "Hello Ada!", "Hello ")
+        and matches(Testing.dispatch(second, request), 200, "Welcome Ada!", "Welcome ")
+        and matches(Testing.dispatch(first, Request(path = "/denied")), 403, "denied", "Hello ")
+        and request.param("name") == Some("wrong") and Context.current() == None.
+
+@test
+pub head_and_missing(): Bool ->
+    let router = routes("head");
+    let head = Request(method = "HEAD", path = "/method");
+    let explicit = router.head("/:any", (request: Request) -> Response.text("hidden", 201));
+    matches(Testing.dispatch(router, head), 200, "", "head")
+        and matches(Testing.dispatch(explicit, head), 201, "", "head")
+        and Testing.dispatch(router, Request(path = "/missing")) == None.
+
+@test
+pub identity(): Bool ->
+    let explicit = RequestContext("explicit", "test", "/identity", "identity", "test", Some("forged"),
+        Source("test", "identity", "test.terl", 1), None);
+    let router = Router().get("/identity", (request: Request) ->
+        when {
+            Some(current) <- Context.current();
+            Some(snapshot) <- request.context();
+            true <- current.actor_id != Some("forged") and current.actor_id != None and snapshot.actor_id == None;
+            true <- current.request_id != "" and current.request_id == snapshot.request_id
+        } else { _ -> Response.text("wrong") };
+        Response.text(snapshot.request_id));
+    let request = Request(path = "/identity");
+    when {
+        Some(a) <- Testing.dispatch(router, request.with_context(explicit));
+        Some(b) <- Testing.dispatch(router, request);
+        Some(c) <- Testing.dispatch(router, request)
+    } else { _ -> false };
+    a.body_text() == Some("explicit") and b.body_text() != c.body_text() and Context.current() == None.
+
+@test
+pub recover(): Bool ->
+    let router = Router().error((error: HttpError) -> Response.text("recovered", 503))
+        .get("/failure", (request: Request) ->
+            _ <- child();
+            _ <- Process.exit_reason(62).fail();
+            Response.text("unreachable"));
+    when {
+        Some(response) <- Testing.dispatch(router, Request(path = "/failure"))
+    } else { _ -> false };
+    response.status_code() == 503 and response.body_text() == Some("recovered").
+
+@test
+pub recovery_obeys_middleware_order(): Bool ->
+    let base = Router().error((error: HttpError) -> Response.text("recovered", 503))
+        .map_response((request: Request, response: Response) -> response.with_header("x-prefix", "after"));
+    let handler = base.get("/", (request: Request) ->
+        _ <- Process.exit_reason(1).fail();
+        Response.text("unreachable"));
+    let early = base.use((request: Request) ->
+        _ <- Process.exit_reason(2).fail();
+        Continue).get("/", (request: Request) -> Response.text("unreachable"));
+    matches(Testing.dispatch(handler, Request()), 503, "recovered", "after")
+        and Testing.dispatch(early, Request()) == Some(Response.text("recovered", 503)).
+
+@test
+pub groups_and_fallback_replace_caller_params(): Bool ->
+    let router = Router()
+        .group("/api", (nested: Router) -> nested
+            .post("/:id", (request: Request) -> Response.text("parameter"))
+            .post("/items", (request: Request) -> Response.text("exact")))
+        .fallback((request: Request) ->
+            if { request.param("id") == None -> Response.text("fallback"); _ -> Response.text("forged") });
+    Testing.dispatch(router, Request(method = "POST", path = "/api/items")) == Some(Response.text("exact"))
+        and Testing.dispatch(router, Request(method = "POST", path = "/api/33")) == Some(Response.text("parameter"))
+        and Testing.dispatch(router, Request(path = "/api/items", params = [{"id", "bad"}])) == Some(Response.text("fallback")).
+
+@test
+pub admission_precedes_head_and_rejects_invalid_headers(): Bool ->
+    let router = Router().error((error: HttpError) -> Response.text("invalid", 502))
+        .get("/stream", (request: Request) -> Response.stream(["data"], 200, "text/plain", 0, 1))
+        .get("/status", (request: Request) -> Response.text("bad", 600))
+        .get("/framing", (request: Request) ->
+            let reply = Response.text("data");
+            reply.with_header("Content-Length", "5"))
+        .get("/newline", (request: Request) ->
+            let reply = Response.text("data");
+            reply.with_header("x-name", "a\r\nb"));
+    let invalid = Some(Response.text("invalid", 502));
+    Testing.dispatch(router, Request(path = "/status")) == invalid
+        and Testing.dispatch(router, Request(path = "/framing")) == invalid
+        and Testing.dispatch(router, Request(path = "/newline")) == invalid
+        and Testing.dispatch(router, Request(method = "HEAD", path = "/stream")) == Some(Response.text("", 502)).

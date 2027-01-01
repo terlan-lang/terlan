@@ -21,58 +21,60 @@ module std.js.Dom.NavigationHistoryEntry.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry)
  */
-pub opaque type NavigationHistoryEntry.
+pub opaque type NavigationHistoryEntry {
+    impl {
+        /**
+         * The **`id`** read-only property of the NavigationHistoryEntry interface returns the `id` of the history entry, or an empty string if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/id)
+         */
+        @compiler.intrinsic
+        pub id(): JsString.
 
-/**
- * The **`id`** read-only property of the NavigationHistoryEntry interface returns the `id` of the history entry, or an empty string if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/id)
- */
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) id(): JsString.
+        /**
+         * The **`index`** read-only property of the NavigationHistoryEntry interface returns the index of the history entry in the history entries list (that is, the list returned by Navigation.entries()), or `-1` if the entry does not appear in the list or if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/index)
+         */
+        @compiler.intrinsic
+        pub index(): std.js.Number.JsNumber.
 
-/**
- * The **`index`** read-only property of the NavigationHistoryEntry interface returns the index of the history entry in the history entries list (that is, the list returned by Navigation.entries()), or `-1` if the entry does not appear in the list or if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/index)
- */
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) index(): std.js.Number.JsNumber.
+        /**
+         * The **`key`** read-only property of the NavigationHistoryEntry interface returns the `key` of the history entry, or an empty string if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/key)
+         */
+        @compiler.intrinsic
+        pub key(): JsString.
 
-/**
- * The **`key`** read-only property of the NavigationHistoryEntry interface returns the `key` of the history entry, or an empty string if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/key)
- */
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) key(): JsString.
+        /**
+         * The **`sameDocument`** read-only property of the NavigationHistoryEntry interface returns `true` if this history entry is for the same `document` as the current Document value and current document is fully active, or `false` otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/sameDocument)
+         */
+        @compiler.intrinsic
+        pub same_document(): Bool.
 
-/**
- * The **`sameDocument`** read-only property of the NavigationHistoryEntry interface returns `true` if this history entry is for the same `document` as the current Document value and current document is fully active, or `false` otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/sameDocument)
- */
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) same_document(): Bool.
+        /**
+         * The **`url`** read-only property of the NavigationHistoryEntry interface returns the absolute URL of this history entry.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/url)
+         */
+        @compiler.intrinsic
+        pub url(): Option[JsString].
 
-/**
- * The **`url`** read-only property of the NavigationHistoryEntry interface returns the absolute URL of this history entry.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NavigationHistoryEntry/url)
- */
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) url(): Option[JsString].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntry) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

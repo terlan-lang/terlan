@@ -266,8 +266,6 @@ fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {
         | CoreIntrinsicId::VmProcessUnlink(ty)
         | CoreIntrinsicId::VmProcessMonitor(ty)
         | CoreIntrinsicId::VmProcessDemonitor(ty)
-        | CoreIntrinsicId::VmProcessAcquireResource(ty)
-        | CoreIntrinsicId::VmProcessReleaseResource(ty)
         | CoreIntrinsicId::VmProcessCancel(ty)
         | CoreIntrinsicId::MemoryLayoutOf(ty)
         | CoreIntrinsicId::MemoryShallowSize(ty)
@@ -279,7 +277,6 @@ fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {
             .iter_mut()
             .for_each(|ty| qualify_type(ty, scope)),
         CoreIntrinsicId::Primitive(_)
-        | CoreIntrinsicId::Runtime(_)
         | CoreIntrinsicId::VmEffectFail => {}
     }
 }

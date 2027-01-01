@@ -17,12 +17,14 @@ module std.js.Dom.SVGNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumber)
  */
-pub opaque type SVGNumber.
-
-/**
- * The **`value`** read-only property of the SVGNumber interface represents the number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumber/value)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumber) value(): std.js.Number.JsNumber.
+pub opaque type SVGNumber {
+    impl {
+        /**
+         * The **`value`** read-only property of the SVGNumber interface represents the number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumber/value)
+         */
+        @compiler.intrinsic
+        pub value(): std.js.Number.JsNumber.
+    }
+}.

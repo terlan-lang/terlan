@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FocusEventInit.
 
-pub opaque type FocusEventInit.
-
-@compiler.intrinsic
-pub (receiver: FocusEventInit) related_target(): std.core.Option[std.js.Dom.EventTarget].
+pub opaque type FocusEventInit {
+    impl {
+        @compiler.intrinsic
+        pub related_target(): std.core.Option[std.js.Dom.EventTarget].
+    }
+}.

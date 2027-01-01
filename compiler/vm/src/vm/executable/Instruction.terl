@@ -1,13 +1,10 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.JsonOperand.
 import vm.executable.MatchIndex.{MatchIndex, prepare}.
-import vm.executable.Op.{Op}.
-import vm.executable.Operator.{Operator}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.NativeImport.{linked, result_provider}.
 import vm.executable.Provider.{Provider, vocabulary}.
-import vm.executable.{AtomName, BinaryOperands, Binding, JsonRead, Rule}.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
+import vm.executable.{AtomName, BinaryOperands, Binding, FilePayload, InstructionMetadata, JsonOperand, JsonRead, Op, Operator, Primitive, Rule}.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue, single_field}.
 
 /**
  * Keep only the result information needed at execution. The caller reads
@@ -19,12 +16,8 @@ module vm.executable.Instruction.
 pub struct Instruction {
     op: Op,
     binary: Option[BinaryOperands],
-    intrinsic: Option[Binding],
     provider: Provider,
-    unit: Option[AtomName],
-    clauses: List[Rule],
-    arms: List[Rule],
-    dispatch: Option[MatchIndex],
+    metadata: Option[InstructionMetadata],
     inputs: List[Int],
     layout: List[Int],
     operator: Operator,
@@ -32,16 +25,261 @@ pub struct Instruction {
     target: Option[{Int, Int}],
     start: Int,
     stop: Int,
-}.
 
-pub constructor Instruction {
-    (op: Op, intrinsic: Option[Binding], provider: Provider, unit: Option[AtomName], clauses: List[Rule],
-        arms: List[Rule], inputs: List[Int], layout: List[Int], operator: Operator, constant: Option[RuntimeValue],
-        target: Option[{Int, Int}], start: Int, stop: Int): Instruction ->
-        Instruction {op: op, binary: None, intrinsic: intrinsic, provider: provider, unit: unit, clauses: clauses, arms: arms,
-            dispatch: if { op == Op.MATCH or op == Op.GUARD -> prepare(arms); _ -> None },
-            inputs: inputs, layout: layout, operator: operator, constant: constant, target: target, start: start,
-            stop: stop}
+    impl {
+        valid_binding(count: Int): Bool ->
+            when { Some(data) <- metadata; Some(binding) <- data.intrinsic } else { _ -> false };
+            let operation = binding.operation;
+            when { false <- operation == Primitive.NATIVE_CALL or binding.external != None } else {
+                _ -> case binding.external {
+                    Some(call) -> operation == Primitive.NATIVE_CALL and call.linked()
+                        and call.declaration.inputs.length() == count and call.declaration.result_provider() == provider
+                        and binding.file == None and binding.result == None and binding.json == None and binding.variants == None
+                        and binding.destination == None and target == None and data.unit == None
+                        and layout.is_empty() and data.arms.is_empty() and data.clauses.is_empty();
+                    None -> false
+                }
+            };
+            when { None <- binding.file } else {
+                Some(file) -> FilePayload.accepts(file.payload, operation, count) and binding.result == None and binding.json == None
+                    and binding.variants == None and binding.destination == None and target == None
+                    and data.unit == None and data.arms.is_empty() and data.clauses.is_empty()
+            };
+            let linked = case binding.result {
+                Some(tags) -> Primitive.result_tags(operation) and tags.success != tags.failure;
+                None -> not Primitive.result_tags(operation)
+            };
+            let arity = if {
+                operation == Primitive.JSON_INPUT or operation == Primitive.JSON_CELL or operation == Primitive.ENTROPY or operation == Primitive.INPUT_LINE -> Some(1);
+                operation == Primitive.REMAINING_FUEL or operation == Primitive.SUPPORTS_ISOLATION or operation == Primitive.EXIT_CANCELLED -> Some(0);
+                Primitive.mailbox(operation) and count == 1 -> Some(1);
+                Primitive.mailbox(operation) or Primitive.host_text(operation) or operation == Primitive.PROCESS_ENTRY -> Some(0);
+                operation == Primitive.PROCESS_FORK -> Some(3);
+                Primitive.spawns_actor(operation) or operation == Primitive.PROCESS_TIMER or operation == Primitive.PROCESS_SLEEP
+                    or operation == Primitive.PROCESS_SCHEDULE or operation == Primitive.WAIT_NS or operation == Primitive.BYTES_DIGEST -> Some(1);
+                Primitive.lifecycle(operation) or operation == Primitive.POSITIVE_DESCRIPTOR or operation == Primitive.SEAL_VALUE -> Some(1);
+                operation == Primitive.CHILD_SNAPSHOT or operation == Primitive.CHILD_LOAD -> Some(1);
+                operation == Primitive.CHILD_READ_STATE -> Some(2);
+                operation == Primitive.CHILD_COMMIT or operation == Primitive.CHILD_SAVE_STATE -> Some(4);
+                operation == Primitive.REQUEST_IDENTITY -> Some(0);
+                operation == Primitive.REQUEST_RUN -> Some(2);
+                operation == Primitive.CHILD_START -> Some(3);
+                operation == Primitive.REFERENCE_OPEN -> Some(1);
+                operation == Primitive.PROCESS_SEND or operation == Primitive.PROCESS_CAPACITY or operation == Primitive.REFERENCE_REVOKE or Primitive.selective(operation) or Primitive.supervised(operation) -> Some(2);
+                operation == Primitive.MESSAGE_POLL or operation == Primitive.PROCESS_TRY_SEND or operation == Primitive.ALIAS_SEND -> Some(3);
+                Primitive.measures_value(operation) or Primitive.task(operation) or operation == Primitive.FIRST_REFERENCES or operation == Primitive.INTEGER_TAG -> Some(1);
+                operation == Primitive.SAME_ALLOCATION -> Some(2);
+                Primitive.captures_child(operation) -> Some(6);
+                Primitive.socket_arity(operation) > 0 -> Some(Primitive.socket_arity(operation));
+                operation == Primitive.PORT_OPEN -> Some(1);
+                operation == Primitive.PORT_READ -> Some(2);
+                operation == Primitive.CHILD_BATCH or Primitive.pipe(operation) or operation == Primitive.ENCODE_TERM -> Some(3);
+                _ -> Primitive.json_arity(operation)
+            };
+            let projection = case binding.json {
+                Some(read) -> read.valid(operation) and provider == Provider.ORDINARY;
+                None -> not Primitive.json_read(operation)
+            };
+            linked and projection and operation != Primitive.RESERVED_78
+                and operation != Primitive.MEMORY_LAYOUT and operation != Primitive.STATE_SCHEMA and operation != Primitive.TYPE_OF
+                and (operation != Primitive.SCALAR_TRAP or (count == 0 and provider == Provider.INTEGER
+                    and layout.is_empty() and data.unit == None and data.arms.is_empty() and data.clauses.is_empty()))
+                and (target != None) == (operation == Primitive.PROCESS_ENTRY or Primitive.fused_constructor(operation) or Primitive.json_body(operation))
+                and (Primitive.socket_arity(operation) == 0 or provider == (if {
+                    operation == Primitive.TCP_READ -> Provider.ORDINARY;
+                    _ -> Provider.INTEGER
+                }))
+                and (not Primitive.captures_child(operation) or provider == Provider.ORDINARY)
+                and (operation != Primitive.CHILD_BATCH and (not Primitive.pipe(operation) or Primitive.opens_pipe(operation) or operation == Primitive.PORT_WRITE) or provider == Provider.ORDINARY)
+                and (not (Primitive.opens_pipe(operation) or operation == Primitive.PORT_WRITE) or provider == Provider.INTEGER)
+                and not Primitive.file_result(operation)
+                and (operation != Primitive.JSON_INPUT or (provider == Provider.ORDINARY and JsonOperand.valid_layout(layout)))
+                and (operation != Primitive.JSON_CELL or provider == Provider.ORDINARY)
+                and (operation != Primitive.JSON_IS_NULL or provider == Provider.BOOL)
+                and (operation != Primitive.YIELD_NOW or (count == 0 and data.unit != None and provider == Provider.UNIT
+                    and target == None and layout.is_empty() and data.arms.is_empty() and data.clauses.is_empty()))
+                and (not Primitive.supervised(operation) or case binding.variants {
+                    None -> (operation == Primitive.CHILD_STOP or operation == Primitive.CHILD_COMMIT or operation == Primitive.CHILD_SAVE_STATE) and provider == Provider.BOOL;
+                    Some(_) -> Primitive.option_result(operation) and provider == Provider.ORDINARY
+                })
+                and (not Primitive.selective(operation) or provider == (if {
+                    operation == Primitive.MESSAGE_NEXT -> Provider.INTEGER;
+                    operation == Primitive.MESSAGE_RELEASE -> Provider.UNIT;
+                    _ -> Provider.ORDINARY
+                }))
+                and (operation != Primitive.PROCESS_TIMER and operation != Primitive.POSITIVE_DESCRIPTOR and operation != Primitive.PROCESS_MONITOR
+                    or provider == Provider.ORDINARY)
+                and (operation != Primitive.PROCESS_UNLINK and operation != Primitive.PROCESS_DEMONITOR or provider == Provider.BOOL)
+                and (operation != Primitive.MONITOR_ID and operation != Primitive.MESSAGE_POLL and operation != Primitive.REFERENCE_OPEN or provider == Provider.INTEGER)
+                and (not Primitive.process_command(operation) or provider == Provider.UNIT)
+                and (not (Primitive.spawns_actor(operation) or operation == Primitive.SEAL_VALUE) or provider == Provider.ORDINARY)
+                and (not Primitive.mailbox(operation) and operation != Primitive.PROCESS_ENTRY or (provider == Provider.ORDINARY
+                    and (count == 1 or valid_channel(layout))))
+                and (not Primitive.task(operation) or provider == Provider.ORDINARY)
+                and (operation != Primitive.REQUEST_RUN and operation != Primitive.REQUEST_IDENTITY and operation != Primitive.MONITOR_FAILURE
+                    or (provider == Provider.ORDINARY and binding.variants != None
+                        and binding.destination == None and data.unit == None
+                        and data.arms.is_empty() and data.clauses.is_empty()))
+                and (not Primitive.host_text(operation) or (provider == Provider.STRING and layout.is_empty()))
+                and (operation != Primitive.SUPPORTS_ISOLATION or (provider == Provider.BOOL and layout.is_empty()))
+                and ((operation != Primitive.ISOLATE and operation != Primitive.ENTROPY and operation != Primitive.INPUT_LINE and not Primitive.launch_lookup(operation))
+                    or (count == 1 and provider == Provider.ORDINARY and binding.variants != None
+                    and binding.destination == None and target == None and data.unit == None
+                    and data.arms.is_empty() and data.clauses.is_empty()))
+                and (operation != Primitive.REMAINING_FUEL or (provider == Provider.INTEGER and layout.is_empty()))
+                and (not Primitive.measures_value(operation) or provider == Provider.INTEGER)
+                and (operation != Primitive.FIRST_REFERENCES or provider == Provider.ORDINARY)
+                and (operation != Primitive.SAME_ALLOCATION or provider == Provider.BOOL)
+                and (operation != Primitive.INTEGER_TAG or provider == Provider.BOOL)
+                // The hidden layout is Binary. The return type is the nominal std.vm.Bytes.
+                and (operation != Primitive.ENCODE_TERM or provider == Provider.ORDINARY)
+                and (operation != Primitive.BYTES_DIGEST or provider == Provider.STRING)
+                and (operation != Primitive.WAIT_NS and not Primitive.delivery_status(operation) or provider == Provider.BOOL)
+                and case arity {
+                    None -> true;
+                    Some(width) -> width == count and binding.destination == None
+                        and (binding.variants != None) == Primitive.option_result(operation)
+                        and (data.unit != None) == Primitive.process_command(operation)
+                        and data.arms.is_empty() and data.clauses.is_empty()
+                }.
+
+        /**
+         * Emission and admission must agree on operand widths, source spans and
+         * the metadata required to resume each instruction safely.
+         */
+        pub valid_form(): Bool ->
+            let n = inputs.length();
+            start >= 0 and stop >= start and Operator.accepts(operator, op)
+                and (op == Op.CONSTANT or op == Op.LOCAL_LITERAL) == (constant != None)
+                and if {
+                    op == Op.INTRINSIC -> valid_binding(n);
+                    _ -> metadata == None or intrinsic() == None
+                }
+                and (binary == None or (op == Op.BINARY and inputs_only() and valid_mask(n)))
+                and case op {
+                    Op.CONSTANT -> n == 0;
+                    Op.CHANNEL_KEY -> n == 0 and provider == Provider.TYPE and target == None
+                        and metadata == None and valid_channel(layout);
+                    Op.LOCAL -> n == 1;
+                    Op.STORE -> n == 1;
+                    Op.UNARY -> n == 1;
+                    Op.MATCH -> n == 1;
+                    Op.LOCAL_MATCH -> valid_local_path() and target == None and unit() == None
+                        and layout.is_empty() and clauses().is_empty() and not arms().is_empty()
+                        and [arm | arm <- arms(), arm.predicate != None].is_empty();
+                    Op.PROJECT -> n == 2;
+                    Op.FIELD_READ -> inputs_only() and valid_local_path();
+                    Op.BINARY -> n == 2 and layout.is_empty();
+                    Op.FIELD_WRITE -> n == 2;
+                    Op.RECORD_COPY -> n > 0;
+                    Op.LOCAL_RECORD -> n > 0 and layout.is_empty() and metadata == None;
+                    Op.BOUND_RECEIVER -> n == 1 and target != None and layout.is_empty()
+                        and metadata == None;
+                    Op.INVOKE -> n > 0;
+                    Op.CALL -> target != None;
+                    Op.LOCAL_LITERAL -> valid_local_path()
+                        and (literal_provider(constant) != Provider.ORDINARY
+                            or (provider == Provider.BOOL and (operator == Operator.EQUAL or operator == Operator.UNEQUAL)
+                                and valued_literal(constant)))
+                        and target == None and layout.is_empty() and metadata == None;
+                    Op.INTRINSIC where n == 0 -> layout.is_empty() or case intrinsic() {
+                        Some(binding) -> Primitive.mailbox(binding.operation) or binding.operation == Primitive.PROCESS_ENTRY;
+                        None -> false
+                    };
+                    Op.INTRINSIC where layout.length() > 1 -> case intrinsic() {
+                        Some(binding) -> binding.operation == Primitive.JSON_INPUT;
+                        None -> false
+                    };
+                    // All ordinary intrinsic operands may come from lexical slots.
+                    // Binding checks constrain the arity and tags, never the source.
+                    _ where Op.masked_fields(op) -> layout.is_empty() or valid_mask(n);
+                    Op.LOCAL_CALL -> valid_mask(n) and target != None
+                        and metadata == None;
+                    Op.CHECK_CALL -> target != None;
+                    Op.CLOSURE -> target != None;
+                    _ -> true
+                }.
+
+        pub constructor(op: Op, intrinsic: Option[Binding], provider: Provider,
+            unit: Option[AtomName], clauses: List[Rule],
+            arms: List[Rule], inputs: List[Int], layout: List[Int], operator: Operator, constant: Option[RuntimeValue],
+            target: Option[{Int, Int}], start: Int, stop: Int) ->
+            let metadata = if {
+                intrinsic == None and unit == None and clauses.is_empty() and arms.is_empty() -> None;
+                _ ->
+                    let dispatch = if { op == Op.MATCH or op == Op.LOCAL_MATCH or op == Op.GUARD -> prepare(arms); _ -> None };
+                    Some(InstructionMetadata {intrinsic, unit, clauses, arms, dispatch})
+            };
+            Instruction {op, binary: None, provider, metadata, inputs, layout, operator, constant, target, start, stop}.
+
+        pub intrinsic(): Option[Binding] ->
+            case metadata { Some(data) -> data.intrinsic; None -> None }.
+
+        pub unit(): Option[AtomName] ->
+            case metadata { Some(data) -> data.unit; None -> None }.
+
+        pub clauses(): List[Rule] ->
+            case metadata { Some(data) -> data.clauses; None -> [] }.
+
+        pub arms(): List[Rule] ->
+            case metadata { Some(data) -> data.arms; None -> [] }.
+
+        pub dispatch(): Option[MatchIndex] ->
+            case metadata { Some(data) -> data.dispatch; None -> None }.
+
+        /**
+         * An empty order preserves the argument area. A lexical operand mask
+         * never names parameter slots. Otherwise require a complete permutation.
+         */
+        pub call_order(parameters: List[Int]): Option[List[Int]] ->
+            if {
+                inputs.length() != parameters.length() -> None;
+                layout.is_empty() or op == Op.LOCAL_CALL -> Some([]);
+                layout.length() != parameters.length() -> None;
+                _ -> parameter_indices(parameters, destinations(layout, 0, Map[Int, Int]()), [])
+            }.
+
+        /**
+         * Ordinary operations need only the source span and their input slots.
+         * Decide from the operands so a new use of an opcode cannot drop data.
+         */
+        pub inputs_only(): Bool ->
+            target == None and constant == None and metadata == None and layout.is_empty().
+
+        /**
+         * A yield hands an already charged result back to the scheduler before
+         * the caller consumes it. The next slice resumes the pending continuation.
+         */
+        pub yields(): Bool ->
+            case intrinsic() {
+                Some(binding) -> binding.operation == Primitive.YIELD_NOW;
+                None -> false
+            }.
+
+        /**
+         * The first operand is a lexical slot, which can be a negative witness.
+         * The remaining operands are nonnegative field positions. Longer paths
+         * use ordinary projections so each dispatch has bounded work.
+         */
+        pub valid_local_path(): Bool ->
+            case inputs {
+                [_ | path] where path.length() <= local_operand_width() ->
+                    (op != Op.FIELD_READ or not path.is_empty()) and valid_positions(path);
+                _ -> false
+            }.
+
+        pub local_mask(): Int ->
+            case binary {
+                Some(operands) -> operands.mask;
+                None -> case layout {
+                    [mask] where op == Op.LOCAL_CALL or Op.masked_fields(op) -> mask;
+                    _ -> 0
+                }
+            }.
+
+        valid_mask(n: Int): Bool ->
+            n > 0 and n <= local_operand_width() and local_mask() > 0 and local_mask() < (1 << n).
+    }
 }.
 
 /**
@@ -66,36 +304,6 @@ parameter_indices(parameters: List[Int], slots: Map[Int, Int], order: List[Int])
     }.
 
 /**
- * An empty order preserves the argument area. A lexical operand mask
- * never names parameter slots. Otherwise require a complete permutation.
- */
-pub (item: Instruction) call_order(parameters: List[Int]): Option[List[Int]] ->
-    if {
-        item.inputs.length() != parameters.length() -> None;
-        item.layout.is_empty() or item.op == Op.LOCAL_CALL -> Some([]);
-        item.layout.length() != parameters.length() -> None;
-        _ -> parameter_indices(parameters, destinations(item.layout, 0, Map[Int, Int]()), [])
-    }.
-
-/**
- * Ordinary operations need only the source span and their input slots.
- * Decide from the operands so a new use of an opcode cannot drop data.
- */
-pub (item: Instruction) inputs_only(): Bool ->
-    item.target == None and item.constant == None and item.intrinsic == None and item.unit == None
-        and item.layout.is_empty() and item.clauses.is_empty() and item.arms.is_empty().
-
-/**
- * A yield hands an already charged result back to the scheduler before
- * the caller consumes it. The next slice resumes the pending continuation.
- */
-pub (item: Instruction) yields(): Bool ->
-    case item.intrinsic {
-        Some(binding) -> binding.operation == Primitive.YIELD_NOW;
-        None -> false
-    }.
-
-/**
  * A zero-input mailbox instruction carries a prefix tree of triples.
  * Positive origins are module numbers plus one. Origin zero names a
  * scalar or a positional tuple. Check the entire tree before scheduling.
@@ -115,110 +323,17 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         _ -> false
     }.
 
-(item: Instruction) valid_binding(count: Int): Bool ->
-    when { Some(binding) <- item.intrinsic } else { _ -> true };
-    let linked = case binding.result {
-        Some(tags) -> binding.operation.result_tags() and tags.success != tags.failure;
-        None -> not binding.operation.result_tags()
-    };
-    let op = binding.operation;
-    let arity = if {
-        op == Primitive.JSON_INPUT or op == Primitive.JSON_CELL -> Some(1);
-        op == Primitive.REMAINING_FUEL or op == Primitive.SUPPORTS_ISOLATION or op == Primitive.EXIT_CANCELLED -> Some(0);
-        op.mailbox() and count == 1 -> Some(1);
-        op.mailbox() or op.host_text() or op == Primitive.PROCESS_ENTRY -> Some(0);
-        op == Primitive.PROCESS_SPAWN or op == Primitive.PROCESS_TIMER or op == Primitive.PROCESS_SLEEP or op == Primitive.WAIT_NS or op == Primitive.BYTES_DIGEST -> Some(1);
-        op.lifecycle() or op == Primitive.EXIT_REASON -> Some(1);
-        op == Primitive.CHILD_SNAPSHOT or op == Primitive.CHILD_READ_STATE -> Some(1);
-        op == Primitive.CHILD_LOAD -> Some(0);
-        op == Primitive.CHILD_START or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_SAVE_STATE -> Some(3);
-        op == Primitive.PROCESS_SEND or op.selective() or op.supervised() -> Some(2);
-        op == Primitive.MESSAGE_POLL -> Some(3);
-        op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES or op == Primitive.INTEGER_TAG -> Some(1);
-        op == Primitive.SAME_ALLOCATION -> Some(2);
-        op.file_unit() -> Some(op.publication_arity());
-        op == Primitive.CHILD_CAPTURE -> Some(6);
-        op == Primitive.PIPE_OPEN or op == Primitive.PIPE_STEP -> Some(3);
-        _ -> op.json_arity()
-    };
-    let projection = case binding.json {
-        Some(read) -> read.valid(op) and item.provider == Provider.ORDINARY;
-        None -> not op.json_read()
-    };
-    linked and projection and op != Primitive.MEMORY_LAYOUT and op != Primitive.STATE_SCHEMA and op != Primitive.TYPE_OF
-        and (item.target != None) == (op == Primitive.PROCESS_ENTRY or op.fused_constructor() or op.json_body())
-        and (op != Primitive.CHILD_CAPTURE and op != Primitive.PIPE_STEP or item.provider == Provider.ORDINARY)
-        and (op != Primitive.PIPE_OPEN or item.provider == Provider.INTEGER)
-        and (not op.binary_input() or (binding.file != None and binding.variants == None
-            and binding.destination == None and item.target == None and item.unit == None
-            and item.arms.is_empty() and item.clauses.is_empty() and if {
-                op == Primitive.GIT_TRACKED -> count == 4;
-                op == Primitive.EXTEND_DIGEST -> count == 3;
-                op == Primitive.READ_BYTES -> count == 1 or count == 2;
-                _ -> count == 2
-            }))
-        and (op != Primitive.JSON_INPUT or (item.provider == Provider.ORDINARY and JsonOperand.valid_layout(item.layout)))
-        and (op != Primitive.JSON_CELL or item.provider == Provider.ORDINARY)
-        and (op != Primitive.JSON_IS_NULL or item.provider == Provider.BOOL)
-        and (op != Primitive.YIELD_NOW or (count == 0 and item.unit != None and item.provider == Provider.UNIT
-            and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
-        and (not op.supervised() or case binding.variants {
-            None -> (op == Primitive.CHILD_STOP or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_SAVE_STATE) and item.provider == Provider.BOOL;
-            Some(_) -> op.option_result() and item.provider == Provider.ORDINARY
-        })
-        and (not op.selective() or item.provider == (if {
-            op == Primitive.MESSAGE_NEXT -> Provider.INTEGER;
-            op == Primitive.MESSAGE_RELEASE -> Provider.UNIT;
-            _ -> Provider.ORDINARY
-        }))
-        and (op != Primitive.PROCESS_TIMER and op != Primitive.EXIT_REASON and op != Primitive.PROCESS_MONITOR
-            or item.provider == Provider.ORDINARY)
-        and (op != Primitive.PROCESS_UNLINK and op != Primitive.PROCESS_DEMONITOR or item.provider == Provider.BOOL)
-        and (op != Primitive.MONITOR_ID and op != Primitive.MESSAGE_POLL or item.provider == Provider.INTEGER)
-        and (not op.process_command() or item.provider == Provider.UNIT)
-        and (op != Primitive.PROCESS_SPAWN or item.provider == Provider.ORDINARY)
-        and (not op.mailbox() and op != Primitive.PROCESS_ENTRY or (item.provider == Provider.ORDINARY
-            and (count == 1 or valid_channel(item.layout))))
-        and (not op.task() or item.provider == Provider.ORDINARY)
-        and (not op.host_text() or (item.provider == Provider.STRING and item.layout.is_empty()))
-        and (op != Primitive.SUPPORTS_ISOLATION or (item.provider == Provider.BOOL and item.layout.is_empty()))
-        and (op != Primitive.ISOLATE or item.layout.is_empty())
-        and ((op != Primitive.ISOLATE and not op.launch_lookup())
-            or (count == 1 and item.provider == Provider.ORDINARY and binding.variants != None
-            and binding.file == None and binding.destination == None and item.target == None and item.unit == None
-            and item.arms.is_empty() and item.clauses.is_empty()))
-        and (op != Primitive.REMAINING_FUEL or (item.provider == Provider.INTEGER and item.layout.is_empty()))
-        and (not op.measures_value() or item.provider == Provider.INTEGER)
-        and (op != Primitive.FIRST_REFERENCES or item.provider == Provider.ORDINARY)
-        and (op != Primitive.SAME_ALLOCATION or item.provider == Provider.BOOL)
-        and (op != Primitive.INTEGER_TAG or item.provider == Provider.BOOL)
-        and (op != Primitive.BYTES_DIGEST or item.provider == Provider.STRING)
-        and (op != Primitive.WAIT_NS or (item.provider == Provider.BOOL and item.layout.is_empty()))
-        and case arity {
-            None -> true;
-            Some(width) -> width == count and binding.destination == None and (binding.file != None) == op.file_unit()
-                and (op.supervised() or binding.variants == None)
-                and (item.unit != None) == op.process_command()
-                and item.arms.is_empty() and item.clauses.is_empty()
-        }.
-
 /**
  * An operand mask contains one low bit per argument in source order.
  * Bound the work of one dispatch even for a hand-crafted image.
  */
 pub local_operand_width(): Int -> 8.
 
-pub (item: Instruction) local_mask(): Int ->
-    case item.binary {
-        Some(operands) -> operands.mask;
-        None -> case item.layout {
-            [mask] where item.op == Op.LOCAL_CALL or item.op.masked_fields() -> mask;
-            _ -> 0
-        }
+valid_positions(path: List[Int]): Bool ->
+    case path {
+        [] -> true;
+        [id | more] -> id >= 0 and valid_positions(more)
     }.
-
-(item: Instruction) valid_mask(n: Int): Bool ->
-    n > 0 and n <= local_operand_width() and item.local_mask() > 0 and item.local_mask() < (1 << n).
 
 /**
  * Only homogeneous operands can share the literal's discriminator.
@@ -235,49 +350,11 @@ pub literal_provider(value: Option[RuntimeValue]): Provider ->
     }.
 
 /**
- * Emission and admission must agree on operand widths, source spans and
- * the metadata required to resume each instruction safely.
+ * Keep the nominal tag on a valued constant. Only equality can consume
+ * the whole variant directly. Its payload is never an arithmetic input.
  */
-pub (item: Instruction) valid_form(): Bool ->
-    let n = item.inputs.length();
-    let op = item.op;
-    item.start >= 0 and item.stop >= item.start and item.operator.accepts(op)
-        and (op == Op.CONSTANT or op == Op.LOCAL_LITERAL) == (item.constant != None)
-        and (op == Op.INTRINSIC) == (item.intrinsic != None)
-        and (item.binary == None or (op == Op.BINARY and item.inputs_only() and item.valid_mask(n)))
-        and (op != Op.INTRINSIC or item.valid_binding(n))
-        and case op {
-            Op.CONSTANT -> n == 0;
-            Op.CHANNEL_KEY -> n == 0 and item.provider == Provider.TYPE and item.target == None
-                and item.arms.is_empty() and item.clauses.is_empty() and item.unit == None and valid_channel(item.layout);
-            Op.LOCAL -> n == 1;
-            Op.STORE -> n == 1;
-            Op.UNARY -> n == 1;
-            Op.MATCH -> n == 1;
-            Op.PROJECT -> n == 2;
-            Op.FIELD_READ -> n == 2 and item.inputs[1] >= 0;
-            Op.BINARY -> n == 2 and item.layout.is_empty();
-            Op.FIELD_WRITE -> n == 2;
-            Op.RECORD_COPY -> n > 0;
-            Op.LOCAL_RECORD -> n > 0 and item.layout.is_empty() and item.arms.is_empty()
-                and item.clauses.is_empty() and item.unit == None;
-            Op.INVOKE -> n > 0;
-            Op.CALL -> item.target != None;
-            Op.LOCAL_LITERAL -> n == 1 and literal_provider(item.constant) != Provider.ORDINARY
-                and item.target == None and item.layout.is_empty() and item.arms.is_empty()
-                and item.clauses.is_empty() and item.unit == None;
-            Op.INTRINSIC where n == 0 -> item.layout.is_empty() or case item.intrinsic {
-                Some(binding) -> binding.operation.mailbox() or binding.operation == Primitive.PROCESS_ENTRY;
-                None -> false
-            };
-            Op.INTRINSIC where item.layout.length() > 1 -> case item.intrinsic {
-                Some(binding) -> binding.operation == Primitive.JSON_INPUT;
-                None -> false
-            };
-            _ where op.masked_fields() -> item.layout.is_empty() or item.valid_mask(n);
-            Op.LOCAL_CALL -> item.valid_mask(n) and item.target != None
-                and item.arms.is_empty() and item.clauses.is_empty() and item.unit == None;
-            Op.CHECK_CALL -> item.target != None;
-            Op.CLOSURE -> item.target != None;
-            _ -> true
-        }.
+pub valued_literal(value: Option[RuntimeValue]): Bool ->
+    case value {
+        Some(VariantValue(_, fields)) -> literal_provider(single_field(fields)) != Provider.ORDINARY;
+        _ -> false
+    }.

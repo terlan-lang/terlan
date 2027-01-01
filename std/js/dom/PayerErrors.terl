@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.PayerErrors.
 
-pub opaque type PayerErrors.
+pub opaque type PayerErrors {
+    impl {
+        @compiler.intrinsic
+        pub email(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: PayerErrors) email(): Option[JsString].
+        @compiler.intrinsic
+        pub name(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: PayerErrors) name(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: PayerErrors) phone(): Option[JsString].
+        @compiler.intrinsic
+        pub phone(): Option[JsString].
+    }
+}.

@@ -1,0 +1,15 @@
+{
+  "schema":"terlan.cpp.binding.v1",
+  "package":{"adapter":"cxx","crate_name":"demo-native","namespace":"demo"},
+  "modules":[
+    {"module":"demo.Api","functions":[
+      {"name":"snap","operation":"demo.snap","resource":"value","role":"owned_value_projection",
+       "args":[{"name":"input","ty":"demo.Types.Point"},{"name":"side","ty":"demo.Types.Side"}],
+       "returns":"demo.Types.Point"}
+    ]},
+    {"module":"demo.Types","types":[
+      {"name":"Point","kind":"value_record","fields":[{"name":"x","ty":"Int"},{"name":"y","ty":"Float"},{"name":"ok","ty":"Bool"}]},
+      {"name":"Side","kind":"enum","variants":[{"name":"DemoLeft","atom":"demo_left"},{"name":"DemoRight","atom":"demo_right"}]}
+    ]}
+  ]
+}

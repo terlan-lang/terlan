@@ -1,9 +1,11 @@
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, Unit}.
-import std.vm.Bytes.
+import std.vm.ActorStore.{ActorStore, payload_limit}.
 import std.vm.PersistentActor.{Persistable}.
 import std.vm.Process.{Entry, Process}.
+import std.vm.{Bytes, Execution}.
+import std.vm.binary.Reader.
 
 /**
  * Typed supervision policy composed over VM-owned lifecycle mechanics.
@@ -100,11 +102,9 @@ pub struct SupervisorSnapshot {
  * Names are local to that owner. Time policies use monotonic VM clock ticks.
  * Ordinary `entry.spawn()` remains unsupervised.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) start_child[T](spec: ChildSpec[Entry[T]]): Result[Process[T], SupervisorError] ->
     supervisor.start[T](spec, None).
 
-@target.vm {process_mailbox: true}
 (supervisor: Supervisor) start[T](spec: ChildSpec[Entry[T]], recovery: Option[Recovery[T]]): Result[Process[T], SupervisorError] ->
     let Supervisor(_, strategy, limit, window) = supervisor;
     let ChildSpec(_, _, restart, _, initial, maximum, shutdown) = spec;
@@ -131,7 +131,6 @@ pub (supervisor: Supervisor) start_child[T](spec: ChildSpec[Entry[T]]): Result[P
 /**
  * Resolves the current replacement using the original typed declaration.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) current_child[T](spec: ChildSpec[Entry[T]]): Result[Process[T], SupervisorError] ->
     case lookup[T](supervisor, spec) {
         Some(peer) -> Ok(peer);
@@ -141,29 +140,24 @@ pub (supervisor: Supervisor) current_child[T](spec: ChildSpec[Entry[T]]): Result
 /**
  * Requests shutdown and suppresses future restarts for this declaration.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) stop_child[T](spec: ChildSpec[Entry[T]]): Result[Unit, SupervisorError] ->
     if {
         shutdown[T](supervisor, spec) -> Ok(Unit);
         _ -> Err(SupervisorError {message: "child declaration does not match admission"})
     }.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 admit[T](owner: Supervisor, spec: ChildSpec[Entry[T]], policy: {Bool, Bool, Bool, Bool}): Option[Process[T]].
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 lookup[T](owner: Supervisor, spec: ChildSpec[Entry[T]]): Option[Process[T]].
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 shutdown[T](owner: Supervisor, spec: ChildSpec[Entry[T]]): Bool.
 
 /**
  * Reads actual children, replacement identities, and restart decisions.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) snapshot(): Result[SupervisorSnapshot, SupervisorError] ->
     case inspect(supervisor) {
         None -> Err(SupervisorError {message: "no supervisor matches this policy"});
@@ -183,7 +177,6 @@ restart_event(item: {Int, Int, Int, Int, String, String, Int}): RestartEvent ->
     let {child_id, old_process_id, new_process_id, restart_count, reason, outcome, backoff} = item;
     RestartEvent {child_id, old_process_id, new_process_id, restart_count, reason, outcome, backoff}.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 inspect(owner: Supervisor): Option[{Bool, List[{Int, Int, Int, Bool, Bool, Int, Int}], List[{Int, Int, Int, Int, String, String, Int}]}].
 
@@ -201,14 +194,12 @@ pub type Recovery[T](
 /**
  * Registers a durable child with distinct initial and recovery entry points.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) start_persistent_child[T](
     spec: ChildSpec[Entry[T]],
     recovery: Recovery[T],
 ): Result[Process[T], SupervisorError] ->
     supervisor.start[T](spec, Some(recovery)).
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 admit_recovery[T](owner: Supervisor, spec: ChildSpec[Entry[T]],
     policy: {Bool, Bool, Bool, Bool, Recovery[T]}): Option[Process[T]].
@@ -265,14 +256,12 @@ pub struct RestoredSnapshot[State] {
     state: State,
 }.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 acquire_persistence[State](supervisor: Supervisor, schema: PersistentSchema[State]): Option[Int].
 
 /**
  * Acquires a typed store only from the current durable child binding.
  */
-@target.vm {process_mailbox: true}
 pub (supervisor: Supervisor) persistence[State: Persistable](
     schema: PersistentSchema[State],
 ): Result[Persistence[State], SupervisorError] ->
@@ -284,28 +273,56 @@ pub (supervisor: Supervisor) persistence[State: Persistable](
 /**
  * Atomically publishes typed state after structural serialization succeeds.
  */
-@target.vm {process_mailbox: true}
 pub (store: Persistence[State]) checkpoint[State: Persistable](sequence: Int, state: State): Result[Unit, SupervisorError] ->
     let _validated = state.persist();
     if {
-        save_state[State](store, sequence, state) -> Ok(Unit);
+        save_state[State](write_plan, store, sequence, state) -> Ok(Unit);
         _ -> Err(SupervisorError {message: "typed checkpoint rejected or publication failed"})
     }.
 
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-save_state[State](store: Persistence[State], sequence: Int, state: State): Bool.
+// The native codec must validate the previous typed payload before
+// publishing a proposed journal, even if its digest is intact.
+type StatePlan = {Bool, Bytes, Bytes, Int, Int, Bytes}.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
-restore_persistence[State](store: Persistence[State]): Option[Option[{Int, State}]].
+save_state[State](write: (Bytes, Int, Bytes, String, Int, Int, String, Int) -> StatePlan,
+    store: Persistence[State], sequence: Int, state: State): Bool.
+
+@compiler.intrinsic
+restore_persistence[State](read: (Bytes, String, Int, Int, String, Int) -> StatePlan,
+    store: Persistence[State]): Option[Option[{Int, State}]].
+
+write_plan(layout: Bytes, sequence: Int, data: Bytes, path: String, owner: Int, child: Int, schema: String, version: Int): StatePlan ->
+    state_plan(layout, path, owner, child, schema, version, Some({sequence, data})).
+
+read_plan(layout: Bytes, path: String, owner: Int, child: Int, schema: String, version: Int): StatePlan ->
+    state_plan(layout, path, owner, child, schema, version, None).
+
+state_plan(layout: Bytes, path: String, owner: Int, child: Int, schema: String, version: Int, update: Option[{Int, Bytes}]): StatePlan ->
+    let empty = Bytes.from_list([]);
+    let denied = {false, empty, layout, 0, 0, empty};
+    when {
+        Some({count, first}) <- Reader(layout).count();
+        true <- count > 0 and count <= 100_000;
+        Some({size, start}) <- first.count()
+    } else { denied };
+    let identity = layout.slice(start.at, size).sha256();
+    let store = ActorStore(path, owner, child, schema, version, identity = Some(identity));
+    let {prior, read} = store.open(Execution.remaining_fuel());
+    when { Some(log) <- prior; true <- log.events.is_empty() and log.state.length() <= payload_limit() } else { denied };
+    case update {
+        None -> {true, empty, layout, log.generation, log.sequence, log.state};
+        Some({sequence, data}) ->
+            let write = store.commit(log, false, sequence, data, Execution.remaining_fuel() - read);
+            let proposed = case write.snapshot { Some(bytes) -> bytes; None -> empty };
+            {write.accepted, proposed, layout, log.generation, log.sequence, log.state}
+    }.
 
 /**
  * Reads the last validated snapshot. No checkpoint yet returns Ok(None).
  */
-@target.vm {process_mailbox: true}
 pub (store: Persistence[State]) restore[State: Persistable](): Result[Option[RestoredSnapshot[State]], SupervisorError] ->
-    case restore_persistence[State](store) {
+    case restore_persistence[State](read_plan, store) {
         Some(Some({sequence, state})) ->
             let _validated = state.persist();
             Ok(Some(RestoredSnapshot {schema: store.#schema.#name, version: store.#schema.#version, sequence, state}));
@@ -316,33 +333,44 @@ pub (store: Persistence[State]) restore[State: Persistable](): Result[Option[Res
 /**
  * Stores a durable snapshot for the calling supervised child.
  */
-@target.vm {process_mailbox: true}
 pub checkpoint(sequence: Int, state: Bytes): Result[Unit, SupervisorError] ->
     if {
-        commit_bytes(false, sequence, state) -> Ok(Unit);
+        commit_bytes(publish, false, sequence, state) -> Ok(Unit);
         _ -> Err(SupervisorError {message: "checkpoint rejected or publication failed"})
     }.
 
 /**
  * Appends one ordered event to the calling supervised child's durable store.
  */
-@target.vm {process_mailbox: true}
 pub append_event(sequence: Int, payload: Bytes): Result[Unit, SupervisorError] ->
     if {
-        commit_bytes(true, sequence, payload) -> Ok(Unit);
+        commit_bytes(publish, true, sequence, payload) -> Ok(Unit);
         _ -> Err(SupervisorError {message: "event rejected or publication failed"})
     }.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
-commit_bytes(append: Bool, sequence: Int, payload: Bytes): Bool.
+commit_bytes(write: (Bool, Int, Bytes, String, Int, Int, String, Int) -> {Bool, Bytes},
+    append: Bool, sequence: Int, payload: Bytes): Bool.
+
+// Native children supply the checked declaration to this writer. A VM
+// launch performs the same operation in its scheduler, including local stores.
+publish(append: Bool, sequence: Int, data: Bytes, path: String, owner: Int, child: Int, schema: String, version: Int): {Bool, Bytes} ->
+    let empty = Bytes.from_list([]);
+    when { true <- sequence >= 0 and data.length() <= payload_limit() } else { _ -> {false, empty} };
+    let store = ActorStore(path, owner, child, schema, version);
+    let {prior, read} = store.open(Execution.remaining_fuel());
+    when { Some(log) <- prior } else { _ -> {false, empty} };
+    let write = store.commit(log, append, sequence, data, Execution.remaining_fuel() - read);
+    case write.snapshot {
+        Some(bytes) -> {true, bytes};
+        None -> {write.accepted, empty}
+    }.
 
 /**
  * Reopens the durable store and validates the declared schema before replay.
  */
-@target.vm {process_mailbox: true}
 pub restore(): Result[RecoveryState, SupervisorError] ->
-    case load_bytes() {
+    case load_bytes(replay) {
         Some({generation, sequence, state, events}) ->
             Ok(RecoveryState {generation, sequence, state, events: events.map[PersistedEvent](persisted_event)});
         None -> Err(SupervisorError {message: "no valid checkpoint for this child"})
@@ -352,9 +380,16 @@ persisted_event(row: {Int, Bytes}): PersistedEvent ->
     let {sequence, payload} = row;
     PersistedEvent {sequence, payload}.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
-load_bytes(): Option[{Int, Int, Bytes, List[{Int, Bytes}]}].
+load_bytes(read: (String, Int, Int, String, Int) -> Option[{Int, Int, Bytes, List[{Int, Bytes}]}]): Option[{Int, Int, Bytes, List[{Int, Bytes}]}].
+
+replay(path: String, owner: Int, child: Int, schema: String, version: Int): Option[{Int, Int, Bytes, List[{Int, Bytes}]}] ->
+    let store = ActorStore(path, owner, child, schema, version);
+    when {
+        {Some(log), _} <- store.open(Execution.remaining_fuel());
+        true <- log.generation > 0
+    } else { _ -> None };
+    Some({log.generation, log.sequence, log.state, log.events}).
 
 /**
  * Selects whether a child class restarts for a normal or abnormal exit.

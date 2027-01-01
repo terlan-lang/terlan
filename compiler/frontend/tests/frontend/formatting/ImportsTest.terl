@@ -18,6 +18,13 @@ formats(before: String, expected: String): Bool ->
     Imports.format(again) == text.
 
 @test
+pub preserve_nested_structural_evidence_while_shortening_imports(): Bool ->
+    let head = "import lib.Data.{Title}.\nmodule demo.Example.\n";
+    let before = "pub display_name[T => {name: String, profile: {title: lib.Data.Title}}](value: T): String -> value.name.";
+    let after = "pub display_name[T => {name: String, profile: {title: Title}}](value: T): String -> value.name.";
+    formats(head + before, head + after).
+
+@test
 pub trait_and_implementation_share_one_import(): Bool ->
     let body = "module demo.Example.\npub trait Walk[C, T] { (xs: C) next(): ";
     let tail = "[T] { (xs: List[T]) next(): ";

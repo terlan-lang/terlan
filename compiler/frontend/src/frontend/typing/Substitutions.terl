@@ -1,11 +1,13 @@
-import frontend.linking.Declarations.{Constraint, Signature, binder, outer_name, parameter_key}.
+import frontend.linking.Declarations.{Constraint, Signature, Slot, binder, binder_names, outer_name, parameter_key}.
+import frontend.linking.Owner.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Unification.{admits, common_argument, matching_parts, merge, record_branch, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, WidthArgument, WidthParameter, absent_parameter, applied, arguments, callback, field_projection, provider, scoped_type, substitute, type_at, type_parameters, variable, width_argument, width_binder}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Indexed, ValueType, WidthArgument, WidthParameter, absent_parameter, alias_members, applied, arguments, bound_slots, callback, declared_slot, field_projection, parameter_value, projected_type, provider, scoped_type, substitute, type_at, type_parameters, variable, width_argument, width_binder}.
 import frontend.typing.{ExplicitArguments, FieldOrder}.
+import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -22,29 +24,24 @@ pub struct Instantiation {
     bindings: Map[Int, ValueType],
     result: Option[ValueType],
     inputs: List[Int] = [], // Independent variables inferred from arguments and awaiting trait evidence.
+    conflict: Bool = false, // Explicit arguments or repeated fixed parameters cannot bind.
 }.
 
-variables(doc: Document, ids: List[Int], names: Set[Int]): Set[Int] ->
-    case ids {
-        [] -> names;
-        [id | more] -> (
-            names.add(binder(doc, id));
-            variables(doc, more, names))
-    }.
-
-specified(context: Context, doc: Document, ids: List[Int], arguments: List[Int], bindings: Map[Int, ValueType]): Map[Int, ValueType] ->
+/** An empty substitution succeeds for zero parameters. Invalid arity
+ * or a non-width argument must survive even when the result is unused. */
+specified(context: Context, doc: Document, ids: List[Int], arguments: List[Int], bindings: Map[Int, ValueType]): Option[Map[Int, ValueType]] ->
     case {ids, arguments} {
         {[id | more], [arg | rest]} where doc.tree.nodes[id].anchor.tag == Tag.CONST -> when {
             true <- width_binder(doc, id);
             Some(size) <- width_argument(context, arg)
-        } else { _ -> Map[Int, ValueType]() };
+        } else { _ -> None };
         let _put = bindings.put(binder(doc, id), size);
         specified(context, doc, more, rest, bindings);
         {[id | more], [arg | rest]} -> (
-            bindings.put(binder(doc, id), scoped_type(context, arg));
+            bindings.put(binder(doc, id), parameter_value(context, doc, id, context.current, arg, scoped_type(context, arg)));
             specified(context, doc, more, rest, bindings));
-        {[], []} -> bindings;
-        _ -> Map[Int, ValueType]()
+        {[], []} -> Some(bindings);
+        _ -> None
     }.
 
 /**
@@ -57,6 +54,8 @@ struct Inference {
     names: Set[Int],
     seen: Set[Int],
     bindings: Map[Int, ValueType],
+    conflict: Bool = false,
+    first_conflict: Option[{Int, ValueType}] = None,
 }.
 
 constrain(context: Context, state: Inference, key: Int, actual: ValueType): Inference ->
@@ -66,19 +65,28 @@ constrain(context: Context, state: Inference, key: Int, actual: ValueType): Infe
         not seen.contains(key) -> Some(actual);
         state.mode == InferenceMode.SIGNATURE -> bindings.get(key);
         _ -> case bindings.get(key) {
-            Some(left) where state.mode == InferenceMode.DECLARED and left.absent -> Some(actual);
-            Some(left) where state.mode == InferenceMode.DECLARED and actual.absent -> Some(left);
+            Some(left) where state.mode == InferenceMode.DECLARED and left.absent() -> Some(actual);
+            Some(left) where state.mode == InferenceMode.DECLARED and actual.absent() -> Some(left);
             Some(left) where state.mode == InferenceMode.DECLARED -> common_argument(context, left, actual);
             Some(left) -> merge(context, left, actual);
             None -> None
         }
+    };
+    // Keep the first incompatible constraint for an argument diagnostic.
+    // It must never become a successful inference or be replaced by a later input.
+    let first_conflict = case bound {
+        None where not state.conflict -> case bindings.get(key) {
+            Some(prior) -> Some({key, prior});
+            None -> None
+        };
+        _ -> state.first_conflict
     };
     let _seen = seen.add(key);
     let _bound = case bound {
         Some(item) -> bindings.put(key, item);
         None -> bindings.remove(key)
     };
-    Inference {mode: state.mode, origin: state.origin, names: state.names, seen: seen, bindings: bindings}.
+    state {seen, bindings, first_conflict, conflict: state.conflict or bound == None}.
 
 tuple_inputs(context: Context, state: Inference, formals: List[Option[ValueType]], actuals: List[Option[ValueType]], depth: Int): Inference ->
     case {formals, actuals} {
@@ -125,10 +133,14 @@ bindable(context: Context, state: Inference, formal: ValueType): Bool ->
     let doc = context.sources[formal.module_id].doc;
     let node = doc.tree.nodes[formal.node];
     if {
-        formal.module_id != state.origin or node.first != formal.node - 1
+        formal.module_id != state.origin -> false;
+        node.kind == Kind.GENERIC and formal.node + 1 < doc.tree.nodes.length()
+            and doc.tree.nodes[formal.node + 1].kind == Kind.TYPE_ARGUMENT ->
+            state.mode != InferenceMode.DECLARED or state.names.contains(node.anchor.symbol);
+        node.first != formal.node - 1
             or doc.tree.nodes[node.first].kind != Kind.TYPE_NAME -> false;
         state.mode == InferenceMode.DECLARED -> state.names.contains(node.anchor.symbol) or
-            case state.bindings.get(node.anchor.symbol) { Some(bound) -> bound.absent; None -> false };
+            case state.bindings.get(node.anchor.symbol) { Some(bound) -> bound.absent(); None -> false };
         _ -> formal.owner == None and provider(context, formal) == Provider.ORDINARY
             and not context.sources[state.origin].definitions.contains_key(node.anchor.symbol)
             and not context.scopes[state.origin].names.contains_key(node.anchor.symbol)
@@ -158,9 +170,7 @@ formal_application(context: Context, state: Inference, item: ValueType): ValueTy
         true <- item.node > 0 and doc.tree.nodes[item.node - 1].kind == Kind.TYPE_APPLY;
         Some(name) <- outer_name(doc, item.node);
         Some(bound) <- state.bindings.get(name.symbol)
-    } else {
-        _ -> item
-    };
+    } else { item };
     let bindings = item.bindings;
     let _bound = bindings.put(name.symbol, bound);
     substitute(context, item.module_id, item.node, bindings).
@@ -173,34 +183,39 @@ infer_type(context: Context, state: Inference, item: ValueType, actual: ValueTyp
         depth > doc.tree.limits.depth -> state;
         actual.owner == None and state.mode != InferenceMode.SIGNATURE and unbound_slot(context, actual) -> state;
         bindable(context, state, formal) ->
-            let value = if { state.mode == InferenceMode.SIGNATURE -> actual {receiver_parameter: true}; _ -> actual };
+            let value = if { state.mode == InferenceMode.SIGNATURE -> actual.as_receiver_parameter(); _ -> actual };
             constrain(context, state, node.anchor.symbol, value);
-        not formal.signature.is_empty() or (node.first < formal.node and doc.tree.nodes[formal.node - 1].kind == Kind.FUNCTION_TYPE) ->
+        not formal.signature().is_empty() or (node.first < formal.node and doc.tree.nodes[formal.node - 1].kind == Kind.FUNCTION_TYPE) ->
             let params = callback(context, formal);
             let slots = callback(context, actual);
             if {
                 params.length() == slots.length() -> callback_inputs(context, state, params, slots, depth + 1);
                 _ -> state
             };
-        formal.fixed != None -> case {formal.fixed, actual.fixed} {
+        formal.fixed() != None -> case {formal.fixed(), actual.fixed()} {
             {Some(FixedArray(WidthParameter(origin, ref), part)), Some(FixedArray(length, value))}
                 where origin == state.origin and state.mode == InferenceMode.DECLARED ->
                 let symbol = context.sources[origin].doc.tree.nodes[ref].anchor.symbol;
-                when { true <- state.names.contains(symbol) } else { _ -> state };
-                let n = ValueType(origin, ref, fixed = Some(WidthArgument(length)));
+                when { true <- state.names.contains(symbol) } else { state };
+                let n = ValueType(origin, ref, form = Indexed(WidthArgument(length)));
                 infer_type(context, constrain(context, state, symbol, n), part, value, depth + 1);
             {Some(FixedArray(size, part)), Some(FixedArray(length, value))} where size == length ->
                 infer_type(context, state, part, value, depth + 1);
             _ -> state
         };
-        actual.owner == None and not actual.labels.is_empty() -> when {
-            Some(row) <- case formal.owner {
-                Some(_) -> record_branch(context, formal, actual);
-                None -> Some(formal)
+        actual.owner == None and not actual.labels().is_empty() ->
+            let source = context.sources[actual.module_id].doc;
+            when { None <- alias_members(context, formal, source, actual.labels()) } else {
+                Some(fields) -> tuple_inputs(context, state, [Some(field) | field <- fields], actual.components(), depth + 1)
             };
-            true <- FieldOrder.same(context.sources[row.module_id].doc, row.labels, context.sources[actual.module_id].doc, actual.labels)
-        } else { _ -> state };
-        tuple_inputs(context, state, row.components, actual.components, depth + 1);
+            when {
+                Some(row) <- case formal.owner {
+                    Some(_) -> record_branch(context, formal, actual);
+                    None -> Some(formal)
+                };
+                true <- FieldOrder.same(context.sources[row.module_id].doc, row.labels(), source, actual.labels())
+            } else { state };
+            tuple_inputs(context, state, row.components(), actual.components(), depth + 1);
         formal.owner == None or actual.owner == None ->
             let parts = tuple_parts(context, actual);
             tuple_inputs(context, state, matching_parts(context, formal, parts), parts, depth + 1);
@@ -208,9 +223,7 @@ infer_type(context: Context, state: Inference, item: ValueType, actual: ValueTyp
             Some(owner) <- actual.owner;
             Some(member) <- variant(context, formal, owner);
             Some(ids) <- type_parameters(context, owner)
-        } else {
-            _ -> state
-        };
+        } else { state };
         nominal_inputs(context, state, context.sources[owner.module_id].doc, ids,
             arguments(context, member, owner, ids), arguments(context, actual, owner, ids), depth + 1)
     }.
@@ -250,7 +263,7 @@ union_member(context: Context, result: ValueType, value: ValueType): Bool ->
             Some(item) -> admits(context, item, value);
             None -> false
         };
-        None -> not value.components.is_empty() and admits(context, result, value)
+        None -> not value.components().is_empty() and admits(context, result, value)
     }.
 
 solve_union(context: Context, index: Int, id: Int, a: ValueType, b: ValueType, projecting: Bool): Option[ValueType] ->
@@ -260,7 +273,7 @@ solve_union(context: Context, index: Int, id: Int, a: ValueType, b: ValueType, p
         _ -> None
     };
     let formal = type_at(context, index, id);
-    let names = variables(context.sources[index].doc, data.variables, Set[Int]());
+    let names = binder_names(context.sources[index].doc, data.variables, Set[Int]());
     let prior = case formal.owner {
         Some(owner) where formal.owner == a.owner -> arguments(context, a, owner, data.variables);
         Some(owner) where formal.owner == b.owner -> arguments(context, b, owner, data.variables);
@@ -298,6 +311,31 @@ record_bindings(context: Context, item: ValueType, pairs: List[Int], position: I
             record_bindings(context, item, more, position + 1, values, next)
     }.
 
+/**
+ * Match the original field declaration against the requested type, then
+ * check the earlier inputs in the same generic scope. The expected type
+ * can close an empty collection without replacing independent bindings.
+ */
+pub infer_field(context: Context, item: ValueType, position: Int, prior: ValueType, expected: ValueType): Option[ValueType] ->
+    when {
+        Some(owner) <- item.owner;
+        source <- context.sources[owner.module_id];
+        Some(data) <- source.data.get(owner.declaration);
+        false <- data.variables.is_empty();
+        unbound <- applied(owner, Map[Int, ValueType]());
+        Some(formal) <- projected_type(unbound, context, position)
+    } else { _ -> None };
+    let names = binder_names(source.doc, data.variables, Set[Int]());
+    let bound = arguments(context, item, owner, data.variables);
+    let start = Inference {mode: InferenceMode.DECLARED, origin: owner.module_id, names, seen: Set[Int](), bindings: bound};
+    let refined = infer_type(context, start, formal, expected, 0);
+    let solved = if {
+        prior.open_collection(context) and prior.owner == expected.owner -> refined;
+        _ -> infer_type(context, refined, formal, prior, 0)
+    };
+    when { false <- solved.conflict } else { _ -> None };
+    Some(applied(owner, solved.bindings)).
+
 pub infer_record(context: Context, id: Int, ids: List[Int], values: Map[Int, ValueType]): ValueType ->
     let item = type_at(context, context.current, id);
     when {
@@ -305,10 +343,8 @@ pub infer_record(context: Context, id: Int, ids: List[Int], values: Map[Int, Val
         Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
         false <- data.variables.is_empty();
         [_ | pairs] <- ids
-    } else {
-        _ -> item
-    };
-    let names = variables(context.sources[owner.module_id].doc, data.variables, Set[Int]());
+    } else { item };
+    let names = binder_names(context.sources[owner.module_id].doc, data.variables, Set[Int]());
     let start = Inference {mode: InferenceMode.DECLARED, origin: owner.module_id, names: names,
         seen: Set[Int](), bindings: Map[Int, ValueType]()};
     applied(owner, record_bindings(context, item, pairs, 0, values, start)).
@@ -323,14 +359,16 @@ pub layout_instance(context: Context, target: Owner, explicit: Option[ExplicitAr
         _ -> None
     };
     let initial = Map[Int, ValueType]();
-    let bindings = case explicit {
-        Some(args) -> specified(context, source.doc, data.variables, args.parameters, initial);
-        None where data.variables.is_empty() -> initial;
-        None ->
-            let start = Inference {mode: InferenceMode.DECLARED, origin: target.module_id,
-                names: variables(source.doc, data.variables, Set[Int]()), seen: Set[Int](), bindings: initial};
-            record_bindings(context, applied(target, initial), ids, 0, values, start)
-    };
+    when {
+        Some(bindings) <- case explicit {
+            Some(args) -> specified(context, source.doc, data.variables, args.parameters, initial);
+            None where data.variables.is_empty() -> Some(initial);
+            None ->
+                let start = Inference {mode: InferenceMode.DECLARED, origin: target.module_id,
+                    names: binder_names(source.doc, data.variables, Set[Int]()), seen: Set[Int](), bindings: initial};
+                Some(record_bindings(context, applied(target, initial), ids, 0, values, start))
+        }
+    } else { _ -> None };
     if {
         explicit != None and (bindings.size() != data.variables.length() or data.variables.is_empty()) -> None;
         _ -> Some(Instantiation {bindings: bindings, result: Some(applied(target, bindings))})
@@ -358,7 +396,7 @@ unused_slots(doc: Document, origin: Int, result: Int, ids: List[Int], bindings: 
             unused_slots(doc, origin, result, more, bindings)
     }.
 
-inferred(context: Context, ids: List[Int], args: List[Int], values: Map[Int, ValueType], state: Inference): Map[Int, ValueType] ->
+inferred(context: Context, ids: List[Int], args: List[Int], values: Map[Int, ValueType], state: Inference): Inference ->
     let doc = context.sources[state.origin].doc;
     case {ids, args} {
         {[id | more], [arg | rest]} ->
@@ -367,9 +405,15 @@ inferred(context: Context, ids: List[Int], args: List[Int], values: Map[Int, Val
                 {Some(formal), Some(actual)} -> infer_type(context, state, type_at(context, state.origin, formal), actual, 0);
                 _ -> state
             };
-            let following = if { doc.tree.nodes[id].kind == Kind.REST_PARAM -> ids; _ -> more };
-            inferred(context, following, rest, values, next);
-        _ -> state.bindings
+            // A homogeneous tail may still receive its element type from
+            // context. It cannot erase a conflict in the fixed prefix.
+            let tail = doc.tree.nodes[id].kind == Kind.REST_PARAM;
+            let checked = if {
+                tail and next.conflict and not state.conflict -> next {conflict: false, first_conflict: None};
+                _ -> next
+            };
+            inferred(context, if { tail -> ids; _ -> more }, rest, values, checked);
+        _ -> state
     }.
 
 /**
@@ -382,21 +426,29 @@ pub receiver_types(context: Context, origin: Int, head: Signature, receiver: Opt
     when {
         Some(id) <- head.receiver;
         Some(annotation) <- doc.formal_annotation(id)
-    } else {
-        _ -> empty
-    };
+    } else { empty };
     let formal = type_at(context, origin, annotation);
     let subject = if { mode == InferenceMode.SIGNATURE -> Some(formal); _ -> receiver };
     when {
         Some(actual) <- subject;
         Some(owner) <- actual.owner;
         Some(data) <- context.sources[owner.module_id].data.get(owner.declaration)
-    } else {
-        _ -> empty
-    };
+    } else { empty };
     if {
         data.contract != None -> arguments(context, actual, owner, data.variables);
         formal.owner != actual.owner or data.variables.is_empty() -> empty;
+        // A local method inherits the declaration's own slots in order.
+        // Resolving their spelling again can capture a module-level type.
+        doc.tree.nodes[id].anchor.tag == Tag.IMPL -> if {
+            mode == InferenceMode.SIGNATURE ->
+                // Inherited binders need the same runtime witnesses as
+                // variables inferred from an explicit receiver annotation.
+                case declared_parameters(context, owner.module_id, doc, data.variables, empty, inherited = true) {
+                    Some(scope) -> scope;
+                    None -> empty
+                };
+            _ -> arguments(context, actual, owner, data.variables)
+        };
         _ -> align_receiver(context, origin, formal, actual, mode)
     }.
 
@@ -407,7 +459,29 @@ pub align_receiver(context: Context, origin: Int, formal: ValueType, actual: Val
 pub from_inputs(context: Context, origin: Int, head: Signature, inputs: List[Int], values: Map[Int, ValueType]): Map[Int, ValueType] ->
     let initial = Inference {mode: InferenceMode.RECEIVER, origin: origin, names: Set[Int](),
         seen: Set[Int](), bindings: Map[Int, ValueType]()};
-    inferred(context, head.parameters, inputs, values, initial).
+    inferred(context, head.parameters, inputs, values, initial).bindings.
+
+/**
+ * A declaration introduces a fresh type variable. Looking up its name
+ * as an argument can capture an unrelated declaration in the module.
+ * Widths and implicit trait parameters retain their typed representation.
+ */
+declared_parameters(context: Context, origin: Int, doc: Document, ids: List[Int], bindings: Map[Int, ValueType],
+    inherited: Bool = false): Option[Map[Int, ValueType]] ->
+    case ids {
+        [] -> Some(bindings);
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            when { Some(value) <- if {
+                node.anchor.tag == Tag.CONST -> if { width_binder(doc, id) -> width_argument(context {current: origin}, id); _ -> None };
+                node.kind == Kind.GENERIC or node.kind == Kind.BINDING ->
+                    let parameter = ValueType(origin, id);
+                    Some(if { inherited -> parameter.as_receiver_parameter(); _ -> parameter });
+                _ -> Some(type_at(context, origin, id))
+            } } else { _ -> None };
+            let _slot = bindings.put(binder(doc, id), value);
+            declared_parameters(context, origin, doc, more, bindings, inherited)
+    }.
 
 /**
  * A read-only observation whose result is independent of every element
@@ -418,12 +492,12 @@ pub abstract_collection(context: Context, item: ValueType): ValueType ->
     when {
         Some(owner) <- item.owner;
         Some(data) <- context.sources[owner.module_id].data.get(owner.declaration)
-    } else {
-        _ -> item
-    };
-    let local = Context(context.sources, owner.module_id, context.scopes, context.layouts);
+    } else { item };
     let doc = context.sources[owner.module_id].doc;
-    applied(owner, specified(local, doc, data.variables, data.variables, Map[Int, ValueType]())).
+    when {
+        Some(bindings) <- declared_parameters(context, owner.module_id, doc, data.variables, Map[Int, ValueType]())
+    } else { item };
+    applied(owner, bindings).
 
 /**
  * Generic method parameters belong to the declaration, even when a
@@ -432,15 +506,17 @@ pub abstract_collection(context: Context, item: ValueType): ValueType ->
 pub method_scope(context: Context, origin: Int, generics: List[Int], bindings: Map[Int, ValueType]): Map[Int, ValueType] ->
     if {
         generics.is_empty() -> bindings;
-        _ ->
-            let local = Context(context.sources, origin, context.scopes, context.layouts);
-            specified(local, context.sources[origin].doc, generics, generics, bindings)
+        _ -> case declared_parameters(context, origin, context.sources[origin].doc, generics, bindings) {
+            Some(scope) -> scope;
+            None -> bindings
+        }
     }.
 
 /**
  * The enclosing contract can bind variables absent from the receiver,
  * as in Decode[Packet[T]] for Reader. Share their identity between the
- * contract and its methods. A receiver binding always takes precedence.
+ * contract and its methods. Explicit evidence owns the binder even
+ * when the receiver also uses that name.
  */
 contract_parameters(context: Context, origin: Int, head: Signature): List[{Int, ValueType}] ->
     when {
@@ -449,17 +525,50 @@ contract_parameters(context: Context, origin: Int, head: Signature): List[{Int, 
     } else { _ -> [] };
     header.parameters.
 
-extend_scope(entries: List[{Int, ValueType}], bindings: Map[Int, ValueType]): Map[Int, ValueType] ->
+extend_scope(context: Context, entries: List[{Int, ValueType}], bindings: Map[Int, ValueType]): Map[Int, ValueType] ->
     case entries {
         [] -> bindings;
         [{key, value} | more] ->
-            let _slot = if { bindings.contains_key(key) -> Unit; _ -> bindings.put(key, value) };
-            extend_scope(more, bindings)
+            let _slot = if {
+                bindings.contains_key(key) and context.sources[value.module_id].doc.tree.nodes[value.node].kind != Kind.GENERIC -> Unit;
+                _ -> bindings.put(key, value)
+            };
+            extend_scope(context, more, bindings)
     }.
+
+/** Associated constants have no receiver parameter of their own. Use the
+ * implementation's subject and trait arguments to scope their initializers. */
+pub implementation_scope(context: Context, ids: List[Int]): Map[Int, ValueType] ->
+    let origin = context.current;
+    when { [interface, subject | _] <- ids } else { _ -> context.variables };
+    let receiver = type_at(context, origin, subject);
+    let contract = type_at(context, origin, interface);
+    let initial = align_receiver(context, origin, receiver, receiver, InferenceMode.SIGNATURE);
+    extend_scope(context, align_receiver(context, origin, contract, contract, InferenceMode.SIGNATURE).entries(), initial).
+
+/**
+ * A trait can introduce the receiver's constructor without defining
+ * its data layout. Infer the free parameters of each argument using
+ * the same rules as a nominal receiver, including nested callbacks.
+ */
+pub abstract_receiver_scope(context: Context, ids: List[Int]): Map[Int, ValueType] ->
+    let doc = context.sources[context.current].doc;
+    when {
+        [receiver | _] <- ids;
+        Kind.RECEIVER <- doc.tree.nodes[receiver].kind;
+        Some(annotation) <- doc.formal_annotation(receiver);
+        Some(name) <- outer_name(doc, annotation);
+        Some(bound) <- context.variables.get(name.symbol);
+        true <- bound_slots(context, bound) > 0
+    } else { _ -> context.variables };
+    let args = [type_at(context, context.current, id) | id <- doc.type_arguments(annotation)];
+    let start = Inference {mode: InferenceMode.SIGNATURE, origin: context.current, names: Set[Int](),
+        seen: Set[Int](), bindings: context.variables};
+    callback_inputs(context, start, args, args, 0).bindings.
 
 pub signature_scope(context: Context, origin: Int, head: Signature): Map[Int, ValueType] ->
     let initial = receiver_types(context, origin, head, None, InferenceMode.SIGNATURE);
-    let enclosing = extend_scope(contract_parameters(context, origin, head), initial);
+    let enclosing = extend_scope(context, contract_parameters(context, origin, head), initial);
     method_scope(context, origin, head.generics, enclosing).
 
 /**
@@ -472,7 +581,7 @@ pub from_result(context: Context, origin: Int, head: Signature, receiver: Map[In
     } else {
         _ -> None
     };
-    let names = variables(context.sources[origin].doc, head.call_generics(), Set[Int]());
+    let names = binder_names(context.sources[origin].doc, head.call_generics(), Set[Int]());
     let initial = Inference {mode: InferenceMode.DECLARED, origin: origin, names: names, seen: Set[Int](), bindings: receiver};
     let inferred = infer_type(context, initial, type_at(context, origin, id), actual, 0);
     Some(Instantiation {bindings: inferred.bindings, result: Some(substitute(context, origin, id, inferred.bindings))}).
@@ -492,39 +601,92 @@ open_names(doc: Document, ids: List[Int], bound: Map[Int, ValueType], names: Set
     }.
 
 /**
- * Each callback resumes the same constraints. A contradictory result
- * stays contradictory even if a later sibling supplies another value.
+ * The type a callback consumes can fill a hole until another callback
+ * produces a value. Keep the two sets of seen variables separate.
+ * Results determine the final input type regardless of argument order.
+ * Two incompatible annotations or two incompatible results still fail.
  */
 pub struct CallbackInference {
     #state: Inference,
     #inputs: List[Int],
+    #produced: Set[Int] = Set[Int](),
+
+    impl {
+        /**
+         * Only the selected declaration can learn from a lambda. The parameter
+         * annotations belong to the caller. An unannotated parameter or a
+         * pattern still receives its type from the contextual signature.
+         */
+        pub before_body(context: Context, head: Signature, position: Int,
+            lambda: Int): Option[{CallbackInference, Instantiation}] ->
+            let state = #state;
+            let doc = context.sources[state.origin].doc;
+            let caller = context.sources[context.current].doc;
+            when {
+                true <- position >= 0 and position < head.parameters.length();
+                Some(annotated) <- doc.formal_annotation(head.parameters[position]);
+                [_ | inputs] <- callback(context, type_at(context, state.origin, annotated));
+                [group, _] <- caller.children(lambda);
+                slots <- caller.children(group);
+                true <- slots.length() == inputs.length();
+                open <- if {
+                    #produced.is_empty() -> state.names;
+                    _ -> state.names.filter((key) -> not #produced.contains(key))
+                };
+                Some(solved) <- annotated_inputs(context, slots, inputs, state {names: open})
+            } else { _ -> None };
+            updated(context, head, solved {names: state.names}).
+
+        pub after_result(context: Context, head: Signature, position: Int,
+            actual: ValueType): Option[{CallbackInference, Instantiation}] ->
+            let state = #state;
+            let doc = context.sources[state.origin].doc;
+            when {
+                true <- position >= 0 and position < head.parameters.length();
+                Some(annotated) <- doc.formal_annotation(head.parameters[position]);
+                [result | _] <- callback(context, type_at(context, state.origin, annotated))
+            } else {
+                _ -> None
+            };
+            let solved = infer_type(context, state {seen: #produced}, result, actual, 0);
+            let next = CallbackInference {#state, #inputs, #produced: solved.seen};
+            next.updated(context, head, solved {seen: state.seen}).
+
+        updated(context: Context, head: Signature,
+            solved: Inference): Option[{CallbackInference, Instantiation}] ->
+            let output = case head.result {
+                Some(id) -> Some(substitute(context, solved.origin, id, solved.bindings));
+                None -> None
+            };
+            let instance = Instantiation {bindings: solved.bindings, result: output, inputs: #inputs, conflict: solved.conflict};
+            Some({CallbackInference {#inputs, #produced, #state: solved}, instance}).
+    }
 }.
 
 pub callback_inference(context: Context, origin: Int, head: Signature, current: Instantiation): Option[CallbackInference] ->
     let names = open_names(context.sources[origin].doc, head.call_generics(), current.bindings, Set[Int]());
     if {
-        names.is_empty() -> None;
+        names.is_empty() or current.conflict -> None;
         _ -> Some(CallbackInference(Inference {mode: InferenceMode.DECLARED, origin, names,
             seen: Set[Int](), bindings: current.bindings}, current.inputs))
     }.
 
-pub (progress: CallbackInference) after_result(context: Context, head: Signature, position: Int,
-    actual: ValueType): Option[{CallbackInference, Instantiation}] ->
-    let state = progress.#state;
-    let doc = context.sources[state.origin].doc;
+annotated_inputs(context: Context, slots: List[Int], inputs: List[ValueType], state: Inference): Option[Inference] ->
     when {
-        true <- position >= 0 and position < head.parameters.length();
-        Some(annotated) <- doc.formal_annotation(head.parameters[position]);
-        [result | _] <- callback(context, type_at(context, state.origin, annotated))
-    } else {
-        _ -> None
-    };
-    let solved = infer_type(context, state, result, actual, 0);
-    let output = case head.result {
-        Some(id) -> Some(substitute(context, state.origin, id, solved.bindings));
-        None -> None
-    };
-    Some({CallbackInference(solved, progress.#inputs), Instantiation(solved.bindings, output, progress.#inputs)}).
+        [id | more] <- slots;
+        [formal | rest] <- inputs
+    } else { _ -> None };
+    let doc = context.sources[context.current].doc;
+    when {
+        Kind.PARAM <- doc.tree.nodes[id].kind;
+        Some(typed) <- doc.formal_annotation(id)
+    } else { _ -> annotated_inputs(context, more, rest, state) };
+    let actual = substitute(context, context.current, typed, context.variables);
+    let next = infer_type(context, state, formal, actual, 0);
+    case annotated_inputs(context, more, rest, next) {
+        None -> Some(next);
+        solved -> solved
+    }.
 
 pub bind_argument(current: Instantiation, bound: Constraint, inputs: List[Int], values: Map[Int, ValueType]): Option[Instantiation] ->
     case bound.argument {
@@ -594,6 +756,40 @@ pub from_constraint(context: Context, origin: Int, head: Signature, current: Ins
     };
     Some(Instantiation {bindings: solved.bindings, result, inputs: pending}).
 
+/** A generic decoder can leave the result of a constructor callback
+ * open. First constrain the child's own parameters from the callback
+ * inputs. Then use that applied type to solve the decoder's open slots.
+ * The two declarations have separate type-variable namespaces. */
+pub from_layout(context: Context, origin: Int, head: Signature, current: Instantiation, annotation: Int,
+    target: Owner, fields: List[Slot]): Instantiation ->
+    let names = open_names(context.sources[origin].doc, head.call_generics(), current.bindings, Set[Int]());
+    when {
+        false <- names.is_empty();
+        [_ | inputs] <- callback(context, substitute(context, origin, annotation, current.bindings));
+        true <- inputs.length() == fields.length();
+        source <- context.sources[target.module_id];
+        Some(data) <- source.data.get(target.declaration);
+        unbound <- applied(target, Map[Int, ValueType]());
+        params <- [value | field <- fields, Some({_, value}) <- [declared_slot(context, unbound, field, field.path)]];
+        true <- params.length() == inputs.length()
+    } else { current };
+    let child = Inference {mode: InferenceMode.DECLARED, origin: target.module_id,
+        names: binder_names(source.doc, data.variables, Set[Int]()), seen: Set[Int](), bindings: Map[Int, ValueType]()};
+    let inferred = callback_inputs(context, child, params, inputs, 0);
+    when {
+        true <- inferred.bindings.size() == data.variables.length();
+        result <- applied(target, inferred.bindings);
+        actual <- [value | field <- fields, Some({_, value}) <- [declared_slot(context, result, field, field.path)]];
+        true <- actual.length() == inputs.length()
+    } else { current };
+    let outer = Inference {mode: InferenceMode.DECLARED, origin, names, seen: Set[Int](), bindings: current.bindings};
+    let solved = callback_inputs(context, outer, callback(context, type_at(context, origin, annotation)), [result | actual], 0);
+    let value = case head.result {
+        Some(id) -> Some(substitute(context, origin, id, solved.bindings));
+        None -> None
+    };
+    current {bindings: solved.bindings, result: value}.
+
 /**
  * Infer only still-open variables from a named callback. The return
  * type and parameters belong to the callback's defining document.
@@ -606,9 +802,7 @@ pub from_named(context: Context, origin: Int, head: Signature, current: Instanti
         false <- names.is_empty();
         Some(result) <- actual.result;
         [output | inputs] <- formals
-    } else {
-        _ -> current
-    };
+    } else { current };
     let initial = Inference {mode: InferenceMode.DECLARED, origin: origin, names: names, seen: Set[Int](), bindings: current.bindings};
     let first = infer_type(context, initial, output, type_at(context, source, result), 0);
     let solved = named_parameters(context, source, inputs, actual.parameters, first);
@@ -623,9 +817,7 @@ named_parameters(context: Context, source: Int, inputs: List[ValueType], params:
         [formal | more] <- inputs;
         [param | rest] <- params;
         Some(annotation) <- context.sources[source].doc.formal_annotation(param)
-    } else {
-        _ -> state
-    };
+    } else { state };
     let next = infer_type(context, state, formal, type_at(context, source, annotation), 0);
     named_parameters(context, source, more, rest, next).
 
@@ -718,7 +910,7 @@ open_contract(entries: List[{Int, ValueType}], initial: Map[Int, ValueType], nam
 pub instantiate(context: Context, origin: Int, head: Signature, receiver: Option[Map[Int, ValueType]], explicit: Option[ExplicitArguments],
     arguments: List[Int], values: Map[Int, ValueType]): Instantiation ->
     let doc = context.sources[origin].doc;
-    let declared = variables(doc, head.call_generics(), Set[Int]());
+    let declared = binder_names(doc, head.call_generics(), Set[Int]());
     let initial = case receiver {
         Some(bound) -> bound;
         None -> case head.result {
@@ -731,16 +923,29 @@ pub instantiate(context: Context, origin: Int, head: Signature, receiver: Option
     // introduced by the enclosing impl are inferred from the same inputs.
     let parameters = contract_parameters(context, origin, head);
     let names = open_contract(parameters, initial, declared);
-    let {fixed, pending} = case explicit {
-        Some(args) ->
-            let supplied = specified(context, doc, args.binders(head.generics), args.parameters, initial);
-            {supplied, open_contract(parameters, supplied, Set[Int]())};
-        None -> {initial, names}
+    when {
+        Some(fixed) <- case explicit {
+            Some(args) -> specified(context, doc, args.binders(head.generics), args.parameters, initial);
+            None -> Some(initial)
+        }
+    } else { _ -> Instantiation(initial, None, conflict = true) };
+    let pending = case explicit {
+        Some(_) -> open_contract(parameters, fixed, Set[Int]());
+        None -> names
     };
-    let bindings = if {
-        pending.is_empty() and (explicit != None or receiver == None or arguments.is_empty() or initial.is_empty()) -> fixed;
-        _ -> inferred(context, head.parameters, arguments, values,
-            Inference {mode: InferenceMode.DECLARED, origin, names: pending, seen: Set[Int](), bindings: fixed})
+    let {bindings, conflict} = if {
+        pending.is_empty() and (explicit != None or receiver == None or arguments.is_empty() or initial.is_empty()) -> {fixed, false};
+        _ ->
+            let solved = inferred(context, head.parameters, arguments, values,
+                Inference {mode: InferenceMode.DECLARED, origin, names: pending, seen: Set[Int](), bindings: fixed});
+            case solved.first_conflict {
+                None -> {solved.bindings, solved.conflict};
+                Some(_) where fixed_conflict(doc, head.parameters, solved, Set[Int]()) -> {solved.bindings, true};
+                Some({key, prior}) ->
+                    let failed = solved.bindings;
+                    let _prior = failed.put(key, prior);
+                    {failed, true}
+            }
     };
     let result = case head.result {
         None -> None;
@@ -761,7 +966,29 @@ pub instantiate(context: Context, origin: Int, head: Signature, receiver: Option
         explicit == None and not head.constraints.is_empty() -> input_slots(doc, head.call_generics(), initial, bindings, []);
         _ -> []
     };
-    Instantiation {bindings: witnessed, result, inputs}.
+    Instantiation {bindings: witnessed, result, inputs, conflict}.
+
+/**
+ * Two ordinary parameters declared as the same bare binder must agree
+ * independently of the result. Report that ambiguity on the whole call.
+ * Nested mismatches instead use the first binding to locate the bad input.
+ */
+fixed_conflict(doc: Document, params: List[Int], state: Inference, missing: Set[Int]): Bool ->
+    case params {
+        [] -> false;
+        [id | more] -> when {
+            Kind.PARAM <- doc.tree.nodes[id].kind;
+            Some(annotation) <- doc.formal_annotation(id);
+            node <- doc.tree.nodes[annotation];
+            true <- node.first == annotation - 1 and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME;
+            key <- node.anchor.symbol;
+            true <- state.seen.contains(key) and not state.bindings.contains_key(key)
+        } else { _ -> fixed_conflict(doc, more, state, missing) };
+        if {
+            missing.contains(key) -> true;
+            _ -> (missing.add(key); fixed_conflict(doc, more, state, missing))
+        }
+    }.
 
 /**
  * A function value has a checked shape even though its executable target
@@ -774,3 +1001,12 @@ pub indirect(context: Context, item: ValueType, arity: Int): Option[Instantiatio
             Some(Instantiation {bindings: item.bindings, result: Some(result)});
         _ -> None
     }.
+
+/** Keep an unsolved callback slot attached to its own declaration. A
+ * caller may have an unrelated type parameter with the same spelling.
+ * Do not publish these placeholders as inferred arguments. */
+pub callback_type(context: Context, origin: Int, head: Signature, typed: Int, bindings: Map[Int, ValueType]): ValueType ->
+    let doc = context.sources[origin].doc;
+    let missing = [{binder(doc, id), type_at(context, origin, id)} | id <- head.generics, not bindings.contains_key(binder(doc, id))];
+    let local = if { missing.is_empty() -> bindings; _ -> bindings.entries().concat(missing).to_map() };
+    substitute(context, origin, typed, local).

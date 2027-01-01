@@ -1,7 +1,11 @@
-import std.core.{Error, Option, Result, Unit}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, Unit}.
+import std.io.ConsoleInput.
+import std.vm.Bytes.
 
 /**
- * Portable console output.
+ * Portable console input and output.
  *
  * `std.io.Console` exposes target-neutral console operations. Backends own
  * the concrete runtime calls needed to implement these operations.
@@ -40,6 +44,18 @@ pub println(value: String): Unit.
 @compiler.intrinsic
 pub eprintln(value: String): Unit.
 
+const InvalidLimit = "console.invalid_limit".
+const InputFailure = "console.io".
+const LineLimit = "console.line_limit".
+const InvalidText = "console.invalid_utf8".
+
+content_size(raw: Bytes, size: Int): Int ->
+    if {
+        raw.read_uint_be((size - 1) * 8, 8) != 10 -> size;
+        size > 1 and raw.read_uint_be((size - 2) * 8, 8) == 13 -> size - 2;
+        _ -> size - 1
+    }.
+
 /**
  * Reads one bounded UTF-8 line from the application's standard input.
  *
@@ -49,5 +65,24 @@ pub eprintln(value: String): Unit.
  * input/encoding/limit error, callers should close the stream. This operation
  * can wait for input and is VM-owned; it never reads a helper's RPC channel.
  */
-@compiler.intrinsic
-pub read_line(max_bytes: Int): Result[Option[String], Error].
+pub read_line(max_bytes: Int): Result[Option[String], Error] ->
+    when {
+        true <- max_bytes >= 1 and max_bytes <= 1_048_576;
+        Some(raw) <- ConsoleInput.read(max_bytes);
+        size <- raw.length()
+    } else {
+        false -> Err(Error(InvalidLimit, "Line bound must be between 1 and 1048576 bytes."));
+        None -> Err(Error(InputFailure, "Cannot read standard input."))
+    };
+    if {
+        size == 0 -> Ok(None);
+        _ ->
+            let count = content_size(raw, size);
+            if {
+                count > max_bytes -> Err(Error(LineLimit, "Input line exceeds the configured byte bound."));
+                _ -> case raw.slice(0, count).to_utf8() {
+                    Ok(line) -> Ok(Some(line));
+                    Err(_) -> Err(Error(InvalidText, "Input line is not UTF-8."))
+                }
+            }
+    }.

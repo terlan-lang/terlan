@@ -1,0 +1,254 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.LibraryProbe.{DirectoryFiles, Listing, ModuleFile, Present, Query, Reply, local}.
+import frontend.linking.Modules.{Failure}.
+import frontend.packages.Discovery.{Plan}.
+import frontend.packages.GitPin.{GitPin, object_id}.
+import frontend.packages.Lockfile.{Locked}.
+import frontend.packages.{Checkout, HealthCheck, Paths, ServiceSettings, SourceRoot}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
+import vm.image.{Codebook, Writer}.
+
+/**
+ * Carry source identity and verifier policy with each root across the planning boundary.
+ * Keep dependency and entry roots separate, including empty listings.
+ */
+module frontend.transfer.RootPlan.
+
+errors(): Codebook[DiagnosticCode] ->
+    Codebook[DiagnosticCode]([
+        DiagnosticCode.MANIFEST_DEPENDENCY, DiagnosticCode.MANIFEST_DUPLICATE,
+        DiagnosticCode.MANIFEST_REQUIRED, DiagnosticCode.MANIFEST_SYNTAX,
+        DiagnosticCode.MANIFEST_UNSUPPORTED, DiagnosticCode.PACKAGE_CONFLICT,
+        DiagnosticCode.PACKAGE_CYCLE, DiagnosticCode.PACKAGE_LIMIT,
+        DiagnosticCode.PACKAGE_READ, DiagnosticCode.PACKAGE_ROOT,
+        DiagnosticCode.MANIFEST_VERIFIER, DiagnosticCode.PACKAGE_LOCK,
+        DiagnosticCode.PACKAGE_CHECKOUT, DiagnosticCode.PACKAGE_VERIFIER,
+        DiagnosticCode.MANIFEST_COMPILER, DiagnosticCode.MANIFEST_ADAPTER,
+        DiagnosticCode.MANIFEST_LIMITS, DiagnosticCode.MANIFEST_HEALTH
+    ]).
+
+paths(out: Writer, files: List[String]): Writer ->
+    case files {
+        [] -> out;
+        [path | more] -> paths(out.text(path), more)
+    }.
+
+write_pin(out: Writer, pin: GitPin): Writer ->
+    out.text(pin.alias).text(pin.url).text(pin.revision).
+
+identity(out: Writer, root: SourceRoot): Writer ->
+    let selected = case root.sql_verifier {
+        Some(pin) -> write_pin(out.number(1), pin);
+        None -> out.number(0)
+    };
+    case root.checkout {
+        None -> selected.number(0);
+        Some(cache) ->
+            let entry = cache.locked;
+            write_pin(selected.number(1), entry.pin).text(cache.path).text(entry.name).text(entry.tree)
+    }.
+
+roots(out: Writer, items: List[SourceRoot]): Result[Writer, Failure] ->
+    case items {
+        [] -> Ok(out);
+        [root | more] ->
+            let header = out.text(root.path);
+            let name_tag = case root.namespace {
+                None -> header.number(0);
+                Some(name) -> header.number(1).text(name)
+            };
+            let tagged = identity(name_tag, root);
+            case root.files() {
+                Ok(files) -> roots(paths(tagged.number(files.length()), files), more);
+                Err(problem) where problem.issue.code == DiagnosticCode.PACKAGE_ROOT ->
+                    roots(tagged.number(-1), more);
+                Err(problem) -> Err(problem)
+            }
+    }.
+
+pub encode(result: Result[Plan, Failure]): Bytes ->
+    when {
+        Ok(plan) <- result;
+        Ok(first) <- roots(Writer().number(1).number(plan.libraries.length()), plan.libraries);
+        Ok(done) <- roots(first.number(plan.application.length()), plan.application)
+    } else {
+        Err(problem) ->
+            let issue = problem.issue;
+            when {
+                None <- issue.counts;
+                None <- issue.constructor_argument;
+                None <- issue.constructor_parameter;
+                None <- issue.type_detail;
+                false <- issue.persistent_layout;
+                Some(head) <- errors().write(Writer().number(0), issue.code)
+            } else { _ -> Bytes.from_utf8("") };
+            head.text(problem.path).text(problem.text).pair({issue.start, issue.stop}).finish()
+    };
+    let service = plan.service;
+    let limits = done.slot(service.max_request_bytes).slot(service.max_body_bytes);
+    case service.health {
+        None -> limits.number(0).finish();
+        Some(check) -> limits.number(1).text(check.path).pair({check.interval_secs, check.timeout_secs}).finish()
+    }.
+
+read_paths(input: Reader, count: Int, files: List[String]): Option[{List[String], Reader}] ->
+    if {
+        count == 0 -> Some({files, input});
+        _ ->
+            when { Some({path, next}) <- input.text(); true <- path != "" } else { _ -> None };
+            let _file = files.push(path);
+            read_paths(next, count - 1, files)
+    }.
+
+read_namespace(input: Reader): Option[{Option[String], Reader}] ->
+    case input.number() {
+        Some({0, next}) -> Some({None, next});
+        Some({1, start}) -> case start.text() {
+            Some({name, next}) where name != "" -> Some({Some(name), next});
+            _ -> None
+        };
+        _ -> None
+    }.
+
+read_pin(input: Reader): Option[{Option[GitPin], Reader}] ->
+    when { Some({tag, start}) <- input.number() } else { _ -> None };
+    if {
+        tag == 0 -> Some({None, start});
+        _ ->
+            when {
+                true <- tag == 1;
+                Some({alias, a}) <- start.text();
+                Some({url, b}) <- a.text();
+                Some({revision, end}) <- b.text();
+                pin <- GitPin(alias, url, revision);
+                true <- pin.valid()
+            } else { _ -> None };
+            Some({Some(pin), end})
+    }.
+
+read_checkout(input: Reader, root: String): Option[{Option[Checkout], Reader}] ->
+    when { Some({selection, offset}) <- read_pin(input) } else { _ -> None };
+    when { Some(pin) <- selection } else { _ -> Some({None, offset}) };
+    when {
+        Some({path, a}) <- offset.text();
+        suffix <- ".terlan/packages/git/" + pin.revision;
+        true <- path == suffix or path.ends_with("/" + suffix);
+        true <- Paths.normalize(path) == path and Paths.normalize(root) == root and (root == path or root.starts_with(path + "/"));
+        Some({name, b}) <- a.text();
+        true <- name != "";
+        Some({tree, end}) <- b.text();
+        true <- object_id(tree)
+    } else { _ -> None };
+    Some({Some(Checkout(path, Locked(pin, name, tree))), end}).
+
+read_roots(input: Reader, count: Int, items: List[SourceRoot]): Option[{List[SourceRoot], Reader}] ->
+    if {
+        count == 0 -> Some({items, input});
+        _ ->
+            when {
+                Some({path, a}) <- input.text();
+                true <- path != "";
+                Some({namespace, b}) <- read_namespace(a);
+                Some({verifier, policy}) <- read_pin(b);
+                Some({checkout, origin}) <- read_checkout(policy, path);
+                Some({n, c}) <- origin.number();
+                true <- n >= -1 and n <= c.remaining();
+                Some({files, next}) <- read_paths(c, if { n == -1 -> 0; _ -> n }, [])
+            } else { _ -> None };
+            let root = if {
+                n == -1 -> SourceRoot(path, namespace, Some(Err(Failure(path, DiagnosticCode.PACKAGE_ROOT))));
+                _ -> SourceRoot(path, namespace, Some(Ok(files)))
+            };
+            let _root = items.push(root {checkout, sql_verifier: verifier});
+            read_roots(next, count - 1, items)
+    }.
+
+read_health(input: Reader): Option[{Option[HealthCheck], Reader}] ->
+    case input.number() {
+        Some({0, end}) -> Some({None, end});
+        Some({1, start}) ->
+            when {
+                Some({path, offset}) <- start.text();
+                Some({{interval, timeout}, end}) <- offset.pair();
+                check <- HealthCheck(path, interval, timeout);
+                true <- check.valid()
+            } else { _ -> None };
+            Some({Some(check), end});
+        _ -> None
+    }.
+
+pub decode(data: Bytes): Option[Result[Plan, Failure]] ->
+    when { true <- data.length() <= reply_bytes() } else { _ -> None };
+    case Reader(data).number() {
+        Some({1, body}) ->
+            when {
+                Some({n, a}) <- body.count();
+                Some({libraries, b}) <- read_roots(a, n, []);
+                Some({m, c}) <- b.count();
+                Some({application, d}) <- read_roots(c, m, []);
+                Some({request, e}) <- d.slot();
+                Some({payload, f}) <- e.slot();
+                Some({health, end}) <- read_health(f);
+                service <- ServiceSettings(request, payload, health);
+                true <- service.valid_limits() and end.remaining() == 0
+            } else { _ -> None };
+            Some(Ok(Plan(libraries, application, service)));
+        Some({0, body}) ->
+            when {
+                Some({code, a}) <- errors().read(body);
+                Some({path, b}) <- a.text();
+                Some({text, c}) <- b.text();
+                Some({{start, stop}, end}) <- c.pair();
+                true <- start >= 0 and stop >= start and stop <= text.byte_size() and end.remaining() == 0;
+                problem <- Failure(path, text, start, code);
+                true <- problem.issue.stop == stop
+            } else { _ -> None };
+            Some(Err(problem));
+        _ -> None
+    }.
+
+/**
+ * Library probes follow the import walk, after the manifest graph.
+ * Bind the response to the requested operation and exact path. Empty
+ * directories are successful listings and missing files are valid misses.
+ */
+pub arguments(query: Query): List[String] ->
+    case query {
+        ModuleFile(path) -> ["file", path];
+        DirectoryFiles(path) -> ["directory", path]
+    }.
+
+pub probe(query: Query): Bytes ->
+    let response = local(query);
+    case {query, response} {
+        {ModuleFile(path), Present(found)} -> Writer().text(path).number(if { found -> 1; _ -> 0 }).finish();
+        {DirectoryFiles(path), Listing(None)} -> Writer().text(path).number(2).finish();
+        {DirectoryFiles(path), Listing(Some(files))} ->
+            paths(Writer().text(path).number(3).number(files.length()), files).finish();
+        _ -> Bytes.from_utf8("")
+    }.
+
+pub reply(query: Query, data: Bytes): Option[Reply] ->
+    when {
+        true <- data.length() <= reply_bytes();
+        Some({path, start}) <- Reader(data).text();
+        Some({code, body}) <- start.number()
+    } else { _ -> None };
+    case query {
+        ModuleFile(file) where path == file and body.remaining() == 0 and (code == 0 or code == 1) ->
+            Some(Present(code == 1));
+        DirectoryFiles(dir) where path == dir and code == 2 and body.remaining() == 0 -> Some(Listing(None));
+        DirectoryFiles(dir) where path == dir and code == 3 ->
+            when {
+                Some({n, first}) <- body.count();
+                Some({files, end}) <- read_paths(first, n, []);
+                true <- end.remaining() == 0
+            } else { _ -> None };
+            Some(Listing(Some(files)));
+        _ -> None
+    }.

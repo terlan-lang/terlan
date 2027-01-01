@@ -1,0 +1,175 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Imports.{Dependencies}.
+import frontend.linking.LinkIndex.
+import frontend.linking.Modules.{Failure}.
+import std.collections.{List, Map}.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
+import vm.image.Writer.
+
+/**
+ * Only source ordinals cross this boundary. One empty argument ends
+ * each importer's ordered row, including scripts and isolated modules.
+ * No document, path, symbol table or capability travels with an edge.
+ */
+module frontend.transfer.Dependents.
+
+targets(ids: List[Int], words: List[String]): List[String] ->
+    case ids {
+        [] -> (words.push(""); words);
+        [id | more] -> (words.push(id.to_string()); targets(more, words))
+    }.
+
+arguments(rows: List[Dependencies], words: List[String]): List[String] ->
+    case rows {
+        [] -> words;
+        [row | more] -> arguments(more, targets(row.unique, words))
+    }.
+
+pack(entries: List[{Int, List[Int]}], output: Writer): Bytes ->
+    case entries {
+        [] ->
+            let data = output.finish();
+            if { data.length() <= reply_bytes() -> data; _ -> Bytes.from_utf8("") };
+        [{target, users} | more] -> pack(more, output.number(target).ids(users))
+    }.
+
+transpose(words: List[String], importer: Int, ids: List[Int], incoming: Map[Int, List[Int]]): Bytes ->
+    case words {
+        [] where ids.is_empty() -> pack(incoming.entries(), Writer().number(importer));
+        ["" | more] -> transpose(more, importer + 1, [], LinkIndex.record(incoming, importer, ids));
+        [word | more] ->
+            when { Some(id) <- Int.from_string(word); true <- id >= 0 } else { _ -> Bytes.from_utf8("") };
+            let _id = ids.push(id);
+            transpose(more, importer, ids, incoming);
+        _ -> Bytes.from_utf8("")
+    }.
+
+pub encode(words: List[String]): Bytes ->
+    when {
+        [offset | rest] <- words;
+        Some(first) <- Int.from_string(offset);
+        true <- first >= 0 and first <= 2147483647
+    } else { _ -> Bytes.from_utf8("") };
+    transpose(rest, first, [], Map[Int, List[Int]]()).
+
+/**
+ * Consume one importer from the worker's list for every original edge.
+ * Read a target exactly at its first occurrence so that even insertion
+ * order is checked. An empty list cannot be replayed as a fresh entry.
+ */
+struct Check {
+    input: Reader,
+    incoming: Map[Int, List[Int]] = Map[Int, List[Int]](),
+    pending: Map[Int, List[Int]] = Map[Int, List[Int]](),
+
+    impl {
+        consume(importer: Int, ids: List[Int]): Option[Check] ->
+            case ids {
+                [] -> Some(Check {input, incoming, pending});
+                [target | more] ->
+                    let waiting = pending;
+                    let links = incoming;
+                    let first = not links.contains_key(target);
+                    when {
+                        Some({users, rest_input}) <- if {
+                            first -> when {
+                                Some({key, body}) <- input.number();
+                                true <- key == target;
+                                Some({items, next}) <- body.ids()
+                            } else { _ -> None };
+                            Some({items, next});
+                            _ -> case waiting.get(target) {
+                                Some(items) -> Some({items, input});
+                                None -> None
+                            }
+                        };
+                        [id | rest] <- users;
+                        true <- id == importer
+                    } else { _ -> None };
+                    let _row = if { first -> links.put(target, users); _ -> Unit };
+                    let _tail = if {
+                        not rest.is_empty() -> waiting.put(target, rest);
+                        not first -> waiting.remove(target);
+                        _ -> Unit
+                    };
+                    (Check {input: rest_input, incoming: links, pending: waiting}).consume(importer, more)
+            }.
+
+        verify(rows: List[Dependencies], importer: Int): Result[Map[Int, List[Int]], Failure] ->
+            case rows {
+                [] where input.remaining() == 0 and pending.size() == 0 -> Ok(incoming);
+                [] -> Err(Failure("", DiagnosticCode.PACKAGE_READ));
+                [row | more] -> when { Some(next) <- consume(importer, row.unique) } else {
+                    _ -> Err(Failure("", DiagnosticCode.PACKAGE_READ))
+                };
+                next.verify(more, importer + 1)
+            }.
+    }
+}.
+
+/**
+ * Reserve a row terminator even if a wildcard fills the entire page.
+ * Keep the importer unchanged until its final target has been sent.
+ */
+struct Page {
+    batch: List[Dependencies],
+    rest: List[Dependencies],
+    next: Int,
+}.
+
+split(ids: List[Int], left: Int, head: List[Int]): {List[Int], List[Int]} ->
+    case ids {
+        [id | more] where left > 0 -> (head.push(id); split(more, left - 1, head));
+        _ -> {head, ids}
+    }.
+
+page(rows: List[Dependencies], importer: Int, left: Int, batch: List[Dependencies]): Page ->
+    case rows {
+        [row | more] where row.unique.length() < left ->
+            let _row = batch.push(row);
+            page(more, importer + 1, left - row.unique.length() - 1, batch);
+        [row | more] where left > 1 ->
+            let {head, tail} = split(row.unique, left - 1, []);
+            let _row = batch.push(row {unique: head});
+            Page(batch, [row {unique: tail} | more], importer);
+        _ -> Page(batch, rows, importer)
+    }.
+
+append(groups: List[{Int, List[Int]}], incoming: Map[Int, List[Int]]): Map[Int, List[Int]] ->
+    case groups {
+        [] -> incoming;
+        [{key, users} | more] ->
+            let combined = case incoming.get(key) {
+                Some(prior) -> prior.concat(users);
+                None -> users
+            };
+            let _group = incoming.put(key, combined);
+            append(more, incoming)
+    }.
+
+/**
+ * Each worker receives at most 1,024 targets and terminators. Verify
+ * the entire page before appending its groups in first-seen order.
+ * A failed page discards the whole result without a native retry.
+ */
+collect(rows: List[Dependencies], first: Int, query: (List[String]) -> Option[Bytes],
+    incoming: Map[Int, List[Int]]): Result[Map[Int, List[Int]], Failure] ->
+    when { false <- rows.is_empty() } else { _ -> Ok(incoming) };
+    let part = page(rows, first, 1024, []);
+    when {
+        Some(data) <- query(arguments(part.batch, [first.to_string()]));
+        true <- data.length() <= reply_bytes();
+        Some({stop, body}) <- Reader(data).number();
+        true <- stop == first + part.batch.length();
+        Ok(groups) <- Check(body).verify(part.batch, first)
+    } else { _ -> Err(Failure("", DiagnosticCode.PACKAGE_READ)) };
+    let updated = if { first == 0 and incoming.size() == 0 -> groups; _ -> append(groups.entries(), incoming) };
+    collect(part.rest, part.next, query, updated).
+
+pub resolve(rows: List[Dependencies], query: (List[String]) -> Option[Bytes]): Result[Map[Int, List[Int]], Failure] ->
+    collect(rows, 0, query, Map[Int, List[Int]]()).

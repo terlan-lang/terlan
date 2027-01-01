@@ -164,9 +164,7 @@ pub(super) fn lower_intrinsic(
             | CorePrimitiveIntrinsic::ListRest
             | CorePrimitiveIntrinsic::ListIterator
             | CorePrimitiveIntrinsic::ListPush
-            | CorePrimitiveIntrinsic::ListConcat
-            | CorePrimitiveIntrinsic::ListSubtract
-            | CorePrimitiveIntrinsic::ListClear,
+            | CorePrimitiveIntrinsic::ListConcat,
         ) => list_intrinsics::lower_list_intrinsic(
             call,
             params,
@@ -185,8 +183,7 @@ pub(super) fn lower_intrinsic(
             | CorePrimitiveIntrinsic::MapContainsKey
             | CorePrimitiveIntrinsic::MapIterator
             | CorePrimitiveIntrinsic::MapPut
-            | CorePrimitiveIntrinsic::MapRemove
-            | CorePrimitiveIntrinsic::MapClear,
+            | CorePrimitiveIntrinsic::MapRemove,
         ) => map_intrinsics::lower_map_intrinsic(
             call,
             params,
@@ -203,8 +200,7 @@ pub(super) fn lower_intrinsic(
             | CorePrimitiveIntrinsic::SetContains
             | CorePrimitiveIntrinsic::SetIterator
             | CorePrimitiveIntrinsic::SetAdd
-            | CorePrimitiveIntrinsic::SetRemove
-            | CorePrimitiveIntrinsic::SetClear,
+            | CorePrimitiveIntrinsic::SetRemove,
         ) => set_intrinsics::lower_set_intrinsic(
             call,
             params,

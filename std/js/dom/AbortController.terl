@@ -17,12 +17,14 @@ module std.js.Dom.AbortController.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortController)
  */
-pub opaque type AbortController.
-
-/**
- * The **`signal`** read-only property of the AbortController interface returns an AbortSignal object instance, which can be used to communicate with/abort an asynchronous operation as desired.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortController/signal)
- */
-@compiler.intrinsic
-pub (receiver: AbortController) signal(): std.js.Dom.AbortSignal.
+pub opaque type AbortController {
+    impl {
+        /**
+         * The **`signal`** read-only property of the AbortController interface returns an AbortSignal object instance, which can be used to communicate with/abort an asynchronous operation as desired.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortController/signal)
+         */
+        @compiler.intrinsic
+        pub signal(): std.js.Dom.AbortSignal.
+    }
+}.

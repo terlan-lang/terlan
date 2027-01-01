@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCErrorEventInit.
 
-pub opaque type RTCErrorEventInit.
-
-@compiler.intrinsic
-pub (receiver: RTCErrorEventInit) error(): std.js.Dom.RTCError.
+pub opaque type RTCErrorEventInit {
+    impl {
+        @compiler.intrinsic
+        pub error(): std.js.Dom.RTCError.
+    }
+}.

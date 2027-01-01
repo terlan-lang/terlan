@@ -14,22 +14,24 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CanvasTextDrawingStyles.
 
-pub opaque type CanvasTextDrawingStyles.
+pub opaque type CanvasTextDrawingStyles {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/font)
+         */
+        @compiler.intrinsic
+        pub font(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/font)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTextDrawingStyles) font(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/letterSpacing)
+         */
+        @compiler.intrinsic
+        pub letter_spacing(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/letterSpacing)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTextDrawingStyles) letter_spacing(): JsString.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/wordSpacing)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTextDrawingStyles) word_spacing(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/wordSpacing)
+         */
+        @compiler.intrinsic
+        pub word_spacing(): JsString.
+    }
+}.

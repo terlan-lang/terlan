@@ -1,7 +1,8 @@
-import generics.Batch.{Batch, make}.
+import generics.Batch.{Batch, Entry, Measure, Pick, Pixel, Pixels, Reader, Saved, Second, Seconds, local_scale, make}.
 import generics.Packet.{DataTag as ValueTag, FlagTag, Packet, Reading, data, flag}.
+import generics.Projection.
 import std.collections.Index.{IndexGet, IndexSet}.
-import std.collections.Iterator.{next as advance}.
+import std.collections.Iterator.{Step as Yielded, next as advance}.
 import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Map, Set}.
@@ -30,11 +31,45 @@ impl Invoke for Option {
 
 invoke_through_bound[F[_]: Invoke, T](slot: F[() -> T]): F[T] -> slot.invoke().
 
+/** A bounded call can name the same constructor as its implementation. */
+trait Wrap[Self, F[_]] {
+    (builder: Self) wrap[T](value: T): F[T].
+}.
+
+struct Picker {}.
+type Selected[T] = Pick[T].
+
+impl Wrap[Selected] for Picker {
+    (builder: Picker) wrap[T](value: T): Selected[T] ->
+        Pick(Some(value), value).
+}.
+
+wrapped[B: Wrap[F], F[_], T](builder: B, value: T): F[T] -> builder.wrap(value).
+
+@test
+pub explicit_constructor_alias_matches_inferred_evidence(): Bool ->
+    let direct = Picker().wrap(3);
+    let inferred = wrapped(Picker(), 3);
+    let explicit = wrapped[Picker, Selected, Int](Picker(), 3);
+    direct.value == 3 and direct == inferred and inferred == explicit.
+
 struct Position {x: Int, y: Int}.
 
-struct Sample[Element] {item: Element, items: List[Element]}.
+struct Sample[Element] {
+    item: Element,
+    items: List[Element],
 
-(s: Sample[A]) first(): A -> s.items[0].
+    impl {
+        first(): Element -> items[0].
+
+        matches(): Bool -> item == first().
+
+        exchange(next: List[Element]): List[Element] ->
+            let previous = items;
+            items = next;
+            previous.
+    }
+}.
 
 type Side: Int =
     UP = 1     // Upward movement.
@@ -117,6 +152,27 @@ nested_context[T](item: T, pick: Int): Bool ->
         None -> false
     }.
 
+/**
+ * The method's first alternative is an inferred union. A named option
+ * must match both of its substituted arms, including the payload type.
+ */
+type UseDefault.
+
+struct Choice[D] {
+    selected: D,
+
+    impl {
+        accepts(value: D | UseDefault = UseDefault): Bool ->
+            value == selected.
+    }
+}.
+
+choice[A, B](first: A, other: B): Choice[A | B] -> Choice[A | B](first).
+
+named_alternative[T](item: T, value: Option[T]): Bool ->
+    let inferred = choice(Some(item), None);
+    inferred.accepts(value) and not inferred.accepts().
+
 branch[T](item: T, flag: Bool): Bool ->
     let {value, found} = case flag {
         true -> {Some(item), true};
@@ -125,12 +181,34 @@ branch[T](item: T, flag: Bool): Bool ->
     matches(value, item, found) and found == flag.
 
 /**
+ * Infer two independent parameters and a tuple result from both arms.
+ * The second call reverses the type arguments in the same function.
+ */
+transpose(0, left, right) -> {right, left};
+transpose(_, left, right) -> {right, left}.
+
+/**
+ * The local method and the imported factory share a name and arity.
+ * The receiver selects the method. A bare call still builds a Batch.
+ */
+struct Pairing[T] {
+    first: T,
+
+    impl {
+        pub make(second: T): {T, T} -> {first, second}.
+    }
+}.
+
+/**
  * Preserve the applied type through an imported method, an optional
  * result and a list match inside the returned record.
  */
 included[T](item: T): Bool ->
+    let {flag, payload} = transpose(0, item, true);
+    let {restored, valid} = transpose(1, flag, payload);
     let left = make[T](item);
     let right = make(item);
+    let pair = Pairing(item).make(restored);
     let positional = Batch([item], "start");
     let implicit = Batch([item]);
     let named = Batch(tag = "start", items = [item]);
@@ -140,8 +218,16 @@ included[T](item: T): Bool ->
             let items = [item];
             let tag = "next";
             let next = batch {items, tag};
-            implicit == left and left == positional and right == named and left == mixed
+            let changed = batch;
+            let prior = changed.exchange(items);
+            let current = batch;
+            let first = current.replace(items).exchange(items);
+            let second = make(item).replace(batch.items).replace(items).exchange(batch.items);
+            valid and pair == {item, item} and Saved(restored).read() == item and type_of(restored) == type_of(item)
+                and named_alternative(item, present(item)) and implicit == left and left == positional and right == named and left == mixed
+                and first == batch.items and current == left and second == items
                 and batch.tag == "start" and batch.items == [item, item]
+                and prior == batch.items and changed == left
                 and next.items == items and next.tag == tag;
         None -> false
     }.
@@ -176,6 +262,48 @@ append_local[T](item: T, mut items: List[T]): List[T] ->
     items.push(item);
     items.
 
+// Each clause owns just the parameters that occur in its signature.
+specialized_measure[T](item: T): Bool ->
+    when {
+        Some(size) <- Pixels(item);
+        Some(time) <- Seconds(7)
+    } else { _ -> false };
+    size == Measure(Pixel, item) and size == Measure(item)
+        and time == Measure(Second, 7) and local_scale().
+
+opaque type Registry[K, T] = Map[K, T].
+opaque type Journal[T] = List[T].
+
+struct Inventory[T] {
+    entries: Registry[String, T],
+    changes: Journal[T],
+    ready: Bool,
+}.
+
+/**
+ * A projected receiver must keep its opaque tag and all enclosing records
+ * on writeback. Check intrinsic writes, ordinary commands and local aliases
+ * for each payload in the generic matrix.
+ */
+opaque_writes[T](item: T): Bool ->
+    let values = Registry[String, T](Map[String, T]());
+    let empty = values;
+    values.put("first", item);
+    let history = Journal[T]([item]);
+    let row = Inventory[T](values, history, true);
+    let prior = row;
+    row.entries.put("next", item);
+    row.changes.push(item);
+    let two = row.entries;
+    row.entries.remove("first");
+    values.clear();
+    let after = row.entries;
+    empty.size() == 0 and values.size() == 0
+        and prior.entries.get("first") == Some(item) and prior.entries.get("next") == None
+        and prior.changes.length() == 1 and history.length() == 1
+        and two.size() == 2 and after.get("next") == Some(item) and after.get("first") == None
+        and row.changes.length() == 2 and row.ready.
+
 inferred_writes[T](item: T): Bool ->
     let m = Map();
     let s = Set();
@@ -185,7 +313,16 @@ inferred_writes[T](item: T): Bool ->
     s.add(item);
     items.push(item);
     let extended = append_local(item, items);
-    prior == 0 and m.get(1) == Some(item) and s.contains(item) and items[0] == item
+    let members = s;
+    let indexed = m;
+    let mapped = m.map((value) -> {value, true});
+    let flags = s.map((value) -> value == item);
+    s.remove(item);
+    m.put(2, item);
+    prior == 0 and m.get(1) == Some(item) and m.get(2) == Some(item)
+        and members.contains(item) and s.is_empty() and indexed.size() == 1
+        and mapped.get(1) == Some({item, true}) and mapped.get(2) == None
+        and flags.contains(true) and flags.size() == 1 and items[0] == item
         and items.length() == 1 and extended == [item, item].
 
 read_step[T](cursor: Iterator[T]): Option[Iterator.Step[T]] ->
@@ -195,15 +332,15 @@ full_step[T](cursor: Iterator[T]): Option[std.collections.Iterator.Step[T]] ->
     cursor.next().
 
 /**
- * Match imported generic steps in both field orders. Reading the same
+ * Match generic steps through an imported constructor alias. Reading the same
  * cursor twice must preserve its payload and the previous snapshot.
  */
 steps[T](values: List[T], item: T): Bool ->
     let cursor = values.iterator();
     when {
-        Some({next: rest, value: first}) <- read_step(cursor);
-        Some({value: second, next: done}) <- full_step(rest);
-        Some({value: again}) <- cursor.next();
+        Some(Yielded(first, rest)) <- read_step(cursor);
+        Some(Yielded(second, done)) <- full_step(rest);
+        Some(Yielded(again, _)) <- cursor.next();
         None <- done.next()
     } else {
         _ -> false
@@ -230,6 +367,21 @@ checked[T](item: T): Bool ->
     let {actual, valid} = check(item, (value) -> value == item);
     actual == item and valid.
 
+option_value_for_comparison[T](value: T): Option[T] -> Some(value).
+
+pair_with_option[T](value: T): {T, Option[T]} -> {value, Some(value)}.
+
+/**
+ * A literal can take its element type from the mapped list. A comparison
+ * must preserve the callback's union result in either operand order.
+ */
+mapped_comparisons[T](item: T): Bool ->
+    [item].map((x: T) -> option_value_for_comparison(x)) == [Some(item)]
+        and [Some(item)] == [item].map((x: T) -> option_value_for_comparison(x))
+        and [item].map((x: T) -> pair_with_option(x)) == [{item, Some(item)}]
+        and [{item, Some(item)}] == [item].map((x: T) -> pair_with_option(x))
+        and [item].map((x: T) -> option_value_for_comparison(x)) != [None].
+
 /**
  * Let the callback and comprehension supply their output types. Both
  * paths must retain the caller's type variable through flat_map recursion.
@@ -243,19 +395,25 @@ mapped[T](item: T, xs: List[T]): Bool ->
     kept == xs and projected == xs and matches == [true, true]
         and mapped == matches and callbacks.apply(xs) == matches.
 
-struct Indexed[T] {value: T, changed: Bool}.
+struct Indexed[T] {
+    item: T,
+    changed: Bool,
 
-impl IndexGet[String, T] for Indexed[T] {
-    (cell: Indexed[T]) get_at(key: String): T -> cell.value.
+    impl {
+        replace(value: T): Unit ->
+            item = value;
+            changed = true.
+    }
 }.
 
-(mut cell: Indexed[T]) replace(value: T): Unit ->
-    cell {value, changed: true}.
+impl IndexGet[String, T] for Indexed[T] {
+    (cell: Indexed[T]) get_at(key: String): T -> cell.item.
+}.
 
 impl IndexSet[String, T] for Indexed[T] {
     (mut cell: Indexed[T]) set_at(key: String, value: T): Unit ->
         if {
-            key == "direct" -> Indexed {value, changed: false};
+            key == "direct" -> Indexed {item: value, changed: false};
             _ -> cell.replace(value)
         }.
 }.
@@ -268,22 +426,24 @@ write_index[T, C: IndexSet[String, T]](cell: C, value: T): C ->
 
 /**
  * Brackets and generic bounds must use the same receiver on a declared
- * collection even when its method type parameters have different names.
+ * collection. Both methods inherit the enclosing payload type.
  */
 struct DeclaredCell[Item] implements IndexGet[String, Item], IndexSet[String, Item] {
-    value: Item,
+    stored: Item,
+
+    impl {
+        get_at(key: String): Item -> stored.
+
+        set_at(key: String, value: Item): Unit ->
+            stored = value.
+    }
 }.
-
-(cell: DeclaredCell[V]) get_at(key: String): V -> cell.value.
-
-(mut cell: DeclaredCell[V]) set_at(key: String, value: V): Unit ->
-    cell {value}.
 
 declared_index[T](item: T): Bool ->
     let cell = DeclaredCell[Option[T]](None);
     let initial = cell;
     cell["value"] = Some(item);
-    let updated = write_index(cell, initial.value);
+    let updated = write_index(cell, initial.stored);
     initial["value"] == None and matches_index(cell, present(item))
         and updated["value"] == None and cell.get_at("value") == Some(item).
 
@@ -312,7 +472,8 @@ structural[T](item: T): Bool ->
         {payload: p, valid: true} -> p == item;
         {valid: false} -> false
     };
-    checked and row_payload({payload: item}) == Some(item) and row_payload[T](None) == None
+    checked and Reader().read({more: false, data: [item]}) == item
+        and row_payload({payload: item}) == Some(item) and row_payload[T](None) == None
         and row == copy and copy.payload == item and prior == {payload: item, valid: true}.
 
 pack[T](...items: T): List[T] -> items.
@@ -373,12 +534,33 @@ tagged_packet[T](packet: Packet[T], expected: T): Bool ->
         FlagTag(_, _) -> false
     }.
 
+/**
+ * The recursive tail supplies the declared packet type. Preserve the
+ * inferred optional at each position, including the absent element.
+ */
+packet_slots[T](items: List[Option[T]]): List[Option[Packet[T]]] ->
+    case items {
+        [] -> [];
+        [head | rest] ->
+            let slot = case head {
+                None -> None;
+                Some(item) -> Some({ValueTag, "value", item})
+            };
+            [slot | packet_slots(rest)]
+    }.
+
 packets[T](item: T): Bool ->
     tagged_packet(data(item), item) and not tagged_packet(flag[T](true), item) and
     named_packet(Reading("read", item), item) and not named_packet(flag[T](true), item) and
     packet_matches(data(item), item) and packet_matches(flag[T](true), item)
         and not packet_matches(flag[T](false), item)
-        and packet_matches({ValueTag, "value", item}, item).
+        and packet_matches({ValueTag, "value", item}, item)
+        and packet_slots[T]([Some(item), None]) == [Some(data(item)), None].
+
+picked[T](item: T): Bool ->
+    let found = Pick(fallback = item, item = Some(item));
+    let missing = Pick[T](None, item);
+    found.present and found.value == item and not missing.present and missing.value == item.
 
 chain[A, B, C, D](value: A, first: (A) -> B, second: (B) -> C, third: (C) -> D): D ->
     third(second(first(value))).
@@ -414,9 +596,20 @@ pub grouped_and_higher_order_results(): Bool ->
 
 struct History[T] {
     item: T,
-    initial: T = self.item,
+    initial: T = item,
     previous: Option[T] = None,
     pending: List[T] = [],
+
+    impl {
+        snapshot(): History[T] ->
+            History {pending, previous, initial, item}.
+
+        selected(value: T = item, enabled: Bool): T ->
+            if { enabled -> value; _ -> initial }.
+
+        recalled(value: T = initial, keep: Bool = true): T ->
+            if { keep -> value; _ -> item }.
+    }
 }.
 
 /**
@@ -435,13 +628,35 @@ snapshots[T](item: T): Bool ->
         and before.size() == 1 and before.get(item) == Some(2)
         and members.size() == 0 and retained.size() == 1 and retained.contains(item).
 
+default_payload[T](value: T, copy: T = value, enabled: Bool): T ->
+    if { enabled -> copy; _ -> value }.
+
 defaults[T](item: T): Bool ->
+    let recall = History(item).recalled;
+    let alias = recall;
+    let from_default = recall();
+    let from_label = alias(keep = true);
+    let from_order = recall(keep = true, value = item);
+    let copied = default_payload(enabled = true, value = item);
     let original = History {item};
+    let selected = original.selected(enabled = true);
+    let fallback = original.selected(enabled = false, value = item);
+    let retained = alias(keep = false);
     let copy = original {previous: Some(item)};
     let updated = History[T](item, previous = Some(item));
+    let saved = updated.snapshot();
     updated.pending = [item];
-    copy.initial == item and copy.previous == Some(item) and copy.pending.is_empty()
+    let expected = type_of(item);
+    type_of(from_default) == expected and from_default == item
+        and type_of(from_label) == expected and from_label == item
+        and type_of(from_order) == expected and from_order == item
+        and type_of(copied) == expected and copied == item
+        and type_of(selected) == expected and selected == item
+        and type_of(fallback) == expected and fallback == item
+        and type_of(retained) == expected and retained == item
+        and copy.initial == item and copy.previous == Some(item) and copy.pending.is_empty()
         and original == History(item) and original.previous == None
+        and saved == copy and saved.pending.is_empty() and type_of(saved.item) == expected
         and updated.initial == item and updated.pending == [item] and updated.previous == copy.previous.
 
 exercise[T](item: T): Bool ->
@@ -453,14 +668,18 @@ exercise[T](item: T): Bool ->
     let entries = [{1, item}, {1, item}].to_map();
     let sample = Sample {items: reversed, item};
     let copy = sample {items: xs};
-    snapshots(item) and defaults(item) and chained(item) and id(item) == item and id[T](item) == item and keep(item, 2) == item
+    let prior = copy;
+    let previous = copy.exchange([item]);
+    snapshots(item) and chained(item) and id(item) == item and id[T](item) == item and keep(item, 2) == item
         and entries.size() == 1 and entries.get(1) == Some(item) and Map.get(entries, 1) == Some(item)
         and values.size() == 1 and values.contains(item)
         and bulk.get(1) == entries.get(1) and distinct.size() == 1 and distinct.contains(item)
-        and sample.first() == item and copy.item == item and copy.first() == item
+        and sample.first() == item and copy.item == item and copy.first() == item and copy.matches()
+        and previous == xs and prior.items == xs and copy.items == [item]
         and first(xs) == item and first[T](xs) == item and reversed[0] == item
         and optional_list(item, 0) and optional_list(item, 1) and optional_list(item, 2)
         and captured(item) and checked(item) and steps(xs, item) and pairs(xs, item) and pairs([item, item, item], item)
+        and opaque_writes(item) and specialized_measure(item) and mapped_comparisons(item)
         and xs != [] and [] != reversed and [xs] != [[]].
 
 /**
@@ -473,7 +692,8 @@ branches[T](item: T): Bool ->
         and first_or(xs, item) == item and first_or([], item) == item and first_or(None, item) == item
         and guarded(false, item) and not guarded(true, item)
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
-        and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
+        and branch(item, true) and branch(item, false) and inferred_writes(item)
+        and picked(item)
         and mapped(item, xs) and indexed(item) and declared_index(item) and structural(item) and packets(item) and scalars(item) and column(item)
         and pack(item, item) == xs and pack[T]().is_empty()
         and List(item, item) == xs and List[T](item, item) == xs and List[T]().is_empty().
@@ -766,6 +986,98 @@ pub optional_record_branches(): Bool ->
     }.
 
 /**
+ * Give each inherited-field and method chain its own execution and replay
+ * budget, independent of the control-flow checks for the same payload.
+ */
+@test
+pub integer_methods(): Bool ->
+    included(produce(integer_value)).
+
+@test
+pub float_methods(): Bool ->
+    included(produce(float_value)).
+
+@test
+pub boolean_methods(): Bool ->
+    included(produce(boolean_value)).
+
+@test
+pub text_methods(): Bool ->
+    included(produce(text_value)).
+
+@test
+pub unit_methods(): Bool ->
+    included(produce(unit_value)).
+
+@test
+pub record_methods(): Bool ->
+    included(produce(record_value)).
+
+@test
+pub applied_record_methods(): Bool ->
+    included(produce(applied_record_value)).
+
+@test
+pub enumeration_methods(): Bool ->
+    included(produce(enumeration_value)).
+
+@test
+pub tuple_methods(): Bool ->
+    included(produce(tuple_value)).
+
+@test
+pub nested_tuple_methods(): Bool ->
+    included(produce(nested_tuple_value)).
+
+@test
+pub integers_methods(): Bool ->
+    included(produce(integers_value)).
+
+@test
+pub flags_methods(): Bool ->
+    included(produce(flags_value)).
+
+@test
+pub strings_methods(): Bool ->
+    included(produce(strings_value)).
+
+@test
+pub nested_lists_methods(): Bool ->
+    included(produce(nested_lists_value)).
+
+@test
+pub records_methods(): Bool ->
+    included(produce(records_value)).
+
+@test
+pub dictionary_methods(): Bool ->
+    included(produce(dictionary_value)).
+
+@test
+pub set_methods(): Bool ->
+    included(produce(set_value)).
+
+@test
+pub present_methods(): Bool ->
+    included(produce(present_value)).
+
+@test
+pub absent_methods(): Bool ->
+    included(produce(absent_value)).
+
+@test
+pub success_methods(): Bool ->
+    included(produce(success_value)).
+
+@test
+pub failure_methods(): Bool ->
+    included(produce(failure_value)).
+
+@test
+pub optional_record_methods(): Bool ->
+    included(produce(optional_record_value)).
+
+/**
  * Exercise every payload in a separate invocation so the original
  * per-entry execution budget applies to every group independently.
  */
@@ -819,17 +1131,31 @@ inferred_swap({left, right}) -> {right, left}.
 inferred_choice(Some(value), _) -> value;
 inferred_choice(None, fallback) -> fallback.
 
+inferred_recover(Ok(value), _) -> value;
+inferred_recover(Err(_), fallback) -> fallback.
+
+type Before[T](value: T).
+type After[T](value: T).
+type Snapshot[T] = Before[T] | After[T].
+
+/** Equal payloads retain distinct tags in both operand orders. */
+snapshots_differ[T](item: T): Bool ->
+    let prior = Before(item);
+    let next = After(item);
+    prior != next and not (next == prior) and Before(item) == prior.
+
 nested[T](item: T): Bool ->
     let rows = [{true, item}, {false, item}, {true, item}];
     let saved = packed[T](item, [item, item]);
     let fields = {items: saved, first: item};
     let {items, first} = fields;
-    first == item and items.item == item and items.items == [item, item]
+    snapshots_differ(item) and first == item and items.item == item and items.items == [item, item]
         and fields.first == item and fields.items.item == item and fields.items.items == [item, item]
         and read_step[T](Some(Step[T](item)), item)
         and observed(item, false, type_of(item))
         and inferred_identity(item) == item and inferred_swap({item, false}) == {false, item}
         and inferred_choice(Some(item), item) == item and inferred_choice(None, item) == item
+        and inferred_recover(Ok(item), item) == item and inferred_recover(Err(false), item) == item
         and guarded_payload(item, 0) and guarded_payload(item, 1) and guarded_payload(item, 2)
         and nested_branch(item, 0) and nested_branch(item, 1) and nested_branch(item, 2)
         and project[T](rows) == [item, item] and project[T]([]) == [].
@@ -1179,9 +1505,7 @@ pub signatures_and_lengths_are_part_of_identity(): Bool ->
     type_of(integer_value) != type_of(float_value)
         and type_of(#[1]) != type_of(#[1, 2])
         and type_of(#[1]) != type_of([1])
-        and type_of([1]) == type_of([2, 3])
-        and grouped(data(1), flag[Int](true))
-        and type_of([data(1)]) != type_of([{ValueTag, "value", 1}]).
+        and type_of([1]) == type_of([2, 3]).
 
 numeric(flag: Bool): Number ->
     if { flag -> 1; _ -> 1.0 }.
@@ -1198,3 +1522,278 @@ pub predicates_respect_the_type_domain(): Bool ->
         and missing(FlagTag) and not missing({ValueTag, 0})
         and is_type(present_value(), type_of(Some(true)))
         and is_type(absent_value(), type_of(None)).
+
+/**
+ * Inference must resolve both declaration orders. Each call to relay
+ * gets independent type arguments, even within the same tuple.
+ */
+forward_pair(value, flag) -> {relay(value), relay(flag)}.
+
+relay(x) -> inferred_identity(x).
+
+/**
+ * The result type changes across the guard. Either clause may fail
+ * with the same payload. The success path compares both values.
+ */
+check_pair[T](first: Result[Int,T], second: Result[Int,T]): Result[Bool,T] ->
+    when { Ok(a) <- first; Ok(b) <- second } else { Err(reason) };
+    Ok(a == b).
+
+/** A failed guard returns the existing packet, including its original tag. */
+select_packet[T](enabled: Bool, value: Packet[T], fallback: Packet[T]): Packet[T] ->
+    when { true <- enabled } else { fallback };
+    value.
+
+/**
+ * A list inferred from one constructor can be read through the union.
+ * The call must leave the local list's more precise type intact.
+ */
+matches_option[T](items: List[Option[T]], expected: T): Bool ->
+    case items { [Some(value)] -> value == expected; _ -> false }.
+
+matches_present[T](items: List[Some[T]], expected: T): Bool ->
+    case items { [Some(value)] -> value == expected; _ -> false }.
+
+/**
+ * Lists keep the declared union across both arms. Run separately from
+ * active member reflection so each nested descriptor fits one entry.
+ */
+packet_list[T](item: T): Bool ->
+    when {
+        present <- [Some(item)];
+        true <- matches_option[T](present, item);
+        true <- matches_present[T](present, item)
+    } else { _ -> false };
+    let left = data(item);
+    let tail = [left];
+    let other = flag[T](false);
+    let joined = [other, left | tail];
+    joined == [other, left, left] and tail == [left]
+        and select_packet(false, other, left) == left
+        and select_packet(true, other, left) == other
+        and check_pair[T](Err(item), Ok(1)) == Err(item)
+        and check_pair[T](Ok(1), Err(item)) == Err(item)
+        and check_pair[T](Ok(1), Ok(1)) == Ok(true)
+        and grouped(left, other) and type_of([left]) != type_of([{ValueTag, "value", item}])
+        and forward_pair(item, true) == {item, true}.
+
+@test
+pub integer_packet_list(): Bool -> packet_list(integer_value()).
+
+@test
+pub float_packet_list(): Bool -> packet_list(float_value()).
+
+@test
+pub boolean_packet_list(): Bool -> packet_list(boolean_value()).
+
+@test
+pub text_packet_list(): Bool -> packet_list(text_value()).
+
+@test
+pub unit_packet_list(): Bool -> packet_list(unit_value()).
+
+@test
+pub record_packet_list(): Bool -> packet_list(record_value()).
+
+@test
+pub applied_record_packet_list(): Bool -> packet_list(applied_record_value()).
+
+@test
+pub enumeration_packet_list(): Bool -> packet_list(enumeration_value()).
+
+@test
+pub tuple_packet_list(): Bool -> packet_list(tuple_value()).
+
+@test
+pub nested_tuple_packet_list(): Bool -> packet_list(nested_tuple_value()).
+
+@test
+pub integers_packet_list(): Bool -> packet_list(integers_value()).
+
+@test
+pub flags_packet_list(): Bool -> packet_list(flags_value()).
+
+@test
+pub strings_packet_list(): Bool -> packet_list(strings_value()).
+
+@test
+pub nested_lists_packet_list(): Bool -> packet_list(nested_lists_value()).
+
+@test
+pub records_packet_list(): Bool -> packet_list(records_value()).
+
+@test
+pub dictionary_packet_list(): Bool -> packet_list(dictionary_value()).
+
+@test
+pub set_packet_list(): Bool -> packet_list(set_value()).
+
+@test
+pub present_packet_list(): Bool -> packet_list(present_value()).
+
+@test
+pub absent_packet_list(): Bool -> packet_list(absent_value()).
+
+@test
+pub success_packet_list(): Bool -> packet_list(success_value()).
+
+@test
+pub failure_packet_list(): Bool -> packet_list(failure_value()).
+
+@test
+pub optional_record_packet_list(): Bool -> packet_list(optional_record_value()).
+
+/**
+ * The caller's K is part of the receiver. The independent K declared
+ * by preserve must never replace it, even in a callback.
+ */
+struct Selection[M, K] {
+    entry: Entry[M, K],
+
+    impl {
+        pub projected(): M -> query[M]((row) -> row.projected()).
+
+        query[T](run: (Entry[M, K]) -> T): T -> run(entry).
+    }
+}.
+
+projected_payload[T](value: T): Bool ->
+    let row = Entry(value, Some(value));
+    let selection = Selection(row);
+    selection.projected() == value and row.preserve("separate") == "separate".
+
+@test
+pub integer_projected_payload(): Bool -> projected_payload(integer_value()).
+
+@test
+pub float_projected_payload(): Bool -> projected_payload(float_value()).
+
+@test
+pub boolean_projected_payload(): Bool -> projected_payload(boolean_value()).
+
+@test
+pub text_projected_payload(): Bool -> projected_payload(text_value()).
+
+@test
+pub unit_projected_payload(): Bool -> projected_payload(unit_value()).
+
+@test
+pub record_projected_payload(): Bool -> projected_payload(record_value()).
+
+@test
+pub applied_record_projected_payload(): Bool -> projected_payload(applied_record_value()).
+
+@test
+pub enumeration_projected_payload(): Bool -> projected_payload(enumeration_value()).
+
+@test
+pub tuple_projected_payload(): Bool -> projected_payload(tuple_value()).
+
+@test
+pub nested_tuple_projected_payload(): Bool -> projected_payload(nested_tuple_value()).
+
+@test
+pub integers_projected_payload(): Bool -> projected_payload(integers_value()).
+
+@test
+pub flags_projected_payload(): Bool -> projected_payload(flags_value()).
+
+@test
+pub strings_projected_payload(): Bool -> projected_payload(strings_value()).
+
+@test
+pub nested_lists_projected_payload(): Bool -> projected_payload(nested_lists_value()).
+
+@test
+pub records_projected_payload(): Bool -> projected_payload(records_value()).
+
+@test
+pub dictionary_projected_payload(): Bool -> projected_payload(dictionary_value()).
+
+@test
+pub set_projected_payload(): Bool -> projected_payload(set_value()).
+
+@test
+pub present_projected_payload(): Bool -> projected_payload(present_value()).
+
+@test
+pub absent_projected_payload(): Bool -> projected_payload(absent_value()).
+
+@test
+pub success_projected_payload(): Bool -> projected_payload(success_value()).
+
+@test
+pub failure_projected_payload(): Bool -> projected_payload(failure_value()).
+
+@test
+pub optional_record_projected_payload(): Bool -> projected_payload(optional_record_value()).
+
+/**
+ * Exercise omitted arguments and public labels independently of collection
+ * operations so every payload runs inside the same replay budget.
+ */
+@test
+pub integer_default_arguments(): Bool -> defaults(integer_value()).
+
+@test
+pub float_default_arguments(): Bool -> defaults(float_value()).
+
+@test
+pub boolean_default_arguments(): Bool -> defaults(boolean_value()).
+
+@test
+pub text_default_arguments(): Bool -> defaults(text_value()).
+
+@test
+pub unit_default_arguments(): Bool -> defaults(unit_value()).
+
+@test
+pub record_default_arguments(): Bool -> defaults(record_value()).
+
+@test
+pub applied_record_default_arguments(): Bool -> defaults(applied_record_value()).
+
+@test
+pub enumeration_default_arguments(): Bool -> defaults(enumeration_value()).
+
+@test
+pub tuple_default_arguments(): Bool -> defaults(tuple_value()).
+
+@test
+pub nested_tuple_default_arguments(): Bool -> defaults(nested_tuple_value()).
+
+@test
+pub integers_default_arguments(): Bool -> defaults(integers_value()).
+
+@test
+pub flags_default_arguments(): Bool -> defaults(flags_value()).
+
+@test
+pub strings_default_arguments(): Bool -> defaults(strings_value()).
+
+@test
+pub nested_lists_default_arguments(): Bool -> defaults(nested_lists_value()).
+
+@test
+pub records_default_arguments(): Bool -> defaults(records_value()).
+
+@test
+pub dictionary_default_arguments(): Bool -> defaults(dictionary_value()).
+
+@test
+pub set_default_arguments(): Bool -> defaults(set_value()).
+
+@test
+pub present_default_arguments(): Bool -> defaults(present_value()).
+
+@test
+pub absent_default_arguments(): Bool -> defaults(absent_value()).
+
+@test
+pub success_default_arguments(): Bool -> defaults(success_value()).
+
+@test
+pub failure_default_arguments(): Bool -> defaults(failure_value()).
+
+@test
+pub optional_record_default_arguments(): Bool -> defaults(optional_record_value()).

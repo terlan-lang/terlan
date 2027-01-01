@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.PositionOptions.
 
-pub opaque type PositionOptions.
+pub opaque type PositionOptions {
+    impl {
+        @compiler.intrinsic
+        pub enable_high_accuracy(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PositionOptions) enable_high_accuracy(): Option[Bool].
+        @compiler.intrinsic
+        pub maximum_age(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PositionOptions) maximum_age(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: PositionOptions) timeout(): Option[JsNumber].
+        @compiler.intrinsic
+        pub timeout(): Option[JsNumber].
+    }
+}.

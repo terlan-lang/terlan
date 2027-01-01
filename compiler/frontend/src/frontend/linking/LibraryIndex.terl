@@ -1,8 +1,10 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.LibraryProbe.{DirectoryFiles, LibraryProbe, Listing, ModuleFile, Present, resolve}.
+import frontend.linking.Modules.{Failure}.
 import frontend.linking.SourcePath.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok}.
-import std.io.{Directory, File}.
+import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Bind discovery to the same snapshot as the parsed library sources.
@@ -15,31 +17,35 @@ module frontend.linking.LibraryIndex.
 pub struct LibraryIndex {
     #modules: Map[SourcePath, Bool] = Map[SourcePath, Bool](),
     #directories: Map[SourcePath, List[String]] = Map[SourcePath, List[String]](),
+
+    impl {
+        pub probes(): Int ->
+            #modules.size() + #directories.size().
+        pub exists(path: String, worker: Option[LibraryProbe] = None): Result[{LibraryIndex, Bool}, Failure] ->
+            let key = SourcePath(path);
+            let modules = #modules;
+            case modules.get(key) {
+                Some(found) -> Ok({LibraryIndex {#modules, #directories}, found});
+                None ->
+                    when {
+                        Some(Present(found)) <- resolve(ModuleFile(path), worker)
+                    } else { _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ)) };
+                    let _slot = modules.put(key, found);
+                    Ok({LibraryIndex {#modules: modules, #directories}, found})
+            }.
+
+        pub entries(path: String, worker: Option[LibraryProbe]): Result[Option[{LibraryIndex, List[String]}], Failure] ->
+            let key = SourcePath(path);
+            let directories = #directories;
+            case directories.get(key) {
+                Some(names) -> Ok(Some({LibraryIndex {#modules, #directories}, names}));
+                None -> case resolve(DirectoryFiles(path), worker) {
+                    Some(Listing(None)) -> Ok(None);
+                    Some(Listing(Some(names))) ->
+                        let _slot = directories.put(key, names);
+                        Ok(Some({LibraryIndex {#modules, #directories: directories}, names}));
+                    _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+                }
+            }.
+    }
 }.
-
-pub (index: LibraryIndex) probes(): Int ->
-    index.#modules.size() + index.#directories.size().
-
-pub (index: LibraryIndex) exists(path: String): {LibraryIndex, Bool} ->
-    let key = SourcePath(path);
-    let modules = index.#modules;
-    case modules.get(key) {
-        Some(found) -> {index, found};
-        None ->
-            let found = File.exists(path);
-            let _slot = modules.put(key, found);
-            {index {#modules: modules}, found}
-    }.
-
-pub (index: LibraryIndex) entries(path: String): Option[{LibraryIndex, List[String]}] ->
-    let key = SourcePath(path);
-    let directories = index.#directories;
-    case directories.get(key) {
-        Some(names) -> Some({index, names});
-        None -> case Directory.entries(path) {
-            Err(_) -> None;
-            Ok(names) ->
-                let _slot = directories.put(key, names);
-                Some({index {#directories: directories}, names})
-        }
-    }.

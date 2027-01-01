@@ -45,4 +45,5 @@ pub type Word: Int =
     | CONFIG = 41           // A target or machine configuration.
     | TEST_MODULE = 42      // The standard Test module in an assertion type.
     | ASSERTION = 43        // The standard assertion result type.
-    | MAIN = 44.            // The application entry point.
+    | MAIN = 44             // The application entry point.
+    | GROUP = 45.           // Identify the positional parameter and its binary combiner.

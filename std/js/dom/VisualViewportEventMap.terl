@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.VisualViewportEventMap.
 
-pub opaque type VisualViewportEventMap.
+pub opaque type VisualViewportEventMap {
+    impl {
+        @compiler.intrinsic
+        pub resize(): Event.
 
-@compiler.intrinsic
-pub (receiver: VisualViewportEventMap) resize(): Event.
-
-@compiler.intrinsic
-pub (receiver: VisualViewportEventMap) scroll(): Event.
+        @compiler.intrinsic
+        pub scroll(): Event.
+    }
+}.

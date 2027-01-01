@@ -19,20 +19,22 @@ module std.js.Dom.DOMRectList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRectList)
  */
-pub opaque type DOMRectList.
+pub opaque type DOMRectList {
+    impl {
+        /**
+         * The read-only **`length`** property of the DOMRectList interface returns the number of DOMRect objects in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRectList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The read-only **`length`** property of the DOMRectList interface returns the number of DOMRect objects in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRectList/length)
- */
-@compiler.intrinsic
-pub (receiver: DOMRectList) length(): JsNumber.
-
-/**
- * The DOMRectList method `item()` returns the DOMRect at the specified index within the list, or `null` if the index is out of range.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRectList/item)
- */
-@compiler.intrinsic
-pub (receiver: DOMRectList) item(index: JsNumber): std.core.Option[std.js.Dom.DOMRect].
+        /**
+         * The DOMRectList method `item()` returns the DOMRect at the specified index within the list, or `null` if the index is out of range.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRectList/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): std.core.Option[std.js.Dom.DOMRect].
+    }
+}.

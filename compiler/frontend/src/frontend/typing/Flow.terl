@@ -1,9 +1,11 @@
 import frontend.linking.Declarations.{Definition, binder}.
+import frontend.linking.Owner.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Calls.{Table}.
 import frontend.typing.Substitutions.{infer_union}.
 import frontend.typing.Unification.{admits, empty_list, merge, variant}.
-import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, Owner, ValueType, applied, arguments, atom_name, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Indexed, KnownWidth, ValueType, applied, arguments, atom_name, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
 import frontend.typing.{Call, FieldOrder}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -85,14 +87,15 @@ branch_owner(context: Context, value: ValueType): Option[Owner] ->
     case value.owner {
         Some(owner) -> Some(owner);
         None -> when {
-            [Some(first) | _] <- value.components;
+            [Some(first) | _] <- value.components();
             Some(tag) <- first.owner;
             Some(_) <- atom_name(context, tag)
         } else { _ -> None };
         Some(tag)
     }.
 
-tagged_union(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
+/** Return the unique visible union whose parameters admit both alternatives. */
+pub tagged_union(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
     when {
         Some(left) <- branch_owner(context, a);
         Some(right) <- branch_owner(context, b);
@@ -113,11 +116,18 @@ tagged_union(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
 join(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType] ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth -> None;
-        not a.labels.is_empty() or not b.labels.is_empty() -> merge(context, a, b);
-        not a.components.is_empty() or not b.components.is_empty() -> case tagged_union(context, a, b) {
+        not a.labels().is_empty() or not b.labels().is_empty() -> merge(context, a, b);
+        not a.components().is_empty() or not b.components().is_empty() -> case tagged_union(context, a, b) {
             Some(shared) -> Some(shared);
-            None where a.components.length() == b.components.length() ->
-                Some(tuple_value(a.module_id, a.node, slots(context, a.components, b.components, depth + 1, [])));
+            // A declared tuple stores its fields in syntax. Its literal
+            // counterpart has inferred components. Use the same directional
+            // slot check as a function result before widening any payload.
+            None where a.owner == None and b.owner == None and a.components().is_empty()
+                and admits(context, a, b) -> Some(a);
+            None where a.owner == None and b.owner == None and b.components().is_empty()
+                and admits(context, b, a) -> Some(b);
+            None where a.components().length() == b.components().length() ->
+                Some(tuple_value(a.module_id, a.node, slots(context, a.components(), b.components(), depth + 1, [])));
             None -> merge(context, a, b)
         };
         a.owner != b.owner and numeric(provider(context, a)) and numeric(provider(context, b)) -> when {
@@ -169,7 +179,7 @@ branches(context: Context, ids: List[Int], values: Map[Int, ValueType], shared: 
  */
 fresh_member(context: Context, expected: ValueType, actual: ValueType, call: Call, depth: Int): Bool ->
     when {
-        None <- call.explicit;
+        None <- call.explicit();
         Some(target) <- call.decision.target;
         Kind.ALIAS <- context.sources[target.module_id].doc.tree.nodes[target.function].kind;
         Some(owner) <- actual.owner;
@@ -215,6 +225,34 @@ all_arms(context: Context, expected: ValueType, ids: List[Int], values: Map[Int,
     }.
 
 /**
+ * A local join can infer a narrower payload before its use supplies a
+ * closed union. Recheck only result edges of the original initializer.
+ * A stored value, explicit type argument or function result stays fixed.
+ */
+pub contextual_join(context: Context, expected: ValueType, site: Int, table: Table): Option[Int] ->
+    let doc = context.sources[context.current].doc;
+    let id = case table.references.get(site) {
+        Some(binding) where doc.tree.nodes[binding].kind == Kind.LET_BINDING
+            and doc.tree.nodes[binding - 1].first == doc.tree.nodes[binding].first + 1
+            and table.refinement(binding, site) == None -> binding - 1;
+        _ -> site
+    };
+    when {
+        kind <- doc.tree.nodes[id].kind;
+        true <- kind == Kind.MATCH or kind == Kind.CONDITIONAL or kind == Kind.SEQUENCE or kind == Kind.GROUP;
+        Some(owner) <- expected.owner;
+        Some(actual) <- table.values.get(id);
+        true <- actual.owner == expected.owner;
+        Some(data) <- context.union_data(owner);
+        false <- data.alternatives.is_empty() or data.variables.is_empty();
+        false <- admits(context, expected, actual);
+        edges <- result_edges(doc, id);
+        false <- edges.is_empty();
+        true <- all_arms(context, expected, edges, table.values, table.sites, 0)
+    } else { _ -> None };
+    Some(id).
+
+/**
  * An earlier inferred union may be narrower than a later declared one.
  * Require the candidate to satisfy every exit regardless of arm order.
  */
@@ -231,6 +269,25 @@ union_arm(context: Context, ids: List[Int], remaining: List[Int], values: Map[In
             _ -> union_arm(context, ids, more, values, sites)
         };
         Some(item)
+    }.
+
+/**
+ * When a member precedes its declared union, report the incompatible
+ * payload at the member. Use the same admission rule as union_arm so a
+ * constructor that legitimately acquires context is never blamed.
+ */
+pub conflicting_arm(context: Context, table: Table, ids: List[Int], failed: Int): Int ->
+    when {
+        Some(expected) <- table.values.get(failed);
+        Some(owner) <- expected.owner;
+        Some(data) <- context.union_data(owner);
+        false <- data.alternatives.is_empty()
+    } else { failed };
+    case [id | id <- ids, id < failed, Some(actual) <- [table.values.get(id)],
+        Some(member) <- [actual.owner], member != owner, variant(context, expected, member) != None,
+        not accepts(context, expected, id, table.values, table.sites, 0)] {
+        [id | _] -> id;
+        [] -> failed
     }.
 
 /**
@@ -273,6 +330,19 @@ result_edges(doc: Document, id: Int): List[Int] ->
         kind == Kind.CONDITIONAL -> doc.children(id);
         kind == Kind.SEQUENCE -> exits(doc, doc.children(id), []);
         _ -> []
+    }.
+
+/**
+ * Follow the one result subtree containing the site. Its arena bounds
+ * exclude conditions, subjects, arguments and intermediate statements.
+ */
+pub returns_through(doc: Document, body: Int, site: Int): Bool ->
+    if {
+        site == body -> true;
+        _ -> case [edge | edge <- result_edges(doc, body), site <= edge and doc.tree.nodes[edge].first <= site] {
+            [edge] -> returns_through(doc, edge, site);
+            _ -> false
+        }
     }.
 
 /**
@@ -377,12 +447,9 @@ heads(context: Context, ids: List[Int], part: ValueType, values: Map[Int, ValueT
         }
     }.
 
-pub cons(context: Context, id: Int, values: Map[Int, ValueType], expected: Map[Int, ValueType]): {Option[ValueType], Map[Int, ValueType]} ->
-    let doc = context.sources[context.current].doc;
-    when {
-        Some({prefix, tail}) <- doc.cons_parts(id);
-        Some(list) <- values.get(tail)
-    } else {
+pub cons(context: Context, id: Int, prefix: List[Int], tail: Int, values: Map[Int, ValueType],
+    expected: Map[Int, ValueType]): {Option[ValueType], Map[Int, ValueType]} ->
+    when { Some(list) <- values.get(tail) } else {
         _ -> {None, expected}
     };
     if {
@@ -410,6 +477,9 @@ field_types(ids: List[Int], values: Map[Int, ValueType], parts: List[Option[Valu
 pub aggregate(context: Context, id: Int, ids: List[Int], values: Map[Int, ValueType]): Option[ValueType] ->
     let doc = context.sources[context.current].doc;
     if {
+        doc.tree.nodes[id].kind == Kind.MATCH or doc.tree.nodes[id].kind == Kind.CONDITIONAL
+            or doc.tree.nodes[id].kind == Kind.SELECT or doc.tree.nodes[id].kind == Kind.INDEX ->
+            branches(context, ids, values, None);
         doc.tree.nodes[id].kind == Kind.TUPLE and doc.tree.nodes[id - 1].kind == Kind.PAIR -> when {
             Some(labels) <- FieldOrder.slots(doc, ids);
             Some(parts) <- field_types(labels, values, [])
@@ -421,7 +491,7 @@ pub aggregate(context: Context, id: Int, ids: List[Int], values: Map[Int, ValueT
             Some(tuple_value(context.current, id, components(ids, values, [])));
         doc.tree.nodes[id].kind == Kind.ARRAY -> case branches(context, ids, values, None) {
             None -> None;
-            Some(part) -> Some(ValueType(context.current, id, fixed = Some(FixedArray(KnownWidth(ids.length()), part))))
+            Some(part) -> Some(ValueType(context.current, id, form = Indexed(FixedArray(KnownWidth(ids.length()), part))))
         };
         ids.is_empty() -> collection(context, id, None);
         _ -> case branches(context, ids, values, None) {

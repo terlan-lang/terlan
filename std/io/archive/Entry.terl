@@ -1,0 +1,37 @@
+import std.core.String.
+import std.vm.Bytes.
+
+/**
+ * Portable member names never depend on the host's path normalization.
+ * A directory name is stored without its trailing separator.
+ */
+module std.io.archive.Entry.
+
+pub struct Entry {
+    name: String,
+    directory: Bool,
+    executable: Bool,
+    data: Bytes,
+}.
+
+pub const MAX_BYTES: Int = 268435456.
+pub const MAX_ENTRIES: Int = 65534.
+
+component(text: String, start: Int, end: Int): Bool ->
+    let count = end - start;
+    count > 0 and count <= 255 and text.utf8_byte_at(end - 1) != 46 and text.utf8_byte_at(end - 1) != 32.
+
+scan(text: String, start: Int, at: Int): Bool ->
+    if {
+        at == text.byte_size() -> component(text, start, at);
+        _ ->
+            let byte = text.utf8_byte_at(at);
+            if {
+                byte < 32 or byte == 92 or byte == 58 -> false;
+                byte == 47 -> component(text, start, at) and scan(text, at + 1, at + 1);
+                _ -> scan(text, start, at + 1)
+            }
+    }.
+
+pub safe(text: String): Bool ->
+    text.byte_size() > 0 and text.byte_size() <= 4095 and scan(text, 0, 0).

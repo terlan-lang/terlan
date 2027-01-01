@@ -8,6 +8,21 @@
  */
 module std.core.Functional.
 
+/** Group two inputs for a constructor callback. Nested Arguments preserve
+ * left-to-right order. A tuple in either position remains one argument.
+ * A constructor accepting the grouped value directly takes precedence. */
+pub struct Arguments[A, B] {
+    left: A,
+    right: B,
+}.
+
+/** Label a grouped input with a constructor parameter name, for example
+ * NamedArgument["label", String]("North"). Label every input in the group.
+ * The compiler orders values by name before calling the constructor. */
+pub struct NamedArgument[Name, T] {
+    value: T,
+}.
+
 /**
  * Functor describes values that can map over one contained type parameter.
  *

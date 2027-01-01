@@ -1,10 +1,6 @@
 import frontend.linking.Imports.{module_path}.
-import frontend.linking.LibraryIndex.
-import frontend.linking.LibraryPlan.
-import frontend.linking.LinkedLibrary.
 import frontend.linking.Modules.{Catalog, Source, index_modules}.
-import frontend.linking.NamedArguments.
-import frontend.linking.SourcePath.
+import frontend.linking.{LibraryIndex, LibraryPlan, LinkedLibrary, NamedArguments, SourcePath}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -24,23 +20,41 @@ pub struct LibrarySnapshot {
     other: Map[SourcePath, Source] = Map[SourcePath, Source](),
     imports: LibraryPlan = LibraryPlan(),
     sources: List[Source] = [],
-}.
 
-/**
- * A path belongs either to the current ordered dependency graph or to
- * the other immutable files from earlier graphs. Build a lookup map only
- * when discovery needs one. Reattachment uses the ordered list directly.
- */
-pub (snapshot: LibrarySnapshot) count(): Int -> snapshot.other.size() + snapshot.sources.length().
+    impl {
+        /**
+         * Keep module zero free. A failed insertion never changes the snapshot,
+         * and a new dependency closure always starts without a cached catalog.
+         */
+        pub independent(replay: Bool = false): Option[Catalog] ->
+            case catalog {
+                Some(_) -> catalog;
+                None -> when {
+                    true <- isolated(sources, replay);
+                    Ok(local_catalog) <- index_modules(sources, 1, Catalog())
+                } else {
+                    _ -> None
+                };
+                Some(local_catalog)
+            }.
+
+        /**
+         * A path belongs either to the current ordered dependency graph or to
+         * the other immutable files from earlier graphs. Build a lookup map only
+         * when discovery needs one. Reattachment uses the ordered list directly.
+         */
+        pub count(): Int -> other.size() + sources.length().
+
+        pub files(): Map[SourcePath, Source] ->
+            index_files(other, sources).
+    }
+}.
 
 index_files(files: Map[SourcePath, Source], sources: List[Source]): Map[SourcePath, Source] ->
     case sources {
         [] -> files;
         [source | more] -> (files.put(SourcePath(source.path), source); index_files(files, more))
     }.
-
-pub (snapshot: LibrarySnapshot) files(): Map[SourcePath, Source] ->
-    index_files(snapshot.other, snapshot.sources).
 
 exclude(files: Map[SourcePath, Source], sources: List[Source]): Map[SourcePath, Source] ->
     case sources {
@@ -50,7 +64,7 @@ exclude(files: Map[SourcePath, Source], sources: List[Source]): Map[SourcePath, 
             exclude(rest, more)
     }.
 
-pub (snapshot: LibrarySnapshot) discovered(index: LibraryIndex, imports: LibraryPlan, sources: List[Source]): LibrarySnapshot ->
+pub discovered(snapshot: LibrarySnapshot, index: LibraryIndex, imports: LibraryPlan, sources: List[Source]): LibrarySnapshot ->
     let other = exclude(snapshot.files(), sources);
     LibrarySnapshot {index, other, imports, sources}.
 
@@ -58,7 +72,7 @@ pub (snapshot: LibrarySnapshot) discovered(index: LibraryIndex, imports: Library
  * Path deduplication starts with the application itself. If it moves
  * into or out of the platform tree it may shadow a library file.
  */
-pub (snapshot: LibrarySnapshot) reusable(root: String, previous: String, path: String, imports: LibraryPlan): Bool ->
+pub reusable(snapshot: LibrarySnapshot, root: String, previous: String, path: String, imports: LibraryPlan): Bool ->
     snapshot.imports == imports and (previous == path
         or (not previous.starts_with(root + "/") and not path.starts_with(root + "/"))).
 
@@ -82,20 +96,4 @@ pub isolated(sources: List[Source], replay: Bool = false): Bool ->
         [] -> true;
         [source | more] -> platform_imports(source, source.imports)
             and (replay or not NamedArguments.needs_preparation(source.doc, source.doc.tree.checks)) and isolated(more, replay)
-    }.
-
-/**
- * Keep module zero free. A failed insertion never changes the snapshot,
- * and a new dependency closure always starts without a cached catalog.
- */
-pub (snapshot: LibrarySnapshot) independent(replay: Bool = false): Option[Catalog] ->
-    case snapshot.catalog {
-        Some(_) -> snapshot.catalog;
-        None -> when {
-            true <- isolated(snapshot.sources, replay);
-            Ok(catalog) <- index_modules(snapshot.sources, 1, Catalog())
-        } else {
-            _ -> None
-        };
-        Some(catalog)
     }.

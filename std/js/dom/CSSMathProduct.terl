@@ -17,12 +17,14 @@ module std.js.Dom.CSSMathProduct.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathProduct)
  */
-pub opaque type CSSMathProduct.
-
-/**
- * The **`CSSMathProduct.values`** read-only property of the CSSMathProduct interface returns a A CSSNumericArray.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathProduct/values)
- */
-@compiler.intrinsic
-pub (receiver: CSSMathProduct) values(): std.js.Dom.CSSNumericArray.
+pub opaque type CSSMathProduct {
+    impl {
+        /**
+         * The **`CSSMathProduct.values`** read-only property of the CSSMathProduct interface returns a A CSSNumericArray.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathProduct/values)
+         */
+        @compiler.intrinsic
+        pub values(): std.js.Dom.CSSNumericArray.
+    }
+}.

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.MediaQueryListEventInit.
 
-pub opaque type MediaQueryListEventInit.
+pub opaque type MediaQueryListEventInit {
+    impl {
+        @compiler.intrinsic
+        pub matches(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaQueryListEventInit) matches(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: MediaQueryListEventInit) media(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub media(): Option[std.js.String.JsString].
+    }
+}.

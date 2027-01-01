@@ -1,0 +1,13 @@
+{
+  "relations": [{
+    "schema": "public",
+    "name": "checklist",
+    "columns": [
+      {"name":"id","ordinal":1,"dataType":"bigint","userTypeSchema":"pg_catalog","userTypeName":"int8","nullable":false,"identity":false,"generated":false},
+      {"name":"title","ordinal":2,"dataType":"text","userTypeSchema":"pg_catalog","userTypeName":"text","nullable":false,"identity":false,"generated":false},
+      {"name":"active","ordinal":3,"dataType":"boolean","userTypeSchema":"pg_catalog","userTypeName":"bool","nullable":false,"identity":false,"generated":false},
+      {"name":"note","ordinal":4,"dataType":"text","userTypeSchema":"pg_catalog","userTypeName":"text","nullable":true,"identity":false,"generated":false},
+      {"name":"doc","ordinal":5,"dataType":"jsonb","userTypeSchema":"pg_catalog","userTypeName":"jsonb","nullable":false,"identity":false,"generated":false}
+    ]
+  }]
+}

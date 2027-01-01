@@ -1,0 +1,29 @@
+import release_reports.ReportContract.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+/**
+ * Only measurements matching the instrumented runner contract may be
+ * described as instrumented. Hosted admission also verifies CI provenance.
+ */
+module release_reports.AotSanitizer.
+
+pub const Toolchain: String = "nightly-2026-07-16".
+pub const Target: String = "x86_64-unknown-linux-gnu".
+pub const Filter: String = "runtime::vm::pure_native".
+
+pub valid(report: Json): Bool ->
+    when {
+        Ok(fields) <- report.string_fields([
+            "schema", "decision", "host", "instrumented_target", "instrumentation",
+            "sanitizer", "test_filter", "toolchain",
+        ]);
+        true <- fields == [
+            Some(ReportContract.aot_sanitizer()), Some("pass"), Some("linux-x86_64"),
+            Some(Target), Some("rustflags-build-std"), Some("thread"), Some(Filter), Some(Toolchain),
+        ];
+        Some(revision) <- ReportContract.text(report, "source_revision");
+        Some(compiler) <- ReportContract.text(report, "rustc")
+    } else { _ -> false };
+    ReportContract.revision_valid(revision) and compiler.contains("rustc ").

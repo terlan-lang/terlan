@@ -1,4 +1,6 @@
+import release_reports.PlatformMatrix.{Report, build_matrix, find_report, hosted_matrix_valid, official_repository, validated_reports}.
 import release_reports.ReportContract.
+import release_reports.Target.{Target, required_checks, string_array, target_schema, targets}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -8,35 +10,18 @@ import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
 import std.io.File.{exists, read_text, write_text}.
-import std.regex.Regex.
 import std.system.Process.{Output}.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
 import tvm_aot_platform_matrix.ReleasePackage.{package as package_release}.
-import tvm_aot_platform_matrix.ReleasePlatform.
 import tvm_aot_platform_matrix.ReleaseSmoke.{smoke as smoke_release}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
+import tvm_aot_platform_matrix.{CompilerWorkflow, ReleasePlatform}.
 
 /**
  * Produces and aggregates executable target-native TVM AOT attestations.
  */
 module tvm_aot_platform_matrix.Core.
-
-pub struct Target {
-    id: String,
-    os: String,
-    arch: String,
-    triple: String,
-    object_format: String,
-    operating_system: String,
-    calling_convention: String,
-    runner: String,
-}.
-
-pub struct Report {
-    target_id: String,
-    value: Json,
-}.
 
 pub struct ProvenanceInput {
     actions: Bool,
@@ -46,9 +31,6 @@ pub struct ProvenanceInput {
     run_attempt: String,
     commit_sha: String,
 }.
-
-pub report(target_id: String, value: Json): Report ->
-    Report(target_id = target_id, value = value).
 
 pub provenance_input(
     actions: Bool,
@@ -66,13 +48,6 @@ pub provenance_input(
         run_attempt = run_attempt,
         commit_sha = commit_sha,
     ).
-
-pub target_schema(): String -> "terlan.tvm-aot-platform-target".
-
-pub matrix_schema(): String ->
-    ReportContract.platform_matrix().
-
-pub official_repository(): String -> "terlan-lang/terlan".
 
 pub child(parent: String, name: String): String ->
     if {
@@ -103,85 +78,6 @@ output_failure(code: String, message: String): Option[Output] ->
     let _failed = failure(code, message);
     None.
 
-pub targets(): List[Target] ->
-    [
-        Target(
-            id = "linux-x86_64",
-            os = "linux",
-            arch = "x86_64",
-            triple = "x86_64-unknown-linux-gnu",
-            object_format = "elf",
-            operating_system = "linux",
-            calling_convention = "system_v",
-            runner = "ubuntu-22.04",
-        ),
-        Target(
-            id = "linux-aarch64",
-            os = "linux",
-            arch = "aarch64",
-            triple = "aarch64-unknown-linux-gnu",
-            object_format = "elf",
-            operating_system = "linux",
-            calling_convention = "system_v",
-            runner = "ubuntu-24.04-arm",
-        ),
-        Target(
-            id = "macos-x86_64",
-            os = "macos",
-            arch = "x86_64",
-            triple = "x86_64-apple-darwin",
-            object_format = "mach-o",
-            operating_system = "darwin",
-            calling_convention = "system_v",
-            runner = "macos-15-intel",
-        ),
-        Target(
-            id = "macos-aarch64",
-            os = "macos",
-            arch = "aarch64",
-            triple = "aarch64-apple-darwin",
-            object_format = "mach-o",
-            operating_system = "darwin",
-            calling_convention = "apple_aarch64",
-            runner = "macos-15",
-        ),
-        Target(
-            id = "windows-x86_64",
-            os = "windows",
-            arch = "x86_64",
-            triple = "x86_64-pc-windows-msvc",
-            object_format = "pe",
-            operating_system = "windows",
-            calling_convention = "windows_fastcall",
-            runner = "windows-2025",
-        ),
-        Target(
-            id = "windows-aarch64",
-            os = "windows",
-            arch = "aarch64",
-            triple = "aarch64-pc-windows-msvc",
-            object_format = "pe",
-            operating_system = "windows",
-            calling_convention = "windows_fastcall",
-            runner = "windows-11-arm",
-        ),
-    ].
-
-pub required_checks(): List[String] ->
-    [
-        "compiler-generated-image",
-        "archive-package-admission",
-        "installed-package-admission",
-        "release-binary-smoke",
-        "public-installer-smoke",
-        "native-debug-stack-metadata",
-        "deterministic-support-bundle",
-        "crash-metadata",
-        "hot-reload-replacement",
-        "generation-quarantine",
-        "incompatible-image-rejection",
-    ].
-
 release_evidence(): List[String] ->
     [
         "tvm-aot-platform-matrix-report.json",
@@ -191,17 +87,6 @@ release_evidence(): List[String] ->
         "vm-multicore-memory-model.json",
         "vm-multicore-release-closeout.json",
     ].
-
-pub string_array(values: List[String]): Json ->
-    string_array_at(values, Json.array()).
-
-string_array_at(values: List[String], result: Json): Json ->
-    case values {
-        [] -> result;
-        [value | rest] ->
-            let _pushed = result.push(Json.string(value));
-            string_array_at(rest, result)
-    }.
 
 pub json_value(value: Json, field: String): Option[Json] ->
     case value.get(field) {
@@ -343,6 +228,7 @@ pub current_provenance_input(): ProvenanceInput ->
 
 pub provenance(source_revision: String, input: ProvenanceInput): Option[Json] ->
     if {
+        not ReportContract.revision_valid(source_revision) -> json_failure("provenance", "expected a full source commit");
         not input.actions -> Some(Json.object().put("execution_environment", Json.string("local")));
         input.repository == ""
             or input.workflow_ref == ""
@@ -350,12 +236,13 @@ pub provenance(source_revision: String, input: ProvenanceInput): Option[Json] ->
             or input.run_attempt == ""
             or input.commit_sha == "" -> json_failure("provenance", "GitHub Actions provenance is incomplete");
         input.repository != official_repository() -> json_failure("provenance", "evidence must execute in the official repository");
-        not String.starts_with(input.commit_sha, source_revision) -> json_failure("provenance", "source revision does not match the CI commit");
+        input.commit_sha != source_revision -> json_failure("provenance", "source revision does not match the CI commit");
         _ -> when {
             Some(run_id) <- Int.from_string(input.run_id);
-            Some(run_attempt) <- Int.from_string(input.run_attempt)
+            Some(run_attempt) <- Int.from_string(input.run_attempt);
+            true <- run_id > 0 and run_attempt > 0
         } else {
-            _ -> json_failure("provenance", "GitHub Actions run identity must be numeric")
+            _ -> json_failure("provenance", "GitHub Actions run identity must be positive")
         };
         Some(
             Json.object()
@@ -400,33 +287,9 @@ run_command(
             }
     }.
 
-release_vm(root: String): String ->
-    let platform = Platform.current();
-    child(
-        root,
-        if {
-            platform.operating_system == "windows" -> "target/release/terlan-vm.exe";
-            _ -> "target/release/terlan-vm"
-        },
-    ).
-
 run_package_consumer(root: String): Bool ->
-    case run_command(
-        root,
-        "package consumer",
-        release_vm(root),
-        [
-            "run",
-            child(
-                root,
-                "target/self-validation/tvm-package-install-consumer/vm/scripts_self_validation_TvmPackageInstallConsumer.tvm",
-            ),
-            "--script-eval",
-            "--",
-            "check",
-        ],
-    ) {
-        Some(_output) -> true;
+    case run_command(root, "package consumer", "bash", ["scripts/ci/release_promotion.sh", "run-consumer", "check"]) {
+        Some(_) -> true;
         None -> false
     }.
 
@@ -584,8 +447,10 @@ release_binary(root: String, name: String): String ->
     child(root, String.append("target/release/", String.append(name, suffix))).
 
 release_binaries_ready(root: String): Bool ->
-    exists(release_binary(root, "terlc"))
-        and exists(release_binary(root, "terlan-vm"))
+    let tools = child(root, "compiler/frontend/_build/native");
+    exists(child(tools, "Compile"))
+        and exists(child(tools, "RunImage"))
+        and exists(child(tools, "compiler.bin"))
         and exists(release_binary(root, "terlan-native-worker"))
         and exists(release_binary(root, "terlan-lsp")).
 
@@ -599,7 +464,7 @@ validate_target(root: String, target: Target): Bool ->
         _ -> finish_target(root, target)
     }.
 
-core_binaries(): List[String] -> ["terlc", "terlan-vm", "terlan-native-worker"].
+core_binaries(): List[String] -> ["terlan-native-worker"].
 
 editor_binaries(): List[String] -> ["terlan-lsp"].
 
@@ -677,6 +542,9 @@ runner_rows_valid(workflow: String, values: List[Target]): Bool ->
             occurrences(workflow, row) == 1 and runner_rows_valid(workflow, rest)
     }.
 
+pub hosted_platform_runners(workflow: String): Bool ->
+    CompilerWorkflow.hosted_runners(workflow, [target.runner | target <- targets()]).
+
 pub workflow_text_valid(workflow: String): Bool ->
     let normalized_workflow = String.replace(workflow, "\r\n", "\n");
     if {
@@ -688,7 +556,7 @@ pub workflow_text_valid(workflow: String): Bool ->
         not normalized_workflow.contains("make tvm-aot-platform-target-check")
             and not normalized_workflow
                 .contains(
-                    "target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm",
+                    "bash scripts/ci/release_promotion.sh run-matrix target",
                 ) -> false;
         _ -> fragments_present(
             normalized_workflow,
@@ -699,7 +567,6 @@ pub workflow_text_valid(workflow: String): Bool ->
                 "uses: actions/checkout@",
                 "uses: actions/upload-artifact@",
                 "uses: actions/download-artifact@",
-                "cache-build: \"true\"",
             ],
         )
     }.
@@ -789,14 +656,15 @@ release_platform_sections_valid(workflow: String): Bool ->
         and validation.contains("runs-on: \${{ matrix.target.runner }}")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
         and validation.contains("native-providers: \${{ matrix.target.native-providers }}")
-        and validation
-            .contains(
-                "name: Compile target-native package validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/TvmPackageInstallConsumer.terls",
-            )
-        and validation
-            .contains(
-                "name: Compile target-native platform validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
-            )
+        and CompilerWorkflow.ordered_steps(validation, [
+            "- name: Compile target-native package validator",
+            "run: bash scripts/ci/release_promotion.sh build-consumer",
+            "- name: Compile target-native platform validator",
+            "run: bash scripts/ci/release_promotion.sh build-matrix",
+            "run: bash scripts/ci/release_promotion.sh run-matrix target",
+        ])
+        and not validation.contains("target/script-runner/")
+        and not validation.contains("--script-eval")
         and not validation.contains("name: Require validated native release archive")
         and validation.contains("name: Upload native release archive")
         and validation.contains("if-no-files-found: error")
@@ -822,8 +690,9 @@ pub release_platform_split_valid(workflow: String): Bool ->
             "name: Preserve incomplete target-native dependency cache",
             "uses: actions/cache/save@",
             "name: release-native-binaries-\${{ matrix.target.id }}-\${{ matrix.component.id }}",
-            "\${{ matrix.target.binary-dir }}/terlc\${{ matrix.target.suffix }}",
-            "\${{ matrix.target.binary-dir }}/terlan-vm\${{ matrix.target.suffix }}",
+            "compiler/frontend/_build/native/Compile",
+            "compiler/frontend/_build/native/RunImage",
+            "compiler/frontend/_build/native/compiler.bin",
             "\${{ matrix.target.binary-dir }}/terlan-native-worker\${{ matrix.target.suffix }}",
             "\${{ matrix.target.binary-dir }}/terlan-lsp\${{ matrix.target.suffix }}",
             "needs: [revision, dependency-audit, platform-build]",
@@ -833,7 +702,7 @@ pub release_platform_split_valid(workflow: String): Bool ->
             "name: Compile target-native package validator",
             "name: Compile target-native platform validator",
             "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
-            "--script-eval -- target",
+            "run: bash scripts/ci/release_promotion.sh run-matrix target",
         ],
     )
         and release_platform_sections_valid(normalized)
@@ -887,187 +756,37 @@ pub source_preflight_text_valid(workflow: String, makefile: String): Bool ->
                 "$(MAKE) --no-print-directory -j5 $(SELECTED_GENERATED_ARTIFACT_FRESHNESS_GATES)",
             ).
 
-compiler_preparation_valid(workflow: String): Bool ->
-    when {
-        [_before, tail] <- String.split(workflow, "\n  rust-suite-prepare:\n");
-        Ok(boundary) <- Regex.compile("\n  [A-Za-z0-9_-]+:\n");
-        [job | _jobs] <- boundary.split(tail);
-        Some({header, steps}) <- String.split_once(job, "    steps:\n")
-    } else {
-        _ -> false
-    };
-    header.contains("    name: Prepare compiler Rust suite\n")
-        and header.contains("    runs-on: ubuntu-24.04\n")
-        and header.contains("    needs: [changes]\n")
-        and header.contains("      inventory-sha256: \${{ steps.library.outputs.inventory-sha256 }}\n")
-        and steps.contains("        id: library\n")
-        and steps.contains("inventory-sha256=$(sha256sum ")
-        and workflow
-            .contains(
-                "TERLAN_HOSTED_UNION_INVENTORY_SHA256: \${{ needs.rust-suite-prepare.outputs.inventory-sha256 }}",
-            ).
-
-pub compiler_before_platform_text_valid(workflow: String): Bool ->
-    let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
-    occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
-        and occurrences(
-            normalized,
-            "needs: [changes, source-preflight, rust-suite-prepare]\n    name: Compiler support validation (\${{ matrix.scope }})",
-        ) == 1
-        and occurrences(
-            normalized,
-            "scope: [contracts, checks, semantic, packages, artifacts, specialized, policy]",
-        ) == 1
-        and occurrences(normalized, "TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 2
-        and compiler_preparation_valid(normalized)
-        and occurrences(normalized, "name: Compiler Rust lint") == 1
-        and occurrences(normalized, "name: Exact release component features") == 1
-        and occurrences(normalized, "name: Prepare compiler Rust suite") == 1
-        and occurrences(normalized, "name: Compiler Rust owner (\${{ matrix.scope }})") == 1
-        and occurrences(normalized, "name: Compiler Rust suite") == 1
-        and occurrences(
-            normalized,
-            "needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]",
-        ) == 1
-        and occurrences(
-            normalized,
-            "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
-        ) == 1
-        and not normalized.contains("library-shards:")
-        and not normalized.contains("library-suite:")
-        and not normalized.contains("workspace-suite:").
-
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
     occurrences(workflow, "needs: [revision, dependency-audit]") == 3.
 
-pub compiled_cache_text_valid(action: String): Bool ->
-    not action.contains("\"$GITHUB_SHA\"")
-        and fragments_present(
-            action,
-            [
-                "outputs:",
-                "compiled-cache-hit:",
-                "value: \${{ steps.compiled-rust-cache.outputs.cache-hit || steps.compiled-rust-restore.outputs.cache-hit }}",
-                "compiled-cache-key:",
-                "value: \${{ steps.compiled-cache-key.outputs.value }}",
-                "compiled-cache-paths:",
-                "value: \${{ steps.compiled-cache-paths.outputs.value }}",
-                "cache-build:",
-                "cache-save:",
-                "cache-save must be true or false",
-                "cache-registry:",
-                "if: inputs.cache-registry == 'true'",
-                "cache-profile:",
-                "Resolve compiled source identity",
-                "id: compiled-source-identity",
-                "terlan-rust-build-input-v1",
-                "git ls-files -s -z",
-                "Resolve compiled cache key",
-                "id: compiled-cache-key",
-                "Resolve compiled cache paths",
-                "id: compiled-cache-paths",
-                "Cache compiled Rust artifacts",
-                "id: compiled-rust-cache",
-                "Restore compiled Rust artifacts without saving",
-                "id: compiled-rust-restore",
-                "path: \${{ steps.compiled-cache-paths.outputs.value }}",
-                "target/.terlan-workspace-source-root",
-                "node scripts/git_hooks/invalidate_workspace_cache.cjs",
-                "target/debug/.fingerprint",
-                "target/debug/build",
-                "target/debug/deps",
-                "target/debug/terlc",
-                "target/debug/terlan-vm",
-                "target/debug/terlan-native-worker",
-                "target/debug/terlan-test-orchestrator",
-                "!target/debug/deps/direct_aot*",
-                "target/release/.fingerprint",
-                "target/release/build",
-                "target/release/deps",
-                "target/*/release/.fingerprint",
-                "target/*/release/build",
-                "target/*/release/deps",
-                "target/validation-tools/terlan-test-orchestrator",
-                "target/validation-tools/terlan-library-harness.json",
-                "TERLAN_CACHE_PROFILE",
-                "TERLAN_CACHE_SOURCE",
-                "steps.compiled-source-identity.outputs.value",
-                "terlan-rust-artifacts-v4-",
-                "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
-                "restore-keys:",
-                "Refresh exact compiled artifact timestamps",
-                "steps.compiled-rust-cache.outputs.cache-hit == 'true'",
-                "steps.compiled-rust-restore.outputs.cache-hit == 'true'",
-                "run: bash scripts/git_hooks/refresh_compiled_cache.sh",
-            ],
-        )
-        and not action.contains("save-always:")
-        and not action.contains("TERLAN_CACHE_RUN")
-        and not action.contains("github.run_id")
-        and not action.contains("github.run_attempt").
-
-pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
-    fragments_present(
-        workflow,
-        [
-            "id: rust",
-            "cache-build: \"true\"",
-            "cache-scope: ubuntu-24.04",
-            "name: Prepare the union-feature library harness",
-            "--prepare-library-harness",
-            "target/validation-tools/terlan-library-harness.json",
-            "cache-save: \"false\"",
-            "name: Bind one immutable compiler suite toolchain",
-            "test -x target/debug/terlan-test-orchestrator",
-            "test -x \"$test_programs/terlc\"",
-            "test -x \"$test_programs/terlan-vm\"",
-            "test -x \"$test_programs/terlan-native-worker\"",
-            "--snapshot-test-programs target",
-            "name: Require the exact prepared cache",
-            "test \"$EXACT_CACHE_HIT\" = true",
-            "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json",
-            "name: Validate the disjoint compiler owner",
-            "make --no-print-directory \"\${{ matrix.target }}\"",
-            "name: Require every compiler suite owner",
-            "OWNER_RESULT: \${{ needs['rust-suite-owners'].result }}",
-            "name: Aggregate completed compiler coverage",
-            "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
-            "TERLAN_TEST_SUITE_SCOPE: library",
-        ],
-    )
-        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
-        and occurrences(workflow, "name: Prepare the union-feature library harness") == 1
-        and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
-        and not workflow.contains("name: Preserve failed support cache")
-        and not workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
-        and not workflow.contains("name: Verify compiler support cache")
-        and not workflow.contains("uses: actions/cache/save@").
-
+/**
+ * Match required commands only in the runner. The rules below contain
+ * examples themselves and must never satisfy their own requirements.
+ * Forbidden build paths apply to the entire source.
+ */
 pub platform_runner_text_valid(source: String): Bool ->
-    let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
-    let duplicate_build = String.concat(["\"debug compiler ", "build\""]);
-    let core_stage = String.concat(["\"release core ", "build\""]);
-    let editor_stage = String.concat(["\"release editor ", "build\""]);
-    let release_flag = String.concat(["\"--", "release\""]);
-    let release_vm_path = String.concat(["target/release/", "terlan-vm"]);
-    let redundant_native_tests = String.concat(["run_native_", "tests"]);
-    let feature_union = String.concat(["native-codegen", ",editor-lsp"]);
-    let unbounded_timeout = String.concat(["3_600", "_000"]);
-    let package_consumer = String.concat(["not run_package_", "consumer(root) -> false"]);
-    not source.contains(isolated_target)
-        and not source.contains(duplicate_build)
-        and source.contains(core_stage)
-        and source.contains(editor_stage)
-        and source.contains(release_flag)
-        and source.contains("900_000")
-        and not source.contains(unbounded_timeout)
-        and not source.contains(feature_union)
-        and source.contains(release_vm_path)
-        and source.contains("TERLAN_RELEASE_BINARIES_PREBUILT")
-        and source.contains("release_binaries_ready(root)")
-        and not source.contains(redundant_native_tests)
-        and source.contains(package_consumer).
+    when {
+        Some({_, tail}) <- source.split_once("\nconfigured(\n");
+        Some({runner, _}) <- tail.split_once("\npub occurrences(")
+    } else { _ -> false };
+    runner.contains("compiler/frontend/_build/native")
+        and runner.contains("\"scripts/ci/release_promotion.sh\", \"run-consumer\", \"check\"")
+        and runner.contains("exists(child(tools, \"Compile\"))")
+        and runner.contains("exists(child(tools, \"RunImage\"))")
+        and runner.contains("exists(child(tools, \"compiler.bin\"))")
+        and runner.contains("not run_package_consumer(root) -> false")
+        and runner.contains("not release_binaries_ready(root) -> failure")
+        and runner.contains("TERLAN_RELEASE_BINARIES_PREBUILT")
+        and runner.contains("with_timeout_ms(900_000)")
+        and runner.contains("\"release core build\"")
+        and runner.contains("\"release editor build\"")
+        and runner.contains("\"--release\"")
+        and not source.contains("target/self-validation/tvm-aot-platform-" + "cargo")
+        and not source.contains("\"debug compiler " + "build\"")
+        and not source.contains("3_600" + "_000")
+        and not source.contains("native-codegen" + ",editor-lsp")
+        and not source.contains("--script-eval " + "-- check")
+        and not source.contains("run_native_" + "tests").
 
 /**
  * Ensures platform targets reuse bootstrap while aggregation waits for the
@@ -1077,7 +796,7 @@ pub platform_make_graph_valid(root: String, vm: String): Bool ->
     root.contains("\ttvm-aot-platform-matrix-contract-check \\\n")
         and vm
             .contains(
-                "tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) target",
+                "tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap terlan-tvm-package-consumer-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) target",
             )
         and vm
             .contains(
@@ -1116,25 +835,8 @@ pub native_setup_text_valid(action: String): Bool ->
             ],
         ).
 
-ci_trigger_valid(workflow: String): Bool ->
-    let normalized_workflow = String.replace(workflow, "\r\n", "\n");
-    normalized_workflow.contains("  pull_request:\n")
-        and normalized_workflow.contains("    branches:\n      - main\n      - \"agent/aot-*\"\n").
-
 pub release_trigger_valid(workflow: String): Bool ->
-    let normalized_workflow = String.replace(workflow, "\r\n", "\n");
-    normalized_workflow.contains("  workflow_dispatch:\n")
-        and normalized_workflow.contains("expected_revision:")
-        and normalized_workflow.contains("compiler_run_id:")
-        and normalized_workflow.contains("name: Reuse exact Compiler CI evidence")
-        and normalized_workflow.contains("github.rest.actions.getWorkflowRun")
-        and normalized_workflow.contains("run.path !== \".github/workflows/ci.yml\"")
-        and normalized_workflow.contains("run.head_sha !== context.sha")
-        and normalized_workflow.contains("run.conclusion !== \"success\"")
-        and normalized_workflow.contains("name: Publish workflow run identity")
-        and not normalized_workflow.contains("release-validation-identity:")
-        and not normalized_workflow.contains("uses: ./.github/workflows/source-preflight.yml")
-        and not normalized_workflow.contains("  push:\n").
+    CompilerWorkflow.candidate(workflow).
 
 evidence_present(release: String, files: List[String]): Bool ->
     case files {
@@ -1151,7 +853,8 @@ pub workflow_contract(): Bool ->
         Ok(source_preflight) <- read_text(child(root, ".github/workflows/source-preflight.yml"));
         Ok(release) <- read_text(child(root, ".github/workflows/release.yml"));
         Ok(native_setup) <- read_text(child(root, ".github/actions/setup-native-dependencies/action.yml"));
-        Ok(rust_setup) <- read_text(child(root, ".github/actions/setup-rust/action.yml"));
+        Ok(build) <- read_text(child(root, "compiler/build.sh"));
+        Ok(harness) <- read_text(child(root, "compiler/toolchain.mk"));
         Ok(platform_runner) <-
             read_text(
                 child(
@@ -1165,22 +868,20 @@ pub workflow_contract(): Bool ->
         _ -> failure("workflow", "cannot read workflow contract inputs")
     };
     if {
-        not workflow_text_valid(ci) or not workflow_text_valid(release) -> failure("workflow", "native platform matrix workflow drifted");
+        not CompilerWorkflow.compiler(ci) -> failure("workflow", "compiler validation must start from the verified seed and retain the tested plan");
+        not CompilerWorkflow.harness(harness) or not CompilerWorkflow.bootstrap(build) -> failure("workflow", "self-hosted bootstrap or execution parity checks drifted");
+        not CompilerWorkflow.preflight(source_preflight) -> failure("workflow", "source checks must precede the compiler build");
+        not workflow_text_valid(release) -> failure("workflow", "native platform matrix workflow drifted");
         not release_platform_split_valid(release) -> failure("workflow", "release platform build and validation are not independently bounded");
         not source_preflight_text_valid(source_preflight, makefile) -> failure("workflow", "generated-artifact source preflight drifted");
-        not compiler_before_platform_text_valid(ci) -> failure("workflow", "platform validation must follow compiler validation");
         not release_audit_before_platform_text_valid(release) -> failure("workflow", "release platform validation must follow dependency auditing");
         not native_setup_text_valid(native_setup) -> failure("workflow", "target-native dependency action drifted");
-        not compiled_cache_text_valid(rust_setup) -> failure("workflow", "compiled Rust cache contract drifted");
-        not compiled_cache_preservation_text_valid(ci) -> failure("workflow", "compiled Rust cache preservation drifted");
         not platform_runner_text_valid(platform_runner) -> failure("workflow", "platform runner rebuild contract drifted");
-        not ci_trigger_valid(ci) -> failure("workflow", "CI trigger contract drifted");
         not release_trigger_valid(release) -> failure("workflow", "release validation must be explicit and revision-bound");
-        occurrences(ci, "      - \"docs/**\"") != 2 -> failure("workflow", "CI path filters drifted");
         release.contains("    tags:\n") -> failure("workflow", "release validation must not rerun after tagging");
         not release.contains("run: make release-hosted-validation-check") -> failure("workflow", "hosted release contract gate is missing");
         not hosted_release_graph_valid(release_makefile) -> failure("workflow", "hosted release graph is incomplete");
-        release.contains("self-hosted") -> failure("workflow", "release validation must use hosted runners only");
+        not hosted_platform_runners(release) -> failure("workflow", "release validation must use hosted runners only");
         release.contains("run: make vm-multicore-performance-check") -> failure("workflow", "host-sensitive performance must remain diagnostic-only");
         not evidence_present(release, release_evidence()) -> failure("workflow", "release evidence retention is incomplete");
         _ -> true
@@ -1203,49 +904,6 @@ pub hosted_release_graph_valid(makefile: String): Bool ->
             "release-hosted-publication-verifier",
         ],
     ).
-
-pub is_sha256(value: String): Bool ->
-    case Regex.compile("^[0-9a-f]{64}$") {
-        Ok(pattern) -> Regex.is_match(pattern, value);
-        Err(_reason) -> false
-    }.
-
-pub json_equals(left: Json, right: Json): Bool ->
-    case {Json.stringify(left), Json.stringify(right)} {
-        {Ok(left_text), Ok(right_text)} -> left_text == right_text;
-        _ -> false
-    }.
-
-pub report_valid(report: Json, target: Target): Bool ->
-    when {
-        Some(schema) <- json_string(report, "schema");
-        Some(decision) <- json_string(report, "decision");
-        Some(target_id) <- json_string(report, "target_id");
-        Some(os) <- json_string(report, "os");
-        Some(arch) <- json_string(report, "arch");
-        Some(triple) <- json_string(report, "target_triple");
-        Some(object_format) <- json_string(report, "object_format");
-        Some(operating_system) <- json_string(report, "operating_system");
-        Some(calling_convention) <- json_string(report, "calling_convention");
-        Some(descriptor) <- json_string(report, "descriptor_digest");
-        Some(image) <- json_string(report, "image_sha256");
-        Some(continuations) <- json_value(report, "continuation_ids");
-        Ok(continuation_count) <- continuations.length();
-        Some(debug_count) <- json_int(report, "native_debug_record_count");
-        Some(checks) <- json_value(report, "executed_checks")
-    } else {
-        _ -> false
-    };
-    if {
-        schema != target_schema() or decision != "pass" or target_id != target.id -> false;
-        os != target.os or arch != target.arch or triple != target.triple -> false;
-        object_format != target.object_format -> false;
-        operating_system != target.operating_system -> false;
-        calling_convention != target.calling_convention -> false;
-        not is_sha256(descriptor) or not is_sha256(image) -> false;
-        continuation_count == 0 or debug_count < 2 -> false;
-        _ -> json_equals(checks, string_array(required_checks()))
-    }.
 
 report_id_exists(reports: List[Report], id: String): Bool ->
     case reports {
@@ -1295,172 +953,6 @@ load_reports(paths: List[String], reversed: List[Report]): Option[List[Report]] 
                         None -> load_reports(rest, reversed)
                     }
             }
-    }.
-
-find_report(reports: List[Report], id: String): Option[Json] ->
-    case reports {
-        [] -> None;
-        [report | rest] ->
-            if {
-                report.target_id == id -> Some(report.value);
-                _ -> find_report(rest, id)
-            }
-    }.
-
-common_provenance(report: Json, reference: Json): Bool ->
-    when {
-        Some(environment) <- json_string(report, "execution_environment");
-        Some(repository) <- json_string(report, "repository");
-        Some(workflow_ref) <- json_string(report, "workflow_ref");
-        Some(run_id) <- json_int(report, "run_id");
-        Some(run_attempt) <- json_int(report, "run_attempt");
-        Some(commit) <- json_string(report, "commit_sha");
-        Some(version) <- json_string(report, "version");
-        Some(revision) <- json_string(report, "source_revision");
-        Some(reference_repository) <- json_string(reference, "repository");
-        Some(reference_workflow) <- json_string(reference, "workflow_ref");
-        Some(reference_run) <- json_int(reference, "run_id");
-        Some(reference_attempt) <- json_int(reference, "run_attempt");
-        Some(reference_commit) <- json_string(reference, "commit_sha");
-        Some(reference_version) <- json_string(reference, "version");
-        Some(reference_revision) <- json_string(reference, "source_revision")
-    } else {
-        _ -> false
-    };
-    if {
-        environment != "github-actions" or repository != official_repository() -> false;
-        run_attempt <= 0 or reference_attempt <= 0 -> false;
-        repository != reference_repository or workflow_ref != reference_workflow -> false;
-        run_id != reference_run -> false;
-        commit != reference_commit or version != reference_version -> false;
-        revision != reference_revision -> false;
-        _ -> String.starts_with(commit, revision)
-    }.
-
-append_valid_targets(
-    values: List[Target],
-    reports: List[Report],
-    reference: Json,
-    array: Json,
-): Option[Json] ->
-    case values {
-        [] -> Some(array);
-        [target | rest] ->
-            case find_report(reports, target.id) {
-                None ->
-                    json_failure(
-                        "aggregate",
-                        String.append(
-                            "missing platform attestation `",
-                            String.append(target.id, "`"),
-                        ),
-                    );
-                Some(report) ->
-                    if {
-                        not report_valid(report, target) -> json_failure(
-                            "aggregate",
-                            String.append(
-                                "invalid platform attestation `",
-                                String.append(target.id, "`"),
-                            ),
-                        );
-                        not common_provenance(report, reference) -> json_failure(
-                            "aggregate",
-                            "platform attestations do not describe one CI workflow run",
-                        );
-                        _ -> append_valid_targets(rest, reports, reference, array.push(report))
-                    }
-            }
-    }.
-
-pub build_matrix(reports: List[Report]): Option[Json] ->
-    if {
-        reports.length() != 6 -> json_failure("aggregate", "platform attestation count is not six");
-        _ -> case reports {
-            [] -> json_failure("aggregate", "platform attestations are empty");
-            [first | _rest] ->
-                let reference = first.value;
-                when {
-                    Some(target_rows) <- append_valid_targets(targets(), reports, reference, Json.array());
-                    Some(version) <- json_string(reference, "version");
-                    Some(revision) <- json_string(reference, "source_revision");
-                    Some(workflow_ref) <- json_string(reference, "workflow_ref");
-                    Some(run_id) <- json_int(reference, "run_id");
-                    Some(commit) <- json_string(reference, "commit_sha")
-                } else {
-                    _ -> None
-                };
-                let identity =
-                    Json.object()
-                        .put("schema", Json.string(matrix_schema()))
-                        .put("decision", Json.string("pass"))
-                        .put("version", Json.string(version))
-                        .put("source_revision", Json.string(revision));
-                let execution =
-                    identity
-                        .put("execution_environment", Json.string("github-actions"))
-                        .put("repository", Json.string(official_repository()))
-                        .put("workflow_ref", Json.string(workflow_ref))
-                        .put("run_id", Json.int(run_id))
-                        .put("run_attempt_policy", Json.string("independent-target-producers"))
-                        .put("commit_sha", Json.string(commit));
-                Some(
-                    execution
-                        .put("target_count", Json.int(6))
-                        .put("targets", target_rows)
-                        .put("static_or_skipped_rows", Json.int(0)),
-                )
-        }
-    }.
-
-matrix_reports_at(
-    values: Json,
-    index: Int,
-    count: Int,
-    reports: List[Report],
-): Option[List[Report]] ->
-    if {
-        index >= count -> Some(reports);
-        _ -> when {
-            Ok(value) <- values.at(index);
-            Some(target_id) <- json_string(value, "target_id");
-            Some(result) <- matrix_reports_at(values, index + 1, count, [report(target_id, value) | reports])
-        } else {
-            _ -> reports_failure("hosted_release", "matrix target rows are malformed")
-        };
-        Some(result)
-    }.
-
-/**
- * Rebuilds one hosted aggregate through the target/provenance validator and
- * binds it to the exact candidate commit selected by publication.
- */
-validated_reports(value: Json, revision: String): Option[List[Report]] ->
-    when {
-        Some(values) <- json_value(value, "targets");
-        Ok(count) <- values.length();
-        Some(reports) <- matrix_reports_at(values, 0, count, []);
-        Some(expected) <- build_matrix(reports);
-        Some(source_revision) <- json_string(value, "source_revision");
-        Some(commit_sha) <- json_string(value, "commit_sha")
-    } else {
-        _ -> None
-    };
-    if {
-        source_revision != ""
-            and String.starts_with(revision, source_revision)
-            and commit_sha == revision
-            and json_equals(value, expected) -> Some(reports);
-        _ -> None
-    }.
-
-/**
- * Checks every hosted target and its binding to the candidate revision.
- */
-pub hosted_matrix_valid(value: Json, revision: String): Bool ->
-    case validated_reports(value, revision) {
-        Some(_) -> true;
-        None -> false
     }.
 
 /**

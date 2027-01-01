@@ -1,4 +1,7 @@
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
 import std.test.Test.{assert_equal}.
 import std.vm.Process.{ActorMessage, PeerDown, Process, ReplyTimeout}.
 import std.vm.{Message, Process}.
@@ -125,3 +128,76 @@ pub linked_failure_stops_the_peer_and_spares_the_watcher(): Bool ->
         Err(PeerDown) -> true;
         _ -> false
     }.
+
+type Observer = Process[Process[Int]].
+
+struct Branch implements ActorMessage {
+    child: Process[Observer],
+    leaf: Process[Int],
+    independent: Process[Int],
+}.
+
+pub spawn_9670(): Unit ->
+    _ <- Process.receive[Int]();
+    Unit.
+
+pub spawn_9671(): Unit ->
+    let parent = Process.receive[Observer]().unwrap();
+    let leaf = Process.entry[Int](9670).spawn_owned();
+    _ <- parent.send(Message.wrap(leaf));
+    _ <- Process.receive[Observer]();
+    Unit.
+
+pub spawn_9672(): Unit ->
+    let observer = Process.receive[Process[Branch]]().unwrap();
+    let middle = Process.entry[Observer](9671).spawn_owned();
+    _ <- middle.send(Message.wrap(Process.current[Process[Int]]()));
+    let leaf = Process.receive[Process[Int]]().unwrap();
+    let independent = Process.entry[Int](9670).spawn_detached();
+    _ <- observer.send(Message.wrap(Branch(middle, leaf, independent)));
+    _ <- Process.receive[Process[Branch]]();
+    Unit.
+
+retire(cancel: Bool): Bool ->
+    let parent = Process.entry[Process[Branch]](9672).spawn();
+    let root = parent.monitor();
+    _ <- parent.send(Message.wrap(Process.current[Branch]()));
+    let branch = Process.receive[Branch]().unwrap();
+    let child = branch.child.monitor();
+    let leaf = branch.leaf.monitor();
+    let other = branch.independent.monitor();
+    _ <- if { cancel -> parent.cancel(); _ -> parent.send(Message.wrap(Process.current[Branch]())) };
+    when {
+        Err(PeerDown) <- root.receive_reply[Int](32, (_n: Int) -> true);
+        Err(PeerDown) <- child.receive_reply[Int](32, (_n: Int) -> true);
+        Err(PeerDown) <- leaf.receive_reply[Int](32, (_n: Int) -> true);
+        Err(ReplyTimeout) <- other.receive_reply[Int](2, (_n: Int) -> true)
+    } else { _ -> false };
+    _ <- branch.independent.send(Message.wrap(1));
+    true.
+
+@test
+pub owned_descendants_retire_on_parent_return(): Bool -> retire(false).
+
+@test
+pub owned_descendants_retire_on_parent_cancellation(): Bool -> retire(true).
+
+pub spawn_9673(): Unit ->
+    let observer = Process.receive[Process[String]]().unwrap();
+    let request = case Context.current() { Some(context) -> context.request_id; None -> "" };
+    observer.send(Message.wrap(request)).
+
+pub spawn_9674(): Unit ->
+    let observer = Process.receive[Process[String]]().unwrap();
+    let leaf = Process.entry[Process[String]](9673).spawn_owned();
+    _ <- leaf.send(Message.wrap(Process.current[String]()));
+    observer.send(Message.wrap(Process.receive[String]().unwrap())).
+
+@test
+pub ownership_preserves_the_original_request_context(): Bool ->
+    let context = RequestContext("nested", "c", "/", "handler", "", None, Source("test", "scope", "", 1), None);
+    let observed = Context.run[String](context, () ->
+        let parent = Process.entry[Process[String]](9674).spawn();
+        _ <- parent.send(Message.wrap(Process.current[String]()));
+        Process.receive[String]().unwrap());
+    observed == Some("nested") and Context.current() == None.

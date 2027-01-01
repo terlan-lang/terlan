@@ -1,0 +1,185 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Storage.
+import vm.runtime.ListBlock.{ListBlock, Width, appended as append_block, build, fresh, joined, omitted, prepended as prepend_block, replaced, section}.
+import vm.runtime.ListProfile.
+
+/**
+ * Typed persistent sequences for VM-owned snapshots. Slices retain a
+ * logical range. A mutation always returns a new root.
+ */
+module vm.runtime.ManagedList.
+
+pub const Inline: Int = 8.
+
+pub struct ManagedList[T] {
+    #length: Int = 0,
+    #offset: Int = 0,
+    #inline: List[T] = [],
+    #tree: Option[ListBlock[T]] = None,
+
+    impl {
+        /** Drop a resolved slot without rebuilding the suffix of the sequence. */
+        pub removing(index: Int): ManagedList[T] ->
+            if {
+                #length <= Inline + 1 -> from_items(omitted(snapshot(), index));
+                _ ->
+                    let next = visible().removing(index);
+                    ManagedList {#length: next.count, #tree: Some(next)}
+            }.
+
+        visible(): ListBlock[T] ->
+            case #tree {
+                Some(tree) -> section(tree, #offset, #length);
+                None -> build(snapshot())
+            }.
+
+        pub snapshot(): List[T] ->
+            case #tree {
+                Some(tree) -> tree.collect(#offset, #length, []);
+                None where #inline.length() == #length -> #inline;
+                None -> collect(0, #length, [])
+            }.
+
+        collect(at: Int, stop: Int, output: List[T]): List[T] ->
+            if {
+                at == stop -> output;
+                _ ->
+                    let _added = output.push(item(at));
+                    collect(at + 1, stop, output)
+            }.
+
+        pub length(): Int -> #length.
+
+        pub profile(): ListProfile ->
+            case #tree {
+                None where #length == 0 -> ListProfile.EMPTY;
+                None -> ListProfile.INLINE;
+                Some(tree) where tree.relaxed() -> ListProfile.RELAXED;
+                _ -> ListProfile.REGULAR
+            }.
+
+        item(index: Int): T ->
+            let slot = #offset + index;
+            case #tree {
+                None -> #inline[slot];
+                Some(tree) -> tree.item(slot)
+            }.
+
+        pub get(index: Int): Option[T] ->
+            if {
+                index < 0 or index >= #length -> None;
+                _ -> Some(item(index))
+            }.
+
+        pub slice(start: Int, count: Int): Option[ManagedList[T]] ->
+            if {
+                start < 0 or count < 0 or start > #length or count > #length - start -> None;
+                count == 0 -> Some(ManagedList[T]());
+                _ -> Some(ManagedList {#offset: #offset + start, #length: count, #inline, #tree})
+            }.
+
+        pub split(): Option[{T, ManagedList[T]}] ->
+            when {
+                Some(head) <- get(0);
+                Some(tail) <- slice(1, #length - 1)
+            } else { _ -> None };
+            Some({head, tail}).
+
+        pub prepended(value: T): ManagedList[T] ->
+            case #tree {
+                Some(tree) where #offset > 0 ->
+                    let start = #offset - 1;
+                    ManagedList {#tree: Some(tree.updated(start, value)), #offset: start, #length: #length + 1};
+                Some(tree) -> ManagedList {#tree: Some(prepend_block(tree, value)), #length: #length + 1};
+                None -> from_items([value | snapshot()])
+            }.
+
+        pub updated(index: Int, value: T): Option[ManagedList[T]] ->
+            when { true <- index >= 0 and index < #length } else { _ -> None };
+            Some(replacing(index, value)).
+
+        /**
+         * The order index has already resolved a live slot in this snapshot.
+         */
+        pub replacing(index: Int, value: T): ManagedList[T] ->
+            let slot = #offset + index;
+            case #tree {
+                None -> ManagedList {#length, #offset, #inline: replaced(#inline, slot, value)};
+                Some(tree) -> ManagedList {#length, #offset, #tree: Some(tree.updated(slot, value))}
+            }.
+
+        pub appended(value: T): ManagedList[T] ->
+            case #tree {
+                Some(tree) ->
+                    // The next slot belongs to the hidden suffix of this view.
+                    // Copy only its path, then expose exactly one more element.
+                    // No other root observes the replacement.
+                    let end = #offset + #length;
+                    let next = if { end == tree.count -> append_block(tree, value); _ -> tree.updated(end, value) };
+                    ManagedList {#tree: Some(next), #offset, #length: #length + 1};
+                _ ->
+                    let items = snapshot();
+                    let _added = items.push(value);
+                    from_items(items)
+            }.
+
+        /**
+         * A traversal may need one overflow slot to reject excess input.
+         * Clip the view before collecting so a small allowance bounds the work.
+         */
+        pub prefix(limit: Int): List[T] ->
+            if {
+                limit <= 0 -> [];
+                limit >= #length -> snapshot();
+                _ ->
+                    case #tree {
+                        Some(tree) -> tree.collect(#offset, limit, []);
+                        None -> collect(0, limit, [])
+                    }
+            }.
+    }
+}.
+
+pub from_items[T](items: List[T]): ManagedList[T] ->
+    let count = items.length();
+    if {
+        count <= Inline -> ManagedList {#length: count, #inline: items};
+        _ -> ManagedList {#length: count, #tree: Some(build(items))}
+    }.
+
+/**
+ * Empty inputs retain the original root and incur no allocation charge.
+ */
+pub concat[T](root: ManagedList[T], other: ManagedList[T]): ManagedList[T] ->
+    let length = root.#length + other.#length;
+    if {
+        root.#length == 0 -> other;
+        other.#length == 0 -> root;
+        length <= Width -> from_items(root.snapshot().concat(other.snapshot()));
+        _ -> ManagedList {#length: length, #tree: Some(joined(root.visible(), other.visible()))}
+    }.
+
+/**
+ * Count a freshly published root and its unshared tree blocks. Slot
+ * buffers are parts of blocks, independent of host allocator metadata.
+ */
+pub fresh_objects[T](root: ManagedList[T], previous: ManagedList[T], right: ManagedList[T]): Int ->
+    when {
+        false <- Storage.same_allocation(root, previous) or Storage.same_allocation(root, right)
+    } else { _ -> 0 };
+    case root.#tree {
+        None -> 1;
+        Some(tree) ->
+            let start = previous.#offset - root.#offset;
+            // A single edit can shift every shared block after the edit.
+            // Check both possible positions in the old tree. Allocation
+            // identity decides whether a block actually survived.
+            if {
+                right.#length == 0 and previous.#length != root.#length ->
+                    let shifted = start + previous.#length - root.#length;
+                    1 + fresh(tree, previous.#tree, start, previous.#tree, shifted);
+                _ -> 1 + fresh(tree, previous.#tree, start,
+                    right.#tree, right.#offset - previous.#length - root.#offset)
+            }
+    }.

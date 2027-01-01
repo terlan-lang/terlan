@@ -14,19 +14,21 @@ import std.core.{Option}.
  */
 module std.js.Dom.CheckVisibilityOptions.
 
-pub opaque type CheckVisibilityOptions.
+pub opaque type CheckVisibilityOptions {
+    impl {
+        @compiler.intrinsic
+        pub check_opacity(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CheckVisibilityOptions) check_opacity(): Option[Bool].
+        @compiler.intrinsic
+        pub check_visibility_css(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CheckVisibilityOptions) check_visibility_css(): Option[Bool].
+        @compiler.intrinsic
+        pub content_visibility_auto(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CheckVisibilityOptions) content_visibility_auto(): Option[Bool].
+        @compiler.intrinsic
+        pub opacity_property(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CheckVisibilityOptions) opacity_property(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CheckVisibilityOptions) visibility_property(): Option[Bool].
+        @compiler.intrinsic
+        pub visibility_property(): Option[Bool].
+    }
+}.

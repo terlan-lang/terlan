@@ -1,7 +1,13 @@
-import std.test.Test.{assert_true}.
+import std.collections.{List, Map, Set}.
+import std.core.Effect.{Failed}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, Unit}.
 import std.vm.ModelSync.{AdapterContract, Capability, Conflict, Delete, Key, PackageStoreAdapter, PersistentActorAdapter, SyncableModel, Version, Write}.
+import std.vm.ModelSyncError.{ModelSyncError}.
 import std.vm.PersistentActor.{ActorId}.
-import std.vm.{ModelSync, PersistentActor}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Message, ModelSync, PersistentActor, Process}.
 
 module std.vm.ModelSyncTest.
 
@@ -31,20 +37,29 @@ pub user_adapter_contract(): AdapterContract ->
 pub optimistic_write_plan_is_source_visible(): Bool ->
     let key = user_key();
     let expected_version = writer_version(1);
-    let next_version = ModelSync.next_version(expected_version, "node-a");
-    let write = ModelSync.write(key, expected_version, next_version, "Alice");
-    assert_true(true).
+    let next_version = expected_version.next_version("node-a");
+    let write = key.write(expected_version, next_version, "Alice");
+    let initial = ModelSync.initial_version("node-a");
+    let other = ModelSync.initial_version("other");
+    initial == expected_version and next_version == writer_version(2)
+        and expected_version.can_apply(initial) and not expected_version.can_apply(other)
+        and not expected_version.stale(other) and expected_version.stale(next_version)
+        and write == key.write(initial, writer_version(2), "Alice")
+        and write != key.write(initial, writer_version(2), "Bob").
 
 @test
 pub conflict_and_delete_plans_are_typed(): Bool ->
     let key = user_key();
     let expected_version = writer_version(1);
     let current_version = writer_version(2);
-    let stale = ModelSync.stale(expected_version, current_version);
-    let can_apply = ModelSync.can_apply(expected_version, current_version);
-    let conflict = ModelSync.conflict(key, current_version, expected_version);
-    let delete = ModelSync.delete(key, current_version, ModelSync.next_version(current_version, "node-a"));
-    assert_true(true).
+    let stale = expected_version.stale(current_version);
+    let can_apply = expected_version.can_apply(current_version);
+    let conflict = key.conflict(current_version, expected_version);
+    let delete = key.delete(current_version, current_version.next_version("node-a"));
+    stale and not can_apply and not current_version.stale(expected_version)
+        and conflict != key.conflict(expected_version, current_version)
+        and delete == key.delete(writer_version(2), writer_version(3))
+        and delete != ModelSync.key("User", "bob").delete(current_version, writer_version(3)).
 
 @test
 pub adapter_capabilities_are_declared_in_source(): Bool ->
@@ -60,7 +75,9 @@ pub adapter_capabilities_are_declared_in_source(): Bool ->
             "vm",
             [typed_key, optimistic_version, put, delete, snapshot, change_stream],
         );
-    assert_true(true).
+    contract != ModelSync.adapter_contract("memory", "vm", [typed_key])
+        and contract != user_adapter_contract()
+        and contract == ModelSync.adapter_contract("memory", "vm", [typed_key, optimistic_version, put, delete, snapshot, change_stream]).
 
 @test
 pub persistent_actor_adapter_is_source_visible(): Bool ->
@@ -76,7 +93,8 @@ pub persistent_actor_adapter_is_source_visible(): Bool ->
             [typed_key, optimistic_version, snapshot, change_stream],
         );
     let adapter = ModelSync.persistent_actor_adapter(actor, contract);
-    assert_true(true).
+    adapter == ModelSync.persistent_actor_adapter(order_actor(), contract)
+        and adapter != ModelSync.persistent_actor_adapter(actor, user_adapter_contract()).
 
 @test
 pub package_store_adapter_is_source_visible(): Bool ->
@@ -90,10 +108,80 @@ pub package_store_adapter_is_source_visible(): Bool ->
             "package",
             [typed_key, optimistic_version, snapshot, change_stream],
         );
-    let adapter = ModelSync.package_store_adapter("orders@0.0.7", contract);
-    assert_true(true).
+    let adapter = ModelSync.package_store_adapter("orders@0.0.11", contract);
+    adapter == ModelSync.package_store_adapter("orders@0.0.11", contract)
+        and adapter != ModelSync.package_store_adapter("customers@0.0.11", contract).
 
 @test
 pub syncable_model_declaration_is_source_visible(): Bool ->
     let declaration = ModelSync.syncable_model[String]("User", user_key(), user_adapter_contract());
-    assert_true(true).
+    declaration == ModelSync.syncable_model[String]("User", user_key(), user_adapter_contract())
+        and declaration != ModelSync.syncable_model[String]("User", ModelSync.key("User", "bob"), user_adapter_contract()).
+
+struct Position {x: Int, y: Int}.
+
+check[T](value: T): Bool ->
+    let key = user_key();
+    let first = writer_version(1);
+    let second = writer_version(2);
+    let write = key.write(first, second, value);
+    write == user_key().write(first, second, value)
+        and write != key.write(first, ModelSync.version(2, "other"), value).
+
+@test
+pub write_plans_preserve_typed_payloads(): Bool ->
+    check(42) and check(-1.25) and check(true) and check("row")
+        and check(Unit) and check(Position(4, 1)) and check(ModelSyncError.MODEL)
+        and check({1, true}) and check({"v", {2, true}})
+        and check([1, 2]) and check([true]) and check(["a"]) and check([[1, 2]])
+        and check([Position(1, 2)]) and check(Map({1, true})) and check(Set(3, 1))
+        and check[Option[Bool]](Some(true)) and check[Option[Int]](None)
+        and check[Result[Bool, Int]](Ok(false)) and check[Result[Int, String]](Err("bad"))
+        and check[Option[Position]](Some(Position(9, 4))).
+
+@test
+pub empty_values_keep_their_declared_element_types(): Bool ->
+    let first = writer_version(1);
+    let next = writer_version(2);
+    user_key().write[List[Int]](first, next, []) != user_key().write[List[Bool]](first, next, []).
+
+struct Attempt implements ActorMessage {scenario: Int, version: Version, key: Key, contract: AdapterContract}.
+
+pub spawn_9681(): Unit ->
+    let attempt = Process.receive[Attempt]().unwrap();
+    case attempt.scenario {
+        1 -> (_ <- ModelSync.key("", "alice"); Unit);
+        2 -> (_ <- ModelSync.key("User", ""); Unit);
+        3 -> (_ <- ModelSync.initial_version(""); Unit);
+        4 -> (_ <- writer_version(0); Unit);
+        5 -> (_ <- writer_version(9_223_372_036_854_775_807).next_version("b"); Unit);
+        6 -> (_ <- attempt.version.next_version("b"); Unit);
+        7 -> (_ <- attempt.key.delete(writer_version(1), writer_version(2)); Unit);
+        8 -> (_ <- ModelSync.package_store_adapter("orders", attempt.contract); Unit);
+        9 -> (_ <- ModelSync.syncable_model[Int]("Order", user_key(), user_adapter_contract()); Unit);
+        10 -> (_ <- ModelSync.adapter_contract("name", "", []); Unit);
+        _ -> (_ <- ModelSync.capability(""); Unit)
+    }.
+
+rejected(scenario: Int, expected: ModelSyncError): Bool ->
+    let child = Process.entry[Attempt](9681).spawn();
+    let watch = child.monitor();
+    let done = child.monitor();
+    _ <- child.send(Message.wrap(Attempt(scenario, writer_version(1), user_key(), user_adapter_contract())));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](64, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[ModelSyncError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor().
+
+@test
+pub model_identity_and_version_failures_keep_their_reasons(): Bool ->
+    rejected(1, ModelSyncError.IDENTITY) and rejected(2, ModelSyncError.IDENTITY)
+        and rejected(3, ModelSyncError.IDENTITY) and rejected(4, ModelSyncError.VERSION)
+        and rejected(5, ModelSyncError.OVERFLOW) and rejected(9, ModelSyncError.MODEL)
+        and rejected(10, ModelSyncError.IDENTITY) and rejected(11, ModelSyncError.IDENTITY).
+
+@test
+pub another_actor_cannot_use_version_key_or_adapter_authority(): Bool ->
+    rejected(6, ModelSyncError.FOREIGN) and rejected(7, ModelSyncError.FOREIGN)
+        and rejected(8, ModelSyncError.FOREIGN).

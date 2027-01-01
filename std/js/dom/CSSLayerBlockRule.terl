@@ -17,12 +17,14 @@ module std.js.Dom.CSSLayerBlockRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSLayerBlockRule)
  */
-pub opaque type CSSLayerBlockRule.
-
-/**
- * The read-only **`name`** property of the CSSLayerBlockRule interface represents the name of the associated cascade layer.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSLayerBlockRule/name)
- */
-@compiler.intrinsic
-pub (receiver: CSSLayerBlockRule) name(): std.js.String.JsString.
+pub opaque type CSSLayerBlockRule {
+    impl {
+        /**
+         * The read-only **`name`** property of the CSSLayerBlockRule interface represents the name of the associated cascade layer.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSLayerBlockRule/name)
+         */
+        @compiler.intrinsic
+        pub name(): std.js.String.JsString.
+    }
+}.

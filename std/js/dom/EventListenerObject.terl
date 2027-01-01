@@ -15,10 +15,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.EventListenerObject.
 
-pub opaque type EventListenerObject.
-
-@compiler.intrinsic
-pub (receiver: EventListenerObject) handle_event(object: Event): Unit.
+pub opaque type EventListenerObject {
+    impl {
+        @compiler.intrinsic
+        pub handle_event(object: Event): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

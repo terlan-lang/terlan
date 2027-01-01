@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AbortSignalEventMap.
 
-pub opaque type AbortSignalEventMap.
-
-@compiler.intrinsic
-pub (receiver: AbortSignalEventMap) abort(): std.js.Dom.Event.
+pub opaque type AbortSignalEventMap {
+    impl {
+        @compiler.intrinsic
+        pub abort(): std.js.Dom.Event.
+    }
+}.

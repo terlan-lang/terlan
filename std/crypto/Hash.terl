@@ -1,10 +1,12 @@
-import std.collections.List.
+import std.collections.{List, Set}.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import std.crypto.{FileDigest, Sha256}.
+import std.crypto.FileInventory.{FileInventory, directory_error}.
+import std.crypto.{FileDigest, FileScan, Sha256}.
 import std.io.Directory.
-import std.io.File.{FileError, InvalidPath, NotFound, PermissionDenied, Unknown}.
-import std.vm.Bytes.
+import std.io.File.{FileError, InvalidPath, Unknown, read_text}.
+import std.vm.{ByteBuilder, Bytes}.
 
 /**
  * Deterministic cryptographic digests for validation and application code.
@@ -65,39 +67,89 @@ pub sha256(text: String): String -> sha256_bytes(Bytes.from_utf8(text)).
  * Returns the lowercase SHA-256 digest of exactly the visible bytes of a buffer or slice.
  */
 @pure
-@compiler.intrinsic
-pub sha256_bytes(bytes: Bytes): String.
+pub sha256_bytes(bytes: Bytes): String -> bytes.sha256().
 
 /**
  * Authenticate the exact UTF-8 payload with a UTF-8 secret key. Returns the
  * full HMAC-SHA256 tag as 64 lowercase hexadecimal digits. Keep the key private.
  */
-@compiler.native
-pub hmac_sha256(key: String, payload: String): String.
+pub hmac_sha256(key: String, payload: String): String ->
+    let raw = Bytes.from_utf8(key);
+    let secret = if { raw.length() > 64 -> digest_bytes(sha256_bytes(raw), 0, []); _ -> raw };
+    let inner = pad(secret, 0x36, 0, []).concat(Bytes.from_utf8(payload));
+    let outer = pad(secret, 0x5c, 0, []);
+    sha256_bytes(outer.concat(digest_bytes(sha256_bytes(inner), 0, []))).
+
+pad(key: Bytes, mask: Int, at: Int, data: List[Int]): Bytes ->
+    when { true <- at < 64 } else { _ -> Bytes.from_list(data) };
+    let byte = if { at < key.length() -> key.read_uint_be(at * 8, 8); _ -> 0 };
+    (data.push(byte ^ mask); pad(key, mask, at + 1, data)).
+
+/**
+ * Decode only the lowercase ASCII output of sha256_bytes. ASCII a..f
+ * have bit 6 set and low nibbles 1..6, while digits have bit 6 clear.
+ */
+nibble(byte: Int): Int -> (byte & 15) + 9 * (byte >> 6).
+
+digest_bytes(hex: String, at: Int, data: List[Int]): Bytes ->
+    when { true <- at < 64 } else { _ -> Bytes.from_list(data) };
+    let byte = (nibble(hex.utf8_byte_at(at)) << 4) | nibble(hex.utf8_byte_at(at + 1));
+    (data.push(byte); digest_bytes(hex, at + 2, data)).
 
 /**
  * Verify a full lowercase hexadecimal HMAC-SHA256 tag over the exact UTF-8
- * payload. Malformed tags and mismatches return false. The provider compares
- * decoded tags without exposing a partial match.
+ * payload. Accumulate differences over all 64 bytes of an equal-length
+ * tag. No malformed character or mismatching prefix ends comparison early.
  */
-@compiler.native
-pub verify_hmac_sha256(key: String, payload: String, tag: String): Bool.
+pub verify_hmac_sha256(key: String, payload: String, tag: String): Bool ->
+    tag.byte_size() == 64 and matches_tag(hmac_sha256(key, payload), tag, 0, 0).
+
+matches_tag(expected: String, tag: String, at: Int, differences: Int): Bool ->
+    when { true <- at < 64 } else { _ -> differences == 0 };
+    let different = expected.utf8_byte_at(at) ^ tag.utf8_byte_at(at);
+    matches_tag(expected, tag, at + 1, differences | different).
+
+/**
+ * Frame labels and digests in balanced runs. Bound retained metadata to
+ * one MiB, then stream the prefix and subsequent fields in order.
+ * File contents always go directly through the streaming file reader.
+ */
+const METADATA_LIMIT = 1_048_576.
+
+type Buffered(data: ByteBuilder).
+type Streaming(state: Sha256).
+type Transcript = Buffered | Streaming.
+
+transcript(): Transcript -> Buffered(ByteBuilder()).
+
+(input: Transcript) append(chunk: Bytes): Transcript ->
+    case input {
+        Buffered(data) where chunk.length() <= METADATA_LIMIT - data.length() -> Buffered(data.append(chunk));
+        Buffered(data) -> Streaming(Sha256().update(data.finish()).update(chunk));
+        Streaming(state) -> Streaming(state.update(chunk))
+    }.
+
+(input: Transcript) digest(): String ->
+    case input {
+        Buffered(data) -> sha256_bytes(data.finish());
+        Streaming(state) -> state.finish()
+    }.
 
 /**
  * Hashes ordered UTF-8 fields with unsigned 64-bit length framing.
  */
 @pure
-pub sha256_framed(fields: List[String]): String -> framed(Sha256(), fields).finish().
+pub sha256_framed(fields: List[String]): String -> framed(transcript(), fields).digest().
 
-framed(digest: Sha256, fields: List[String]): Sha256 ->
+framed(input: Transcript, fields: List[String]): Transcript ->
     case fields {
-        [] -> digest;
+        [] -> input;
         [field | more] ->
             let bytes = Bytes.from_utf8(field);
             let n = bytes.length();
             let prefix = Bytes.from_list([(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
                 (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]);
-            framed(digest.update(prefix).update(bytes), more)
+            framed(input.append(prefix).append(bytes), more)
     }.
 
 /**
@@ -106,7 +158,7 @@ framed(digest: Sha256, fields: List[String]): Sha256 ->
  */
 @pure
 pub sha256_domain_framed(domain: String, fields: List[String]): String ->
-    framed(Sha256().update(Bytes.from_utf8(domain)).update(Bytes.from_list([0])), fields).finish().
+    framed(transcript().append(Bytes.from_utf8(domain)).append(Bytes.from_list([0])), fields).digest().
 
 /**
  * Hashes text fields joined by one NUL octet without materializing that control
@@ -116,14 +168,14 @@ pub sha256_domain_framed(domain: String, fields: List[String]): String ->
 @pure
 pub sha256_nul_separated(fields: List[String]): String ->
     case fields {
-        [] -> Sha256().finish();
-        [first | more] -> separated(Sha256().update(Bytes.from_utf8(first)), more)
+        [] -> sha256("");
+        [first | more] -> separated(transcript().append(Bytes.from_utf8(first)), more)
     }.
 
-separated(digest: Sha256, fields: List[String]): String ->
+separated(input: Transcript, fields: List[String]): String ->
     case fields {
-        [] -> digest.finish();
-        [field | more] -> separated(digest.update(Bytes.from_list([0])).update(Bytes.from_utf8(field)), more)
+        [] -> input.digest();
+        [field | more] -> separated(input.append(Bytes.from_list([0])).append(Bytes.from_utf8(field)), more)
     }.
 
 /**
@@ -136,15 +188,56 @@ pub sha256_file(path: String): Result[String, FileError] ->
     }.
 
 /**
- * Streams and verifies a canonical SHA256SUMS manifest below one root.
+ * Read a canonical SHA256SUMS manifest and stream each payload below one root.
  *
  * Every non-empty row must contain a lowercase SHA-256 digest, two spaces,
  * and a relative payload path. Absolute paths, parent traversal, symlink
  * escapes, malformed rows, and digest mismatches produce `Ok(false)`; host
  * file errors retain the ordinary typed `FileError` channel.
  */
-@compiler.intrinsic
-pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileError].
+pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileError] ->
+    when { Ok(_) <- digest_root(root) } else { Err(issue) -> Err(issue) };
+    when { Ok(text) <- read_text(manifest) } else { Err(issue) -> Err(issue) };
+    verify_rows(root, text, 0).
+
+digest_root(root: String): Result[String, FileError] ->
+    when { false <- root == "" } else { _ -> Err(FileError(InvalidPath, "Empty digest root", root)) };
+    case Directory.entry_info(root + "/.") {
+        Err(issue) -> Err(directory_error(root, issue));
+        Ok(_) -> Ok(root)
+    }.
+
+lower_hex(text: String, start: Int, stop: Int): Bool ->
+    when { true <- start < stop } else { _ -> true };
+    let b = text.utf8_byte_at(start);
+    if {
+        (b >= 48 and b <= 57) or (b >= 97 and b <= 102) -> lower_hex(text, start + 1, stop);
+        _ -> false
+    }.
+
+/**
+ * Validate ASCII offsets before slicing UTF-8. Preserve spaces in paths
+ * and accept CRLF as well as an unterminated final row.
+ */
+verify_rows(root: String, text: String, start: Int): Result[Bool, FileError] ->
+    when { true <- start < text.byte_size() } else { _ -> Ok(true) };
+    let newline = text.utf8_find_any_byte(start, "\n");
+    let end = if { newline < 0 -> text.byte_size(); _ -> newline };
+    let stop = if { newline > start and text.utf8_byte_at(newline - 1) == 13 -> newline - 1; _ -> end };
+    if {
+        start == stop -> verify_rows(root, text, end + 1);
+        stop - start <= 66 or not lower_hex(text, start, start + 64)
+            or text.utf8_byte_at(start + 64) != 32 or text.utf8_byte_at(start + 65) != 32 -> Ok(false);
+        _ ->
+            let path = text.utf8_slice(start + 66, stop - start - 66);
+            when { true <- safe_relative(path) } else { _ -> Ok(false) };
+            case FileDigest.read_beneath(root, path, 0x1fffffffffffffff) {
+                Err(issue) where issue.code == InvalidPath -> Ok(false);
+                Err(issue) -> Err(issue {path: root + "/" + path});
+                Ok(file) where file.hex == text.utf8_slice(start, 64) -> verify_rows(root, text, end + 1);
+                Ok(_) -> Ok(false)
+            }
+    }.
 
 /**
  * Computes a deterministic digest of every regular file below one directory.
@@ -159,24 +252,19 @@ pub sha256_tree(root: String): Result[String, FileError] ->
     when { false <- root == "" } else { _ -> Err(FileError(InvalidPath, "Empty tree root", root)) };
     let folder = root + "/.";
     case Directory.files_recursive(folder) {
-        Err(issue) -> case issue.code {
-            NotFound -> Err(FileError(NotFound, issue.message, root));
-            InvalidPath -> Err(FileError(InvalidPath, issue.message, root));
-            PermissionDenied -> Err(FileError(PermissionDenied, issue.message, root));
-            _ -> Err(FileError(Unknown, issue.message, root))
-        };
+        Err(issue) -> Err(directory_error(root, issue));
         Ok(paths) ->
             let base = if {
                 folder.starts_with("./") -> folder.utf8_slice(2, folder.byte_size() - 2);
                 _ -> folder
             };
             let prefix = if { base == "." -> ""; _ -> base + "/" };
-            tree_files(paths, prefix, Sha256())
+            tree_files(paths, prefix, transcript())
     }.
 
-tree_files(paths: List[String], prefix: String, digest: Sha256): Result[String, FileError] ->
+tree_files(paths: List[String], prefix: String, input: Transcript): Result[String, FileError] ->
     case paths {
-        [] -> Ok(digest.finish());
+        [] -> Ok(input.digest());
         [path | more] ->
             let size = prefix.byte_size();
             if {
@@ -186,7 +274,7 @@ tree_files(paths: List[String], prefix: String, digest: Sha256): Result[String, 
                     Err(issue) -> Err(issue);
                     Ok(hex) ->
                         let relative = path.utf8_slice(size, path.byte_size() - size).replace("\\", "/");
-                        tree_files(more, prefix, framed(digest, [relative, hex]))
+                        tree_files(more, prefix, framed(input, [relative, hex]))
                 }
             }
     }.
@@ -197,8 +285,25 @@ tree_files(paths: List[String], prefix: String, digest: Sha256): Result[String, 
  * Each file contributes its normalized relative path, one NUL byte, its raw
  * contents, and one newline byte. Relative paths must remain below `root`.
  */
-@compiler.intrinsic
-pub sha256_selected_files(root: String, relative_paths: List[String]): Result[String, FileError].
+pub sha256_selected_files(root: String, relative_paths: List[String]): Result[String, FileError] ->
+    when { Ok(directory) <- digest_root(root) } else { Err(issue) -> Err(issue) };
+    selected(directory, relative_paths, Sha256()).
+
+selected(root: String, paths: List[String], digest: Sha256): Result[String, FileError] ->
+    when { [path | more] <- paths } else { _ -> Ok(digest.finish()) };
+    when { true <- safe_relative(path) } else {
+        _ -> Err(FileError(InvalidPath, "Expected a safe relative path", path))
+    };
+    let prefix = digest.update(Bytes.from_utf8(path.replace("\\", "/"))).update(Bytes.from_list([0]));
+    when {
+        Ok(data) <- FileDigest.append_beneath(root, path, prefix.checkpoint(), 0x1fffffffffffffff);
+        Some(next) <- Sha256.resume(data)
+    } else {
+        Err(issue) where issue.code == InvalidPath -> Err(issue {path});
+        Err(issue) -> Err(issue {path: root + "/" + path});
+        _ -> Err(FileError(Unknown, "Invalid file digest checkpoint", path))
+    };
+    selected(root, more, next.update(Bytes.from_list([10]))).
 
 /**
  * Streams a deterministic digest over caller-ordered labeled files.
@@ -208,10 +313,13 @@ pub sha256_selected_files(root: String, relative_paths: List[String]): Result[St
  * relative paths. Files are streamed and never materialized in the actor heap.
  */
 pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileError] ->
-    if {
-        files.length() > 65536 -> Err(FileError(InvalidPath, "Too many labeled files", ""));
-        _ -> labeled(files, Sha256())
+    case audit_labeled_files(files, []) {
+        Ok(report) -> Ok(report.digest);
+        Err(issue) -> Err(issue)
     }.
+
+safe_relative(path: String): Bool ->
+    path != "" and not path.starts_with("/") and safe_parts(path.split("/")).
 
 safe_parts(parts: List[String]): Bool ->
     case parts {
@@ -221,33 +329,98 @@ safe_parts(parts: List[String]): Bool ->
     }.
 
 labeled(files: List[LabeledFile], digest: Sha256): Result[String, FileError] ->
-    case files {
-        [] -> Ok(digest.finish());
-        [file | more] ->
-            let label = file.label.replace("\\", "/");
-            if {
-                label == "" or label.starts_with("/") or not safe_parts(label.split("/")) ->
-                    Err(FileError(InvalidPath, "Expected a safe relative label", file.label));
-                _ -> case sha256_file(file.path) {
-                    Err(issue) -> Err(issue);
-                    Ok(hex) ->
-                        let row = digest.update(Bytes.from_utf8(label)).update(Bytes.from_list([0]));
-                        labeled(more, row.update(Bytes.from_utf8(hex + "\n")))
-                }
-            }
-    }.
+    when { [file | more] <- files } else { _ -> Ok(digest.finish()) };
+    let label = file.label.replace("\\", "/");
+    when { true <- safe_relative(label) } else {
+        _ -> Err(FileError(InvalidPath, "Expected a safe relative label", file.label))
+    };
+    let n = file.label.byte_size();
+    when { true <- n <= 0xffffffff } else { _ -> Err(FileError(InvalidPath, "Label exceeds 32 bits", file.label)) };
+    let width = Bytes.from_list([(n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]);
+    let prefix = digest.update(width).update(Bytes.from_utf8(file.label));
+    when {
+        Ok(data) <- FileDigest.extend(file.path, prefix.checkpoint(), 0x1fffffffffffffff);
+        Some(next) <- Sha256.resume(data)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(FileError(Unknown, "Invalid file digest checkpoint", file.path))
+    };
+    labeled(more, next).
 
 /**
  * Streams caller-ordered labeled files using the compilation-input contract.
  *
  * Each row contributes the label byte length as an unsigned big-endian 32-bit
  * integer, the UTF-8 label, the raw file length as an unsigned big-endian
- * 64-bit integer, and the raw file contents. This preserves the established
- * Rust quality-report provenance without materializing source files in an
- * actor heap.
+ * 64-bit integer, and the raw file contents. Only the digest checkpoint
+ * enters the actor heap.
  */
-@compiler.intrinsic
-pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileError].
+pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileError] ->
+    if {
+        files.length() > 65536 -> Err(FileError(InvalidPath, "Too many labeled files", ""));
+        _ -> labeled(files, Sha256())
+    }.
+
+struct Audit {
+    fragments: List[String],
+    input: Transcript = transcript(),
+    portable: Bool = true,
+    count: Int = 0,
+
+    impl {
+        include_file(label: String, data: FileScan): Audit ->
+            let row = input.append(Bytes.from_utf8(label)).append(Bytes.from_list([0]));
+            let local_input = row.append(Bytes.from_utf8(data.hex + "\n"));
+            Audit {
+                fragments,
+                input: local_input, portable: portable and not data.matched, count: count + 1}.
+
+        files(items: List[LabeledFile]): Result[LabeledFileAudit, FileError] ->
+            when { [file | more] <- items } else { _ -> Ok(report()) };
+            let label = file.label.replace("\\", "/");
+            when { true <- safe_relative(label) } else {
+                _ -> Err(FileError(InvalidPath, "Expected a safe relative label", file.label))
+            };
+            when { Ok(data) <- FileScan.read(file.path, fragments, 0x1fffffffffffffff) } else {
+                Err(issue) -> Err(issue)
+            };
+            include_file(label, data).files(more).
+
+        patterns(inventory: FileInventory, pending: List[LabeledFilePattern], selected: Set[String],
+            id: String, paths: List[String]): Result[LabeledFileAudit, FileError] ->
+            case paths {
+                [] -> when { [pattern | more] <- pending } else { _ -> Ok(report()) };
+                    when { Ok({next, found}) <- inventory.expand(pattern.id, pattern.pattern) } else { Err(issue) -> Err(issue) };
+                    patterns(next, more, selected, pattern.id, found);
+                [path | more] ->
+                    let name = path.replace("\\", "/");
+                    when { true <- count < 65536 and not selected.contains(name) } else {
+                        _ -> Err(FileError(InvalidPath, "Duplicate path or too many selected files", name))
+                    };
+                    when { Ok(data) <- FileScan.read_beneath(inventory.root, path, fragments, 0x1fffffffffffffff) } else {
+                        Err(issue) -> Err(issue {path})
+                    };
+                    let _added = selected.add(name);
+                    include_file(id + ":" + name, data).patterns(inventory, pending, selected, id, more)
+            }.
+
+        report(): LabeledFileAudit ->
+            LabeledFileAudit(count, input.digest(), portable).
+    }
+}.
+
+valid_fragments(fragments: List[String]): Bool ->
+    case fragments {
+        [] -> true;
+        [term | more] -> term != "" and term.byte_size() <= 4096 and valid_fragments(more)
+    }.
+
+start_audit(fragments: List[String]): Result[Audit, FileError] ->
+    if {
+        fragments.length() > 256 or not valid_fragments(fragments) ->
+            Err(FileError(InvalidPath, "Expected up to 256 fragments of 1 to 4096 bytes each", ""));
+        _ -> Ok(Audit(fragments))
+    }.
 
 /**
  * Streams each labeled file once while computing its deterministic digest and
@@ -257,11 +430,13 @@ pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileE
  * file contents remain outside actor heaps and are never reread by a separate
  * content-policy pass.
  */
-@compiler.intrinsic
 pub audit_labeled_files(
     files: List[LabeledFile],
     forbidden_fragments: List[String],
-): Result[LabeledFileAudit, FileError].
+): Result[LabeledFileAudit, FileError] ->
+    when { true <- files.length() <= 65536 } else { _ -> Err(FileError(InvalidPath, "Too many labeled files", "")) };
+    when { Ok(audit) <- start_audit(forbidden_fragments) } else { Err(issue) -> Err(issue) };
+    audit.files(files).
 
 /**
  * Expands bounded repository-relative patterns and streams one artifact audit.
@@ -270,9 +445,17 @@ pub audit_labeled_files(
  * hashed and scanned once, and no per-file record crosses the actor boundary.
  * Empty matches, duplicate paths, symbolic links, and root escapes are errors.
  */
-@compiler.intrinsic
 pub audit_labeled_file_patterns(
     root: String,
     patterns: List[LabeledFilePattern],
     forbidden_fragments: List[String],
-): Result[LabeledFileAudit, FileError].
+): Result[LabeledFileAudit, FileError] ->
+    when {
+        Ok(directory) <- digest_root(root);
+        true <- not patterns.is_empty() and patterns.length() <= 65536;
+        Ok(audit) <- start_audit(forbidden_fragments)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(FileError(InvalidPath, "Expected 1 to 65536 inventory patterns", root))
+    };
+    audit.patterns(FileInventory(directory), patterns, Set[String](), "", []).

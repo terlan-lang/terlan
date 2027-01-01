@@ -1,0 +1,7 @@
+module frontend.typing.Comparison.
+
+pub type Comparison: Int =
+    DIRECT = 1        // The operands already share a representation.
+    | LEFT = 2        // The left operand needs the right operand's type.
+    | RIGHT = 3       // The right operand needs the left operand's type.
+    | DEFERRED = 4.   // The enclosing expression must supply missing type information.

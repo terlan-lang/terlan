@@ -19,28 +19,30 @@ module std.js.Dom.CSSGroupingRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule)
  */
-pub opaque type CSSGroupingRule.
+pub opaque type CSSGroupingRule {
+    impl {
+        /**
+         * The **`cssRules`** property of the a collection of CSSRule objects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/cssRules)
+         */
+        @compiler.intrinsic
+        pub css_rules(): std.js.Dom.CSSRuleList.
 
-/**
- * The **`cssRules`** property of the a collection of CSSRule objects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/cssRules)
- */
-@compiler.intrinsic
-pub (receiver: CSSGroupingRule) css_rules(): std.js.Dom.CSSRuleList.
+        /**
+         * The **`deleteRule()`** method of the rules.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/deleteRule)
+         */
+        @compiler.intrinsic
+        pub delete_rule(index: JsNumber): std.core.Unit.
 
-/**
- * The **`deleteRule()`** method of the rules.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/deleteRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSGroupingRule) delete_rule(index: JsNumber): std.core.Unit.
-
-/**
- * The **`insertRule()`** method of the ```js-nolint insertRule(rule) insertRule(rule, index) ``` - `rule` - : A string - `index` [MISSING: optional_inline] - : An optional index at which to insert the rule; defaults to 0.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/insertRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSGroupingRule) insert_rule(rule: std.js.String.JsString, index: std.core.Option[JsNumber]): JsNumber.
+        /**
+         * The **`insertRule()`** method of the ```js-nolint insertRule(rule) insertRule(rule, index) ``` - `rule` - : A string - `index` [MISSING: optional_inline] - : An optional index at which to insert the rule; defaults to 0.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSGroupingRule/insertRule)
+         */
+        @compiler.intrinsic
+        pub insert_rule(rule: std.js.String.JsString, index: std.core.Option[JsNumber]): JsNumber.
+    }
+}.

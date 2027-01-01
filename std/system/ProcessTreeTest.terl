@@ -1,0 +1,102 @@
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.Process.{Command, OutputLimitExceeded, Stream, TimedOut, command}.
+import std.vm.Process.{PeerDown}.
+import std.vm.{Bytes, Message, Process}.
+
+/**
+ * A session leader has left the original process group. Its PID must
+ * be gone when the owner reports completion, even if it kept stdout.
+ */
+module std.system.ProcessTreeTest.
+
+worker(root: String, action: String): Command ->
+    let script =
+        "setsid /bin/sh -c 'printf %s $$ > pid; exec sleep 8' & while [ ! -s pid ]; do sleep 0.01; done; printf X; " + action;
+    command("/bin/sh").with_arguments(["-c", script]).with_working_directory(root).
+
+gone(root: String): Bool ->
+    when {
+        Ok(pid) <- File.read_text(root + "/pid");
+        true <- pid != "";
+        Ok(probe) <- command("/bin/kill").with_arguments(["-0", pid]).run()
+    } else { _ -> false };
+    probe.status == 1.
+
+ready(stream: Stream): Bool ->
+    case stream.wait_chunk() {
+        Ok(chunk) -> chunk.source == "stdout" and chunk.data == Bytes.from_utf8("X");
+        Err(_) -> false
+    }.
+
+isolated(action: (String) -> Bool): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-tree-test.");
+        Ok(peer) <- command("/bin/cat").interactive(1)
+    } else { _ -> false };
+    let finished = action(root);
+    let echo = case peer.exchange("X", true) {
+        Ok(chunk) where chunk.source == "pending" -> ready(peer);
+        Ok(chunk) -> chunk.source == "stdout" and chunk.data == Bytes.from_utf8("X");
+        Err(_) -> false
+    };
+    let closed = peer.close();
+    let cleaned = Directory.remove_all(root);
+    finished and echo and closed == Ok(Unit) and cleaned == Ok(Unit).
+
+@test
+pub close_reaps_detached_worker_before_return(): Bool ->
+    isolated((root: String) ->
+        when {
+            Ok(stream) <- worker(root, "wait").stream(1);
+            true <- ready(stream);
+            Ok(_) <- stream.close()
+        } else { _ -> false };
+        gone(root)).
+
+@test
+pub deadline_reaps_detached_worker_before_error(): Bool ->
+    isolated((root: String) ->
+        when {
+            Ok(stream) <- worker(root, "wait").with_timeout_ms(250).stream(1);
+            true <- ready(stream);
+            Err(reason) <- stream.wait_chunk();
+            true <- reason.code == TimedOut and gone(root);
+            Ok(_) <- stream.close()
+        } else { _ -> false };
+        true).
+
+pub spawn_723(): Unit ->
+    let root = Message.unwrap[String](Process.receive[String]());
+    when { Ok(stream) <- worker(root, "wait").stream(1) } else { _ -> Unit };
+    let _seen = ready(stream);
+    Unit.
+
+@test
+pub actor_exit_reaps_detached_worker_before_monitor(): Bool ->
+    isolated((root: String) ->
+        let actor = Process.entry[String](723).spawn();
+        let watch = actor.monitor();
+        _ <- actor.send(Message.wrap[String](root));
+        when { Err(PeerDown) <- watch.receive_reply[Bool](2_000, (_value: Bool) -> false) } else { _ -> false };
+        gone(root)).
+
+@test
+pub leader_exit_preserves_its_status_and_reaps_worker(): Bool ->
+    isolated((root: String) ->
+        when { Ok(output) <- worker(root, "exit 255").run() } else { _ -> false };
+        output.status == 255 and output.stdout == "X" and gone(root)).
+
+@test
+pub overflow_reaps_detached_worker_before_error(): Bool ->
+    isolated((root: String) ->
+        when {
+            Err(reason) <- worker(root, "printf Y; wait").with_output_limit_bytes(1).run()
+        } else { _ -> false };
+        reason.code == OutputLimitExceeded and gone(root)).
+
+@test
+pub signal_exit_stays_distinct_from_exit_255(): Bool ->
+    isolated((root: String) ->
+        when { Ok(output) <- worker(root, "kill -TERM $$").run() } else { _ -> false };
+        output.status == -1 and gone(root)).

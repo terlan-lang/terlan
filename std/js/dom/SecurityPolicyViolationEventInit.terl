@@ -16,37 +16,39 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.SecurityPolicyViolationEventInit.
 
-pub opaque type SecurityPolicyViolationEventInit.
+pub opaque type SecurityPolicyViolationEventInit {
+    impl {
+        @compiler.intrinsic
+        pub blocked_uri(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) blocked_uri(): Option[JsString].
+        @compiler.intrinsic
+        pub column_number(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) column_number(): Option[JsNumber].
+        @compiler.intrinsic
+        pub document_uri(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) document_uri(): Option[JsString].
+        @compiler.intrinsic
+        pub effective_directive(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) effective_directive(): Option[JsString].
+        @compiler.intrinsic
+        pub line_number(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) line_number(): Option[JsNumber].
+        @compiler.intrinsic
+        pub original_policy(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) original_policy(): Option[JsString].
+        @compiler.intrinsic
+        pub referrer(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) referrer(): Option[JsString].
+        @compiler.intrinsic
+        pub sample(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) sample(): Option[JsString].
+        @compiler.intrinsic
+        pub source_file(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) source_file(): Option[JsString].
+        @compiler.intrinsic
+        pub status_code(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) status_code(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: SecurityPolicyViolationEventInit) violated_directive(): Option[JsString].
+        @compiler.intrinsic
+        pub violated_directive(): Option[JsString].
+    }
+}.

@@ -1,0 +1,33 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.time.Clock.
+
+/** The first and last retained samples are distinct UTF-8 reads. */
+module system.Profile.
+
+clocks(left: Int): Bool ->
+    if {
+        left == 0 -> true;
+        _ ->
+            let tick = Clock.monotonic_time_ns();
+            tick >= 0 and clocks(left - 1)
+    }.
+
+pub main(): Bool ->
+    when {
+        Some(mode) <- Arguments.get(0);
+        Some("--profile") <- Arguments.get(1);
+        None <- Arguments.get(2);
+        Ok("δ") <- File.read_text("first");
+        true <- clocks(1022);
+        Ok("end") <- File.read_text("last")
+    } else { _ -> false };
+    if {
+        mode == "limit" -> true;
+        _ ->
+            let more = clocks(2);
+            let divisor = if { mode == "over" -> 1; _ -> 0 };
+            more and 1 div divisor == 1
+    }.

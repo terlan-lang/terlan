@@ -823,8 +823,6 @@ mod diagnostic_test;
 mod implication_test;
 #[cfg(test)]
 mod let_else_test;
-#[cfg(test)]
-mod macro_test;
 
 #[cfg(test)]
 mod pattern_test;

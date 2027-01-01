@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AssignedNodesOptions.
 
-pub opaque type AssignedNodesOptions.
-
-@compiler.intrinsic
-pub (receiver: AssignedNodesOptions) flatten(): std.core.Option[Bool].
+pub opaque type AssignedNodesOptions {
+    impl {
+        @compiler.intrinsic
+        pub flatten(): std.core.Option[Bool].
+    }
+}.

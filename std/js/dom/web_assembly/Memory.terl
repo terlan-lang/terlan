@@ -17,16 +17,18 @@ module std.js.Dom.WebAssembly.Memory.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory)
  */
-pub opaque type Memory.
+pub opaque type Memory {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/buffer)
+         */
+        @compiler.intrinsic
+        pub buffer(): std.js.ArrayBuffer.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/buffer)
- */
-@compiler.intrinsic
-pub (receiver: Memory) buffer(): std.js.ArrayBuffer.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/grow)
- */
-@compiler.intrinsic
-pub (receiver: Memory) grow(delta: JsNumber): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/grow)
+         */
+        @compiler.intrinsic
+        pub grow(delta: JsNumber): JsNumber.
+    }
+}.

@@ -22,34 +22,36 @@ module std.js.Dom.PictureInPictureWindow.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureWindow)
  */
-pub opaque type PictureInPictureWindow.
+pub opaque type PictureInPictureWindow {
+    impl {
+        /**
+         * The read-only **`height`** property of the PictureInPictureWindow interface returns the height of the floating video window in pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureWindow/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The read-only **`height`** property of the PictureInPictureWindow interface returns the height of the floating video window in pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureWindow/height)
- */
-@compiler.intrinsic
-pub (receiver: PictureInPictureWindow) height(): JsNumber.
+        /**
+         * The read-only **`width`** property of the PictureInPictureWindow interface returns the width of the floating video window in pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureWindow/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
 
-/**
- * The read-only **`width`** property of the PictureInPictureWindow interface returns the width of the floating video window in pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureWindow/width)
- */
-@compiler.intrinsic
-pub (receiver: PictureInPictureWindow) width(): JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: PictureInPictureWindow) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: PictureInPictureWindow) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

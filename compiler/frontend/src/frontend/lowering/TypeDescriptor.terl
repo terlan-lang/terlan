@@ -1,5 +1,5 @@
 import frontend.linking.Declarations.{binder}.
-import frontend.lowering.RuntimeTypes.{Shape, shape}.
+import frontend.lowering.RuntimeTypes.{Shape, shape, structural_fields}.
 import frontend.syntax.Document.{Document}.
 import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, arguments, type_parameters}.
 import std.collections.{List, Map}.
@@ -35,7 +35,7 @@ pub node(context: Context, kind: Shape): Option[{Int, Int, List[Shape]}] ->
         } else { _ -> None };
         Some({0, code, []});
         _ -> when { Some(item) <- kind.applied } else { _ -> None };
-        case item.fixed {
+        case item.fixed() {
             Some(FixedArray(KnownWidth(length), element)) -> Some({-2, length, [shape(context, element)]});
             Some(_) -> None;
             None -> when {
@@ -70,9 +70,14 @@ collect(context: Context, items: List[Shape], found: List[{Int, Int}], depth: In
         [item | rest] -> case item.variable {
             Some(key) -> collect(context, rest, [key | found], depth);
             None where item.descriptor_leaf() -> collect(context, rest, found, depth);
-            None -> case node(context, item) {
-                Some({_, _, children}) -> collect(context, rest, collect(context, children, found, depth + 1), depth);
-                None -> collect(context, rest, found, depth)
-            }
+            None ->
+                let children = case item.applied {
+                    Some(row) where not row.labels().is_empty() -> structural_fields(context, row);
+                    _ -> case node(context, item) {
+                        Some({_, _, parts}) -> parts;
+                        None -> []
+                    }
+                };
+                collect(context, rest, collect(context, children, found, depth + 1), depth)
         }
     }.

@@ -10,26 +10,31 @@ module overloads.ConstructorSequence.
 struct Buffer {
     item: Option[Int],
     releases: Int = 0,
-}.
 
-(mut buffer: Buffer) release(): Unit ->
-    Buffer(None, buffer.releases + 1).
+    impl {
+        release(): Unit ->
+            item = None;
+            releases = releases + 1.
+    }
+}.
 
 struct Count {
     size: Int,
     releases: Int,
-}.
 
-constructor Count {
-    (buffer: Buffer): Count ->
-        let result = buffer.item;
-        buffer.release();
-        when { Some(size) <- result } else {
-            _ -> Count {size: 0, releases: buffer.releases}
-        };
-        Count {size, releases: buffer.releases};
-    (): Count ->
-        Count {size: 0, releases: 0}
+    impl {
+        constructor {
+            (buffer: Buffer): Count ->
+                let result = buffer.item;
+                buffer.release();
+                when { Some(size) <- result } else {
+                    _ -> Count {size: 0, releases: buffer.releases}
+                };
+                Count {size, releases: buffer.releases};
+            (): Count ->
+                Count {size: 0, releases: 0}
+        }.
+    }
 }.
 
 @test

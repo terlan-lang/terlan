@@ -75,7 +75,11 @@ pub(super) fn decode(
     }
     Ok(PureNativeCapabilityRequest {
         capability: "postgres".to_string(),
-        operation: capability_identity(arguments[0])?.1,
+        operation: if targeted {
+            "std.db.postgres.typed_query".into()
+        } else {
+            "std.db.sql.query".into()
+        },
         arguments: sql_arguments,
         package_arguments,
         result_type,

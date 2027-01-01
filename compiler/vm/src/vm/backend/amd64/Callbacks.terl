@@ -1,12 +1,8 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
-import vm.executable.Function.
-import vm.executable.Instruction.
-import vm.executable.Op.{Op}.
-import vm.executable.Program.
+import vm.backend.amd64.{Storage, Value}.
+import vm.executable.{Instruction, Program}.
 
 /**
  * Closures carry a checked table index and an immutable environment.
@@ -19,26 +15,11 @@ pub first_tag(): Int -> 1073741824.
 
 pub dispatcher(): {Int, Int} -> {-9, 0}.
 
-pub captures(body: Function, key: {Int, Int}): Option[List[Int]] ->
-    case body.owner {
-        None -> Some([]);
-        Some(_) ->
-            let {_, id} = key;
-            when {
-                Some(item) <- body.code.get(id);
-                Op.CLOSURE <- item.op;
-                true <- item.target == Some(key) and item.inputs == [body.result | body.parameters]
-            } else {
-                _ -> None
-            };
-            Some(item.layout)
-    }.
-
 pub create(out: Assembler, program: Program, item: Instruction): Option[Assembler] ->
     when {
         Some(key) <- item.target;
         Some(body) <- program.functions.get(key);
-        Some(ids) <- captures(body, key);
+        Some(ids) <- body.captures(key);
         true <- ids == item.layout;
         true <- if { body.owner == None -> item.inputs.is_empty(); _ -> item.inputs == [body.result | body.parameters] }
     } else {

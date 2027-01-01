@@ -12,16 +12,18 @@
  */
 module std.js.Dom.SVGFitToViewBox.
 
-pub opaque type SVGFitToViewBox.
+pub opaque type SVGFitToViewBox {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/preserveAspectRatio)
+         */
+        @compiler.intrinsic
+        pub preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/preserveAspectRatio)
- */
-@compiler.intrinsic
-pub (receiver: SVGFitToViewBox) preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/viewBox)
- */
-@compiler.intrinsic
-pub (receiver: SVGFitToViewBox) view_box(): std.js.Dom.SVGAnimatedRect.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/viewBox)
+         */
+        @compiler.intrinsic
+        pub view_box(): std.js.Dom.SVGAnimatedRect.
+    }
+}.

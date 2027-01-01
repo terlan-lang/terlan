@@ -1,36 +1,175 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.lowering.TypeDescriptor.{variables}.
-import frontend.typing.{Call, ChannelDemand}.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.Calls.{Table}.
+import frontend.typing.LayoutDemand.{Checkpoint, Fingerprint, LayoutDemand, Physical}.
 import frontend.typing.Primitives.{identify, platform_type}.
 import frontend.typing.Substitutions.{signature_scope}.
 import frontend.typing.ValueTypes.{Context, ValueType}.
+import frontend.typing.{Call, ChannelDemand, LayoutPlan}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
 
 /**
- * Follow demand for mailbox operations and type descriptors backwards
+ * Follow demand for mailboxes, type descriptors and declared layouts backwards
  * through resolved arguments. Expand only arguments that reach a use,
  * including generic children of nested containers and callbacks.
  */
 module frontend.typing.MailboxPlan.
 
 pub struct MailboxPlan {
+    layouts: LayoutPlan = LayoutPlan(),
     #reflected: Set[{Int, Int}] = Set[{Int, Int}](),
     #channels: Map[{Int, Int}, Set[ChannelDemand]] = Map[{Int, Int}, Set[ChannelDemand]](),
     #needed: Set[{Int, Int}] = Set[{Int, Int}](),
     #receivers: Map[{Int, Int}, List[Int]] = Map[{Int, Int}, List[Int]](),
+
+    impl {
+        pub operations(target: Target): List[Int] ->
+            if {
+                #needed.is_empty() -> [];
+                _ -> selected(target.module_id, parameters(target), [])
+            }.
+
+        selected(origin: Int, ids: List[Int], result: List[Int]): List[Int] ->
+            case ids {
+                [] -> result;
+                [id | more] ->
+                    let _reader = if { needs(origin, id) -> result.push(id); _ -> Unit };
+                    selected(origin, more, result)
+            }.
+
+        pub accepts(context: Context, origin: Int, id: Int, bindings: Map[Int, ValueType]): Bool ->
+            case #channels.get({origin, id}) {
+                None -> true;
+                Some(items) -> accepted(context, bindings, items.iterator())
+            }.
+
+        pub reflected(origin: Int, id: Int): Bool ->
+            #reflected.contains({origin, id}).
+
+        pub needs(origin: Int, id: Int): Bool ->
+            #needed.contains({origin, id}).
+
+        parameters(target: Target): List[Int] ->
+            case #receivers.get({target.module_id, target.function}) {
+                Some(ids) -> ids;
+                None -> target.signature.witness_parameters()
+            }.
+
+        pub requests(target: Target): List[{LayoutDemand, Int}] ->
+            if {
+                layouts.reserved == 0 -> [];
+                _ -> layouts.collect(target.module_id, parameters(target), [])
+            }.
+    }
 }.
 
 pub struct MailboxEdges {
+    layouts: List[LayoutDemand] = [],
     callers: Map[{Int, Int}, List[Map[Int, ValueType]]] = Map[{Int, Int}, List[Map[Int, ValueType]]](),
     mail: List[ChannelDemand] = [],
     roots: List[{Int, Int}] = [],
     receivers: Map[{Int, Int}, List[Int]] = Map[{Int, Int}, List[Int]](),
+
+    impl {
+        connect(context: Context, target: Target, ids: List[Int], bindings: Map[Int, ValueType]): MailboxEdges ->
+            case ids {
+                [] -> MailboxEdges {layouts, callers, mail, roots, receivers};
+                [id | more] -> when {
+                    true <- bindings.contains_key(binder(context.sources[target.module_id].doc, id))
+                } else {
+                    _ -> connect(context, target, more, bindings)
+                };
+                let key = {target.module_id, id};
+                let local_callers = callers;
+                let before = case local_callers.get(key) { Some(items) -> items; None -> [] };
+                let _edge = local_callers.put(key, [bindings | before]);
+                let next = MailboxEdges {layouts, mail, roots, receivers, callers: local_callers};
+                next.connect(context, target, more, bindings)
+            }.
+
+        parameters(context: Context, target: Target): {MailboxEdges, List[Int]} ->
+            let head = target.signature;
+            let key = {target.module_id, target.function};
+            case head.receiver {
+                None -> {MailboxEdges {layouts, callers, mail, roots, receivers}, head.witness_parameters()};
+                Some(_) -> case receivers.get(key) {
+                    Some(ids) -> {MailboxEdges {layouts, callers, mail, roots, receivers}, ids};
+                    None ->
+                        let origin = context {current: target.module_id};
+                        let scope = signature_scope(origin, target.module_id, head);
+                        let ids = implicit_ids(scope.iterator(), head.witness_parameters());
+                        let updated = receivers;
+                        let _added = updated.put(key, ids);
+                        {MailboxEdges {layouts, callers, mail, roots, receivers: updated}, ids}
+                }
+            }.
+
+        link_call(context: Context, calls: List[Table], platform: Int, call: Call): MailboxEdges ->
+            when {
+                Some(target) <- call.decision.target;
+                Some(instance) <- call.instance;
+                false <- instance.bindings.is_empty()
+            } else { _ -> MailboxEdges {layouts, callers, mail, roots, receivers} };
+            let {indexed, params} = parameters(context, target);
+            when { [id | _] <- params } else { indexed };
+            let linked = indexed.connect(context, target, params, instance.bindings);
+            when {
+                // Descriptor and layout roots are bodyless static declarations.
+                // Keep edges through ordinary wrappers without resolving a primitive.
+                None <- target.signature.receiver;
+                Some(result) <- target.signature.result;
+                true <- result == target.function - 1;
+                Some(op) <- identify(context.sources, calls, platform, target);
+                true <- Primitive.mailbox(op) or op == Primitive.TYPE_OF or op == Primitive.STATE_SCHEMA or op == Primitive.ENCODE_TERM or op == Primitive.MEMORY_LAYOUT
+            } else { linked };
+            let plans = linked.layouts;
+            let _layout = case op {
+                Primitive.STATE_SCHEMA where target.signature.parameters.is_empty() ->
+                    plans.push(LayoutDemand(Fingerprint, ValueType(target.module_id, id)));
+                _ where op == Primitive.STATE_SCHEMA or op == Primitive.ENCODE_TERM -> plans.push(LayoutDemand(Checkpoint, ValueType(target.module_id, id)));
+                Primitive.MEMORY_LAYOUT -> plans.push(LayoutDemand(Physical(target.module_id, result), ValueType(target.module_id, id)));
+                _ -> Unit
+            };
+            let targets = linked.roots;
+            let _root = if { op == Primitive.TYPE_OF -> targets.push({target.module_id, id}); _ -> Unit };
+            let channels = if {
+                Primitive.mailbox(op) -> [ChannelDemand {slots: [{target.module_id, id}]} | linked.mail];
+                _ -> linked.mail
+            };
+            linked {roots: targets, mail: channels, layouts: plans}.
+
+        groups(context: Context, calls: List[Table], platform: Int, steps: List[Call]): MailboxEdges ->
+            case steps {
+                [] -> MailboxEdges {layouts, callers, mail, roots, receivers};
+                [step | more] -> link_call(context, calls, platform, step).groups(context, calls, platform, more)
+            }.
+
+        scan(context: Context, calls: List[Table], platform: Int, entries: Iterator[{Int, Call}]): MailboxEdges ->
+            case entries.next() {
+                None -> MailboxEdges {layouts, callers, mail, roots, receivers};
+                Some(Step({_, call}, next)) ->
+                    let linked = link_call(context, calls, platform, call);
+                    let complete = case call.metadata {
+                        None -> linked;
+                        Some(info) -> linked.groups(context, calls, platform, info.groups)
+                    };
+                    complete.scan(context, calls, platform, next)
+            }.
+
+        modules(context: Context, calls: List[Table], platform: Int, tables: List[Table]): MailboxEdges ->
+            case tables {
+                [] -> MailboxEdges {layouts, callers, mail, roots, receivers};
+                [table | more] ->
+                    let next = scan(context, calls, platform, table.sites.iterator());
+                    next.modules(context, calls, platform, more)
+            }.
+    }
 }.
 
 required(context: Context, index: Int): Bool ->
@@ -39,24 +178,12 @@ required(context: Context, index: Int): Bool ->
         _ ->
             let source = context.sources[index];
             let name = source.doc.tree.nodes[source.declaration - 1].anchor.symbol;
-            source.provider == Provider.TYPE or platform_type(source, name) == Some({"vm", "Process"})
-                or required(context, index + 1)
-    }.
-
-(edges: MailboxEdges) connect(context: Context, target: Target, ids: List[Int], bindings: Map[Int, ValueType]): MailboxEdges ->
-    case ids {
-        [] -> edges;
-        [id | more] -> when {
-            true <- bindings.contains_key(binder(context.sources[target.module_id].doc, id))
-        } else {
-            _ -> edges.connect(context, target, more, bindings)
-        };
-        let key = {target.module_id, id};
-        let callers = edges.callers;
-        let before = case callers.get(key) { Some(items) -> items; None -> [] };
-        let _edge = callers.put(key, [bindings | before]);
-        let next = edges {callers};
-        next.connect(context, target, more, bindings)
+            source.provider == Provider.TYPE or case platform_type(source, name) {
+                Some({"vm", "Process"}) -> true;
+                Some({"vm", "Supervisor"}) -> true;
+                Some({"core", "Memory"}) -> true;
+                _ -> required(context, index + 1)
+            }
     }.
 
 /**
@@ -67,70 +194,9 @@ required(context: Context, index: Int): Bool ->
 implicit_ids(items: Iterator[{Int, ValueType}], found: List[Int]): List[Int] ->
     case items.next() {
         None -> found;
-        Some({value: {_, item}, next}) ->
-            let _slot = if { item.receiver_parameter -> found.push(item.node); _ -> Unit };
+        Some(Step({_, item}, next)) ->
+            let _slot = if { item.receiver_parameter() -> found.push(item.node); _ -> Unit };
             implicit_ids(next, found)
-    }.
-
-(edges: MailboxEdges) parameters(context: Context, target: Target): {MailboxEdges, List[Int]} ->
-    let head = target.signature;
-    let key = {target.module_id, target.function};
-    case head.receiver {
-        None -> {edges, head.witness_parameters()};
-        Some(_) -> case edges.receivers.get(key) {
-            Some(ids) -> {edges, ids};
-            None ->
-                let origin = context {current: target.module_id};
-                let scope = signature_scope(origin, target.module_id, head);
-                let ids = implicit_ids(scope.iterator(), head.witness_parameters());
-                let receivers = edges.receivers;
-                let _added = receivers.put(key, ids);
-                {edges {receivers}, ids}
-        }
-    }.
-
-(edges: MailboxEdges) scan(context: Context, calls: List[Table], platform: Int, entries: Iterator[{Int, Call}]): MailboxEdges ->
-    case entries.next() {
-        None -> edges;
-        Some({value: {_, call}, next}) -> when {
-            Some(target) <- call.decision.target;
-            Some(instance) <- call.instance;
-            false <- instance.bindings.is_empty()
-        } else {
-            _ -> edges.scan(context, calls, platform, next)
-        };
-        let {indexed, parameters} = edges.parameters(context, target);
-        when { [id | _] <- parameters } else {
-            _ -> indexed.scan(context, calls, platform, next)
-        };
-        let linked = indexed.connect(context, target, parameters, instance.bindings);
-        when {
-            // Channel and reflection roots are bodyless static declarations.
-            // Keep edges through ordinary wrappers without resolving a primitive.
-            None <- target.signature.receiver;
-            Some(result) <- target.signature.result;
-            true <- result == target.function - 1;
-            Some(op) <- identify(context.sources, calls, platform, target);
-            true <- op.mailbox() or op == Primitive.TYPE_OF
-        } else {
-            _ -> linked.scan(context, calls, platform, next)
-        };
-        let roots = linked.roots;
-        let _root = if { op == Primitive.TYPE_OF -> roots.push({target.module_id, id}); _ -> Unit };
-        let mail = if {
-            op.mailbox() -> [ChannelDemand {slots: [{target.module_id, id}]} | linked.mail];
-            _ -> linked.mail
-        };
-        let marked = linked {roots, mail};
-        marked.scan(context, calls, platform, next)
-    }.
-
-(edges: MailboxEdges) modules(context: Context, calls: List[Table], platform: Int, tables: List[Table]): MailboxEdges ->
-    case tables {
-        [] -> edges;
-        [table | more] ->
-            let next = edges.scan(context, calls, platform, table.sites.iterator());
-            next.modules(context, calls, platform, more)
     }.
 
 enqueue(callers: List[{Int, Int}], pending: List[{Int, Int}]): List[{Int, Int}] ->
@@ -139,26 +205,45 @@ enqueue(callers: List[{Int, Int}], pending: List[{Int, Int}]): List[{Int, Int}] 
         [{origin, id} | more] -> enqueue(more, [{origin, id} | pending])
     }.
 
-demands(context: Context, key: Int, values: List[Map[Int, ValueType]], pending: List[{Int, Int}]): List[{Int, Int}] ->
-    case values {
-        [] -> pending;
-        [bindings | more] -> case bindings.get(key) {
-            Some(item) -> demands(context, key, more, enqueue(variables(context, item), pending));
-            None -> demands(context, key, more, pending)
-        }
-    }.
+/**
+ * An individual generic slot can have hundreds of callers. Bound the
+ * walk by bindings as well as slots so one fanout cannot fill a stage.
+ */
+struct Propagation {
+    pending: List[{Int, Int}],
+    seen: Set[{Int, Int}],
+    key: Int = 0,
+    bindings: List[Map[Int, ValueType]] = [],
 
-(edges: MailboxEdges) propagate(context: Context, pending: List[{Int, Int}], seen: Set[{Int, Int}]): Set[{Int, Int}] ->
-    case pending {
-        [] -> seen;
-        [item | more] where seen.contains(item) -> edges.propagate(context, more, seen);
-        [{origin, id} | more] ->
-            let _marked = seen.add({origin, id});
-            let next = case edges.callers.get({origin, id}) {
-                None -> more;
-                Some(items) -> demands(context, binder(context.sources[origin].doc, id), items, more)
-            };
-            edges.propagate(context, next, seen)
+    impl {
+        complete(): Bool -> pending.is_empty() and bindings.is_empty().
+    }
+}.
+
+propagate(context: Context, edges: MailboxEdges, work: Propagation, remaining: Int): Propagation ->
+    if {
+        remaining == 0 -> work;
+        _ -> case work.bindings {
+            [binding | more] ->
+                let next = case binding.get(work.key) {
+                    None -> work.pending;
+                    Some(item) -> enqueue(variables(context, item), work.pending)
+                };
+                propagate(context, edges, work {pending: next, bindings: more}, remaining - 1);
+            [] -> case work.pending {
+                [] -> work;
+                [item | more] where work.seen.contains(item) ->
+                    propagate(context, edges, work {pending: more}, remaining - 1);
+                [{origin, id} | more] ->
+                    let seen = work.seen;
+                    let _marked = seen.add({origin, id});
+                    let next = case edges.callers.get({origin, id}) {
+                        None -> Propagation(more, seen);
+                        Some(items) -> Propagation(more, seen, binder(context.sources[origin].doc, id), items)
+                    };
+                    propagate(context, edges, next, remaining - 1)
+            }
+        }
     }.
 
 /**
@@ -178,31 +263,30 @@ forward(context: Context, demand: ChannelDemand, callers: List[Map[Int, ValueTyp
             forward(context, demand, more, next)
     }.
 
-(edges: MailboxEdges) channels(context: Context, pending: List[ChannelDemand],
-    checked: Map[{Int, Int}, Set[ChannelDemand]]): Map[{Int, Int}, Set[ChannelDemand]] ->
+/**
+ * Finish each demand with all its callers before parking. The worklist
+ * and visited sets survive suspension, including duplicate edges.
+ */
+channels(context: Context, edges: MailboxEdges, pending: List[ChannelDemand],
+    checked: Map[{Int, Int}, Set[ChannelDemand]], remaining: Int): {List[ChannelDemand], Map[{Int, Int}, Set[ChannelDemand]]} ->
     case pending {
-        [] -> checked;
+        [] -> {[], checked};
+        _ where remaining == 0 -> {pending, checked};
         [item | rest] -> when {
             [key | _] <- item.slots;
             Some(callers) <- edges.callers.get(key);
             known <- case checked.get(key) { Some(items) -> items; None -> Set[ChannelDemand]() };
             false <- known.contains(item)
-        } else { _ -> edges.channels(context, rest, checked) };
+        } else { _ -> channels(context, edges, rest, checked, remaining - 1) };
         let _seen = known.add(item);
         let _indexed = checked.put(key, known);
-        edges.channels(context, forward(context, item, callers, rest), checked)
+        channels(context, edges, forward(context, item, callers, rest), checked, remaining - 1)
     }.
 
 accepted(context: Context, bindings: Map[Int, ValueType], items: Iterator[ChannelDemand]): Bool ->
     case items.next() {
         None -> true;
-        Some({value, next}) -> value.specialize(context, bindings) != None and accepted(context, bindings, next)
-    }.
-
-pub (plan: MailboxPlan) accepts(context: Context, origin: Int, id: Int, bindings: Map[Int, ValueType]): Bool ->
-    case plan.#channels.get({origin, id}) {
-        None -> true;
-        Some(items) -> accepted(context, bindings, items.iterator())
+        Some(Step(value, next)) -> value.specialize(context, bindings) != None and accepted(context, bindings, next)
     }.
 
 /**
@@ -215,45 +299,114 @@ pub library_edges(context: Context, calls: List[Table], platform: Int, tables: L
         _ -> None
     }.
 
-pub plan(context: Context, calls: List[Table], platform: Int, cached: Option[MailboxEdges] = None): MailboxPlan ->
-    if {
-        not required(context, platform) -> MailboxPlan();
-        _ ->
-            let edges = case cached {
-                Some(base) -> base.scan(context, calls, platform, calls[0].sites.iterator());
-                None -> MailboxEdges().modules(context, calls, platform, calls)
+type Scan(at: Int, stop: Int).
+type Reflection.
+type Reflecting(work: Propagation).
+type Descriptors(work: Propagation).
+type Channels(pending: List[ChannelDemand]).
+type Layouts.
+type Done.
+type Phase = Scan | Reflection | Reflecting | Descriptors | Channels | Layouts | Done.
+
+/**
+ * All call sites must be indexed before propagating demand. The
+ * reflection closure seeds the descriptor closure. Channel restrictions
+ * and physical layouts are solved separately against the same edges.
+ */
+pub struct Planning {
+    #context: Context,
+    #calls: List[Table],
+    #platform: Int,
+    #phase: Phase,
+    #edges: MailboxEdges = MailboxEdges(),
+    #plan: MailboxPlan = MailboxPlan(),
+
+    impl {
+        pub advance(): Planning ->
+            let context = #context;
+            let edges = #edges;
+            let current = #plan;
+            case #phase {
+                Scan(at, stop) -> scan_batch(at, stop, edges, 160);
+                Reflection ->
+                    let work = Propagation(edges.roots, Set[{Int, Int}]());
+                    Planning {
+                        #context, #calls, #platform, #plan,
+                        #phase: Reflecting(work), #edges: edges {roots: []}};
+                Reflecting(work) ->
+                    let next = propagate(context, edges, work, 16);
+                    when { true <- next.complete() } else { _ -> Planning {
+                        #context, #calls, #platform, #edges, #plan,
+                        #phase: Reflecting(next)} };
+                    let roots = edges.mail.map((item: ChannelDemand) -> item.slots[0]);
+                    Planning {
+                        #context, #calls, #platform,
+                        #plan: current {#reflected: next.seen, #receivers: edges.receivers},
+                        #phase: Descriptors(Propagation(roots, next.seen)),
+                        #edges: edges {receivers: Map[{Int, Int}, List[Int]]()}};
+                Descriptors(work) ->
+                    let next = propagate(context, edges, work, 16);
+                    when { true <- next.complete() } else { _ -> Planning {
+                        #context, #calls, #platform, #edges, #plan,
+                        #phase: Descriptors(next)} };
+                    Planning {
+                        #context, #calls, #platform,
+                        #plan: current {#needed: next.seen}, #phase: Channels(edges.mail), #edges: edges {mail: []}};
+                Channels(pending) ->
+                    let {rest, checked} = channels(context, edges, pending, current.#channels, 8);
+                    let phase = case rest { [] -> Layouts; _ -> Channels(rest) };
+                    Planning {
+                        #context, #calls, #platform, #edges,
+                        #plan: current {#channels: checked}, #phase: phase};
+                Layouts ->
+                    let layouts = LayoutPlan().solve(context, edges.callers, edges.layouts);
+                    Planning {
+                        #context, #calls, #platform,
+                        #plan: current {layouts}, #phase: Done, #edges: MailboxEdges()};
+                Done -> Planning {#context, #calls, #platform, #phase, #edges, #plan}
+            }.
+
+        pub finish(): {Context, List[Table], MailboxPlan} ->
+            if {
+                complete() -> {#context, #calls, #plan};
+                _ -> advance().finish()
+            }.
+
+        scan_batch(at: Int, stop: Int, edges: MailboxEdges, left: Int): Planning ->
+            when { true <- at < stop } else { _ -> Planning {
+                #context, #calls, #platform, #plan,
+                #edges: edges, #phase: Reflection} };
+            let sites = #calls[at].sites;
+            when { true <- left == 160 or sites.size() <= left } else {
+                _ -> Planning {#context, #calls, #platform, #plan, #edges: edges, #phase: Scan(at, stop)}
             };
-            let reflected = edges.propagate(context, edges.roots, Set[{Int, Int}]());
-            let needed = edges.propagate(context, edges.mail.map((item: ChannelDemand) -> item.slots[0]), reflected);
-            let channels = edges.channels(context, edges.mail, Map[{Int, Int}, Set[ChannelDemand]]());
-            MailboxPlan {#needed: needed, #receivers: edges.receivers, #reflected: reflected, #channels: channels}
+            let next = edges.scan(#context, #calls, #platform, sites.iterator());
+            scan_batch(at + 1, stop, next, left - sites.size()).
+
+        pub complete(): Bool -> #phase == Done.
+    }
+}.
+
+pub begin(context: Context, calls: List[Table], platform: Int, cached: Option[MailboxEdges] = None): Planning ->
+    let start = Planning {#context: context, #calls: calls, #platform: platform, #phase: Done};
+    when { true <- required(context, platform) } else { start };
+    case cached {
+        Some(base) -> start {#edges: base, #phase: Scan(0, 1)};
+        None -> start {#phase: Scan(0, calls.length())}
     }.
+
+// Never split a site's sibling bindings. A large table gets a visit of
+// its own and small tables share a visit in declaration order.
+
+// Keep one copy of the checked context and call tables throughout a
+// suspended walk. Release them together with their completed plan.
+
+pub plan(context: Context, calls: List[Table], platform: Int, cached: Option[MailboxEdges] = None): MailboxPlan ->
+    let {_, _, result} = begin(context, calls, platform, cached).finish();
+    result.
 
 /**
  * One descriptor reader per binder serves reflection and both mailbox
  * operations. Negative slots cannot collide with source expressions.
  */
 pub slot(id: Int): Int -> -1 - id.
-
-pub (plan: MailboxPlan) reflected(origin: Int, id: Int): Bool ->
-    plan.#reflected.contains({origin, id}).
-
-pub (plan: MailboxPlan) needs(origin: Int, id: Int): Bool ->
-    plan.#needed.contains({origin, id}).
-
-pub (plan: MailboxPlan) operations(target: Target): List[Int] ->
-    if {
-        plan.#needed.is_empty() -> [];
-        _ -> case plan.#receivers.get({target.module_id, target.function}) {
-            Some(ids) -> plan.selected(target.module_id, ids, []);
-            None -> plan.selected(target.module_id, target.signature.witness_parameters(), [])
-        }
-    }.
-
-(plan: MailboxPlan) selected(origin: Int, ids: List[Int], result: List[Int]): List[Int] ->
-    case ids {
-        [] -> result;
-        [id | more] ->
-            let _reader = if { plan.needs(origin, id) -> result.push(id); _ -> Unit };
-            plan.selected(origin, more, result)
-    }.

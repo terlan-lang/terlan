@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EcKeyAlgorithm.
 
-pub opaque type EcKeyAlgorithm.
-
-@compiler.intrinsic
-pub (receiver: EcKeyAlgorithm) named_curve(): std.js.Dom.NamedCurve.
+pub opaque type EcKeyAlgorithm {
+    impl {
+        @compiler.intrinsic
+        pub named_curve(): std.js.Dom.NamedCurve.
+    }
+}.

@@ -1,0 +1,92 @@
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.{Buffers, Decimal, Storage, SupervisorCall, Value}.
+import vm.runtime.RuntimeValue.{StringValue}.
+import vm.runtime.TrapCode.
+
+/**
+ * Preserve the failure value for monitors and supervisor snapshots.
+ * Positive causes are plain trap codes. A complemented arena offset
+ * identifies a pinned value pair and survives deferred task observation.
+ */
+module vm.backend.amd64.SupervisorReason.
+
+// Enter the actor fault handler with the saved cause still in RAX.
+pub failure_entry(): {Int, Int} -> {-439, 11}.
+
+pub fail(out: Assembler): Assembler ->
+    when { true <- SupervisorCall.enabled(out) or out.defined({-439, 12}) } else { _ -> out.branch([0xe9], {-2, 81}) };
+    let slot = Storage.reserve(out, 16).emit([0x4b, 0x89, 4, 0x2c, 0x4b, 0x89, 0x54, 0x2c, 8, 0x4c, 0x89, 0xe8, 0x48, 0xf7, 0xd0, 0x49, 0x83, 0xc5, 0x10]);
+    slot.emit([0x4d, 0x89, 0xac, 0x24, 0x18, 0xff, 0xff, 0xff, 0x4d, 0x89, 0x6c, 0x24, 0x80]).branch([0xe9], failure_entry()).
+
+pub text(out: Assembler, value: String): Assembler ->
+    let {next, id} = out.intern(StringValue(value));
+    next.branch([0x48, 0x8d, 5], {-12, id}).emit([0x4c, 0x29, 0xe0, 0xba, 5, 0, 0, 0]).
+
+// Share integer conversion with the command printer, omitting its newline.
+number(out: Assembler): Assembler ->
+    let line = Decimal.integer_line(Storage.reserve(out.label({-439, 1}), 48));
+    let copy = line.emit([0x48, 0x8d, 0x4a, 0xff, 0x4b, 0x8d, 0x7c, 0x2c, 0x10, 0xf3, 0xa4, 0x48, 0x83, 0xc4, 0x20]);
+    Buffers.publish(copy, BufferKind.TEXT).emit([0xc3]).
+
+// Length-bearing values have the same bounded header as their VM view.
+counts(out: Assembler, kinds: List[{Int, String}]): Assembler ->
+    case kinds {
+        [] -> out;
+        [{tag, prefix} | more] ->
+            let next = {-440, out.position};
+            let item = out.emit([0x83, 0xfa, tag]).branch([0x0f, 0x85], next);
+            let size = Value.push(text(item.emit([0x49, 0x8b, 0x34, 4]), prefix));
+            let n = Value.push(size.emit([0x48, 0x89, 0xf0]).branch([0xe8], {-439, 1}));
+            let value = if {
+                tag == Storage.record_tag() -> Buffers.join(Value.push(text(n, ")")), 3, BufferKind.TEXT);
+                _ -> Buffers.join(n, 2, BufferKind.TEXT)
+            };
+            counts(value.emit([0xc3]).label(next), more)
+    }.
+
+/**
+ * Native discriminators are local to the image. Retain their original
+ * declaration addresses for record and variant descriptions.
+ */
+table(items: Iterator[{{Int, Int}, Int}], data: List[Int]): List[Int] ->
+    case items.next() {
+        None -> data;
+        Some(Step({{origin, id}, _}, more)) ->
+            table(more, data.concat(little(origin, 4)).concat(little(id, 4)))
+    }.
+
+nominal(out: Assembler): Assembler ->
+    let data = table(out.shape_targets(), []);
+    let index = out.emit([0x83, 0xea, Storage.cell_tag() + 1]).branch([0x0f, 0x82], {-2, 73});
+    let kind = index.emit([0x89, 0xd1, 0xd1, 0xe9]).emit([0x81, 0xf9]).emit(little(data.length() div 8, 4)).branch([0x0f, 0x83], {-2, 73});
+    let owner = kind.branch([0x48, 0x8d, 0x35], {-439, 2}).emit([0x48, 0x8d, 0x34, 0xce, 0x56, 0xf7, 0xc2, 1, 0, 0, 0]);
+    let variant = text(owner.branch([0x0f, 0x84], {-439, 3}), "variant(").branch([0xe9], {-439, 4});
+    let record = text(variant.label({-439, 3}), "record(");
+    let first = Value.push(record.label({-439, 4})).emit([0x48, 0x63, 6]).branch([0xe8], {-439, 1});
+    let comma = Value.push(text(Value.push(first), ","));
+    let last = comma.emit([0x48, 0x8b, 0x74, 0x24, 0x30, 0x48, 0x63, 0x46, 4]).branch([0xe8], {-439, 1});
+    let joined = Buffers.join(Value.push(text(Value.push(last), ")")), 5, BufferKind.TEXT);
+    joined.emit([0x5e, 0xc3]).label({-439, 2}).emit(data).
+
+describe(out: Assembler): Assembler ->
+    let word = out.label({-439, 5}).emit([0x85, 0xd2]).branch([0x0f, 0x84], {-439, 1});
+    let flag = word.emit([0x83, 0xfa, 1]).branch([0x0f, 0x85], {-439, 6}).emit([0x85, 0xc0]);
+    let yes = text(flag.branch([0x0f, 0x84], {-439, 7}), "true").emit([0xc3]);
+    let no = text(yes.label({-439, 7}), "false").emit([0xc3]);
+    let atom = no.label({-439, 6}).emit([0x83, 0xfa, 2]).branch([0x0f, 0x85], {-439, 8}).singleton_text(true).emit([0xc3]);
+    let string = atom.label({-439, 8}).emit([0x83, 0xfa, 5]).branch([0x0f, 0x85], {-439, 9}).emit([0xc3]);
+    let float = string.label({-439, 9}).emit([0x83, 0xfa, 8]).branch([0x0f, 0x85], {-439, 10});
+    let rest = Decimal.render(float).emit([0xc3]).label({-439, 10});
+    nominal(counts(rest, [{3, "tuple of "}, {4, "list of "}, {6, "bytes of "}, {7, "bits of "},
+        {9, "map of "}, {10, "set of "}, {Storage.record_tag(), "record(fields="}])).
+
+pub routine(out: Assembler): Assembler ->
+    let index = out.label({-439, 0}).emit([0x48, 0xf7, 0xd0, 0x48, 0x89, 0xc6]);
+    let prefix = Value.push(text(index, TrapCode.message(TrapCode.FAILED) + " ("));
+    let value = prefix.emit([0x49, 0x8b, 4, 0x34, 0x49, 0x8b, 0x54, 0x34, 8]).branch([0xe8], {-439, 5});
+    let end = Buffers.join(Value.push(text(Value.push(value), ")")), 3, BufferKind.TEXT);
+    describe(number(end.emit([0xc3]))).

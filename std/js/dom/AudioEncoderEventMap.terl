@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AudioEncoderEventMap.
 
-pub opaque type AudioEncoderEventMap.
-
-@compiler.intrinsic
-pub (receiver: AudioEncoderEventMap) dequeue(): std.js.Dom.Event.
+pub opaque type AudioEncoderEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dequeue(): std.js.Dom.Event.
+    }
+}.

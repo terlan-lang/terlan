@@ -1,0 +1,88 @@
+import frontend.diagnostics.ConstructorParameter.{MistypedParameter}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Expectations.{parameter}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, complete, shape}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.CallTargets.{Target, callback_target, free_callback, function_target, resolve}.
+import frontend.typing.Calls.{Table, bind_callback}.
+import frontend.typing.ValueTypes.{Context, ValueType, argument_pair, expanded_arguments, named_input}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+
+/**
+ * Check the input contract before a callback becomes executable. Source
+ * checking and closure emission use the same parameter order and variance.
+ */
+module frontend.typing.CallbackInputs.
+
+pub incompatible_parameter(context: Context, origin: Int, bindings: Map[Int, ValueType], formals: List[Int],
+    inputs: List[Shape], position: Int): Option[Int] ->
+    case {formals, inputs} {
+        {[], []} -> None;
+        {[p | more], [kind | rest]} ->
+            let accepted = parameter(context, origin, p, bindings);
+            if {
+                accepts(context, accepted, kind) -> incompatible_parameter(context, origin, bindings, more, rest, position + 1);
+                _ -> Some(position)
+            };
+        _ -> Some(position)
+    }.
+
+/** Only a visible constructor with a known arity can prove a count error. */
+wrong_count(context: Context, id: Int, count: Int, table: Table): Option[Failure] ->
+    when {
+        Ok(choice) <- resolve(context, id, count, Map[Int, Int](), table.values, None);
+        Some(counts) <- choice.counts;
+        None <- counts.minimum;
+        [arity] <- counts.exact;
+        Some(target) <- function_target(context, id, arity, table.values, table.references);
+        Kind.CONSTRUCTOR_CLAUSE <- context.sources[target.module_id].doc.tree.nodes[target.function].kind
+    } else { _ -> None };
+    let source = context.sources[context.current];
+    let issue = source.doc.issue(id, DiagnosticCode.ARGUMENT_COUNT);
+    Some(source.diagnostic(issue {counts: Some(counts)})).
+
+bindings_for(context: Context, id: Int, target: Target, signature: List[ValueType], table: Table): Option[Map[Int, ValueType]] ->
+    when { true <- target.needs_instantiation(context) } else { _ -> Some(Map[Int, ValueType]()) };
+    when {
+        Some(site) <- bind_callback(context, table, id, target, signature).sites.get(id);
+        Some(instance) <- site.instance;
+        false <- instance.conflict
+    } else { _ -> None };
+    Some(instance.bindings).
+
+pub check(context: Context, id: Int, required: Shape, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    when {
+        true <- free_callback(context, id, table.values, table.references);
+        [_ | inputs] <- required.signature;
+        false <- [item | item <- inputs, argument_pair(context, item) != None].is_empty()
+    } else { _ -> None };
+    when {
+        Some({target, signature}) <- callback_target(context, id, inputs.length(), required.signature, table.values, table.references, table.named.get(id))
+    } else {
+        _ -> when {
+            Some(flat) <- expanded_arguments(context, inputs, [], source.doc.tree.limits.nodes);
+            true <- [input | input <- flat, named_input(context, input)].is_empty()
+        } else { _ -> None };
+        wrong_count(context, id, flat.length(), table)
+    };
+    when {
+        [_ | ordered] <- signature;
+        true <- ordered.length() > inputs.length();
+        types <- [shape(context, item) | item <- ordered];
+        true <- [item | item <- types, not complete(context, item, 0)].is_empty();
+        Some(bindings) <- bindings_for(context, id, target, signature, table);
+        Some(position) <- incompatible_parameter(context, target.module_id, bindings, target.signature.parameters, types, 1)
+    } else { _ -> None };
+    let issue = source.doc.issue(id, DiagnosticCode.LOWER_TYPE);
+    let label = case expanded_arguments(context, inputs, [], source.doc.tree.limits.nodes) {
+        Some([first | _]) where named_input(context, first) ->
+            let doc = context.sources[target.module_id].doc;
+            let name = doc.tree.nodes[target.signature.parameters[position - 1]].anchor;
+            Some(MistypedParameter(doc.text.utf8_slice(name.start, name.stop - name.start)));
+        _ -> None
+    };
+    Some(source.diagnostic(issue {constructor_argument: Some(position), constructor_parameter: label})).

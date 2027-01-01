@@ -1,7 +1,7 @@
 //! Versioned CoreIR-to-NativeIR lowering coverage.
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreIntrinsicId, CorePattern, CorePrimitiveIntrinsic, CoreRuntimeCapability,
+    CoreExpr, CoreIntrinsicId, CorePattern, CorePrimitiveIntrinsic,
 };
 
 /// Current version of the executable lowering coverage contract.
@@ -139,180 +139,6 @@ pub(super) fn pattern_coverage(pattern: &CorePattern) -> LoweringCoverage {
 pub(super) fn intrinsic_coverage(intrinsic: &CoreIntrinsicId) -> LoweringCoverage {
     match intrinsic {
         CoreIntrinsicId::Primitive(primitive) => primitive_intrinsic_coverage(primitive),
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::ConsolePrintln) => {
-            LoweringCoverage::native("Intrinsic.runtime.console.println")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::ConsoleEprintln) => {
-            LoweringCoverage::native("Intrinsic.runtime.console.eprintln")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::ConsoleReadLine) => {
-            LoweringCoverage::native("Intrinsic.runtime.console.read_line")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileExists) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.exists")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadText) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextBounded) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text_bounded")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadBytes) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_bytes")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadBytesBounded) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_bytes_bounded")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteBytes) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.write_bytes")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileSize) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.size")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileTimestamps) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.timestamps")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileSetTimestamps) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.set_timestamps")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileIsExecutable) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.is_executable")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileSetExecutable) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.set_executable")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileCopy) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.copy")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileCopyMany) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.copy_many")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextMany) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text_many")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextDirectory) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text_directory")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextTreeExcluding) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text_tree_excluding")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextTreeMatching) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.read_text_tree_matching")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteText) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.write_text")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteBytesMany) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.write_bytes_many")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteTextMany) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.write_text_many")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileAppendText) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.append_text")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileDelete) => {
-            LoweringCoverage::native("Intrinsic.runtime.file.delete")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemArgumentsCount) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.arguments.count")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemArgumentsGet) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.arguments.get")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemEnvironmentContains) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.environment.contains")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemEnvironmentGet) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.environment.get")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemEnvironmentCurrentDirectory) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.environment.current_directory")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemPlatformCurrentMetrics) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.platform.current_metrics")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessLimits) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.limits")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessRun) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.run")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessRunMany) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.run_many")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessOpenStream) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.open_stream")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessStreamStep) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.stream_step")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessRunLengthFramed) => {
-            LoweringCoverage::native("Intrinsic.runtime.system.process.run_length_framed")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryEntries) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.entries")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryFilesRecursive) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.files_recursive")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryFilesRecursiveExcluding) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.files_recursive_excluding")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryFindNamedRecursiveExcluding) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.find_named_recursive_excluding")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryTreeUsage) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.tree_usage")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryCopyTreeExcluding) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.copy_tree_excluding")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryCreateSymbolicLink) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.create_symbolic_link")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryCreateAll) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.create_all")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryCreateTemporary) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.create_temporary")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryRemoveAll) => {
-            LoweringCoverage::native("Intrinsic.runtime.directory.remove_all")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::ArchiveCreate) => {
-            LoweringCoverage::native("Intrinsic.runtime.archive.create")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::ArchiveExtract) => {
-            LoweringCoverage::native("Intrinsic.runtime.archive.extract")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashSha256File) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.sha256_file")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashVerifySha256Manifest) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.verify_sha256_manifest")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashSha256Tree) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.sha256_tree")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashSha256SelectedFiles) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.sha256_selected_files")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashSha256LabeledFileDigests) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.sha256_labeled_file_digests")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashSha256LabeledFileContents) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.sha256_labeled_file_contents")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashAuditLabeledFiles) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.audit_labeled_files")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::HashAuditLabeledFilePatterns) => {
-            LoweringCoverage::native("Intrinsic.runtime.hash.audit_labeled_file_patterns")
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::GitSourceTreeIdentity) => {
-            LoweringCoverage::native("Intrinsic.runtime.git.source_tree_identity")
-        }
         CoreIntrinsicId::MemoryLayoutOf(_) => {
             LoweringCoverage::native("Intrinsic.memory.layout_of")
         }
@@ -355,12 +181,6 @@ pub(super) fn intrinsic_coverage(intrinsic: &CoreIntrinsicId) -> LoweringCoverag
         CoreIntrinsicId::VmProcessDemonitor(_) => {
             LoweringCoverage::native("Intrinsic.vm.process.demonitor")
         }
-        CoreIntrinsicId::VmProcessAcquireResource(_) => {
-            LoweringCoverage::native("Intrinsic.vm.process.acquire")
-        }
-        CoreIntrinsicId::VmProcessReleaseResource(_) => {
-            LoweringCoverage::native("Intrinsic.vm.process.release")
-        }
         CoreIntrinsicId::VmProcessCancel(_) => {
             LoweringCoverage::native("Intrinsic.vm.process.cancel")
         }
@@ -385,12 +205,6 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         }
         P::VmProcessSendBytes => LoweringCoverage::native("Intrinsic.vm.process.send_bytes"),
         P::VmProcessReceiveBytes => LoweringCoverage::native("Intrinsic.vm.process.receive_bytes"),
-        P::VmProcessSendBinary => LoweringCoverage::native("Intrinsic.vm.process.send_binary"),
-        P::VmProcessReceiveBinary => {
-            LoweringCoverage::native("Intrinsic.vm.process.receive_binary")
-        }
-        P::VmProcessSendAtom => LoweringCoverage::native("Intrinsic.vm.process.send_atom"),
-        P::VmProcessReceiveAtom => LoweringCoverage::native("Intrinsic.vm.process.receive_atom"),
         P::VmTcpListen => LoweringCoverage::native("Intrinsic.vm.tcp.listen"),
         P::VmTcpListenWithBacklog => {
             LoweringCoverage::native("Intrinsic.vm.tcp.listen_with_backlog")
@@ -402,13 +216,8 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         P::VmTcpClose => LoweringCoverage::native("Intrinsic.vm.tcp.close"),
         P::VmTcpCloseListener => LoweringCoverage::native("Intrinsic.vm.tcp.close_listener"),
         P::VmTcpLocalPort => LoweringCoverage::native("Intrinsic.vm.tcp.local_port"),
-        P::VmPortOpen => LoweringCoverage::native("Intrinsic.vm.port.open"),
-        P::VmPortWrite => LoweringCoverage::native("Intrinsic.vm.port.write"),
-        P::VmPortRead => LoweringCoverage::native("Intrinsic.vm.port.read"),
-        P::VmPortClose => LoweringCoverage::native("Intrinsic.vm.port.close"),
         P::VmProcessSleep => LoweringCoverage::native("Intrinsic.vm.process.sleep"),
         P::VmProcessFail => LoweringCoverage::native("Intrinsic.vm.process.fail"),
-        P::VmProcessSchedule => LoweringCoverage::native("Intrinsic.vm.process.schedule"),
         P::FloatFloor => LoweringCoverage::native("Intrinsic.core.float.floor"),
         P::FloatCeil => LoweringCoverage::native("Intrinsic.core.float.ceil"),
         P::FloatToString => LoweringCoverage::native("Intrinsic.core.float.to_string"),
@@ -467,7 +276,6 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         P::SetIterator => LoweringCoverage::native("Intrinsic.collections.set.iterator"),
         P::SetAdd => LoweringCoverage::native("Intrinsic.collections.set.add"),
         P::SetRemove => LoweringCoverage::native("Intrinsic.collections.set.remove"),
-        P::SetClear => LoweringCoverage::native("Intrinsic.collections.set.clear"),
         P::VmBytesUtf8Prefix => LoweringCoverage::native("Intrinsic.vm.bytes.utf8_prefix"),
         P::VmBytesFromUtf8 => LoweringCoverage::native("Intrinsic.vm.bytes.from_utf8"),
         P::VmBytesFromList => LoweringCoverage::native("Intrinsic.vm.bytes.from_list"),
@@ -536,9 +344,7 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         P::VmEffectRun => LoweringCoverage::rewritten("Intrinsic.vm.effect.run"),
         P::TypeOf | P::IsType => LoweringCoverage::rewritten("Intrinsic.core.type"),
         P::ListConcat
-        | P::ListSubtract
         | P::ListPush
-        | P::ListClear
         | P::IteratorNext
         | P::MapNew
         | P::MapFromEntries
@@ -550,7 +356,6 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         | P::MapIterator
         | P::MapPut
         | P::MapRemove
-        | P::MapClear
         | P::TaskDone
         | P::TaskFailed
         | P::TaskResult => {

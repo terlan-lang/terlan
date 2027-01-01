@@ -15,35 +15,11 @@ pub request(out: Assembler): Assembler ->
     let invalid = {-225, 2};
     let failed = {-225, 3};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let path = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
-    let status = finish(publish(create(parent(path))));
+    let status = finish(publish(create(PathBuffer.parent(path, -225, false))));
     let bad = status.label(invalid).emit([0xb8, 234, 255, 255, 255]);
     bad.label(failed).emit([0xc3]).label(done).
-
-/**
- * Retain the trailing separator on the parent so /file opens /.
- * For a bare filename use the current directory. Reject an empty leaf
- * before opening anything and prohibit links in every parent component.
- */
-parent(out: Assembler): Assembler ->
-    let loop = {-225, 4};
-    let advance = {-225, 5};
-    let split = {-225, 6};
-    let open = {-225, 7};
-    let invalid = {-225, 8};
-    let release = {-225, 9};
-    let frame = out.emit([0x53, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 192, 0, 0, 0]);
-    let start = frame.emit([0x48, 0x89, 0xfe, 0x49, 0x89, 0xff]);
-    let scan = start.label(loop).emit([0x80, 0x3f, 0]).branch([0x0f, 0x84], split);
-    let slash = scan.emit([0x80, 0x3f, 47]).branch([0x0f, 0x85], advance).emit([0x4c, 0x8d, 0x7f, 1]);
-    let end = slash.label(advance).emit([0x48, 0xff, 0xc7]).branch([0xe9], loop).label(split);
-    let leaf = end.emit([0x45, 0x8a, 0x0f, 0x45, 0x84, 0xc9]).branch([0x0f, 0x84], invalid);
-    let root = leaf.emit([0x4c, 0x39, 0xfe]).branch([0x0f, 0x85], open);
-    let dot = root.emit([0x66, 0xc7, 0x44, 0x24, 32, 46, 0, 0x48, 0x8d, 0x74, 0x24, 32]);
-    let path = dot.label(open).emit([0x41, 0xc6, 7, 0]);
-    let opened = PathBuffer.open_exact(path, true).emit([0x45, 0x88, 0x0f]);
-    opened.emit([0x85, 0xc0]).branch([0x0f, 0x88], release).emit([0x41, 0x89, 0xc5]).
 
 /**
  * Inspect the leaf without following it. Only absence or a regular file
@@ -71,9 +47,6 @@ sync(out: Assembler): Assembler ->
     let retry = {-226, out.position};
     out.label(retry).emit([0xb8, 74, 0, 0, 0, 15, 5, 0x83, 0xf8, 252]).branch([0x0f, 0x84], retry).
 
-close_fd(out: Assembler): Assembler ->
-    out.emit([0x89, 0xc3, 0xb8, 3, 0, 0, 0, 15, 5, 0x85, 0xdb, 0x0f, 0x48, 0xc3]).
-
 /**
  * First synchronize and close the complete view. On failure before the
  * rename, unlink only our private name. Never undo a successful rename.
@@ -85,7 +58,7 @@ publish(out: Assembler): Assembler ->
     let parent_close = {-225, 12};
     let bytes = WriteSyscall.transfer(out, false, written).label(written);
     let complete = bytes.emit([0x85, 0xc0]).branch([0x0f, 0x88], close);
-    let sealed = close_fd(sync(complete).label(close).emit([0x44, 0x89, 0xf7]));
+    let sealed = PathBuffer.close_fd(sync(complete).label(close).emit([0x44, 0x89, 0xf7]));
     let ready = sealed.emit([0x85, 0xc0]).branch([0x0f, 0x88], rollback);
     // renameat(parent, private, parent, leaf) then fsync(parent).
     let paths = ready.emit([0x44, 0x89, 0xef, 0x48, 0x89, 0xe6, 0x44, 0x89, 0xea, 0x4d, 0x89, 0xfa]);
@@ -96,7 +69,4 @@ publish(out: Assembler): Assembler ->
 
 finish(out: Assembler): Assembler ->
     let failed = out.label({-225, 11}).emit([0xb8, 251, 255, 255, 255]);
-    let closed = close_fd(failed.label({-225, 12}).emit([0x44, 0x89, 0xef]));
-    let invalid = closed.branch([0xe9], {-225, 9}).label({-225, 8}).emit([0xb8, 234, 255, 255, 255]);
-    let frame = invalid.label({-225, 9}).emit([0x48, 0x81, 0xc4, 192, 0, 0, 0, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x5b]);
-    frame.emit([0x48, 0x81, 0xc4, 0, 16, 0, 0, 0xc3]).
+    PathBuffer.finish_parent(failed.label({-225, 12}), -225).emit([0xc3]).

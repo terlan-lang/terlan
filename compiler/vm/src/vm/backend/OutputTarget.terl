@@ -1,3 +1,6 @@
+import std.core.Option.{None, Option}.
+import vm.runtime.ExecutionPolicy.{EntryLimits, native_application_limits, native_test_limits}.
+
 module vm.backend.OutputTarget.
 
 pub type OutputTarget: Int =
@@ -5,3 +8,11 @@ pub type OutputTarget: Int =
     | LINUX_X86_64 = 2 // Native application with ordinary execution limits.
     | LINUX_X86_64_HOST = 3 // Native interpreter with a separate bounded working heap.
     | LINUX_X86_64_TESTS = 4. // Isolated native test cases with a parent reporting their outcomes.
+
+/** The driver and the emitter enforce the same limits for each artifact. */
+pub accepts_limits(target: OutputTarget, limits: Option[EntryLimits]): Bool ->
+    case target {
+        OutputTarget.VM -> limits == None;
+        OutputTarget.LINUX_X86_64_TESTS -> native_test_limits(limits);
+        _ -> native_application_limits(limits, target == OutputTarget.LINUX_X86_64_HOST)
+    }.

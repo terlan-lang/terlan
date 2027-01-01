@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.CanvasRenderingContext2DSettings.
 
-pub opaque type CanvasRenderingContext2DSettings.
+pub opaque type CanvasRenderingContext2DSettings {
+    impl {
+        @compiler.intrinsic
+        pub alpha(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CanvasRenderingContext2DSettings) alpha(): Option[Bool].
+        @compiler.intrinsic
+        pub desynchronized(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CanvasRenderingContext2DSettings) desynchronized(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CanvasRenderingContext2DSettings) will_read_frequently(): Option[Bool].
+        @compiler.intrinsic
+        pub will_read_frequently(): Option[Bool].
+    }
+}.

@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RsaOtherPrimesInfo.
 
-pub opaque type RsaOtherPrimesInfo.
+pub opaque type RsaOtherPrimesInfo {
+    impl {
+        @compiler.intrinsic
+        pub d(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RsaOtherPrimesInfo) d(): Option[JsString].
+        @compiler.intrinsic
+        pub r(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RsaOtherPrimesInfo) r(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: RsaOtherPrimesInfo) t(): Option[JsString].
+        @compiler.intrinsic
+        pub t(): Option[JsString].
+    }
+}.

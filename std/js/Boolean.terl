@@ -12,13 +12,15 @@
  */
 module std.js.Boolean.
 
-pub opaque type Boolean.
-
-/**
- * Returns the primitive value of the specified object.
- */
-@compiler.intrinsic
-pub (receiver: Boolean) value_of(): Bool.
+pub opaque type Boolean {
+    impl {
+        /**
+         * Returns the primitive value of the specified object.
+         */
+        @compiler.intrinsic
+        pub value_of(): Bool.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](binding_target: BindingTarget, value_of: () -> Bool): BindingTarget.

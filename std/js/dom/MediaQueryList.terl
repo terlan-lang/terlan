@@ -21,34 +21,36 @@ module std.js.Dom.MediaQueryList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList)
  */
-pub opaque type MediaQueryList.
+pub opaque type MediaQueryList {
+    impl {
+        /**
+         * The **`matches`** read-only property of the `true` if the document currently matches the media query list, or `false` if not.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/matches)
+         */
+        @compiler.intrinsic
+        pub matches(): Bool.
 
-/**
- * The **`matches`** read-only property of the `true` if the document currently matches the media query list, or `false` if not.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/matches)
- */
-@compiler.intrinsic
-pub (receiver: MediaQueryList) matches(): Bool.
+        /**
+         * The **`media`** read-only property of the serialized media query.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/media)
+         */
+        @compiler.intrinsic
+        pub media(): JsString.
 
-/**
- * The **`media`** read-only property of the serialized media query.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/media)
- */
-@compiler.intrinsic
-pub (receiver: MediaQueryList) media(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: MediaQueryList) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: MediaQueryList) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

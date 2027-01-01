@@ -14,16 +14,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.NavigatorLanguage.
 
-pub opaque type NavigatorLanguage.
+pub opaque type NavigatorLanguage {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/language)
+         */
+        @compiler.intrinsic
+        pub language(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/language)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorLanguage) language(): JsString.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/languages)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorLanguage) languages(): std.js.Array[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/languages)
+         */
+        @compiler.intrinsic
+        pub languages(): std.js.Array[JsString].
+    }
+}.

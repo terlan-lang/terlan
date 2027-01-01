@@ -17,12 +17,14 @@ module std.js.Dom.RTCErrorEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCErrorEvent)
  */
-pub opaque type RTCErrorEvent.
-
-/**
- * The read-only RTCErrorEvent property **`error`** contains an RTCError object describing the details of the error which the event is announcing.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCErrorEvent/error)
- */
-@compiler.intrinsic
-pub (receiver: RTCErrorEvent) error(): std.js.Dom.RTCError.
+pub opaque type RTCErrorEvent {
+    impl {
+        /**
+         * The read-only RTCErrorEvent property **`error`** contains an RTCError object describing the details of the error which the event is announcing.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCErrorEvent/error)
+         */
+        @compiler.intrinsic
+        pub error(): std.js.Dom.RTCError.
+    }
+}.

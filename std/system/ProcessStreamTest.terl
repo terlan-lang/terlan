@@ -1,6 +1,6 @@
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
-import std.system.Process.{InvalidRequest, Stream, command}.
+import std.system.Process.{Chunk, InvalidRequest, Stream, command}.
 import std.vm.Process.{PeerDown, Process}.
 import std.vm.{Bytes, Message, Process}.
 
@@ -22,8 +22,10 @@ read_frame(stream: Stream, data: Bytes): Bool ->
         _ -> false
     }.
 
-/** A listener can require EOF on stdin before sending its first frame.
- * The owner must see that frame while the child is still alive. */
+/**
+ * A listener can require EOF on stdin before sending its first frame.
+ * The owner must see that frame while the child is still alive.
+ */
 @test
 pub stream_delivers_split_utf8_before_child_exit(): Bool ->
     let child = command("/bin/sh").with_arguments(["-c", "cat; exec sleep 30"]);
@@ -37,22 +39,74 @@ pub stream_delivers_split_utf8_before_child_exit(): Bool ->
         _ -> false
     }.
 
+response(stream: Stream, chunk: Chunk, bytes: Bytes, size: Int): String ->
+    let data = bytes.concat(chunk.data);
+    if {
+        chunk.source != "stdout" and chunk.source != "pending" -> "";
+        data.length() >= size -> case data.to_utf8() { Ok(text) -> text; _ -> "" };
+        _ -> case stream.next_chunk() {
+            Ok(next) -> response(stream, next, data, size);
+            _ -> ""
+        }
+    }.
+
+/**
+ * A second request depends on a response split across UTF-8 bytes.
+ * The final response is emitted only after the child observes EOF.
+ */
+@test
+pub interactive_requests_follow_the_previous_reply(): Bool ->
+    let child = command("/bin/sh").with_arguments(["-c", "read x && printf 'λ%s' \"$x\" && y=$(cat) && printf %s \"$y\""]);
+    when {
+        Err(invalid) <- child.with_stdin("extra").interactive(1);
+        Ok(pipe) <- child.with_timeout_ms(3_000).interactive(1);
+        Ok(first) <- pipe.exchange("x\n", false);
+        reply <- response(pipe, first, Bytes.from_utf8(""), 3);
+        Ok(second) <- pipe.exchange(reply + "!", true);
+        Err(finished) <- pipe.exchange("again", false);
+        answer <- response(pipe, second, Bytes.from_utf8(""), 4);
+        Ok(_) <- pipe.close();
+        Err(stale) <- pipe.exchange("again", true)
+    } else { _ -> false };
+    reply == "λx" and answer == "λx!" and invalid.code == InvalidRequest
+        and finished.code == InvalidRequest and stale.code == InvalidRequest.
+
+double_input(text: String, n: Int): String ->
+    if { n == 0 -> text; _ -> double_input(text + text, n - 1) }.
+
+/**
+ * Rejected writes consume neither the remaining byte budget nor EOF.
+ */
+@test
+pub interactive_stdin_limit_spans_requests(): Bool ->
+    let half = double_input("λ", 18);
+    when {
+        Ok(pipe) <- command("/usr/bin/wc").with_arguments(["-c"]).with_timeout_ms(5_000).interactive(32);
+        Ok(first) <- pipe.exchange(half, false);
+        Err(oversized) <- pipe.exchange(half + "x", true);
+        Ok(last) <- pipe.exchange(half, true);
+        result <- response(pipe, last, Bytes.from_utf8(""), 8);
+        Ok(_) <- pipe.close()
+    } else { _ -> false };
+    first.source == "pending" and oversized.code == InvalidRequest and result == "1048576\n".
+
 struct Attempt {
     stream: Stream,
     reply: Process[Bool],
 }.
 
 /**
- * Attempt both operations from another actor. Neither may consume the owner's child.
+ * A peer cannot inject input, consume output or close the owner's child.
  */
 pub spawn_721(): Unit ->
     let request = Message.unwrap[Attempt](Process.receive[Attempt]());
+    let sent = request.stream.exchange("foreign", true);
     let read = request.stream.next_chunk();
     let closed = request.stream.close();
     let denied =
-        case {read, closed} {
-            {Err(first), Err(second)} ->
-                first.code == InvalidRequest and second.code == InvalidRequest;
+        case {sent, read, closed} {
+            {Err(write), Err(first), Err(second)} ->
+                write.code == InvalidRequest and first.code == InvalidRequest and second.code == InvalidRequest;
             _ -> false
         };
     Process.send[Bool](request.reply, Message.wrap[Bool](denied)).
@@ -60,7 +114,7 @@ pub spawn_721(): Unit ->
 @test
 pub foreign_actor_cannot_read_or_close_stream(): Bool ->
     when {
-        Ok(stream) <- command("/bin/true").stream(8)
+        Ok(stream) <- command("/bin/cat").interactive(8)
     } else {
         _ -> false
     };
@@ -69,8 +123,12 @@ pub foreign_actor_cannot_read_or_close_stream(): Bool ->
     let request = Attempt(stream = stream, reply = owner);
     _ <- Process.send[Attempt](peer, Message.wrap[Attempt](request));
     let denied = Message.unwrap[Bool](Process.receive[Bool]());
+    let echo = case stream.exchange("owner", true) {
+        Ok(chunk) -> response(stream, chunk, Bytes.from_utf8(""), 5);
+        _ -> ""
+    };
     let closed = stream.close();
-    denied and closed == Ok(Unit).
+    denied and echo == "owner" and closed == Ok(Unit).
 
 await_output(stream: Stream): Bool ->
     case stream.next_chunk() {

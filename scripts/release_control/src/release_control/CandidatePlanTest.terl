@@ -1,8 +1,10 @@
 import release_control.{CandidatePlan, Support}.
+import release_reports.CompilerInputs.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
+import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File, Path}.
 
@@ -58,10 +60,13 @@ budgets_match(document: Json): Bool ->
 
 @test
 pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
-    case Directory.create_temporary("terlan-candidate-plan-") {
+    let root = ".terlan-candidate-plan";
+    case Directory.create_new(root) {
         Err(_reason) -> false;
-        Ok(root) ->
-            let prepared = write_inputs(root, CandidatePlan.input_paths());
+        Ok(Unit) ->
+            let directory = root + "/compiler/frontend/_build/native";
+            let prepared = write_inputs(root, CandidatePlan.input_paths())
+                and write_inputs(directory, CandidatePlan.tool_files());
             let result = CandidatePlan.build(root, "revision", "tree", "0.0.11");
             let passed =
                 case result {
@@ -105,7 +110,9 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             and field(document, "source_tree") == "tree"
                             and field(document, "version") == "0.0.11"
                             and inputs.length() == Ok(CandidatePlan.input_paths().length())
-                            and features.length() == Ok(1)
+                            and field(document, "compiler_builder") == "terlan"
+                            and field(document, "compiler_target") == "linux-x86_64-host"
+                            and features.length() == Ok(0)
                             and targets.length() == Ok(6)
                             and budgets_match(document)
                             and CandidatePlan.target(document, "local_validation") == Ok("release-candidate-check")
@@ -128,6 +135,13 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                                     String.contains(text, "\"publication_rebuilds\": false")
                             })
                 };
+            let changed = File.write_text(directory + "/compiler.bin", "different image");
+            let tools_rejected =
+                case CandidatePlan.verify(root, root + "/target/quality/release-candidate-plan.json", "revision", "tree", "0.0.11") {
+                    Err(reason) -> reason.contains("differs");
+                    Ok(_document) -> false
+                };
+            let restored = File.write_text(directory + "/compiler.bin", "compiler.bin");
             let missing_rejected =
                 case CandidatePlan.build(root, "revision", "tree", "0.0.11") {
                     Err(_reason) -> false;
@@ -163,5 +177,53 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                     Ok(_document) -> false
                 };
             let cleaned = Directory.remove_all(root) == Ok(Unit);
-            prepared and passed and missing_rejected and drift_rejected and config_drift and cleaned
+            prepared and passed and changed == Ok(Unit) and tools_rejected and restored == Ok(Unit)
+                and missing_rejected and drift_rejected and config_drift and cleaned
     }.
+
+check_bundle(root: String): Bool ->
+    let path = root + "/release-candidate-plan.json";
+    when {
+        true <- write_inputs(root, CandidatePlan.tool_files());
+        Ok(_) <- File.set_executable(root + "/Compile", true);
+        Ok(_) <- File.set_executable(root + "/RunImage", true);
+        Ok(tools) <- CandidatePlan.toolchain(root)
+    } else { _ -> false };
+    let plan = Json.object().put("toolchain", tools)
+        .put("schema", Json.string("terlan.release-candidate-plan"))
+        .put("revision", Json.string("revision"))
+        .put("version", Json.string("1.2.3"))
+        .put("compiler_builder", Json.string("terlan"))
+        .put("compiler_target", Json.string("linux-x86_64-host"))
+        .put("publication_rebuilds", Json.bool(false));
+    let inputs = CompilerInputs(root + "/Compile", root + "/RunImage", root + "/compiler.bin");
+    when {
+        Ok(source) <- Support.render(plan);
+        Ok(_) <- File.write_text(path, source + "\n");
+        Ok(digest) <- Hash.sha256_file(path);
+        true <- inputs.admitted(path, digest, "revision", "1.2.3", "linux-x86_64-host");
+        false <- inputs.admitted(path, digest, "other", "1.2.3", "linux-x86_64-host");
+        false <- inputs.admitted(path, digest, "revision", "1.2.4", "linux-x86_64-host");
+        false <- inputs.admitted(path, digest, "revision", "1.2.3", "linux-aarch64-host");
+        true <- CandidatePlan.matches_bundle(plan, root);
+        Ok(_) <- File.write_text(path, source + " ");
+        false <- inputs.admitted(path, digest, "revision", "1.2.3", "linux-x86_64-host");
+        false <- CandidatePlan.matches_bundle(plan, root);
+        Ok(_) <- File.write_text(path, source + "\n");
+        Ok(_) <- File.set_executable(root + "/RunImage", false);
+        false <- CandidatePlan.matches_bundle(plan, root);
+        Ok(_) <- File.set_executable(root + "/RunImage", true);
+        Ok(_) <- File.write_text(root + "/compiler.bin", "stale");
+        false <- CandidatePlan.matches_bundle(plan, root);
+        Ok(_) <- File.write_text(root + "/compiler.bin", "compiler.bin");
+        true <- CandidatePlan.matches_bundle(plan, root);
+        Ok(_) <- File.write_text(root + "/extra", "")
+    } else { _ -> false };
+    not CandidatePlan.matches_bundle(plan, root).
+
+@test
+pub compiler_handoff_requires_exact_inventory_modes_and_bytes(): Bool ->
+    let root = ".terlan-compiler-handoff";
+    when { Ok(_) <- Directory.create_new(root) } else { _ -> false };
+    let passed = check_bundle(root);
+    Directory.remove_all(root) == Ok(Unit) and passed.

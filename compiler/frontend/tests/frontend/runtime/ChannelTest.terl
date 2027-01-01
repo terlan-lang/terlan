@@ -1,0 +1,189 @@
+import frontend.fixtures.Executable.{Images, from_text}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+import std.io.File.
+import std.system.Child.
+import std.test.Fixture.{Ready, Stage, run as verify}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{slot_bytes}.
+import vm.executable.EntryPoint.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, NativeTransport, Prepared, ProcessTransport}.
+
+/**
+ * Observe the caller's effects across the real scheduler. A stable reply
+ * makes instruction and byte costs independent of OS poll timing.
+ */
+module frontend.runtime.ChannelTest.
+
+const Service: String = "/provider".
+const PortId: Int = 31.
+const ChannelId: Int = 32.
+const ServiceId: Int = 33.
+
+opened(events: Json, serial: Int): Int ->
+    _ <- events.push(serial);
+    serial.
+
+data(events: Json, serial: Int): {Int, Bytes} ->
+    _ <- events.push(serial + 100);
+    {256, Bytes.from_utf8("abc")}.
+
+transport(events: Json): NativeTransport ->
+    let provider = (_command: Child.Request, _chunk: Int, _staged: Bool) -> opened(events, ServiceId);
+    let send = (serial: Int, text: String, finish: Bool) ->
+        if {
+            serial == ServiceId and text == "query" and not finish -> data(events, serial);
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let step = (serial: Int, count: Int, finish: Bool) ->
+        if {
+            count == -1 ->
+                _ <- events.push(-serial);
+                {259, Bytes.from_utf8("")};
+            serial == ChannelId and count == 1 and finish ->
+                _ <- events.push(258);
+                {258, Bytes.from_utf8("")};
+            serial == ChannelId and count == 0 and not finish -> data(events, serial);
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let channel = (_command: Child.Request, _chunk: Int, _staged: Bool) -> opened(events, ChannelId);
+    let port = (_command: Child.Request) -> opened(events, PortId);
+    let read = (serial: Int, size: Int) ->
+        if {
+            serial == PortId and size == 3 -> data(events, serial);
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let write = (serial: Int, input: Bytes, offset: Int) ->
+        if {
+            serial == PortId and input == Bytes.from_utf8("xyz") and offset == 1 ->
+                _ <- events.push(231);
+                2;
+            _ -> -1
+        };
+    NativeTransport(provider, send, step, processes = Some(ProcessTransport(channel, port, read, write))).
+
+readers(): Stage[Option[Images]] ->
+    let path = "system/ChannelLifecycle.terl";
+    when { Ok(text) <- File.read_text_bounded("../programs/inputs/" + path, 8192) } else {
+        _ -> Ready(() -> None)
+    };
+    from_text(path, text, "channel_readers", tests = true).
+
+address(entries: List[EntryPoint], name: String): Option[{Int, Int}] ->
+    case entries {
+        [] -> None;
+        [entry | _] where entry.name == name -> Some(entry.address);
+        [_ | more] -> address(more, name)
+    }.
+
+pair(input: Option[Images], name: String): Option[{Prepared, Prepared}] ->
+    when {
+        Some(images) <- input;
+        true <- images.program.entries == images.copy.entries;
+        Some(site) <- address(images.program.entries, name)
+    } else { _ -> None };
+    Some({Prepared(images.program.functions, site), Prepared(images.copy.functions, site)}).
+
+short_reply(first: Prepared, second: Prepared, launch: Launch, bytes: Int, expected: String): Bool ->
+    let direct = Json.array();
+    let saved = Json.array();
+    when {
+        Err(trap) <- first.schedule(launch, 256, 32, bytes, 256, None, Some(transport(direct))).result;
+        Err(other) <- second.schedule(launch, 256, 32, bytes, 256, Some(2), Some(transport(saved))).result
+    } else { _ -> false };
+    trap.issue.code == TrapCode.LIMIT and trap == other
+        and direct.stringify() == Ok(expected) and saved.stringify() == Ok(expected).
+
+lifecycle(input: Option[Images], name: String, launch: Launch, opened_only: String, finished: String): Bool ->
+    let direct = Json.array();
+    let saved = Json.array();
+    let early = Json.array();
+    let late = Json.array();
+    when {
+        Some({first, second}) <- pair(input, name);
+        Ok(done) <- first.schedule(launch, 256, 32, 1024, 256, None, Some(transport(direct))).result;
+        Ok(replay) <- second.schedule(launch, 256, 32, 1024, 1, None, Some(transport(saved))).result;
+        true <- done.passed_test() and done == replay;
+        Err(open) <- first.schedule(launch, 256, 32, 1024, 256, Some(1), Some(transport(early))).result;
+        Err(read) <- second.schedule(launch, 256, 32, 1024, 256, Some(2), Some(transport(late))).result;
+        Some(before) <- open.remaining;
+        Some(after) <- read.remaining
+    } else { _ -> false };
+    open.issue.code == TrapCode.CANCELLED and read.issue.code == TrapCode.CANCELLED
+        and after.bytes == before.bytes - 2 * slot_bytes() - 3 and after.fuel < before.fuel
+        and early.stringify() == Ok(opened_only) and late.stringify() == Ok(finished)
+        and direct.stringify() == Ok(finished) and saved.stringify() == Ok(finished)
+        // Writes reserve their arguments before dispatch. Reads charge the returned bytes.
+        and short_reply(first, second, launch, 1024 - after.bytes - 1,
+            if { name == "write" -> opened_only; _ -> finished }).
+
+@test
+pub binary_port_closes_once_on_completion_and_cancellation(): Bool ->
+    verify(readers(), (input) ->
+        lifecycle(input, "port", Launch([], processes = true), "[31,-31]", "[31,131,-31]")).
+
+@test
+pub child_channel_closes_once_on_completion_and_cancellation(): Bool ->
+    verify(readers(), (input) ->
+        lifecycle(input, "pipe", Launch([], processes = true), "[32,-32]", "[32,132,-32]")).
+
+@test
+pub provider_closes_once_on_completion_and_cancellation(): Bool ->
+    verify(readers(), (input) ->
+        lifecycle(input, "provider", Launch([], postgres = Some(Service)), "[33,-33]", "[33,133,-33]")).
+
+@test
+pub port_write_is_not_replayed_when_cancelled(): Bool ->
+    verify(readers(), (input) ->
+        lifecycle(input, "write", Launch([], processes = true), "[31,-31]", "[31,231,-31]")).
+
+@test
+pub waiting_releases_input_once_and_cancellation_does_not_poll_again(): Bool ->
+    verify(readers(), (input) ->
+        let pending = Json.array();
+        let finished = Json.array();
+        let launch = Launch([], processes = true);
+        when {
+            Some({first, second}) <- pair(input, "wait_on_pipe");
+            Err(stop) <- first.schedule(launch, 256, 32, 1024, 256, Some(2), Some(transport(pending))).result;
+            Ok(done) <- second.schedule(launch, 256, 32, 1024, 1, None, Some(transport(finished))).result
+        } else { _ -> false };
+        stop.issue.code == TrapCode.CANCELLED and done.passed_test()
+            and pending.stringify() == Ok("[32,258,-32]") and finished.stringify() == Ok("[32,258,132,-32]")).
+
+denied(input: Option[Images], name: String, launch: Launch, service_only: Bool): Bool ->
+    let events = Json.array();
+    let api = transport(events);
+    let host = if { service_only -> api {processes: None}; _ -> api };
+    when {
+        Some({first, second}) <- pair(input, name);
+        Ok(done) <- first.schedule(launch, 256, 32, 1024, 256, None, Some(host)).result;
+        Ok(copy) <- second.schedule(launch, 256, 32, 1024, 1, None, Some(host)).result
+    } else { _ -> false };
+    done.value == BoolValue(false) and copy == done and events.stringify() == Ok("[]").
+
+@test
+pub transports_cannot_grant_processes_or_replace_the_selected_provider(): Bool ->
+    verify(readers(), (input) ->
+        let processes = Launch([], processes = true);
+        let provider = Launch([], postgres = Some(Service));
+        denied(input, "port", provider, false) and denied(input, "pipe", provider, false)
+            and denied(input, "port", processes, true) and denied(input, "pipe", processes, true)
+            and denied(input, "provider", processes, false)
+            and denied(input, "provider", processes {postgres: Some("/other")}, false)).
+
+@test
+pub only_close_is_shared_by_channels_and_ports(): Bool ->
+    verify(readers(), (input) ->
+        let events = Json.array();
+        let launch = Launch([], processes = true);
+        when {
+            Some({first, second}) <- pair(input, "kinds");
+            Ok(done) <- first.schedule(launch, 256, 32, 1024, 256, None, Some(transport(events))).result;
+            Ok(replay) <- second.schedule(launch, 256, 32, 1024, 1, None, Some(transport(events))).result
+        } else { _ -> false };
+        done.passed_test() and done == replay and events.stringify() == Ok("[32,31,-32,-31,32,31,-32,-31]")).

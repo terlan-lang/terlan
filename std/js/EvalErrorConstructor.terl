@@ -12,7 +12,9 @@
  */
 module std.js.EvalErrorConstructor.
 
-pub opaque type EvalErrorConstructor.
-
-@compiler.intrinsic
-pub (receiver: EvalErrorConstructor) prototype(): std.js.EvalError.
+pub opaque type EvalErrorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.EvalError.
+    }
+}.

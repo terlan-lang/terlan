@@ -1615,14 +1615,6 @@
         {
           "default_features": true,
           "external": false,
-          "features": [],
-          "kind": "dev",
-          "name": "terlan-grammar-validation",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
           "features": [
             "acme-issuer"
           ],
@@ -2694,110 +2686,6 @@
         }
       ],
       "package": "terlan-grammar"
-    },
-    {
-      "dependencies": [
-        {
-          "default_features": false,
-          "external": true,
-          "features": [],
-          "kind": "build",
-          "name": "lalrpop",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "build",
-          "name": "terlan-grammar",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "build",
-          "name": "terlan-parser-generator",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": true,
-          "features": [],
-          "kind": "dev",
-          "name": "serde_json",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "dev",
-          "name": "terlan-syntax-lowering",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "dev",
-          "name": "terlan-syntax-types",
-          "optional": false
-        },
-        {
-          "default_features": false,
-          "external": true,
-          "features": [
-            "default",
-            "lexer"
-          ],
-          "kind": "normal",
-          "name": "lalrpop-util",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": true,
-          "features": [],
-          "kind": "normal",
-          "name": "regex",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "normal",
-          "name": "terlan-generated-parser",
-          "optional": true
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "normal",
-          "name": "terlan-grammar",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "normal",
-          "name": "terlan-lexer",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "normal",
-          "name": "terlan-source-parser",
-          "optional": true
-        }
-      ],
-      "package": "terlan-grammar-validation"
     },
     {
       "dependencies": [
@@ -3904,7 +3792,6 @@
         "terlan-data-native",
         "terlan-dev-dependencies",
         "terlan-grammar",
-        "terlan-grammar-validation",
         "terlan-http-native",
         "terlan-lexer",
         "terlan-libpq",
@@ -3990,7 +3877,6 @@
       ],
       "name": "terlan-generated-parser",
       "reverse_dependents": [
-        "terlan-grammar-validation",
         "terlan-source-parser"
       ]
     },
@@ -4000,27 +3886,11 @@
       "reverse_dependents": [
         "terlan",
         "terlan-generated-parser",
-        "terlan-grammar-validation",
         "terlan-lexer",
         "terlan-parser-generator",
         "terlan-source-parser",
         "terlan-syntax-lowering",
         "terlan-syntax-types"
-      ]
-    },
-    {
-      "direct_dependencies": [
-        "terlan-generated-parser",
-        "terlan-grammar",
-        "terlan-lexer",
-        "terlan-parser-generator",
-        "terlan-source-parser",
-        "terlan-syntax-lowering",
-        "terlan-syntax-types"
-      ],
-      "name": "terlan-grammar-validation",
-      "reverse_dependents": [
-        "terlan"
       ]
     },
     {
@@ -4046,7 +3916,6 @@
       "name": "terlan-lexer",
       "reverse_dependents": [
         "terlan",
-        "terlan-grammar-validation",
         "terlan-source-parser"
       ]
     },
@@ -4083,8 +3952,7 @@
       ],
       "name": "terlan-parser-generator",
       "reverse_dependents": [
-        "terlan-generated-parser",
-        "terlan-grammar-validation"
+        "terlan-generated-parser"
       ]
     },
     {
@@ -4164,8 +4032,7 @@
       ],
       "name": "terlan-source-parser",
       "reverse_dependents": [
-        "terlan",
-        "terlan-grammar-validation"
+        "terlan"
       ]
     },
     {
@@ -4199,8 +4066,7 @@
       ],
       "name": "terlan-syntax-lowering",
       "reverse_dependents": [
-        "terlan",
-        "terlan-grammar-validation"
+        "terlan"
       ]
     },
     {
@@ -4210,7 +4076,6 @@
       "name": "terlan-syntax-types",
       "reverse_dependents": [
         "terlan",
-        "terlan-grammar-validation",
         "terlan-lexer",
         "terlan-source-parser",
         "terlan-syntax-lowering"

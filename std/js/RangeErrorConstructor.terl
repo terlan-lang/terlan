@@ -12,7 +12,9 @@
  */
 module std.js.RangeErrorConstructor.
 
-pub opaque type RangeErrorConstructor.
-
-@compiler.intrinsic
-pub (receiver: RangeErrorConstructor) prototype(): std.js.RangeError.
+pub opaque type RangeErrorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.RangeError.
+    }
+}.

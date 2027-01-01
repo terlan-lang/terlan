@@ -1,0 +1,21 @@
+import std.core.{Option as Maybe, Result}.
+
+module branches.Qualified.
+
+pub opaque type Packet[T] = T.
+
+pub packet[T](value: T): Packet[T] -> Packet(value).
+
+pub (packet: Packet[T]) read(): T -> packet.
+
+matches[T](input: Result[Maybe.Option[T], String], expected: T): Bool ->
+    case input {
+        Result.Ok(Maybe.Some(value)) -> value == expected;
+        Result.Ok(Maybe.None) -> false;
+        Result.Err(_) -> false
+    }.
+
+pub preserves[T](value: T): Bool ->
+    matches[T](Result.Ok(Maybe.Some(value)), value)
+        and not matches[T](Result.Ok(Maybe.None), value)
+        and not matches[T](Result.Err("empty"), value).

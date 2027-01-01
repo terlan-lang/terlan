@@ -16,28 +16,30 @@ import std.js.String.{JsString}.
  */
 module std.js.Intl.ResolvedNumberFormatOptions.
 
-pub opaque type ResolvedNumberFormatOptions.
+pub opaque type ResolvedNumberFormatOptions {
+    impl {
+        @compiler.intrinsic
+        pub locale(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) locale(): JsString.
+        @compiler.intrinsic
+        pub numbering_system(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) numbering_system(): JsString.
+        @compiler.intrinsic
+        pub currency(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) currency(): Option[JsString].
+        @compiler.intrinsic
+        pub minimum_integer_digits(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) minimum_integer_digits(): JsNumber.
+        @compiler.intrinsic
+        pub minimum_fraction_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) minimum_fraction_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub maximum_fraction_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) maximum_fraction_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub minimum_significant_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) minimum_significant_digits(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ResolvedNumberFormatOptions) maximum_significant_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub maximum_significant_digits(): Option[JsNumber].
+    }
+}.

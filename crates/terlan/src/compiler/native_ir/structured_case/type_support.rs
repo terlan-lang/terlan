@@ -115,10 +115,7 @@ pub(super) fn core_expr_type_impl(
             if matches!(
                 call.id,
                 CoreIntrinsicId::Primitive(
-                    CorePrimitiveIntrinsic::ListConcat
-                        | CorePrimitiveIntrinsic::ListSubtract
-                        | CorePrimitiveIntrinsic::ListPush
-                        | CorePrimitiveIntrinsic::ListClear
+                    CorePrimitiveIntrinsic::ListConcat | CorePrimitiveIntrinsic::ListPush
                 )
             ) =>
         {

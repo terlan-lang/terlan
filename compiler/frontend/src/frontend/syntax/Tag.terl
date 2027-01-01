@@ -108,14 +108,39 @@ pub type Tag: Int =
     | EXISTS = 104       // Contextual name introducing an existential type.
     | BOOLEAN = 105.     // A true or false literal.
 
-pub (tag: Tag) equality(): Bool ->
+// Contextual keywords remain identifiers in binding and field positions.
+pub local_name(tag: Tag): Bool ->
+    case tag {
+        Tag.NAME -> true;
+        Tag.MUT -> true;
+        Tag.EXISTS -> true;
+        Tag.CAST -> true;
+        Tag.OPAQUE -> true;
+        Tag.SHAPE -> true;
+        Tag.HTML -> true;
+        Tag.SQL -> true;
+        Tag.FROM -> true;
+        Tag.TEMPLATE -> true;
+        Tag.INCLUDES -> true;
+        Tag.ANNOTATION -> true;
+        Tag.TARGET -> true;
+        Tag.MACHINE -> true;
+        Tag.STATIC -> true;
+        Tag.BIG -> true;
+        Tag.LITTLE -> true;
+        Tag.STD -> true;
+        Tag.BINARY_NS -> true;
+        _ -> false
+    }.
+
+pub equality(tag: Tag): Bool ->
     tag == Tag.EQUAL or tag == Tag.UNEQUAL.
 
-pub (tag: Tag) comparison(): Bool ->
-    tag.equality() or tag == Tag.LT
+pub comparison(tag: Tag): Bool ->
+    equality(tag) or tag == Tag.LT
         or tag == Tag.LE or tag == Tag.GT or tag == Tag.GE.
 
-pub (tag: Tag) literal_provider(): Provider ->
+pub literal_provider(tag: Tag): Provider ->
     case tag {
         Tag.INTEGER -> Provider.INTEGER;
         Tag.DECIMAL -> Provider.FLOAT;
@@ -132,7 +157,7 @@ pub (tag: Tag) literal_provider(): Provider ->
  * Normalize both sides of a group to its closing tag. Keep the two
  * arm markers distinct and ignore all other tokens with END.
  */
-pub (tag: Tag) boundary(): Tag ->
+pub boundary(tag: Tag): Tag ->
     case tag {
         Tag.SEMI -> Tag.SEMI;
         Tag.ARROW -> Tag.ARROW;
@@ -149,6 +174,6 @@ pub (tag: Tag) boundary(): Tag ->
         _ -> Tag.END
     }.
 
-pub (open: Tag) closing(): Tag ->
-    let end = open.boundary();
+pub closing(open: Tag): Tag ->
+    let end = boundary(open);
     if { open == end -> Tag.END; _ -> end }.

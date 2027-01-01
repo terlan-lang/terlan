@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.PhotoSettings.
 
-pub opaque type PhotoSettings.
+pub opaque type PhotoSettings {
+    impl {
+        @compiler.intrinsic
+        pub image_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PhotoSettings) image_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub image_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PhotoSettings) image_width(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: PhotoSettings) red_eye_reduction(): Option[Bool].
+        @compiler.intrinsic
+        pub red_eye_reduction(): Option[Bool].
+    }
+}.

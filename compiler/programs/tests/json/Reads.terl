@@ -82,4 +82,7 @@ pub scalar_reads_validate_the_requested_type(): Bool ->
 @test
 pub keys_and_empty_containers_are_escaped(): Bool ->
     let data = Json.object().put("λ", Json.array()).put("\"\n", Json.object());
-    data.stringify() == Ok("{\"\\\"\\n\":{},\"λ\":[]}").
+    data.stringify() == Ok("{\"\\\"\\n\":{},\"λ\":[]}")
+        and Json.encode([]).to_string() == "[]"
+        and Json.encode({data: [], page: {rows: []}}).to_string() == "{\"data\":[],\"page\":{\"rows\":[]}}"
+        and Json.encode([{rows: []}]).to_string() == "[{\"rows\":[]}]".

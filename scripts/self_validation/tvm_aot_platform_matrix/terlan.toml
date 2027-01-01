@@ -1,6 +1,6 @@
 [package]
 name = "tvm-aot-platform-matrix"
-version = "0.0.7"
+version = "0.0.11"
 
 [build]
 source_roots = ["src"]

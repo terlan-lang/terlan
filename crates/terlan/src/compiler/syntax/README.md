@@ -11,7 +11,7 @@ code.
 - Tokenize and parse Terlan source and interface modules.
 - Keep parser behavior aligned with the canonical EBNF.
 - Build stable syntax-output structures for downstream phases.
-- Validate syntax contract artifacts and syntax-output serialization.
+- Validate the grammar and syntax-output serialization.
 
 ## Public Surface
 
@@ -32,7 +32,7 @@ The main flow is:
 1. Lex source text into tokens.
 2. Parse tokens into an internal parse tree.
 3. Convert parse tree nodes into syntax output.
-4. Validate or serialize syntax contract artifacts when requested.
+4. Record the grammar identity in serialized syntax output.
 
 Important invariants:
 
@@ -47,8 +47,6 @@ Implementation layout:
 - `parser`: parses Terlan source/interface files into the internal parse tree.
 - `terlan-grammar`: owns the EBNF lexer, reader, contract validation, and shared
   source spans. The compiler's `ebnf` and `syntax_contract` modules reexport it.
-- `terlan-grammar-validation`: owns the independent test-only EBNF membership
-  oracle and executable generation checks; it is a compiler dev-dependency.
 - `syntax_output`: converts internal parse-tree nodes to stable syntax-output
   DTOs for downstream compiler phases.
   - `syntax_output::model`: syntax-output DTO structs and enums.

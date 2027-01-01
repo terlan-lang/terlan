@@ -20,44 +20,46 @@ module std.js.Dom.AuthenticatorAttestationResponse.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse)
  */
-pub opaque type AuthenticatorAttestationResponse.
+pub opaque type AuthenticatorAttestationResponse {
+    impl {
+        /**
+         * The **`attestationObject`** property of the entire `attestationObject` with a private key that is stored in the authenticator when it is manufactured.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/attestationObject)
+         */
+        @compiler.intrinsic
+        pub attestation_object(): ArrayBuffer.
 
-/**
- * The **`attestationObject`** property of the entire `attestationObject` with a private key that is stored in the authenticator when it is manufactured.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/attestationObject)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAttestationResponse) attestation_object(): ArrayBuffer.
+        /**
+         * The **`getAuthenticatorData()`** method of the AuthenticatorAttestationResponse interface returns an ArrayBuffer containing the authenticator data contained within the AuthenticatorAttestationResponse.attestationObject property.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getAuthenticatorData)
+         */
+        @compiler.intrinsic
+        pub get_authenticator_data(): ArrayBuffer.
 
-/**
- * The **`getAuthenticatorData()`** method of the AuthenticatorAttestationResponse interface returns an ArrayBuffer containing the authenticator data contained within the AuthenticatorAttestationResponse.attestationObject property.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getAuthenticatorData)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAttestationResponse) get_authenticator_data(): ArrayBuffer.
+        /**
+         * The **`getPublicKey()`** method of the AuthenticatorAttestationResponse interface returns an ArrayBuffer containing the DER `SubjectPublicKeyInfo` of the new credential (see Subject Public Key Info), or `null` if this is not available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getPublicKey)
+         */
+        @compiler.intrinsic
+        pub get_public_key(): std.core.Option[ArrayBuffer].
 
-/**
- * The **`getPublicKey()`** method of the AuthenticatorAttestationResponse interface returns an ArrayBuffer containing the DER `SubjectPublicKeyInfo` of the new credential (see Subject Public Key Info), or `null` if this is not available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getPublicKey)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAttestationResponse) get_public_key(): std.core.Option[ArrayBuffer].
+        /**
+         * The **`getPublicKeyAlgorithm()`** method of the AuthenticatorAttestationResponse interface returns a number that is equal to a COSE Algorithm Identifier, representing the cryptographic algorithm used for the new credential.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getPublicKeyAlgorithm)
+         */
+        @compiler.intrinsic
+        pub get_public_key_algorithm(): std.js.Dom.COSEAlgorithmIdentifier.
 
-/**
- * The **`getPublicKeyAlgorithm()`** method of the AuthenticatorAttestationResponse interface returns a number that is equal to a COSE Algorithm Identifier, representing the cryptographic algorithm used for the new credential.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getPublicKeyAlgorithm)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAttestationResponse) get_public_key_algorithm(): std.js.Dom.COSEAlgorithmIdentifier.
-
-/**
- * The **`getTransports()`** method of the AuthenticatorAttestationResponse interface returns an array of strings describing the different transports which may be used by the authenticator.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getTransports)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAttestationResponse) get_transports(): std.js.Array[std.js.String.JsString].
+        /**
+         * The **`getTransports()`** method of the AuthenticatorAttestationResponse interface returns an array of strings describing the different transports which may be used by the authenticator.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAttestationResponse/getTransports)
+         */
+        @compiler.intrinsic
+        pub get_transports(): std.js.Array[std.js.String.JsString].
+    }
+}.

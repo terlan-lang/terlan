@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.SourceBufferListEventMap.
 
-pub opaque type SourceBufferListEventMap.
+pub opaque type SourceBufferListEventMap {
+    impl {
+        @compiler.intrinsic
+        pub addsourcebuffer(): Event.
 
-@compiler.intrinsic
-pub (receiver: SourceBufferListEventMap) addsourcebuffer(): Event.
-
-@compiler.intrinsic
-pub (receiver: SourceBufferListEventMap) removesourcebuffer(): Event.
+        @compiler.intrinsic
+        pub removesourcebuffer(): Event.
+    }
+}.

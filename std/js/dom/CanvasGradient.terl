@@ -21,15 +21,17 @@ module std.js.Dom.CanvasGradient.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasGradient)
  */
-pub opaque type CanvasGradient.
-
-/**
- * The **`CanvasGradient.addColorStop()`** method adds a new color stop, defined by an `offset` and a `color`, to a given canvas gradient.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasGradient/addColorStop)
- */
-@compiler.intrinsic
-pub (receiver: CanvasGradient) add_color_stop(offset: JsNumber, color: JsString): Unit.
+pub opaque type CanvasGradient {
+    impl {
+        /**
+         * The **`CanvasGradient.addColorStop()`** method adds a new color stop, defined by an `offset` and a `color`, to a given canvas gradient.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasGradient/addColorStop)
+         */
+        @compiler.intrinsic
+        pub add_color_stop(offset: JsNumber, color: JsString): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

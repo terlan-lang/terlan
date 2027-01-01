@@ -17,12 +17,14 @@ module std.js.Dom.StereoPannerNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StereoPannerNode)
  */
-pub opaque type StereoPannerNode.
-
-/**
- * The `pan` property of the StereoPannerNode interface is an a-rate AudioParam representing the amount of panning to apply.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StereoPannerNode/pan)
- */
-@compiler.intrinsic
-pub (receiver: StereoPannerNode) pan(): std.js.Dom.AudioParam.
+pub opaque type StereoPannerNode {
+    impl {
+        /**
+         * The `pan` property of the StereoPannerNode interface is an a-rate AudioParam representing the amount of panning to apply.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StereoPannerNode/pan)
+         */
+        @compiler.intrinsic
+        pub pan(): std.js.Dom.AudioParam.
+    }
+}.

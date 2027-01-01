@@ -1,14 +1,15 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{LinkSession, begin_link, link_project}.
-import frontend.linking.ProjectFiles.
-import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.linking.{ProjectFiles, SourceSession}.
+import frontend.lowering.CompilerSession.{Compiled, CompilerSession, Relink, Relinking, lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.io.File.
 import vm.image.ImageEncoder.
-import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
 
 module frontend.linking.LinkSessionTest.
 
@@ -56,6 +57,61 @@ pub suspended_callbacks_keep_bindings_across_modules_and_branches(): Bool ->
         _ -> false
     };
     done.value == BoolValue(true).
+
+arms(n: Int): String ->
+    if { n == 0 -> "_ -> false"; _ -> "${n} -> true; " + arms(n - 1) }.
+
+before_match(session: LinkSession): Option[LinkSession] ->
+    let steps = session.resolution_window(24, 1);
+    if {
+        session.resolved() -> None;
+        steps == 0 -> Some(session);
+        _ -> when { Ok(next) <- session.advance(steps) } else { _ -> None };
+        before_match(next)
+    }.
+
+@test
+pub wide_match_can_pause_before_building_the_arm_index(): Bool ->
+    let text = "module app.Main. pub main():Bool -> case 17 { " + arms(40) + " }.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        project <- ProjectFiles([source], 0, None, 1);
+        Ok(start) <- begin_link(project);
+        Some(paused) <- before_match(start);
+        0 <- paused.resolution_window(1, 1);
+        1 <- paused.resolution_window(1, 100000);
+        0 <- paused.staged_window(620000, 610000);
+        24 <- paused.staged_window(1000000, 610000);
+        Ok(next) <- paused.advance(1);
+        Ok(checked) <- next.finish();
+        Ok(whole) <- start.finish();
+        true <- checked == whole;
+        Ok(program) <- lower_package(checked, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 64, 65536)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+unreachable(text: String): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        project <- ProjectFiles([source], 0, None, 1);
+        Err(problem) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Err(same) <- drain(start, 1);
+        Err(whole) <- start.finish()
+    } else {
+        _ -> false
+    };
+    same == problem and whole == problem and problem.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE.
+
+@test
+pub broad_arms_and_guards_keep_their_coverage_across_indexed_patterns(): Bool ->
+    let head = "pub main(): Bool -> case {1, true} { ";
+    unreachable(head + "{_, true} -> true; {1, true} -> false; _ -> false }.")
+        and unreachable(head + "{1, _} -> true; {1, false} -> false; _ -> false }.")
+        and unreachable("pub main(): Bool -> case 2 { _ -> true; 2 -> false }.")
+        and unreachable("type Flag: Int = A = 1 | B = 2. pub main(): Bool -> case Flag.A { Flag.A where true -> true; Flag.B -> false }.").
 
 @test
 pub resumed_missing_bound_keeps_the_first_failure_and_source_span(): Bool ->
@@ -124,11 +180,17 @@ pub paused_effects_keep_recursive_edges_and_named_callbacks(): Bool ->
         true <- same == done;
         Ok(first) <- done.finish();
         Ok(second) <- partial.finish();
+        Ok(work) <- partial.start_package(retain_plans = false);
+        compact <- work.finish();
         true <- first == cold and second == cold;
+        true <- not first.plans.is_empty() and compact.plans.is_empty();
+        true <- compact {plans: first.plans} == first;
+        Ok(recomputed) <- lower_package(compact, Mode.RUN);
         Ok(program) <- lower_package(first, Mode.RUN);
         Ok(reference) <- lower_package(cold, Mode.RUN);
         Some(data) <- ImageEncoder.encode(program, false);
         true <- Some(data) == ImageEncoder.encode(reference, false);
+        true <- Some(data) == ImageEncoder.encode(recomputed, false);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 5000, 64, 65536)
     } else {
@@ -200,3 +262,163 @@ pub revalidated_calls_follow_moved_modules_and_reject_invalid_edits(): Bool ->
         _ -> false
     };
     done.value == BoolValue(true) and bad.issue.code == DiagnosticCode.ARGUMENT_COUNT.
+
+/**
+ * A field method can start writing after an edit in a different module.
+ * Resolve every edge before exposing the outer method to lowering.
+ */
+@test
+pub a_cross_module_writer_can_pause_and_become_read_only_again(): Bool ->
+    let outer = "import lib.Cell. import std.core.Unit. module app.Main. struct Box {cell: Cell, impl {"
+        + "pub update(n: Int): Int -> relay(n). relay(n: Int): Int -> cell.set(n). }}. ";
+    let body = "pub main(): Int -> let box = Box(Cell(2)); let old = box; let _n = box.update(5); old.cell.value * 10 + box.cell.value.";
+    let inner = "import std.core.Unit. module lib.Cell. pub struct Cell {value: Int, impl {pub set(n: Int): Int -> ";
+    when {
+        Ok(app) <- read("app/Main.terl", outer + body, defaults());
+        Ok(writer) <- read("lib/Cell.terl", inner + "value = n; value. }}.", defaults());
+        Ok(reader) <- read("lib/Cell.terl", inner + "n. }}.", defaults());
+        Ok(unit) <- read("std/core/Unit.terl", "module std.core.Unit. pub type Unit.", defaults());
+        writing <- ProjectFiles([app, writer, unit], 0, Some(2), 3);
+        reading <- ProjectFiles([app, reader, unit], 0, Some(2), 3);
+        Ok(start) <- begin_link(writing);
+        Ok(checks) <- start.start_checks();
+        Ok(partial) <- checks.advance(1);
+        false <- partial.complete();
+        Ok(linked) <- partial.finish();
+        Ok(cold) <- link_project(writing, None);
+        true <- linked == cold and linked.sources[0].doc.linked_writes.size() == 2;
+        Ok(changed) <- link_project(reading, Some(linked));
+        true <- changed.sources[0].doc.linked_writes.is_empty();
+        Ok(edited) <- lower_package(changed, Mode.RUN);
+        Ok(original) <- lower_package(linked, Mode.RUN);
+        [a] <- edited.entries;
+        [b] <- original.entries;
+        Ok(after) <- edited.execute(a.address, 1000, 64, 4096);
+        Ok(before) <- original.execute(b.address, 1000, 64, 4096)
+    } else { _ -> false };
+    before.value == IntValue(25) and after.value == IntValue(22).
+
+/** A pause before reflection must retain the concrete constructor result. */
+@test
+pub reflected_constructor_survives_a_package_checkpoint(): Bool ->
+    let path = "../../std/core/Type.terl";
+    let text = "import std.core.Type.{type_of}. module app.Main. struct Other {value:Int}. struct Box {value:Int, impl { "
+        + "constructor(n:Int) -> Box {value:n}. } }. pub main():Bool -> let actual = type_of(Box(1)); "
+        + "actual == type_of(Box {value:2}) and actual != type_of(Other {value:1}).";
+    when {
+        Ok(body) <- File.read_text_bounded(path, 16384);
+        Ok(platform) <- read(path, body, defaults());
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        project <- ProjectFiles([app, platform], 0, Some(1), 2);
+        Ok(cold) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(checks) <- start.start_checks();
+        Ok(work) <- checks.start_package();
+        false <- work.complete();
+        next <- work.advance();
+        false <- next.complete();
+        resumed <- next.finish();
+        true <- resumed == cold and work.finish() == cold;
+        Ok(program) <- lower_package(resumed, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 5000, 64, 65536)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+long_prefix(left: Int, text: String): String ->
+    if {
+        left == 0 -> text + "0]; ";
+        _ -> long_prefix(left - 1, text + "1,")
+    }.
+
+/** A suspended body still has work even if the queue of callees is empty. */
+@test
+pub an_unfinished_pure_body_keeps_its_plan_across_checkpoints(): Bool ->
+    let head = "module app.Main. @pure pub main(): Bool -> let numbers = [";
+    when {
+        Ok(source) <- read("app/Main.terl", long_prefix(270, head) + "true.", defaults());
+        project <- ProjectFiles([source], 0, None, 1);
+        Ok(cold) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(checks) <- start.start_checks();
+        Ok(planning) <- checks.advance(1);
+        false <- planning.complete();
+        Ok(planned) <- planning.advance(1);
+        false <- planned.complete();
+        Ok(first) <- planned.advance(1);
+        false <- first.complete();
+        Ok(second) <- first.advance(1);
+        false <- second.complete();
+        Ok(done) <- second.advance(1);
+        true <- done.complete();
+        Ok(stepped) <- done.finish();
+        Ok(fork) <- first.finish();
+        Ok(early) <- planning.finish();
+        Ok(batch) <- checks.advance(5);
+        true <- batch == done and early == cold
+    } else { _ -> false };
+    stepped == cold and fork == cold.
+
+/** Finishing the interval must report the late call at its original span. */
+@test
+pub a_late_host_call_survives_a_pause_in_an_unreachable_pure_body(): Bool ->
+    let head = "import std.time.Clock. module app.Main. @pure unused(): Int -> let values = [";
+    let text = long_prefix(160, head) + "Clock.unix_time_ns(). pub main(): Bool -> true.";
+    let library = "module std.time.Clock. @compiler.native pub unix_time_ns(): Int.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(clock) <- read("../../std/time/Clock.terl", library, defaults());
+        project <- ProjectFiles([app, clock], 0, Some(1), 2);
+        Err(cold) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(checks) <- start.start_checks();
+        Ok(planning) <- checks.advance(1);
+        false <- planning.complete();
+        Ok(paused) <- planning.advance(1);
+        false <- paused.complete();
+        Err(late) <- paused.advance(1);
+        Err(early) <- planning.finish();
+        true <- early == late;
+        Err(fork) <- paused.finish();
+        Err(compact) <- paused.start_package(retain_plans = false)
+    } else { _ -> false };
+    cold.issue.code == DiagnosticCode.EFFECT_PURE and cold == late and late == fork and late == compact
+        and cold.issue.start > head.byte_size() + 160 * 2.
+
+finish_edit(work: Relink): Result[Compiled, Failure] ->
+    case work.advance() {
+        Ok(Compiled(session, package, program)) -> Ok(Compiled(session, package, program));
+        Ok(Relinking(next)) -> finish_edit(next);
+        Err(issue) -> Err(issue)
+    }.
+
+/** Reordering real imports must invalidate old addresses even on a fork. */
+@test
+pub relinking_an_edit_matches_cold_calls_and_leaves_the_original_runnable(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let first = "import std.scalars.Counter. ";
+    let second = "import std.sample.Marker. ";
+    let body = "module app.Main. pub main(): Int -> Counter.seed().";
+    let original = first + second + body;
+    let edit = second + first + body;
+    when {
+        Ok({warm, _, before}) <- session.compile(path, original);
+        Ok(work) <- warm.start_relink(path, edit);
+        Ok(Relinking(partial)) <- work.advance();
+        Ok(Compiled(after, moved, program)) <- finish_edit(partial);
+        Ok(Compiled(_, copy, fork)) <- finish_edit(partial);
+        Err(_) <- warm.start_relink(path, "module app.Main. pub main(: Int -> .");
+        Ok(wrong) <- warm.start_relink(path, second + first + "module app.Main. pub main(): Bool -> Counter.seed().");
+        Err(bad) <- finish_edit(wrong);
+        Ok({_, reference, cold}) <- session.compile(path, edit);
+        Some(bytes) <- ImageEncoder.encode(cold, false);
+        true <- Some(bytes) == ImageEncoder.encode(program, false) and fork == program;
+        Ok({again, _, retained}) <- warm.compile(path, original);
+        [entry] <- retained.entries;
+        Ok(done) <- retained.execute(entry.address, 500, 32, 4096)
+    } else { _ -> false };
+    moved.calls == reference.calls and copy.calls == reference.calls
+        and moved.sources[1].path.ends_with("/Marker.terl") and moved.sources[2].path.ends_with("/Counter.terl")
+        and after.sources().files_read == 0 and after.reused == 0 and bad.issue.code == DiagnosticCode.LOWER_TYPE
+        and again.program_reused and retained == before and done.value == IntValue(7).

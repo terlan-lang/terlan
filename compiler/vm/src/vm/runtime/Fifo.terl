@@ -10,17 +10,25 @@ module vm.runtime.Fifo.
 pub struct Fifo[T] {
     #front: List[T] = [],
     #rear: List[T] = [],
+
+    impl {
+        pub idle(): Bool ->
+            #front.is_empty() and #rear.is_empty().
+
+        pub add(value: T): Fifo[T] ->
+            Fifo {#front, #rear: [value | #rear]}.
+
+        pub prepend(value: T): Fifo[T] ->
+            Fifo {#front: [value | #front], #rear}.
+
+        pub pop(): Option[{T, Fifo[T]}] ->
+            case #front {
+                [first | rest] -> Some({first, Fifo {#front: rest, #rear}});
+                [] where #rear.is_empty() -> None;
+                [] -> case #rear.reverse() {
+                    [] -> None;
+                    [first | rest] -> Some({first, Fifo {#front: rest}})
+                }
+            }.
+    }
 }.
-
-pub (queue: Fifo[T]) idle(): Bool ->
-    queue.#front.is_empty() and queue.#rear.is_empty().
-
-pub (queue: Fifo[T]) add(value: T): Fifo[T] ->
-    queue {#rear: [value | queue.#rear]}.
-
-pub (queue: Fifo[T]) pop(): Option[{T, Fifo[T]}] ->
-    case queue.#front {
-        [first | rest] -> Some({first, queue {#front: rest}});
-        [] where queue.#rear.is_empty() -> None;
-        [] -> (queue {#front: queue.#rear.reverse(), #rear: []}).pop()
-    }.

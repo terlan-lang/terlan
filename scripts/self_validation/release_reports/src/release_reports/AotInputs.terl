@@ -1,0 +1,142 @@
+import release_reports.Target.{ids, targets as platform_targets}.
+import release_reports.{AotSanitizer, CompilerInputs, ReportContract}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Option, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.system.Platform.
+import std.vcs.Git.{source_tree_identity}.
+
+/**
+ * Identity shared by the preparation owner, report composer and verifier.
+ * The caller supplies the validation job's digest independently of the plan.
+ */
+module release_reports.AotInputs.
+
+pub const DigestKey: String = "TERLAN_CANDIDATE_PLAN_SHA256".
+pub const Plan: String = "target/quality/release-candidate-plan.json".
+pub const Compiler: String = "compiler/frontend/_build/native/Compile".
+pub const Vm: String = "compiler/frontend/_build/native/RunImage".
+pub const Image: String = "compiler/frontend/_build/native/compiler.bin".
+pub const Target: String = "linux-x86_64-host".
+
+pub const Managed: String = "target/quality/tvm-managed-list-profile.json".
+pub const Host: String = "target/quality/tvm-aot-platform/linux-x86_64.json".
+pub const Sanitizer: String = "target/quality/tvm-aot-thread-sanitizer-report.json".
+pub const Closeout: String = "target/quality/tvm-aot-release-closeout-report.json".
+
+pub struct Candidate {
+    toolchain: Json,
+    targets: Json,
+    version: String,
+}.
+
+pub struct Measurements {
+    candidate: Candidate,
+    host: Json,
+    sanitizer: Option[Json],
+    report: Json,
+}.
+
+pub candidate(root: String, revision: String, digest: String): Option[Candidate] ->
+    let base = root + "/";
+    let tools = CompilerInputs(base + Compiler, base + Vm, base + Image);
+    when {
+        true <- ReportContract.revision_valid(revision);
+        Some(plan) <- tools.candidate(base + Plan, digest, revision, Target);
+        Some(version) <- ReportContract.text(plan, "version");
+        Ok(targets) <- plan.get("targets");
+        Ok(expected) <- ids().stringify();
+        Ok(actual) <- targets.stringify();
+        true <- actual == expected;
+        Ok(rows) <- plan.get("toolchain")
+    } else { _ -> None };
+    let toolchain = Json.object()
+        .put("builder", Json.string("terlan"))
+        .put("target", Json.string(Target))
+        .put("version", Json.string(version))
+        .put("candidate_plan_sha256", Json.string(digest))
+        .put("tools", rows);
+    Some(Candidate(toolchain, targets, version)).
+
+/**
+ * The executable staged under target/ must also match the admitted VM.
+ */
+pub (identity: Candidate) accepts_vm(path: String): Bool ->
+    when {
+        Ok(rows) <- identity.toolchain.get("tools");
+        Ok(row) <- rows.at(1);
+        Ok([Some(expected)]) <- row.string_fields(["sha256"]);
+        Ok(actual) <- Hash.sha256_file(path)
+    } else { _ -> false };
+    actual == expected.
+
+entry(path: String, digest: String): Json ->
+    Json.object().put("path", Json.string(path)).put("sha256", Json.string(digest)).
+
+sanitizer_entry(snapshot: Option[{Json, String}], revision: String): Option[{Option[Json], Json}] ->
+    case snapshot {
+        None -> Some({None, Json.object()
+            .put("mode", Json.string("contract-only"))
+            .put("reason", Json.string("No local ThreadSanitizer report was supplied"))});
+        Some({report, digest}) ->
+            when {
+                true <- ReportContract.text(report, "source_revision") == Some(revision);
+                true <- AotSanitizer.valid(report)
+            } else { _ -> None };
+            Some({Some(report), entry(Sanitizer, digest).put("mode", Json.string("instrumented"))})
+    }.
+
+/**
+ * Construct the report from the same bounded snapshots passed to the
+ * platform validators. The local producer is the Linux x86_64 candidate.
+ */
+pub load(root: String, digest: String): Option[Measurements] ->
+    let platform = Platform.current();
+    let base = root + "/";
+    when {
+        true <- platform.operating_system == "linux" and platform.architecture == "x86_64";
+        Ok(identity) <- source_tree_identity(root);
+        true <- identity.clean;
+        Some(accepted) <- candidate(root, identity.revision, digest);
+        Ok(Some({host, host_digest})) <- ReportContract.measurement(base + Host);
+        [target | _] <- platform_targets();
+        true <- target.id == "linux-x86_64" and target.accepts(host);
+        Some(revision) <- ReportContract.text(host, "source_revision");
+        true <- revision == identity.revision;
+        Ok(snapshot) <- ReportContract.measurement(base + Sanitizer);
+        Some({sanitizer, evidence}) <- sanitizer_entry(snapshot, revision);
+        Ok(Some({managed, managed_digest})) <- ReportContract.measurement(base + Managed);
+        true <- ReportContract.valid_output(managed, ReportContract.managed_list())
+    } else { _ -> None };
+    let report = Json.object()
+        .put("schema", Json.string(ReportContract.aot_closeout()))
+        .put("decision", Json.string("pass"))
+        .put("source_revision", Json.string(revision))
+        .put("source_tree_sha256", Json.string(identity.sha256))
+        .put("source_tree_clean", Json.bool(identity.clean))
+        .put("host", Json.object()
+            .put("system", Json.string(platform.operating_system))
+            .put("machine", Json.string(platform.architecture)))
+        .put("toolchain", accepted.toolchain)
+        .put("platform_contract", Json.object()
+            .put("supported_targets", accepted.targets)
+            .put("host_report", entry(Host, host_digest)))
+        .put("thread_sanitizer", evidence)
+        .put("evidence", Json.object().put("managed_list", entry(Managed, managed_digest)))
+        .put("publishing_required", Json.bool(false));
+    Some(Measurements(accepted, host, sanitizer, report)).
+
+/**
+ * Neither a staged report nor a cached one can supply its own expected
+ * plan digest, source identity, target inventory or measurement hashes.
+ */
+pub verify(root: String, path: String, digest: String): Bool ->
+    when {
+        Some(inputs) <- load(root, digest);
+        Ok(Some({actual, _})) <- ReportContract.measurement(root + "/" + path);
+        Ok(expected) <- inputs.report.stringify();
+        Ok(observed) <- actual.stringify()
+    } else { _ -> false };
+    observed == expected.

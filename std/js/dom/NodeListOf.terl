@@ -12,7 +12,9 @@
  */
 module std.js.Dom.NodeListOf.
 
-pub opaque type NodeListOf[TNode].
-
-@compiler.intrinsic
-pub (receiver: NodeListOf[TNode]) item(index: std.js.Number.JsNumber): TNode.
+pub opaque type NodeListOf[TNode] {
+    impl {
+        @compiler.intrinsic
+        pub item(index: std.js.Number.JsNumber): TNode.
+    }
+}.

@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.PerformanceObserverInit.
 
-pub opaque type PerformanceObserverInit.
+pub opaque type PerformanceObserverInit {
+    impl {
+        @compiler.intrinsic
+        pub buffered(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PerformanceObserverInit) buffered(): Option[Bool].
+        @compiler.intrinsic
+        pub entry_types(): Option[std.js.Array[JsString]].
 
-@compiler.intrinsic
-pub (receiver: PerformanceObserverInit) entry_types(): Option[std.js.Array[JsString]].
-
-@compiler.intrinsic
-pub (receiver: PerformanceObserverInit) type_(): Option[JsString].
+        @compiler.intrinsic
+        pub type_(): Option[JsString].
+    }
+}.

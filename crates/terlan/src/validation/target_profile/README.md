@@ -136,12 +136,6 @@ accepted by `core-v0` or deliberately rejected by the profile validator.
 - `target_profile_rejects_list_comprehension_expr_for_core_v0_profile`
   exercises that list comprehensions remain outside `core-v0` while their
   proof coverage is `proof-model-required`.
-- `target_profile_rejects_receive_expr_for_core_v0_profile` exercises that
-  receive expressions remain outside `core-v0` while their proof coverage is
-  `proof-model-required`.
-- `target_profile_rejects_try_expr_for_core_v0_profile` exercises that try
-  expressions remain outside `core-v0` while their proof coverage is
-  `proof-model-required`.
 - `target_profile_accepts_subtraction_for_core_v0_profile` exercises that the
   portable profile accepts core-subset arithmetic CoreIR.
 - `target_profile_accepts_documented_core_v0_shape_matrix` exercises that the
@@ -170,9 +164,6 @@ accepted by `core-v0` or deliberately rejected by the profile validator.
 - `target_profile_rejects_remote_call_expr_for_core_v0_profile` exercises that
   remote calls remain outside `core-v0` while their proof coverage is
   `proof-model-required`.
-- `target_profile_rejects_remote_fun_ref_expr_for_core_v0_profile` exercises
-  that remote function references remain outside `core-v0` while their proof
-  coverage is `proof-model-required`.
 - `target_profile_rejects_record_construct_expr_for_core_v0_profile` exercises
   that record construction remains outside `core-v0` while its proof coverage
   is `proof-model-required`.
@@ -197,12 +188,9 @@ accepted by `core-v0` or deliberately rejected by the profile validator.
   `run_check_single_file_rejects_array_for_core_v0_target_profile`,
   `run_check_single_file_rejects_index_for_core_v0_target_profile`,
   `run_check_single_file_rejects_list_comprehension_for_core_v0_target_profile`,
-  `run_check_single_file_rejects_receive_for_core_v0_target_profile`,
-  `run_check_single_file_rejects_try_for_core_v0_target_profile`,
   `run_check_single_file_rejects_constructor_chain_for_core_v0_target_profile`,
   `run_check_single_file_rejects_alias_constructor_chain_for_core_v0_target_profile`,
   `run_check_single_file_rejects_remote_call_for_core_v0_target_profile`,
-  `run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_profile`,
   `run_check_single_file_rejects_record_construct_for_core_v0_target_profile`,
   `run_check_single_file_rejects_record_access_for_core_v0_target_profile`,
   `run_check_single_file_rejects_record_update_for_core_v0_target_profile`, and

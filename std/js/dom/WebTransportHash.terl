@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.WebTransportHash.
 
-pub opaque type WebTransportHash.
+pub opaque type WebTransportHash {
+    impl {
+        @compiler.intrinsic
+        pub algorithm(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: WebTransportHash) algorithm(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: WebTransportHash) value(): Option[std.js.Dom.BufferSource].
+        @compiler.intrinsic
+        pub value(): Option[std.js.Dom.BufferSource].
+    }
+}.

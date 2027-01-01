@@ -1,0 +1,90 @@
+import std.collections.List.
+import std.core.Effect.{Failed}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err}.
+import std.core.{Effect, Unit}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Message, Process}.
+
+/**
+ * Observe failures without a supervisor. Monitor ownership and lifetime
+ * determine which reasons remain available after the worker retires.
+ */
+module actors.Failures.
+
+type Rejected(rows: List[{Int, String}]).
+
+pub spawn_9640(): Unit ->
+    let value = Process.receive[Int]().unwrap();
+    _ <- Process.yield_now();
+    Effect.fail[Rejected, Unit](Rejected([{value, "rejected"}])).run().
+
+@test
+pub reasons_survive_other_exits_but_never_leak_to_late_watches(): Bool ->
+    let first = Process.entry[Int](9640).spawn();
+    let second = Process.entry[Int](9640).spawn();
+    let forgotten = first.monitor();
+    let a = first.monitor();
+    let b = second.monitor();
+    let wake = first.monitor();
+    let done = second.monitor();
+    when { true <- forgotten.demonitor() } else { _ -> false };
+    _ <- first.send(Message.wrap[Int](4));
+    _ <- second.send(Message.wrap[Int](9));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](10, (_n: Int) -> true);
+        Err(PeerDown) <- wake.receive_reply[Int](10, (_n: Int) -> true);
+        Failed(one) <- Effect.fail[Rejected, Unit](Rejected([{4, "rejected"}]));
+        Failed(two) <- Effect.fail[Rejected, Unit](Rejected([{9, "rejected"}]));
+        Some(left) <- a.failure();
+        Some(right) <- b.failure()
+    } else { _ -> false };
+    let late = first.monitor();
+    left == one and right == two and left != right and a.failure() == Some(one)
+        and forgotten.failure() == None and wake.failure() == None and late.failure() == None
+        and a.demonitor() and b.demonitor() and late.demonitor()
+        and first.monitor().failure() == None.
+
+struct Chain implements ActorMessage {peer: Process[Int], observer: Process[Int]}.
+
+pub spawn_9641(): Unit ->
+    let chain = Process.receive[Chain]().unwrap();
+    _ <- chain.peer.link();
+    _ <- chain.observer.send(Message.wrap[Int](1));
+    _ <- Process.timer(100).sleep();
+    Process.exit_reason(47).fail().
+
+@test
+pub cancellation_of_a_suspended_link_does_not_invent_a_reason(): Bool ->
+    let peer = Process.entry[Int](9640).spawn();
+    let source = Process.entry[Chain](9641).spawn();
+    let active = source.monitor();
+    let linked = peer.monitor();
+    let wake = peer.monitor();
+    _ <- source.send(Message.wrap[Chain](Chain(peer, Process.current[Int]())));
+    when { 1 <- Process.receive[Int]().unwrap() } else { _ -> false };
+    _ <- source.cancel();
+    _ <- peer.send(Message.wrap[Int](5));
+    when { Err(PeerDown) <- wake.receive_reply[Int](10, (_n: Int) -> true) } else { _ -> false };
+    active.failure() == None and linked.failure() == None and active.demonitor() and linked.demonitor().
+
+pub spawn_9642(): Unit ->
+    let value = Process.receive[Int]().unwrap();
+    if { value > 0 -> Process.exit_reason(value).fail(); _ -> Unit }.
+
+@test
+pub application_exit_and_normal_return_remain_distinct(): Bool ->
+    let peer = Process.entry[Int](9642).spawn();
+    let clean = Process.entry[Int](9642).spawn();
+    let code = peer.monitor();
+    let normal = clean.monitor();
+    let first = peer.monitor();
+    let second = clean.monitor();
+    _ <- peer.send(Message.wrap[Int](83));
+    _ <- clean.send(Message.wrap[Int](0));
+    when {
+        Err(PeerDown) <- first.receive_reply[Int](10, (_n: Int) -> true);
+        Err(PeerDown) <- second.receive_reply[Int](10, (_n: Int) -> true);
+        Failed(expected) <- Effect.fail[Int, Unit](83)
+    } else { _ -> false };
+    code.failure() == Some(expected) and normal.failure() == None and code.demonitor() and normal.demonitor().

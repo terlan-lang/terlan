@@ -12,14 +12,16 @@
  */
 module std.js.Dom.ReadableStreamIteratorOptions.
 
-pub opaque type ReadableStreamIteratorOptions.
-
-/**
- * Asynchronously iterates over the chunks in the stream's internal queue.
- *
- * Asynchronously iterating over the stream will lock it, preventing any other consumer from acquiring a reader. The lock will be released if the async iterator's return() method is called, e.g. by breaking out of the loop.
- *
- * By default, calling the async iterator's return() method will also cancel the stream. To prevent this, use the stream's values() method, passing true for the preventCancel option.
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamIteratorOptions) prevent_cancel(): std.core.Option[Bool].
+pub opaque type ReadableStreamIteratorOptions {
+    impl {
+        /**
+         * Asynchronously iterates over the chunks in the stream's internal queue.
+         *
+         * Asynchronously iterating over the stream will lock it, preventing any other consumer from acquiring a reader. The lock will be released if the async iterator's return() method is called, e.g. by breaking out of the loop.
+         *
+         * By default, calling the async iterator's return() method will also cancel the stream. To prevent this, use the stream's values() method, passing true for the preventCancel option.
+         */
+        @compiler.intrinsic
+        pub prevent_cancel(): std.core.Option[Bool].
+    }
+}.

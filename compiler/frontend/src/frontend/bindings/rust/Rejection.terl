@@ -1,0 +1,27 @@
+/**
+ * The public report uses stable diagnostic names. Only the report boundary
+ * converts these decisions to text.
+ */
+module frontend.bindings.rust.Rejection.
+
+pub type Rejection: Int =
+    CALLABLE = 1        // The ABI, safety or calling convention cannot be projected.
+    | GENERIC = 2       // Type arguments have no proven boundary representation.
+    | PARAMETER = 3     // An input cannot be decoded from the worker protocol.
+    | RESULT = 4        // The result cannot be represented in Terlan.
+    | NAME = 5          // A generated declaration would have an invalid name.
+    | TRAIT = 6         // Calling the method requires trait dispatch.
+    | EXTERNAL = 7      // The dependency defines the exported item outside this index.
+    | UNRESOLVED = 8.   // Rustdoc supplied no definition for the public export.
+
+pub code(reason: Rejection): String ->
+    case reason {
+        Rejection.CALLABLE -> "unsupported_callable";
+        Rejection.GENERIC -> "generic_callable";
+        Rejection.PARAMETER -> "unsupported_parameter";
+        Rejection.RESULT -> "unsupported_result";
+        Rejection.NAME -> "invalid_name";
+        Rejection.TRAIT -> "trait_method";
+        Rejection.EXTERNAL -> "external_reexport";
+        Rejection.UNRESOLVED -> "unresolved_reexport"
+    }.

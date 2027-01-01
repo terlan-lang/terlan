@@ -12,16 +12,18 @@
  */
 module std.js.Dom.ElementCSSInlineStyle.
 
-pub opaque type ElementCSSInlineStyle.
+pub opaque type ElementCSSInlineStyle {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/attributeStyleMap)
+         */
+        @compiler.intrinsic
+        pub attribute_style_map(): std.js.Dom.StylePropertyMap.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/attributeStyleMap)
- */
-@compiler.intrinsic
-pub (receiver: ElementCSSInlineStyle) attribute_style_map(): std.js.Dom.StylePropertyMap.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/style)
- */
-@compiler.intrinsic
-pub (receiver: ElementCSSInlineStyle) style(): std.js.Dom.CSSStyleDeclaration.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/style)
+         */
+        @compiler.intrinsic
+        pub style(): std.js.Dom.CSSStyleDeclaration.
+    }
+}.

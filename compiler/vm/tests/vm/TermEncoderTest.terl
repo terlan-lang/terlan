@@ -1,0 +1,64 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.runtime.OrderedIndex.{OrderedIndex, including}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, IntValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, VariantValue, tuple}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode, StateSchema}.
+import vm.runtime.{PackedBits, TermEncoder}.
+
+module vm.TermEncoderTest.
+
+scalar(kind: StateKind): StateNode -> StateNode(kind, {0, 0}, "", [], 0).
+
+exact(schema: StateSchema, value: RuntimeValue, expected: List[Int]): Bool ->
+    TermEncoder.bounded(schema, value, expected.length()) == Some(Bytes.from_list(expected))
+        and TermEncoder.bounded(schema, value, expected.length() - 1) == None.
+
+@test
+pub lengths_are_byte_counts_and_integer_words_are_signed(): Bool ->
+    let integer = StateSchema("", Map({0, scalar(StateKind.INTEGER)}));
+    let string = StateSchema("", Map({0, scalar(StateKind.TEXT)}));
+    let binary = StateSchema("", Map({0, scalar(StateKind.BYTES)}));
+    let packed = StateSchema("", Map({0, scalar(StateKind.BITS)}));
+    exact(integer, IntValue(-2), [4, 255, 255, 255, 255, 255, 255, 255, 254])
+        and exact(string, StringValue("λ"), [6, 0, 0, 0, 2, 206, 187])
+        and exact(binary, BytesValue(Bytes.from_list([0, 255])), [14, 0, 0, 0, 2, 0, 255])
+        and exact(packed, BitsValue(PackedBits(Bytes.from_list([160]), 3)), [15, 0, 0, 0, 3, 0, 0, 0, 1, 160]).
+
+@test
+pub record_names_and_sorted_labels_come_from_the_declared_layout(): Bool ->
+    let record = StateNode(StateKind.RECORD, {3, 4}, "", [1, 1], 0, name = "R", labels = ["z", "a"]);
+    let schema = StateSchema("", Map({0, record}, {1, scalar(StateKind.BOOL)}));
+    let fields = List[RuntimeValue](BoolValue(true), BoolValue(false));
+    exact(schema, RecordValue({3, 4}, fields),
+        [13, 0, 0, 0, 1, 82, 0, 0, 0, 2, 0, 0, 0, 1, 97, 2, 0, 0, 0, 1, 122, 3])
+        and TermEncoder.bounded(schema, RecordValue({4, 3}, fields), 100) == None.
+
+@test
+pub map_keys_and_set_elements_sort_by_encoded_bytes(): Bool ->
+    let flag = scalar(StateKind.BOOL);
+    let set = StateSchema("", Map({0, StateNode(StateKind.SET, {0, 0}, "", [1], 0)}, {1, flag}));
+    let map = StateSchema("", Map({0, StateNode(StateKind.MAP, {0, 0}, "", [1, 1], 0)}, {1, flag}));
+    let a = BoolValue(true);
+    let b = BoolValue(false);
+    let values = including(including(OrderedIndex(), a, []), b, []);
+    let pairs = including(including(OrderedIndex(), a, [a, b]), b, [b, a]);
+    exact(set, SetValue(values), [12, 0, 0, 0, 2, 2, 3])
+        and exact(map, MapValue(pairs), [11, 0, 0, 0, 2, 2, 3, 3, 2]).
+
+@test
+pub alternatives_use_the_admitted_image_vocabulary(): Bool ->
+    let symbol = StateNode(StateKind.SYMBOL, {1, 2}, "x", [], 0);
+    let enumeration = StateNode(StateKind.ENUMERATION, {2, 3}, "", [], 0, [IntValue(7)], "Flag", ["Y"]);
+    let schema = StateSchema("", Map({0, StateNode(StateKind.UNION, {0, 0}, "", [1, 2], 0)}, {1, symbol}, {2, enumeration}));
+    exact(schema, AtomValue(AtomName("x")), [7, 0, 0, 0, 1, 120])
+        and exact(schema, VariantValue({2, 3}, [IntValue(7)]), [7, 0, 0, 0, 1, 89])
+        and TermEncoder.bounded(schema, AtomValue(AtomName("y")), 100) == None.
+
+@test
+pub tuples_obey_layout_arity_and_total_budget(): Bool ->
+    let schema = StateSchema("", Map({0, StateNode(StateKind.TUPLE, {0, 0}, "", [1, 1], 0)}, {1, scalar(StateKind.BOOL)}));
+    exact(schema, tuple([BoolValue(true), BoolValue(false)]), [9, 0, 0, 0, 2, 3, 2])
+        and TermEncoder.bounded(schema, tuple([BoolValue(true)]), 100) == None.

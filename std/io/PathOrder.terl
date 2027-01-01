@@ -1,0 +1,10 @@
+import std.collections.List.
+
+/**
+ * Bytewise path order is independent of filesystem traversal order.
+ * A sibling such as a-z sorts before a/child.
+ */
+module std.io.PathOrder.
+
+pub sorted(paths: List[String]): List[String] ->
+    paths.sorted_by((left: String, right: String) -> left < right).

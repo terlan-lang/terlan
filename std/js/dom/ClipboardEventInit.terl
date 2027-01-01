@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ClipboardEventInit.
 
-pub opaque type ClipboardEventInit.
-
-@compiler.intrinsic
-pub (receiver: ClipboardEventInit) clipboard_data(): std.core.Option[std.js.Dom.DataTransfer].
+pub opaque type ClipboardEventInit {
+    impl {
+        @compiler.intrinsic
+        pub clipboard_data(): std.core.Option[std.js.Dom.DataTransfer].
+    }
+}.

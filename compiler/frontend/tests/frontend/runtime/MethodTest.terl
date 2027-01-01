@@ -1,0 +1,502 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{from_source}.
+import frontend.fixtures.Library.{Library, mapping, units}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.runtime.MethodTest.
+
+@test
+pub copying_an_included_record_field_preserves_both_snapshots(): Bool ->
+    let data = "module app.Main. struct Pair[T] {first: T, last: T}. struct Base[T] {pair: Pair[T]}. ";
+    let owner = "struct Box[T] includes Base[T] {impl {pub changed(last: T): Pair[T] -> pair {last}. }}. ";
+    let run = "pub main(): Bool -> let box = Box[Bool](Pair[Bool](true, false)); let copy = box.changed(true); ";
+    Library().executes(data + owner + run + "copy.first and copy.last and not box.pair.last.").
+
+@test
+pub private_field_copies_and_case_subjects_keep_their_own_braces(): Bool ->
+    let data = "module app.Main. struct Row {count: Int, ready: Bool}. struct Holder {#row: Row, impl {";
+    let read = "pub original(): Int -> case #row { value -> value.count }. ";
+    let copy = "pub changed(): Bool -> case #row {count: 9} { value -> value.ready and value.count == 9 }. }}. ";
+    let run = "pub main(): Bool -> let h = Holder {#row: Row(1, true)}; h.changed() and h.original() == 1.";
+    Library().executes(data + read + copy + run).
+
+invalid_field_copy(): Stage[Result[Program, Failure]] ->
+    let data = "module app.Main. struct Row {value: Bool}. struct Holder {row: Row, value: Int, impl {";
+    let method = "pub changed(): Row -> row {value: 9}. }}. ";
+    let run = "pub main(): Bool -> Holder(Row(false), 3).changed().value.";
+    from_source("app/Main.terl", data + method + run, "invalid_field_copy").
+
+@test
+pub copy_checks_the_selected_field_type_instead_of_the_enclosing_type(): Bool ->
+    verify(invalid_field_copy(), (input) -> case input {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }).
+
+@test
+pub chained_writes_target_the_value_returned_by_the_previous_call(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {";
+    let write = "pub add(n: Int): Row -> count = count + n; Row(count * 2). }}. ";
+    let main = "pub main(): Bool -> let start = Row(1); let copy = start; let end = start.add(2).add(4).add(3); ";
+    let check = "copy.count == 1 and start.count == 3 and end.count == 46 and Row(3).add(2).add(1).count == 22.";
+    Library().executes(head + write + main + check).
+
+returns_true(input: Result[Program, Failure]): Bool ->
+    when {
+        Ok(program) <- input;
+        [entry] <- program.entries;
+        Ok(output) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    output.value == BoolValue(true).
+
+nested_fields(): Stage[Result[Program, Failure]] ->
+    let owner = "struct Row[T] includes Middle[T] {count: Int, impl {";
+    let methods = "pub read(): T -> item. pub copy(): Row[T] -> Row {item, count}. }}. ";
+    let parents = "struct Middle[U] includes Base[U]. struct Base[V] {item: V}. ";
+    let run = "pub main(): Bool -> let row = Row[Bool](true, 5); row.copy().read() and row.copy().count == 5.";
+    from_source("app/Main.terl", "module app.Main. " + owner + methods + parents + run, "nested_fields").
+
+@test
+pub methods_see_nested_included_fields_and_preserve_record_labels(): Bool ->
+    verify(nested_fields(), (input) -> returns_true(input)).
+
+@test
+pub included_fields_reject_shadowing_by_parameters_and_patterns(): Bool ->
+    let head = "module app.Main. struct Parent {item: Int}. struct Child includes Parent {impl {pub read(";
+    let tail = ". }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.rejects(head + "item: Int): Int -> item" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "): Int -> let item = 5; item" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "): Int -> case 2 { item -> item }" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub linked_methods_keep_the_original_constant_declaration_order(): Bool ->
+    let head = "module app.Main. struct Parent {item: Int}. ";
+    let owner = "struct Row includes Parent {impl {pub read(): Int -> item + Increment. }}. ";
+    let value = "const Increment: Int = 3. ";
+    let run = "pub main(): Bool -> Row(5).read() == 8.";
+    let library = Library();
+    library.executes(head + value + owner + run)
+        and library.rejects(head + owner + value + run, DiagnosticCode.LOWER_TYPE).
+
+included_write(): Stage[Result[Program, Failure]] ->
+    let parent = "module app.Main. struct Base[T] {value: T}. ";
+    let owner = "struct Cell[T] includes Base[T] {impl {pub change(next: T): Unit -> assign(next). ";
+    let write = "assign(next: T): Unit -> value = next. pub read(): T -> value. }}. ";
+    let run = "pub main(): Bool -> let c = Cell[Int](2); let old = c; c.change(3); old.read() == 2 and c.read() == 3.";
+    from_source("app/Main.terl", parent + owner + write + run, "included_write").
+
+@test
+pub included_writes_rebind_through_siblings_and_preserve_snapshots(): Bool ->
+    verify(included_write(), (input) -> returns_true(input)).
+
+private_fields(): Stage[Result[Program, Failure]] ->
+    let parent = "struct Base {#stored: Int}. ";
+    let child = "struct Box includes Base {impl {pub read(): Int -> #stored. }}. ";
+    let run = "pub main(): Bool -> Box {#stored: 5}.read() == 5.";
+    from_source("app/Main.terl", "module app.Main. " + parent + child + run, "private_fields").
+
+@test
+pub private_included_storage_remains_local_to_its_declaring_module(): Bool ->
+    verify(private_fields(), (input) -> returns_true(input)).
+
+@test
+pub imported_private_fields_cannot_be_read_through_an_implicit_receiver(): Bool ->
+    let parent = "module lib.Lib. pub struct Source[T] {#payload: T}.";
+    let child = "import lib.Lib.Source. module app.Main. struct Row includes Source[Bool] {impl {pub read(): Bool -> #payload. }}. ";
+    let run = "pub get(row: Row): Bool -> row.read(). pub main(): Bool -> true.";
+    when {
+        Ok(left) <- read("lib/Lib.terl", parent, defaults());
+        Ok(right) <- read("app/Main.terl", child + run, defaults());
+        Err(issue) <- assemble([left, right])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_TYPE
+        and issue.text.utf8_slice(issue.issue.start, issue.issue.stop - issue.issue.start) == "#payload".
+
+@test
+pub imported_generic_fields_resolve_in_the_parent_arena(): Bool ->
+    let parent = "module lib.Lib. pub struct Source[T] {payload: T}.";
+    let child = "import lib.Lib.Source. module app.Main. struct Row includes Source[Bool] {impl {pub read(): Bool -> payload. }}. ";
+    when {
+        Ok(left) <- read("lib/Lib.terl", parent, defaults());
+        Ok(right) <- read("app/Main.terl", child + "pub main(): Bool -> Row(true).read().", defaults());
+        Ok(package) <- assemble([left, right]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(output) <- program.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    output.value == BoolValue(true).
+
+@test
+pub sibling_calls_use_local_fields_in_either_order(): Bool ->
+    let head = "module app.Main. pub struct Interval {low: Int, high: Int, impl {";
+    let make = "pub constructor(value: Int) -> Interval {low: value, high: value}. ";
+    let methods = "pub contains(n: Int): Bool -> valid() and low <= n and n <= high. valid(): Bool -> low <= high. }}. ";
+    let main = "pub main(): Bool -> let i = Interval(7); i.contains(7) and not i.contains(8).";
+    Library().executes(head + make + methods + main).
+
+@test
+pub private_storage_and_public_accessors_have_distinct_names(): Bool ->
+    let head = "module app.Main. struct Row {#value: Int, impl {";
+    let make = "pub constructor { (): Row -> Row {#value: 1}; (n: Int): Row -> Row {#value: n} }. ";
+    let methods = "pub value(): Int -> #value. pub doubled(): Int -> value() + value(). }}. ";
+    let main = "pub main(): Bool -> Row().value() == 1 and Row(3).doubled() == 6.";
+    Library().executes(head + make + methods + main).
+
+@test
+pub opaque_methods_share_the_generic_owner_without_exposing_storage(): Bool ->
+    let head = "module app.Main. opaque type Box[T] = T { impl {";
+    let methods = "pub choose(n: T): T -> local(n). local(n: T): T -> n. }}. ";
+    let main = "read(box: Box[Int]): Int -> box.choose(3). pub main(): Bool -> read(Box[Int](2)) == 3.";
+    Library().executes(head + methods + main).
+
+@test
+pub owner_can_read_an_opaque_map_through_a_local(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.collections.Map.{Map, put, get}. import std.core.Option.{Some, Option}. ";
+        let owner = "module app.Main. opaque type Balance = Map[Int, Float]. ";
+        let read = "lookup(b: Balance, k: Int): Option[Float] -> let m = b; m.get(k). ";
+        let run = "pub main(): Bool -> let h = Map[Int, Float](); let _old = h.put(0, 0.5); lookup(Balance(h), 0) == Some(0.5).";
+        library.executes(imports + owner + read + run)).
+
+@test
+pub opaque_map_lookup_keeps_the_declared_key_type(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let data = "import std.collections.Map. module app.Main. opaque type Index[T] = Map[T, Int]. ";
+        let query = "missing(m: Index[Int]): Bool -> m.contains_key(true). ";
+        let main = "pub main(): Bool -> missing(Index[Int](Map[Int, Int]())).";
+        when { Err(issue) <- library.program(data + query + main) } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE
+            and issue.text.utf8_slice(issue.issue.start, issue.issue.stop - issue.issue.start) == "true").
+
+@test
+pub opaque_storage_writes_require_a_writable_root(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let owner = "import std.collections.Map. module app.Main. opaque type Index = Map[Int, Int]. ";
+        let main = "pub main(): Bool -> let _write = Index(Map[Int, Int]()).";
+        library.rejects(owner + main + "put(1, 2); true.", DiagnosticCode.LOWER_BINDING)
+            and library.rejects(owner + main + "clear(); true.", DiagnosticCode.LOWER_BINDING)).
+
+@test
+pub projecting_one_use_preserves_the_generic_wrapper(): Bool ->
+    let storage = "module app.Main. struct Store[T] {value: T, impl {pub get(): T -> value. }}. ";
+    let owner = "opaque type Hidden[T] = Store[T] {impl {pub ok(): Bool -> true. }}. ";
+    let read = "read(h: Hidden[Int]): Bool -> h.get() == 1 and h.ok(). ";
+    Library().executes(storage + owner + read + "pub main(): Bool -> read(Hidden[Int](Store[Int](1))).").
+
+@test
+pub an_opaque_method_with_wrong_arity_cannot_fall_back_to_storage(): Bool ->
+    let storage = "module app.Main. struct Store {value: Int, impl {pub get(): Int -> value. }}. ";
+    let owner = "opaque type Hidden = Store {impl {pub get(n: Int): Int -> n. }}. ";
+    Library().rejects(storage + owner + "pub main(): Bool -> Hidden(Store(1)).get() == 1.", DiagnosticCode.ARGUMENT_COUNT).
+
+@test
+pub opaque_methods_take_precedence_over_representation_methods(): Bool ->
+    let storage = "module app.Main. struct Store {value: Int, impl {pub get(): Int -> value. }}. ";
+    let owner = "opaque type Hidden = Store {impl {pub get(): Int -> 2. }}. ";
+    Library().executes(storage + owner + "pub main(): Bool -> Hidden(Store(1)).get() == 2.").
+
+@test
+pub a_client_cannot_call_a_public_method_of_private_storage(): Bool ->
+    let storage = "module lib.Lib. pub struct Store {value: Int, impl {pub get(): Int -> value. }}. ";
+    let owner = "pub opaque type Hidden = Store. pub make(): Hidden -> Hidden(Store(1)).";
+    let client = "import lib.Lib.{Store, Hidden, make}. module app.Main. pub main(): Bool -> make().get() == 1.";
+    when {
+        Ok(left) <- read("lib/Lib.terl", storage + owner, defaults());
+        Ok(right) <- read("app/Main.terl", client, defaults());
+        Err(issue) <- assemble([left, right])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_CALL
+        and issue.text.utf8_slice(issue.issue.start, issue.issue.stop - issue.issue.start) == "make().get()".
+
+@test
+pub owner_binders_take_precedence_inside_local_methods_only(): Bool ->
+    let head = "module app.Main. struct Target[A, B, C] {a: A, b: B, c: C}. ";
+    let box = "struct Holder[Target] {item: Target, impl {";
+    let methods = "pub fetch(): Target -> item. pub read(): Target -> fetch(). }}. ";
+    let source = head + box + methods;
+    let library = Library();
+    library.executes(source + "pub main(): Bool -> Holder(true).read() and Holder(5).fetch() == 5.")
+        and library.rejects(source + "pub main(): Bool -> Holder(5).read().", DiagnosticCode.LOWER_TYPE)
+        and library.rejects(source + "bad(x: Target): Bool -> true. pub main(): Bool -> true.", DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+@test
+pub owner_parameters_survive_private_fields_and_local_construction(): Bool ->
+    let head = "module app.Main. struct Box[T] {#item: T, impl {";
+    let make = "pub constructor(input: T) -> Box {#item: input}. ";
+    let methods = "pub read(): T -> #item. pub pair(): {T, T} -> {read(), #item}. }}. ";
+    let main = "pub main(): Bool -> Box(true).pair() == {true, true} and Box(4).read() == 4.";
+    Library().executes(head + make + methods + main).
+
+unbound(text: String): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(_) <- lower_package(package, Mode.RUN)
+    } else { Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_BINDING };
+    false.
+
+@test
+pub fields_can_be_passed_without_exposing_the_owner(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {pub read(): Int -> ";
+    let tail = ". }}. take(n: Int): Int -> n. extract(row: Row): Int -> row.count. pub main(): Bool -> Row(5).read() == 5.";
+    let library = Library();
+    library.executes(head + "take(count)" + tail)
+        and unbound(head + "extract(self)" + tail)
+        and unbound(head + "extract(row)" + tail).
+
+@test
+pub local_bindings_cannot_hide_a_field(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {pub read(";
+    let tail = ". }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.rejects(head + "count: Int): Int -> count" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "): Int -> let count = 0; count" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "): Int -> case 2 { count -> count }" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "): Int -> let f = (count) -> count; f(0)" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub a_sibling_command_rebinds_only_the_callers_copy(): Bool ->
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Cell[T] {#item: T, impl {pub constructor(n: T) -> Cell {#item: n}. ";
+        let methods = "pub change(n: T): Unit -> put(n). put(n: T): Unit -> #item = n. pub read(): T -> #item. }}. ";
+        let main = "pub main(): Bool -> let c = Cell(3); let saved = c; c.change(9); c.read() == 9 and saved.read() == 3.";
+        library.executes(head + methods + main)).
+
+@test
+pub ordinary_functions_can_serialize_an_explicit_value(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {pub positive(): Bool -> count > 0. }}. ";
+    let output = "serialize(row: Row): {Int, Bool} -> {row.count, row.positive()}. ";
+    Library().executes(head + output + "pub main(): Bool -> serialize(Row(5)) == {5, true}.").
+
+@test
+pub shorthand_fields_preserve_separate_labels_and_values(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, #flag: Bool, impl {";
+    let make = "pub constructor(n: Int) -> Row {count: n, #flag: true}. ";
+    let methods = "pub snapshot(): Row -> Row {count, #flag}. pub valid(): Bool -> #flag and count == 5. }}. ";
+    Library().executes(head + make + methods + "pub main(): Bool -> Row(5).snapshot().valid().").
+
+overloads(): Stage[Result[Program, Failure]] ->
+    let head = "module app.Main. struct Row {count: Int, impl {";
+    let api = "pub read(): Int -> access(). pub change(n: Int): Unit -> access(n). ";
+    let methods = "access(): Int -> count. access(n: Int): Unit -> count = n. }}. ";
+    let main = "pub main(): Bool -> let c = Row(1); let old = c; c.change(3); c.read() == 3 and old.read() == 1.";
+    from_source("app/Main.terl", head + api + methods + main, "local_overloads").
+
+@test
+pub overloaded_sibling_calls_rebind_only_the_writing_declaration(): Bool ->
+    verify(overloads(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Ok(output) <- program.execute(entry.address, 500, 60, 4096)
+        } else { _ -> false };
+        output.value == BoolValue(true)).
+
+@test
+pub recursive_sibling_calls_close_the_writeback_cycle(): Bool ->
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Row {count: Int, impl {";
+        let api = "pub set(n: Int): Unit -> repeat(n). ";
+        let methods = "repeat(n: Int): Unit -> if { n > 0 -> set(n - 1); _ -> count = 5 }. }}. ";
+        let main = "pub main(): Bool -> let c = Row(1); let old = c; c.set(2); c.count == 5 and old.count == 1.";
+        library.executes(head + api + methods + main)).
+
+recursive_result(): Stage[Result[Program, Failure]] ->
+    let head = "module app.Main. struct Counter {#count: Int, impl {pub constructor(n: Int) -> Counter {#count: n}. ";
+    let methods = "pub read(): Int -> #count. add(n: Int): Int -> let before = #count; #count = #count + n; before. ";
+    let recurse = "pub visit(n: Int): Int -> if { n == 0 -> #count; _ -> let previous = add(1); previous + visit(n - 1) }. }}. ";
+    let run = "pub main(): Int -> let current = Counter(2); let initial = current; let result = current.visit(3); ";
+    let check = "if { current.read() == 5 and initial.read() == 2 -> result; _ -> 0 }.";
+    from_source("app/Main.terl", head + methods + recurse + run + check, "recursive_result").
+
+@test
+pub recursive_methods_return_values_and_rebind_across_suspension(): Bool ->
+    verify(recursive_result(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Ok(output) <- program.execute(entry.address, 500, 60, 4096);
+            IntValue(14) <- output.value
+        } else { _ -> false };
+        let sliced = program.run_sliced(entry.address, Launch([]), output.steps, 60, output.allocated_bytes, 1, None);
+        sliced.result == Ok(output)).
+@test
+pub a_callback_field_retains_its_capture_alongside_a_sibling_method(): Bool ->
+    let head = "module app.Main. struct Dual {value: (Int) -> Int, impl {";
+    let methods = "pub both(n: Int): {Int, Int} -> let f = value; {double(n), f(n)}. double(n: Int): Int -> n + n. }}. ";
+    let run = "pub main(): Bool -> let delta = 1; let d = Dual((n) -> n + delta); let f = d.value; ";
+    let check = "d.both(3) == {6, 4} and f(3) == 4 and d.value(3) == 4.";
+    verify(from_source("app/Main.terl", head + methods + run + check, "callback_field"), (input) -> returns_true(input)).
+
+recursive_counter(owner: String, key: String): Stage[Result[Program, Failure]] ->
+    let head = "module app.Main. " + owner + "impl {";
+    let methods = "pub apply(n: Int): Int -> advance(n). advance(n: Int): Int -> if { n == 0 -> count; "
+        + "_ -> count = count + 1; apply(n - 1) }. }}. ";
+    let run = "pub main(): Bool -> let c = Row(1); let old = c; let end = c.apply(4); "
+        + "end == 5 and c.count == 5 and old.count == 1.";
+    from_source("app/Main.terl", head + methods + run, key).
+
+// Stage each initializer independently so every compiler continuation
+// receives its own budget on both the native and interpreted runners.
+direct_field_call(): Stage[Result[Program, Failure]] ->
+    recursive_counter("struct Row {count: Int, ", "recursive_field_call").
+
+included_field_call(): Stage[Result[Program, Failure]] ->
+    recursive_counter("struct Base {count: Int}. struct Row includes Base {", "recursive_included_call").
+
+@test
+pub recursive_sibling_calls_update_a_direct_field(): Bool ->
+    verify(direct_field_call(), (input) -> returns_true(input)).
+
+@test
+pub recursive_sibling_calls_update_an_included_field(): Bool ->
+    verify(included_field_call(), (input) -> returns_true(input)).
+
+@test
+pub parameters_locals_and_patterns_cannot_hide_visible_fields(): Bool ->
+    let head = "module app.Main. struct Row {value: Int, impl {pub read(";
+    let base = "module app.Main. struct Base {value: Int}. struct Row includes Base {impl {pub read(";
+    let tail = ". }}. pub main(): Bool -> true.";
+    let library = Library();
+    let param = "value: Int): Int -> value" + tail;
+    let local = "): Int -> let value = 2; value" + tail;
+    let pattern = "): Int -> case 2 { value -> value }" + tail;
+    library.rejects(head + param, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + local, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + pattern, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(base + param, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(base + local, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(base + pattern, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub methods_cannot_reuse_direct_or_callable_field_names(): Bool ->
+    let head = "module app.Main. struct Row {count: ";
+    let tail = ", impl {pub count(n: Int): Int -> n. }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.rejects(head + "Int" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "(Int) -> Int" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub methods_cannot_reuse_included_field_names_even_when_unused(): Bool ->
+    let head = "module app.Main. struct Base[T] {count: T}. struct Middle includes Base[Int]. ";
+    let decl = "struct Row includes Middle {impl {count(): Int -> 3. }}. ";
+    Library().rejects(head + decl + "pub main(): Bool -> true.", DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub callable_fields_included_from_another_record_also_reserve_their_names(): Bool ->
+    let head = "module app.Main. struct Base {f: (Int) -> Int}. ";
+    let owner = "struct Row includes Base {impl {pub f(n: Int): Int -> n + 1. }}. ";
+    Library().rejects(head + owner + "pub main(): Bool -> true.", DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub inferred_lambda_parameters_cannot_hide_included_fields(): Bool ->
+    let head = "module app.Main. apply(f: (Int) -> Int): Int -> f(8). ";
+    let owner = "struct Base {count: Int}. struct Row includes Base {impl {pub read(): Int -> apply(";
+    let tail = "). }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.rejects(head + owner + "(count) -> count + 1" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + owner + "(count) -> 12" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub a_lambda_may_use_an_included_field_and_its_own_parameter(): Bool ->
+    let head = "module app.Main. apply(f: (Int) -> Int): Int -> f(8). struct Base {count: Int}. ";
+    let owner = "struct Row includes Base {impl {pub read(): Int -> apply((n) -> count + n). }}. ";
+    Library().executes(head + owner + "pub main(): Bool -> Row(4).read() == 12.").
+
+@test
+pub a_constructor_parameter_may_name_the_field_it_initializes(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {";
+    let make = "pub constructor(count: Int) -> Row {count}. }}. ";
+    Library().executes(head + make + "pub main(): Bool -> Row(7).count == 7.").
+
+@test
+pub pattern_and_structural_type_labels_do_not_shadow_included_fields(): Bool ->
+    let head = "module app.Main. struct Base {count: Int}. struct Row includes Base {impl {";
+    let named = "pub sum(other: Base): Int -> case other { Base {count: n} -> count + n }. ";
+    let structural = "pub add(other: {count: Int}): Int -> count + other.count. }}. ";
+    let run = "pub main(): Bool -> let row = Row(1); row.sum(Base(2)) == 3 and row.add({count: 3}) == 4.";
+    let invalid = "pub sum(other: Base): Int -> case other { Base {count} -> count }. }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.executes(head + named + structural + run)
+        and library.rejects(head + invalid, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub variant_payload_labels_keep_field_types_and_reject_shadowing(): Bool ->
+    let head = "module app.Main. type Item[T](value: T) {impl {";
+    let tail = ". }}. pub main(): Bool -> true.";
+    let library = Library();
+    library.rejects(head + "read(value: T): T -> value" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "read(): T -> let value = 2; value" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + "read(): T -> case 2 { value -> value }" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub variant_updates_require_a_matching_value_type(): Bool ->
+    let run = "module app.Main. type Yes[T](value: T). pub main(): Bool -> let a = Yes(1); ";
+    let library = Library();
+    library.rejects(run + "a.value = false; true.", DiagnosticCode.LOWER_TYPE)
+        and library.rejects(run + "let b = a {value: false}; true.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub variant_updates_check_labels_and_the_assignment_root(): Bool ->
+    let run = "module app.Main. type Yes[T](value: T). pub main(): Bool -> let a = Yes(1); ";
+    let library = Library();
+    library.rejects(run + "let b = a {missing: 2}; true.", DiagnosticCode.LOWER_TYPE)
+        and library.rejects(run + "let b = a {value: 2, value: 3}; true.", DiagnosticCode.LOWER_TYPE)
+        and library.rejects(run + "Yes(1).value = 2; true.", DiagnosticCode.LOWER_BINDING).
+
+@test
+pub a_common_payload_label_cannot_authorize_a_union_update(): Bool ->
+    let head = "module app.Main. type Yes[T](value: T). type No[T](value: T). type Answer[T] = Yes[T] | No[T]. ";
+    let union = head + "change(a: Answer[Int]):Bool -> ";
+    let main = "true. pub main():Bool -> change(Yes(1)).";
+    let library = Library();
+    library.rejects(union + "a.value = 2; " + main, DiagnosticCode.LOWER_TYPE)
+        and library.rejects(union + "let b = a {value: 2}; " + main, DiagnosticCode.LOWER_TYPE).
+
+payload_path(): Stage[Result[Program, Failure]] ->
+    let head = "module app.Main. type Cell[T](value: T, ready: Bool). struct Box {cell: Cell[Int]}. ";
+    let make = "pub main(): Bool -> let box = Box(Cell(1, false)); let prior = box; ";
+    let write = "box.cell.value = 2; let current = box.cell; let changed = current {ready: true}; ";
+    let check = "case changed { Cell(n, true) -> n == 2 and prior.cell.value == 1 and not box.cell.ready; _ -> false }.";
+    from_source("app/Main.terl", head + make + write + check, "payload_path").
+
+@test
+pub nested_payload_updates_preserve_the_tag_and_charge_each_copied_slot(): Bool ->
+    verify(payload_path(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 500, 48, 4096);
+            Err(short) <- program.execute(entry.address, 500, 48, done.allocated_bytes - 1);
+            replay <- program.run_sliced(entry.address, Launch([]), done.steps, 48, done.allocated_bytes, 1, None)
+        } else { _ -> false };
+        done.value == BoolValue(true) and done.allocated_bytes == 128
+            and replay.result == Ok(done) and short.issue.code == TrapCode.LIMIT).
+
+@test
+pub specialized_factories_keep_their_declared_units(): Bool ->
+    let units = "module app.Main. type Pixel. type Second. ";
+    let owner = "struct Count[U] {unit: U, n: Int, impl {pub constructor(unit: U, n: Int) -> Count {unit, n}. ";
+    let factory = "pub constructor Pixels {(n: Int): Count[Pixel] -> Count(Pixel, n)}. }}. ";
+    let check = "accept(c: Count[Second]): Bool -> c.n == 7. pub main(): Bool -> ";
+    let program = units + owner + factory + check;
+    let library = Library();
+    library.executes(program + "Pixels(7).n == 7 and accept(Count(Second, 7)).")
+        and library.rejects(program + "accept(Pixels(7)).", DiagnosticCode.LOWER_TYPE).

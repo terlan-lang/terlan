@@ -1,0 +1,18 @@
+import std.system.Socket.
+import std.vm.Bytes.
+
+module system.SocketLifecycle.
+
+pub main(): Bool ->
+    let listener = Socket.listen(0x7f000001, 0, 4);
+    when { true <- listener == -6 } else {
+        _ ->
+            _ <- Socket.close(listener);
+            false
+    };
+    let dial = Socket.connect(0x7f000001, 1);
+    let {status, data} = Socket.read(1, 16);
+    dial == -6 and status == -2 and data.length() == 0
+        and Socket.local_port(1) == -2 and Socket.accept(1) == -2
+        and Socket.connected(1) == -2 and Socket.write(1, data, 0) == -2
+        and Socket.close(1) == -2.

@@ -19,10 +19,13 @@ reconnection.
 
 - `Resource[T]`: opaque typed source of values or model changes.
 - `Inserted`, `Updated`, and `Deleted`: portable change-kind singleton values.
-- `ChangeKind`: language-neutral atom carrier for supported model-change kinds.
+- `ChangeKind` is the union of `Inserted`, `Updated` and `Deleted`.
 - `Change[T]`: typed change event carrying one `ChangeKind` and one value.
 - `inserted`, `updated`, and `deleted`: constructors for typed change events.
-- `kind` and `value`: accessors for change-event fields.
+- `Resource.kind(change)` and `Resource.value(change)` read the kind and payload.
+- `Resource.is_inserted(change)`, `Resource.is_updated(change)` and
+  `Resource.is_deleted(change)` test the kind. Match `Change(Updated, value)`
+  to inspect the kind and bind the payload together.
 
 ## Core Model
 

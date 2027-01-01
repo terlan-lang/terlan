@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ChannelMergerOptions.
 
-pub opaque type ChannelMergerOptions.
-
-@compiler.intrinsic
-pub (receiver: ChannelMergerOptions) number_of_inputs(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type ChannelMergerOptions {
+    impl {
+        @compiler.intrinsic
+        pub number_of_inputs(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

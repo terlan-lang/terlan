@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.MediaConfiguration.
 
-pub opaque type MediaConfiguration.
+pub opaque type MediaConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub audio(): Option[std.js.Dom.AudioConfiguration].
 
-@compiler.intrinsic
-pub (receiver: MediaConfiguration) audio(): Option[std.js.Dom.AudioConfiguration].
-
-@compiler.intrinsic
-pub (receiver: MediaConfiguration) video(): Option[std.js.Dom.VideoConfiguration].
+        @compiler.intrinsic
+        pub video(): Option[std.js.Dom.VideoConfiguration].
+    }
+}.

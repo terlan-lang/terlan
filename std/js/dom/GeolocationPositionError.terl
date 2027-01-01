@@ -17,20 +17,22 @@ module std.js.Dom.GeolocationPositionError.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GeolocationPositionError)
  */
-pub opaque type GeolocationPositionError.
+pub opaque type GeolocationPositionError {
+    impl {
+        /**
+         * The **`code`** read-only property of the GeolocationPositionError interface is an `unsigned short` representing the error code.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GeolocationPositionError/code)
+         */
+        @compiler.intrinsic
+        pub code(): std.js.Number.JsNumber.
 
-/**
- * The **`code`** read-only property of the GeolocationPositionError interface is an `unsigned short` representing the error code.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GeolocationPositionError/code)
- */
-@compiler.intrinsic
-pub (receiver: GeolocationPositionError) code(): std.js.Number.JsNumber.
-
-/**
- * The **`message`** read-only property of the GeolocationPositionError interface returns a human-readable string describing the details of the error.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GeolocationPositionError/message)
- */
-@compiler.intrinsic
-pub (receiver: GeolocationPositionError) message(): std.js.String.JsString.
+        /**
+         * The **`message`** read-only property of the GeolocationPositionError interface returns a human-readable string describing the details of the error.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GeolocationPositionError/message)
+         */
+        @compiler.intrinsic
+        pub message(): std.js.String.JsString.
+    }
+}.

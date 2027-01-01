@@ -1,0 +1,52 @@
+import std.core.Result.Err.
+import std.core.Unit.
+import std.vm.Process.{Alias, PeerDown}.
+import std.vm.{Message, Process}.
+
+/** A reply address survives transfer and expires without withdrawing prior mail. */
+module actors.Aliases.
+
+pub spawn_9236(): Unit ->
+    let {reply, parent} = Process.receive[{Alias[Int], Process[Bool]}]().unwrap();
+    let first = not reply.revoke() and reply.send(Message.wrap[Int](1));
+    _ <- parent.send(Message.wrap[Bool](first));
+    _ <- Process.receive[{Alias[Int], Process[Bool]}]();
+    parent.send(Message.wrap[Bool](not reply.send(Message.wrap[Int](9)))).
+
+pub spawn_9237(): Unit ->
+    let parent = Process.receive[Process[Alias[Int]]]().unwrap();
+    parent.send(Message.wrap[Alias[Int]](Process.alias[Int]())).
+
+owner_exit(): Bool ->
+    let child = Process.entry[Process[Alias[Int]]](9237).spawn();
+    let watch = child.monitor();
+    _ <- child.send(Message.wrap[Process[Alias[Int]]](Process.current[Alias[Int]]()));
+    let expired = Process.receive[Alias[Int]]().unwrap();
+    when { Err(PeerDown) <- watch.receive_reply[Int](10, (_n: Int) -> true) } else { _ -> false };
+    not expired.send(Message.wrap[Int](99)).
+
+pub main(): Bool ->
+    let target = Process.current[Int]();
+    let first = Process.alias[Int]();
+    let second = Process.alias[Int]();
+    let child = Process.entry[{Alias[Int], Process[Bool]}](9236).spawn();
+    let command = Message.wrap[{Alias[Int], Process[Bool]}]({first, Process.current[Bool]()});
+    when {
+        true <- target.set_capacity(1);
+        _ <- child.send(command);
+        true <- Process.receive[Bool]().unwrap();
+        false <- second.send(Message.wrap[Int](2));
+        true <- first.revoke();
+        false <- first.revoke();
+        true <- Process.receive[Int]().unwrap() == 1;
+        _ <- child.send(command);
+        true <- Process.receive[Bool]().unwrap();
+        true <- second.send(Message.wrap[Int](2));
+        true <- second.revoke();
+        true <- Process.receive[Int]().unwrap() == 2;
+        fresh <- Process.alias[Int]();
+        false <- first.send(Message.wrap[Int](3));
+        true <- fresh.send(Message.wrap[Int](4));
+        true <- Process.receive[Int]().unwrap() == 4
+    } else { _ -> false };
+    owner_exit().

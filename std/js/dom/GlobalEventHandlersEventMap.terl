@@ -14,319 +14,321 @@ import std.js.Dom.{AnimationEvent, ClipboardEvent, CompositionEvent, DragEvent, 
  */
 module std.js.Dom.GlobalEventHandlersEventMap.
 
-pub opaque type GlobalEventHandlersEventMap.
+pub opaque type GlobalEventHandlersEventMap {
+    impl {
+        @compiler.intrinsic
+        pub abort(): UIEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) abort(): UIEvent.
+        @compiler.intrinsic
+        pub animationcancel(): AnimationEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) animationcancel(): AnimationEvent.
+        @compiler.intrinsic
+        pub animationend(): AnimationEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) animationend(): AnimationEvent.
+        @compiler.intrinsic
+        pub animationiteration(): AnimationEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) animationiteration(): AnimationEvent.
+        @compiler.intrinsic
+        pub animationstart(): AnimationEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) animationstart(): AnimationEvent.
+        @compiler.intrinsic
+        pub auxclick(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) auxclick(): PointerEvent.
+        @compiler.intrinsic
+        pub beforeinput(): std.js.Dom.InputEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) beforeinput(): std.js.Dom.InputEvent.
+        @compiler.intrinsic
+        pub beforematch(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) beforematch(): Event.
+        @compiler.intrinsic
+        pub beforetoggle(): ToggleEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) beforetoggle(): ToggleEvent.
+        @compiler.intrinsic
+        pub blur(): FocusEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) blur(): FocusEvent.
+        @compiler.intrinsic
+        pub cancel(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) cancel(): Event.
+        @compiler.intrinsic
+        pub canplay(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) canplay(): Event.
+        @compiler.intrinsic
+        pub canplaythrough(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) canplaythrough(): Event.
+        @compiler.intrinsic
+        pub change(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) change(): Event.
+        @compiler.intrinsic
+        pub click(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) click(): PointerEvent.
+        @compiler.intrinsic
+        pub close(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) close(): Event.
+        @compiler.intrinsic
+        pub compositionend(): CompositionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) compositionend(): CompositionEvent.
+        @compiler.intrinsic
+        pub compositionstart(): CompositionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) compositionstart(): CompositionEvent.
+        @compiler.intrinsic
+        pub compositionupdate(): CompositionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) compositionupdate(): CompositionEvent.
+        @compiler.intrinsic
+        pub contextlost(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) contextlost(): Event.
+        @compiler.intrinsic
+        pub contextmenu(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) contextmenu(): PointerEvent.
+        @compiler.intrinsic
+        pub contextrestored(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) contextrestored(): Event.
+        @compiler.intrinsic
+        pub copy(): ClipboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) copy(): ClipboardEvent.
+        @compiler.intrinsic
+        pub cuechange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) cuechange(): Event.
+        @compiler.intrinsic
+        pub cut(): ClipboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) cut(): ClipboardEvent.
+        @compiler.intrinsic
+        pub dblclick(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dblclick(): MouseEvent.
+        @compiler.intrinsic
+        pub drag(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) drag(): DragEvent.
+        @compiler.intrinsic
+        pub dragend(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dragend(): DragEvent.
+        @compiler.intrinsic
+        pub dragenter(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dragenter(): DragEvent.
+        @compiler.intrinsic
+        pub dragleave(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dragleave(): DragEvent.
+        @compiler.intrinsic
+        pub dragover(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dragover(): DragEvent.
+        @compiler.intrinsic
+        pub dragstart(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) dragstart(): DragEvent.
+        @compiler.intrinsic
+        pub drop(): DragEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) drop(): DragEvent.
+        @compiler.intrinsic
+        pub durationchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) durationchange(): Event.
+        @compiler.intrinsic
+        pub emptied(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) emptied(): Event.
+        @compiler.intrinsic
+        pub ended(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) ended(): Event.
+        @compiler.intrinsic
+        pub error(): std.js.Dom.ErrorEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) error(): std.js.Dom.ErrorEvent.
+        @compiler.intrinsic
+        pub focus(): FocusEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) focus(): FocusEvent.
+        @compiler.intrinsic
+        pub focusin(): FocusEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) focusin(): FocusEvent.
+        @compiler.intrinsic
+        pub focusout(): FocusEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) focusout(): FocusEvent.
+        @compiler.intrinsic
+        pub formdata(): std.js.Dom.FormDataEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) formdata(): std.js.Dom.FormDataEvent.
+        @compiler.intrinsic
+        pub gotpointercapture(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) gotpointercapture(): PointerEvent.
+        @compiler.intrinsic
+        pub input(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) input(): Event.
+        @compiler.intrinsic
+        pub invalid(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) invalid(): Event.
+        @compiler.intrinsic
+        pub keydown(): KeyboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) keydown(): KeyboardEvent.
+        @compiler.intrinsic
+        pub keypress(): KeyboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) keypress(): KeyboardEvent.
+        @compiler.intrinsic
+        pub keyup(): KeyboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) keyup(): KeyboardEvent.
+        @compiler.intrinsic
+        pub load(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) load(): Event.
+        @compiler.intrinsic
+        pub loadeddata(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) loadeddata(): Event.
+        @compiler.intrinsic
+        pub loadedmetadata(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) loadedmetadata(): Event.
+        @compiler.intrinsic
+        pub loadstart(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) loadstart(): Event.
+        @compiler.intrinsic
+        pub lostpointercapture(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) lostpointercapture(): PointerEvent.
+        @compiler.intrinsic
+        pub mousedown(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mousedown(): MouseEvent.
+        @compiler.intrinsic
+        pub mouseenter(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mouseenter(): MouseEvent.
+        @compiler.intrinsic
+        pub mouseleave(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mouseleave(): MouseEvent.
+        @compiler.intrinsic
+        pub mousemove(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mousemove(): MouseEvent.
+        @compiler.intrinsic
+        pub mouseout(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mouseout(): MouseEvent.
+        @compiler.intrinsic
+        pub mouseover(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mouseover(): MouseEvent.
+        @compiler.intrinsic
+        pub mouseup(): MouseEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) mouseup(): MouseEvent.
+        @compiler.intrinsic
+        pub paste(): ClipboardEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) paste(): ClipboardEvent.
+        @compiler.intrinsic
+        pub pause(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pause(): Event.
+        @compiler.intrinsic
+        pub play(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) play(): Event.
+        @compiler.intrinsic
+        pub playing(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) playing(): Event.
+        @compiler.intrinsic
+        pub pointercancel(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointercancel(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerdown(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerdown(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerenter(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerenter(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerleave(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerleave(): PointerEvent.
+        @compiler.intrinsic
+        pub pointermove(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointermove(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerout(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerout(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerover(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerover(): PointerEvent.
+        @compiler.intrinsic
+        pub pointerrawupdate(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerrawupdate(): Event.
+        @compiler.intrinsic
+        pub pointerup(): PointerEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) pointerup(): PointerEvent.
+        @compiler.intrinsic
+        pub progress(): std.js.Dom.ProgressEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) progress(): std.js.Dom.ProgressEvent.
+        @compiler.intrinsic
+        pub ratechange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) ratechange(): Event.
+        @compiler.intrinsic
+        pub reset(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) reset(): Event.
+        @compiler.intrinsic
+        pub resize(): UIEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) resize(): UIEvent.
+        @compiler.intrinsic
+        pub scroll(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) scroll(): Event.
+        @compiler.intrinsic
+        pub scrollend(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) scrollend(): Event.
+        @compiler.intrinsic
+        pub securitypolicyviolation(): std.js.Dom.SecurityPolicyViolationEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) securitypolicyviolation(): std.js.Dom.SecurityPolicyViolationEvent.
+        @compiler.intrinsic
+        pub seeked(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) seeked(): Event.
+        @compiler.intrinsic
+        pub seeking(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) seeking(): Event.
+        @compiler.intrinsic
+        pub select(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) select(): Event.
+        @compiler.intrinsic
+        pub selectionchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) selectionchange(): Event.
+        @compiler.intrinsic
+        pub selectstart(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) selectstart(): Event.
+        @compiler.intrinsic
+        pub slotchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) slotchange(): Event.
+        @compiler.intrinsic
+        pub stalled(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) stalled(): Event.
+        @compiler.intrinsic
+        pub submit(): std.js.Dom.SubmitEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) submit(): std.js.Dom.SubmitEvent.
+        @compiler.intrinsic
+        pub suspend(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) suspend(): Event.
+        @compiler.intrinsic
+        pub timeupdate(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) timeupdate(): Event.
+        @compiler.intrinsic
+        pub toggle(): ToggleEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) toggle(): ToggleEvent.
+        @compiler.intrinsic
+        pub touchcancel(): TouchEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) touchcancel(): TouchEvent.
+        @compiler.intrinsic
+        pub touchend(): TouchEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) touchend(): TouchEvent.
+        @compiler.intrinsic
+        pub touchmove(): TouchEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) touchmove(): TouchEvent.
+        @compiler.intrinsic
+        pub touchstart(): TouchEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) touchstart(): TouchEvent.
+        @compiler.intrinsic
+        pub transitioncancel(): TransitionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) transitioncancel(): TransitionEvent.
+        @compiler.intrinsic
+        pub transitionend(): TransitionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) transitionend(): TransitionEvent.
+        @compiler.intrinsic
+        pub transitionrun(): TransitionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) transitionrun(): TransitionEvent.
+        @compiler.intrinsic
+        pub transitionstart(): TransitionEvent.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) transitionstart(): TransitionEvent.
+        @compiler.intrinsic
+        pub volumechange(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) volumechange(): Event.
+        @compiler.intrinsic
+        pub waiting(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) waiting(): Event.
+        @compiler.intrinsic
+        pub webkitanimationend(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) webkitanimationend(): Event.
+        @compiler.intrinsic
+        pub webkitanimationiteration(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) webkitanimationiteration(): Event.
+        @compiler.intrinsic
+        pub webkitanimationstart(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) webkitanimationstart(): Event.
+        @compiler.intrinsic
+        pub webkittransitionend(): Event.
 
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) webkittransitionend(): Event.
-
-@compiler.intrinsic
-pub (receiver: GlobalEventHandlersEventMap) wheel(): std.js.Dom.WheelEvent.
+        @compiler.intrinsic
+        pub wheel(): std.js.Dom.WheelEvent.
+    }
+}.

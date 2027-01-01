@@ -1,0 +1,27 @@
+import vm.runtime.ServiceClass.{ServiceClass}.
+
+/**
+ * A complete measurement in service order. Use the same layout for
+ * runnable actor counts, observed waits and starvation thresholds.
+ */
+module vm.runtime.ServiceCounts.
+
+pub struct ServiceCounts {
+    priority: Int = 0,
+    normal: Int = 0,
+    background: Int = 0,
+
+    impl {
+        pub at(level: ServiceClass): Int ->
+            case level {
+                ServiceClass.PRIORITY -> priority;
+                ServiceClass.NORMAL -> normal;
+                ServiceClass.BACKGROUND -> background
+            }.
+
+        pub within(low: Int, high: Int): Bool ->
+            priority >= low and priority <= high
+                and normal >= low and normal <= high
+                and background >= low and background <= high.
+    }
+}.

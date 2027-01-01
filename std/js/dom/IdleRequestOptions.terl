@@ -12,7 +12,9 @@
  */
 module std.js.Dom.IdleRequestOptions.
 
-pub opaque type IdleRequestOptions.
-
-@compiler.intrinsic
-pub (receiver: IdleRequestOptions) timeout(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type IdleRequestOptions {
+    impl {
+        @compiler.intrinsic
+        pub timeout(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

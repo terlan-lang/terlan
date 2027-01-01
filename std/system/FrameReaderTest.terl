@@ -1,0 +1,50 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.system.FrameReader.{FrameReader, Malformed, Overflow, reader}.
+import std.vm.Bytes.
+
+module std.system.FrameReaderTest.
+
+@test
+pub reject_invalid_header_names_before_launch(): Bool ->
+    reader("X", 0) == None and reader("", 64) == None and reader("Content-Length: 1", 64) == None
+        and reader("Content Length", 64) == None and reader("X\r\nInjected", 64) == None
+        and reader("X_Frame.Length", 64) != None.
+
+split_at_each_byte(initial: FrameReader, bytes: Bytes, at: Int): Bool ->
+    if {
+        at > bytes.length() -> true;
+        _ ->
+            when {
+                Ok(part) <- initial.feed(bytes.slice(0, at));
+                Ok(done) <- part.feed(bytes.slice(at, bytes.length() - at))
+            } else { _ -> false };
+            done.complete() and done.frames == ["é🔥", "", "ok"]
+                and split_at_each_byte(initial, bytes, at + 1)
+    }.
+
+@test
+pub every_header_and_scalar_split_preserves_frame_order(): Bool ->
+    when { Some(initial) <- reader("X", 64) } else { _ -> false };
+    let bytes = Bytes.from_utf8("Extra: abc\r\nx: 6\r\n\r\né🔥X:0\r\n\r\nX:2\r\n\r\nok");
+    split_at_each_byte(initial, bytes, 0).
+
+@test
+pub reject_duplicate_missing_invalid_and_oversized_lengths(): Bool ->
+    when { Some(initial) <- reader("X", 64) } else { _ -> false };
+    initial.feed(Bytes.from_utf8("X:1\r\nx:1\r\n\r\na")) == Err(Malformed)
+        and initial.feed(Bytes.from_utf8("Y:1\r\n\r\nb")) == Err(Malformed)
+        and initial.feed(Bytes.from_utf8("X:2x\r\n\r\nab")) == Err(Malformed)
+        and initial.feed(Bytes.from_utf8("X:\r\n\r\n")) == Err(Malformed)
+        and initial.feed(Bytes.from_utf8("X:999999999999999999999999\r\n\r\n")) == Err(Overflow).
+
+@test
+pub require_complete_text_and_complete_headers_at_eof(): Bool ->
+    when {
+        Some(initial) <- reader("X", 64);
+        Ok(header) <- initial.feed(Bytes.from_utf8("X:2\r\n\r"));
+        Ok(body) <- header.feed(Bytes.from_utf8("\na"))
+    } else { _ -> false };
+    not header.complete() and not body.complete()
+        and body.feed(Bytes.from_list([255])) == Err(Malformed)
+        and body.feed(Bytes.from_list([195])) == Err(Malformed).

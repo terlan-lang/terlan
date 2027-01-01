@@ -2,34 +2,6 @@ use crate::terlan_syntax::parse_tree::{Decl, Expr};
 use crate::terlan_syntax::{parse_module, parse_terlan_expr};
 
 #[test]
-fn formal_remote_fun_ref_is_not_source_syntax() {
-    let err = parse_terlan_expr("fun math:double/1")
-        .expect_err("remote fun refs are not canonical source syntax");
-
-    assert!(
-        err.message.contains("unexpected tokens after expression")
-            || err.message.contains("expected"),
-        "unexpected diagnostic: {}",
-        err.message
-    );
-}
-
-#[test]
-fn formal_macro_expr_parses_as_primary_expr() {
-    let expr = parse_terlan_expr("?MODULE").expect("parse macro expression");
-    assert!(matches!(
-        &expr,
-        Expr::MacroCall { name, args } if name == "MODULE" && args.is_empty()
-    ));
-
-    let expr = parse_terlan_expr("?assert_equal(A, B)").expect("parse macro call expr");
-    assert!(matches!(
-        expr,
-        Expr::MacroCall { name, args } if name == "assert_equal" && args.len() == 2
-    ));
-}
-
-#[test]
 fn formal_raw_macro_expr_requires_immediate_raw_block() {
     let expr = parse_terlan_expr("sql{select * from users}").expect("parse raw macro expression");
     assert!(matches!(
@@ -130,31 +102,6 @@ fn formal_constructor_chain_expr_parses_with_record_expr() {
         record.as_ref(),
         Expr::RecordConstruct { name, fields, .. } if name == "Admin" && fields.len() == 2
     ));
-}
-
-#[test]
-fn parses_quote_and_unquote_expressions() {
-    let source = r#"
-module sym.
-
-pub macro expand(C: Ast, X: Expr): Expr ->
-    quote unquote(X).
-"#;
-
-    let module = parse_module(source).expect("parse");
-    let function = match &module.declarations[0] {
-        Decl::Function(function) => function,
-        _ => panic!("expected function"),
-    };
-
-    let expr = &function.clauses[0].body;
-    match expr {
-        Expr::Quote(inner) => match inner.as_ref() {
-            Expr::Unquote(_) => {}
-            _ => panic!("expected unquote inside quote"),
-        },
-        _ => panic!("expected quoted expression"),
-    }
 }
 
 #[test]

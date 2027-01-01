@@ -14,13 +14,15 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.RTCIceTransportEventMap.
 
-pub opaque type RTCIceTransportEventMap.
+pub opaque type RTCIceTransportEventMap {
+    impl {
+        @compiler.intrinsic
+        pub gatheringstatechange(): Event.
 
-@compiler.intrinsic
-pub (receiver: RTCIceTransportEventMap) gatheringstatechange(): Event.
+        @compiler.intrinsic
+        pub selectedcandidatepairchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: RTCIceTransportEventMap) selectedcandidatepairchange(): Event.
-
-@compiler.intrinsic
-pub (receiver: RTCIceTransportEventMap) statechange(): Event.
+        @compiler.intrinsic
+        pub statechange(): Event.
+    }
+}.

@@ -789,6 +789,8 @@ build_release_contract(repository: String): Bool ->
             ".github/workflows/source-preflight.yml",
             "scripts/ci/docs_light.sh",
             "scripts/ci/fetch_seed.sh",
+            "scripts/ci/verify_compiler_run.sh",
+            "scripts/ci/verify_compiler_run_test.sh",
             "scripts/git_hooks/check.sh",
             "scripts/self_validation/RepositoryValidation.terls",
             "scripts/build_typed_validator.sh",
@@ -816,6 +818,7 @@ build_release_contract(repository: String): Bool ->
         Some(security) <- read(repository, ".github/workflows/security.yml");
         Some(dependency_audit) <- read(repository, ".github/actions/security-audit/action.yml");
         Some(proof) <- read(repository, ".github/workflows/proof.yml");
+        Some(receipt) <- read(repository, "scripts/ci/verify_compiler_run.sh");
         Some(fetch_seed) <- read(repository, "scripts/ci/fetch_seed.sh");
         Some(check_staged) <- read(repository, "scripts/git_hooks/check.sh");
         Some(cleanup) <- read(repository, "scripts/clean_build_outputs.sh");
@@ -891,7 +894,7 @@ build_release_contract(repository: String): Bool ->
             "--coverage --coverage-threshold 100",
             "vm-runtime-semantics-check:",
             "core-typing-spec-check:",
-            "generated-parser-contract-check:",
+            "frontend-syntax-check: build",
             "std-package-coverage-100-check:",
             "wasm-coreir-lowering-check:",
         ];
@@ -905,18 +908,27 @@ build_release_contract(repository: String): Bool ->
         [
             "compiler_run_id:",
             "expected_revision:",
+            "run: bash scripts/ci/verify_compiler_run.sh",
+            "needs: [revision, dependency-audit]",
+            "needs.revision.outputs.seed_digest",
+            "run: bash scripts/ci/fetch_seed.sh",
+            "run: make check calculus-check",
+        ];
+    let receipt_fragments =
+        [
             ".head_sha == env.EXPECTED_REVISION",
             ".path == \".github/workflows/ci.yml\"",
             ".head_repository.full_name == env.GITHUB_REPOSITORY",
             ".name == \"Compiler check and test\"",
             ".[0].conclusion == \"success\"",
-            "run: bash scripts/ci/fetch_seed.sh",
-            "run: make check calculus-check",
+            "env.TERLAN_SEED_SHA256",
+            ".run_attempt",
         ];
     let cleanup_fragments = ["-name 'terlan-file-*'", "-name 'terlan-directory-*'", "-name 'terlan-doc-format-*'"];
     let make_source = String.concat([makefile | text_file_contents(make_sources)]);
     let missing_make = first_missing(make_source, make_fragments);
     let missing_cli_makefile = first_missing(cli_makefile, cli_makefile_fragments);
+    let missing_receipt = first_missing(receipt, receipt_fragments);
     let missing_release = first_missing(release, release_fragments);
     let missing_cleanup = first_missing(cleanup, cleanup_fragments);
     let unowned_script_cargo = first_unowned_script_cargo(shell_scripts);
@@ -955,6 +967,7 @@ build_release_contract(repository: String): Bool ->
             "build_release.script_cargo",
             String.append("shell check bypasses shared Cargo ownership: ", unowned_script_cargo),
         );
+        missing_receipt != "" -> failure("build_release.receipt", String.append("missing invariant: ", missing_receipt));
         missing_release != "" -> failure("build_release.workflow", String.append("missing invariant: ", missing_release));
         String.contains(release, "uses: ./.github/workflows/source-preflight.yml") -> failure(
             "build_release.duplicate_preflight",

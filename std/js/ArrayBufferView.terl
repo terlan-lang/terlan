@@ -14,22 +14,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.ArrayBufferView.
 
-pub opaque type ArrayBufferView[TArrayBuffer].
+pub opaque type ArrayBufferView[TArrayBuffer] {
+    impl {
+        /**
+         * The ArrayBuffer instance referenced by the array.
+         */
+        @compiler.intrinsic
+        pub buffer(): TArrayBuffer.
 
-/**
- * The ArrayBuffer instance referenced by the array.
- */
-@compiler.intrinsic
-pub (receiver: ArrayBufferView[TArrayBuffer]) buffer(): TArrayBuffer.
+        /**
+         * The length in bytes of the array.
+         */
+        @compiler.intrinsic
+        pub byte_length(): JsNumber.
 
-/**
- * The length in bytes of the array.
- */
-@compiler.intrinsic
-pub (receiver: ArrayBufferView[TArrayBuffer]) byte_length(): JsNumber.
-
-/**
- * The offset in bytes of the array.
- */
-@compiler.intrinsic
-pub (receiver: ArrayBufferView[TArrayBuffer]) byte_offset(): JsNumber.
+        /**
+         * The offset in bytes of the array.
+         */
+        @compiler.intrinsic
+        pub byte_offset(): JsNumber.
+    }
+}.

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.CanvasFilters.
 
-pub opaque type CanvasFilters.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/filter)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFilters) filter(): std.js.String.JsString.
+pub opaque type CanvasFilters {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/filter)
+         */
+        @compiler.intrinsic
+        pub filter(): std.js.String.JsString.
+    }
+}.

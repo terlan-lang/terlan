@@ -105,6 +105,10 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
             let owner = named(doc, name);
             let group = named(doc, namespace);
             if {
+                group == "vm" and owner == "Payload" and target.owner == None
+                    and target.signature.generics.length() == 1 and target.signature.parameters.length() == 1
+                    and marked(source, target, Word.INTRINSIC) and named(doc, target.function) == "seal" ->
+                    Some(Primitive.SEAL_VALUE);
                 group == "core" and owner == "Type" and target.owner == None
                     and target.signature.generics.length() == 1 and target.signature.parameters.length() == 1
                     and marked(source, target, Word.INTRINSIC) -> case named(doc, target.function) {
@@ -129,22 +133,29 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                     };
                 group == "data" and owner == "Json" -> JsonCalls.operation(source, target, doc.tree.nodes[name].anchor.symbol);
                 group == "vm" and owner == "Process" and target.owner != None
-                    and target.signature.parameters.is_empty() and target.signature.generics.is_empty()
                     and marked(source, target, Word.INTRINSIC) -> when {
                         Some(receiver) <- target.signature.receiver;
                         Some(annotation) <- doc.formal_annotation(receiver);
                         Some(token) <- outer_name(doc, annotation)
                     } else { _ -> None };
-                    case {doc.text.utf8_slice(token.start, token.stop - token.start), named(doc, target.function)} {
-                        {"Entry", "spawn"} -> Some(Primitive.PROCESS_SPAWN);
-                        {"Timer", "sleep"} -> Some(Primitive.PROCESS_SLEEP);
-                        {"Process", "link"} -> Some(Primitive.PROCESS_LINK);
-                        {"Process", "unlink"} -> Some(Primitive.PROCESS_UNLINK);
-                        {"Process", "monitor"} -> Some(Primitive.PROCESS_MONITOR);
-                        {"Process", "cancel"} -> Some(Primitive.PROCESS_CANCEL);
-                        {"Monitor", "demonitor"} -> Some(Primitive.PROCESS_DEMONITOR);
-                        {"Monitor", "request_id"} -> Some(Primitive.MONITOR_ID);
-                        {"ExitReason", "fail"} -> Some(Primitive.EXIT_FAILURE);
+                    let receiver_name = doc.text.utf8_slice(token.start, token.stop - token.start);
+                    case {receiver_name, named(doc, target.function), target.signature.parameters.length(), target.signature.generics.length()} {
+                        {"Process", "set_capacity", 1, 0} -> Some(Primitive.PROCESS_CAPACITY);
+                        {"Process", "try_send", 2, 1} -> Some(Primitive.PROCESS_TRY_SEND);
+                        {"Process", "send", 1, 1} -> Some(Primitive.PROCESS_SEND);
+                        {"Monitor", "next_monitored_id", 2, 1} -> Some(Primitive.MESSAGE_POLL);
+                        {"Entry", "spawn", 0, 0} -> Some(Primitive.PROCESS_SPAWN);
+                        {"Entry", "spawn_owned", 0, 0} -> Some(Primitive.PROCESS_SPAWN_OWNED);
+                        {"Entry", "spawn_detached", 0, 0} -> Some(Primitive.PROCESS_SPAWN_DETACHED);
+                        {"Timer", "sleep", 0, 0} -> Some(Primitive.PROCESS_SLEEP);
+                        {"Process", "link", 0, 0} -> Some(Primitive.PROCESS_LINK);
+                        {"Process", "unlink", 0, 0} -> Some(Primitive.PROCESS_UNLINK);
+                        {"Process", "monitor", 0, 0} -> Some(Primitive.PROCESS_MONITOR);
+                        {"Process", "cancel", 0, 0} -> Some(Primitive.PROCESS_CANCEL);
+                        {"Monitor", "demonitor", 0, 0} -> Some(Primitive.PROCESS_DEMONITOR);
+                        {"Monitor", "failure", 0, 0} -> Some(Primitive.MONITOR_FAILURE);
+                        {"Monitor", "request_id", 0, 0} -> Some(Primitive.MONITOR_ID);
+                        {"ExitReason", "fail", 0, 0} -> Some(Primitive.EXIT_FAILURE);
                         _ -> None
                     };
                 group == "vm" and marked(source, target, Word.INTRINSIC)
@@ -160,30 +171,37 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                             Some(Primitive.ISOLATE);
                         {"Execution", "remaining_fuel", false, 0} where target.signature.generics.is_empty() ->
                             Some(Primitive.REMAINING_FUEL);
-                        {"Process", "exit_reason", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.EXIT_REASON);
-                        {"Process", "next_monitored_id", false, 3} where target.signature.generics.length() == 2 -> Some(Primitive.MESSAGE_POLL);
+                        {"Process", "exit_reason", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.POSITIVE_DESCRIPTOR);
+                        {"Process", "resource_tag", false, 1} where target.signature.generics.length() == 1 -> Some(Primitive.POSITIVE_DESCRIPTOR);
                         {"Process", "release_message", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.MESSAGE_RELEASE);
+                        {"Payload", "schema_identity", false, 0} where target.signature.generics.length() == 1 -> Some(Primitive.STATE_SCHEMA);
+                        {"Payload", "encode_term", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.ENCODE_TERM);
                         {"Supervisor", "persistent_schema", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.STATE_SCHEMA);
                         {"Supervisor", "acquire_persistence", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_BIND);
-                        {"Supervisor", "save_state", false, 3} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_SAVE_STATE);
-                        {"Supervisor", "restore_persistence", false, 1} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_READ_STATE);
+                        {"Supervisor", "save_state", false, 4} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_SAVE_STATE);
+                        {"Supervisor", "restore_persistence", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_READ_STATE);
                         {"Supervisor", "inspect", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.CHILD_SNAPSHOT);
                         {"Supervisor", "admit", false, 3} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_START);
                         {"Supervisor", "admit_recovery", false, 3} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_START);
-                        {"Supervisor", "commit_bytes", false, 3} where target.signature.generics.is_empty() -> Some(Primitive.CHILD_COMMIT);
-                        {"Supervisor", "load_bytes", false, 0} where target.signature.generics.is_empty() -> Some(Primitive.CHILD_LOAD);
+                        {"Supervisor", "commit_bytes", false, 4} where target.signature.generics.is_empty() -> Some(Primitive.CHILD_COMMIT);
+                        {"Supervisor", "load_bytes", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.CHILD_LOAD);
                         {"Supervisor", "lookup", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_LOOKUP);
                         {"Supervisor", "shutdown", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.CHILD_STOP);
+                        {"Process", "schedule_level", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.PROCESS_SCHEDULE);
                         {"Process", "timer", false, 1} where target.signature.generics.is_empty() -> Some(Primitive.PROCESS_TIMER);
                         {"Process", "next_message_id", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.MESSAGE_NEXT);
                         {"Process", "inspect_message", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.MESSAGE_INSPECT);
                         {"Process", "accept_message", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.MESSAGE_ACCEPT);
                         {"Process", "entry", false, 1} where target.signature.generics.length() == 1 -> Some(Primitive.PROCESS_ENTRY);
+                        {"Process", "launch", false, 3} where target.signature.generics.length() == 1 -> Some(Primitive.PROCESS_FORK);
                         {"Process", "current", false, 0} where target.signature.generics.length() == 1 -> Some(Primitive.PROCESS_CURRENT);
                         {"Process", "receive", false, 0} where target.signature.generics.length() == 1 -> Some(Primitive.PROCESS_RECEIVE);
-                        {"Process", "send", true, 1} where target.signature.generics.length() == 1 -> Some(Primitive.PROCESS_SEND);
+                        {"Process", "open_reference", false, 1} where target.signature.generics.length() == 1 -> Some(Primitive.REFERENCE_OPEN);
+                        {"Process", "send_alias", false, 3} where target.signature.generics.length() == 1 -> Some(Primitive.ALIAS_SEND);
+                        {"Process", "revoke_reference", false, 2} where target.signature.generics.length() == 1 -> Some(Primitive.REFERENCE_REVOKE);
                         {"Process", "yield_now", false, 0} -> Some(Primitive.YIELD_NOW);
                         {"BitString", "utf8_scalar", false, 1} -> Some(Primitive.BITS_SCALAR);
+                        {"BitString", "invalid_scalar", false, 0} -> Some(Primitive.SCALAR_TRAP);
                         {"BitString", "from_bytes", false, 2} -> Some(Primitive.BITS_PACK);
                         {"BitString", "slice", true, 2} -> Some(Primitive.BITS_SLICE);
                         {"BitString", "concat", true, 1} -> Some(Primitive.BITS_JOIN);
@@ -202,19 +220,41 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"Bytes", "from_utf8_native", false, 1} -> Some(Primitive.BYTES_TEXT);
                         {"Bytes", "from_list", false, 1} -> Some(Primitive.BYTES_PACK);
                         {"Bytes", "length", true, 0} -> Some(Primitive.BYTES_SIZE);
+                        {"Bytes", "sha256", true, 0} -> Some(Primitive.BYTES_DIGEST);
                         {"Bytes", "read_uint_be", true, 2} -> Some(Primitive.BYTES_UNSIGNED);
                         {"Bytes", "read_int_be", true, 2} -> Some(Primitive.BYTES_SIGNED);
                         {"Bytes", "slice", true, 2} -> Some(Primitive.BYTES_SLICE);
                         {"Bytes", "concat", true, 1} -> Some(Primitive.BYTES_JOIN);
-                        {"Bytes", "utf8_prefix", false, 1} -> Some(Primitive.BYTES_PREFIX);
+                        {"Bytes", "utf8_prefix", true, 0} -> Some(Primitive.BYTES_PREFIX);
+                        _ -> None
+                    };
+                group == "system" and owner == "Socket" and target.owner == None
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"listen", 3} -> Some(Primitive.TCP_LISTEN);
+                        {"local_port", 1} -> Some(Primitive.TCP_PORT);
+                        {"accept", 1} -> Some(Primitive.TCP_ACCEPT);
+                        {"connect", 2} -> Some(Primitive.TCP_CONNECT);
+                        {"connected", 1} -> Some(Primitive.TCP_CONNECTED);
+                        {"write", 3} -> Some(Primitive.TCP_WRITE);
+                        {"read", 2} -> Some(Primitive.TCP_READ);
+                        {"close", 1} -> Some(Primitive.TCP_CLOSE);
                         _ -> None
                     };
                 group == "system" and owner == "Child" and target.owner == None
                     and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
                     case {named(doc, target.function), target.signature.parameters.length()} {
                         {"capture", 6} -> Some(Primitive.CHILD_CAPTURE);
+                        {"observe", 6} -> Some(Primitive.CHILD_OBSERVE);
+                        {"capture_group", 3} -> Some(Primitive.CHILD_BATCH);
+                        {"open_port", 1} -> Some(Primitive.PORT_OPEN);
+                        {"read_port", 2} -> Some(Primitive.PORT_READ);
+                        {"write_port", 3} -> Some(Primitive.PORT_WRITE);
                         {"open_channel", 3} -> Some(Primitive.PIPE_OPEN);
+                        {"open_service", 3} -> Some(Primitive.PIPE_SERVICE);
                         {"channel_step", 3} -> Some(Primitive.PIPE_STEP);
+                        {"channel_wait", 3} -> Some(Primitive.PIPE_WAIT);
+                        {"channel_send", 3} -> Some(Primitive.PIPE_SEND);
                         _ -> None
                     };
                 group == "system" and owner == "Environment" and target.owner == None
@@ -246,13 +286,22 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"untracked", 2} -> Some(Primitive.GIT_UNTRACKED);
                         _ -> None
                     };
-                group == "crypto" and owner == "Hash" and target.owner == None
+                group == "crypto" and owner == "Entropy" and target.owner == None
                     and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC)
-                    and named(doc, target.function) == "sha256_bytes" and target.signature.parameters.length() == 1 -> Some(Primitive.BYTES_DIGEST);
+                    and named(doc, target.function) == "try_bytes" and target.signature.parameters.length() == 1 -> Some(Primitive.ENTROPY);
+                group == "crypto" and owner == "FileScan" and target.owner == None
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"read", 3} -> Some(Primitive.SCAN_FILE);
+                        {"read_beneath", 4} -> Some(Primitive.SCAN_BENEATH);
+                        _ -> None
+                    };
                 group == "crypto" and owner == "FileDigest" and target.owner == None
                     and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
                     case {named(doc, target.function), target.signature.parameters.length()} {
                         {"read", 2} -> Some(Primitive.FILE_DIGEST);
+                        {"read_beneath", 3} -> Some(Primitive.DIGEST_BENEATH);
+                        {"append_beneath", 4} -> Some(Primitive.APPEND_BENEATH);
                         {"extend", 3} -> Some(Primitive.EXTEND_DIGEST);
                         _ -> None
                     };
@@ -264,6 +313,7 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "write_bytes", 2} -> Some(Primitive.WRITE_BYTES);
                         {"File", "replace_bytes", 2} -> Some(Primitive.REPLACE_BYTES);
                         {"File", "append_text", 2} -> Some(Primitive.APPEND_TEXT);
+                        {"File", "append_text_checked", 4} -> Some(Primitive.APPEND_TEXT_CHECKED);
                         {"File", "copy", 2} -> Some(Primitive.COPY_FILE);
                         {"Directory", "create_symbolic_link", 2} -> Some(Primitive.DIRECTORY_LINK);
                         {"Directory", "create_temporary", 1} -> Some(Primitive.TEMPORARY_DIRECTORY);
@@ -278,7 +328,6 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "set_executable", 2} -> Some(Primitive.SET_EXECUTABLE);
                         {"File", "copy_many", 1} -> Some(Primitive.COPY_MANY);
                         {"Directory", "remove_all", 1} -> Some(Primitive.REMOVE_TREE);
-                        {"File", "read_text_many", 1} -> Some(Primitive.TEXT_MANY);
                         {"File", "read_text_directory", 1} -> Some(Primitive.TEXT_DIRECTORY);
                         {"File", "read_text_tree_excluding", 2} -> Some(Primitive.TEXT_TREE);
                         {"File", "read_text_tree_matching", 6} -> Some(Primitive.TEXT_PAGE);
@@ -289,6 +338,9 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "read_regular_bytes_bounded", 2} -> Some(Primitive.READ_REGULAR);
                         {"Console", "println", 1} -> Some(Primitive.PRINT_LINE);
                         {"Console", "eprintln", 1} -> Some(Primitive.ERROR_LINE);
+                        {"ConsoleInput", "read", 1} -> Some(Primitive.INPUT_LINE);
+                        {"Directory", "entry_info", 1} -> Some(Primitive.ENTRY_INFO);
+                        {"Directory", "create_new", 1} -> Some(Primitive.CREATE_NEW_DIRECTORY);
                         {"Directory", "entries", 1} -> Some(Primitive.ENTRIES);
                         {"Directory", "files_recursive", 1} -> Some(Primitive.FILES);
                         {"Directory", "files_recursive_excluding", 2} -> Some(Primitive.FILES_EXCLUDING);
@@ -315,6 +367,13 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                 group == "core" and owner == "Atom" and target.owner == Some(doc.tree.nodes[name].anchor.symbol)
                     and target.signature.parameters.is_empty() and marked(source, target, Word.INTRINSIC)
                     and named(doc, target.function) == "to_string" -> Some(Primitive.ATOM_TEXT);
+                group == "service" and owner == "Context" and target.owner == None
+                    and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.generics.length(), target.signature.parameters.length()} {
+                        {"invoke", 1, 2} -> Some(Primitive.REQUEST_RUN);
+                        {"identity", 0, 0} -> Some(Primitive.REQUEST_IDENTITY);
+                        _ -> None
+                    };
                 group == "core" and owner == "Task" and target.owner == None
                     and target.signature.generics.length() == 1 and target.signature.parameters.length() == 1
                     and marked(source, target, Word.INTRINSIC) -> case named(doc, target.function) {
@@ -386,7 +445,6 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                     "contains" -> Some(Primitive.SET_CONTAINS);
                     "add" -> Some(Primitive.SET_ADD);
                     "remove" -> Some(Primitive.SET_REMOVE);
-                    "clear" -> Some(Primitive.SET_CLEAR);
                     _ -> None
                 };
                 owner != "Map" -> None;

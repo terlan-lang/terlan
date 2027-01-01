@@ -15,34 +15,36 @@ import std.js.{Array}.
  */
 module std.js.Dom.CanvasPathDrawingStyles.
 
-pub opaque type CanvasPathDrawingStyles.
+pub opaque type CanvasPathDrawingStyles {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineDashOffset)
+         */
+        @compiler.intrinsic
+        pub line_dash_offset(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineDashOffset)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPathDrawingStyles) line_dash_offset(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineWidth)
+         */
+        @compiler.intrinsic
+        pub line_width(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineWidth)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPathDrawingStyles) line_width(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/miterLimit)
+         */
+        @compiler.intrinsic
+        pub miter_limit(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/miterLimit)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPathDrawingStyles) miter_limit(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getLineDash)
+         */
+        @compiler.intrinsic
+        pub get_line_dash(): Array[JsNumber].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getLineDash)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPathDrawingStyles) get_line_dash(): Array[JsNumber].
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setLineDash)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPathDrawingStyles) set_line_dash(segments: Array[JsNumber]): std.core.Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setLineDash)
+         */
+        @compiler.intrinsic
+        pub set_line_dash(segments: Array[JsNumber]): std.core.Unit.
+    }
+}.

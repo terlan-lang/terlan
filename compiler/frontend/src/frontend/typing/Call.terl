@@ -1,7 +1,8 @@
 import frontend.typing.CallTargets.{Decision}.
 import frontend.typing.Substitutions.{Instantiation}.
-import frontend.typing.{ExplicitArguments, FieldDefault, FieldWitness, Witness}.
-import std.collections.{Iterator, List, Map}.
+import frontend.typing.{CallMetadata, ExplicitArguments, FieldDefault, FieldWitness, Witness}.
+import std.collections.List.
+import std.collections.Map.{Map, ToMap}.
 import std.core.Option.{None, Option, Some}.
 
 /**
@@ -15,35 +16,108 @@ pub struct Call {
     arguments: List[Int],
     decision: Decision,
     instance: Option[Instantiation],
-    explicit: Option[ExplicitArguments] = None,
     receiver: Option[Int] = None,
-    open_receiver: Bool = false,
-    defaults: List[FieldDefault] = [],
-    witnesses: List[Witness] = [],
-    readers: List[FieldWitness] = [],
+    metadata: Option[CallMetadata] = None,
+
+    impl {
+        pub grouped(groups: List[Call]): Call ->
+            let local_metadata = case metadata {
+                None -> details(groups = groups);
+                Some(info) -> details(info.explicit, info.open_receiver, info.defaults, info.witnesses, info.readers, groups)
+            };
+            Call {callee, arguments, decision, instance, receiver, metadata: local_metadata}.
+
+        pub explicit(): Option[ExplicitArguments] ->
+            case metadata { Some(info) -> info.explicit; None -> None }.
+
+        pub open_receiver(): Bool ->
+            case metadata { Some(info) -> info.open_receiver; None -> false }.
+
+        pub defaults(): List[FieldDefault] ->
+            case metadata { Some(info) -> info.defaults; None -> [] }.
+
+        pub witnesses(): List[Witness] ->
+            case metadata { Some(info) -> info.witnesses; None -> [] }.
+
+        pub readers(): List[FieldWitness] ->
+            case metadata { Some(info) -> info.readers; None -> [] }.
+
+        pub groups(): List[Call] ->
+            case metadata { Some(info) -> info.groups; None -> [] }.
+
+        pub has_evidence(): Bool ->
+            case metadata {
+                None -> false;
+                Some(info) -> not info.witnesses.is_empty() or not info.readers.is_empty()
+            }.
+    }
 }.
 
 /**
- * Repeated calls in one module can share a checked decision. The address
- * only locates a candidate. Compare the entire decision, including trait
- * slots and receiver bindings, and keep each call's own instantiation.
+ * Keep ordinary calls small. Use the same empty representation during
+ * initial resolution, callback inference and constraint solving.
  */
-pub share_decisions(sites: Map[Int, Call]): Map[Int, Call] ->
-    share(sites.iterator(), Map[{Int, Int}, Decision](), Map[Int, Call]()).
+pub details(explicit: Option[ExplicitArguments] = None, open_receiver: Bool = false,
+    defaults: List[FieldDefault] = [], witnesses: List[Witness] = [],
+    readers: List[FieldWitness] = [], groups: List[Call] = []): Option[CallMetadata] ->
+    if {
+        explicit == None and not open_receiver and defaults.is_empty() and witnesses.is_empty()
+            and readers.is_empty() and groups.is_empty() -> None;
+        _ -> Some(CallMetadata {explicit, open_receiver, defaults, witnesses, readers, groups})
+    }.
 
-share(items: Iterator[{Int, Call}], seen: Map[{Int, Int}, Decision], sites: Map[Int, Call]): Map[Int, Call] ->
-    case items.next() {
-        None -> sites;
-        Some({value: {id, call}, next}) ->
+pub solved(call: Call, instance: Option[Instantiation], witnesses: List[Witness], readers: List[FieldWitness]): Call ->
+    let metadata = case call.metadata {
+        None -> details(witnesses = witnesses, readers = readers);
+        Some(info) -> details(info.explicit, info.open_receiver, info.defaults, witnesses, readers, info.groups)
+    };
+    call {instance, metadata}.
+
+/**
+ * The address only locates a candidate. Compare the entire decision,
+ * including trait slots and receiver bindings. Even with the same
+ * decision, generic arguments and inferred results can differ.
+ */
+pub share_decisions(sites: Map[Int, Call], before: Map[Int, Call] = Map[Int, Call]()): Map[Int, Call] ->
+    let current = sites.entries();
+    let previous = before.entries();
+    if {
+        current.is_empty() -> sites;
+        current == previous -> before;
+        _ -> share(current, previous, Map[{Int, Int}, Call](), [])
+    }.
+
+/**
+ * Only the new sequence determines membership and order. A moved target
+ * changes the decision even when all local argument IDs stay the same.
+ * Offer the resulting call to the same decision pool on every revision.
+ */
+share(items: List[{Int, Call}], before: List[{Int, Call}], seen: Map[{Int, Int}, Call],
+    sites: List[{Int, Call}]): Map[Int, Call] ->
+    case items {
+        [] -> sites.to_map();
+        [entry | next] ->
+            let {id, current} = entry;
+            let {pair, rest, kept} = case before {
+                [] -> {entry, before, false};
+                [old | more] where old == entry -> {old, more, true};
+                [{key, prior} | more] where key == id and prior.arguments == current.arguments ->
+                    let instance = if { prior.instance == current.instance -> prior.instance; _ -> current.instance };
+                    {{key, current {arguments: prior.arguments, instance}}, more, false};
+                [_ | more] -> {entry, more, false}
+            };
+            let {_, call} = pair;
             let selected = case call.decision.target {
-                None -> call;
+                None -> pair;
                 Some(target) ->
                     let key = {target.module_id, target.function};
                     case seen.get(key) {
-                        None -> (seen.put(key, call.decision); call);
-                        Some(decision) where decision == call.decision -> call {decision};
-                        _ -> call
+                        None -> (seen.put(key, call); pair);
+                        Some(other) where not kept and other.decision == call.decision ->
+                            let instance = if { other.instance == call.instance -> other.instance; _ -> call.instance };
+                            {id, call {decision: other.decision, instance}};
+                        _ -> pair
                     }
             };
-            (sites.put(id, selected); share(next, seen, sites))
+            (sites.push(selected); share(next, rest, seen, sites))
     }.

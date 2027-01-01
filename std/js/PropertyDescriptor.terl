@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.PropertyDescriptor.
 
-pub opaque type PropertyDescriptor.
+pub opaque type PropertyDescriptor {
+    impl {
+        @compiler.intrinsic
+        pub configurable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PropertyDescriptor) configurable(): Option[Bool].
+        @compiler.intrinsic
+        pub enumerable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PropertyDescriptor) enumerable(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: PropertyDescriptor) writable(): Option[Bool].
+        @compiler.intrinsic
+        pub writable(): Option[Bool].
+    }
+}.

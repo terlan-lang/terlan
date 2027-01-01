@@ -14,16 +14,18 @@ import std.core.{Option}.
  */
 module std.js.Dom.SVGBoundingBoxOptions.
 
-pub opaque type SVGBoundingBoxOptions.
+pub opaque type SVGBoundingBoxOptions {
+    impl {
+        @compiler.intrinsic
+        pub clipped(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: SVGBoundingBoxOptions) clipped(): Option[Bool].
+        @compiler.intrinsic
+        pub fill(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: SVGBoundingBoxOptions) fill(): Option[Bool].
+        @compiler.intrinsic
+        pub markers(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: SVGBoundingBoxOptions) markers(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: SVGBoundingBoxOptions) stroke(): Option[Bool].
+        @compiler.intrinsic
+        pub stroke(): Option[Bool].
+    }
+}.

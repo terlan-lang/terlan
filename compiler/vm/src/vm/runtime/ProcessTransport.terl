@@ -1,0 +1,15 @@
+import std.system.Child.
+import std.vm.Bytes.
+
+/**
+ * Process operations for an embedded scheduler. Channels and binary
+ * ports share the transport's serial space and its close operation.
+ */
+module vm.runtime.ProcessTransport.
+
+pub struct ProcessTransport {
+    open_channel: (Child.Request, Int, Bool) -> Int,
+    open_port: (Child.Request) -> Int,
+    read_port: (Int, Int) -> {Int, Bytes},
+    write_port: (Int, Bytes, Int) -> Int,
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.VideoColorSpaceInit.
 
-pub opaque type VideoColorSpaceInit.
-
-@compiler.intrinsic
-pub (receiver: VideoColorSpaceInit) full_range(): std.core.Option[Bool].
+pub opaque type VideoColorSpaceInit {
+    impl {
+        @compiler.intrinsic
+        pub full_range(): std.core.Option[Bool].
+    }
+}.

@@ -21,58 +21,60 @@ module std.js.Dom.SVGTextPositioningElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement)
  */
-pub opaque type SVGTextPositioningElement.
+pub opaque type SVGTextPositioningElement {
+    impl {
+        /**
+         * The **`dx`** read-only property of the SVGTextPositioningElement interface describes the x-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/dx)
+         */
+        @compiler.intrinsic
+        pub dx(): SVGAnimatedLengthList.
 
-/**
- * The **`dx`** read-only property of the SVGTextPositioningElement interface describes the x-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/dx)
- */
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) dx(): SVGAnimatedLengthList.
+        /**
+         * The **`dy`** read-only property of the SVGTextPositioningElement interface describes the y-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/dy)
+         */
+        @compiler.intrinsic
+        pub dy(): SVGAnimatedLengthList.
 
-/**
- * The **`dy`** read-only property of the SVGTextPositioningElement interface describes the y-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/dy)
- */
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) dy(): SVGAnimatedLengthList.
+        /**
+         * The **`rotate`** read-only property of the SVGTextPositioningElement interface reflects the rotation of individual text glyphs, as specified by the rotate attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/rotate)
+         */
+        @compiler.intrinsic
+        pub rotate(): std.js.Dom.SVGAnimatedNumberList.
 
-/**
- * The **`rotate`** read-only property of the SVGTextPositioningElement interface reflects the rotation of individual text glyphs, as specified by the rotate attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/rotate)
- */
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) rotate(): std.js.Dom.SVGAnimatedNumberList.
+        /**
+         * The **`x`** read-only property of the SVGTextPositioningElement interface describes the x-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLengthList.
 
-/**
- * The **`x`** read-only property of the SVGTextPositioningElement interface describes the x-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) x(): SVGAnimatedLengthList.
+        /**
+         * The **`y`** read-only property of the SVGTextPositioningElement interface describes the y-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLengthList.
 
-/**
- * The **`y`** read-only property of the SVGTextPositioningElement interface describes the y-axis coordinate of the SVGTextElement or SVGTSpanElement as an SVGAnimatedLengthList.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGTextPositioningElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) y(): SVGAnimatedLengthList.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGTextPositioningElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

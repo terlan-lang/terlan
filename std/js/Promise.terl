@@ -19,7 +19,26 @@ module std.js.Promise.
  * Transformation: preserves JavaScript promise identity while keeping it
  * distinct from portable `std.core.Task`.
  */
-pub opaque type Promise[T].
+pub opaque type Promise[T] {
+    impl {
+        /**
+         * Converts a JavaScript-native promise into a portable task.
+         *
+         * Input: one `Promise[T]`.
+         * Output: one portable `Task[T]`.
+         * Transformation: asks the JavaScript target backend to observe the promise
+         * through Terlan's portable task contract.
+         */
+        @compiler.intrinsic
+        pub to_task(): Task[T].
+
+        /**
+         * Registers callbacks for the result or rejection of a JavaScript promise.
+         */
+        @compiler.intrinsic
+        pub observe(on_value: (T) -> Unit, on_error: (Unknown) -> Unit): Unit.
+    }
+}.
 
 /**
  * Converts a portable task into a JavaScript-native promise.
@@ -31,20 +50,3 @@ pub opaque type Promise[T].
  */
 @compiler.intrinsic
 pub from_task[T](task: Task[T]): Promise[T].
-
-/**
- * Converts a JavaScript-native promise into a portable task.
- *
- * Input: one `Promise[T]`.
- * Output: one portable `Task[T]`.
- * Transformation: asks the JavaScript target backend to observe the promise
- * through Terlan's portable task contract.
- */
-@compiler.intrinsic
-pub (promise: Promise[T]) to_task(): Task[T].
-
-/**
- * Registers callbacks for the result or rejection of a JavaScript promise.
- */
-@compiler.intrinsic
-pub (promise: Promise[T]) observe(on_value: (T) -> Unit, on_error: (Unknown) -> Unit): Unit.

@@ -21,68 +21,70 @@ module std.js.Dom.HTMLTableColElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement)
  */
-pub opaque type HTMLTableColElement.
+pub opaque type HTMLTableColElement {
+    impl {
+        /**
+         * The **`align`** property of the HTMLTableColElement interface is a string indicating how to horizontally align text in a table col column element.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/align)
+         */
+        @compiler.intrinsic
+        pub align(): JsString.
 
-/**
- * The **`align`** property of the HTMLTableColElement interface is a string indicating how to horizontally align text in a table col column element.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/align)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) align(): JsString.
+        /**
+         * The **`ch`** property of the HTMLTableColElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/ch)
+         */
+        @compiler.intrinsic
+        pub ch(): JsString.
 
-/**
- * The **`ch`** property of the HTMLTableColElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/ch)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) ch(): JsString.
+        /**
+         * The **`chOff`** property of the HTMLTableColElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/chOff)
+         */
+        @compiler.intrinsic
+        pub ch_off(): JsString.
 
-/**
- * The **`chOff`** property of the HTMLTableColElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/chOff)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) ch_off(): JsString.
+        /**
+         * The **`span`** read-only property of the HTMLTableColElement interface represents the number of columns this col or colgroup must span; this lets the column occupy space across multiple columns of the table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/span)
+         */
+        @compiler.intrinsic
+        pub span(): std.js.Number.JsNumber.
 
-/**
- * The **`span`** read-only property of the HTMLTableColElement interface represents the number of columns this col or colgroup must span; this lets the column occupy space across multiple columns of the table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/span)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) span(): std.js.Number.JsNumber.
+        /**
+         * The **`vAlign`** property of the HTMLTableColElement interface is a string indicating how to vertically align text in a table col column element.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/vAlign)
+         */
+        @compiler.intrinsic
+        pub v_align(): JsString.
 
-/**
- * The **`vAlign`** property of the HTMLTableColElement interface is a string indicating how to vertically align text in a table col column element.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableColElement/vAlign)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) v_align(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub width(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) width(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLTableColElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

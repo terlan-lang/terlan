@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 
 use crate::runtime::native_image::managed::{
-    encode_list_append_operation, encode_list_clear_operation, encode_list_concat_operation,
-    encode_list_empty_operation, encode_list_first_option_operation, encode_list_get_operation,
-    encode_list_is_empty_operation, encode_list_length_operation,
-    encode_list_rest_option_operation, encode_list_subtract_operation, SemanticTypeId,
+    encode_list_append_operation, encode_list_concat_operation, encode_list_empty_operation,
+    encode_list_first_option_operation, encode_list_get_operation, encode_list_is_empty_operation,
+    encode_list_length_operation, encode_list_rest_option_operation, SemanticTypeId,
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
@@ -72,9 +71,7 @@ pub(super) fn lower_list_intrinsic(
     }
     if matches!(
         intrinsic,
-        CorePrimitiveIntrinsic::ListPush
-            | CorePrimitiveIntrinsic::ListConcat
-            | CorePrimitiveIntrinsic::ListSubtract
+        CorePrimitiveIntrinsic::ListPush | CorePrimitiveIntrinsic::ListConcat
     ) && call.args.len() == 2
     {
         let list_semantic = match infer_native_type_with_constructors(
@@ -107,7 +104,6 @@ pub(super) fn lower_list_intrinsic(
         let encoded = match intrinsic {
             CorePrimitiveIntrinsic::ListPush => encode_list_append_operation(list_semantic),
             CorePrimitiveIntrinsic::ListConcat => encode_list_concat_operation(list_semantic),
-            CorePrimitiveIntrinsic::ListSubtract => encode_list_subtract_operation(list_semantic),
             _ => unreachable!("closed two-argument list intrinsic"),
         };
         return Ok(NativeExpr::ManagedOperation {
@@ -153,7 +149,6 @@ pub(super) fn lower_list_intrinsic(
             list_semantic,
             managed_semantic_from_type(&call.return_type)?,
         ),
-        CorePrimitiveIntrinsic::ListClear => encode_list_clear_operation(list_semantic),
         _ => {
             return Err(
                 "error[native_ir.list_intrinsic]: unsupported typed list intrinsic".to_string(),
@@ -176,12 +171,10 @@ pub(super) fn infer_list_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nati
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::ListNew
             | CorePrimitiveIntrinsic::ListConcat
-            | CorePrimitiveIntrinsic::ListSubtract
             | CorePrimitiveIntrinsic::ListFirst
             | CorePrimitiveIntrinsic::ListRest
             | CorePrimitiveIntrinsic::ListIterator
-            | CorePrimitiveIntrinsic::ListPush
-            | CorePrimitiveIntrinsic::ListClear,
+            | CorePrimitiveIntrinsic::ListPush,
         ) => NativeType::from_core(&call.return_type),
         _ => None,
     }

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.SVGURIReference.
 
-pub opaque type SVGURIReference.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAElement/href)
- */
-@compiler.intrinsic
-pub (receiver: SVGURIReference) href(): std.js.Dom.SVGAnimatedString.
+pub opaque type SVGURIReference {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAElement/href)
+         */
+        @compiler.intrinsic
+        pub href(): std.js.Dom.SVGAnimatedString.
+    }
+}.

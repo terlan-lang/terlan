@@ -1,8 +1,5 @@
 import std.core.Option.{None, Option}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Floating.
-import vm.backend.amd64.Quadrant.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Assembler, Floating, Quadrant, Value}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
 

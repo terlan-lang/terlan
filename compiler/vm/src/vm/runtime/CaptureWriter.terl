@@ -1,7 +1,7 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
-import vm.image.Codebook.
-import vm.image.Writer.
+import vm.image.{Codebook, Writer}.
 import vm.numeric.Binary64.
 import vm.runtime.CaptureKind.{CaptureKind, vocabulary}.
 import vm.runtime.Closure.
@@ -65,18 +65,22 @@ scalar(book: Codebook[CaptureKind], out: Writer, item: RuntimeValue): Option[Wri
 
 payload(book: Codebook[CaptureKind], sink: Sink, item: RuntimeValue, depth: Int): Option[Sink] ->
     case item {
-        RecordValue(key, data) -> fields(book, sink, CaptureKind.RECORD, Some(key), data.fields, depth);
-        VariantValue(key, data) -> fields(book, sink, CaptureKind.VARIANT, Some(key), data.fields, depth);
-        StructuralValue(data) -> fields(book, sink, CaptureKind.STRUCTURE, None, data.fields, depth);
-        TupleValue(data) -> fields(book, sink, CaptureKind.TUPLE, None, data.fields, depth);
+        RecordValue(key, data) -> fields(book, sink, CaptureKind.RECORD, Some(key), data, depth);
+        VariantValue(key, data) -> fields(book, sink, CaptureKind.VARIANT, Some(key), data, depth);
+        StructuralValue(data) -> fields(book, sink, CaptureKind.STRUCTURE, None, data, depth);
+        TupleValue(data) -> fields(book, sink, CaptureKind.TUPLE, None, data, depth);
         ListValue(data) -> fields(book, sink, CaptureKind.LIST, None, data.snapshot(), depth);
-        SetValue(data) -> fields(book, sink, CaptureKind.SET, None, data.order(data.entries.size()).snapshot(), depth);
-        MapValue(data) -> fields(book, sink, CaptureKind.MAP, None, data.order(data.entries.size()).snapshot(), depth);
+        SetValue(data) -> ordered(book, sink, CaptureKind.SET, data.view(), depth);
+        MapValue(data) -> ordered(book, sink, CaptureKind.MAP, data.view(), depth);
         _ -> case scalar(book, sink.out, item) {
             Some(out) -> Some(sink {out});
             None -> None
         }
     }.
+
+ordered(book: Codebook[CaptureKind], sink: Sink, kind: CaptureKind, view: RuntimeValue, depth: Int): Option[Sink] ->
+    when { Some(head) <- book.write(sink.out, kind) } else { _ -> None };
+    write_value(book, sink {out: head}, view, depth).
 
 write_value(book: Codebook[CaptureKind], sink: Sink, item: RuntimeValue, depth: Int): Option[Sink] ->
     when { true <- depth > 0 } else { _ -> None };
@@ -109,7 +113,7 @@ write_slots(book: Codebook[CaptureKind], sink: Sink, slots: Iterator[{Int, Runti
     case slots.next() {
         None where sink.refs.at == sink.refs.first.length() -> Some(sink.out);
         None -> None;
-        Some({value: {slot, item}, next}) -> when {
+        Some(Step({slot, item}, next)) -> when {
             Some(after) <- write_value(book, sink {out: sink.out.number(slot)}, item, 128)
         } else { _ -> None };
         write_slots(book, after, next)

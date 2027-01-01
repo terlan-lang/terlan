@@ -22,7 +22,7 @@ operation(body: Function, id: Int, op: Primitive): Bool ->
     when {
         Some(item) <- body.code.get(id);
         Op.INTRINSIC <- item.op;
-        Some(binding) <- item.intrinsic
+        Some(binding) <- item.intrinsic()
     } else { _ -> false };
     binding.operation == op.
 

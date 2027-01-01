@@ -1,0 +1,158 @@
+import frontend.bindings.Declarations.{member, rows, snake, text}.
+import frontend.bindings.rust.Graph.{Callable, Graph}.
+import frontend.bindings.rust.Types.{Context, Value, handle, valid_path}.
+import frontend.bindings.rust.{Rejection, Specialization}.
+import frontend.lexing.Lexer.{identifier_tag}.
+import frontend.syntax.Tag.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonNode, JsonNull, JsonObject, JsonText}.
+import vm.executable.NativeImport.{NativeImport, identifier_name, valid}.
+
+/**
+ * The same checked signature describes the Terlan declaration, VM grant
+ * and Rust invocation. Never copy a type spelling from rustdoc into code.
+ */
+module frontend.bindings.rust.Binding.
+
+pub struct Argument {
+    name: String,
+    value: Value,
+    slot: String,
+
+    impl {
+        pub expression(): String ->
+            let borrow = if { value.borrowed -> "&"; _ -> "" };
+            borrow + "read::<" + value.rust + ">(" + slot + ")?".
+
+        pub info(): JsonNode ->
+            JsonObject([{"name", JsonText(name)}, {"type", JsonText(value.local)}]).
+    }
+}.
+
+pub struct Binding {
+    path: String,
+    call: NativeImport,
+    receiver: String,
+    args: List[Argument],
+    output: Value,
+    writable: Bool,
+    release: Bool = false,
+
+    impl {
+        pub access(): String -> if { release -> "release"; output.handle -> "own"; _ -> "value" }.
+
+        pub info(): JsonNode ->
+            let kind = if { call.method -> "method"; _ -> "function" };
+            let target = if { call.method -> JsonText(receiver); _ -> JsonNull };
+            JsonObject([{"rust_path", JsonText(path)}, {"terlan_name", JsonText(call.member)},
+                {"kind", JsonText(kind)}, {"receiver", target},
+                {"parameters", JsonArray([arg.info() | arg <- args])}, {"result", JsonText(output.declaration())}]).
+
+        pub source(): String ->
+            let params = [arg.name + ": " + arg.value.local | arg <- args];
+            String.concat(["@compiler.native {", call.operation, "}\npub ", call.member, "(",
+                String.join(params, ", "), "): ", output.declaration(), "."]).
+
+        pub arm(): String ->
+            let slots = [arg.slot | arg <- args];
+            let keys = if { call.method -> ["id" | slots]; _ -> slots };
+            let head = String.concat(["        (\"", call.operation, "\", [", String.join(keys, ", "), "]) => {\n"]);
+            let kind = "\"" + call.owner + "." + receiver + "\"";
+            when { false <- release } else {
+                _ -> head + "            pool.release(id, " + kind + ")?;\n            Some(\"ok_unit\".into())\n        }"
+            };
+            let values = [arg.expression() | arg <- args];
+            let actual = if {
+                call.method -> [if { writable -> "pool.write(id, " + kind + ")?"; _ -> "pool.read(id, " + kind + ")?" } | values];
+                _ -> values
+            };
+            let invoke = "upstream::" + path + "(" + String.join(actual, ", ") + ")";
+            let body = if {
+                output.fallible -> "match " + invoke + " { Ok(v) => v, Err(_) => return failure() }";
+                _ -> invoke
+            };
+            let value = if { output.borrowed -> "v.to_owned()"; _ -> "v" };
+            let encode = if {
+                output.handle -> "pool.insert(" + value + ", \"" + call.owner + "." + output.local + "\")?";
+                _ -> "emit(" + value + ")?"
+            };
+            let result = if {
+                output.optional -> "match v { Some(v) => format!(\"some_{}\", " + encode + "), None => \"none\".into() }";
+                _ -> encode
+            };
+            let prefix = if { output.fallible -> "result_ok_"; _ -> "ok_" };
+            String.concat([head, "            let v = ", body, ";\n            let reply = ", result,
+                ";\n            Some(format!(\"", prefix, "{}\", reply))\n        }"]).
+    }
+}.
+
+pub disposal(owner: String, kind: String): Binding ->
+    let call = NativeImport(owner, "dispose", true, owner + "." + kind + ".dispose", [owner + "." + kind], "Unit", false);
+    Binding("", call, kind, [], Value("Unit", "()"), false, true).
+
+arguments(context: Context, inputs: List[JsonNode], names: Set[String], out: List[Argument]): Option[List[Argument]] ->
+    case inputs {
+        [] -> Some(out);
+        [JsonArray([JsonText(name), node]) | more] -> when {
+            true <- identifier_name(name) and identifier_tag(name) == Tag.NAME and not names.contains(name);
+            Some(value) <- context.convert(node, false)
+        } else { _ -> None };
+        let _name = names.add(name);
+        let _arg = out.push(Argument(name, value, "a" + out.length().to_string()));
+        arguments(context, more, names, out);
+        _ -> None
+    }.
+
+parameters(inputs: List[JsonNode], owner: String): Option[{String, Bool, List[JsonNode]}] ->
+    case inputs {
+        [JsonArray([JsonText("self"), ty]) | rest] -> when {
+            Some(target) <- handle(owner);
+            Some(ref) <- member(ty, "borrowed_ref");
+            Some(JsonBool(writable)) <- member(ref, "is_mutable");
+            Some(generic) <- member(ref, "type");
+            true <- text(generic, "generic") == Some("Self")
+        } else { _ -> None };
+        Some({target.local, writable, rest});
+        _ -> Some({"", false, inputs})
+    }.
+
+pub project(graph: Graph, module_name: String, item: Callable): Result[Binding, Rejection] ->
+    when { None <- item.rejection } else { Some(reason) -> Err(reason) };
+    let fun = item.function;
+    when {
+        true <- valid_path(item.path) and item.path.byte_size() <= 384;
+        Some(header) <- member(fun, "header");
+        true <- member(header, "is_unsafe") == Some(JsonBool(false));
+        true <- member(header, "is_async") == Some(JsonBool(false));
+        true <- text(header, "abi") == Some("Rust");
+        Some(sig) <- member(fun, "sig");
+        true <- member(sig, "is_c_variadic") == Some(JsonBool(false))
+    } else { _ -> Err(Rejection.CALLABLE) };
+    when { Some(strings) <- Specialization.strings(graph.paths, graph.conversions, fun, sig) } else { _ -> Err(Rejection.GENERIC) };
+    let context = Context(graph, item.owner, strings);
+    when {
+        Some(JsonArray(raw)) <- member(sig, "inputs");
+        true <- raw.length() <= 128;
+        Some({receiver, writable, inputs}) <- parameters(raw, item.owner);
+        Some(args) <- arguments(context, inputs, Set[String](), [])
+    } else { _ -> Err(Rejection.PARAMETER) };
+    when {
+        Some(node) <- member(sig, "output");
+        Some(output) <- context.convert(node, true)
+    } else { _ -> Err(Rejection.RESULT) };
+    let method = receiver != "";
+    let name = if {
+        method -> item.name;
+        _ -> String.join([snake(part, 0, "") | part <- item.path.split("::")], "_")
+    };
+    let params = [arg.value.local | arg <- args];
+    let wire = if { method -> [module_name + "." + receiver | params]; _ -> params };
+    let operation = module_name + "." + item.path.replace("::", ".");
+    let call = NativeImport(module_name, name, method, operation, wire, output.wire(module_name), output.fallible);
+    when {
+        true <- call.valid() and identifier_tag(name) == Tag.NAME;
+        false <- item.name == "dispose" and item.owner != ""
+    } else { _ -> Err(Rejection.NAME) };
+    Ok(Binding(item.path, call, receiver, args, output, writable)).

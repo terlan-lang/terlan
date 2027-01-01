@@ -17,20 +17,22 @@ module std.js.Dom.TextTrackCueList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackCueList)
  */
-pub opaque type TextTrackCueList.
+pub opaque type TextTrackCueList {
+    impl {
+        /**
+         * The **`length`** read-only property of the TextTrackCueList interface returns the number of cues in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackCueList/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The **`length`** read-only property of the TextTrackCueList interface returns the number of cues in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackCueList/length)
- */
-@compiler.intrinsic
-pub (receiver: TextTrackCueList) length(): std.js.Number.JsNumber.
-
-/**
- * The **`getCueById()`** method of the TextTrackCueList interface returns the first VTTCue in the list represented by the `TextTrackCueList` object whose identifier matches the value of `id`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackCueList/getCueById)
- */
-@compiler.intrinsic
-pub (receiver: TextTrackCueList) get_cue_by_id(id: std.js.String.JsString): std.core.Option[std.js.Dom.TextTrackCue].
+        /**
+         * The **`getCueById()`** method of the TextTrackCueList interface returns the first VTTCue in the list represented by the `TextTrackCueList` object whose identifier matches the value of `id`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackCueList/getCueById)
+         */
+        @compiler.intrinsic
+        pub get_cue_by_id(id: std.js.String.JsString): std.core.Option[std.js.Dom.TextTrackCue].
+    }
+}.

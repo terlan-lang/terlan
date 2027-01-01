@@ -36,110 +36,218 @@ pub struct Request {
     #cookies: List[String],
     #body_file_path: String,
     #context: Option[RequestContext],
+
+    impl {
+        /**
+         * Builds an in-memory request for direct handler and middleware execution.
+         * Headers are normalized like parsed request metadata. Route parameters and
+         * query text are supplied explicitly; this constructor does not match routes,
+         * parse an HTTP message, or allocate a temporary body file.
+         */
+        pub constructor {
+            (method: String = "GET", path: String = "/", headers: List[{String, String}] = [], params: List[{String, String}] = [], query_string: String = "", body: String = ""): Request ->
+                let normalized = normalized_headers(headers);
+                Request {
+                    #method: method,
+                    #path: path,
+                    #params: params,
+                    #body: body,
+                    #query_string: query_string,
+                    #headers: normalized,
+                    #cookies: cookie_headers(normalized),
+                    #body_file_path: "",
+                    #context: None,
+                }
+        }.
+
+        /**
+         * Host-supplied identity and validated trace metadata for this request.
+         * In-memory requests have no host context unless a fixture supplies one.
+         * This immutable snapshot does not contain application services or live
+         * deadline/cancellation state.
+         */
+        pub context(): Option[RequestContext] ->
+            #context.
+
+        /**
+         * Supplies explicit identity for direct tests or an application-owned request.
+         */
+        pub with_context(context: RequestContext): Request ->
+            Request {
+                #method: #method,
+                #path: #path,
+                #params: #params,
+                #body: #body,
+                #query_string: #query_string,
+                #headers: #headers,
+                #cookies: #cookies,
+                #body_file_path: #body_file_path,
+                #context: Some(context),
+            }.
+
+        /**
+         * Returns the HTTP method.
+         *
+         * Input: one `Request` receiver.
+         * Output: the request method, such as `"GET"` or `"POST"`.
+         * Transformation: reads server-owned request metadata without exposing the
+         * concrete request implementation.
+         */
+        pub method(): String ->
+            #method.
+
+        /**
+         * Returns the request path.
+         *
+         * Input: one `Request` receiver.
+         * Output: the URL path without query text.
+         * Transformation: reads server-owned request metadata without exposing the
+         * concrete request implementation.
+         */
+        pub path(): String ->
+            #path.
+
+        /**
+         * Returns a route parameter value.
+         *
+         * Input: one `Request` receiver and one parameter name.
+         * Output: `Some(value)` when the matched route captured `name`, otherwise
+         * `None`.
+         * Transformation: reads decoded route parameters captured by the generated
+         * router manifest, retaining the last value for a repeated name.
+         */
+        pub param(name: String): Option[String] ->
+            last_value(#params, name, None).
+
+        /**
+         * Returns a query parameter value.
+         *
+         * Input: one `Request` receiver and one query parameter name.
+         * Output: `Some(value)` when the request query included `name`, otherwise
+         * `None`.
+         * Transformation: selects the last decoded pair for the exact name in Terlan.
+         * Empty values remain present. Decoding runs only when queried, through
+         * std.net.Uri's maintained codec; ingress stores only the original text.
+         */
+        pub query(name: String): Option[String] ->
+            if {
+                #query_string == "" -> None;
+                _ -> last_value(Uri.query_pairs(#query_string), name, None)
+            }.
+
+        /**
+         * Returns the raw query string.
+         *
+         * Input: one `Request` receiver.
+         * Output: the raw query text without the leading `?`, or an empty string when
+         * the request has no query string.
+         * Transformation: reads server-supplied query metadata without decoding or
+         * splitting it, so handlers can preserve the exact incoming query text when
+         * needed.
+         */
+        pub query_string(): String ->
+            #query_string.
+
+        /**
+         * Returns a request header value.
+         *
+         * Input: one `Request` receiver and one header name.
+         * Output: `Some(value)` when the request included a header named `name`,
+         * otherwise `None`.
+         * Transformation: reads normalized request-header metadata supplied by the
+         * server bridge, selecting the last value for the normalized ASCII name.
+         */
+        pub header(name: String): Option[String] ->
+            if {
+                name.byte_size() == name.length() -> last_value(#headers, name.lowercase(), None);
+                _ -> None
+            }.
+
+        /**
+         * Returns a request cookie value.
+         *
+         * Input: one `Request` receiver and one cookie name.
+         * Output: `Some(value)` when the request included a cookie named `name`,
+         * otherwise `None`.
+         * Transformation: uses the same source-owned first-value policy as the jar.
+         */
+        pub cookie(name: String): Option[String] ->
+            cookies().get(name).
+
+        /**
+         * Returns the request-scoped cookie jar.
+         *
+         * Input: one `Request` receiver.
+         * Output: a fresh source-owned `Cookies.Jar` for reading incoming cookies
+         * and recording response cookie mutations.
+         * Transformation: initializes an empty pending-header list in Terlan from the
+         * raw Cookie headers. The first header wins, including an
+         * empty or invalid header; within it, the first value per case-sensitive name
+         * wins. Terlan selects the header before calling the maintained decoder;
+         * unselected headers are never decoded. Duplicate precedence is source-owned.
+         * Separate calls never share outgoing mutations.
+         */
+        pub cookies(): Jar ->
+            case #cookies {
+                [] -> Cookies.from_pairs([]);
+                [header | _] -> Cookies.parse(header)
+            }.
+
+        /**
+         * Returns the request body as text.
+         *
+         * Input: one `Request` receiver.
+         * Output: the raw UTF-8 body text captured by the server bridge.
+         * Transformation: reads target-owned request body storage without parsing it
+         * as JSON or form data.
+         */
+        pub body_text(): String ->
+            #body.
+
+        /**
+         * Returns the server-owned temporary file path for a binary request body.
+         *
+         * Input: one `Request` receiver.
+         * Output: an absolute temporary path, or an empty string when the request body
+         * was materialized as UTF-8 text.
+         * Transformation: exposes only the path allocated by the server for this
+         * request; the server removes the file after the handler completes.
+         */
+        pub body_file_path(): String ->
+            #body_file_path.
+
+        /**
+         * Parses the request body as JSON.
+         *
+         * Input: one `Request` receiver.
+         * Output: `Ok(json)` when the body is present and valid JSON, otherwise
+         * `Err(Error)`.
+         * Transformation: reads the target-owned request body, delegates JSON parsing
+         * to the native JSON capability, and normalizes body/parse failures into a
+         * portable core error.
+         */
+        pub body_json(): Result[Json, Error] ->
+            case Json.parse(body_text()) {
+                Ok(value) -> Ok(value);
+                Err(reason) -> Err(Error(InvalidBody, reason.message))
+            }.
+
+        /**
+         * Route captures replace any parameters supplied by the test caller.
+         */
+        pub with_params(params: List[{String, String}]): Request ->
+            Request {
+                #method: #method, #path: #path, #params: params, #body: #body, #query_string: #query_string,
+                #headers: #headers, #cookies: #cookies, #body_file_path: #body_file_path, #context: #context,
+            }.
+    }
 }.
-
-/**
- * Builds an in-memory request for direct handler and middleware execution.
- * Headers are normalized like parsed request metadata. Route parameters and
- * query text are supplied explicitly; this constructor does not match routes,
- * parse an HTTP message, or allocate a temporary body file.
- */
-pub constructor Request {
-    (method: String = "GET", path: String = "/", headers: List[{String, String}] = [], params: List[{String, String}] = [], query_string: String = "", body: String = ""): Request ->
-        let normalized = normalized_headers(headers);
-        Request {
-            #method: method,
-            #path: path,
-            #params: params,
-            #body: body,
-            #query_string: query_string,
-            #headers: normalized,
-            #cookies: cookie_headers(normalized),
-            #body_file_path: "",
-            #context: None,
-        }
-}.
-
-/**
- * Host-supplied identity and validated trace metadata for this request.
- * In-memory requests have no host context unless a fixture supplies one.
- * This immutable snapshot does not contain application services or live
- * deadline/cancellation state.
- */
-pub (request: Request) context(): Option[RequestContext] ->
-    request.#context.
-
-/**
- * Supplies explicit identity for direct tests or an application-owned request.
- */
-pub (request: Request) with_context(context: RequestContext): Request ->
-    Request {
-        #method: request.#method,
-        #path: request.#path,
-        #params: request.#params,
-        #body: request.#body,
-        #query_string: request.#query_string,
-        #headers: request.#headers,
-        #cookies: request.#cookies,
-        #body_file_path: request.#body_file_path,
-        #context: Some(context),
-    }.
 
 normalized_headers(headers: List[{String, String}]): List[{String, String}] ->
     [{name.lowercase(), value} | {name, value} <- headers].
 
 cookie_headers(headers: List[{String, String}]): List[String] ->
     [value | {name, value} <- headers, name == "cookie"].
-
-/**
- * Returns the HTTP method.
- *
- * Input: one `Request` receiver.
- * Output: the request method, such as `"GET"` or `"POST"`.
- * Transformation: reads server-owned request metadata without exposing the
- * concrete request implementation.
- */
-pub (request: Request) method(): String ->
-    request.#method.
-
-/**
- * Returns the request path.
- *
- * Input: one `Request` receiver.
- * Output: the URL path without query text.
- * Transformation: reads server-owned request metadata without exposing the
- * concrete request implementation.
- */
-pub (request: Request) path(): String ->
-    request.#path.
-
-/**
- * Returns a route parameter value.
- *
- * Input: one `Request` receiver and one parameter name.
- * Output: `Some(value)` when the matched route captured `name`, otherwise
- * `None`.
- * Transformation: reads decoded route parameters captured by the generated
- * router manifest, retaining the last value for a repeated name.
- */
-pub (request: Request) param(name: String): Option[String] ->
-    last_value(request.#params, name, None).
-
-/**
- * Returns a query parameter value.
- *
- * Input: one `Request` receiver and one query parameter name.
- * Output: `Some(value)` when the request query included `name`, otherwise
- * `None`.
- * Transformation: selects the last decoded pair for the exact name in Terlan.
- * Empty values remain present. Decoding runs only when queried, through
- * std.net.Uri's maintained codec; ingress stores only the original text.
- */
-pub (request: Request) query(name: String): Option[String] ->
-    if {
-        request.#query_string == "" -> None;
-        _ -> last_value(Uri.query_pairs(request.#query_string), name, None)
-    }.
 
 last_value(pairs: List[{String, String}], name: String, initial: Option[String]): Option[String] ->
     case pairs {
@@ -149,101 +257,4 @@ last_value(pairs: List[{String, String}], name: String, initial: Option[String])
                 key == name -> last_value(rest, name, Some(value));
                 _ -> last_value(rest, name, initial)
             }
-    }.
-
-/**
- * Returns the raw query string.
- *
- * Input: one `Request` receiver.
- * Output: the raw query text without the leading `?`, or an empty string when
- * the request has no query string.
- * Transformation: reads server-supplied query metadata without decoding or
- * splitting it, so handlers can preserve the exact incoming query text when
- * needed.
- */
-pub (request: Request) query_string(): String ->
-    request.#query_string.
-
-/**
- * Returns a request header value.
- *
- * Input: one `Request` receiver and one header name.
- * Output: `Some(value)` when the request included a header named `name`,
- * otherwise `None`.
- * Transformation: reads normalized request-header metadata supplied by the
- * server bridge, selecting the last value for the normalized ASCII name.
- */
-pub (request: Request) header(name: String): Option[String] ->
-    if {
-        name.byte_size() == name.length() -> last_value(request.#headers, name.lowercase(), None);
-        _ -> None
-    }.
-
-/**
- * Returns a request cookie value.
- *
- * Input: one `Request` receiver and one cookie name.
- * Output: `Some(value)` when the request included a cookie named `name`,
- * otherwise `None`.
- * Transformation: uses the same source-owned first-value policy as the jar.
- */
-pub (request: Request) cookie(name: String): Option[String] ->
-    request.cookies().get(name).
-
-/**
- * Returns the request-scoped cookie jar.
- *
- * Input: one `Request` receiver.
- * Output: a fresh source-owned `Cookies.Jar` for reading incoming cookies
- * and recording response cookie mutations.
- * Transformation: initializes an empty pending-header list in Terlan from the
- * raw Cookie headers. The first header wins, including an
- * empty or invalid header; within it, the first value per case-sensitive name
- * wins. Terlan selects the header before calling the maintained decoder;
- * unselected headers are never decoded. Duplicate precedence is source-owned.
- * Separate calls never share outgoing mutations.
- */
-pub (request: Request) cookies(): Jar ->
-    case request.#cookies {
-        [] -> Cookies.from_pairs([]);
-        [header | _] -> Cookies.parse(header)
-    }.
-
-/**
- * Returns the request body as text.
- *
- * Input: one `Request` receiver.
- * Output: the raw UTF-8 body text captured by the server bridge.
- * Transformation: reads target-owned request body storage without parsing it
- * as JSON or form data.
- */
-pub (request: Request) body_text(): String ->
-    request.#body.
-
-/**
- * Returns the server-owned temporary file path for a binary request body.
- *
- * Input: one `Request` receiver.
- * Output: an absolute temporary path, or an empty string when the request body
- * was materialized as UTF-8 text.
- * Transformation: exposes only the path allocated by the server for this
- * request; the server removes the file after the handler completes.
- */
-pub (request: Request) body_file_path(): String ->
-    request.#body_file_path.
-
-/**
- * Parses the request body as JSON.
- *
- * Input: one `Request` receiver.
- * Output: `Ok(json)` when the body is present and valid JSON, otherwise
- * `Err(Error)`.
- * Transformation: reads the target-owned request body, delegates JSON parsing
- * to the native JSON capability, and normalizes body/parse failures into a
- * portable core error.
- */
-pub (request: Request) body_json(): Result[Json, Error] ->
-    case Json.parse(request.body_text()) {
-        Ok(value) -> Ok(value);
-        Err(reason) -> Err(Error(InvalidBody, reason.message))
     }.

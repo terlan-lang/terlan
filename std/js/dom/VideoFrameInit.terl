@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.VideoFrameInit.
 
-pub opaque type VideoFrameInit.
+pub opaque type VideoFrameInit {
+    impl {
+        @compiler.intrinsic
+        pub display_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameInit) display_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub display_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameInit) display_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameInit) duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub timestamp(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameInit) timestamp(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: VideoFrameInit) visible_rect(): Option[std.js.Dom.DOMRectInit].
+        @compiler.intrinsic
+        pub visible_rect(): Option[std.js.Dom.DOMRectInit].
+    }
+}.

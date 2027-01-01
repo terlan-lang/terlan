@@ -2,6 +2,7 @@ import frontend.driver.Compiler.
 import frontend.linking.Modules.{Failure, Source, read}.
 import frontend.linking.Package.{RootScan, project_roots}.
 import frontend.linking.ProjectFiles.
+import frontend.packages.Discovery.{plan}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits, defaults}.
 import std.core.Option.{None, Option, Some}.
@@ -99,15 +100,15 @@ isolated(path: String, limits: Limits): Result[Source, Failure] ->
 pub isolated_build_keeps_only_the_requested_snapshot(): Bool ->
     let path = "../programs/inputs/prepared/CounterMain.terl";
     when {
-        Err(_) <- Compiler.prepare_parsed(["--session", "--std", "missing", path], isolated);
-        Err(_) <- Compiler.prepare_parsed(["--build", "--invalid"], isolated);
-        Ok(build) <- Compiler.prepare_parsed(["--build", "unpublished", path, path], isolated);
+        Err(_) <- Compiler.prepare_parsed(["--session", "--std", "missing", path], plan, isolated);
+        Err(_) <- Compiler.prepare_parsed(["--build", "--invalid"], plan, isolated);
+        Ok(build) <- Compiler.prepare_parsed(["--build", "unpublished", path, path], plan, isolated);
         Some(files) <- build.snapshot();
         [source] <- files.sources;
         Ok(linked) <- build.link();
         Ok(generating) <- linked.start_lower();
         Ok(_) <- generating.encode();
-        Err(issue) <- Compiler.prepare_parsed(["--build-tests", "unpublished", path],
+        Err(issue) <- Compiler.prepare_parsed(["--build-tests", "unpublished", path], plan,
             (file: String, budget: Limits) -> read(file, "module broken.Main. pub x(: Bool -> .", budget))
     } else { _ -> false };
     files.scans == 1 and source.path == path and source.doc.text.starts_with("module saved.Main.")

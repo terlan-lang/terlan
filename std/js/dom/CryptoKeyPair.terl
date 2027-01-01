@@ -14,10 +14,12 @@ import std.js.Dom.{CryptoKey}.
  */
 module std.js.Dom.CryptoKeyPair.
 
-pub opaque type CryptoKeyPair.
+pub opaque type CryptoKeyPair {
+    impl {
+        @compiler.intrinsic
+        pub private_key(): CryptoKey.
 
-@compiler.intrinsic
-pub (receiver: CryptoKeyPair) private_key(): CryptoKey.
-
-@compiler.intrinsic
-pub (receiver: CryptoKeyPair) public_key(): CryptoKey.
+        @compiler.intrinsic
+        pub public_key(): CryptoKey.
+    }
+}.

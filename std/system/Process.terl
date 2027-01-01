@@ -3,6 +3,8 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
 import std.system.Child.
+import std.system.Child.{Exited, Failed, Pending, Stderr, Stdout}.
+import std.system.FrameReader.{FrameReader, Overflow, reader as new_reader}.
 import std.vm.Bytes.
 
 /**
@@ -36,6 +38,121 @@ pub struct Command {
     stdin: String = "",
     timeout_ms: Int = 60_000,
     output_limit_bytes: Int = 1_048_576,
+
+    impl {
+        /**
+         * Selects the child working directory.
+         */
+        pub with_working_directory(path: String): Command ->
+            Command {
+                program, arguments, environment, removed_environment, stdin, timeout_ms,
+                output_limit_bytes,
+                working_directory: Some(path)}.
+
+        /**
+         * Replaces the environment keys removed from the inherited child context.
+         * Entries supplied by `with_environment` are applied afterward and therefore
+         * remain authoritative when the same key appears in both lists.
+         */
+        pub without_environment(keys: List[String]): Command ->
+            Command {
+                program, arguments, working_directory, environment, stdin, timeout_ms,
+                output_limit_bytes,
+                removed_environment: keys}.
+
+        /**
+         * Selects a capture bound from 1 through `maximum_output_bytes(limits())`.
+         */
+        pub with_output_limit_bytes(limit: Int): Command ->
+            Command {
+                program, arguments, working_directory, environment, removed_environment, stdin,
+                timeout_ms,
+                output_limit_bytes: limit}.
+
+        /**
+         * Executes one bounded command through the VM-owned process capability.
+         * Grant `--allow-process` only to trusted code. Children inherit the full host
+         * environment and filesystem access, independently of VM file grants.
+         * The Linux supervisor reaps descendants before returning, including
+         * workers that start a new session. This requires Linux procfs and
+         * pidfd support. Launch only trusted commands.
+         * The request deadline also covers draining standard streams after child exit.
+         */
+        pub run(): Result[Output, ProcessError] ->
+            when { Some({limit, timeout, input, directory, env, argv}) <- request() } else {
+                _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", program))
+            };
+            completed(Child.capture(argv, env, directory, input, timeout, limit)).
+
+        /**
+         * Run one command and retain the kernel's wait result. Errors before
+         * supervision and denied launches cannot produce an observation.
+         */
+        pub observe(): Result[Observation, ProcessError] ->
+            when { Some({limit, timeout, input, directory, env, argv}) <- request() } else {
+                _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", program))
+            };
+            let {status, output, errors, owner, supervisor, spawned, reaped} =
+                Child.observe(argv, env, directory, input, timeout, limit);
+            when {
+                true <- owner > 0 and supervisor > 0 and supervisor != owner;
+                true <- spawned >= 0 and reaped >= spawned
+            } else {
+                _ -> Err(failure(program, if { status < -1 -> status; _ -> -2 }))
+            };
+            Ok(Observation(owner, supervisor, spawned, reaped, completed({status, output, errors}))).
+
+        /**
+         * Validate and encode a command for the shared child-process boundary.
+         */
+        pub request(): Option[Child.Request] ->
+            let bounds = limits();
+            when {
+                true <- program != "" and timeout_ms > 0 and timeout_ms <= bounds.maximum_timeout_ms;
+                true <- output_limit_bytes > 0 and output_limit_bytes <= bounds.maximum_output_bytes;
+                true <- stdin.byte_size() <= bounds.maximum_stdin_bytes;
+                separator <- Bytes.from_list([0]);
+                Ok(nul) <- separator.to_utf8();
+                directory <- case working_directory { None -> ""; Some(path) -> path };
+                false <- directory.contains(nul) or working_directory == Some("");
+                Some(argv) <- vector([program | arguments], nul, separator, []);
+                Some(deleted) <- removals(removed_environment, []);
+                Some(entries) <- overlay(environment, deleted);
+                Some(env) <- vector(entries, nul, separator, [])
+            } else { _ -> None };
+            Some({output_limit_bytes, timeout_ms, stdin, directory, env, argv}).
+
+        completed(reply: Child.Response): Result[Output, ProcessError] ->
+            let {status, output, errors} = reply;
+            if {
+                status < -1 -> Err(failure(program, status));
+                _ -> Ok(Output(status, decoded(output), decoded(errors)))
+            }.
+
+        open_channel(chunk: Int, staged: Bool): Result[Stream, ProcessError] ->
+            when {
+                true <- chunk > 0 and chunk <= 65_536;
+                Some(input) <- request()
+            } else { _ -> Err(failure(program, -5)) };
+            channel(program, Child.open_channel(input, chunk, staged)).
+
+        /**
+         * Start a child with one bounded buffer per pipe. The combined output
+         * limit and wall-clock deadline apply throughout the child lifetime.
+         */
+        pub stream(chunk_bytes: Int): Result[Stream, ProcessError] ->
+            open_channel(chunk_bytes, false).
+
+        /**
+         * Keep stdin open for requests that depend on earlier responses.
+         * Start with empty stdin and supply the first request through exchange.
+         */
+        pub interactive(chunk_bytes: Int): Result[Stream, ProcessError] ->
+            if {
+                stdin == "" -> open_channel(chunk_bytes, true);
+                _ -> Err(failure(program, -5))
+            }.
+    }
 }.
 
 /**
@@ -110,6 +227,28 @@ pub struct FramedRequest {
     command: Command,
     exchanges: List[FramedExchange],
     length_header: String,
+
+    impl {
+        /**
+         * Validate the entire protocol before launch. The channel owns one
+         * immutable input snapshot and a single deadline across all exchanges.
+         */
+        pub run_length_framed(): Result[FramedOutput, ProcessError] ->
+            let local_command = command;
+            let bounds = limits();
+            let prefix = local_command.stdin.byte_size();
+            when {
+                true <- prefix <= bounds.maximum_stdin_bytes and exchanges.length() <= bounds.maximum_framed_exchanges;
+                Some(reader) <- new_reader(length_header, local_command.output_limit_bytes);
+                Some(input) <- validate(exchanges, [local_command.stdin], bounds.maximum_stdin_bytes - prefix, bounds.maximum_framed_responses)
+            } else { _ -> Err(failure(local_command.program, -5)) };
+            when {
+                Ok(stream) <- local_command.with_stdin(input).open_channel(65_536, true)
+            } else { Err(issue) -> Err(issue) };
+            let result = Session {stream, reader, pending: exchanges}.receive_frames(prefix);
+            let _closed = stream.close();
+            result.
+    }
 }.
 
 /**
@@ -244,24 +383,10 @@ pub (command: Command) with_arguments(arguments: List[String]): Command ->
     command {arguments}.
 
 /**
- * Selects the child working directory.
- */
-pub (command: Command) with_working_directory(path: String): Command ->
-    command {working_directory: Some(path)}.
-
-/**
  * Replaces the environment overlay without clearing inherited variables.
  */
 pub (command: Command) with_environment(environment: List[EnvironmentEntry]): Command ->
     command {environment}.
-
-/**
- * Replaces the environment keys removed from the inherited child context.
- * Entries supplied by `with_environment` are applied afterward and therefore
- * remain authoritative when the same key appears in both lists.
- */
-pub (command: Command) without_environment(keys: List[String]): Command ->
-    command {removed_environment: keys}.
 
 /**
  * Supplies bounded UTF-8 standard input.
@@ -276,50 +401,17 @@ pub (command: Command) with_timeout_ms(timeout_ms: Int): Command ->
     command {timeout_ms}.
 
 /**
- * Selects a capture bound from 1 through `maximum_output_bytes(limits())`.
+ * The OS supervisor belongs to the calling process and reaps the command
+ * tree. Durations use one monotonic origin before fork. The supervisor
+ * can be reaped even if exec failed or the deadline expired.
  */
-pub (command: Command) with_output_limit_bytes(limit: Int): Command ->
-    command {output_limit_bytes: limit}.
-
-/**
- * Executes one bounded command through the VM-owned process capability.
- * Grant `--allow-process` only to trusted code. Children inherit the full host
- * environment and filesystem access, independently of VM file grants.
- * On Linux/macOS, background children in the command's process group are
- * terminated when the command exits or the request fails. This is not a
- * daemon-launch API or a sandbox for programs that deliberately detach.
- * The request deadline also covers draining standard streams after child exit.
- * A peer in another process group cannot keep those pipe reads/writes blocked
- * beyond the deadline; terminating that peer is not guaranteed by this API.
- */
-pub (command: Command) run(): Result[Output, ProcessError] ->
-    when { Some({limit, timeout, input, directory, env, argv}) <- command.request() } else {
-        _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", command.program))
-    };
-    command.completed(Child.capture(argv, env, directory, input, timeout, limit)).
-
-(command: Command) request(): Option[Child.Request] ->
-    let bounds = limits();
-    when {
-        true <- command.program != "" and command.timeout_ms > 0 and command.timeout_ms <= bounds.maximum_timeout_ms;
-        true <- command.output_limit_bytes > 0 and command.output_limit_bytes <= bounds.maximum_output_bytes;
-        true <- command.stdin.byte_size() <= bounds.maximum_stdin_bytes;
-        Ok(nul) <- Bytes.from_list([0]).to_utf8();
-        directory <- case command.working_directory { None -> ""; Some(path) -> path };
-        false <- directory.contains(nul) or command.working_directory == Some("");
-        Some(argv) <- vector([command.program | command.arguments], nul, []);
-        Some(deleted) <- removals(command.removed_environment, []);
-        Some(entries) <- overlay(command.environment, deleted);
-        Some(env) <- vector(entries, nul, [])
-    } else { _ -> None };
-    Some({command.output_limit_bytes, command.timeout_ms, command.stdin, directory, env, argv}).
-
-(command: Command) completed(reply: Child.Response): Result[Output, ProcessError] ->
-    let {status, output, errors} = reply;
-    if {
-        status < -1 -> Err(failure(command.program, status));
-        _ -> Ok(Output(status, decoded(output), decoded(errors)))
-    }.
+pub struct Observation {
+    owner_pid: Int,
+    supervisor_pid: Int,
+    spawned_ns: Int,
+    reaped_ns: Int,
+    result: Result[Output, ProcessError],
+}.
 
 failure(program: String, status: Int): ProcessError ->
     case status {
@@ -334,15 +426,26 @@ failure(program: String, status: Int): ProcessError ->
 /**
  * Preserve empty arguments, embedded whitespace and Unicode verbatim.
  * A NUL in a caller value must never create a second argument.
+ * Check two values per scan before inserting either terminator. This
+ * bounds the temporary buffer to one pair even for long argument lists.
  */
-vector(items: List[String], nul: String, parts: List[String]): Option[String] ->
+vector(items: List[String], nul: String, separator: Bytes, parts: List[String]): Option[String] ->
     case items {
         [] -> Some(String.concat(parts));
-        [value | more] where not value.contains(nul) ->
-            let _text = parts.push(value);
-            let _end = parts.push(nul);
-            vector(more, nul, parts);
-        _ -> None
+        [left, right | more] ->
+            if {
+                Bytes.from_utf8(left + right).contains(separator) -> None;
+                _ ->
+                    let _part = parts.push((left + nul) + (right + nul));
+                    vector(more, nul, separator, parts)
+            };
+        [value] ->
+            if {
+                Bytes.from_utf8(value).contains(separator) -> None;
+                _ ->
+                    let _part = parts.push(value + nul);
+                    Some(String.concat(parts))
+            }
     }.
 
 removals(keys: List[String], entries: List[String]): Option[List[String]] ->
@@ -416,10 +519,62 @@ pub batch_fail_fast(commands: List[Command], max_concurrency: Int): BatchRequest
     BatchRequest(commands = commands, max_concurrency = max_concurrency, fail_fast = true).
 
 /**
- * Executes one nominal bounded batch request through the VM capability.
+ * Each group owns at most max_concurrency children. Invalid commands
+ * retain their place and use a zero limit, rejected before opening pipes.
  */
-@compiler.intrinsic
-pub (request: BatchRequest) run_many(): Result[BatchOutput, ProcessError].
+group(commands: List[Command], count: Int, inputs: List[Child.Request]): List[Child.Request] ->
+    case commands {
+        [first | rest] where count > 0 ->
+            let input = case first.request() {
+                Some(valid) -> valid;
+                None -> {0, 0, "", "", "", ""}
+            };
+            let _slot = inputs.push(input);
+            group(rest, count - 1, inputs);
+        _ -> inputs
+    }.
+
+record(commands: List[Command], replies: List[Child.Response], results: List[BatchCompletion], failed: Bool)
+    : {List[Command], List[BatchCompletion], Bool} ->
+    case {commands, replies} {
+        {[command | rest], [reply | more]} ->
+            let {completion, bad} = case command.completed(reply) {
+                Ok(output) -> {BatchCompletion(Some(output), None), output.status != 0};
+                Err(issue) -> {BatchCompletion(None, Some(issue)), true}
+            };
+            let _slot = results.push(completion);
+            record(rest, more, results, failed or bad);
+        _ -> {commands, results, failed}
+    }.
+
+(request: BatchRequest) execute_groups(commands: List[Command], results: List[BatchCompletion], stopped: Bool): Result[BatchOutput, ProcessError] ->
+    case commands {
+        [] -> Ok(BatchOutput(results));
+        [command | rest] where stopped ->
+            let _slot = results.push(BatchCompletion(None, Some(failure(command.program, -7))));
+            request.execute_groups(rest, results, true);
+        _ ->
+            let inputs = group(commands, request.max_concurrency, []);
+            let replies = Child.capture_group(inputs, request.fail_fast, request.max_concurrency * limits().maximum_output_bytes);
+            when { true <- inputs.length() == replies.length() } else {
+                _ -> Err(ProcessError(OutputLimitExceeded, "batch output exceeds available storage", ""))
+            };
+            let {remaining, completed, failed} = record(commands, replies, results, false);
+            request.execute_groups(remaining, completed, request.fail_fast and failed)
+    }.
+
+/**
+ * Validate the entire batch before starting the first group. All groups
+ * preserve input order, including failed and cancelled slots.
+ */
+pub (request: BatchRequest) run_many(): Result[BatchOutput, ProcessError] ->
+    let bounds = limits();
+    if {
+        request.max_concurrency < 1 or request.max_concurrency > bounds.maximum_batch_concurrency
+            or request.commands.length() > bounds.maximum_batch_commands ->
+            Err(ProcessError(InvalidRequest, "invalid batch size or concurrency", ""));
+        _ -> request.execute_groups(request.commands, [], false)
+    }.
 
 /**
  * Constructs one phased write followed by an exact response-frame count.
@@ -439,10 +594,72 @@ pub (command: Command) length_framed(exchanges: List[FramedExchange], length_hea
     FramedRequest(command = command, exchanges = exchanges, length_header = length_header).
 
 /**
- * Executes one VM-owned phased length-framed child session.
+ * Release the next write only after all responses due from earlier
+ * phases have arrived. Zero-response phases may share a single write.
  */
-@compiler.intrinsic
-pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessError].
+struct Session {
+    stream: Stream,
+    reader: FrameReader,
+    pending: List[FramedExchange],
+    expected: Int = 0,
+    errors: List[Bytes] = [],
+
+    impl {
+        malformed(): ProcessError ->
+            ProcessError(InvalidFrame, "invalid or incomplete child frame", stream.#program).
+    }
+}.
+
+validate(exchanges: List[FramedExchange], parts: List[String], bytes: Int, responses: Int): Option[String] ->
+    case exchanges {
+        [] -> Some(String.concat(parts));
+        [phase | rest] ->
+            let size = phase.input.byte_size();
+            when {
+                true <- size <= bytes;
+                true <- phase.expected_frames >= 0 and phase.expected_frames <= responses
+            } else { _ -> None };
+            let _added = parts.push(phase.input);
+            validate(rest, parts, bytes - size, responses - phase.expected_frames)
+    }.
+
+join_errors(parts: List[Bytes], start: Int, count: Int): Bytes ->
+    if {
+        count == 0 -> Bytes.from_list([]);
+        count == 1 -> parts[start];
+        _ ->
+            let left = count div 2;
+            join_errors(parts, start, left).concat(join_errors(parts, start + left, count - left))
+    }.
+
+(session: Session) receive_frames(send: Int): Result[FramedOutput, ProcessError] ->
+    let {ready, bytes} = session.release(send);
+    when {
+        Ok(chunk) <- ready.stream.await_chunk(bytes, ready.pending.is_empty())
+    } else { Err(issue) -> Err(issue) };
+    case chunk.source {
+        "stderr" ->
+            let errors = ready.errors;
+            let _saved = errors.push(chunk.data);
+            (ready {errors}).receive_frames(0);
+        "stdout" -> case ready.reader.feed(chunk.data) {
+            Ok(reader) -> (ready {reader}).receive_frames(0);
+            Err(Overflow) -> Err(failure(ready.stream.#program, -4));
+            _ -> Err(ready.malformed())
+        };
+        "exit" where ready.pending.is_empty() and ready.reader.complete() and ready.reader.frames.length() >= ready.expected ->
+            let stderr = decoded(join_errors(ready.errors, 0, ready.errors.length()));
+            Ok(FramedOutput(chunk.status, ready.reader.frames, stderr));
+        _ -> Err(ready.malformed())
+    }.
+
+(session: Session) release(send: Int): {Session, Int} ->
+    case session.pending {
+        [first | rest] where session.reader.frames.length() >= session.expected ->
+            let next = session {pending: rest, expected: session.expected + first.expected_frames};
+            next.release(send + first.input.byte_size());
+        _ -> {session, send}
+    }.
 
 /**
  * A live command bound to the actor that opened it. Close after exit or failure.
@@ -451,6 +668,51 @@ pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessEr
 pub struct Stream {
     #serial: Int,
     #program: String,
+
+    impl {
+        event(result: {Int, Bytes}): Result[Chunk, ProcessError] ->
+            case Child.event(result) {
+                Stdout(data) -> Ok(Chunk("stdout", data, 0));
+                Stderr(data) -> Ok(Chunk("stderr", data, 0));
+                Pending(data) -> Ok(Chunk("pending", data, 0));
+                Exited(code, data) -> Ok(Chunk("exit", data, code));
+                Failed(code) -> Err(failure(#program, code))
+            }.
+
+        await_chunk(count: Int, finish: Bool): Result[Chunk, ProcessError] ->
+            event(Child.channel_wait(#serial, count, finish)).
+
+        /**
+         * Queue input once and return the next event. Read further events with
+         * next_chunk, including after a pending event. The stdin byte limit and
+         * deadline cover the entire conversation on ordinary channels.
+         * A PostgreSQL stream renews both per exchange. Finish closes stdin after all
+         * queued bytes drain, leaving stdout and stderr available for reading.
+         */
+        pub exchange(input: String, finish: Bool): Result[Chunk, ProcessError] ->
+            event(Child.channel_send(#serial, input, finish)).
+
+        /**
+         * Read one chunk. A pending result gives the caller a cancellation check while the child is idle.
+         */
+        pub next_chunk(): Result[Chunk, ProcessError] ->
+            event(Child.channel_step(#serial, 0, false)).
+
+        /**
+         * Wait for data or termination while allowing the scheduler to run peers.
+         */
+        pub wait_chunk(): Result[Chunk, ProcessError] ->
+            await_chunk(0, false).
+
+        /**
+         * Terminate any remaining child and invalidate every copy of the handle.
+         */
+        pub close(): Result[Unit, ProcessError] ->
+            case Child.channel_step(#serial, -1, true) {
+                {259, _} -> Ok(Unit);
+                {code, _} -> Err(failure(#program, code))
+            }.
+    }
 }.
 
 /**
@@ -463,45 +725,14 @@ pub struct Chunk {
     status: Int,
 }.
 
-(command: Command) open_channel(chunk: Int, staged: Bool): Result[Stream, ProcessError] ->
-    when {
-        true <- chunk > 0 and chunk <= 65_536;
-        Some(input) <- command.request()
-    } else { _ -> Err(failure(command.program, -5)) };
-    let serial = Child.open_channel(input, chunk, staged);
+/**
+ * Open only the configured PostgreSQL provider using its fixed protocol.
+ */
+pub postgres_stream(path: String): Result[Stream, ProcessError] ->
+    channel(path, Child.postgres_channel(path)).
+
+channel(program: String, serial: Int): Result[Stream, ProcessError] ->
     if {
-        serial > 0 -> Ok(Stream {#serial: serial, #program: command.program});
-        _ -> Err(failure(command.program, serial))
-    }.
-
-/**
- * Start a child with one bounded buffer per pipe. The combined output
- * limit and wall-clock deadline apply throughout the child lifetime.
- */
-pub (command: Command) stream(chunk_bytes: Int): Result[Stream, ProcessError] ->
-    command.open_channel(chunk_bytes, false).
-
-(stream: Stream) exchange_step(count: Int, finish: Bool): Result[Chunk, ProcessError] ->
-    let {code, data} = Child.channel_step(stream.#serial, count, finish);
-    case code {
-        256 -> Ok(Chunk("stdout", data, 0));
-        257 -> Ok(Chunk("stderr", data, 0));
-        258 -> Ok(Chunk("pending", data, 0));
-        _ where code >= -1 and code <= 255 -> Ok(Chunk("exit", data, code));
-        _ -> Err(failure(stream.#program, code))
-    }.
-
-/**
- * Read one chunk. A pending result gives the caller a cancellation check while the child is idle.
- */
-pub (stream: Stream) next_chunk(): Result[Chunk, ProcessError] ->
-    stream.exchange_step(0, true).
-
-/**
- * Terminate any remaining child and invalidate every copy of the handle.
- */
-pub (stream: Stream) close(): Result[Unit, ProcessError] ->
-    case Child.channel_step(stream.#serial, -1, true) {
-        {259, _} -> Ok(Unit);
-        {code, _} -> Err(failure(stream.#program, code))
+        serial > 0 -> Ok(Stream {#serial: serial, #program: program});
+        _ -> Err(failure(program, serial))
     }.

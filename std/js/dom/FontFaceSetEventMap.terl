@@ -14,13 +14,15 @@ import std.js.Dom.{FontFaceSetLoadEvent}.
  */
 module std.js.Dom.FontFaceSetEventMap.
 
-pub opaque type FontFaceSetEventMap.
+pub opaque type FontFaceSetEventMap {
+    impl {
+        @compiler.intrinsic
+        pub loading(): FontFaceSetLoadEvent.
 
-@compiler.intrinsic
-pub (receiver: FontFaceSetEventMap) loading(): FontFaceSetLoadEvent.
+        @compiler.intrinsic
+        pub loadingdone(): FontFaceSetLoadEvent.
 
-@compiler.intrinsic
-pub (receiver: FontFaceSetEventMap) loadingdone(): FontFaceSetLoadEvent.
-
-@compiler.intrinsic
-pub (receiver: FontFaceSetEventMap) loadingerror(): FontFaceSetLoadEvent.
+        @compiler.intrinsic
+        pub loadingerror(): FontFaceSetLoadEvent.
+    }
+}.

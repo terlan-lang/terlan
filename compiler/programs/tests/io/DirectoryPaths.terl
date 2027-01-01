@@ -2,7 +2,6 @@ import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.io.File.
-import std.io.File.{InvalidPath}.
 import std.system.Arguments.
 import std.vm.Bytes.
 
@@ -18,7 +17,7 @@ repeat(path: String, n: Int): Bool ->
             } else {
                 _ -> false
             };
-            rejected.code == InvalidPath and repeat(path, n - 1)
+            rejected.code == File.InvalidPath and repeat(path, n - 1)
     }.
 
 pub main(): Bool ->
@@ -30,5 +29,5 @@ pub main(): Bool ->
     } else {
         _ -> false
     };
-    invalid.code == InvalidPath and File.exists(path + "/test/α/child")
+    invalid.code == File.InvalidPath and File.exists(path + "/test/α/child")
         and not File.exists(path + "/bad") and repeat(path, 64).

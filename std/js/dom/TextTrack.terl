@@ -21,82 +21,84 @@ module std.js.Dom.TextTrack.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack)
  */
-pub opaque type TextTrack.
+pub opaque type TextTrack {
+    impl {
+        /**
+         * The **`activeCues`** read-only property of the TextTrack interface returns a TextTrackCueList object listing the currently active cues.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/activeCues)
+         */
+        @compiler.intrinsic
+        pub active_cues(): Option[TextTrackCueList].
 
-/**
- * The **`activeCues`** read-only property of the TextTrack interface returns a TextTrackCueList object listing the currently active cues.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/activeCues)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) active_cues(): Option[TextTrackCueList].
+        /**
+         * The **`cues`** read-only property of the TextTrack interface returns a TextTrackCueList object containing all of the track's cues.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/cues)
+         */
+        @compiler.intrinsic
+        pub cues(): Option[TextTrackCueList].
 
-/**
- * The **`cues`** read-only property of the TextTrack interface returns a TextTrackCueList object containing all of the track's cues.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/cues)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) cues(): Option[TextTrackCueList].
+        /**
+         * The **`id`** read-only property of the TextTrack interface returns the ID of the track if it has one.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/id)
+         */
+        @compiler.intrinsic
+        pub id(): JsString.
 
-/**
- * The **`id`** read-only property of the TextTrack interface returns the ID of the track if it has one.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/id)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) id(): JsString.
+        /**
+         * The **`inBandMetadataTrackDispatchType`** read-only property of the TextTrack interface returns the text track's in-band metadata dispatch type of the text track represented by the TextTrack object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/inBandMetadataTrackDispatchType)
+         */
+        @compiler.intrinsic
+        pub in_band_metadata_track_dispatch_type(): JsString.
 
-/**
- * The **`inBandMetadataTrackDispatchType`** read-only property of the TextTrack interface returns the text track's in-band metadata dispatch type of the text track represented by the TextTrack object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/inBandMetadataTrackDispatchType)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) in_band_metadata_track_dispatch_type(): JsString.
+        /**
+         * The **`label`** read-only property of the TextTrack interface returns a human-readable label for the text track, if it is available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/label)
+         */
+        @compiler.intrinsic
+        pub label(): JsString.
 
-/**
- * The **`label`** read-only property of the TextTrack interface returns a human-readable label for the text track, if it is available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/label)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) label(): JsString.
+        /**
+         * The **`language`** read-only property of the TextTrack interface returns the language of the text track.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/language)
+         */
+        @compiler.intrinsic
+        pub language(): JsString.
 
-/**
- * The **`language`** read-only property of the TextTrack interface returns the language of the text track.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/language)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) language(): JsString.
+        /**
+         * The **`addCue()`** method of the TextTrack interface adds a new cue to the list of cues.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/addCue)
+         */
+        @compiler.intrinsic
+        pub add_cue(cue: TextTrackCue): Unit.
 
-/**
- * The **`addCue()`** method of the TextTrack interface adds a new cue to the list of cues.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/addCue)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) add_cue(cue: TextTrackCue): Unit.
+        /**
+         * The **`removeCue()`** method of the TextTrack interface removes a cue from the list of cues.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/removeCue)
+         */
+        @compiler.intrinsic
+        pub remove_cue(cue: TextTrackCue): Unit.
 
-/**
- * The **`removeCue()`** method of the TextTrack interface removes a cue from the list of cues.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/removeCue)
- */
-@compiler.intrinsic
-pub (receiver: TextTrack) remove_cue(cue: TextTrackCue): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: TextTrack) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: TextTrack) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

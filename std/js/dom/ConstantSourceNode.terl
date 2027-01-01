@@ -21,26 +21,28 @@ module std.js.Dom.ConstantSourceNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ConstantSourceNode)
  */
-pub opaque type ConstantSourceNode.
+pub opaque type ConstantSourceNode {
+    impl {
+        /**
+         * The read-only `offset` property of the ConstantSourceNode interface returns a AudioParam object indicating the numeric a-rate value which is always returned by the source when asked for the next sample.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ConstantSourceNode/offset)
+         */
+        @compiler.intrinsic
+        pub offset(): std.js.Dom.AudioParam.
 
-/**
- * The read-only `offset` property of the ConstantSourceNode interface returns a AudioParam object indicating the numeric a-rate value which is always returned by the source when asked for the next sample.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ConstantSourceNode/offset)
- */
-@compiler.intrinsic
-pub (receiver: ConstantSourceNode) offset(): std.js.Dom.AudioParam.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: ConstantSourceNode) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: ConstantSourceNode) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

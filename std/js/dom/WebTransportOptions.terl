@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.WebTransportOptions.
 
-pub opaque type WebTransportOptions.
+pub opaque type WebTransportOptions {
+    impl {
+        @compiler.intrinsic
+        pub allow_pooling(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebTransportOptions) allow_pooling(): Option[Bool].
+        @compiler.intrinsic
+        pub require_unreliable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebTransportOptions) require_unreliable(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: WebTransportOptions) server_certificate_hashes(): Option[std.js.Array[std.js.Dom.WebTransportHash]].
+        @compiler.intrinsic
+        pub server_certificate_hashes(): Option[std.js.Array[std.js.Dom.WebTransportHash]].
+    }
+}.

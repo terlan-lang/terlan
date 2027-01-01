@@ -1,0 +1,37 @@
+import frontend.driver.Command.
+import frontend.linking.LibraryProbe.{DirectoryFiles, ModuleFile}.
+import frontend.packages.Discovery.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.transfer.{Dependents, ModuleIndex, RootPlan}.
+import std.core.Option.{Some}.
+import std.vm.Bytes.
+
+/**
+ * Resolve the complete manifest graph and directory order inside one VM
+ * entry. Only the supervisor can request that test roots be included.
+ */
+module bootstrap.Discover.
+
+request(): Bytes ->
+    case Command.arguments() {
+        ["0" | paths] -> RootPlan.encode(Discovery.plan(paths, false, defaults()));
+        ["1" | paths] -> RootPlan.encode(Discovery.plan(paths, true, defaults()));
+        ["dependents" | rows] -> Dependents.encode(rows);
+        ["file", path] -> RootPlan.probe(ModuleFile(path));
+        ["directory", path] -> RootPlan.probe(DirectoryFiles(path));
+        _ -> Bytes.from_utf8("")
+    }.
+
+/**
+ * Ordinary queries share an empty initializer. Indexing returns one
+ * immutable lookup closure, validated once before the first query.
+ */
+pub main(): () -> Bytes ->
+    case Command.arguments() {
+        [] -> () -> request();
+        ["index" | names] -> when {
+            Some(registry) <- ModuleIndex.registry(names)
+        } else { _ -> () -> Bytes.from_utf8("") };
+        () -> registry.query(Command.arguments());
+        _ -> () -> Bytes.from_utf8("")
+    }.

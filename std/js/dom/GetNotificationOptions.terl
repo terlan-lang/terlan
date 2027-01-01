@@ -12,7 +12,9 @@
  */
 module std.js.Dom.GetNotificationOptions.
 
-pub opaque type GetNotificationOptions.
-
-@compiler.intrinsic
-pub (receiver: GetNotificationOptions) tag(): std.core.Option[std.js.String.JsString].
+pub opaque type GetNotificationOptions {
+    impl {
+        @compiler.intrinsic
+        pub tag(): std.core.Option[std.js.String.JsString].
+    }
+}.

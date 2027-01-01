@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AudioContextOptions.
 
-pub opaque type AudioContextOptions.
-
-@compiler.intrinsic
-pub (receiver: AudioContextOptions) sample_rate(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type AudioContextOptions {
+    impl {
+        @compiler.intrinsic
+        pub sample_rate(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

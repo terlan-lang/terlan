@@ -1,7 +1,7 @@
-import release_promotion.CandidateInputs.Inputs.
-import release_promotion.PreparationContext.Context.
+import release_promotion.CandidateInputs.{Inputs}.
+import release_promotion.PreparationContext.{Context}.
 import release_promotion.PreparationGraph.{Node, Summary}.
-import release_promotion.PreparationOwner.Owner.
+import release_promotion.PreparationOwner.{Owner}.
 import release_promotion.{CandidateFiles, CandidateInputs, OwnerStorage, OwnerTools, PreparationContext, PreparationGraph, PreparationOwner}.
 import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
@@ -54,7 +54,7 @@ readiness_producer(): Producer ->
     ).
 
 make_owner(binding: Binding, producer: Producer): Owner ->
-    PreparationOwner.owner(
+    let owner = PreparationOwner.owner(
         producer.name,
         binding.context.revision,
         "x86_64-unknown-linux-gnu",
@@ -63,22 +63,22 @@ make_owner(binding: Binding, producer: Producer): Owner ->
         binding.inputs,
         [binding.vm, binding.image],
         OwnerStorage.child(binding.root, binding.vm),
-        [
-            "run",
-            OwnerStorage.child(binding.root, binding.image),
-            "--script-eval",
-            "--",
-            producer.command,
-            "--version",
-            binding.version,
-        ],
+        [],
         binding.context.environment,
         producer.output,
         producer.variable,
         producer.schema,
         producer.marker,
         300_000,
-    ).
+    );
+    let arguments = [
+        OwnerStorage.child(binding.root, binding.image),
+        "--allow-environment", producer.variable,
+        "--allow-create", OwnerStorage.child(binding.root, "target/quality"),
+        "--allow-write", owner.staging_path(binding.root, 0),
+        "--", producer.command, "--version", binding.version,
+    ];
+    owner {arguments}.
 
 nodes(binding: Binding): List[Node] ->
     let seal = make_owner(binding, seal_producer());
@@ -106,20 +106,15 @@ bound_nodes(
         );
     nodes(binding).
 
-tool_paths(vm: String, image: String): Result[Bool, String] ->
-    if {
-        PreparationContext.tool_path(vm) and PreparationContext.tool_path(image) -> Ok(true);
-        _ -> Err("preparation tools must be inside target/")
-    }.
-
 /**
  * Source, tool and dynamic path discovery precede any candidate writes.
  */
 pub declare(root: String, vm: String, image: String, version: String): Result[List[Node], String] ->
     when {
-        Ok(_paths) <- tool_paths(vm, image);
+        Ok(_paths) <- PreparationContext.tool_paths(vm, image);
         Ok(context) <- PreparationContext.capture(root, ["PATH", "HOME"]);
         Ok(inputs) <- CandidateInputs.collect(root, version);
+        true <- inputs.identity.revision == context.revision;
         true <-
             reusable_artifact_metadata(
                 inputs.identity.revision,
@@ -129,7 +124,7 @@ pub declare(root: String, vm: String, image: String, version: String): Result[Li
         Ok(vm_version) <- OwnerTools.run(root, OwnerStorage.child(root, vm), ["--version"], context.environment)
     } else {
         Err(reason) -> Err(reason);
-        _ -> Err("candidate metadata is not a supported Linux artifact")
+        _ -> Err("candidate metadata must identify the current Linux artifact")
     };
     Ok(bound_nodes(root, vm, image, context, inputs, vm_version)).
 
@@ -143,7 +138,7 @@ pub reusable_artifact_metadata(
     target: String,
     operating_system: String,
 ): Bool ->
-    source_revision != "" and supported_artifact_platform(target, operating_system).
+    ReportContract.revision_valid(source_revision) and supported_artifact_platform(target, operating_system).
 
 /**
  * Restores successful matching outputs without replaying their producer.

@@ -1,8 +1,10 @@
-import frontend.driver.Action.{Action}.
-import frontend.driver.Command.
+import frontend.driver.{Action, Command}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Some}.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.runtime.ExecutionPolicy.{native_test_limits}.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.{ExecutionPolicy, Launch}.
 
 module frontend.driver.CommandTest.
 
@@ -18,10 +20,10 @@ pub source_arguments_end_at_the_first_separator(): Bool ->
         _ -> false
     };
     run.arguments == args and run.platform == Some("std") and run.destination == None
-        and run.roots == ["src", "app.terls"] and run.profile and run.action.mode() == Some(Mode.RUN)
-        and tests.action.mode() == Some(Mode.TEST) and tests.arguments == ["--std", "other"]
+        and run.roots == ["src", "app.terls"] and run.profile and Action.mode(run.action) == Some(Mode.RUN)
+        and Action.mode(tests.action) == Some(Mode.TEST) and tests.arguments == ["--std", "other"]
         and not tests.profile and tests.platform == None and tests.destination == None
-        and info.action.mode() == None and info.listing and info.pending and info.roots == ["src"].
+        and Action.mode(info.action) == None and info.listing and info.pending and info.roots == ["src"].
 
 @test
 pub build_destinations_are_separate_from_roots(): Bool ->
@@ -31,8 +33,8 @@ pub build_destinations_are_separate_from_roots(): Bool ->
     } else {
         _ -> false
     };
-    app.action.mode() == Some(Mode.RUN) and app.destination == Some("app.bin") and app.roots == ["src"]
-        and tests.action.mode() == Some(Mode.TEST) and tests.destination == Some("tests.bin")
+    Action.mode(app.action) == Some(Mode.RUN) and app.destination == Some("app.bin") and app.roots == ["src"]
+        and Action.mode(tests.action) == Some(Mode.TEST) and tests.destination == Some("tests.bin")
         and tests.roots == ["src", "tests"] and tests.listing and tests.pending and tests.profile.
 
 @test
@@ -92,9 +94,9 @@ pub replay_requires_a_library_root_and_only_source_inputs(): Bool ->
     } else {
         _ -> false
     };
-    tests.action.mode() == Some(Mode.TEST) and tests.threshold == 100 and tests.roots == ["proj", "proj"]
+    Action.mode(tests.action) == Some(Mode.TEST) and tests.threshold == 100 and tests.roots == ["proj", "proj"]
         and Command.parse(["--session-tests", "proj"]) == None
-        and replay.action == Action.SESSION and replay.action.mode() == Some(Mode.RUN)
+        and replay.action == Action.SESSION and Action.mode(replay.action) == Some(Mode.RUN)
         and replay.roots == ["a.terl", "a.terl", "b.terl"] and replay.profile
         and replay.platform == Some("std") and replay.destination == None
         and Command.parse(["--session", "a.terl"]) == None
@@ -120,6 +122,88 @@ pub coverage_requires_tests_and_bounded_thresholds(): Bool ->
         and Command.parse(["--run", "--coverage", "src"]) == None.
 
 @test
+pub create_grants_select_exact_paths_only_during_execution(): Bool ->
+    when {
+        Some(run) <- Command.parse(["--run", "--allow-create", "out", "src", "--", "--allow-create", "other"]);
+        Some(tests) <- Command.parse(["--test", "--allow-create", "a", "--allow-create", "b", "tests"]);
+        Some(plain) <- Command.parse(["--run", "src"])
+    } else { _ -> false };
+    let launch = Launch(run.arguments, grants = run.grants);
+    let suite = Launch(tests.arguments, grants = tests.grants);
+    launch.allows(FilePermission.CREATE, "out") and not launch.allows(FilePermission.CREATE, "out/item")
+        and not launch.allows(FilePermission.WRITE, "out") and not launch.allows(FilePermission.CREATE, "other")
+        and launch.arguments == ["--allow-create", "other"] and not launch.processes
+        and suite.allows(FilePermission.CREATE, "a") and suite.allows(FilePermission.CREATE, "b")
+        and not Launch([], grants = plain.grants).allows(FilePermission.CREATE, "out")
+        and Command.parse(["--build", "--allow-create", "out", "image", "src"]) == None
+        and Command.parse(["--build-tests", "--allow-create", "out", "image", "tests"]) == None
+        and Command.parse(["--run", "--allow-create", "", "src"]) == None
+        and Command.parse(["--test", "--allow-create", "--profile", "tests"]) == None.
+
+@test
+pub test_file_grants_preserve_exact_paths_and_link_pairs(): Bool ->
+    when {
+        Some(suite) <- Command.parse(["--test", "--allow-write", "bin/app", "--allow-delete", "stale",
+            "--allow-metadata", "manifest", "--allow-remove-tree", "owned", "--allow-directory-link", "std", "public",
+            "--allow-directory-link", "doc", "manual", "src"]);
+        Some(plain) <- Command.parse(["--test", "src"])
+    } else { _ -> false };
+    let launch = Launch([], grants = suite.grants, directory_links = suite.directory_links);
+    launch.allows(FilePermission.WRITE, "bin/app") and not launch.allows(FilePermission.WRITE, "bin")
+        and launch.allows(FilePermission.DELETE, "stale") and not launch.allows(FilePermission.DELETE, "bin/app")
+        and launch.allows(FilePermission.METADATA, "manifest") and launch.allows(FilePermission.REMOVE_TREE, "owned")
+        and launch.directory_links.contains({"std", "public"}) and launch.directory_links.contains({"doc", "manual"})
+        and not launch.directory_links.contains({"std", "manual"}) and not launch.processes
+        and plain.directory_links.is_empty() and plain.grants.is_empty()
+        and Command.parse(["--test", "--allow-directory-link", "std", "--profile", "src"]) == None
+        and Command.parse(["--test", "--allow-directory-link", "", "public", "src"]) == None
+        and Command.parse(["--test", "--allow-write", "", "src"]) == None
+        and Command.parse(["--run", "--allow-directory-link", "std", "public", "src"]) == None
+        and Command.parse(["--run", "--allow-write", "bin/app", "src"]) == None
+        and Command.parse(["--build-tests", "--allow-remove-tree", "owned", "image", "src"]) == None.
+
+@test
+pub temporary_directory_creation_is_a_separate_execution_grant(): Bool ->
+    let grant = "--allow-temporary-directory";
+    when {
+        Some(run) <- Command.parse(["--run", grant, "work-/nested", "src", "--", grant, "work-/other"]);
+        Some(tests) <- Command.parse(["--test", grant, "work-/nested", "src"])
+    } else { _ -> false };
+    let launch = Launch([], grants = run.grants);
+    launch.allows(FilePermission.TEMPORARY_DIRECTORY, "work-/nested")
+        and not launch.temporary("work-") and not launch.allows(FilePermission.CREATE, "work-/nested")
+        and run.grants == tests.grants and run.arguments == [grant, "work-/other"]
+        and Command.parse(["--build-tests", grant, "work-/nested", "image", "src"]) == None
+        and Command.parse(["--test", grant, "", "src"]) == None.
+
+@test
+pub temporary_append_is_limited_to_execution_and_the_named_leaf(): Bool ->
+    let grant = "--allow-temporary-append";
+    when {
+        Some(run) <- Command.parse(["--run", grant, "log-/δ", "src", "--", grant, "log-/other"]);
+        Some(tests) <- Command.parse(["--test", grant, "log-/δ", "src"])
+    } else { _ -> false };
+    let launch = Launch([], grants = run.grants);
+    launch.allows(FilePermission.TEMPORARY_APPEND, "log-/δ") and not launch.temporary("log-")
+        and not launch.allows(FilePermission.WRITE, "log-/δ") and not launch.allows(FilePermission.TEMPORARY_APPEND, "log-/other")
+        and run.grants == tests.grants and run.arguments == [grant, "log-/other"]
+        and Command.parse(["--build", grant, "log-/δ", "image", "src"]) == None
+        and Command.parse(["--build-tests", grant, "log-/δ", "image", "src"]) == None.
+
+@test
+pub temporary_deletion_is_a_distinct_execution_grant(): Bool ->
+    let grant = "--allow-temporary-delete";
+    when {
+        Some(run) <- Command.parse(["--run", grant, "log-/old", "src"]);
+        Some(tests) <- Command.parse(["--test", grant, "log-/old", "src"])
+    } else { _ -> false };
+    let launch = Launch([], grants = run.grants);
+    launch.allows(FilePermission.TEMPORARY_DELETE, "log-/old") and not launch.temporary("log-")
+        and not launch.allows(FilePermission.DELETE, "log-/old") and run.grants == tests.grants
+        and Command.parse(["--run", "--allow-delete", "log-/old", "src"]) == None
+        and Command.parse(["--build", grant, "log-/old", "image", "src"]) == None.
+
+@test
 pub environment_grants_are_execution_only(): Bool ->
     when {
         Some(run) <- Command.parse(["--run", "--allow-environment", "X", "--allow-environment", "Y", "src", "--", "--allow-environment", "Z"]);
@@ -133,3 +217,163 @@ pub environment_grants_are_execution_only(): Bool ->
         and Command.parse(["--run", "--allow-environment", "X=value", "src"]) == None
         and Command.parse(["--run", "--allow-environment", "", "src"]) == None
         and Command.parse(["--run", "--allow-environment", "--profile", "src"]) == None.
+
+@test
+pub fuel_applies_to_one_execution_only(): Bool ->
+    let flag = "--entry-fuel";
+    when {
+        Some(run) <- Command.parse(["--run", "--allow-create", "out", flag, "2300000", "src", "--", flag, "2"]);
+        Some(tests) <- Command.parse(["--test", flag, "2300000", "--profile", "src"]);
+        Some(plain) <- Command.parse(["--run", "src", "--", flag, "100"])
+    } else { _ -> false };
+    let policy = ExecutionPolicy.APPLICATION;
+    let limit = ExecutionPolicy.budget(policy, run.limits);
+    run.arguments == [flag, "2"] and run.limits == tests.limits and tests.profile
+        and limit.fuel == 2300000 and limit.bytes == ExecutionPolicy.budget(policy).bytes
+        and plain.limits == None and plain.arguments == [flag, "100"]
+        and Command.parse(["--build", flag, "1", "out", "src"]) == None
+        and Command.parse(["--build-tests", flag, "1", "out", "src"]) == None
+        and Command.parse(["--package", flag, "1", "src"]) == None
+        and Command.parse(["--session-tests", "--std", "std", flag, "1", "src"]) == None
+        and Command.parse(["--test", flag, "2", flag, "3", "src"]) == None
+        and Command.parse(["--run", flag, "0", "src"]) == None
+        and Command.parse(["--run", flag]) == None.
+
+@test
+pub vm_limits_are_independent_and_stay_out_of_portable_images(): Bool ->
+    when {
+        Some(run) <- Command.parse(["--run", "--entry-depth", "512", "--entry-fuel", "4000000",
+            "--entry-bytes", "33554432", "src", "--", "--entry-depth", "1"]);
+        Some(test) <- Command.parse(["--test", "--entry-bytes", "33554432", "--profile",
+            "--entry-fuel", "4000000", "--entry-depth", "512", "src"])
+    } else { _ -> false };
+    let policy = ExecutionPolicy.APPLICATION;
+    let limit = ExecutionPolicy.budget(policy, run.limits);
+    run.limits == test.limits and limit.fuel == 4000000 and limit.bytes == 33554432
+        and ExecutionPolicy.depth(policy, test.limits) == 512 and run.arguments == ["--entry-depth", "1"]
+        and Command.parse(["--test", "--entry-depth", "1", "--entry-depth", "2", "src"]) == None
+        and Command.parse(["--run", "--entry-bytes", "4", "--entry-bytes", "4", "src"]) == None
+        and Command.parse(["--build", "--entry-bytes", "1", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--entry-depth", "1", "out", "src"]) == None
+        and Command.parse(["--run", "--entry-bytes", "00", "src"]) == None
+        and Command.parse(["--test", "--entry-depth"]) == None.
+
+@test
+pub native_tests_accept_only_explicit_work_limits(): Bool ->
+    let target = "linux-x86_64-tests";
+    let flag = "--entry-fuel";
+    when {
+        Some(plain) <- Command.parse(["--build-tests", "--target", target, "out", "src"]);
+        Some(short) <- Command.parse(["--build-tests", flag, "1", "--target", target, "out", "src"]);
+        Some(long) <- Command.parse(["--build-tests", "--target", target, flag, "4294967296", "out", "src"])
+    } else { _ -> false };
+    let policy = ExecutionPolicy.APPLICATION;
+    plain.limits == None and native_test_limits(plain.limits)
+        and ExecutionPolicy.budget(policy, short.limits).fuel == 1 and ExecutionPolicy.budget(policy, long.limits).fuel == 4294967296
+        and Command.parse(["--build-tests", "--target", target, flag, "8589934593", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", target, flag, "2", flag, "1", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", target, "--entry-depth", "1", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", target, flag, "2", "--entry-bytes", "1", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "vm", flag, "1", "out", "src"]) == None
+        and Command.parse(["--build", "--target", "linux-x86_64-host", flag, "1", "out", "src"]) == None.
+
+@test
+pub native_applications_apply_depth_without_changing_target_or_grants(): Bool ->
+    let plain = "linux-x86_64";
+    let host = "linux-x86_64-host";
+    let depth = "--entry-depth";
+    let fuel = "--entry-fuel";
+    when {
+        Some(app) <- Command.parse(["--build", depth, "512", "--target", plain, fuel, "4294967296", "out", "src"]);
+        Some(tool) <- Command.parse(["--build", "--target", host, depth, "1024", "out", "src"])
+    } else { _ -> false };
+    let policy = ExecutionPolicy.APPLICATION;
+    app.output == OutputTarget.LINUX_X86_64 and ExecutionPolicy.depth(policy, app.limits) == 512
+        and ExecutionPolicy.budget(policy, app.limits).fuel == 4294967296
+        and tool.output == OutputTarget.LINUX_X86_64_HOST and ExecutionPolicy.depth(policy, tool.limits) == 1024
+        and Command.parse(["--build", "--target", host, depth, "1025", "out", "src"]) == None
+        and Command.parse(["--build", "--target", host, depth, "512", fuel, "2", "out", "src"]) == None
+        and Command.parse(["--build", "--target", plain, depth, "1", depth, "2", "out", "src"]) == None
+        and Command.parse(["--build", "--target", host, "--allow-process", depth, "2", "out", "src"]) == None
+        and Command.parse(["--build", "--target", "vm", depth, "512", "out", "src"]) == None.
+
+@test
+pub native_application_and_host_arenas_have_independent_bounds(): Bool ->
+    let plain = "linux-x86_64";
+    let host = "linux-x86_64-host";
+    let size = "--entry-bytes";
+    when {
+        Some(low) <- Command.parse(["--build", "--target", plain, size, "16777216", "out", "src"]);
+        Some(replay) <- Command.parse(["--build", "--target", host, size, "268435456", "out", "src"]);
+        Some(full) <- Command.parse(["--build", size, "805306368", "--target", host, "--entry-depth", "512", "out", "src"]);
+        Some(high) <- Command.parse(["--build", size, "268435456", "--entry-fuel", "64000000", "--target", plain, "out", "src"])
+    } else { _ -> false };
+    let policy = ExecutionPolicy.APPLICATION;
+    ExecutionPolicy.budget(policy, low.limits).bytes == 16_777_216
+        and ExecutionPolicy.budget(policy, replay.limits).bytes == 268_435_456
+        and ExecutionPolicy.budget(policy, full.limits).bytes == 805_306_368 and ExecutionPolicy.depth(policy, full.limits) == 512
+        and Command.parse(["--build", "--target", host, size, "268435440", "out", "src"]) == None
+        and Command.parse(["--build", "--target", host, size, "268435457", "out", "src"]) == None
+        and Command.parse(["--build", "--target", host, size, "805306384", "out", "src"]) == None
+        and Command.parse(["--build", "--target", host, size, "268435456", "--entry-fuel", "1", "out", "src"]) == None
+        and ExecutionPolicy.budget(policy, high.limits).bytes == 268_435_456
+        and ExecutionPolicy.budget(policy, high.limits).fuel == 64_000_000
+        and Command.parse(["--build", "--target", plain, size, "16777215", "out", "src"]) == None
+        and Command.parse(["--build", "--target", plain, size, "268435457", "out", "src"]) == None
+        and Command.parse(["--build", "--target", "linux-x86_64-host", size, "33554432", "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "linux-x86_64-tests", size, "33554432", "out", "src"]) == None.
+
+@test
+pub only_tests_accept_the_larger_work_allowance(): Bool ->
+    let target = "linux-x86_64-tests";
+    let flag = "--entry-fuel";
+    let high = "8589934592";
+    when {
+        Some(early) <- Command.parse(["--build-tests", flag, high, "--target", target, "out", "src"]);
+        Some(late) <- Command.parse(["--build-tests", "--target", target, flag, high, "out", "src"])
+    } else { _ -> false };
+    early.limits == late.limits and ExecutionPolicy.budget(ExecutionPolicy.APPLICATION, early.limits).fuel == 8_589_934_592
+        and Command.parse(["--build-tests", flag, high, "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "vm", flag, high, "out", "src"]) == None
+        and Command.parse(["--build-tests", flag, high, "--target", target, flag, "1", "out", "src"]) == None
+        and Command.parse(["--build", "--target", "linux-x86_64", flag, "4294967297", "out", "src"]) == None
+        and Command.parse(["--test", flag, "8589934593", "src"]) == None
+        and Command.parse(["--run", flag, "4294967297", "src"]) == None.
+
+@test
+pub interpreted_tests_can_bound_long_replays_without_changing_applications(): Bool ->
+    let fuel = "--entry-fuel";
+    let size = "--entry-bytes";
+    let steps = "8589934592";
+    let bytes = "17179869184";
+    when {
+        Some(a) <- Command.parse(["--test", fuel, steps, size, bytes, "src"]);
+        Some(b) <- Command.parse(["--test", size, bytes, fuel, steps, "src"])
+    } else { _ -> false };
+    let budget = ExecutionPolicy.budget(ExecutionPolicy.APPLICATION, a.limits);
+    a.limits == b.limits and budget.fuel == 8_589_934_592 and budget.bytes == 17_179_869_184
+        and Command.parse(["--test", size, "17179869185", "src"]) == None
+        and Command.parse(["--test", fuel, steps, fuel, "1", "src"]) == None
+        and Command.parse(["--test", size, bytes, size, "1", "src"]) == None
+        and Command.parse(["--run", size, "4294967297", "src"]) == None
+        and Command.parse(["--run", fuel, steps, "src"]) == None
+        and Command.parse(["--build-tests", size, bytes, "out", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "linux-x86_64-tests", size, bytes, "out", "src"]) == None.
+
+@test
+pub native_packages_require_an_explicit_source_launch(): Bool ->
+    when {
+        Some(run) <- Command.parse(["--run", "--allow-native", "a.abi", "/bin/a",
+            "--allow-native", "b.abi", "/bin/b", "src", "--", "--allow-native", "c.abi", "/bin/c"]);
+        Some(tests) <- Command.parse(["--test", "--allow-native", "tests.abi", "/bin/test", "tests"])
+    } else { _ -> false };
+    run.native_packages == [{"a.abi", "/bin/a"}, {"b.abi", "/bin/b"}] and not run.processes
+        and run.arguments == ["--allow-native", "c.abi", "/bin/c"]
+        and tests.native_packages == [{"tests.abi", "/bin/test"}] and not tests.processes
+        and Command.parse(["--run", "--allow-native", "pkg.abi", "relative", "src"]) == None
+        and Command.parse(["--test", "--allow-native", "", "/bin/a", "src"]) == None
+        and Command.parse(["--run", "--allow-native", "pkg.abi", "/bin/a"]) == None
+        and Command.parse(["--package", "--allow-native", "pkg.abi", "/bin/a", "src"]) == None
+        and Command.parse(["--build", "--allow-native", "pkg.abi", "/bin/a", "app.bin", "src"]) == None
+        and Command.parse(["--build-tests", "--allow-native", "pkg.abi", "/bin/a", "test.bin", "src"]) == None
+        and Command.parse(["--session", "--std", "std", "--allow-native", "pkg.abi", "/bin/a", "src"]) == None.

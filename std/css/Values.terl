@@ -88,6 +88,20 @@ pub type ColorCss = Transparent | CurrentColor.
 pub struct Length {
     #amount: Float,
     #unit: LengthUnit,
+
+    impl {
+        /**
+         * Serializes a length without accepting arbitrary CSS text.
+         */
+        pub length_css(): String ->
+            float_text(#amount) + #unit.to_string().
+
+        /**
+         * Reads a length's magnitude for generated range checks.
+         */
+        pub length_amount(): Float ->
+            #amount.
+    }
 }.
 
 /**
@@ -95,6 +109,20 @@ pub struct Length {
  */
 pub struct Percentage {
     #amount: Float,
+
+    impl {
+        /**
+         * Serializes a percentage.
+         */
+        pub percentage_css(): String ->
+            float_text(#amount) + "%".
+
+        /**
+         * Reads a percentage's magnitude for generated range checks.
+         */
+        pub percentage_amount(): Float ->
+            #amount.
+    }
 }.
 
 /**
@@ -103,6 +131,20 @@ pub struct Percentage {
 pub struct Angle {
     #amount: Float,
     #unit: Degree,
+
+    impl {
+        /**
+         * Serializes an angle.
+         */
+        pub angle_css(): String ->
+            float_text(#amount) + #unit.to_string().
+
+        /**
+         * Reads an angle's magnitude for generated range checks.
+         */
+        pub angle_amount(): Float ->
+            #amount.
+    }
 }.
 
 /**
@@ -111,6 +153,20 @@ pub struct Angle {
 pub struct Time {
     #amount: Float,
     #unit: TimeUnit,
+
+    impl {
+        /**
+         * Serializes a time.
+         */
+        pub time_css(): String ->
+            float_text(#amount) + #unit.to_string().
+
+        /**
+         * Reads a time's magnitude for generated range checks.
+         */
+        pub time_amount(): Float ->
+            #amount.
+    }
 }.
 
 /**
@@ -118,6 +174,14 @@ pub struct Time {
  */
 pub struct Color {
     #css: String,
+
+    impl {
+        /**
+         * Serializes a color.
+         */
+        pub color_css(): String ->
+            #css.
+    }
 }.
 
 /**
@@ -187,57 +251,3 @@ pub rgb(red: Int, green: Int, blue: Int): Option[Color] ->
             );
         false -> None
     }.
-
-/**
- * Serializes a length without accepting arbitrary CSS text.
- */
-pub (value: Length) length_css(): String ->
-    float_text(value.#amount) + value.#unit.to_string().
-
-/**
- * Reads a length's magnitude for generated range checks.
- */
-pub (value: Length) length_amount(): Float ->
-    value.#amount.
-
-/**
- * Serializes a percentage.
- */
-pub (value: Percentage) percentage_css(): String ->
-    float_text(value.#amount) + "%".
-
-/**
- * Reads a percentage's magnitude for generated range checks.
- */
-pub (value: Percentage) percentage_amount(): Float ->
-    value.#amount.
-
-/**
- * Serializes a color.
- */
-pub (value: Color) color_css(): String ->
-    value.#css.
-
-/**
- * Serializes an angle.
- */
-pub (value: Angle) angle_css(): String ->
-    float_text(value.#amount) + value.#unit.to_string().
-
-/**
- * Reads an angle's magnitude for generated range checks.
- */
-pub (value: Angle) angle_amount(): Float ->
-    value.#amount.
-
-/**
- * Serializes a time.
- */
-pub (value: Time) time_css(): String ->
-    float_text(value.#amount) + value.#unit.to_string().
-
-/**
- * Reads a time's magnitude for generated range checks.
- */
-pub (value: Time) time_amount(): Float ->
-    value.#amount.

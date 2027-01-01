@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.AnimationEventInit.
 
-pub opaque type AnimationEventInit.
+pub opaque type AnimationEventInit {
+    impl {
+        @compiler.intrinsic
+        pub animation_name(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AnimationEventInit) animation_name(): Option[JsString].
+        @compiler.intrinsic
+        pub elapsed_time(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AnimationEventInit) elapsed_time(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AnimationEventInit) pseudo_element(): Option[JsString].
+        @compiler.intrinsic
+        pub pseudo_element(): Option[JsString].
+    }
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCCertificateExpiration.
 
-pub opaque type RTCCertificateExpiration.
-
-@compiler.intrinsic
-pub (receiver: RTCCertificateExpiration) expires(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type RTCCertificateExpiration {
+    impl {
+        @compiler.intrinsic
+        pub expires(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

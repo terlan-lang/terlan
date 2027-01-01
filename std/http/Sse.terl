@@ -1,15 +1,17 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.{Option, String}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, Int, Option, String, Unit}.
 import std.http.{Request, Response}.
+import std.service.Context.{RequestContext}.
 
 /**
  * Portable server-sent event contract.
  *
  * `std.http.Sse` exposes typed event and endpoint builders for VM-owned
  * `text/event-stream` responses. The runtime owns concrete stream queues,
- * backpressure, and cancellation. The package owns response composition and
- * delegates event framing to its maintained native codec.
+ * backpressure, and cancellation. Both finite and pull-driven responses
+ * use the same event framing before handing bytes to the transport.
  */
 module std.http.Sse.
 
@@ -33,6 +35,40 @@ pub struct Event {
     event: Option[String],
     retry_ms: Option[Int],
     data: String,
+
+    impl {
+        /**
+         * Returns an event after setting its id.
+         *
+         * Input: one `Event` and one UTF-8 id string.
+         * Output: the updated `Event`.
+         * Transformation: records id metadata on the source-owned event descriptor
+         * while preserving expression-style source code.
+         */
+        pub with_id(value: String): Event ->
+            Event {id: Some(value), event, retry_ms, data}.
+
+        /**
+         * Returns an event after setting its event name.
+         *
+         * Input: one `Event` and one UTF-8 event name.
+         * Output: the updated `Event`.
+         * Transformation: records event-name metadata on the source-owned descriptor
+         * instead of asking source code to write raw `event:` frame lines.
+         */
+        pub with_name(name: String): Event ->
+            Event {id, event: Some(name), retry_ms, data}.
+
+        /**
+         * Returns an event after setting its retry hint.
+         *
+         * Input: one `Event` and a reconnect retry delay in milliseconds.
+         * Output: the updated `Event`.
+         * Transformation: records retry metadata; transport admission validates it before encoding.
+         */
+        pub with_retry_ms(milliseconds: Int): Event ->
+            Event {id, event, retry_ms: Some(milliseconds), data}.
+    }
 }.
 
 /**
@@ -50,6 +86,109 @@ pub struct Endpoint {
     #response_headers: List[{String, String}],
     #callbacks: List[Callbacks],
     #producers: List[EventSource],
+
+    impl {
+        /**
+         * Hand one admitted producer to a transport. A successful write grants
+         * demand for exactly one more event. A transport error closes the active
+         * actor tree before the cancellation callback sees its reason.
+         */
+        pub run_producer(context: RequestContext, write: (String) -> Result[Unit, String]): Result[Unit, String] ->
+            when {
+                true <- max_pending_events > 0 and max_event_bytes > 0;
+                None <- keep_alive_ms;
+                [Producer {next: source}] <- #producers;
+                true <- #callbacks.length() <= 1
+            } else { _ -> Err("invalid SSE producer endpoint") };
+            let hooks = case #callbacks {
+                [installed] -> installed;
+                _ -> Callbacks(() -> Unit, (_data: String) -> Unit, () -> Unit, () -> Unit, (_reason: String) -> Unit)
+            };
+            let open = hooks.open;
+            context.run_channel[Unit](() ->
+                _ <- open();
+                pump(source, hooks.event_ready, write, max_event_bytes), hooks.drain, hooks.cancellation).
+
+        /**
+         * Installs the complete generated callback set for an endpoint.
+         *
+         * Input: one endpoint and source callbacks for open, event-ready, keep-alive,
+         * graceful drain, and cancellation lifecycle events.
+         * Output: the endpoint with one callback set attached.
+         * Transformation: retains callbacks as ordinary source values. Repeated sets
+         * remain visible for admission to reject; no callback runs during construction.
+         * Pull-driven streams await open on first body demand before producing events,
+         * and graceful drain before successful EOF. Both callbacks may suspend on VM
+         * operations. Cancellation callbacks remain synchronous.
+         */
+        pub callbacks(
+            open: () -> Unit,
+            event_ready: (String) -> Unit,
+            keep_alive: () -> Unit,
+            drain: () -> Unit,
+            cancellation: (String) -> Unit,
+        ): Endpoint ->
+            let configured =
+                Callbacks {
+                    open: open,
+                    event_ready: event_ready,
+                    keep_alive: keep_alive,
+                    drain: drain,
+                    cancellation: cancellation,
+                };
+            Endpoint {
+                max_pending_events: max_pending_events,
+                max_event_bytes: max_event_bytes,
+                keep_alive_ms: keep_alive_ms,
+                #response_headers: #response_headers,
+                #callbacks: #callbacks.concat([configured]),
+                #producers: #producers,
+            }.
+
+        /**
+         * Subscribe to publications from WebSocket.broadcast on the same server. Apply
+         * authorization before selecting a nonblank topic of up to 256 UTF-8 bytes. Supply
+         * the same positive member capacity on all routes. Each publication becomes one data
+         * event. The transport releases membership on disconnect or queue overflow. There is
+         * no replay. Do not combine with another producer or independent keep-alive scheduling.
+         */
+        pub subscribe(topic: String, capacity: Int): Endpoint ->
+            append_source(Subscription(topic = topic, capacity = capacity)).
+
+        /**
+         * Retain the source union type and leave duplicate detection to admission.
+         */
+        append_source(source: EventSource): Endpoint ->
+            Endpoint {
+                max_pending_events,
+                max_event_bytes,
+                keep_alive_ms,
+                #response_headers: #response_headers,
+                #callbacks: #callbacks,
+                #producers: #producers.concat([source]),
+            }.
+
+        /**
+         * Supplies one event per transport pull. None ends the stream gracefully.
+         *
+         * Input: an endpoint and a callback returning an optional typed event.
+         * Output: the endpoint with a pull-driven source producer attached.
+         * Transformation: normalizes and frames each event only on transport demand.
+         * The callback may suspend on VM-owned operations. It never runs during route
+         * construction and only resumes production after the previous frame leaves
+         * the package. Independent keep-alive scheduling is not supported by this path.
+         */
+        pub producer(next: () -> Option[Event]): Endpoint ->
+            let producer =
+                Producer {
+                    next: (() ->
+                        case next() {
+                            Some(event) -> Some({encode_event(event), event.data});
+                            None -> None
+                        }),
+                };
+            append_source(producer).
+    }
 }.
 
 struct Callbacks {
@@ -77,85 +216,12 @@ struct Subscription {
  */
 type EventSource = Producer | Subscription.
 
-/**
- * Subscribe to publications from WebSocket.broadcast on the same server. Apply
- * authorization before selecting a nonblank topic of up to 256 UTF-8 bytes. Supply
- * the same positive member capacity on all routes. Each publication becomes one data
- * event. The transport releases membership on disconnect or queue overflow. There is
- * no replay. Do not combine with another producer or independent keep-alive scheduling.
- */
-pub (endpoint: Endpoint) subscribe(topic: String, capacity: Int): Endpoint ->
-    append_source(endpoint, Subscription(topic = topic, capacity = capacity)).
-
-/**
- * Retain the source union type and leave duplicate detection to admission.
- */
-append_source(endpoint: Endpoint, source: EventSource): Endpoint ->
-    Endpoint {
-        max_pending_events: endpoint.max_pending_events,
-        max_event_bytes: endpoint.max_event_bytes,
-        keep_alive_ms: endpoint.keep_alive_ms,
-        #response_headers: endpoint.#response_headers,
-        #callbacks: endpoint.#callbacks,
-        #producers: endpoint.#producers.concat([source]),
-    }.
-
-/**
- * Supplies one event per transport pull. None ends the stream gracefully.
- *
- * Input: an endpoint and a callback returning an optional typed event.
- * Output: the endpoint with a pull-driven source producer attached.
- * Transformation: normalizes and frames each event only on transport demand.
- * The callback may suspend on VM-owned operations. It never runs during route
- * construction and only resumes production after the previous frame leaves
- * the package. Independent keep-alive scheduling is not supported by this path.
- */
-pub (endpoint: Endpoint) producer(next: () -> Option[Event]): Endpoint ->
-    let producer =
-        Producer {
-            next: (() ->
-                case next() {
-                    Some(event) -> Some({encode_event(event), event.data});
-                    None -> None
-                }),
-        };
-    append_source(endpoint, producer).
-
-/**
- * Installs the complete generated callback set for an endpoint.
- *
- * Input: one endpoint and source callbacks for open, event-ready, keep-alive,
- * graceful drain, and cancellation lifecycle events.
- * Output: the endpoint with one callback set attached.
- * Transformation: retains callbacks as ordinary source values. Repeated sets
- * remain visible for admission to reject; no callback runs during construction.
- * Pull-driven streams await open on first body demand before producing events,
- * and graceful drain before successful EOF. Both callbacks may suspend on VM
- * operations. Cancellation callbacks remain synchronous.
- */
-pub (endpoint: Endpoint) callbacks(
-    open: () -> Unit,
-    event_ready: (String) -> Unit,
-    keep_alive: () -> Unit,
-    drain: () -> Unit,
-    cancellation: (String) -> Unit,
-): Endpoint ->
-    let configured =
-        Callbacks {
-            open: open,
-            event_ready: event_ready,
-            keep_alive: keep_alive,
-            drain: drain,
-            cancellation: cancellation,
-        };
-    Endpoint {
-        max_pending_events: endpoint.max_pending_events,
-        max_event_bytes: endpoint.max_event_bytes,
-        keep_alive_ms: endpoint.keep_alive_ms,
-        #response_headers: endpoint.#response_headers,
-        #callbacks: endpoint.#callbacks.concat([configured]),
-        #producers: endpoint.#producers,
-    }.
+pump(next: () -> Option[{String, String}], ready: (String) -> Unit, write: (String) -> Result[Unit, String], limit: Int): Result[Unit, String] ->
+    when { Some({encoded, data}) <- next() } else { None -> Ok(Unit) };
+    when { true <- encoded.byte_size() <= limit } else { _ -> Err("error[serve.sse.queue]: EventTooLarge") };
+    _ <- ready(data);
+    when { Ok(_) <- write(encoded) } else { Err(reason) -> Err(reason) };
+    pump(next, ready, write, limit).
 
 /**
  * Creates a data-only SSE event.
@@ -166,38 +232,6 @@ pub (endpoint: Endpoint) callbacks(
  */
 pub data(value: String): Event ->
     Event {id: None, event: None, retry_ms: None, data: value}.
-
-/**
- * Returns an event after setting its id.
- *
- * Input: one `Event` and one UTF-8 id string.
- * Output: the updated `Event`.
- * Transformation: records id metadata on the source-owned event descriptor
- * while preserving expression-style source code.
- */
-pub (event: Event) with_id(id: String): Event ->
-    Event {id: Some(id), event: event.event, retry_ms: event.retry_ms, data: event.data}.
-
-/**
- * Returns an event after setting its event name.
- *
- * Input: one `Event` and one UTF-8 event name.
- * Output: the updated `Event`.
- * Transformation: records event-name metadata on the source-owned descriptor
- * instead of asking source code to write raw `event:` frame lines.
- */
-pub (event: Event) with_name(name: String): Event ->
-    Event {id: event.id, event: Some(name), retry_ms: event.retry_ms, data: event.data}.
-
-/**
- * Returns an event after setting its retry hint.
- *
- * Input: one `Event` and a reconnect retry delay in milliseconds.
- * Output: the updated `Event`.
- * Transformation: records retry metadata; transport admission validates it before encoding.
- */
-pub (event: Event) with_retry_ms(retry_ms: Int): Event ->
-    Event {id: event.id, event: event.event, retry_ms: Some(retry_ms), data: event.data}.
 
 /**
  * Creates a queued SSE response from already available events.
@@ -218,16 +252,36 @@ pub response(events: List[Event], status: Int = 200): Response ->
     ).
 
 encode_event(event: Event): String ->
-    encode(event.id, event.event, event.retry_ms, normalize_data(event.data)).
+    let id = metadata("id", event.id);
+    let name = metadata("event", event.event);
+    let retry = case event.retry_ms {
+        None -> "";
+        Some(ms) where ms > 0 -> "retry: " + ms.to_string() + "\n";
+        _ -> Effect.fail[String, String]("error[http.sse.invalid_retry]: retry must be positive milliseconds").run()
+    };
+    let body = if {
+        event.data == "" -> "";
+        _ -> "data: " + normalize_data(event.data).replace("\n", "\ndata: ") + "\n"
+    };
+    id + name + retry + body + "\n".
+
+metadata(field: String, value: Option[String]): String ->
+    case value {
+        None -> "";
+        Some(text) where safe(text, 0) -> field + ": " + text + "\n";
+        _ -> Effect.fail[String, String]("error[http.sse.invalid_metadata]: event id/name contains CR, LF, or NUL").run()
+    }.
+
+safe(text: String, i: Int): Bool ->
+    when { true <- i < text.byte_size() } else { _ -> true };
+    let byte = text.utf8_byte_at(i);
+    if { byte == 0 or byte == 10 or byte == 13 -> false; _ -> safe(text, i + 1) }.
 
 normalize_data(data: String): String ->
     case data.contains("\r") {
         true -> data.replace("\r\n", "\n").replace("\r", "\n");
         false -> data
     }.
-
-@compiler.native {std.http.sse.encode_event}
-encode(id: Option[String], event: Option[String], retry_ms: Option[Int], data: String): String.
 
 /**
  * Creates an SSE endpoint plan.

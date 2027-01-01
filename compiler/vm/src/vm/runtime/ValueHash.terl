@@ -1,0 +1,113 @@
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Some}.
+import std.vm.Bytes.
+import vm.numeric.Binary64.
+import vm.runtime.ManagedList.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ChannelKey, ClosureValue, EntryHandle, FloatValue, IntValue, JsonHandle, ListValue, MapValue, MonitorHandle, NativeHandle, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TaskHandle, TupleValue, VariantValue}.
+
+/**
+ * Hash the checked guest value. A trie consumes five bits at a time.
+ * Arithmetic stays within signed Int even before masking to 32 bits.
+ */
+module vm.runtime.ValueHash.
+
+const Mask: Int = 4294967295.
+
+mix(state: Int, part: Int): Int ->
+    ((state ^ part) * 16777619) & Mask.
+
+number(seed: Int, value: Int): Int ->
+    mix(mix(seed, (value >> 32) & Mask), value & Mask).
+
+pair(seed: Int, tag: {Int, Int}): Int ->
+    let {owner, index} = tag;
+    number(number(seed, owner), index).
+
+floating(value: Float): Int ->
+    if {
+        value == 0.0 -> number(3, 0);
+        _ -> case Binary64.bits(value) {
+            Some(bits) -> number(3, bits);
+            None -> 3
+        }
+    }.
+
+text(value: String, at: Int, state: Int): Int ->
+    if {
+        at == value.byte_size() -> state;
+        _ -> text(value, at + 1, mix(state, value.utf8_byte_at(at)))
+    }.
+
+bytes(value: Bytes, at: Int, state: Int): Int ->
+    if {
+        at == value.length() -> state;
+        _ -> bytes(value, at + 1, mix(state, value.read_uint_be(at * 8, 8)))
+    }.
+
+layout(items: List[Int], state: Int): Int ->
+    case items {
+        [] -> state;
+        [head | more] -> layout(more, number(state, head))
+    }.
+
+fields(items: List[RuntimeValue], state: Int): Int ->
+    case items {
+        [] -> state;
+        [head | more] -> fields(more, mix(state, hash(head)))
+    }.
+
+sequence(root: ManagedList[RuntimeValue], at: Int, state: Int): Int ->
+    case root.get(at) {
+        None -> state;
+        Some(item) -> sequence(root, at + 1, mix(state, hash(item)))
+    }.
+
+/**
+ * Only the outer reduction commutes. Each map entry combines its key
+ * with its own value before contributing to the unordered sum.
+ */
+entries(items: Iterator[{RuntimeValue, List[RuntimeValue]}], state: Int): Int ->
+    case items.next() {
+        None -> state;
+        Some(Step({key, cell}, rest)) ->
+            let member = case cell {
+                [_, value] -> mix(hash(key), hash(value));
+                _ -> hash(key)
+            };
+            entries(rest, (state + member) & Mask)
+    }.
+
+captures(items: Iterator[{Int, RuntimeValue}], state: Int): Int ->
+    case items.next() {
+        None -> state;
+        Some(Step({slot, value}, rest)) ->
+            captures(rest, (state + number(hash(value), slot)) & Mask)
+    }.
+
+pub hash(value: RuntimeValue): Int ->
+    let word = case value {
+        AtomValue(name) -> text(name.text, 0, 1);
+        IntValue(n) -> number(2, n);
+        FloatValue(n) -> floating(n);
+        BoolValue(b) -> if { b -> 4; _ -> 5 };
+        StringValue(s) -> text(s, 0, 6);
+        BytesValue(data) -> bytes(data, 0, 7);
+        BitsValue(bits) -> bytes(bits.data, 0, number(8, bits.width));
+        VariantValue(tag, data) -> fields(data, pair(9, tag));
+        TupleValue(data) -> fields(data, 10);
+        ListValue(root) -> sequence(root, 0, number(11, root.length()));
+        StructuralValue(data) -> fields(data, 12);
+        RecordValue(tag, data) -> fields(data, pair(13, tag));
+        SetValue(data) -> entries(data.iterator(), number(14, data.size()));
+        MapValue(data) -> entries(data.iterator(), number(15, data.size()));
+        ClosureValue(callback) -> captures(callback.captures.iterator(), pair(16, callback.address));
+        JsonHandle(slot) -> number(17, slot);
+        NativeHandle(owner, slot) -> pair(18, {owner, slot});
+        TaskHandle(owner, slot) -> pair(19, {owner, slot});
+        MonitorHandle(owner, id) -> pair(20, {owner, id});
+        ChannelKey(channel) -> layout(channel, 21);
+        ProcessHandle(actor, channel) -> layout(channel, number(22, actor));
+        EntryHandle(address, channel) -> layout(channel, pair(23, address))
+    };
+    word ^ (word >> 16).

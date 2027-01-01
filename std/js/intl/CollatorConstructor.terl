@@ -15,10 +15,12 @@ import std.js.{Array}.
  */
 module std.js.Intl.CollatorConstructor.
 
-pub opaque type CollatorConstructor.
-
-@compiler.intrinsic
-pub (receiver: CollatorConstructor) supported_locales_of(
-    locales: Array[JsString] | JsString,
-    options: std.core.Option[std.js.Intl.CollatorOptions],
-): Array[JsString].
+pub opaque type CollatorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub supported_locales_of(
+            locales: Array[JsString] | JsString,
+            options: std.core.Option[std.js.Intl.CollatorOptions],
+        ): Array[JsString].
+    }
+}.

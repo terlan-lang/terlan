@@ -1,0 +1,165 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.vm.Bytes.
+import std.vm.binary.{Encoding, Reader}.
+
+/**
+ * One journal belongs to one logical child. Its identity survives a new PID.
+ * An update replaces a complete, verified snapshot and ordered event suffix.
+ * The digest detects corruption. The launch grant controls publication.
+ */
+module std.vm.ActorStore.
+
+pub payload_limit(): Int -> 16_777_216.
+
+pub struct ActorStore {
+    path: String,
+    supervisor: Int,
+    child: Int,
+    schema: String,
+    version: Int,
+    identity: Option[String] = None,
+    local: Bool = false,
+
+    impl {
+        pub valid(): Bool ->
+            path.byte_size() > 0 and path.byte_size() <= 4095
+                and not schema.is_empty() and schema.byte_size() <= 4096 and version > 0.
+
+        /**
+         * The header contains a format version, logical owner, schema and
+         * byte protocol marker. Compare its canonical encoding before parsing
+         * payload lengths so an invalid identity cannot allocate a schema.
+         */
+        header(): Bytes ->
+            let owner = Encoding.append(Encoding.append([], 1), supervisor);
+            let head = Encoding.text("TerlanActor").concat(Bytes.from_list(Encoding.append(owner, child)))
+                .concat(Encoding.text(schema)).concat(Encoding.number(version));
+            case identity {
+                None -> head.concat(Encoding.number(0));
+                Some(layout) -> head.concat(Encoding.number(1)).concat(Encoding.text(layout))
+            }.
+
+        decode(bytes: Bytes): Option[Journal] ->
+            let header = header();
+            let size = bytes.length() - 64;
+            when {
+                true <- size > header.length() and bytes.slice(0, header.length()) == header;
+                body <- bytes.slice(0, size);
+                true <- digest(body) == bytes.slice(size, 64);
+                Some({generation, first}) <- Reader(body, header.length()).number();
+                Some({sequence, second}) <- first.number();
+                Some({state, tail}) <- payload(second);
+                true <- generation >= 0 and sequence >= 0;
+                true <- generation > 0 or (sequence == 0 and state.length() == 0 and tail.remaining() > 0)
+            } else { _ -> None };
+            events(tail, Journal {generation, sequence, state, latest: sequence, payload_bytes: state.length(), #body: body}).
+
+        /**
+         * Absence is an empty store. An empty, unreadable or damaged file must
+         * never be treated as permission to initialize over existing state.
+         */
+        pub open(fuel: Int, retained: Option[Bytes] = None): {Option[Journal], Int} ->
+            let limit = if { fuel >= 4096 -> 67_108_864; _ -> fuel * 16_384 };
+            if {
+                local -> case retained {
+                    None -> {Some(Journal()), 0};
+                    Some(bytes) where bytes.length() > limit -> {None, 0};
+                    Some(bytes) -> read(bytes)
+                };
+                _ -> case File.read_regular_bytes_bounded(path, limit) {
+                    Err(issue) where issue.code == File.NotFound -> {Some(Journal()), 0};
+                    Err(_) -> {None, 0};
+                    Ok(bytes) -> read(bytes)
+                }
+            }.
+
+        read(bytes: Bytes): {Option[Journal], Int} ->
+            {decode(bytes), (bytes.length() + 16_383) div 16_384}.
+
+        checkpoint(generation: Int, sequence: Int, data: Bytes): Bytes ->
+            let head = Encoding.append(Encoding.append([], generation), sequence);
+            header().concat(Bytes.from_list(Encoding.append(head, data.length()))).concat(data).
+
+        /**
+         * An identical retry is idempotent while its event is in the suffix.
+         * A snapshot may compact that suffix only after applying every event.
+         */
+        pub commit(log: Journal, append: Bool, sequence: Int, data: Bytes, fuel: Int): Publication ->
+            if {
+                append and identity != None -> Publication();
+                sequence < 0 or data.length() > payload_limit() -> Publication();
+                append and sequence <= log.sequence -> Publication();
+                append and sequence <= log.latest -> Publication(same_event(log.events, sequence, data));
+                append and log.events.length() >= 100_000 -> Publication();
+                append ->
+                    let previous = if {
+                        log.#body.length() == 0 -> checkpoint(0, 0, log.state);
+                        _ -> log.#body
+                    };
+                    let record = Bytes.from_list(Encoding.append(Encoding.append([], sequence), data.length())).concat(data);
+                    seal(previous.concat(record), fuel);
+                sequence < log.latest or log.generation == 9_223_372_036_854_775_807 -> Publication();
+                _ -> seal(checkpoint(log.generation + 1, sequence, data), fuel)
+            }.
+    }
+}.
+
+pub struct Journal {
+    generation: Int = 0,
+    sequence: Int = 0,
+    state: Bytes = Bytes.from_list([]),
+    events: List[{Int, Bytes}] = [],
+    latest: Int = 0,
+    payload_bytes: Int = 0,
+    #body: Bytes = Bytes.from_list([]),
+}.
+
+payload(input: Reader): Option[{Bytes, Reader}] ->
+    when {
+        Some({size, start}) <- input.count();
+        true <- size <= payload_limit()
+    } else { _ -> None };
+    Some({start.data.slice(start.at, size), Reader(start.data, start.at + size)}).
+
+events(input: Reader, log: Journal): Option[Journal] ->
+    if {
+        input.remaining() == 0 -> Some(log);
+        log.events.length() >= 100_000 -> None;
+        _ -> when {
+            Some({sequence, first}) <- input.number();
+            true <- sequence > log.latest;
+            Some({data, next}) <- payload(first)
+        } else { _ -> None };
+        let rows = log.events;
+        let _added = rows.push({sequence, data});
+        events(next, log {events: rows, latest: sequence, payload_bytes: log.payload_bytes + data.length()})
+    }.
+
+digest(body: Bytes): Bytes ->
+    Bytes.from_utf8(body.sha256()).
+
+same_event(rows: List[{Int, Bytes}], sequence: Int, data: Bytes): Bool ->
+    case rows {
+        [] -> false;
+        [{id, previous} | _] where id == sequence -> previous == data;
+        [_ | more] -> same_event(more, sequence, data)
+    }.
+
+/**
+ * A retry can succeed without publishing a replacement. A new
+ * snapshot is sealed here and published only by the owning scheduler.
+ */
+pub struct Publication {
+    accepted: Bool = false,
+    cost: Int = 0,
+    snapshot: Option[Bytes] = None,
+}.
+
+seal(body: Bytes, fuel: Int): Publication ->
+    let size = body.length() + 64;
+    let cost = (size + 16_383) div 16_384;
+    when { true <- size <= 67_108_864 and cost <= fuel } else { _ -> Publication() };
+    Publication(true, cost, Some(body.concat(digest(body)))).

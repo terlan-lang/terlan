@@ -1,6 +1,7 @@
+import std.core.Option.{Option}.
 import std.core.Result.{Err, Ok, Result}.
-import std.core.Unit.
-import std.vm.{Bytes, Message}.
+import std.core.{FailureReason, Unit}.
+import std.vm.Message.
 
 /**
  * Terlan VM process contract.
@@ -17,8 +18,86 @@ module std.vm.Process.
  * Transformation: keeps process identity target-owned while preserving a typed
  * source contract for message routing and supervision.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Process[T].
+pub opaque type Process[T] {
+    impl {
+        /**
+         * Sends one typed message to a process descriptor.
+         *
+         * Input: one process handle and one VM message descriptor.
+         * Output: `Unit`. A full channel or an exited peer drops the message.
+         * Use `try_send` when the caller must detect rejection.
+         * Transformation: transfers the typed payload into the recipient mailbox and
+         * never exposes its actor-local representation to the sender.
+         */
+        @compiler.intrinsic
+        pub send[T: ActorMessage](message: Message[T]): Unit.
+
+        /**
+         * Enqueue only if this typed mailbox has fewer than capacity pending messages.
+         * Reserved messages still occupy a slot during selective receive. Return false
+         * for a full mailbox, a nonpositive capacity or a process that has exited.
+         * The check and delivery are atomic. This limit cannot raise the receiver’s bound.
+         */
+        @compiler.intrinsic
+        pub try_send[T: ActorMessage](message: Message[T], capacity: Int): Bool.
+
+        /**
+         * Set the maximum pending messages on this actor's channel for T.
+         * Only the receiving actor may change the bound. Zero closes an empty
+         * channel until it is resized. A negative limit or a limit below the
+         * pending count returns false and leaves the previous bound intact.
+         * Messages under selective inspection still count toward the bound.
+         */
+        @compiler.intrinsic
+        pub set_capacity(capacity: Int): Bool.
+
+        /**
+         * Links the current process to one live peer.
+         *
+         * Input: a typed process handle.
+         * Output: `Unit` after the VM owns the symmetric failure relationship.
+         * Transformation: preserves link cleanup and abnormal-exit propagation in the
+         * VM without exposing numeric process identities.
+         */
+        @compiler.intrinsic
+        pub link(): Unit.
+
+        /**
+         * Removes the current process's symmetric link to one peer.
+         *
+         * Input: a typed process handle previously linked to the current process.
+         * Output: `true` when a live relationship was removed, otherwise `false`.
+         * Transformation: validates ownership and updates both link endpoints before
+         * the current continuation resumes.
+         */
+        @compiler.intrinsic
+        pub unlink(): Bool.
+
+        /**
+         * Monitors one live VM process from the current process.
+         *
+         * Input: a typed target process.
+         * Output: an opaque `Monitor[T]` reference.
+         * Transformation: keeps monitor identity, DOWN delivery, and cleanup in the VM
+         * failure runtime.
+         */
+        @compiler.intrinsic
+        pub monitor(): Monitor[T].
+
+        /**
+         * Requests cancellation of a local VM process. A handle with no remaining
+         * local work needs no further action. Identities beyond the VM process
+         * allocation watermark are rejected.
+         *
+         * Input: a typed process handle.
+         * Output: `Unit` after the VM records the cancellation request.
+         * Transformation: keeps termination, cleanup, and pre-resume cancellation
+         * precedence in the VM scheduler.
+         */
+        @compiler.intrinsic
+        pub cancel(): Unit.
+    }
+}.
 
 /**
  * Entry identifies one image-local process entry point.
@@ -28,8 +107,37 @@ pub opaque type Process[T].
  * Transformation: prevents source code from confusing an executable entry
  * identity with an arbitrary integer while retaining a fixed transition word.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Entry[T].
+pub opaque type Entry[T] {
+    impl {
+        /**
+         * Starts a local VM process.
+         *
+         * Input: one image-local `Entry[T]` descriptor.
+         * Output: a VM-owned `Process[T]` handle.
+         * Transformation: spawns a scheduler-visible child without exposing its
+         * numeric process identity to source code.
+         */
+        @compiler.intrinsic
+        pub spawn(): Process[T].
+
+        /**
+         * Start a child with the current request context. It cannot outlive this
+         * actor, even when the actor returns normally or is cancelled.
+         */
+        @compiler.intrinsic
+        pub spawn_owned(): Process[T].
+
+        /**
+         * Starts local work outside the originating request lifetime.
+         * The child retains deployment identity but clears request, connection, trace
+         * and deadline metadata. Request completion does not cancel it. The process
+         * still belongs to the running VM generation; this is not durable job delivery.
+         * A cancelled or exited parent cannot start detached work.
+         */
+        @compiler.intrinsic
+        pub spawn_detached(): Process[T].
+    }
+}.
 
 /**
  * Timer represents one validated delay owned by the VM clock.
@@ -39,8 +147,20 @@ pub opaque type Entry[T].
  * Transformation: keeps timer validation and wakeup ordering behind a typed
  * source value without exposing scheduler timer rows.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Timer.
+pub opaque type Timer {
+    impl {
+        /**
+         * Suspends the current process until a timer expires.
+         *
+         * Input: one typed VM timer descriptor.
+         * Output: `Unit` after the VM-owned one-shot timer reaches its deadline.
+         * Transformation: keeps clock ordering, parking, and continuation wakeup in
+         * the VM scheduler.
+         */
+        @compiler.intrinsic
+        pub sleep(): Unit.
+    }
+}.
 
 /**
  * Monitor represents one VM-owned process monitor reference.
@@ -50,8 +170,105 @@ pub opaque type Timer.
  * Transformation: prevents numeric monitor references from entering source
  * code while the VM owns DOWN delivery and cleanup.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Monitor[T].
+pub opaque type Monitor[T] {
+    impl {
+        /**
+         * Read the sealed failure delivered to this monitor without consuming it.
+         * Only a monitor installed before the exit can observe a reason. Live peers,
+         * normal exits, cancellation and released monitors return None. Read before
+         * calling demonitor, receive_reply or receive_until, which release the watch.
+         */
+        @compiler.intrinsic
+        pub failure(): Option[FailureReason].
+
+        /**
+         * Removes one owned monitor and flushes its pending DOWN message.
+         *
+         * Input: an opaque monitor returned by `monitor`.
+         * Output: `true` when the active monitor was removed, otherwise `false`.
+         * Transformation: the VM authenticates monitor ownership; application code
+         * cannot cancel another process's monitor by guessing its numeric identity.
+         */
+        @compiler.intrinsic
+        pub demonitor(): Bool.
+
+        /**
+         * Returns the fresh local correlation number of this monitor.
+         * The number alone grants no authority over the monitored process.
+         */
+        @compiler.intrinsic
+        pub request_id(): Int.
+
+        /**
+         * Waits for a matching reply from the monitored process only.
+         * Each skipped candidate or empty check consumes one attempt. Empty checks
+         * sleep for one VM tick before retrying. This consumes the monitor even
+         * when the budget is zero. Unmatched messages stay in their original order.
+         */
+        pub receive_reply[Reply](
+            attempts: Int,
+            predicate: (Reply) -> Bool,
+        ): Result[Message[Reply], ReplyFailure] ->
+            let result =
+                select_reply[Reply](
+                    current[Reply](),
+                    if {
+                        attempts < 0 -> 0;
+                        _ -> attempts
+                    },
+                    () -> false,
+                    predicate,
+                    0,
+                );
+            let _removed = demonitor();
+            result.
+
+        /**
+         * Await a matching reply until the deadline expires or the process exits.
+         * The caller supplies the clock policy. Every path consumes the monitor.
+         */
+        pub receive_until[Reply](
+            expired: () -> Bool,
+            predicate: (Reply) -> Bool,
+        ): Result[Message[Reply], ReplyFailure] ->
+            let result = select_reply[Reply](current[Reply](), -1, expired, predicate, 0);
+            let _removed = demonitor();
+            result.
+
+        select_reply[Reply](
+            actor: Process[Reply],
+            remaining: Int,
+            expired: () -> Bool,
+            predicate: (Reply) -> Bool,
+            cursor: Int,
+        ): Result[Message[Reply], ReplyFailure] ->
+            if {
+                remaining == 0 or expired() -> Err(ReplyTimeout);
+                _ -> let next =
+                    if {
+                        remaining < 0 -> remaining;
+                        _ -> remaining - 1
+                    };
+                let id = next_monitored_id[Reply](actor, cursor);
+                if {
+                    id < 0 -> Err(PeerDown);
+                    id == 0 and remaining == 1 -> Err(ReplyTimeout);
+                    id == 0 -> let _slept = timer(1).sleep();
+                    select_reply[Reply](actor, next, expired, predicate, cursor);
+                    _ -> let candidate = inspect_message[Reply](actor, id);
+                    if {
+                        predicate(candidate.unwrap()) -> Ok(accept_message[Reply](actor, id));
+                        _ ->
+                            let _released = release_message[Reply](actor, id);
+                            select_reply[Reply](actor, next, expired, predicate, id)
+                    }
+                }
+            }.
+
+        @compiler.intrinsic
+        next_monitored_id[Reply](actor: Process[Reply], cursor: Int): Int.
+    }
+}.
 
 /**
  * ResourceKind identifies one application-defined VM resource family.
@@ -61,8 +278,24 @@ pub opaque type Monitor[T].
  * Transformation: preserves the runtime kind tag without allowing resources
  * from unrelated families to be mixed in source code.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ResourceKind[K].
+pub struct ResourceKind[K] {
+    #tag: ResourceTag[K],
+
+    impl {
+        /**
+         * Register a resource on the calling actor's typed channel.
+         * The actor drops outstanding registrations when it exits.
+         */
+        pub acquire(): Resource[K] ->
+            let owner = current[ResourceKind[K]]();
+            Resource[K](#tag, owner, open_reference[ResourceKind[K]](owner)).
+    }
+}.
+
+opaque type ResourceTag[K].
+
+@compiler.intrinsic
+resource_tag[K](tag: Int): ResourceTag[K].
 
 /**
  * Resource represents one owner-bound VM resource.
@@ -72,8 +305,20 @@ pub opaque type ResourceKind[K].
  * Transformation: keeps host pointers and numeric resource identities outside
  * source code while retaining process-owned cleanup.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Resource[K].
+pub struct Resource[K] {
+    #tag: ResourceTag[K],
+    #owner: Process[ResourceKind[K]],
+    #reference: Int,
+
+    impl {
+        /**
+         * Release the live registration only if the caller owns it.
+         * All copies refer to the same registration.
+         */
+        pub release(): Bool ->
+            revoke_reference[ResourceKind[K]](#owner, #reference).
+    }
+}.
 
 /**
  * ExitReason represents one VM-owned abnormal process exit reason.
@@ -83,46 +328,101 @@ pub opaque type Resource[K].
  * Transformation: prevents failure codes from being confused with unrelated
  * integers while preserving centralized link and monitor propagation.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ExitReason.
+pub opaque type ExitReason {
+    impl {
+        /**
+         * Terminates the current process abnormally.
+         *
+         * Input: one typed exit reason.
+         * Output: no continuation resumes after the VM accepts the failure.
+         * Transformation: centralizes link propagation, monitor delivery, timer
+         * cleanup, resource cleanup, and supervision restart in the VM exit pipeline.
+         */
+        @compiler.intrinsic
+        pub fail(): Unit.
+    }
+}.
 
 /**
  * SchedulingClass represents one supported scheduler queue class.
  *
- * Input: a compiler-owned class constructor.
+ * Input: a module-owned class constructor.
  * Output: an opaque scheduling class.
  * Transformation: admits only priority, normal, and background scheduling
  * classes instead of exposing scheduler tags to source code.
  */
-@target.vm {process_mailbox: true}
-pub opaque type SchedulingClass.
+pub struct SchedulingClass {
+    #level: QueueLevel,
+
+    impl {
+        /**
+         * Requeue the calling process at this level. The scheduler owns
+         * queue selection, weighting and reduction accounting.
+         */
+        pub schedule(): Unit -> schedule_level(level_code(#level)).
+    }
+}.
 
 /**
  * Ordinary data and local process addresses can enter local mailboxes.
  * The receiver preserves the original type and value.
  */
-@target.vm {process_mailbox: true}
 pub trait ActorMessage[T] {
     (value: T) message(): T -> value.
 }.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Process[T] {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Bool {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Int {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Float {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for String {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Unit {}.
+
+/**
+ * A transferable local address for replies. Copies share one lifetime.
+ * The receiving actor owns revocation and the underlying mailbox.
+ */
+pub struct Alias[T] implements ActorMessage {
+    #destination: Process[T],
+    #reference: Int,
+
+    impl {
+        /**
+         * Deliver once if the address is live and the mailbox has room.
+         * Return false on overflow, revocation or owner exit.
+         */
+        pub send[T: ActorMessage](message: Message[T]): Bool ->
+            send_alias[T](#destination, message, #reference).
+
+        /**
+         * Stop future sends through every copy without removing queued replies.
+         * Only the owner can revoke a live address, and only once.
+         */
+        pub revoke(): Bool ->
+            revoke_reference[T](#destination, #reference).
+    }
+}.
+
+/**
+ * Create a fresh reply address for the current actor's channel for T.
+ */
+pub alias[T](): Alias[T] ->
+    let destination = current[T]();
+    Alias[T](destination, open_reference[T](destination)).
+
+@compiler.intrinsic
+open_reference[T](destination: Process[T]): Int.
+
+@compiler.intrinsic
+send_alias[T](destination: Process[T], message: Message[T], reference: Int): Bool.
+
+@compiler.intrinsic
+revoke_reference[T](destination: Process[T], reference: Int): Bool.
 
 /**
  * Builds an image-local typed process entry.
@@ -132,7 +432,6 @@ pub impl ActorMessage for Unit {}.
  * Transformation: erases to the image entry identity after type checking so
  * raw entry tags cannot reach lifecycle operations directly.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub entry[T](tag: Int): Entry[T].
 
@@ -145,44 +444,27 @@ pub entry[T](tag: Int): Entry[T].
  * by the owning execution shard; generated code never manufactures process
  * identifiers.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub current[T](): Process[T].
 
 /**
- * Starts a local VM process.
- *
- * Input: one image-local `Entry[T]` descriptor.
- * Output: a VM-owned `Process[T]` handle.
- * Transformation: spawns a scheduler-visible child without exposing its
- * numeric process identity to source code.
+ * Start a local actor with a fresh mailbox and the current request scope.
+ * The scheduler checks all captured values before publishing its address.
+ * Nested callbacks and reply addresses stay inside this execution. Open
+ * actor-local resources inside the child. Use entry for a named worker.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (entry: Entry[T]) spawn(): Process[T].
+pub fork[T](work: () -> Unit): Process[T] ->
+    launch[T](current[T](), false, work).
 
 /**
- * Starts local work outside the originating request lifetime.
- * The child retains deployment identity but clears request, connection, trace
- * and deadline metadata. Request completion does not cancel it. The process
- * still belongs to the running VM generation; this is not durable job delivery.
- * A cancelled or exited parent cannot start detached work.
+ * Start a local actor outside the request scope. Request cancellation and
+ * deadlines do not follow the child. The execution still owns its lifetime.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (entry: Entry[T]) spawn_detached(): Process[T].
+pub fork_detached[T](work: () -> Unit): Process[T] ->
+    launch[T](current[T](), true, work).
 
-/**
- * Sends one typed message to a process descriptor.
- *
- * Input: one process handle and one VM message descriptor.
- * Output: `Unit` after the VM accepts ownership of the message.
- * Transformation: transfers the typed payload into the recipient mailbox and
- * never exposes its actor-local representation to the sender.
- */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (process: Process[T]) send[T: ActorMessage](message: Message[T]): Unit.
+launch[T](channel: Process[T], detached: Bool, work: () -> Unit): Process[T].
 
 /**
  * Receives the oldest queued message of the requested type.
@@ -194,7 +476,6 @@ pub (process: Process[T]) send[T: ActorMessage](message: Message[T]): Unit.
  * Transformation: receives only from the current actor mailbox, parks when no
  * matching message exists, and resumes with a receiver-owned payload.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub receive[T](): Message[T].
 
@@ -206,7 +487,6 @@ pub receive[T](): Message[T].
  * Transformation: filters by the payload type before running the predicate,
  * preserves skipped messages in order, and parks when no match is available.
  */
-@target.vm {process_mailbox: true}
 pub receive_where[T](predicate: (T) -> Bool): Message[T] ->
     select_message[T](current[T](), predicate, 0).
 
@@ -218,15 +498,12 @@ select_message[T](actor: Process[T], predicate: (T) -> Bool, cursor: Int): Messa
         _ -> select_message[T](actor, predicate, id)
     }.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 next_message_id[T](actor: Process[T], cursor: Int): Int.
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 inspect_message[T](actor: Process[T], id: Int): Message[T].
 
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 accept_message[T](actor: Process[T], id: Int): Message[T].
 
@@ -238,131 +515,8 @@ accept_message[T](actor: Process[T], id: Int): Message[T].
  * Transformation: parks only the current process and transfers a stable typed
  * continuation to the VM scheduler; it never exposes a native stack address.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub yield_now(): Unit.
-
-/**
- * Sends one scalar Int through the direct-AOT transition boundary.
- *
- * Input: a positive VM process identity and an Int payload.
- * Output: `Unit` after the VM owns and accounts the mailbox delivery.
- * Transformation: exposes the bounded scalar bootstrap for compiled Send
- * transitions while opaque typed Process and Message values remain the public
- * high-level mailbox API.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub send_int(recipient: Int, payload: Int): Unit.
-
-/**
- * Receives the oldest scalar Int available to the current native process.
- *
- * Input: no value; the VM resolves the current process from transition ownership.
- * Output: the received Int after VM-owned mailbox accounting.
- * Transformation: exposes the bounded scalar bootstrap for compiled Receive
- * transitions while opaque typed Process and Message values remain the public
- * high-level mailbox API.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub receive_int(): Int.
-
-/**
- * Sends one immutable String through the typed direct-AOT mailbox boundary.
- *
- * Input: a positive VM process identity and an owned immutable String.
- * Output: `Unit` after the VM has copied the value into mailbox ownership.
- * Transformation: materializes the sender reference before publication so no
- * actor-local heap reference crosses process ownership.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub send_string(recipient: Int, payload: String): Unit.
-
-/**
- * Receives the oldest typed String available to the current native process.
- *
- * Input: no value; transition ownership identifies the receiving process.
- * Output: a String allocated in the receiver's actor-local managed heap.
- * Transformation: preserves nonmatching mailbox entries and commits removal
- * only after receiver-side allocation succeeds.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub receive_string(): String.
-
-/**
- * Sends immutable Bytes through the typed direct-AOT mailbox boundary.
- *
- * Input: a positive VM process identity and an owned Bytes value.
- * Output: `Unit` after the VM has copied the value into mailbox ownership.
- * Transformation: materializes the sender reference before publication so no
- * actor-local heap reference crosses process ownership.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub send_bytes(recipient: Int, payload: Bytes): Unit.
-
-/**
- * Receives the oldest typed Bytes value available to the current native process.
- *
- * Input: no value; transition ownership identifies the receiving process.
- * Output: Bytes allocated in the receiver's actor-local managed heap.
- * Transformation: preserves nonmatching mailbox entries and commits removal
- * only after receiver-side allocation succeeds.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub receive_bytes(): Bytes.
-
-/**
- * Sends an immutable Binary through the typed direct-AOT mailbox boundary.
- *
- * Input: a positive VM process identity and an owned Binary value.
- * Output: `Unit` after the VM has copied the packed bits into mailbox ownership.
- * Transformation: preserves the exact bit length while preventing an
- * actor-local binary reference from crossing process ownership.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub send_binary(recipient: Int, payload: Binary): Unit.
-
-/**
- * Receives the oldest typed Binary available to the current native process.
- *
- * Input: no value; transition ownership identifies the receiving process.
- * Output: a Binary allocated in the receiver's actor-local managed heap.
- * Transformation: preserves packed bytes and the exact trailing bit length,
- * committing mailbox removal only after receiver-side allocation succeeds.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub receive_binary(): Binary.
-
-/**
- * Sends one finite image-owned Atom through the typed direct-AOT mailbox boundary.
- *
- * Input: a positive VM process identity and an Atom admitted by the image table.
- * Output: `Unit` after the VM has published the stable atom identity.
- * Transformation: rejects dynamic atom creation and carries only the canonical
- * finite-table index between processes.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-send_atom(recipient: Int, payload: Atom): Unit.
-
-/**
- * Receives the oldest typed Atom available to the current native process.
- *
- * Input: no value; transition ownership identifies the receiving process.
- * Output: the finite image-owned Atom represented by the queued stable index.
- * Transformation: preserves nonmatching mailbox entries and never interns an
- * atom from mailbox data at runtime.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-receive_atom(): Atom.
 
 /**
  * Builds a VM timer descriptor.
@@ -371,118 +525,18 @@ receive_atom(): Atom.
  * Output: an opaque `Timer`.
  * Transformation: erases to the validated tick count after type checking.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub timer(ticks: Int): Timer.
-
-/**
- * Suspends the current process until a timer expires.
- *
- * Input: one typed VM timer descriptor.
- * Output: `Unit` after the VM-owned one-shot timer reaches its deadline.
- * Transformation: keeps clock ordering, parking, and continuation wakeup in
- * the VM scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (timer: Timer) sleep(): Unit.
-
-/**
- * Links the current process to one live peer.
- *
- * Input: a typed process handle.
- * Output: `Unit` after the VM owns the symmetric failure relationship.
- * Transformation: preserves link cleanup and abnormal-exit propagation in the
- * VM without exposing numeric process identities.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (peer: Process[T]) link(): Unit.
-
-/**
- * Removes the current process's symmetric link to one peer.
- *
- * Input: a typed process handle previously linked to the current process.
- * Output: `true` when a live relationship was removed, otherwise `false`.
- * Transformation: validates ownership and updates both link endpoints before
- * the current continuation resumes.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (peer: Process[T]) unlink(): Bool.
-
-/**
- * Monitors one live VM process from the current process.
- *
- * Input: a typed target process.
- * Output: an opaque `Monitor[T]` reference.
- * Transformation: keeps monitor identity, DOWN delivery, and cleanup in the VM
- * failure runtime.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (peer: Process[T]) monitor(): Monitor[T].
-
-/**
- * Removes one owned monitor and flushes its pending DOWN message.
- *
- * Input: an opaque monitor returned by `monitor`.
- * Output: `true` when the active monitor was removed, otherwise `false`.
- * Transformation: the VM authenticates monitor ownership; application code
- * cannot cancel another process's monitor by guessing its numeric identity.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (monitor: Monitor[T]) demonitor(): Bool.
 
 /**
  * Builds a typed application resource kind.
  *
  * Input: a positive application-defined kind tag and phantom family `K`.
  * Output: an opaque `ResourceKind[K]`.
- * Transformation: erases to the validated kind tag after type checking.
+ * The VM checks the positive tag before the descriptor can be used.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub resource_kind[K](tag: Int): ResourceKind[K].
-
-/**
- * Acquires one owner-bound VM resource.
- *
- * Input: a typed resource-kind descriptor.
- * Output: an opaque `Resource[K]` owned by the current process.
- * Transformation: creates the VM resource row and cleanup handle without
- * exposing a host pointer or numeric identity.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (kind: ResourceKind[K]) acquire(): Resource[K].
-
-/**
- * Releases one resource owned by the current process.
- *
- * Input: an opaque owner-bound resource returned by `acquire`.
- * Output: `true` after the live resource and ownership row are removed.
- * Transformation: validates ownership and performs the same cleanup that an
- * owning process exit would perform, without exposing the resource identity.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (resource: Resource[K]) release(): Bool.
-
-/**
- * Requests cancellation of a local VM process. A handle with no remaining
- * local work needs no further action. Identities beyond the VM process
- * allocation watermark are rejected.
- *
- * Input: a typed process handle.
- * Output: `Unit` after the VM records the cancellation request.
- * Transformation: keeps termination, cleanup, and pre-resume cancellation
- * precedence in the VM scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (target: Process[T]) cancel(): Unit.
+pub resource_kind[K](tag: Int): ResourceKind[K] ->
+    ResourceKind[K](resource_tag[K](tag)).
 
 /**
  * Builds one abnormal process exit reason.
@@ -491,54 +545,31 @@ pub (target: Process[T]) cancel(): Unit.
  * Output: an opaque `ExitReason`.
  * Transformation: erases to the validated failure code after type checking.
  */
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub exit_reason(code: Int): ExitReason.
 
 /**
- * Terminates the current process abnormally.
- *
- * Input: one typed exit reason.
- * Output: no continuation resumes after the VM accepts the failure.
- * Transformation: centralizes link propagation, monitor delivery, timer
- * cleanup, resource cleanup, and supervision restart in the VM exit pipeline.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (reason: ExitReason) fail(): Unit.
-
-/**
  * Returns the VM priority scheduling class.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub priority(): SchedulingClass.
+pub priority(): SchedulingClass -> SchedulingClass(QueueLevel(1)).
 
 /**
  * Returns the VM normal scheduling class.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub normal(): SchedulingClass.
+pub normal(): SchedulingClass -> SchedulingClass(QueueLevel(2)).
 
 /**
  * Returns the VM background scheduling class.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub background(): SchedulingClass.
+pub background(): SchedulingClass -> SchedulingClass(QueueLevel(3)).
 
-/**
- * Changes the current process scheduling class.
- *
- * Input: one compiler-admitted scheduling class.
- * Output: `Unit` after the VM reclassifies and requeues the process.
- * Transformation: keeps queue ownership, weighted selection, and reduction
- * accounting in the VM scheduler without exposing numeric class tags.
- */
-@target.vm {process_mailbox: true}
+// A scheduling level belongs to this runtime. It is never a durable integer.
+opaque type QueueLevel = Int.
+
+level_code(level: QueueLevel): Int -> level.
+
 @compiler.intrinsic
-pub (class: SchedulingClass) schedule(): Unit.
+schedule_level(level: Int): Unit.
 
 /**
  * ProcessLike defines the minimum typed process operations.
@@ -548,7 +579,6 @@ pub (class: SchedulingClass) schedule(): Unit.
  * Transformation: models runtime message delivery as receiver-style API surface
  * instead of Terlan-specific process operators.
  */
-@target.vm {process_mailbox: true}
 pub trait ProcessLike[P, T] extends ActorMessage[T] {
     (process: P) send(message: Message[T]): Unit.
     (process: P) stop(): Unit.
@@ -566,88 +596,5 @@ pub type ReplyTimeout.
 
 pub type ReplyFailure = PeerDown | ReplyTimeout.
 
-/**
- * Returns the fresh local correlation number of this monitor.
- * The number alone grants no authority over the monitored process.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (watch: Monitor[T]) request_id(): Int.
-
-/**
- * Waits for a matching reply from the monitored process only.
- * Each skipped candidate or empty check consumes one attempt. Empty checks
- * sleep for one VM tick before retrying. This consumes the monitor even
- * when the budget is zero. Unmatched messages stay in their original order.
- */
-@target.vm {process_mailbox: true}
-pub (watch: Monitor[Command]) receive_reply[Reply](
-    attempts: Int,
-    predicate: (Reply) -> Bool,
-): Result[Message[Reply], ReplyFailure] ->
-    let result =
-        select_reply[Command, Reply](
-            current[Reply](),
-            watch,
-            if {
-                attempts < 0 -> 0;
-                _ -> attempts
-            },
-            () -> false,
-            predicate,
-            0,
-        );
-    let _removed = watch.demonitor();
-    result.
-
-/**
- * Await a matching reply until the deadline expires or the process exits.
- * The caller supplies the clock policy. Every path consumes the monitor.
- */
-@target.vm {process_mailbox: true}
-pub (watch: Monitor[Command]) receive_until[Reply](
-    expired: () -> Bool,
-    predicate: (Reply) -> Bool,
-): Result[Message[Reply], ReplyFailure] ->
-    let result = select_reply[Command, Reply](current[Reply](), watch, -1, expired, predicate, 0);
-    let _removed = watch.demonitor();
-    result.
-
-select_reply[Command, T](
-    actor: Process[T],
-    watch: Monitor[Command],
-    remaining: Int,
-    expired: () -> Bool,
-    predicate: (T) -> Bool,
-    cursor: Int,
-): Result[Message[T], ReplyFailure] ->
-    if {
-        remaining == 0 or expired() -> Err(ReplyTimeout);
-        _ -> let next =
-            if {
-                remaining < 0 -> remaining;
-                _ -> remaining - 1
-            };
-        let id = next_monitored_id[Command, T](actor, watch, cursor);
-        if {
-            id < 0 -> Err(PeerDown);
-            id == 0 and remaining == 1 -> Err(ReplyTimeout);
-            id == 0 -> let _slept = timer(1).sleep();
-            select_reply[Command, T](actor, watch, next, expired, predicate, cursor);
-            _ -> let candidate = inspect_message[T](actor, id);
-            if {
-                predicate(candidate.unwrap()) -> Ok(accept_message[T](actor, id));
-                _ ->
-                    let _released = release_message[T](actor, id);
-                    select_reply[Command, T](actor, watch, next, expired, predicate, id)
-            }
-        }
-    }.
-
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-next_monitored_id[Command, T](actor: Process[T], watch: Monitor[Command], cursor: Int): Int.
-
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 release_message[T](actor: Process[T], id: Int): Unit.

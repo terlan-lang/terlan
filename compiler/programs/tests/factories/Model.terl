@@ -6,26 +6,30 @@ module factories.Model.
 pub struct Ticket {
     count: Int,
     valid: Bool = false,
-}.
 
-pub constructor Open {
-    (count: Int): Ticket -> Ticket(count, true)
+    impl {
+        pub constructor Open {
+            (count: Int): Ticket -> Ticket(count, true)
+        }.
+
+        pub constructor Entries {
+            (): Ticket -> Open(1);
+            (count: Int, extra: Int = 0): Ticket -> Open(count + extra)
+        }.
+    }
 }.
 
 pub struct Seal[T] {
     item: T,
     valid: Bool,
-}.
 
-constructor Seal[T] {
-    (item: T): Seal[T] -> Seal {item, valid: true}
-}.
+    impl {
+        constructor {
+            (item: T): Seal[T] -> Seal {item, valid: true}
+        }.
 
-pub constructor Approve[T] {
-    (item: T): Seal[T] -> Seal(item)
-}.
-
-pub constructor Entries {
-    (): Ticket -> Open(1);
-    (count: Int, extra: Int = 0): Ticket -> Open(count + extra)
+        pub constructor Approve {
+            (item: T): Seal[T] -> Seal(item)
+        }.
+    }
 }.

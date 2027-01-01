@@ -1,10 +1,8 @@
 import std.collections.{List, Map}.
 import std.core.Option.
-import vm.executable.Instruction.
-import vm.executable.Rule.
-import vm.runtime.Frame.
-import vm.runtime.ListRoot.
+import vm.executable.{Instruction, Rule}.
 import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.{Frame, ManagedList}.
 
 /**
  * Only unfinished work lives on the continuation stack. A call saves the
@@ -16,7 +14,7 @@ module vm.runtime.Continuation.
 pub type Operand(id: Int, item: Instruction).
 pub type Right(item: Instruction, left: RuntimeValue).
 pub type Fields(item: Instruction, rest: List[Int], values: List[RuntimeValue]).
-pub type Elements(rest: List[Int], root: ListRoot).
+pub type Elements(rest: List[Int], root: ManagedList[RuntimeValue]).
 pub type Prefix(rest: List[Int], reversed: List[RuntimeValue]).
 pub type Fragments(item: Instruction, rest: List[Int], parts: List[String]).
 pub type Statements(rest: List[Int]).

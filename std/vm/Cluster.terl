@@ -1,59 +1,172 @@
-import std.collections.List.
-import std.core.Option.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Effect, Int, String, Unit}.
+import std.vm.ClusterError.{ClusterError}.
+import std.vm.{BitString, Bytes, Payload, Process, Storage}.
 
 /**
- * Terlan VM cluster coordination contract.
- *
- * `std.vm.Cluster` exposes the first typed source-level surface for VM-owned
- * distributed node coordination. It models profiles, membership views, and
- * transport sessions as ordinary VM descriptors while the VM owns protocol
- * framing, delivery classification, and lifecycle checks.
- *
- * Bootstrap is explicit: each VM starts from its local `Profile`, creates a
- * `Membership`, and joins compatible seed profiles learned from deployment
- * configuration or an authenticated transport. Seeds are discovery inputs,
- * not permanent leaders or consensus authorities. Identity, cluster id,
- * runtime version, capability, and epoch checks remain mandatory for every
- * joined peer.
- *
- * Rolling restart preserves stable application, VM, and node identity while
- * advancing the incarnation with `Profile.next_epoch`. A peer first becomes
- * unreachable, then `Membership.restart` admits only the strictly newer,
- * compatible, unfenced profile and preserves its declared roles. Leadership
- * hints are deterministic routing hints over active role tags; they are not a
- * consensus or replicated-state guarantee.
- *
- * Native AOT executes profiles, membership, and in-memory transport sessions.
- * Updates produce immutable actor-owned snapshots. Frames use the VM's TETF
- * codec and the admitted image's atom vocabulary; no operation here discovers
- * peers or opens network connections. Scalar, byte/string, record, list, and
- * tuple, Map, Set, and Binary bitstring payloads are supported. Actor-local
- * handles are rejected. VM-owned calls preserve typed values directly;
- * external workers retain their separate, narrower wire vocabulary.
+ * Immutable actor-owned coordination snapshots. Bootstrap is explicit.
+ * Membership observes peer lifecycles without discovering nodes, opening
+ * connections or electing a leader by consensus.
  */
 module std.vm.Cluster.
 
-/**
- * Profile represents one VM node identity in a cluster.
- *
- * Input: application, VM, node, cluster, runtime version, and capability names.
- * Output: an opaque coordination profile.
- * Transformation: keeps identity and compatibility checks in the VM while
- * allowing Terlan source to describe a two-node cluster scenario.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Profile.
+pub struct Profile {
+    #owner: Process[Unit],
+    #app: String,
+    #vm: String,
+    #node: String,
+    #cluster: String,
+    #version: String,
+    #capability: String,
+    #epoch: Int = 1,
 
-/**
- * Membership represents a deterministic cluster membership view.
- *
- * Input: one local profile plus heartbeat policy.
- * Output: an opaque membership descriptor with VM-owned node states.
- * Transformation: records node lifecycle transitions without embedding
- * consensus or network transport in user source.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Membership.
+    impl {
+        pub next_epoch(): Profile ->
+            when { Some(next) <- epoch().checked_add(1) } else { _ -> reject[Profile](ClusterError.EPOCH) };
+            Profile {#owner, #app, #vm, #node, #cluster, #version, #capability, #epoch: next}.
+
+        owned(): Bool -> #owner == Process.current[Unit]().
+
+        compatible(peer: Profile): Bool ->
+            #cluster == peer.#cluster and #version == peer.#version.
+
+        same_identity(peer: Profile): Bool ->
+            #app == peer.#app and #vm == peer.#vm and #node == peer.#node.
+
+        pub node_id(): String ->
+            when { true <- owned() } else { _ -> reject[String](ClusterError.FOREIGN) };
+            #node.
+
+        pub epoch(): Int ->
+            when { true <- owned() } else { _ -> reject[Int](ClusterError.FOREIGN) };
+            #epoch.
+    }
+}.
+
+struct Member {profile: Profile, node: Node}.
+
+pub struct Membership {
+    #local: Profile,
+    #timeout: Int,
+    #members: Map[String, Member],
+
+    impl {
+        store(peer: Profile, node: Node): Membership ->
+            let members = #members;
+            let _saved = members.put(node.node_id, Member(peer, node));
+            Membership {#local, #timeout, #members: members}.
+
+        pub join(peer: Profile, tick: Int, role: String): Membership ->
+            let id = peer.node_id();
+            when { true <- #local.compatible(peer) } else { _ -> reject[Membership](ClusterError.INCOMPATIBLE) };
+            when { true <- tick >= 0 } else { _ -> reject[Membership](ClusterError.TICK) };
+            case state(id) {
+                Missing -> store(peer, Node(id, Active, tick, [role]));
+                Fenced -> reject[Membership](ClusterError.FENCED);
+                _ -> reject[Membership](ClusterError.KNOWN)
+            }.
+
+        /**
+         * A newer incarnation keeps its role and cannot rewind the observation clock.
+         */
+        pub restart(peer: Profile, tick: Int): Membership ->
+            let previous = lookup(peer.node_id());
+            let node = previous.node;
+            if {
+                tick < 0 -> reject[Membership](ClusterError.TICK);
+                not #local.compatible(peer) -> reject[Membership](ClusterError.INCOMPATIBLE);
+                node.state == Fenced -> reject[Membership](ClusterError.FENCED);
+                not previous.profile.same_identity(peer) -> reject[Membership](ClusterError.IDENTITY);
+                peer.#epoch <= previous.profile.#epoch -> reject[Membership](ClusterError.EPOCH);
+                _ -> store(peer, node {state: Active, last_seen_tick: tick.max(node.last_seen_tick)})
+            }.
+
+        observe(id: String, tick: Int, event: Observation): Membership ->
+            let member = lookup(id);
+            let node = member.node;
+            let terminal = event == Leave or event == Fence;
+            when { false <- tick < 0 or (not terminal and tick < node.last_seen_tick) }
+                else { _ -> reject[Membership](ClusterError.TICK) };
+            when { false <- node.state == Fenced and event != Fence } else { _ -> reject[Membership](ClusterError.FENCED) };
+            let state = case event {
+                Fence -> Fenced;
+                Leave -> Left;
+                Heartbeat where node.state != Left -> Active;
+                Partition where id != #local.#node and node.state == Active -> Unreachable;
+                Heal where node.state == Unreachable -> Active;
+                _ -> reject[NodeState](ClusterError.TRANSITION)
+            };
+            store(member.profile, node {state, last_seen_tick: tick.max(node.last_seen_tick)}).
+
+        pub heartbeat(node_id: String, tick: Int): Membership ->
+            observe(node_id, tick, Heartbeat).
+
+        pub partition(node_id: String, tick: Int): Membership ->
+            observe(node_id, tick, Partition).
+
+        pub heal(node_id: String, tick: Int): Membership ->
+            observe(node_id, tick, Heal).
+
+        pub leave(node_id: String, tick: Int): Membership ->
+            observe(node_id, tick, Leave).
+
+        pub fence(node_id: String, tick: Int): Membership ->
+            observe(node_id, tick, Fence).
+
+        pub expire(current_tick: Int): Membership ->
+            when { true <- current_tick >= 0 } else { _ -> reject[Membership](ClusterError.TICK) };
+            let local = #local.#node;
+            let timeout = #timeout;
+            let updated = members().map((member: Member) ->
+                let node = member.node;
+                if {
+                    node.node_id != local and node.state == Active and current_tick - node.last_seen_tick > timeout ->
+                        member {node: node {state: Unreachable}};
+                    _ -> member
+                });
+            Membership {#local, #timeout, #members: updated}.
+
+        /**
+         * Prune a peer and its epoch together. Keep the local node and all fences.
+         */
+        pub prune(current_tick: Int, retention_ticks: Int): Membership ->
+            when { true <- current_tick >= 0 } else { _ -> reject[Membership](ClusterError.TICK) };
+            when { true <- retention_ticks > 0 } else { _ -> reject[Membership](ClusterError.LIMIT) };
+            let local = #local.#node;
+            let kept = members().filter((entry: {String, Member}) ->
+                let {id, member} = entry;
+                let node = member.node;
+                id == local or (node.state != Left and node.state != Unreachable)
+                    or current_tick - node.last_seen_tick <= retention_ticks);
+            Membership {#local, #timeout, #members: kept}.
+
+        members(): Map[String, Member] ->
+            when { true <- #local.owned() } else { _ -> reject[Map[String, Member]](ClusterError.FOREIGN) };
+            #members.
+
+        lookup(id: String): Member ->
+            when { Some(member) <- members().get(id) } else { _ -> reject[Member](ClusterError.UNKNOWN) };
+            member.
+
+        pub state(node_id: String): NodeState ->
+            case members().get(node_id) { Some(member) -> member.node.state; None -> Missing }.
+
+        pub view(): List[Node] ->
+            let nodes = members().entries().map((entry: {String, Member}) ->
+                let {_, member} = entry;
+                member.node);
+            nodes.sorted_by((a: Node, b: Node) -> a.node_id < b.node_id).
+
+        pub health(): ClusterHealth ->
+            let active = members().fold(true, (healthy: Bool, entry: {String, Member}) ->
+                let {_, member} = entry;
+                healthy and member.node.state == Active);
+            if { active -> Healthy; _ -> Degraded }.
+
+        pub leader_hint(): Option[String] -> leader(view()).
+    }
+}.
 
 /**
  * Active identifies a node currently eligible for cluster work.
@@ -85,9 +198,6 @@ pub type Missing.
  *
  * Input: produced by membership inspection.
  * Output: exactly one lifecycle singleton.
- * Transformation: keeps exhaustive source matching aligned with the VM-owned
- * `VmClusterNodeState` state machine while representing an absent lookup
- * explicitly as `Missing`.
  */
 pub type NodeState = Active | Left | Unreachable | Fenced | Missing.
 
@@ -123,26 +233,123 @@ pub type Degraded.
 pub type ClusterHealth = Healthy | Degraded.
 
 /**
- * Session represents a bounded distributed transport session.
- *
- * Input: local and remote profiles plus a maximum message size.
- * Output: an opaque transport session descriptor.
- * Transformation: gives source-level tests a VM-owned transport path without
- * exposing socket, scheduler, or wire-format internals.
+ * Keep a small allocation for each emission. Session history must never
+ * retain an entire payload merely to check a later acknowledgement.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Session.
+struct Receipt {id: Int}.
 
-/**
- * Frame represents one encoded distributed transport frame.
- *
- * Input: produced by a VM transport session.
- * Output: an opaque frame descriptor addressed between two VM nodes.
- * Transformation: preserves encoded payload and message identity so the remote
- * session can classify delivery deterministically.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Frame.
+pub struct Session {
+    #local: Profile,
+    #remote: Profile,
+    #limit: Int,
+    #state: SessionState = Connected,
+    #last: Int = 0,
+    #expected: Int = 1,
+    #sent: Map[Int, Receipt] = Map[Int, Receipt](),
+    #pending: Set[Int] = Set[Int](),
+    #disconnect: Int = 0,
+    #reconnect: Int = 0,
+
+    impl {
+        pub disconnect(reason: DisconnectReason, tick: Int): DisconnectResult ->
+            when { true <- tick >= 0 } else { _ -> reject[DisconnectResult](ClusterError.TICK) };
+            let event = DisconnectEvent(reason, tick, pending_ack_count());
+            DisconnectResult(Session {
+                #local, #remote, #limit, #last, #expected, #sent, #pending, #reconnect,
+                #state: Disconnected, #disconnect: tick}, event).
+
+        pub acknowledge(frame: Frame): AcknowledgeResult ->
+            when { Connected <- state() } else { _ -> reject[AcknowledgeResult](ClusterError.DISCONNECTED) };
+            when { true <- needs_ack(frame) } else { _ -> reject[AcknowledgeResult](ClusterError.ACK) };
+            let pending = #pending;
+            let _removed = pending.remove(frame.#receipt.id);
+            AcknowledgeResult(Session {
+                #local, #remote, #limit, #state, #last, #expected, #sent, #disconnect, #reconnect,
+                #pending: pending}, frame.#receipt.id).
+
+        pub send[Payload: SendAcrossNode](capability: String, payload: Payload): SendResult ->
+            send_with(capability, payload, AtMostOnce).
+
+        pub send_with[Payload: SendAcrossNode](
+            capability: String,
+            payload: Payload,
+            delivery: Delivery,
+        ): SendResult ->
+            when { Connected <- state() } else { _ -> reject[SendResult](ClusterError.DISCONNECTED) };
+            when { true <- capability == #remote.#capability } else { _ -> reject[SendResult](ClusterError.CAPABILITY) };
+            when { Some(id) <- #last.checked_add(1) } else { _ -> reject[SendResult](ClusterError.SEQUENCE) };
+            let header = header(id);
+            when {
+                body <- Payload.encode_term(payload, #limit - header.length());
+                true <- body.length() > 0
+            } else { _ -> reject[SendResult](ClusterError.LIMIT) };
+            let receipt = Receipt(id);
+            let frame = Frame(#local.#owner, receipt, delivery, #local.#node, #remote.#node,
+                #remote.#epoch, header.concat(body));
+            let sent = #sent;
+            let _recorded = sent.put(id, receipt);
+            let pending = #pending;
+            let _marked = if { delivery == NeedsAck -> pending.add(id); _ -> Unit };
+            SendResult(Session {
+                #local, #remote, #limit, #state, #expected, #disconnect, #reconnect,
+                #last: id, #sent: sent, #pending: pending}, frame).
+
+        pub state(): SessionState ->
+            when { true <- #local.owned() } else { _ -> reject[SessionState](ClusterError.FOREIGN) };
+            #state.
+
+        pub pending_ack_count(): Int ->
+            when { true <- #local.owned() } else { _ -> reject[Int](ClusterError.FOREIGN) };
+            #pending.size().
+
+        /**
+         * Forks of one snapshot can emit byte-identical frames at the same
+         * sequence number. Only the exact emission belongs to this history.
+         */
+        pub needs_ack(frame: Frame): Bool ->
+            when { true <- #local.owned() } else { _ -> reject[Bool](ClusterError.FOREIGN) };
+            let id = frame.message_id();
+            when {
+                Some(original) <- #sent.get(id);
+                true <- Storage.same_allocation(original, frame.#receipt)
+            } else { _ -> reject[Bool](ClusterError.FRAME) };
+            #pending.contains(id).
+
+        header(id: Int): Bytes ->
+            let source = #local;
+            let target = #remote;
+            // Seven header bytes, three length prefixes, epoch and empty ref list.
+            // The trace adds "trace:" and two separators. Leave room for a value.
+            let number = id.to_string();
+            let size = 31 + 8 + source.#vm.byte_size() + target.#vm.byte_size() + number.byte_size()
+                + source.#node.byte_size() + target.#node.byte_size();
+            when { true <- size < #limit } else { _ -> reject[Bytes](ClusterError.LIMIT) };
+            let trace = "trace:" + source.#vm + ":" + target.#vm + ":" + number;
+            let route = text(source.#node).concat(text(target.#node));
+            Bytes.from_list([84, 69, 84, 70, 1, 2, 33]).concat(text(trace)).concat(route)
+                .concat(Bytes.from_int64_be(target.#epoch)).concat(word(0)).
+    }
+}.
+
+pub struct Frame {
+    #owner: Process[Unit],
+    #receipt: Receipt,
+    #delivery: Delivery,
+    #from: String,
+    #to: String,
+    #epoch: Int,
+    #bytes: Bytes,
+
+    impl {
+        pub message_id(): Int ->
+            when { true <- #owner == Process.current[Unit]() } else { _ -> reject[Int](ClusterError.FOREIGN) };
+            #receipt.id.
+
+        pub delivery(): Delivery ->
+            when { true <- #owner == Process.current[Unit]() } else { _ -> reject[Delivery](ClusterError.FOREIGN) };
+            #delivery.
+    }
+}.
 
 /**
  * AtMostOnce sends a frame without retaining acknowledgement state.
@@ -312,37 +519,22 @@ pub struct ReconnectResult {
  * Cluster messages require portable fields throughout the payload.
  * The receiver preserves the original type and value.
  */
-@target.vm {process_mailbox: true}
 pub trait SendAcrossNode[T] {
     (value: T) transfer(): T -> value.
 }.
 
-@target.vm {process_mailbox: true}
 pub impl SendAcrossNode for Bool {}.
 
-@target.vm {process_mailbox: true}
 pub impl SendAcrossNode for Int {}.
 
-@target.vm {process_mailbox: true}
 pub impl SendAcrossNode for Float {}.
 
-@target.vm {process_mailbox: true}
 pub impl SendAcrossNode for String {}.
 
-@target.vm {process_mailbox: true}
 pub impl SendAcrossNode for Unit {}.
 
-/**
- * Builds one VM coordination profile.
- *
- * Input: application id, VM id, node id, cluster id, runtime version, and one
- * advertised capability.
- * Output: a profile descriptor.
- * Transformation: normalizes the minimum identity tuple required to open a
- * VM-owned distributed transport session.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
+reject[T](reason: ClusterError): T -> Effect.fail[ClusterError, T](reason).run().
+
 pub profile(
     app_id: String,
     vm_id: String,
@@ -350,330 +542,75 @@ pub profile(
     cluster_id: String,
     runtime_version: String,
     capability: String,
-): Profile.
+): Profile ->
+    when {
+        false <- app_id.trim() == "" or vm_id.trim() == "" or node_id.trim() == "";
+        false <- cluster_id.trim() == "" or runtime_version.trim() == "" or capability.trim() == ""
+    } else { _ -> reject[Profile](ClusterError.IDENTITY) };
+    Profile(Process.current[Unit](), app_id, vm_id, node_id, cluster_id, runtime_version, capability).
+
+pub (local: Profile) membership(heartbeat_timeout_ticks: Int): Membership ->
+    when { true <- heartbeat_timeout_ticks > 0 } else { _ -> reject[Membership](ClusterError.LIMIT) };
+    let id = local.node_id();
+    let member = Member(local, Node(id, Active, 0, ["local"]));
+    Membership(local, heartbeat_timeout_ticks, Map({id, member})).
+
+type Heartbeat.
+type Partition.
+type Heal.
+type Leave.
+type Fence.
+type Observation = Heartbeat | Partition | Heal | Leave | Fence.
+
+leader(nodes: List[Node]): Option[String] ->
+    case nodes {
+        [] -> None;
+        [node | rest] where node.state == Active and node.roles == ["leader"] -> Some(node.node_id);
+        [_ | rest] -> leader(rest)
+    }.
+
+pub (local: Profile) open(remote: Profile, max_message_bytes: Int): Session ->
+    when { true <- local.owned() and remote.owned() } else { _ -> reject[Session](ClusterError.FOREIGN) };
+    when { true <- local.compatible(remote) } else { _ -> reject[Session](ClusterError.INCOMPATIBLE) };
+    when { true <- max_message_bytes > 0 } else { _ -> reject[Session](ClusterError.LIMIT) };
+    Session(local, remote, max_message_bytes).
 
 /**
- * Returns the explicit node identity stored in a profile.
- *
- * Input: one validated `Profile` receiver.
- * Output: the profile's node id.
- * Transformation: reads VM-owned coordination metadata without consulting
- * process-global state or synthesizing an implicit local node name.
+ * Validate the identity and clocks even when already connected. Never reset
+ * delivery counters or pending acknowledgements on a successful reconnect.
  */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.profile_node_id}
-pub (profile: Profile) node_id(): String.
+pub (session: Session) reconnect(remote: Profile, tick: Int): ReconnectResult ->
+    let current = session.state();
+    when { true <- remote.owned() } else { _ -> reject[ReconnectResult](ClusterError.FOREIGN) };
+    if {
+        not session.#local.compatible(remote) -> reject[ReconnectResult](ClusterError.INCOMPATIBLE);
+        not session.#remote.same_identity(remote) -> reject[ReconnectResult](ClusterError.IDENTITY);
+        remote.#epoch < session.#remote.#epoch -> reject[ReconnectResult](ClusterError.EPOCH);
+        tick < session.#disconnect or tick < session.#reconnect -> reject[ReconnectResult](ClusterError.TICK);
+        current == Connected -> ReconnectResult(session, AlreadyConnected);
+        _ ->
+            let next = session {#state: Connected, #remote: remote, #reconnect: tick};
+            ReconnectResult(next, Reconnected(session.#pending.size()))
+    }.
+
+word(value: Int): Bytes -> BitString.from_uint_be(value, 32).to_bytes().
+
+text(value: String): Bytes -> word(value.byte_size()).concat(Bytes.from_utf8(value)).
 
 /**
- * Returns the positive restart epoch carried by one profile.
+ * Frame construction is private. The payload and its route are immutable.
+ * Only contiguous IDs advance the cursor, so a lower ID is always a replay.
  */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.profile_epoch}
-pub (profile: Profile) epoch(): Int.
-
-/**
- * Advances a profile to its next node incarnation.
- *
- * Input: one profile receiver.
- * Output: the same stable identity with a strictly newer epoch.
- * Transformation: provides explicit rolling-restart identity without changing
- * application, VM, node, cluster, runtime, or capability metadata.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.profile_next_epoch}
-pub (profile: Profile) next_epoch(): Profile.
-
-/**
- * Creates a membership view rooted at a local profile.
- *
- * Input: local profile and non-zero heartbeat timeout in VM ticks.
- * Output: membership descriptor containing the local node as active.
- * Transformation: validates membership policy through the VM coordination
- * layer before source code can join peers.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (local: Profile) membership(heartbeat_timeout_ticks: Int): Membership.
-
-/**
- * Adds a compatible peer to the membership view.
- *
- * Input: membership receiver, peer profile, VM tick, and role tag.
- * Output: updated membership descriptor.
- * Transformation: applies VM-owned compatibility and role-tag ordering rules.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_join}
-pub (membership: Membership) join(peer: Profile, tick: Int, role: String): Membership.
-
-/**
- * Replaces one known peer with a strictly newer profile incarnation.
- *
- * Input: membership receiver, same peer identity at a newer epoch, and VM tick.
- * Output: updated membership with the peer active and its roles preserved.
- * Transformation: rejects stale, unknown, mismatched, incompatible, or fenced
- * identities before replacing restart state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_restart}
-pub (membership: Membership) restart(peer: Profile, tick: Int): Membership.
-
-/**
- * Records a heartbeat for one known peer.
- *
- * Input: membership receiver, peer node id, and monotonic VM tick.
- * Output: updated membership descriptor with the peer active.
- * Transformation: rejects stale or ineligible heartbeats through the same
- * VM-owned membership state machine used by distributed scheduling.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_heartbeat}
-pub (membership: Membership) heartbeat(node_id: String, tick: Int): Membership.
-
-/**
- * Simulates loss of connectivity to one active peer.
- *
- * Input: membership receiver, peer node id, and monotonic VM tick.
- * Output: updated membership with the peer `Unreachable`.
- * Transformation: keeps identity and role metadata while making partition
- * behavior deterministic and observable to placement and failover policy.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_partition}
-pub (membership: Membership) partition(node_id: String, tick: Int): Membership.
-
-/**
- * Heals one unreachable peer.
- *
- * Input: membership receiver, peer node id, and monotonic VM tick.
- * Output: updated membership with the peer `Active`.
- * Transformation: accepts only an unreachable peer and preserves identity,
- * epoch, and role tags across the simulated partition interval.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_heal}
-pub (membership: Membership) heal(node_id: String, tick: Int): Membership.
-
-/**
- * Marks one known peer as intentionally departed.
- *
- * Input: membership receiver, peer node id, and monotonic VM tick.
- * Output: updated membership descriptor with the peer in `left` state.
- * Transformation: distinguishes an orderly departure from heartbeat failure
- * while preserving the peer snapshot for deterministic diagnostics.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_leave}
-pub (membership: Membership) leave(node_id: String, tick: Int): Membership.
-
-/**
- * Fences one known peer identity.
- *
- * Input: membership receiver, peer node id, and monotonic VM tick.
- * Output: updated membership descriptor with the peer in `fenced` state.
- * Transformation: prevents the same peer identity from rejoining and makes
- * administrative isolation explicit in source-level cluster control.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_fence}
-pub (membership: Membership) fence(node_id: String, tick: Int): Membership.
-
-/**
- * Applies heartbeat timeout policy to the membership view.
- *
- * Input: membership receiver and current monotonic VM tick.
- * Output: updated membership descriptor with stale peers unreachable.
- * Transformation: preserves the exact VM timeout boundary while leaving the
- * local node active and retaining peer identity for later recovery.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_expire}
-pub (membership: Membership) expire(current_tick: Int): Membership.
-
-/**
- * Prunes stale departed or unreachable peer snapshots after a retention window.
- *
- * Input: membership receiver, current monotonic VM tick, and non-zero retention
- * ticks.
- * Output: updated membership descriptor without expired terminal snapshots.
- * Transformation: retains the local node plus every active and fenced identity;
- * pruning occurs only after the exact retention boundary has passed.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_prune}
-pub (membership: Membership) prune(current_tick: Int, retention_ticks: Int): Membership.
-
-/**
- * Reads the current state for one node.
- *
- * Input: membership receiver and node id.
- * Output: `Active`, `Left`, `Unreachable`, `Fenced`, or `Missing`.
- * Transformation: exposes a closed lifecycle domain without leaking the
- * internal membership table representation.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_state}
-pub (membership: Membership) state(node_id: String): NodeState.
-
-/**
- * Returns all known nodes in deterministic node-id order.
- *
- * Input: one membership receiver.
- * Output: typed node snapshots including the local node.
- * Transformation: projects the VM-owned ordered membership view into ordinary
- * immutable Terlan records.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_view}
-pub (membership: Membership) view(): List[Node].
-
-/**
- * Returns aggregate membership health.
- *
- * Input: one membership receiver.
- * Output: `Healthy` when every node is active, otherwise `Degraded`.
- * Transformation: derives health only from typed membership state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_health}
-pub (membership: Membership) health(): ClusterHealth.
-
-/**
- * Returns a deterministic active leadership hint.
- *
- * Input: one membership receiver.
- * Output: the first active node tagged `leader`, ordered by node id, or `None`.
- * Transformation: exposes a routing hint only; it does not implement consensus
- * or claim authoritative leadership.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.membership_leader_hint}
-pub (membership: Membership) leader_hint(): Option[String].
-
-/**
- * Opens a bounded transport session.
- *
- * Input: local profile, remote profile, and maximum encoded message bytes.
- * Output: session descriptor.
- * Transformation: validates profile compatibility and message-size policy
- * through the VM distributed transport layer.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (local: Profile) open(remote: Profile, max_message_bytes: Int): Session.
-
-/**
- * Sends one at-most-once message frame.
- *
- * Input: session receiver, target capability, and typed payload.
- * Output: encoded frame descriptor plus the advanced session.
- * Transformation: uses the VM distributed transport session to assign message
- * identity, validate target capability, and produce a bounded frame.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) send[Payload: SendAcrossNode](capability: String, payload: Payload): SendResult.
-
-/**
- * Sends one message with an explicit closed delivery policy.
- *
- * Input: session receiver, target capability, typed payload, and delivery
- * policy.
- * Output: encoded frame descriptor plus the advanced session.
- * Transformation: `NeedsAck` retains the frame message id in the VM-owned
- * session snapshot until `acknowledge` consumes it.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) send_with[Payload: SendAcrossNode](
-    capability: String,
-    payload: Payload,
-    delivery: Delivery,
-): SendResult.
-
-/**
- * Accepts one inbound frame on a session.
- *
- * Input: session receiver and frame descriptor.
- * Output: advanced session plus `Accepted`, `Duplicate`, or `OutOfOrder`.
- * Transformation: delegates delivery classification to the VM distributed
- * transport session.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) accept(frame: Frame): AcceptResult.
-
-/**
- * Returns the stable message id assigned to one frame.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.frame_message_id}
-pub (frame: Frame) message_id(): Int.
-
-/**
- * Returns the closed delivery policy encoded in one frame.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.frame_delivery}
-pub (frame: Frame) delivery(): Delivery.
-
-/**
- * Returns whether one outbound frame still requires acknowledgement.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) needs_ack(frame: Frame): Bool.
-
-/**
- * Returns the number of outstanding acknowledgements retained by the session.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) pending_ack_count(): Int.
-
-/**
- * Records one outbound frame acknowledgement.
- *
- * Input: session receiver and a frame emitted by that session.
- * Output: advanced session and the acknowledged message id.
- * Transformation: validates frame ownership and removes exactly one pending id;
- * duplicate or unrelated acknowledgements fail with a stable VM diagnostic.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) acknowledge(frame: Frame): AcknowledgeResult.
-
-/**
- * Returns the current transport session lifecycle state.
- *
- * Input: one session receiver.
- * Output: `Connected` or `Disconnected`.
- * Transformation: exposes lifecycle state without leaking descriptor fields.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.cluster.session_state}
-pub (session: Session) state(): SessionState.
-
-/**
- * Disconnects one transport session with an inspectable typed reason.
- *
- * Input: session receiver, typed reason, and monotonic VM tick.
- * Output: advanced disconnected session and its immutable event.
- * Transformation: preserves pending acknowledgement state while the VM blocks
- * message operations until a valid reconnect.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) disconnect(reason: DisconnectReason, tick: Int): DisconnectResult.
-
-/**
- * Reconnects one transport session to its original compatible remote profile.
- *
- * Input: session receiver, remote profile, and monotonic VM tick.
- * Output: advanced session and `AlreadyConnected` or `Reconnected` outcome.
- * Transformation: validates stable remote identity and retains transport
- * continuity state across the disconnected interval.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (session: Session) reconnect(remote: Profile, tick: Int): ReconnectResult.
+pub (session: Session) accept(frame: Frame): AcceptResult ->
+    when { Connected <- session.state() } else { _ -> reject[AcceptResult](ClusterError.DISCONNECTED) };
+    let id = frame.message_id();
+    let expected = session.#expected;
+    if {
+        frame.#from != session.#remote.#node or frame.#to != session.#local.#node -> reject[AcceptResult](ClusterError.ROUTE);
+        frame.#epoch != session.#local.#epoch -> reject[AcceptResult](ClusterError.EPOCH);
+        frame.#bytes.length() > session.#limit -> reject[AcceptResult](ClusterError.LIMIT);
+        id < expected -> AcceptResult(session, Duplicate);
+        id > expected -> AcceptResult(session, OutOfOrder(expected));
+        _ -> when { Some(next) <- expected.checked_add(1) } else { _ -> reject[AcceptResult](ClusterError.SEQUENCE) };
+        AcceptResult(session {#expected: next}, Accepted)
+    }.

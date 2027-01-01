@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCRtpCodecParameters.
 
-pub opaque type RTCRtpCodecParameters.
-
-@compiler.intrinsic
-pub (receiver: RTCRtpCodecParameters) payload_type(): std.js.Number.JsNumber.
+pub opaque type RTCRtpCodecParameters {
+    impl {
+        @compiler.intrinsic
+        pub payload_type(): std.js.Number.JsNumber.
+    }
+}.

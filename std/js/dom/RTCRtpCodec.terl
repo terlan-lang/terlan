@@ -16,16 +16,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCRtpCodec.
 
-pub opaque type RTCRtpCodec.
+pub opaque type RTCRtpCodec {
+    impl {
+        @compiler.intrinsic
+        pub channels(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCRtpCodec) channels(): Option[JsNumber].
+        @compiler.intrinsic
+        pub clock_rate(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpCodec) clock_rate(): JsNumber.
+        @compiler.intrinsic
+        pub mime_type(): JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpCodec) mime_type(): JsString.
-
-@compiler.intrinsic
-pub (receiver: RTCRtpCodec) sdp_fmtp_line(): Option[JsString].
+        @compiler.intrinsic
+        pub sdp_fmtp_line(): Option[JsString].
+    }
+}.

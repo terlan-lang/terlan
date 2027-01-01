@@ -1,3 +1,4 @@
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
@@ -6,27 +7,28 @@ import std.crypto.Hash.{LabeledFile}.
 
 module tvm_aot_platform_matrix.ReleaseChecksums.
 
-reverse(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse(rest, [value | reversed])
-    }.
-
-rows(files: List[LabeledFile], reversed: List[String]): Option[String] ->
-    case files {
-        [] -> Some(String.concat(reverse(reversed, [])));
-        [file | rest] ->
+rows(files: List[LabeledFile], start: Int, count: Int): Option[String] ->
+    if {
+        count == 1 ->
+            let file = files[start];
             case Hash.sha256_file(file.path) {
-                Err(_reason) -> None;
-                Ok(digest) ->
-                    let row = String.concat([digest, "  ", file.label, "\n"]);
-                    rows(rest, [row | reversed])
-            }
+                Err(_) -> None;
+                Ok(digest) -> Some(digest + ("  " + (file.label + "\n")))
+            };
+        _ ->
+            let half = count div 2;
+            when {
+                Some(left) <- rows(files, start, half);
+                Some(right) <- rows(files, start + half, count - half)
+            } else { _ -> None };
+            Some(left + right)
     }.
 
 /**
- * Formats caller-ordered SHA256SUMS rows with one final concatenation.
- * Each file is hashed once and checksum prefixes are never copied repeatedly.
+ * Format SHA256SUMS in caller order. Hash each file once, stopping at
+ * the first error. Combining balanced ranges keeps the call depth
+ * logarithmic and avoids a second list of all the formatted rows.
  */
 pub render(files: List[LabeledFile]): Option[String] ->
-    rows(files, []).
+    let count = files.length();
+    if { count == 0 -> Some(""); _ -> rows(files, 0, count) }.

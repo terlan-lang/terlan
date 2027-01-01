@@ -12,7 +12,9 @@
  */
 module std.js.Dom.VideoEncoderEncodeOptionsForAvc.
 
-pub opaque type VideoEncoderEncodeOptionsForAvc.
-
-@compiler.intrinsic
-pub (receiver: VideoEncoderEncodeOptionsForAvc) quantizer(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type VideoEncoderEncodeOptionsForAvc {
+    impl {
+        @compiler.intrinsic
+        pub quantizer(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

@@ -14,16 +14,18 @@ import std.core.{Option}.
  */
 module std.js.Dom.AuthenticationExtensionsClientInputsJSON.
 
-pub opaque type AuthenticationExtensionsClientInputsJSON.
+pub opaque type AuthenticationExtensionsClientInputsJSON {
+    impl {
+        @compiler.intrinsic
+        pub appid(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputsJSON) appid(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub cred_props(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputsJSON) cred_props(): Option[Bool].
+        @compiler.intrinsic
+        pub large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobInputsJSON].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputsJSON) large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobInputsJSON].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputsJSON) prf(): Option[std.js.Dom.AuthenticationExtensionsPRFInputsJSON].
+        @compiler.intrinsic
+        pub prf(): Option[std.js.Dom.AuthenticationExtensionsPRFInputsJSON].
+    }
+}.

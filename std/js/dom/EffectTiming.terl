@@ -16,25 +16,27 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.EffectTiming.
 
-pub opaque type EffectTiming.
+pub opaque type EffectTiming {
+    impl {
+        @compiler.intrinsic
+        pub delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub duration(): Option[std.js.Dom.CSSNumericValue | JsNumber | JsString].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) duration(): Option[std.js.Dom.CSSNumericValue | JsNumber | JsString].
+        @compiler.intrinsic
+        pub easing(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) easing(): Option[JsString].
+        @compiler.intrinsic
+        pub end_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) end_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub iteration_start(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) iteration_start(): Option[JsNumber].
+        @compiler.intrinsic
+        pub iterations(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EffectTiming) iterations(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: EffectTiming) playback_rate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub playback_rate(): Option[JsNumber].
+    }
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.TextTrackEventMap.
 
-pub opaque type TextTrackEventMap.
-
-@compiler.intrinsic
-pub (receiver: TextTrackEventMap) cuechange(): std.js.Dom.Event.
+pub opaque type TextTrackEventMap {
+    impl {
+        @compiler.intrinsic
+        pub cuechange(): std.js.Dom.Event.
+    }
+}.

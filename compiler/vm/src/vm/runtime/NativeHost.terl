@@ -1,0 +1,222 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.Unit.
+import std.io.Console.
+import std.system.Arguments.
+import std.vm.Bytes.
+import std.vm.Process.{yield_now}.
+import std.vm.binary.Reader.
+import vm.executable.AtomName.
+import vm.executable.NativeImport.{NativeResult}.
+import vm.runtime.Launch.
+import vm.runtime.ManagedList.{from_items}.
+import vm.runtime.NativeGrant.{NativeGrant, error_code, errors, namespace, permission}.
+import vm.runtime.NativeSession.{NativeSession, close, step}.
+import vm.runtime.RuntimeValue.{AtomValue, IntValue, ListValue, RecordValue, RuntimeValue, StringValue, TupleValue, VariantValue, single_field, symbol, tagged}.
+import vm.runtime.TrapCode.{message}.
+
+/**
+ * Entry points linked into standalone hosts with reachable package calls.
+ * Require fresh grants before any worker starts. Hide the entire launch
+ * prefix from the application's argument vector.
+ */
+module vm.runtime.NativeHost.
+
+pub pack_list(items: List[RuntimeValue]): RuntimeValue -> ListValue(from_items(items)).
+
+pub unpack_list(value: RuntimeValue): Option[List[RuntimeValue]] ->
+    case value {
+        ListValue(root) -> Some(root.snapshot());
+        TupleValue(data) -> Some(data);
+        _ -> None
+    }.
+
+/** Only the linked host's singleton table supplies these names. */
+pub pack_atom(text: String): RuntimeValue -> symbol(AtomName(text)).
+
+pub pack_variant(value: RuntimeValue, origin: Int, id: Int): RuntimeValue ->
+    tagged({origin, id}, [value]).
+
+pub pack_record(fields: List[RuntimeValue], origin: Int, id: Int): RuntimeValue ->
+    RecordValue({origin, id}, fields).
+
+pub unpack_record(value: RuntimeValue): Option[List[RuntimeValue]] ->
+    case value { RecordValue(_, data) -> Some(data); _ -> None }.
+
+/** NativeReply has already checked the optional payload and any handle ownership. */
+pub unpack_optional(value: RuntimeValue): Option[RuntimeValue] ->
+    case value {
+        VariantValue(_, data) -> single_field(data);
+        _ -> None
+    }.
+
+pub unpack_text(value: RuntimeValue): Option[String] ->
+    when { VariantValue(_, data) <- value; Some(StringValue(text)) <- single_field(data) } else { _ -> None };
+    Some(text).
+
+pub unpack_column(value: RuntimeValue): Option[{String, String}] ->
+    when {
+        RecordValue(_, data) <- value;
+        [StringValue(name), StringValue(kind)] <- data
+    } else { _ -> None };
+    Some({name, kind}).
+
+pub struct State {
+    session: NativeSession,
+    codes: Map[String, Int] = Map[String, Int](),
+    pending_actor: Int = -1,
+}.
+
+pub struct Answer {
+    state: State,
+    status: Int,
+    value: RuntimeValue,
+    code: Int = 0,
+    message: String = "",
+}.
+
+reject(reason: String): {Int, State} ->
+    let _error = Console.eprintln("[exec.native_access] " + reason);
+    {-1, State(NativeSession(Launch([])))}.
+
+permissions(launch: Launch, input: Reader, left: Int, seen: Set[String], required: Set[String])
+    : Option[{Reader, Set[String]}] ->
+    when { true <- left > 0 } else { _ -> Some({input, required}) };
+    when {
+        Some({signature, body}) <- input.text();
+        Some({mode, next}) <- body.number();
+        Some({owner, _}) <- signature.split_once(" ");
+        Some(grant) <- launch.native_package(owner);
+        true <- grant.permission(signature) == Some(mode);
+        false <- seen.contains(signature)
+    } else { _ -> None };
+    let _call = seen.add(signature);
+    let _package = required.add(grant.namespace());
+    permissions(launch, next, left - 1, seen, required).
+
+/**
+ * Each package lists its own error vocabulary exactly once. Across packages
+ * a shared name must point to the same executable literal and vice versa.
+ */
+struct Vocabulary {
+    codes: Map[String, Int] = Map[String, Int](),
+    names: Map[Int, String] = Map[Int, String](),
+
+    impl {
+        atoms(grant: NativeGrant, input: Reader, left: Int, seen: Set[String]): Option[{Reader, Vocabulary}] ->
+            when { true <- left > 0 } else { _ -> Some({input, Vocabulary {codes, names}}) };
+            when {
+                Some({name, body}) <- input.text();
+                Some({code, next}) <- body.number();
+                Some(_) <- grant.error_code(name);
+                false <- seen.contains(name);
+                true <- code >= 0;
+                true <- case codes.get(name) { None -> true; Some(id) -> id == code };
+                true <- case names.get(code) { None -> true; Some(text) -> text == name }
+            } else { _ -> None };
+            let _error = seen.add(name);
+            let by_name = codes;
+            let by_code = names;
+            let _code = by_name.put(name, code);
+            let _name = by_code.put(code, name);
+            let updated = Vocabulary(by_name, by_code);
+            updated.atoms(grant, next, left - 1, seen).
+
+        groups(launch: Launch, input: Reader, required: Set[String], left: Int): Option[State] ->
+            when { true <- left > 0 } else {
+                _ where input.remaining() == 0 -> Some(State(NativeSession(launch), codes));
+                _ -> None
+            };
+            when {
+                Some({namespace, body}) <- input.text();
+                true <- required.contains(namespace);
+                Some({count, items}) <- body.count();
+                Some(grant) <- launch.packages.get(namespace);
+                true <- grant.errors().length() == count;
+                Some({next, all}) <- atoms(grant, items, count, Set[String]())
+            } else { _ -> None };
+            let _matched = required.remove(namespace);
+            all.groups(launch, next, required, left - 1).
+    }
+}.
+
+/** Resolve a sealed policy against this launch before opening any service. */
+pub admit_policy(launch: Launch, policy: Bytes): Option[State] ->
+    when {
+        Some({1, head}) <- Reader(policy).number();
+        Some({calls, body}) <- head.count();
+        true <- calls > 0;
+        Some({rest, required}) <- permissions(launch, body, calls, Set[String](), Set[String]());
+        Some({count, items}) <- rest.count();
+        true <- count == required.size()
+    } else { _ -> None };
+    Vocabulary().groups(launch, items, required, count).
+
+grants(index: Int, paths: List[{String, String}], policy: Bytes): {Int, State} ->
+    case Arguments.get(index) {
+        Some("--allow-native") ->
+            when {
+                Some(catalog) <- Arguments.get(index + 1);
+                Some(helper) <- Arguments.get(index + 2)
+            } else { _ -> reject("Expected a catalog and an absolute helper path") };
+            (paths.push({catalog, helper}); grants(index + 3, paths, policy));
+        Some("--") ->
+            when {
+                Ok(launch) <- Launch([]).with_native_packages(paths);
+                Some(state) <- admit_policy(launch, policy)
+            } else {
+                Err(issue) -> reject(issue);
+                _ -> reject("Package grants do not match linked signatures, ownership or errors")
+            };
+            {index + 1, state};
+        _ -> reject("Expected --allow-native CATALOG HELPER -- before application arguments")
+    }.
+
+pub start(policy: Bytes): {Int, State} -> grants(0, [], policy).
+
+failed(state: State, reason: String): Answer ->
+    let _error = Console.eprintln(reason);
+    Answer(state {session: state.session.close(None)}, 0, IntValue(0)).
+
+result(state: State, tags: NativeResult, value: RuntimeValue): Answer ->
+    when {
+        VariantValue(owner, data) <- value;
+        Some(item) <- single_field(data)
+    } else { _ -> failed(state, "[exec.native_reply] Expected a linked Result") };
+    when { false <- owner == tags.tags.success } else { _ -> Answer(state, 1, item) };
+    when {
+        true <- owner == tags.tags.failure;
+        RecordValue(error, fields) <- item;
+        true <- error == tags.error;
+        [AtomValue(name), StringValue(detail)] <- fields;
+        Some(key) <- state.codes.get(name.text)
+    } else { _ -> failed(state, "[exec.native_reply] Invalid package error") };
+    Answer(state, 2, IntValue(0), key, detail).
+
+/** Keep the admitted call on its own continuation until the worker replies.
+ * Only a sequential host has no task to yield from. */
+pub exchange(state: State, site: Bytes, args: List[RuntimeValue], actor: Int, task: Int): Answer ->
+    // A scheduled service uses one launch slot. Its caller saves each
+    // pending result before yielding. Changing owners mid-exchange means
+    // the previous actor exited and its response must be discarded.
+    let session = if {
+        task < 0 and state.pending_actor >= 0 and state.pending_actor != actor ->
+            state.session.close(Some(state.pending_actor));
+        _ -> state.session
+    };
+    case session.step(actor, task, site, args) {
+        Err(code) -> failed(state, message(code));
+        Ok(event) ->
+            let next = state {session: event.session, pending_actor: -1};
+            case event.value {
+                None where task < 0 -> Answer(next {pending_actor: actor}, 3, IntValue(0));
+                None ->
+                    let _turn = if { task == 0 -> Unit; _ -> yield_now() };
+                    exchange(next, site, args, actor, task);
+                Some(value) -> case event.result {
+                    Some(tags) -> result(next, tags, value);
+                    None -> Answer(next, 1, value)
+                }
+            }
+    }.

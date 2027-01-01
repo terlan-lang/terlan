@@ -1,0 +1,370 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+import std.encoding.Base64.
+import std.system.{Child, Environment}.
+import std.vm.{Bytes, Execution}.
+import vm.executable.NativeImport.{NativeBinding, NativeResult, parse_signature}.
+import vm.executable.ResultTags.
+import vm.image.{NativeCodec, Writer}.
+import vm.runtime.NativeFrames.{frame_limit, frames, wire_limit}.
+import vm.runtime.NativeGrant.{admit}.
+import vm.runtime.NativeSession.{NativeSession, close, step}.
+import vm.runtime.RuntimeValue.{IntValue, StringValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, NativeHost, NativeRegistry, NativeTransport}.
+
+module vm.NativeHostTest.
+
+signature(): String -> "demo.Api row function demo.row result Int Int".
+
+policy(): Writer -> Writer().number(1).number(1).text(signature()).number(0).
+
+@test
+pub linked_errors_are_a_bijection_within_the_package(): Bool ->
+    let manifest = "terlan.native.v1 demo\nvalue " + signature() + "\nerror missing\nerror stale";
+    when {
+        Some(grant) <- admit("/missing", manifest);
+        Some(launch) <- Launch([]).allow_native(grant)
+    } else { _ -> false };
+    let prefix = policy().number(1).text("demo").number(2).text("missing").number(5);
+    NativeHost.admit_policy(launch, prefix.text("stale").number(7).finish()) != None
+        and NativeHost.admit_policy(launch, prefix.text("stale").number(5).finish()) == None
+        and NativeHost.admit_policy(launch, prefix.text("missing").number(5).finish()) == None.
+
+@test
+pub every_linked_package_has_one_complete_error_group(): Bool ->
+    let other = "aux.Api row function aux.row result Int Int";
+    let header = Writer().number(1).number(2).text(signature()).number(0);
+    let calls = header.text(other).number(0);
+    let prefix = calls.number(2).text("aux").number(1).text("missing").number(5);
+    let group = prefix.text("demo").number(1);
+    when {
+        Some(first) <- admit("/demo", "terlan.native.v1 demo\nvalue " + signature() + "\nerror missing");
+        Some(second) <- admit("/aux", "terlan.native.v1 aux\nvalue " + other + "\nerror missing");
+        Some(one) <- Launch([]).allow_native(first);
+        Some(both) <- one.allow_native(second);
+        Some(state) <- NativeHost.admit_policy(both, group.text("missing").number(5).finish())
+    } else { _ -> false };
+    state.codes.get("missing") == Some(5)
+        and NativeHost.admit_policy(both, group.text("missing").number(6).finish()) == None
+        and NativeHost.admit_policy(both, prefix.text("aux").number(1).text("missing").number(5).finish()) == None
+        and NativeHost.admit_policy(both, calls.number(1).text("aux").number(1).text("missing").number(5).finish()) == None
+        and NativeHost.admit_policy(both, group.text("missing").number(5).number(0).finish()) == None
+        and NativeHost.admit_policy(both, header.text(signature()).number(0).number(1).text("demo").number(1)
+            .text("missing").number(5).finish()) == None.
+
+@test
+pub a_linked_host_cannot_obtain_authority_from_policy_bytes_alone(): Bool ->
+    let bytes = policy().number(1).text("demo").number(0).finish();
+    let {offset, state} = NativeHost.start(bytes);
+    offset == -1 and state.codes.is_empty() and NativeHost.admit_policy(Launch([]), bytes) == None.
+
+/**
+ * The native test host can open the worker. A nested VM must reject the
+ * same launch because a local catalog cannot grant parent process access.
+ */
+@test
+pub a_live_worker_preserves_result_tags_and_rejects_unregistered_errors(): Bool ->
+    let manifest = "terlan.native.v1 demo\nvalue " + signature() + "\nerror missing";
+    let helper = Environment.current_directory() + "/../vm/scripts/HostReply.sh";
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    let bytes = policy().number(1).text("demo").number(1).text("missing").number(5).finish();
+    when {
+        Some(grant) <- admit(helper, manifest);
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(state) <- NativeHost.admit_policy(launch, bytes);
+        Some(item) <- parse_signature(signature());
+        Some(site) <- NativeCodec.literal(NativeBinding(item, Some(result)))
+    } else { _ -> false };
+    let first = NativeHost.exchange(state, site, [IntValue(7)], 3, 0);
+    when { true <- Execution.supports_isolation() } else { _ -> first.status == 0 };
+    let second = NativeHost.exchange(first.state, site, [IntValue(8)], 3, 0);
+    let third = NativeHost.exchange(second.state, site, [IntValue(9)], 3, 0);
+    first.status == 1 and first.value == IntValue(42)
+        and second.status == 2 and second.code == 5 and second.message == "row 8"
+        and third.status == 0.
+
+open_channel(command: Child.Request, chunk: Int, staged: Bool): Int ->
+    if {
+        command == {wire_limit(), 60000, "", "", "", "/demo\u0000"} and chunk == 65536 and staged -> 31;
+        _ -> -1
+    }.
+
+send(channel: Int, line: String, finish: Bool): {Int, Bytes} ->
+    if {
+        channel != 31 or finish -> {-1, Bytes.from_utf8("")};
+        line == "call 1 ZGVtby5yb3c= i:7\n" -> {256, Bytes.from_utf8("reply 1 1 result_ok_")};
+        line == "call 2 ZGVtby5yb3c= i:8\n" -> {256, Bytes.from_utf8("reply 2 1 result_err bWlzc2luZw== cm93IDg=\n")};
+        _ -> {-1, Bytes.from_utf8("")}
+    }.
+
+poll(channel: Int, count: Int, finish: Bool): {Int, Bytes} ->
+    if {
+        channel == 31 and count == 0 and not finish -> {256, Bytes.from_utf8("int 42\n")};
+        channel == 31 and count == -1 and finish -> {259, Bytes.from_utf8("")};
+        _ -> {-1, Bytes.from_utf8("")}
+    }.
+
+@test
+pub rejected_service_open_is_terminal(): Bool ->
+    let attempts = Json.array();
+    let start = (command: Child.Request, chunk: Int, staged: Bool) ->
+        _ <- attempts.push(open_channel(command, chunk, staged));
+        -5;
+    let transport = Some(NativeTransport(start, send, poll));
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    when {
+        Some(grant) <- admit("/demo", "terlan.native.v1 demo\nvalue " + signature());
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(signature());
+        binding <- NativeBinding(item, Some(result));
+        Err(TrapCode.NATIVE_WORKER) <- NativeRegistry(transport).request(3, 7, launch, binding, [IntValue(7)])
+    } else { _ -> false };
+    attempts.stringify() == Ok("[31]").
+
+@test
+pub worker_exit_after_a_partial_reply_is_a_protocol_failure(): Bool ->
+    let exit = (channel: Int, count: Int, finish: Bool) -> {0, Bytes.from_utf8("")};
+    let chunk = (channel: Int, line: String, finish: Bool) ->
+        {256, Bytes.from_utf8("reply_chunk 1 0 0 " + Base64.encode("reply 1 1 ") + "\n")};
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    when {
+        Some(grant) <- admit("/demo", "terlan.native.v1 demo\nvalue " + signature());
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(signature());
+        Some(site) <- NativeCodec.literal(NativeBinding(item, Some(result)));
+        plain <- NativeSession(launch, Some(NativeTransport(open_channel, send, exit)));
+        Ok(prefix) <- plain.step(3, 7, site, [IntValue(7)]);
+        None <- prefix.value;
+        Err(TrapCode.NATIVE_REPLY) <- prefix.session.step(3, 7, site, []);
+        chunked <- NativeSession(launch, Some(NativeTransport(open_channel, chunk, exit)));
+        Ok(part) <- chunked.step(3, 7, site, [IntValue(7)]);
+        None <- part.value;
+        Err(TrapCode.NATIVE_REPLY) <- part.session.step(3, 7, site, [])
+    } else { _ -> false };
+    let _plain = prefix.session.close(None);
+    let _chunked = part.session.close(None);
+    true.
+
+@test
+pub failed_first_exchange_releases_the_unpublished_channel_once(): Bool ->
+    let closed = Json.array();
+    let advance = (channel: Int, count: Int, finish: Bool) ->
+        if {
+            finish and count == -1 ->
+                _ <- closed.push(channel);
+                {259, Bytes.from_utf8("")};
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let corrupt = (channel: Int, line: String, finish: Bool) ->
+        {256, Bytes.from_utf8("reply 1 1 result_ok_int 42\rjunk\n")};
+    let gone = (channel: Int, line: String, finish: Bool) -> {259, Bytes.from_utf8("")};
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    when {
+        Some(grant) <- admit("/demo", "terlan.native.v1 demo\nvalue " + signature());
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(signature());
+        Some(site) <- NativeCodec.literal(NativeBinding(item, Some(result)));
+        malformed <- NativeSession(launch, Some(NativeTransport(open_channel, corrupt, advance)));
+        Err(TrapCode.NATIVE_REPLY) <- malformed.step(3, 7, site, [IntValue(7)]);
+        Ok("[31]") <- closed.stringify();
+        exited <- NativeSession(launch, Some(NativeTransport(open_channel, gone, advance)));
+        Err(TrapCode.NATIVE_WORKER) <- exited.step(3, 7, site, [IntValue(7)])
+    } else { _ -> false };
+    let _first = malformed.close(None);
+    let _second = exited.close(None);
+    closed.stringify() == Ok("[31,31]").
+
+@test
+pub cancelling_one_owner_closes_only_its_pending_channel_once(): Bool ->
+    let opened = Json.array();
+    let closed = Json.array();
+    let start = (command: Child.Request, chunk: Int, staged: Bool) ->
+        when { Ok(index) <- opened.length() } else { _ -> -1 };
+        let channel = open_channel(command, chunk, staged) + index;
+        _ <- opened.push(channel);
+        channel;
+    let write = (channel: Int, line: String, finish: Bool) ->
+        if {
+            channel == 32 and line == "call 2 ZGVtby5yb3c= i:7\n" and not finish ->
+                {256, Bytes.from_utf8("reply 2 1 result_ok_")};
+            _ -> send(channel, line, finish)
+        };
+    let advance = (channel: Int, count: Int, finish: Bool) ->
+        if {
+            finish and count == -1 ->
+                _ <- closed.push(channel);
+                {259, Bytes.from_utf8("")};
+            channel == 32 -> poll(31, count, finish);
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let transport = Some(NativeTransport(start, write, advance));
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    when {
+        Some(grant) <- admit("/demo", "terlan.native.v1 demo\nvalue " + signature());
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(signature());
+        Some(site) <- NativeCodec.literal(NativeBinding(item, Some(result)));
+        session <- NativeSession(launch, transport);
+        Ok(first) <- session.step(3, 7, site, [IntValue(7)]);
+        None <- first.value;
+        Ok(second) <- first.session.step(4, 7, site, [IntValue(7)]);
+        None <- second.value;
+        survivor <- second.session.close(Some(3)).close(Some(3)).close(Some(5));
+        Ok("[31]") <- closed.stringify();
+        Ok(answer) <- survivor.step(4, 7, site, []);
+        Some(_) <- answer.value
+    } else { _ -> false };
+    let _done = answer.session.close(None).close(None);
+    opened.stringify() == Ok("[31,32]") and closed.stringify() == Ok("[31,32]").
+
+@test
+pub split_worker_replies_stay_with_the_original_task_and_charge_once(): Bool ->
+    let manifest = "terlan.native.v1 demo\nvalue " + signature() + "\nerror missing";
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    let bytes = policy().number(1).text("demo").number(1).text("missing").number(5).finish();
+    let transport = Some(NativeTransport(open_channel, send, poll));
+    when {
+        Some(grant) <- admit("/demo", manifest);
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(state) <- NativeHost.admit_policy(launch, bytes);
+        Some(item) <- parse_signature(signature());
+        binding <- NativeBinding(item, Some(result));
+        Some(site) <- NativeCodec.literal(binding);
+        Err(TrapCode.NATIVE_ACCESS) <- NativeRegistry(transport).request(3, 7, Launch([]), binding, [IntValue(7)]);
+        session <- NativeSession(launch, transport);
+        Ok(first) <- session.step(3, 7, site, [IntValue(7)]);
+        None <- first.value;
+        Ok(waiting) <- first.session.step(3, 8, site, [IntValue(8)]);
+        None <- waiting.value;
+        Ok(last) <- waiting.session.step(3, 7, site, [IntValue(8)]);
+        Some(_) <- last.value
+    } else { _ -> false };
+    let resumed = state {session: last.session};
+    let answer = NativeHost.exchange(resumed, site, [IntValue(8)], 3, 0);
+    let closed = answer.state.session.close(Some(3));
+    let stale = NativeHost.exchange(state {session: closed}, site, [IntValue(8)], 3, 0);
+    first.bytes == "call 1 ZGVtby5yb3c= i:7\nreply 1 1 result_ok_".byte_size()
+        and first.fuel == 1 + first.bytes div 64 and first.result == Some(result)
+        and waiting.bytes == 0 and waiting.fuel == 1
+        and last.bytes == 7 and last.fuel == 1 and last.result == Some(result)
+        and answer.status == 2 and answer.code == 5 and answer.message == "row 8" and stale.status == 0.
+
+@test
+pub request_chunks_respect_smaller_writes_and_the_protocol_ceiling(): Bool ->
+    let block = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/";
+    let body = "call 9 YQ== s:" + block + block + block + block;
+    let text = body + "\n";
+    when {
+        Some([one, two, three]) <- frames(9, text, 256)
+    } else { _ -> false };
+    one == "chunk 9 0 0 " + Base64.encode(body.utf8_slice(0, 96)) + "\n"
+        and two == "chunk 9 1 0 " + Base64.encode(body.utf8_slice(96, 96)) + "\n"
+        and three == "chunk 9 2 1 " + Base64.encode(body.utf8_slice(192, body.byte_size() - 192)) + "\n"
+        and frames(9, text, text.byte_size()) == Some([text])
+        and frames(9, text, 132) == None and frames(9, text, 131) == None
+        and frames(9, text, frame_limit() + 1) == None.
+
+/**
+ * The first two writes drain before the reply. Polling early, sending an
+ * unchunked request or repeating a write must fail the exchange.
+ */
+@test
+pub a_narrow_transport_sends_each_fragment_once_across_suspension(): Bool ->
+    let api = "demo.Api row function demo.row value Int String";
+    let block = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/";
+    let text = block + block + block;
+    let body = "call 1 ZGVtby5yb3c= s:" + Base64.encode(text);
+    let first = "chunk 1 0 0 " + Base64.encode(body.utf8_slice(0, 96)) + "\n";
+    let second = "chunk 1 1 0 " + Base64.encode(body.utf8_slice(96, 96)) + "\n";
+    let third = "chunk 1 2 1 " + Base64.encode(body.utf8_slice(192, body.byte_size() - 192)) + "\n";
+    let reply = "reply 1 1 ok_int 42\n";
+    let writer = (channel: Int, line: String, finish: Bool) ->
+        if {
+            channel != 31 or finish -> {-1, Bytes.from_utf8("")};
+            line == first -> {257, Bytes.from_utf8("notice")};
+            line == second -> {258, Bytes.from_utf8("")};
+            line == third -> {256, Bytes.from_utf8(reply)};
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    let transport = NativeTransport(open_channel, writer, poll, 256);
+    when {
+        Some(grant) <- admit("/demo", "terlan.native.v1 demo\nvalue " + api);
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(api);
+        Some(site) <- NativeCodec.literal(NativeBinding(item, None));
+        session <- NativeSession(launch, Some(transport));
+        Ok(one) <- session.step(1, 4, site, [StringValue(text)]);
+        None <- one.value;
+        Ok(two) <- one.session.step(1, 4, site, []);
+        None <- two.value;
+        Ok(three) <- two.session.step(1, 4, site, []);
+        Some(IntValue(42)) <- three.value
+    } else { _ -> false };
+    let _done = three.session.close(None);
+    one.bytes == first.byte_size() + 6 and two.bytes == second.byte_size()
+        and three.bytes == third.byte_size() + reply.byte_size().
+
+fill(block: String, limit: Int): String ->
+    if { block.byte_size() < limit -> fill(block + block, limit); _ -> block }.
+
+@test
+pub a_single_byte_over_the_frame_limit_round_trips_without_loss(): Bool ->
+    // Exercise the actual 1 MiB wire boundary on the native host. The
+    // interpreter uses the same protocol with a smaller write budget.
+    let limit = if { Execution.supports_isolation() -> frame_limit(); _ -> 512 };
+    let header = "call 99 YQ== s:";
+    let body = header + fill("YWFh", limit).utf8_slice(0, limit - header.byte_size());
+    let exact = body.utf8_slice(0, limit - 1) + "\n";
+    when {
+        Some([one]) <- frames(99, exact, limit);
+        Some([a, b]) <- frames(99, body + "\n", limit);
+        true <- a.ends_with("\n") and b.ends_with("\n");
+        ["chunk", "99", "0", "0", first] <- a.utf8_slice(0, a.byte_size() - 1).split(" ");
+        ["chunk", "99", "1", "1", last] <- b.utf8_slice(0, b.byte_size() - 1).split(" ");
+        Ok(left) <- Base64.decode(first);
+        Ok(right) <- Base64.decode(last)
+    } else { _ -> false };
+    one == exact and left + right == body and a.byte_size() <= limit and b.byte_size() <= limit.
+
+@test
+pub a_service_drains_a_cancelled_reply_before_accepting_another_actor(): Bool ->
+    let closed = Json.array();
+    let advance = (channel: Int, count: Int, finish: Bool) ->
+        let _release = if { finish -> (_ <- closed.push(channel); Unit); _ -> Unit };
+        poll(channel, count, finish);
+    let result = NativeResult(ResultTags({3, 1}, {3, 2}), {4, 1});
+    when {
+        Some(grant) <- admit("/demo", "terlan.service.v1 demo\nvalue " + signature() + "\nerror missing");
+        Some(launch) <- Launch([]).allow_native(grant);
+        Some(item) <- parse_signature(signature());
+        Some(site) <- NativeCodec.literal(NativeBinding(item, Some(result)));
+        session <- NativeSession(launch, Some(NativeTransport(open_channel, send, advance)));
+        Ok(first) <- session.step(3, 7, site, [IntValue(7)]);
+        None <- first.value;
+        Ok(waiting) <- first.session.step(4, 7, site, [IntValue(8)]);
+        None <- waiting.value;
+        survivor <- waiting.session.close(Some(3)).close(Some(3));
+        Ok(drained) <- survivor.step(4, 7, site, [IntValue(8)]);
+        None <- drained.value;
+        Ok(next) <- drained.session.step(4, 7, site, [IntValue(8)]);
+        Some(_) <- next.value;
+        last <- next.session.close(Some(4));
+        Ok("[]") <- closed.stringify()
+    } else { _ -> false };
+    let _done = last.close(None).close(None);
+    closed.stringify() == Ok("[31]").
+
+@test
+pub linked_service_lifetime_and_nested_scope_are_sealed(): Bool ->
+    let row = "demo.cache.Api row function demo.cache.row value Int Int";
+    let header = "terlan.service.v1 demo.cache\nvalue " + row;
+    let policy = Writer().number(1).number(1).text(row).number(3).number(1).text("demo.cache").number(0).finish();
+    when {
+        Some(service) <- admit("/demo", header);
+        Some(grant) <- admit("/demo", header.replace("service", "native"));
+        Some(app) <- Launch([]).allow_native(service);
+        Some(actor) <- Launch([]).allow_native(grant)
+    } else { _ -> false };
+    NativeHost.admit_policy(app, policy) != None and NativeHost.admit_policy(actor, policy) == None.

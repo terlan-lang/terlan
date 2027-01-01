@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CookieListItem.
 
-pub opaque type CookieListItem.
+pub opaque type CookieListItem {
+    impl {
+        @compiler.intrinsic
+        pub name(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: CookieListItem) name(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: CookieListItem) value(): Option[JsString].
+        @compiler.intrinsic
+        pub value(): Option[JsString].
+    }
+}.

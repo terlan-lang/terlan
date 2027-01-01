@@ -1,9 +1,9 @@
-import std.collections.{List, Map}.
+import std.collections.Map.
 import std.core.Option.{None, Option, Some}.
-import std.system.Child.
 import std.vm.Bytes.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, RuntimeValue, StringValue, TupleValue, tuple}.
+import vm.runtime.{ChannelHost, Launch, NativeTransport}.
 
 /**
  * Only the scheduler can hold live pipes. Replaying a value cannot
@@ -12,55 +12,86 @@ import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, RuntimeValue, S
 module vm.runtime.PipeRegistry.
 
 pub struct PipeRegistry {
-    #owners: Map[Int, Int] = Map[Int, Int](),
+    #owners: Map[Int, {Int, Primitive}] = Map[Int, {Int, Primitive}](),
+    #host: ChannelHost = ChannelHost(),
+
+    impl {
+        /**
+         * Retire resources before the actor's monitors wake. A terminal launch
+         * also drains peers that never reached a normal exit.
+         */
+        pub retire(actor: Option[Int]): PipeRegistry ->
+            let owners = #owners;
+            when { false <- owners.is_empty() } else { _ -> PipeRegistry {#owners, #host} };
+            let remaining = owners.fold(owners, (live, entry) ->
+                let {serial, {owner, _}} = entry;
+                when { true <- actor == None or actor == Some(owner) } else { live };
+                let _closed = #host.close(serial);
+                let _release = live.remove(serial);
+                live);
+            PipeRegistry {#host, #owners: remaining}.
+
+        pub constructor(transport: Option[NativeTransport] = None) ->
+            PipeRegistry {#host: ChannelHost(transport)}.
+
+        pub request(actor: Int, launch: Launch, operation: Primitive, args: RuntimeValue)
+            : Option[{PipeRegistry, RuntimeValue, Int}] ->
+            when { TupleValue(items) <- args } else { _ -> None };
+            let owners = #owners;
+            let fields = case {operation, items} {
+                {Primitive.PORT_OPEN, [request]} -> [request, IntValue(65_536), BoolValue(true)];
+                _ -> items
+            };
+            case {operation, fields} {
+                {op, [TupleValue(command), IntValue(chunk), BoolValue(staged)]} where Primitive.opens_pipe(op) ->
+                    when {
+                        [IntValue(limit), IntValue(timeout), StringValue(input), StringValue(cwd), StringValue(env), StringValue(argv)] <- command
+                    } else { _ -> None };
+                    let spec = {limit, timeout, input, cwd, env, argv};
+                    let serial = if {
+                        op == Primitive.PIPE_SERVICE and launch.allows_service(spec, chunk, staged) ->
+                            #host.service(spec, chunk, staged);
+                        op == Primitive.PORT_OPEN and launch.processes -> #host.port(spec);
+                        op == Primitive.PIPE_OPEN and launch.processes -> #host.channel(spec, chunk, staged);
+                        _ -> -6
+                    };
+                    let _registered = if {
+                        serial > 0 -> owners.put(serial, {actor, op});
+                        _ -> Unit
+                    };
+                    Some({PipeRegistry {#owners: owners, #host}, IntValue(serial), 0});
+                {Primitive.PORT_READ, [IntValue(serial), IntValue(capacity)]} ->
+                    let {code, data} = if {
+                        owners.get(serial) == Some({actor, Primitive.PORT_OPEN}) -> #host.read_port(serial, capacity);
+                        _ -> {-5, Bytes.from_list([])}
+                    };
+                    Some({PipeRegistry {#owners, #host}, tuple([IntValue(code), BytesValue(data)]), data.length()});
+                {Primitive.PORT_WRITE, [IntValue(serial), BytesValue(input), IntValue(offset)]} ->
+                    let sent = if {
+                        owners.get(serial) == Some({actor, Primitive.PORT_OPEN}) -> #host.write_port(serial, input, offset);
+                        _ -> -5
+                    };
+                    Some({PipeRegistry {#owners, #host}, IntValue(sent), 0});
+                {op, [IntValue(serial), input, BoolValue(finish)]} where Primitive.pipe(op) and not Primitive.opens_pipe(op) ->
+                    // The common close is the only channel operation on a port.
+                    let allowed = case owners.get(serial) {
+                        Some({owner, Primitive.PORT_OPEN}) -> owner == actor and op != Primitive.PIPE_SEND and input == IntValue(-1);
+                        Some({owner, _}) -> owner == actor;
+                        None -> false
+                    };
+                    when {
+                        Some({code, data}) <- case {op, input} {
+                            {kind, IntValue(count)} where kind != Primitive.PIPE_SEND and allowed -> Some(#host.step(serial, count, finish));
+                            {Primitive.PIPE_SEND, StringValue(text)} where allowed -> Some(#host.send(serial, text, finish));
+                            {kind, IntValue(_)} where kind != Primitive.PIPE_SEND -> Some({-5, Bytes.from_list([])});
+                            {Primitive.PIPE_SEND, StringValue(_)} -> Some({-5, Bytes.from_list([])});
+                            _ -> None
+                        }
+                    } else { _ -> None };
+                    let _release = if { code == 259 -> owners.remove(serial); _ -> Unit };
+                    let event = tuple([IntValue(code), BytesValue(data)]);
+                    Some({PipeRegistry {#owners: owners, #host}, event, data.length()});
+                _ -> None
+            }.
+    }
 }.
-
-pub (registry: PipeRegistry) request(actor: Int, granted: Bool, operation: Primitive, args: RuntimeValue)
-    : Option[{PipeRegistry, RuntimeValue, Int}] ->
-    when { TupleValue(items) <- args } else { _ -> None };
-    let owners = registry.#owners;
-    case {operation, items.fields} {
-        {Primitive.PIPE_OPEN, [TupleValue(command), IntValue(chunk), BoolValue(staged)]} ->
-            when {
-                [IntValue(limit), IntValue(timeout), StringValue(input), StringValue(cwd), StringValue(env), StringValue(argv)] <- command.fields
-            } else { _ -> None };
-            let serial = if {
-                granted -> Child.open_channel({limit, timeout, input, cwd, env, argv}, chunk, staged);
-                _ -> -6
-            };
-            let _registered = if {
-                serial > 0 -> owners.put(serial, actor);
-                _ -> Unit
-            };
-            Some({registry {#owners: owners}, IntValue(serial), 0});
-        {Primitive.PIPE_STEP, [IntValue(serial), IntValue(count), BoolValue(finish)]} ->
-            let {code, data} = if {
-                granted and owners.get(serial) == Some(actor) -> Child.channel_step(serial, count, finish);
-                _ -> {-5, Bytes.from_list([])}
-            };
-            let _release = if { code == 259 -> owners.remove(serial); _ -> Unit };
-            let event = tuple([IntValue(code), BytesValue(data)]);
-            Some({registry {#owners: owners}, event, data.length()});
-        _ -> None
-    }.
-
-release(entries: List[{Int, Int}], actor: Option[Int], owners: Map[Int, Int]): Map[Int, Int] ->
-    case entries {
-        [] -> owners;
-        [{serial, owner} | more] where actor == None or actor == Some(owner) ->
-            let _closed = Child.channel_step(serial, -1, true);
-            let _release = owners.remove(serial);
-            release(more, actor, owners);
-        [_ | more] -> release(more, actor, owners)
-    }.
-
-/**
- * Retire resources before the actor's monitors wake. A terminal launch
- * also drains peers that never reached a normal exit.
- */
-pub (registry: PipeRegistry) retire(actor: Option[Int]): PipeRegistry ->
-    let owners = registry.#owners;
-    if {
-        owners.is_empty() -> registry;
-        _ -> registry {#owners: release(owners.entries(), actor, owners)}
-    }.

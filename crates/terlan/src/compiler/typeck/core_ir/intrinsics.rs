@@ -112,10 +112,8 @@ pub enum CorePrimitiveIntrinsic {
     ListFirst,
     ListRest,
     ListConcat,
-    ListSubtract,
     ListIterator,
     ListPush,
-    ListClear,
     IteratorNext,
     MapNew,
     MapFromEntries,
@@ -127,7 +125,6 @@ pub enum CorePrimitiveIntrinsic {
     MapIterator,
     MapPut,
     MapRemove,
-    MapClear,
     SetNew,
     SetFromList,
     SetIsEmpty,
@@ -136,7 +133,6 @@ pub enum CorePrimitiveIntrinsic {
     SetIterator,
     SetAdd,
     SetRemove,
-    SetClear,
     TaskDone,
     TaskFailed,
     TaskResult,
@@ -149,13 +145,8 @@ pub enum CorePrimitiveIntrinsic {
     VmProcessReceiveString,
     VmProcessSendBytes,
     VmProcessReceiveBytes,
-    VmProcessSendBinary,
-    VmProcessReceiveBinary,
-    VmProcessSendAtom,
-    VmProcessReceiveAtom,
     VmProcessSleep,
     VmProcessFail,
-    VmProcessSchedule,
     VmBytesFromUtf8,
     VmBytesUtf8Prefix,
     VmBytesFromList,
@@ -207,10 +198,6 @@ pub enum CorePrimitiveIntrinsic {
     VmTcpReceive,
     VmTcpClose,
     VmTcpCloseListener,
-    VmPortOpen,
-    VmPortWrite,
-    VmPortRead,
-    VmPortClose,
 }
 
 impl CorePrimitiveIntrinsic {
@@ -229,14 +216,7 @@ impl CorePrimitiveIntrinsic {
     pub(crate) fn requires_receiver_writeback(&self) -> bool {
         matches!(
             self,
-            Self::ListPush
-                | Self::ListClear
-                | Self::MapPut
-                | Self::MapRemove
-                | Self::MapClear
-                | Self::SetAdd
-                | Self::SetRemove
-                | Self::SetClear
+            Self::ListPush | Self::MapPut | Self::MapRemove | Self::SetAdd | Self::SetRemove
         )
     }
 
@@ -328,10 +308,8 @@ impl CorePrimitiveIntrinsic {
             Self::ListFirst => "core.list.first",
             Self::ListRest => "core.list.rest",
             Self::ListConcat => "core.list.concat",
-            Self::ListSubtract => "core.list.subtract",
             Self::ListIterator => "core.list.iterator",
             Self::ListPush => "core.list.push",
-            Self::ListClear => "core.list.clear",
             Self::IteratorNext => "core.iterator.next",
             Self::MapNew => "core.map.new",
             Self::MapFromEntries => "core.map.from_entries",
@@ -343,7 +321,6 @@ impl CorePrimitiveIntrinsic {
             Self::MapIterator => "core.map.iterator",
             Self::MapPut => "core.map.put",
             Self::MapRemove => "core.map.remove",
-            Self::MapClear => "core.map.clear",
             Self::SetNew => "core.set.new",
             Self::SetFromList => "core.set.from_list",
             Self::SetIsEmpty => "core.set.is_empty",
@@ -352,7 +329,6 @@ impl CorePrimitiveIntrinsic {
             Self::SetIterator => "core.set.iterator",
             Self::SetAdd => "core.set.add",
             Self::SetRemove => "core.set.remove",
-            Self::SetClear => "core.set.clear",
             Self::TaskDone => "core.task.done",
             Self::TaskFailed => "core.task.failed",
             Self::TaskResult => "core.task.result",
@@ -365,13 +341,8 @@ impl CorePrimitiveIntrinsic {
             Self::VmProcessReceiveString => "vm.process.receive_string",
             Self::VmProcessSendBytes => "vm.process.send_bytes",
             Self::VmProcessReceiveBytes => "vm.process.receive_bytes",
-            Self::VmProcessSendBinary => "vm.process.send_binary",
-            Self::VmProcessReceiveBinary => "vm.process.receive_binary",
-            Self::VmProcessSendAtom => "vm.process.send_atom",
-            Self::VmProcessReceiveAtom => "vm.process.receive_atom",
             Self::VmProcessSleep => "vm.process.sleep",
             Self::VmProcessFail => "vm.process.fail",
-            Self::VmProcessSchedule => "vm.process.schedule",
             Self::VmBytesUtf8Prefix => "vm.bytes.utf8_prefix",
             Self::VmBytesFromUtf8 => "vm.bytes.from_utf8",
             Self::VmBytesFromList => "vm.bytes.from_list",
@@ -423,171 +394,14 @@ impl CorePrimitiveIntrinsic {
             Self::VmTcpReceive => "vm.tcp.receive",
             Self::VmTcpClose => "vm.tcp.close",
             Self::VmTcpCloseListener => "vm.tcp.close_listener",
-            Self::VmPortOpen => "vm.port.open",
-            Self::VmPortWrite => "vm.port.write",
-            Self::VmPortRead => "vm.port.read",
-            Self::VmPortClose => "vm.port.close",
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-/// Runtime capability intrinsic identity.
-///
-/// Inputs: resolved runtime operation. Output: closed capability enum.
-/// Transformation: records portable runtime requirements without selecting a
-/// backend implementation.
-pub enum CoreRuntimeCapability {
-    ConsolePrintln,
-    ConsoleEprintln,
-    ConsoleReadLine,
-    FileExists,
-    FileReadText,
-    FileReadTextBounded,
-    FileReadBytes,
-    FileReadBytesBounded,
-    FileWriteBytes,
-    FileWriteBytesMany,
-    FileSize,
-    FileTimestamps,
-    FileSetTimestamps,
-    FileIsExecutable,
-    FileSetExecutable,
-    FileCopy,
-    FileCopyMany,
-    FileReadTextMany,
-    FileReadTextDirectory,
-    FileReadTextTreeExcluding,
-    FileReadTextTreeMatching,
-    FileWriteText,
-    FileWriteTextMany,
-    FileAppendText,
-    FileDelete,
-    SystemArgumentsCount,
-    SystemArgumentsGet,
-    SystemEnvironmentContains,
-    SystemEnvironmentGet,
-    SystemEnvironmentCurrentDirectory,
-    SystemPlatformCurrentMetrics,
-    SystemProcessLimits,
-    SystemProcessRun,
-    SystemProcessRunMany,
-    SystemProcessRunLengthFramed,
-    SystemProcessOpenStream,
-    SystemProcessStreamStep,
-    DirectoryEntries,
-    DirectoryFilesRecursive,
-    DirectoryFilesRecursiveExcluding,
-    DirectoryFindNamedRecursiveExcluding,
-    DirectoryTreeUsage,
-    DirectoryCopyTreeExcluding,
-    DirectoryCreateSymbolicLink,
-    DirectoryCreateAll,
-    DirectoryCreateTemporary,
-    DirectoryRemoveAll,
-    ArchiveCreate,
-    ArchiveExtract,
-    HashSha256File,
-    HashVerifySha256Manifest,
-    HashSha256Tree,
-    HashSha256SelectedFiles,
-    HashSha256LabeledFileDigests,
-    HashSha256LabeledFileContents,
-    HashAuditLabeledFiles,
-    HashAuditLabeledFilePatterns,
-    GitSourceTreeIdentity,
-}
-
-impl CoreRuntimeCapability {
-    /// Returns the stable registry key for a runtime capability.
-    ///
-    /// Inputs:
-    /// - `self`: compiler-owned runtime capability identity.
-    ///
-    /// Output:
-    /// - Stable `runtime.<domain>.<operation>` key used by CoreIR contract
-    ///   text and backend lowering.
-    ///
-    /// Transformation:
-    /// - Maps the closed runtime capability enum to the backend-neutral
-    ///   serialized key without exposing target modules in CoreIR.
-    pub fn registry_key(&self) -> &'static str {
-        match self {
-            Self::ConsolePrintln => "runtime.console.println",
-            Self::ConsoleEprintln => "runtime.console.eprintln",
-            Self::ConsoleReadLine => "runtime.console.read_line",
-            Self::FileExists => "runtime.file.exists",
-            Self::FileReadText => "runtime.file.read_text",
-            Self::FileReadTextBounded => "runtime.file.read_text_bounded",
-            Self::FileReadBytes => "runtime.file.read_bytes",
-            Self::FileReadBytesBounded => "runtime.file.read_bytes_bounded",
-            Self::FileWriteBytes => "runtime.file.write_bytes",
-            Self::FileWriteBytesMany => "runtime.file.write_bytes_many",
-            Self::FileSize => "runtime.file.size",
-            Self::FileTimestamps => "runtime.file.timestamps",
-            Self::FileSetTimestamps => "runtime.file.set_timestamps",
-            Self::FileIsExecutable => "runtime.file.is_executable",
-            Self::FileSetExecutable => "runtime.file.set_executable",
-            Self::FileCopy => "runtime.file.copy",
-            Self::FileCopyMany => "runtime.file.copy_many",
-            Self::FileReadTextMany => "runtime.file.read_text_many",
-            Self::FileReadTextDirectory => "runtime.file.read_text_directory",
-            Self::FileReadTextTreeExcluding => "runtime.file.read_text_tree_excluding",
-            Self::FileReadTextTreeMatching => "runtime.file.read_text_tree_matching",
-            Self::FileWriteText => "runtime.file.write_text",
-            Self::FileWriteTextMany => "runtime.file.write_text_many",
-            Self::FileAppendText => "runtime.file.append_text",
-            Self::FileDelete => "runtime.file.delete",
-            Self::SystemArgumentsCount => "runtime.system.arguments.count",
-            Self::SystemArgumentsGet => "runtime.system.arguments.get",
-            Self::SystemEnvironmentContains => "runtime.system.environment.contains",
-            Self::SystemEnvironmentGet => "runtime.system.environment.get",
-            Self::SystemEnvironmentCurrentDirectory => {
-                "runtime.system.environment.current_directory"
-            }
-            Self::SystemPlatformCurrentMetrics => "runtime.system.platform.current_metrics",
-            Self::SystemProcessLimits => "runtime.system.process.limits",
-            Self::SystemProcessRun => "runtime.system.process.run",
-            Self::SystemProcessRunMany => "runtime.system.process.run_many",
-            Self::SystemProcessRunLengthFramed => "runtime.system.process.run_length_framed",
-            Self::SystemProcessOpenStream => "runtime.system.process.open_stream",
-            Self::SystemProcessStreamStep => "runtime.system.process.stream_step",
-            Self::DirectoryEntries => "runtime.directory.entries",
-            Self::DirectoryFilesRecursive => "runtime.directory.files_recursive",
-            Self::DirectoryFilesRecursiveExcluding => "runtime.directory.files_recursive_excluding",
-            Self::DirectoryFindNamedRecursiveExcluding => {
-                "runtime.directory.find_named_recursive_excluding"
-            }
-            Self::DirectoryTreeUsage => "runtime.directory.tree_usage",
-            Self::DirectoryCopyTreeExcluding => "runtime.directory.copy_tree_excluding",
-            Self::DirectoryCreateSymbolicLink => "runtime.directory.create_symbolic_link",
-            Self::DirectoryCreateAll => "runtime.directory.create_all",
-            Self::DirectoryCreateTemporary => "runtime.directory.create_temporary",
-            Self::DirectoryRemoveAll => "runtime.directory.remove_all",
-            Self::ArchiveCreate => "runtime.archive.create",
-            Self::ArchiveExtract => "runtime.archive.extract",
-            Self::HashSha256File => "runtime.hash.sha256_file",
-            Self::HashVerifySha256Manifest => "runtime.hash.verify_sha256_manifest",
-            Self::HashSha256Tree => "runtime.hash.sha256_tree",
-            Self::HashSha256SelectedFiles => "runtime.hash.sha256_selected_files",
-            Self::HashSha256LabeledFileDigests => "runtime.hash.sha256_labeled_file_digests",
-            Self::HashSha256LabeledFileContents => "runtime.hash.sha256_labeled_file_contents",
-            Self::HashAuditLabeledFiles => "runtime.hash.audit_labeled_files",
-            Self::HashAuditLabeledFilePatterns => "runtime.hash.audit_labeled_file_patterns",
-            Self::GitSourceTreeIdentity => "runtime.git.source_tree_identity",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-/// Closed Core intrinsic identity.
-///
-/// Inputs: primitive or runtime intrinsic classification. Output: namespaced
-/// intrinsic identity. Transformation: keeps both intrinsic families behind one
-/// expression node shape.
+/// Closed identity for a compiler-owned operation.
 pub enum CoreIntrinsicId {
     Primitive(CorePrimitiveIntrinsic),
-    Runtime(CoreRuntimeCapability),
     /// Compiler-owned checked query of an existential's concrete native type.
     ErasedValueIs(CoreType),
     /// Terminates the current VM actor with a checked, boxed error value.
@@ -623,10 +437,6 @@ pub enum CoreIntrinsicId {
     VmProcessMonitor(CoreType),
     /// Typed monitor cancellation retaining the target mailbox payload type.
     VmProcessDemonitor(CoreType),
-    /// Typed resource acquisition retaining the resource family type.
-    VmProcessAcquireResource(CoreType),
-    /// Typed resource release retaining the resource family type.
-    VmProcessReleaseResource(CoreType),
     /// Typed process cancellation retaining the target mailbox payload type.
     VmProcessCancel(CoreType),
 }
@@ -646,7 +456,6 @@ impl CoreIntrinsicId {
     pub(crate) fn registry_key(&self) -> String {
         match self {
             Self::Primitive(intrinsic) => intrinsic.registry_key().to_string(),
-            Self::Runtime(capability) => capability.registry_key().to_string(),
             Self::ErasedValueIs(value_type) => {
                 format!("core.erased.is[{}]", value_type.contract_text())
             }
@@ -700,12 +509,6 @@ impl CoreIntrinsicId {
             }
             Self::VmProcessDemonitor(value_type) => {
                 format!("vm.process.demonitor[{}]", value_type.contract_text())
-            }
-            Self::VmProcessAcquireResource(value_type) => {
-                format!("vm.process.acquire[{}]", value_type.contract_text())
-            }
-            Self::VmProcessReleaseResource(value_type) => {
-                format!("vm.process.release[{}]", value_type.contract_text())
             }
             Self::VmProcessCancel(value_type) => {
                 format!("vm.process.cancel[{}]", value_type.contract_text())

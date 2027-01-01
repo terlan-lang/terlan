@@ -1,0 +1,86 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import std.vm.binary.Reader.
+import vm.executable.NativeImport.{NativeBinding, NativeResult, linked, parse_signature, signature, tag_keys, uses_option}.
+import vm.executable.{AtomName, ResultTags, Variants}.
+import vm.image.Writer.
+
+/** Only the dedicated package opcode has this payload. Ordinary program
+ * images contain neither helper paths nor additional binding fields. */
+module vm.image.NativeCodec.
+
+/**
+ * A native call site carries only its checked declaration and local
+ * type identities. Version the standalone literal independently of the
+ * executable image that normally frames this payload.
+ */
+pub literal(call: NativeBinding): Option[Bytes] ->
+    when { Some(out) <- write(Writer().number(1), Some(call)) } else { _ -> None };
+    Some(out.finish()).
+
+pub open_literal(data: Bytes): Option[NativeBinding] ->
+    when {
+        Some({1, start}) <- Reader(data).number();
+        Some({call, end}) <- read(start);
+        true <- end.remaining() == 0
+    } else { _ -> None };
+    Some(call).
+
+write_tags(out: Writer, names: List[String], tags: Map[String, {Int, Int}]): Option[Writer] ->
+    case names {
+        [] -> Some(out);
+        [name | more] -> case tags.get(name) {
+            Some(tag) -> write_tags(out.pair(tag), more, tags);
+            None -> None
+        }
+    }.
+
+read_tags(input: Reader, names: List[String], tags: Map[String, {Int, Int}]): Option[{Map[String, {Int, Int}], Reader}] ->
+    case names {
+        [] -> Some({tags, input});
+        [name | more] -> when {
+            Some({tag, next}) <- input.pair();
+            true <- not tags.contains_key(name) or tags.get(name) == Some(tag)
+        } else { _ -> None };
+        (tags.put(name, tag); read_tags(next, more, tags))
+    }.
+
+pub write(out: Writer, binding: Option[NativeBinding]): Option[Writer] ->
+    when { Some(call) <- binding; true <- call.linked() } else { _ -> None };
+    when {
+        Some(tagged) <- write_tags(out.text(call.declaration.signature()), call.declaration.tag_keys(), call.type_tags)
+    } else { _ -> None };
+    let head = case call.optional {
+        None -> tagged;
+        Some(tags) -> tagged.pair(tags.present).text(tags.absent.text)
+    };
+    case call.result {
+        None -> Some(head);
+        Some(info) -> Some(head.pair(info.tags.success).pair(info.tags.failure).pair(info.error))
+    }.
+
+read_option(input: Reader, present: Bool): Option[{Option[Variants], Reader}] ->
+    when { true <- present } else { _ -> Some({None, input}) };
+    when { Some({tag, body}) <- input.pair(); Some({name, end}) <- body.text() } else { _ -> None };
+    Some({Some(Variants(tag, AtomName(name))), end}).
+
+pub read(input: Reader): Option[{NativeBinding, Reader}] ->
+    when {
+        Some({text, body}) <- input.text();
+        Some(declaration) <- parse_signature(text);
+        Some({tags, tagged}) <- read_tags(body, declaration.tag_keys(), Map[String, {Int, Int}]());
+        Some({optional, start}) <- read_option(tagged, declaration.uses_option())
+    } else { _ -> None };
+    when { true <- declaration.fallible } else {
+        _ -> let call = NativeBinding(declaration, None, tags, optional);
+        if { call.linked() -> Some({call, start}); _ -> None }
+    };
+    when {
+        Some({ok, a}) <- start.pair();
+        Some({err, b}) <- a.pair();
+        Some({error, end}) <- b.pair();
+        binding <- NativeBinding(declaration, Some(NativeResult(ResultTags(ok, err), error)), tags, optional);
+        true <- binding.linked()
+    } else { _ -> None };
+    Some({binding, end}).

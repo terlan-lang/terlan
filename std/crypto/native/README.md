@@ -41,3 +41,31 @@ and rejection of the retired managed digest opcode.
 verification to RustCrypto on the native worker. The package accepts its own
 PHC profile only. Changing that profile requires a compatibility and rehash
 plan for existing records. Applications own password policy and rate limits.
+
+## Self-hosted AEAD and passwords
+
+Run `bash compiler/crypto-test.sh` from the Terlan root with a built
+self-hosted compiler and cached Cargo dependencies. It builds the shared
+worker in a temporary directory, runs the standard-library tests directly,
+from a saved VM image and natively, and checks grant denial on each path.
+
+Build the application worker with
+`cargo build --locked -p terlan-crypto-native --bin terlan-crypto`.
+Choose the smallest catalog your application needs. For password storage,
+pass `--allow-native "$PWD/std/crypto/native/password.catalog" "$PWD/target/debug/terlan-crypto"`
+to RunImage or the native launcher before `--`. For AEAD alone, substitute
+`aead.catalog`. Adjust the helper path for a custom Cargo target directory.
+Native builds also need the same grant and `--native-runtime "$PWD/compiler/vm/src"`
+when invoking Compile.
+
+The host accepts one grant per namespace. The `std.crypto` grant can coexist
+with independent `std.http` and `std.package` grants. Applications using both
+crypto APIs can combine their lists under one header in a trusted build directory.
+
+```bash
+cat std/crypto/native/aead.catalog > crypto.catalog
+tail -n +2 std/crypto/native/password.catalog >> crypto.catalog
+```
+
+Use the combined file for that application's grant. The helper uses the
+same package bindings for all three execution paths.

@@ -14,16 +14,18 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.WebSocketEventMap.
 
-pub opaque type WebSocketEventMap.
+pub opaque type WebSocketEventMap {
+    impl {
+        @compiler.intrinsic
+        pub close(): std.js.Dom.CloseEvent.
 
-@compiler.intrinsic
-pub (receiver: WebSocketEventMap) close(): std.js.Dom.CloseEvent.
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: WebSocketEventMap) error(): Event.
+        @compiler.intrinsic
+        pub message(): std.js.Dom.MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: WebSocketEventMap) message(): std.js.Dom.MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: WebSocketEventMap) open(): Event.
+        @compiler.intrinsic
+        pub open(): Event.
+    }
+}.

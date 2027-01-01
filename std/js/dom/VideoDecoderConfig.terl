@@ -15,25 +15,27 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.VideoDecoderConfig.
 
-pub opaque type VideoDecoderConfig.
+pub opaque type VideoDecoderConfig {
+    impl {
+        @compiler.intrinsic
+        pub codec(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) codec(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub coded_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) coded_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub coded_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) coded_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub color_space(): Option[std.js.Dom.VideoColorSpaceInit].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) color_space(): Option[std.js.Dom.VideoColorSpaceInit].
+        @compiler.intrinsic
+        pub display_aspect_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) display_aspect_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub display_aspect_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) display_aspect_width(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: VideoDecoderConfig) optimize_for_latency(): Option[Bool].
+        @compiler.intrinsic
+        pub optimize_for_latency(): Option[Bool].
+    }
+}.

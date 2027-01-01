@@ -7,12 +7,14 @@ module dispatch.Witness.
  */
 pub struct Witness[T] {
     claim: Claim[T],
-}.
 
-/**
- * Wraps a claim whose module also imports this constructor.
- */
-pub constructor Witness[T] {
-    (claim: Claim[T]): Witness[T] ->
-        Witness {claim: claim}
+    impl {
+        /**
+         * Wraps a claim whose module also imports this constructor.
+         */
+        pub constructor {
+            (claim: Claim[T]): Witness[T] ->
+                Witness {claim: claim}
+        }.
+    }
 }.

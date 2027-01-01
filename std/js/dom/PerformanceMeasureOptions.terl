@@ -16,13 +16,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.PerformanceMeasureOptions.
 
-pub opaque type PerformanceMeasureOptions.
+pub opaque type PerformanceMeasureOptions {
+    impl {
+        @compiler.intrinsic
+        pub duration(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: PerformanceMeasureOptions) duration(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub end(): Option[DOMHighResTimeStamp | JsString].
 
-@compiler.intrinsic
-pub (receiver: PerformanceMeasureOptions) end(): Option[DOMHighResTimeStamp | JsString].
-
-@compiler.intrinsic
-pub (receiver: PerformanceMeasureOptions) start(): Option[DOMHighResTimeStamp | JsString].
+        @compiler.intrinsic
+        pub start(): Option[DOMHighResTimeStamp | JsString].
+    }
+}.

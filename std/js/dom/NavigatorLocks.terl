@@ -15,10 +15,12 @@ module std.js.Dom.NavigatorLocks.
 /**
  * Available only in secure contexts.
  */
-pub opaque type NavigatorLocks.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/locks)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorLocks) locks(): std.js.Dom.LockManager.
+pub opaque type NavigatorLocks {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/locks)
+         */
+        @compiler.intrinsic
+        pub locks(): std.js.Dom.LockManager.
+    }
+}.

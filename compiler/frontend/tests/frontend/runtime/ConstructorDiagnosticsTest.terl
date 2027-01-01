@@ -1,0 +1,360 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble, link_project, link_source}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.runtime.ConstructorDiagnosticsTest.
+
+item(): String ->
+    "module lib.Model. pub struct Item {n:Int, label:String, impl { "
+        + "pub constructor { (label:String, n:Int):Item -> Item {n:n+1,label} }. } }.".
+
+group(left: String, right: String): String ->
+    "Arguments(" + left + ", " + right + ")".
+
+number(): String -> "NamedArgument[\"n\",Int](7)".
+
+label(): String -> "NamedArgument[\"label\",String](\"cup\")".
+
+program(inputs: String, target: String): String ->
+    "import lib.Model. import lib.Model.Item. module std.core.Functional. "
+        + "pub struct Arguments[A,B] {left:A, right:B}. pub struct NamedArgument[N,T] {value:T}. "
+        + "decode[T,M](v:T, make:(T) -> M):M -> make(v). "
+        + "pub main():Bool -> decode(" + inputs + ", " + target + ").n == 8.".
+
+failure(schema: String, inputs: String, target: String): Option[Failure] ->
+    when {
+        Ok(caller) <- read("std/core/Functional.terl", program(inputs, target), defaults());
+        Ok(model) <- read("lib/Model.terl", schema, defaults());
+        Err(problem) <- case assemble([caller, model]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> None };
+    Some(problem).
+
+reports(schema: String, inputs: String, target: String, code: DiagnosticCode, detail: String): Bool ->
+    when { Some(problem) <- failure(schema, inputs, target) } else { _ -> false };
+    let issue = problem.issue;
+    let message = Diagnostics.render(issue, problem.path, problem.text);
+    issue.code == code and message.contains(detail) and problem.path == "std/core/Functional.terl".
+
+@test
+pub duplicate_is_identified_before_the_displaced_parameter(): Bool ->
+    reports(item(), group(number(), number()), "Model.Item", DiagnosticCode.LOWER_GENERIC, "Duplicate constructor parameter \"n\"").
+
+@test
+pub unknown_parameter_keeps_the_supplied_spelling(): Bool ->
+    let typo = label().replace("label", "lable");
+    reports(item(), group(number(), typo), "Model.Item", DiagnosticCode.LOWER_GENERIC, "Unknown constructor parameter \"lable\"").
+
+@test
+pub imported_constructor_reference_keeps_the_local_error_code(): Bool ->
+    let typo = label().replace("label", "depot");
+    reports(item(), group(typo, number()), "Item", DiagnosticCode.LOWER_TYPE, "Unknown constructor parameter \"depot\"").
+
+@test
+pub missing_parameter_is_taken_from_the_unique_visible_signature(): Bool ->
+    let extra = item().replace("n:Int):", "n:Int, code:Int):");
+    reports(extra, group(number(), label()), "Model.Item", DiagnosticCode.LOWER_GENERIC, "Missing constructor parameter \"code\"").
+
+@test
+pub wrong_named_argument_uses_the_parameter_order_and_keeps_the_position(): Bool ->
+    let wrong = number().replace("Int](7)", "Bool](false)");
+    when { Some(problem) <- failure(item(), group(wrong, label()), "Model.Item") } else { _ -> false };
+    problem.issue.constructor_argument == Some(2)
+        and Diagnostics.render(problem.issue, problem.path, problem.text).contains("at constructor argument 2 \"n\"").
+
+@test
+pub extra_name_inside_a_nested_group_is_reported(): Bool ->
+    let typo = label().replace("label", "extra");
+    reports(item(), group(number(), group(label(), typo)), "Model.Item", DiagnosticCode.LOWER_GENERIC,
+        "Unknown constructor parameter \"extra\"").
+
+@test
+pub hidden_constructor_parameters_are_never_reported(): Bool ->
+    let hidden = item().replace("pub constructor", "constructor");
+    when { Some(problem) <- failure(hidden, group(number(), number()), "Model.Item") } else { _ -> false };
+    let issue = problem.issue;
+    issue.constructor_parameter == None and Diagnostics.render(issue, problem.path, problem.text)
+        == Diagnostics.render_at(problem.path, problem.text, issue.start, issue.stop, Diagnostics.message(issue.code)).
+
+@test
+pub missing_name_is_not_guessed_between_overloads(): Bool ->
+    let schema = "module lib.Model. pub struct Item {n:Int, label:String, impl { pub constructor { "
+        + "(label:String,n:Int,code:Int):Item -> Item {n,label}; "
+        + "(label:String,n:Int,flag:Bool):Item -> Item {n,label} }. } }.";
+    when { Some(problem) <- failure(schema, group(number(), label()), "Model.Item") } else { _ -> false };
+    problem.issue.constructor_parameter == None.
+
+@test
+pub an_unknown_literal_does_not_add_a_diagnostic_line(): Bool ->
+    let bad = "NamedArgument[\"two\\nlines\",String](\"cup\")";
+    when { Some(problem) <- failure(item(), group(number(), bad), "Model.Item") } else { _ -> false };
+    let printed = Diagnostics.render(problem.issue, problem.path, problem.text);
+    printed.contains("Unknown constructor parameter \"two\\nlines\"") and not printed.contains("\n").
+
+@test
+pub valid_permutation_runs_the_visible_constructor_once(): Bool ->
+    when {
+        Ok(caller) <- read("std/core/Functional.terl", program(group(number(), label()), "Model.Item"), defaults());
+        Ok(model) <- read("lib/Model.terl", item(), defaults());
+        Ok(package) <- assemble([caller, model]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 200, 30, 2048)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
+pub positional_groups_still_report_only_the_argument_position(): Bool ->
+    when {
+        Some(problem) <- failure(item(), group("\"cup\"", "false"), "Model.Item")
+    } else { _ -> false };
+    problem.issue.constructor_argument == Some(2) and problem.issue.constructor_parameter == None.
+
+@test
+pub a_mixed_group_does_not_invent_a_missing_name(): Bool ->
+    when {
+        Some(problem) <- failure(item(), group(number(), "\"cup\""), "Model.Item")
+    } else { _ -> false };
+    problem.issue.constructor_parameter == None.
+
+/** No lowering or entry selection can rescue a missed source error. */
+unused_row(fields: String, flat: Bool = false): Option[Failure] ->
+    let header = "module std.core.Functional. pub struct Arguments[A,B] {left:A,right:B}. "
+        + "struct Scope {tenant:String}. struct Key {id:Int}. struct Selection[S,K] {scope:S,key:K}. "
+        + "struct Row {scope:Scope, key:Key, a:Int, b:String, c:Int, d:Int, e:Bool, f:Int, g:Int, "
+        + "h:{Int,String}, i:Key, revision:Int}. "
+        + if {
+            flat -> "pair[A,B](a:A,b:B):Arguments[A,B] -> Arguments(a,b). @compiler.group {fields: pair} ";
+            _ -> ""
+        }
+        + "(t:Selection[S,K]) rows[A,R](fields:A, revision:Int, make:(S,K,A,Int)->R):R -> make(t.scope,t.key,fields,revision). "
+        + "unused():Row -> Selection(Scope(\"tenant\"), Key(0)).rows(";
+    let first = "Arguments(Arguments(1,\"two\"),Arguments(3,4))";
+    let next = "Arguments(Arguments(true,6),Arguments(7,{8,\"eight\"}))";
+    let values = group(first, next);
+    let raw = "1,\"two\",3,4,true,6,7,{8,\"eight\"}";
+    let payload = if {
+        flat and fields == "" -> raw;
+        flat -> raw + "," + fields;
+        fields == "" -> values;
+        _ -> group(values, fields)
+    };
+    let source = header + payload + ",42,Row). pub main():Bool -> true.";
+    when {
+        Ok(doc) <- read("std/core/Functional.terl", source, defaults());
+        Err(problem) <- assemble([doc])
+    } else { _ -> None };
+    Some(problem).
+
+@test
+pub unused_wide_receiver_reports_the_flat_constructor_position(): Bool ->
+    when { Some(problem) <- unused_row("false") } else { _ -> false };
+    let issue = problem.issue;
+    let message = Diagnostics.render(issue, problem.path, problem.text);
+    issue.code == DiagnosticCode.LOWER_TYPE and issue.constructor_argument == Some(11)
+        and message.contains("at constructor argument 11") and not message.contains("Arguments[").
+
+@test
+pub unused_wide_receiver_checks_missing_and_extra_inputs_before_lowering(): Bool ->
+    when {
+        Some(short) <- unused_row("");
+        Some(long) <- unused_row("Arguments(Key(9),Key(10))");
+        Some(a) <- short.issue.counts;
+        Some(b) <- long.issue.counts
+    } else { _ -> false };
+    short.issue.code == DiagnosticCode.ARGUMENT_COUNT and long.issue.code == DiagnosticCode.ARGUMENT_COUNT
+        and a.provided == 11 and b.provided == 13 and a.exact == [12] and b.exact == [12].
+
+@test
+pub flat_inputs_preserve_constructor_diagnostics_in_unused_code(): Bool ->
+    when {
+        Some(problem) <- unused_row("false", true);
+        Some(short) <- unused_row("", true);
+        Some(long) <- unused_row("Key(9),Key(10)", true);
+        Some(a) <- short.issue.counts;
+        Some(b) <- long.issue.counts
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.constructor_argument == Some(11)
+        and short.issue.code == DiagnosticCode.ARGUMENT_COUNT and long.issue.code == DiagnosticCode.ARGUMENT_COUNT
+        and a.provided == 11 and b.provided == 13 and a.exact == [12] and b.exact == [12].
+
+invalid_contract(declarations: String): Bool ->
+    let source = "module app.Main. " + declarations + " pub main():Bool -> true.";
+    case read("app/Main.terl", source, defaults()) {
+        Err(problem) -> problem.issue.code == DiagnosticCode.ANNOTATION_METADATA;
+        Ok(_) -> false
+    }.
+
+@test
+pub unused_groups_require_one_fixed_parameter_and_a_local_binary_function(): Bool ->
+    let binary = "pair(a:Int,b:Int):Int -> a + b. ";
+    let group = "@compiler.group {values: pair} ";
+    let method = "take(values:Int):Int -> values.";
+    invalid_contract(group + method)
+        and invalid_contract(binary + group + group + method)
+        and invalid_contract(binary + group + "take(other:Int):Int -> other.")
+        and invalid_contract(binary + group + "take(...values:Int):Int -> 0.")
+        and invalid_contract("pair(a:Int):Int -> a. " + group + method)
+        and invalid_contract(binary + "pair(a:Bool,b:Bool):Bool -> a. " + group + method).
+
+@test
+pub pure_callers_follow_only_executed_pair_functions(): Bool ->
+    let head = "import std.time.Clock. module app.Main. "
+        + "pair(a:Int,b:Int):Int -> Clock.unix_time_ns() + a + b. "
+        + "@compiler.group {values: pair} take(values:Int):Int -> values. "
+        + "@pure pub main():Int -> ";
+    when {
+        Ok(one) <- read("app/Main.terl", head + "take(1).", defaults());
+        Ok(two) <- read("app/Main.terl", head + "take(1,2).", defaults());
+        Ok(_) <- link_source(one, "../../std", defaults());
+        Err(problem) <- link_source(two, "../../std", defaults())
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.EFFECT_PURE.
+
+@test
+pub grouped_arguments_keep_explicit_types_and_trait_methods(): Bool ->
+    let text = "module app.Main. trait Measure[T] { (value:T) size():Int. }. "
+        + "struct Score {n:Int}. impl Measure for Score { (value:Score) size():Int -> value.n. }. "
+        + "pair(a:Score,b:Score):Score -> Score(a.n * 10 + b.n). "
+        + "@compiler.group {values: pair} take[T:Measure](values:T):Int -> values.size(). "
+        + "pub main():Bool -> take[Score](Score(1),Score(2),Score(3)) == 123.";
+    when {
+        Ok(doc) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([doc]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 200, 30, 4096)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
+pub grouping_rejects_foreign_columns_in_an_unused_body(): Bool ->
+    let text = "module app.Main. struct Column[M,T] {value:T}. struct Product. struct Other. "
+        + "pair[M,A,B](a:Column[M,A],b:Column[M,B]):Column[M,{A,B}] -> Column[M,{A,B}]({a.value,b.value}). "
+        + "@compiler.group {values: pair} take[T](values:Column[Product,T]):T -> values.value. "
+        + "unused():{Int,Bool} -> take(Column[Product,Int](1),Column[Other,Bool](true)). "
+        + "pub main():Bool -> true.";
+    let explicit = text.replace("take(Column", "take(pair(Column").replace("true)).", "true))).");
+    when {
+        Ok(doc) <- read("app/Main.terl", text, defaults());
+        Err(problem) <- assemble([doc]);
+        Ok(control) <- read("app/Main.terl", explicit, defaults());
+        Err(other) <- assemble([control])
+    } else { _ -> false };
+    let wrong = "Column[Other,Bool](true)";
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and other.issue.code == problem.issue.code
+        and text.utf8_slice(problem.issue.start, problem.issue.stop - problem.issue.start) == wrong
+        and explicit.utf8_slice(other.issue.start, other.issue.stop - other.issue.start) == wrong.
+
+@test
+pub a_generic_constructor_checks_its_substituted_input_before_emission(): Bool ->
+    let header = "module std.core.Functional. pub struct Arguments[A,B] {left:A,right:B}. "
+        + "struct Row[T] {id:Int, value:T, revision:Int}. struct Table[M]. "
+        + "(table:Table[M]) rows[A](fields:A, make:(A,Int)->M):M -> make(fields,42). "
+        + "unused():Row[Bool] -> Table[Row[Bool]]().rows(Arguments(1,";
+    let tail = "),Row). pub main():Bool -> true.";
+    when {
+        Ok(good) <- read("std/core/Functional.terl", header + "true" + tail, defaults());
+        Ok(_) <- assemble([good]);
+        Ok(bad) <- read("std/core/Functional.terl", header + "2" + tail, defaults());
+        Err(problem) <- assemble([bad])
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.constructor_argument == Some(2).
+
+/** The receiver resolves before its callback. Supply just the List and Arguments declarations. */
+check_inputs(method: String, valid: String, invalid: String, code: DiagnosticCode): Bool ->
+    let head = "import std.collections.List. module std.core.Functional. "
+        + "pub struct Arguments[A,B] {left:A, right:B}. struct Box[S] { scope:S }. struct Input[A] { value:A }. "
+        + method + "pub main():Bool -> let b = Box(\"scope\"); b.";
+    when {
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(good) <- read("std/core/Functional.terl", head + valid, defaults());
+        Ok(bad) <- read("std/core/Functional.terl", head + invalid, defaults());
+        Ok(accepted) <- link_project(ProjectFiles([good, list], 0, Some(1), 2), None);
+        Err(problem) <- case link_project(ProjectFiles([bad, list], 0, Some(1), 2), None) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        };
+        Ok(program) <- lower_package(accepted, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 200, 30, 4096)
+    } else { _ -> false };
+    problem.issue.code == code and result.value == BoolValue(true).
+
+uniform_tail(method: String): Bool ->
+    let good = "gather(Input(4),Input(5)) == [Input(4),Input(5)].";
+    let mixed = "gather(Input(4),Input(\"id\"))";
+    // An empty comparison supplies no expected element type. A typed list
+    // fixes the element type before the second argument is checked.
+    check_inputs(method, good, mixed + " == [].", DiagnosticCode.LOWER_GENERIC)
+        and check_inputs(method, good, mixed + " == [Input(4),Input(5)].", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub generic_receiver_infers_one_type_for_the_whole_tail(): Bool ->
+    uniform_tail("(b:Box[S]) gather[A](...xs:A):List[A] -> xs. ").
+
+@test
+pub trait_default_infers_one_type_for_the_whole_tail(): Bool ->
+    uniform_tail("trait Gather[B] { (b:B) gather[A](...xs:A):List[A] -> xs. }. impl Gather for Box[S] {}. ").
+
+/** A comparison must finish inference even when no entry calls the containing function. */
+tail_issue(before: String, after: String, expected: String, code: DiagnosticCode): Bool ->
+    let head = "import std.collections.List. module app.Main. struct Box[S] { scope:S }. struct Input[A] { value:A }. "
+        + "(b:Box[S]) gather[A](...xs:A):List[A] -> xs. bad():Bool -> let b = Box(\"scope\"); ";
+    let call = "b.gather(Input(4),Input(\"id\"))";
+    let text = head + before + call + after + ".";
+    when {
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(unused) <- read("app/Main.terl", text, defaults());
+        Ok(live) <- read("app/Main.terl", text + " pub main():Bool -> bad().", defaults());
+        Err(first) <- link_project(ProjectFiles([unused, list], 0, Some(1), 2), None);
+        Err(second) <- link_project(ProjectFiles([live, list], 0, Some(1), 2), None)
+    } else { _ -> false };
+    first.issue == second.issue and first.issue.code == code
+        and text.utf8_slice(first.issue.start, first.issue.stop - first.issue.start) == expected.
+
+@test
+pub conflicting_arguments_precede_dependent_empty_literals(): Bool ->
+    let call = "b.gather(Input(4),Input(\"id\"))";
+    tail_issue("[] != (", ")", call, DiagnosticCode.LOWER_GENERIC)
+        and tail_issue("", " == []", call, DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub typed_comparisons_constrain_variadic_arguments_before_emission(): Bool ->
+    tail_issue("[Input(4)] == ", "", "\"id\"", DiagnosticCode.LOWER_TYPE)
+        and tail_issue("", " != [Input(4)]", "\"id\"", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub grouped_constructor_callback_preserves_receiver_arity(): Bool ->
+    let method = "struct Pair { n:Int, name:String }. "
+        + "(a:Input[X]) group[Y](b:Input[Y]):Input[Arguments[X,Y]] -> Input(Arguments(a.value,b.value)). "
+        + "(b:Box[S]) build[A,M](fields:Input[A],make:(A)->M):M -> make(fields.value). ";
+    let tail = ", Pair)==Pair(4,\"id\").";
+    check_inputs(method, "build(Input(4).group(Input(\"id\"))" + tail,
+        "build(Input(4), Input(\"id\")" + tail, DiagnosticCode.ARGUMENT_COUNT).
+
+@test
+pub grouped_inputs_expand_past_an_incompatible_default_arity(): Bool ->
+    let method = "struct Row { id:Int, a:Int=0, b:Bool=false, #history:Int=0 }. "
+        + "(box:Box[S]) row[A](values:A, make:(Int,A,Int)->Row):Row -> make(1,values,9). ";
+    check_inputs(method, "row(Arguments(4,true), Row) == Row(1,4,true,9).",
+        "row(Arguments(4,7), Row) == Row(1,4,true,9).", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub matching_direct_constructor_precedes_expansion(): Bool ->
+    let method = "struct Row { n:Int, impl { "
+        + "constructor { (pair:Arguments[Int,Int]):Row -> Row {n:pair.left}; (x:Int,y:Int):Row -> Row {n:y} }. } }. "
+        + "(box:Box[S]) row[A](values:A, make:(A)->Row):Row -> make(values). ";
+    check_inputs(method, "row(Arguments(4,9), Row).n == 4.",
+        "row(Arguments(4,true), Row).n == 4.", DiagnosticCode.LOWER_TYPE).

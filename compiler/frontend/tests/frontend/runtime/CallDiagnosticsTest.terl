@@ -1,10 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{None, Some}.
+import frontend.syntax.Syntax.{ArgumentTypes, TypeDetail, defaults}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import vm.executable.Program.
 import vm.runtime.RuntimeValue.{BoolValue}.
@@ -41,6 +42,201 @@ rejects(text: String, code: DiagnosticCode, detail: String): Bool ->
         None -> detail == "";
         Some(counts) -> counts.describe() == detail
     }.
+
+@test
+pub unknown_types_are_rejected_before_selecting_an_entry(): Bool ->
+    let head = "module app.Main. bad(x:";
+    let body = "):Bool -> true. pub main():Bool -> ";
+    when {
+        Ok(unused) <- read("app/Main.terl", head + "Ghost" + body + "true.", defaults());
+        Ok(used) <- read("app/Main.terl", head + "Ghost" + body + "bad(true).", defaults());
+        Err(a) <- assemble([unused]);
+        Err(b) <- assemble([used])
+    } else { _ -> false };
+    a.issue == b.issue and a.issue.code == DiagnosticCode.TYPE_UNKNOWN
+        and a.issue.start == head.byte_size() and a.issue.stop == head.byte_size() + 5
+        and Diagnostics.render(a.issue, a.path, a.text).contains("[type.unknown]").
+
+@test
+pub undeclared_names_in_layouts_and_aliases_do_not_introduce_binders(): Bool ->
+    let tail = " pub main():Bool -> true.";
+    let unknown = DiagnosticCode.TYPE_UNKNOWN;
+    rejects("struct Data {payload:Ghost}." + tail, unknown, "")
+        and rejects("type GhostAlias = Ghost." + tail, unknown, "")
+        and rejects("type GhostAlias[T] = Ghost." + tail, unknown, "")
+        and rejects("type GhostAlias = other.Missing." + tail, unknown, "")
+        and rejects("type Good. type Sum = Good | Ghost." + tail, unknown, "")
+        and rejects("type Good. type Sum = Ghost | Good." + tail, unknown, "")
+        and rejects("struct Box[T] {v:T}. type Hidden = exists A. Box[Ghost]." + tail, unknown, "").
+
+@test
+pub implicit_receiver_slots_are_local_to_their_method(): Bool ->
+    let head = "struct Box[A] {value:A}. (b:Box[Slot]) read():Slot -> b.value. ";
+    let tail = "pub main():Bool -> Box(true).read().";
+    let unknown = DiagnosticCode.TYPE_UNKNOWN;
+    valid(head + tail)
+        and valid(head + "trait Map[F[_]] { (x:F[A]) map[B](f:(A)->B):F[B]. }. " + tail)
+        and rejects(head + "bad(x:Slot):Bool -> true. " + tail, unknown, "")
+        and rejects(head + "bad(x:T):T -> x. " + tail, unknown, "")
+        and rejects(head + "bad():Ghost -> bad(). " + tail, unknown, "")
+        and rejects(head + "bad(cb:()->List[Ghost]):Bool -> true. " + tail, unknown, "")
+        and rejects(head + "trait Map[F[_]] { (x:F[A]) map():F[B]. }. " + tail, unknown, "").
+
+@test
+pub qualified_aliases_use_the_imported_modules_public_types(): Bool ->
+    let library = "module lib.Model. pub struct Row {ok:Bool}. struct Hidden {ok:Bool}. ";
+    let head = "import lib.Model as Api. module app.Main. type Item = Api.";
+    let body = ". read(x:Item):Bool -> x.ok. pub main():Bool -> read(Api.Row(true)).";
+    when {
+        Ok(model) <- read("lib/Model.terl", library, defaults());
+        Ok(visible) <- read("app/Main.terl", head + "Row" + body, defaults());
+        Ok(hidden) <- read("app/Main.terl", head + "Hidden" + body, defaults());
+        Ok(package) <- assemble([visible, model]);
+        Err(issue) <- assemble([hidden, model]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.TYPE_UNKNOWN and done.value == BoolValue(true).
+
+@test
+pub unused_annotations_check_written_arguments_before_alias_expansion(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Plain {value:Bool}. type Lift[T] = Box[T]. ";
+    let tail = " pub main():Bool -> true.";
+    let extra = "Expected 1 explicit argument, found 2";
+    valid(head + "keep(x:Lift[Bool]):Box[Bool] -> x." + tail)
+        and rejects(head + "unused(x:Box[Int, Bool]):Bool -> true." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, extra)
+        and rejects(head + "unused():Lift[Int, Bool] -> unused()." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, extra)
+        and rejects(head + "type Wrong = Box[Plain[Int]]." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT,
+            "Expected 0 explicit arguments, found 1").
+
+@test
+pub nested_arity_failure_keeps_the_qualified_site_with_or_without_a_caller(): Bool ->
+    let module_text = "module lib.Model. pub struct Pair[A, B] {left:A, right:B}.";
+    let head = "import lib.Model. module app.Main. unused(callback:(Array[2, ";
+    let site = "Model.Pair[String]";
+    let tail = "]) -> Bool):Bool -> true. pub main():Bool -> ";
+    when {
+        Ok(model) <- read("lib/Model.terl", module_text, defaults());
+        Ok(cold) <- read("app/Main.terl", head + site + tail + "true.", defaults());
+        Ok(called) <- read("app/Main.terl", head + site + tail + "unused((x) -> true).", defaults());
+        Err(a) <- assemble([cold, model]);
+        Err(b) <- assemble([called, model]);
+        Some(counts) <- a.issue.counts
+    } else { _ -> false };
+    a.issue == b.issue and a.issue.code == DiagnosticCode.TYPE_ARGUMENT_COUNT
+        and Diagnostics.render(a.issue, a.path, a.text).contains("[type.arity] Expected 2 explicit arguments, found 1")
+        and a.issue.start == head.byte_size() and a.issue.stop == head.byte_size() + site.byte_size()
+        and counts.exact == [2] and counts.minimum == None and counts.provided == 1.
+
+@test
+pub builtin_type_applications_check_declared_arity_in_unused_fields(): Bool ->
+    let head = "struct Wrapper {value:";
+    let tail = "}. pub main():Bool -> true.";
+    rejects(head + "Int[Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 0 explicit arguments, found 1")
+        and rejects(head + "List[Int, Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 1 explicit argument, found 2")
+        and rejects(head + "Array[2]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 2 explicit arguments, found 1")
+        and rejects(head + "Callable[{Int}, Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 3 explicit arguments, found 2").
+
+@test
+pub plain_fields_distinguish_builtin_and_shadowed_constructors(): Bool ->
+    let head = "struct Wrapper {value:";
+    let tail = "}. pub main():Bool -> true.";
+    rejects(head + "List" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 1 explicit argument, found 0")
+        and rejects(head + "Array" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 2 explicit arguments, found 0")
+        and rejects(head + "Callable" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 3 explicit arguments, found 0")
+        and valid("struct Callable {enabled:Bool}. " + head + "Callable" + tail)
+        and valid("struct Wrapper[Array] {value:Array}. pub main():Bool -> Wrapper(true).value.").
+
+@test
+pub bodyless_returns_and_explicit_arguments_check_nested_type_arity(): Bool ->
+    let head = "struct Box[T] {value:T}. ";
+    let tail = " pub main():Bool -> true.";
+    let extra = "Expected 1 explicit argument, found 2";
+    rejects(head + "trait Make[T] { (value:T) make():Box[Int, Bool]. }." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, extra)
+        and rejects(head + "bad():Bool -> probe[Box[Int, Bool]](). probe[T]():Bool -> true." + tail,
+            DiagnosticCode.TYPE_ARGUMENT_COUNT, extra).
+
+@test
+pub a_generic_binder_cannot_capture_a_same_named_record(): Bool ->
+    let head = "struct T {v:Int}. struct Holder[T] {value:T}. ";
+    let bad = "bad[T](x:T):Int -> x.v. pub main():Bool -> ";
+    valid(head + "keep[T](x:T):Holder[T] -> Holder(x). pub main():Bool -> keep(true).value and keep(T(2)).value.v == 2.")
+        and rejects(head + bad + "bad(true) == 1.", DiagnosticCode.LOWER_TYPE, "")
+        and rejects(head + bad + "bad(T(1)) == 1.", DiagnosticCode.LOWER_TYPE, "")
+        and rejects(head + "leak[T](x:T):T -> T(1). pub main():Bool -> true.", DiagnosticCode.LOWER_TYPE, "").
+
+@test
+pub bare_generic_values_require_arguments_but_constructor_references_do_not(): Bool ->
+    let head = "struct Pair[A,B] {left:A,right:B}. type Alias = Pair. type Applied[F[_,_]] = F[Int,Bool]. ";
+    let missing = "Expected 2 explicit arguments, found 0";
+    let tail = " pub main():Bool -> true.";
+    valid(head + "keep(x:Alias[Int,Bool]):Applied[Pair] -> x. pub main():Bool -> keep(Pair(1,true)).right.")
+        and rejects(head + "read(x:Pair):Int -> x.left." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, missing)
+        and rejects(head + "bad():Pair -> bad()." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, missing)
+        and rejects(head + "bad(f:(Pair)->Bool):Bool -> true." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, missing)
+        and rejects(head + "bad(f:()->Pair):Bool -> true." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, missing)
+        and rejects(head + "struct Wrapper {value:Pair}." + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, missing).
+
+@test
+pub constructor_slots_are_checked_before_selecting_a_caller(): Bool ->
+    let head = "struct Box[T] {value:T}. use[F[_]](x:F[Int";
+    let tail = "]):Bool -> true. pub main():Bool -> ";
+    let invoke = "use[Box](Box(2)).";
+    let extra = "Expected 1 explicit argument, found 2";
+    valid(head + tail + invoke)
+        and rejects(head + ",Bool" + tail + "true.", DiagnosticCode.TYPE_ARGUMENT_COUNT, extra)
+        and rejects(head + ",Bool" + tail + invoke, DiagnosticCode.TYPE_ARGUMENT_COUNT, extra)
+        and rejects("use[F[_,_]](x:F[Int]):Bool -> true. pub main():Bool -> true.", DiagnosticCode.TYPE_ARGUMENT_COUNT,
+            "Expected 2 explicit arguments, found 1").
+
+@test
+pub trait_and_method_slots_shadow_module_types_and_check_each_use(): Bool ->
+    let head = "struct Box[T] {value:T}. trait Transform[Box[_,_]] { (x:Box[Int,Bool]) map";
+    let tail = ". }. pub main():Bool -> true.";
+    let too_few = "Expected 2 explicit arguments, found 1";
+    valid(head + "[F[_,_]]():F[Int,Bool]" + tail)
+        and valid(head + "[Box[_]]():Box[Int]" + tail)
+        and rejects(head + "():Box[Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, too_few)
+        and rejects(head + "[F[_,_]]():F[Int]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, too_few)
+        and rejects("trait T[F[_]] { (x:F[Int]) map():F[Int,Bool] -> x. }. pub main():Bool -> true.",
+            DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 1 explicit argument, found 2").
+
+@test
+pub constructor_parameters_shadow_same_named_declarations(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Row[A, B] {left:A, right:B}. ";
+    let types = "type Applied[Box[_,_]] = Box[Int,Bool]. struct Item[Box[_,_]] {x:Box[Int,Bool]}. ";
+    valid(head + types + "read(x:Applied[Row]):Bool -> x.right. pub main():Bool -> read(Row(1,true)).").
+
+@test
+pub constructor_inputs_distinguish_arity_from_argument_count(): Bool ->
+    let head = "struct One[A] {x:A}. struct Two[A,B] {x:A,y:B}. type Layout[F] = F[Int,Bool]. ";
+    let tail = "]):Bool -> true. pub main():Bool -> true.";
+    valid(head + "read(x:Layout[Two]):Bool -> x.y. pub main():Bool -> read(Two(3,true)).")
+        and rejects(head + "read(x:Layout[One" + tail, DiagnosticCode.TYPE_CONSTRUCTOR, "Expected 2 explicit arguments, found 1")
+        and rejects(head + "read(x:Layout[Two[Int,Bool]" + tail, DiagnosticCode.TYPE_CONSTRUCTOR, "Expected 2 explicit arguments, found 0")
+        and rejects(head + "read(x:Layout[Two,One" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 1 explicit argument, found 2").
+
+@test
+pub constructor_parameters_forward_the_declared_slots(): Bool ->
+    let head = "struct Row[A,B] {x:A,y:B}. type Layout[G[_,_]]=G[Int,Bool]. ";
+    valid(head + "read[F[_,_]](x:Layout[F]):Bool -> true. pub main():Bool -> read[Row](Row(1,true)).")
+        and rejects(head + "read[F[_]](x:Layout[F]):Bool -> true. pub main():Bool -> true.",
+            DiagnosticCode.TYPE_CONSTRUCTOR, "Expected 2 explicit arguments, found 1").
+
+@test
+pub value_slots_accept_closed_aliases_and_preserve_constructor_aliases(): Bool ->
+    let head = "struct Pair[A,B] {x:A,y:B}. struct Box[T] {v:T}. type Open = Pair. type Closed = Pair[Int,Bool]. ";
+    let take = "type Applied[F] = F[Int,Bool]. read(x:Box[Closed]):Applied[Open] -> x.v. ";
+    valid(head + take + "pub main():Bool -> read(Box(Pair(1,true))).y.")
+        and rejects(head + "bad(x:Box[Open]):Bool -> true. pub main():Bool -> true.",
+            DiagnosticCode.TYPE_ARGUMENT_COUNT, "Expected 2 explicit arguments, found 0").
+
+@test
+pub declared_constructors_shadow_builtin_syntax(): Bool ->
+    let head = "struct Array[A,B] {x:A,y:B}. struct Callable[A,B,C] {x:A,y:B,z:C}. ";
+    let match = "probe[F[_,_],G[_,_,_]]():Bool -> true. ";
+    valid(head + match + "pub main():Bool -> probe[Array,Callable]().").
 
 @test
 pub zero_arguments_exclude_the_receiver(): Bool ->
@@ -88,6 +284,27 @@ pub a_local_trait_can_support_an_imported_generic_receiver(): Bool ->
     done.value == BoolValue(true).
 
 @test
+pub valued_alternatives_belong_to_the_imported_type(): Bool ->
+    let provider = "module lib.Direction. pub type Direction: Int = UP = 1 | DOWN = -1. pub const INITIAL: Direction = Direction.UP.";
+    let selected = "import lib.Direction.{Direction as Sign, INITIAL}. module app.Main. ";
+    let body = "pub main():Bool -> Sign.UP == INITIAL and Sign.DOWN != Sign.UP.";
+    let invalid = "import lib.Direction.{Direction, UP}. module app.Bad.";
+    when {
+        Ok(source) <- read("lib/Direction.terl", provider, defaults());
+        Ok(client) <- read("app/Main.terl", selected + body, defaults());
+        Ok(other) <- read("app/Bad.terl", invalid, defaults());
+        Ok(package) <- assemble([client, source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Err(failure) <- assemble([other, source])
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and failure.issue.code == DiagnosticCode.IMPORT_MEMBER
+        and failure.text.utf8_slice(failure.issue.start, failure.issue.stop - failure.issue.start) == "UP".
+
+@test
 pub nominal_imports_keep_same_named_methods_separate(): Bool ->
     let left = "module lib.Height. pub struct Height {n:Int}. pub (a:Height) plus(b:Height):Int -> a.n + b.n.";
     let right = "module lib.Width. pub struct Width {n:Int}. pub (a:Width) plus(b:Width):Int -> a.n + b.n.";
@@ -105,13 +322,13 @@ pub nominal_imports_keep_same_named_methods_separate(): Bool ->
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
-        Ok(incorrect) <- assemble([a, b, mixed]);
-        Err(wrong) <- lower_package(incorrect, Mode.RUN);
+        Err(wrong) <- assemble([a, b, mixed]);
         Err(conflict) <- assemble([a, b, both])
     } else {
         _ -> false
     };
     done.value == BoolValue(true) and wrong.issue.code == DiagnosticCode.LOWER_TYPE
+        and wrong.text.utf8_slice(wrong.issue.start, wrong.issue.stop - wrong.issue.start) == "Width(4)"
         and conflict.issue.code == DiagnosticCode.IMPORT_CONFLICT.
 
 @test
@@ -124,8 +341,7 @@ pub imported_counts_do_not_disclose_private_signatures(): Bool ->
         Ok(one) <- read("app/Main.terl", head + "h.header(2025)==2024.", defaults());
         Ok(two) <- read("app/Main.terl", head + "h.hidden(2025)==2024.", defaults());
         Err(visible) <- assemble([source, one]);
-        Ok(private_api) <- assemble([source, two]);
-        Err(hidden) <- lower_package(private_api, Mode.RUN);
+        Err(hidden) <- assemble([source, two]);
         Some(counts) <- visible.issue.counts
     } else {
         _ -> false
@@ -136,8 +352,8 @@ pub imported_counts_do_not_disclose_private_signatures(): Bool ->
 
 role_cases(clauses: String): String ->
     "struct Warm {n:Int}. struct Train {n:Int}. struct Forward {n:Int}. "
-        + "struct Fit {n:Int}. constructor Fit { (x:Train):Fit -> Fit {n:x.n} }. "
-        + "struct Buy {n:Int}. constructor Buy { " + clauses + " }. pub main():Bool -> ".
+        + "struct Fit {n:Int, impl { constructor { (x:Train):Fit -> Fit {n:x.n} }. } }. "
+        + "struct Buy {n:Int, impl { constructor { " + clauses + " }. } }. pub main():Bool -> ".
 
 role_orders(): {String, String} ->
     let first = "(x:Forward):Buy -> Buy {n:x.n}";
@@ -184,7 +400,7 @@ pub extension_can_satisfy_an_inherent_arity_miss(): Bool ->
 
 @test
 pub distinct_arities_and_variadic_minima_are_preserved(): Bool ->
-    let overloads = "struct Box {n:Int}. constructor Box { ():Box -> Box {n:0}; (x:Int,y:Int):Box -> Box {n:x+y} }. ";
+    let overloads = "struct Box {n:Int, impl { constructor { ():Box -> Box {n:0}; (x:Int,y:Int):Box -> Box {n:x+y} }. } }. ";
     let variadic = "take(x:Int,...rest:Int):Int -> x. ";
     rejects(overloads + "pub main():Bool -> Box(1).n==0.", DiagnosticCode.ARGUMENT_COUNT, "Expected 0 or 2 explicit arguments, found 1")
         and rejects(variadic + "pub main():Bool -> take()==1.", DiagnosticCode.ARGUMENT_COUNT, "Expected at least 1 explicit argument, found 0").
@@ -209,10 +425,10 @@ pub ambiguous_and_missing_overloads_do_not_select_a_body(): Bool ->
 
 @test
 pub constructor_sequences_stop_only_at_the_next_signature(): Bool ->
-    let head = "struct Buffer {n:Int}. struct Count {n:Int}. (b:Buffer) release():Bool -> true. ";
-    let signature = "constructor Count { (b:Buffer):Count -> let n = b.n; ";
+    let head = "struct Buffer {n:Int}. (b:Buffer) release():Bool -> true. struct Count {n:Int, impl { ";
+    let signature = "constructor { (b:Buffer):Count -> let n = b.n; ";
     let tail = "when { true <- n > 0 } else { _ -> Count {n:0} }; (Count {n}); ";
-    let second = "(n:Int):Count -> Count {n}; ():Count -> Count {n:5} }. ";
+    let second = "(n:Int):Count -> Count {n}; ():Count -> Count {n:5} }. } }. ";
     let run = "pub main():Bool -> Count(Buffer(7)).n == 7 and Count(Buffer(0)).n == 0 "
         + "and Count(9).n == 9 and Count().n == 5.";
     valid(head + signature + "b.release(); " + tail + second + run)
@@ -220,7 +436,7 @@ pub constructor_sequences_stop_only_at_the_next_signature(): Bool ->
 
 @test
 pub constructor_and_receiver_overloads_keep_the_selected_body(): Bool ->
-    let box = "struct Box {n: Int}. constructor Box { (n: Int): Box -> Box {n}; (s: String): Box -> Box {n: 1} }. ";
+    let box = "struct Box {n: Int, impl { constructor { (n: Int): Box -> Box {n}; (s: String): Box -> Box {n: 1} }. } }. ";
     let read = "(x: Box) get(i: Int): Int -> x.n + i. (x: Box) get(b: Bool): Int -> x.n. ";
     valid(box + read + "pub main(): Bool -> Box(7).get(2) == 9 and Box(\"s\").get(true) == 1.").
 
@@ -333,7 +549,7 @@ pub callback_aliases_resolve_types_in_the_defining_module(): Bool ->
  */
 @test
 pub unreachable_calls_report_the_same_arity_and_location_as_reached_calls(): Bool ->
-    let owner = "module lib.Model. pub opaque type Key = Int. pub constructor Key { (n:Int):Key -> Key(n) }. ";
+    let owner = "module lib.Model. pub opaque type Key = Int { impl { pub constructor { (n:Int):Key -> Key(n) }. } }. ";
     let prefix = owner + "pub bad(n:Int):Key -> ";
     let site = "Key(n,n)";
     let caller = "import lib.Model.{bad}. module app.Main. pub main():Bool -> bad(1) == bad(1).";
@@ -350,6 +566,35 @@ pub unreachable_calls_report_the_same_arity_and_location_as_reached_calls(): Boo
         and cold.issue.start == prefix.byte_size() and cold.issue.stop == prefix.byte_size() + site.byte_size()
         and counts.exact == [1] and counts.minimum == None and counts.provided == 2.
 
+/**
+ * Selecting a member changes the client's scope. Each supplied provider
+ * still has its own return checks before entry selection.
+ */
+@test
+pub selective_imports_keep_the_first_provider_return_error(): Bool ->
+    let header = "module lib.Exchange. pub struct Slot[T] {value:T}. ";
+    let bad = "pub first(x:Slot[Int]):Slot[Bool] -> ";
+    let good = "pub first(x:Slot[Int]):Slot[Int] -> x. ";
+    let next = "pub second(y:Slot[Bool]):Slot[Int] -> ";
+    let prefix = header + bad;
+    let repaired = header + good + next;
+    let first = "import lib.Exchange.{first}. module app.Main. pub main():Bool -> let f = first; true.";
+    let second = "import lib.Exchange.{second}. module app.Main. pub main():Bool -> let f = second; true.";
+    when {
+        Ok(a) <- read("app/Main.terl", first, defaults());
+        Ok(b) <- read("app/Main.terl", second, defaults());
+        Ok(both) <- read("lib/Exchange.terl", prefix + "x. " + next + "y.", defaults());
+        Ok(last) <- read("lib/Exchange.terl", repaired + "y.", defaults());
+        Err(left) <- assemble([both, a]);
+        Err(right) <- assemble([both, b]);
+        Err(remaining) <- assemble([last, a])
+    } else { _ -> false };
+    left == right and left.path == "lib/Exchange.terl"
+        and left.issue.code == DiagnosticCode.LOWER_TYPE
+        and left.issue.start == prefix.byte_size() and left.issue.stop == prefix.byte_size() + 1
+        and remaining.path == left.path and remaining.issue.code == DiagnosticCode.LOWER_TYPE
+        and remaining.issue.start == repaired.byte_size() and remaining.issue.stop == repaired.byte_size() + 1.
+
 @test
 pub checked_unused_functions_are_excluded_from_the_image(): Bool ->
     let text = "module app.Main. f(n:Int):Int -> n. spare():Int -> f(7). pub main():Bool -> true.";
@@ -364,3 +609,152 @@ pub checked_unused_functions_are_excluded_from_the_image(): Bool ->
         _ -> false
     };
     done.value == BoolValue(true) and program.functions.size() == 1.
+
+@test
+pub specialized_receiver_supplies_deferred_lambda_input(): Bool ->
+    let head = "struct Fields {label:Int}. type Direct. struct Identity[T] {kind:T}. "
+        + "struct Lookup[K,C,W] {columns:C}. type Change = Int | Bool. ";
+    let keyed = "(rows:Lookup[K,C,Direct]) edit(f:(C)->Change):Bool -> f(rows.columns) == 7. ";
+    let identity = "(rows:Lookup[Int,C,Identity[Direct]]) edit(f:(C)->Change):Bool -> false. ";
+    let main = "pub main():Bool -> let rows = Lookup[String,Fields,Direct](Fields(7)); rows.edit((w) -> w.label).";
+    valid(head + keyed + identity + main) and valid(head + identity + keyed + main).
+
+/** The receiver fixes C. Only the lambda's explicit input fixes R.
+ * Its result still has to satisfy the receiver's original command type. */
+@test
+pub deferred_lambda_binds_a_nested_input_before_checking_its_body(): Bool ->
+    let head = "struct Query[A] {value:A}. struct Peer[C] {msg:C}. "
+        + "(peer:Peer[C]) exchange[C,R](limit:Int, build:(Query[R])->C):Bool -> limit == 64. "
+        + "pub main():Bool -> let p = Peer(Query(42)); p.exchange";
+    valid(head + "(64, (q:Query[Int]) -> q).")
+        and valid(head + "[Query[Int],Int](64, (q) -> q).")
+        and rejects(head + "(64, (q:Query[Bool]) -> q).", DiagnosticCode.LOWER_TYPE, "")
+        and rejects(head + "[Query[Int],Bool](64, (q:Query[Int]) -> q).", DiagnosticCode.LOWER_TYPE, "").
+
+@test
+pub lambda_input_cannot_replace_an_ordinary_argument_binding(): Bool ->
+    let head = "struct Query[A] {value:A}. "
+        + "run[T](first:T, read:(Query[T])->Int):Bool -> read(Query(first)) == 7. pub main():Bool -> ";
+    valid(head + "run(7, (q:Query[Int]) -> q.value).")
+        and rejects(head + "run(false, (q:Query[Int]) -> 7).", DiagnosticCode.LOWER_TYPE, "").
+
+@test
+pub callback_annotations_share_only_the_selected_call_constraints(): Bool ->
+    let head = "struct Query[A] {value:A}. "
+        + "run[T](first:(Int,Query[T])->Int, second:(Query[T])->Bool):Bool -> true. "
+        + "pub main():Bool -> run((n, q:Query[Int]) -> n + q.value, ";
+    valid(head + "(q) -> q.value == 1).")
+        and rejects(head + "(q:Query[Bool]) -> q.value).", DiagnosticCode.LOWER_GENERIC, "").
+
+@test
+pub deferred_lambda_does_not_break_overload_ties(): Bool ->
+    let a = "apply(f:(Int)->Bool):Bool -> f(1). ";
+    let b = "apply(f:(Bool)->Bool):Bool -> f(false). ";
+    let main = "pub main():Bool -> apply((x) -> true).";
+    rejects(a + b + main, DiagnosticCode.LOWER_TYPE, "")
+        and rejects(b + a + main, DiagnosticCode.LOWER_TYPE, "")
+        and rejects(a + b + "pub main():Bool -> apply((x:Int) -> true).", DiagnosticCode.LOWER_CALL, "").
+
+/** Both the signature check and deferred constructor lowering must use
+ * the bound type arguments, even if the client renamed the type. */
+wrong_marker(before: String): Bool ->
+    let model = "module lib.Store. pub type Open. pub type Closed. "
+        + "pub struct Box[S] {state:S}. pub struct Pack[S] {box:Box[S], impl { "
+        + "pub constructor { (x:Box[S],y:Box[S]):Pack[S] -> Pack {box:y} }. } }. "
+        + "pub (x:Box[S]) fits[S](y:Box[S]):Box[S] -> x.";
+    let start = "import lib.Store.{Box as Bin, Open, Closed, Pack, fits}. module app.Main. "
+        + "attempt(first:Bin[Open],other:Bin[Closed]):" + before;
+    let tail = "). pub main():Bool -> let pair=attempt(Bin(Open),Bin(Closed)); true.";
+    when {
+        Ok(one) <- read("lib/Store.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", start + "other" + tail, defaults());
+        Err(problem) <- case assemble([one, two]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> false };
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.LOWER_TYPE and problem.path == "app/Main.terl"
+        and issue.start == start.byte_size() and issue.stop == issue.start + 5
+        and issue.type_detail == Some(ArgumentTypes("Box[Open]", "Box[Closed]"))
+        and Diagnostics.render(issue, problem.path, problem.text).contains("[lower.type] Expected Box[Open], found Box[Closed]").
+
+@test
+pub receiver_arguments_show_the_instantiated_marker(): Bool ->
+    wrong_marker("Bin[Open] -> first.fits(").
+
+@test
+pub deferred_constructor_arguments_show_the_instantiated_marker(): Bool ->
+    wrong_marker("Pack[Open] -> Pack(first,").
+
+/** Keep the declared payload and the argument's instantiated variant separate. */
+nested_variant_mismatch(arg: String): Bool ->
+    let option = "module lib.Optional. pub type None. pub type Some[T](value:T). pub type Option[T] = None | Some[T].";
+    let model = "import lib.Optional.{Option}. module lib.Store. pub type Open. pub type Closed. "
+        + "pub struct Box[S] {state:S}. pub struct Store {id:Int}. "
+        + "pub (s:Store) accepts(n:Int,y:Option[Box[Open]]):Bool -> true.";
+    let start = "import lib.Store.{Box, Closed, Store, accepts}. import lib.Optional.{Some}. module app.Main. "
+        + "attempt(s:Store,other:Box[Closed]):Bool -> s.accepts(1,";
+    when {
+        Ok(one) <- read("lib/Optional.terl", option, defaults());
+        Ok(two) <- read("lib/Store.terl", model, defaults());
+        Ok(three) <- read("app/Main.terl", start + arg + "). pub main():Bool -> true.", defaults());
+        Err(problem) <- case assemble([one, two, three]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> false };
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.LOWER_TYPE and problem.path == "app/Main.terl"
+        and issue.start == start.byte_size() and issue.stop == issue.start + arg.byte_size()
+        and issue.type_detail == Some(ArgumentTypes("Option[Box[Open]]", "Some[Box[Closed]]")).
+
+@test
+pub nested_variant_receiver_argument_shows_both_markers(): Bool ->
+    nested_variant_mismatch("Some(other)") and nested_variant_mismatch("Some[Box[Closed]](other)").
+
+/** A public marker can name a private implementation. Show only a name
+ * the caller can use, even when the argument is a generic application. */
+marker_alias(body: String, expected: Option[TypeDetail]): Bool ->
+    let model = "module lib.Clock. type Internal. pub type Session = Internal. pub type Interval. "
+        + "pub struct Reading[C] {clock:C}. pub accept(x:Reading[Internal]):Bool -> true.";
+    let caller = "import lib.Clock.{Reading,Session as Daily,Interval,accept}. module app.Main. "
+        + body + " pub main():Bool -> true.";
+    when {
+        Ok(one) <- read("lib/Clock.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", caller, defaults());
+        Err(problem) <- case assemble([one, two]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> false };
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.LOWER_TYPE and problem.path == "app/Main.terl"
+        and issue.type_detail == expected
+        and not Diagnostics.render(issue, problem.path, problem.text).contains("Internal").
+
+@test
+pub mismatched_markers_preserve_a_visible_alias(): Bool ->
+    marker_alias("attempt(x:Reading[Daily]):Reading[Interval] -> x.",
+        Some(ArgumentTypes("Reading[Interval]", "Reading[Daily]")))
+    and marker_alias("attempt(x:Reading[Interval]):Reading[Daily] -> x.",
+        Some(ArgumentTypes("Reading[Daily]", "Reading[Interval]"))).
+
+@test
+pub a_hidden_marker_in_a_foreign_signature_stays_hidden(): Bool ->
+    marker_alias("attempt(x:Reading[Interval]):Bool -> accept(x).", None).
+
+@test
+pub distinct_owners_with_the_same_spelling_do_not_print_identical_labels(): Bool ->
+    let caller = "import lib.Left.{Key as A}. import lib.Right.{Key as B}. module app.Main. "
+        + "take(key:A):Bool -> true. pub main():Bool -> let b=B(4); take(b).";
+    when {
+        Ok(one) <- read("lib/Left.terl", "module lib.Left. pub struct Key {n:Int}.", defaults());
+        Ok(two) <- read("lib/Right.terl", "module lib.Right. pub struct Key {n:Int}.", defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Err(problem) <- case assemble([one, two, app]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.type_detail == None.

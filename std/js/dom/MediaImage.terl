@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MediaImage.
 
-pub opaque type MediaImage.
+pub opaque type MediaImage {
+    impl {
+        @compiler.intrinsic
+        pub sizes(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaImage) sizes(): Option[JsString].
+        @compiler.intrinsic
+        pub src(): JsString.
 
-@compiler.intrinsic
-pub (receiver: MediaImage) src(): JsString.
-
-@compiler.intrinsic
-pub (receiver: MediaImage) type_(): Option[JsString].
+        @compiler.intrinsic
+        pub type_(): Option[JsString].
+    }
+}.

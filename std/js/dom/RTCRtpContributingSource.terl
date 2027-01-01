@@ -14,16 +14,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.RTCRtpContributingSource.
 
-pub opaque type RTCRtpContributingSource.
+pub opaque type RTCRtpContributingSource {
+    impl {
+        @compiler.intrinsic
+        pub audio_level(): std.core.Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCRtpContributingSource) audio_level(): std.core.Option[JsNumber].
+        @compiler.intrinsic
+        pub rtp_timestamp(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpContributingSource) rtp_timestamp(): JsNumber.
+        @compiler.intrinsic
+        pub source(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpContributingSource) source(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: RTCRtpContributingSource) timestamp(): std.js.Dom.DOMHighResTimeStamp.
+        @compiler.intrinsic
+        pub timestamp(): std.js.Dom.DOMHighResTimeStamp.
+    }
+}.

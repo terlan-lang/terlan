@@ -21,66 +21,68 @@ module std.js.Dom.SVGMaskElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement)
  */
-pub opaque type SVGMaskElement.
+pub opaque type SVGMaskElement {
+    impl {
+        /**
+         * The read-only **`height`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the height attribute of the marker.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): SVGAnimatedLength.
 
-/**
- * The read-only **`height`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the height attribute of the marker.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/height)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) height(): SVGAnimatedLength.
+        /**
+         * The read-only **`maskContentUnits`** property of the SVGMaskElement interface reflects the maskContentUnits attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/maskContentUnits)
+         */
+        @compiler.intrinsic
+        pub mask_content_units(): SVGAnimatedEnumeration.
 
-/**
- * The read-only **`maskContentUnits`** property of the SVGMaskElement interface reflects the maskContentUnits attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/maskContentUnits)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) mask_content_units(): SVGAnimatedEnumeration.
+        /**
+         * The read-only **`maskUnits`** property of the SVGMaskElement interface reflects the maskUnits attribute of a mask element which defines the coordinate system to use for the mask of the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/maskUnits)
+         */
+        @compiler.intrinsic
+        pub mask_units(): SVGAnimatedEnumeration.
 
-/**
- * The read-only **`maskUnits`** property of the SVGMaskElement interface reflects the maskUnits attribute of a mask element which defines the coordinate system to use for the mask of the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/maskUnits)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) mask_units(): SVGAnimatedEnumeration.
+        /**
+         * The read-only **`width`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the width attribute of the marker.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): SVGAnimatedLength.
 
-/**
- * The read-only **`width`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the width attribute of the marker.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/width)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) width(): SVGAnimatedLength.
+        /**
+         * The read-only **`x`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the x attribute of the mask.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLength.
 
-/**
- * The read-only **`x`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the x attribute of the mask.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) x(): SVGAnimatedLength.
+        /**
+         * The read-only **`y`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the y attribute of the marker.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLength.
 
-/**
- * The read-only **`y`** property of the SVGMaskElement interface returns an SVGAnimatedLength object containing the value of the y attribute of the marker.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMaskElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) y(): SVGAnimatedLength.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGMaskElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -34,8 +34,6 @@ fn require_explicit_process_value_type(
                 | "receive"
                 | "link"
                 | "monitor"
-                | "resource_kind"
-                | "acquire"
                 | "cancel"
         ))
         || (module == "std.vm.Message" && matches!(function, "wrap" | "unwrap"));

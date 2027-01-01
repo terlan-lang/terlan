@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.OscillatorOptions.
 
-pub opaque type OscillatorOptions.
+pub opaque type OscillatorOptions {
+    impl {
+        @compiler.intrinsic
+        pub detune(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OscillatorOptions) detune(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frequency(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OscillatorOptions) frequency(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: OscillatorOptions) periodic_wave(): Option[std.js.Dom.PeriodicWave].
+        @compiler.intrinsic
+        pub periodic_wave(): Option[std.js.Dom.PeriodicWave].
+    }
+}.

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.PushSubscriptionJSON.
 
-pub opaque type PushSubscriptionJSON.
+pub opaque type PushSubscriptionJSON {
+    impl {
+        @compiler.intrinsic
+        pub endpoint(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: PushSubscriptionJSON) endpoint(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: PushSubscriptionJSON) expiration_time(): Option[std.js.Dom.EpochTimeStamp].
+        @compiler.intrinsic
+        pub expiration_time(): Option[std.js.Dom.EpochTimeStamp].
+    }
+}.

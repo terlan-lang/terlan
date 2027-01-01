@@ -17,12 +17,14 @@ module std.js.Dom.CSSMathMin.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMin)
  */
-pub opaque type CSSMathMin.
-
-/**
- * The CSSMathMin.values read-only property of the which contains one or more CSSNumericValue objects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMin/values)
- */
-@compiler.intrinsic
-pub (receiver: CSSMathMin) values(): std.js.Dom.CSSNumericArray.
+pub opaque type CSSMathMin {
+    impl {
+        /**
+         * The CSSMathMin.values read-only property of the which contains one or more CSSNumericValue objects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMin/values)
+         */
+        @compiler.intrinsic
+        pub values(): std.js.Dom.CSSNumericArray.
+    }
+}.

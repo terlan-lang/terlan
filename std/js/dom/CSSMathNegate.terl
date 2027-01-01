@@ -17,12 +17,14 @@ module std.js.Dom.CSSMathNegate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathNegate)
  */
-pub opaque type CSSMathNegate.
-
-/**
- * The CSSMathNegate.value read-only property of the A CSSNumericValue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathNegate/value)
- */
-@compiler.intrinsic
-pub (receiver: CSSMathNegate) value(): std.js.Dom.CSSNumericValue.
+pub opaque type CSSMathNegate {
+    impl {
+        /**
+         * The CSSMathNegate.value read-only property of the A CSSNumericValue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathNegate/value)
+         */
+        @compiler.intrinsic
+        pub value(): std.js.Dom.CSSNumericValue.
+    }
+}.

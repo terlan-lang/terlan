@@ -1,27 +1,30 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.DeclarationReuse.{translations}.
 import frontend.linking.Declarations.{Layout}.
-import frontend.linking.Imports.{Dependencies, link}.
+import frontend.linking.Imports.{Dependencies, ImportIndex, link}.
 import frontend.linking.Layouts.{link_layouts, local_layouts, prepare_defaults}.
+import frontend.linking.LibraryProbe.{LibraryProbe}.
 import frontend.linking.Modules.{Catalog, Failure, Source, index_modules, read, source_kind}.
-import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope, build}.
-import frontend.linking.TraitParameters.{link_parameters, link_scope}.
-import frontend.linking.{LibraryFile, LibraryIndex, LibraryInputs, LibraryPlan, LibrarySnapshot, LinkedLibrary, NamedArguments, Platform, ProjectFiles, ReceiverDemand, Relocation, SourcePath}.
+import frontend.linking.TraitParameters.{checked_context, link_parameters, link_scope}.
+import frontend.linking.{LibraryFile, LibraryIndex, LibraryInputs, LibraryPlan, LibrarySnapshot, LinkIndex, LinkedLibrary, NamedArguments, Platform, ProjectFiles, ReceiverDemand, Relocation, ScopeReuse, SourcePath}.
 import frontend.lowering.Expectations.{SavedPlan}.
-import frontend.packages.{Discovery, SourceRoot}.
+import frontend.packages.Discovery.{Plan, plan as plan_roots}.
+import frontend.packages.{ServiceSettings, SourceRoot}.
+import frontend.sql.Plan.{Checked}.
 import frontend.syntax.Syntax.{Limits, Node}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Call.{share_decisions}.
-import frontend.typing.ClauseContracts.
 import frontend.typing.Calls.{CallSession, Table, analyze}.
+import frontend.typing.ClauseContracts.
 import frontend.typing.Effects.{EffectSession}.
-import frontend.typing.MailboxPlan.{MailboxEdges, MailboxPlan, library_edges, plan}.
+import frontend.typing.MailboxPlan.{MailboxEdges, MailboxPlan, Planning, begin as begin_plan, library_edges, plan}.
 import frontend.typing.ValueTypes.{Context}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.io.{Directory, File}.
+import std.io.File.
+import std.vm.Execution.
 
 /**
  * Preserve document and arena identity from parsing through package linking.
@@ -44,17 +47,57 @@ pub struct Package {
     scopes: List[Scope],
     calls: List[Table],
     incoming: Map[Int, List[Int]],
-}.
+    queries: Map[{Int, Int}, Checked] = Map[{Int, Int}, Checked](),
 
-record(incoming: Map[Int, List[Int]], importer: Int, targets: List[Int]): Map[Int, List[Int]] ->
-    case targets {
-        [] -> incoming;
-        [id | more] -> (
-            let users = case incoming.get(id) { Some(items) -> items; None -> [] };
-            users.push(importer);
-            incoming.put(id, users);
-            record(incoming, importer, more))
-    }.
+    impl {
+        /**
+         * Rebuild named arguments on each fork, since a request in a platform
+         * module may also match a declaration in the new application. Never
+         * detach calls from a platform that could have observed its caller.
+         */
+        replay(snapshot: LibrarySnapshot): LinkedLibrary ->
+            when {
+                [root | modules] <- sources;
+                true <- platform_start == 1 and not modules.is_empty() and not incoming.contains_key(0);
+                true <- outside_platform(root) and not NamedArguments.requested(root.doc, root.doc.tree.checks);
+                Some(generated) <- LinkedLibrary.additions(snapshot.sources, modules, 1, Map[Int, List[Node]]())
+            } else { _ -> LinkedLibrary(sources.length()) };
+            let library = suffix(1, 1, outgoing, scopes, calls);
+            let linked = library.with_layouts(layouts.iterator());
+            linked {generated: Some(generated)}.
+
+        pub dependents(changed: List[Int]): List[Int] ->
+            let {_, ordered} = affected(incoming, changed, Set[Int](), []);
+            ordered.
+
+        /**
+         * Reuse tables only when the ordered library and the application
+         * boundary still agree with the package that produced them.
+         */
+        library_for(candidate: List[Source], boundary: Int): LinkedLibrary ->
+            when {
+                true <- boundary < candidate.length() and platform_start == boundary;
+                true <- independent(candidate, sources, boundary)
+            } else { _ -> LinkedLibrary(candidate.length()) };
+            let library = suffix(boundary, boundary, outgoing, scopes, calls);
+            library.with_layouts(layouts.iterator()).
+
+        pub detach(snapshot: LibrarySnapshot): LibrarySnapshot ->
+            when {
+                [source | _] <- sources;
+                candidate <- [source | snapshot.sources];
+                plain <- library_for(candidate, 1);
+                library <- if { plain.calls.is_empty() -> replay(snapshot); _ -> plain };
+                true <- not library.calls.is_empty();
+                Some(catalog) <- snapshot.independent(library.generated != None)
+            } else {
+                _ -> snapshot {linked: None}
+            };
+            let context = Context(sources, 0, scopes, layouts);
+            let mail = library_edges(context, calls, platform_start, library.calls);
+            snapshot {linked: Some(library {mail}), catalog: Some(catalog)}.
+    }
+}.
 
 /**
  * A typed table contains addresses in its own arena and all of its
@@ -62,7 +105,7 @@ record(incoming: Map[Int, List[Int]], importer: Int, targets: List[Int]): Map[In
  * and links still have the same meaning at the same module index.
  */
 same_source(a: Source, b: Source): Bool ->
-    a.path == b.path and a.doc.text == b.doc.text
+    a.same_origin(b) and a.doc.text == b.doc.text
         and a.doc.tree.nodes.length() == b.doc.tree.nodes.length()
         and (not NamedArguments.adapted(a) and not NamedArguments.adapted(b)
             or a.doc.tree.nodes == b.doc.tree.nodes).
@@ -144,20 +187,36 @@ unchanged_library(sources: List[Source], prepared: List[Source], library: Linked
         _ -> false
     }.
 
-resolve_edits(context: Context, outgoing: List[Dependencies], incoming: Map[Int, List[Int]],
-    platform: Int, prior: Option[Package]): Result[{List[Table], Set[Int], Relocation, Bool}, Failure] ->
+/**
+ * Named arguments can regenerate an adapter in a dependency. Compare the
+ * prepared arenas and outgoing edges before reusing either trait bindings
+ * or calls. Rebuild the application's bounds against its new visible scope.
+ */
+resolve_edit(graph: Graph, visible: Context, previous: Package): Result[Package, Failure] ->
     when {
-        Some(previous) <- prior;
-        true <- platform == 1 and previous.platform_start == 1 and not previous.incoming.contains_key(0) and not incoming.contains_key(0);
-        [_ | current] <- context.sources;
+        true <- graph.platform == 1 and previous.platform_start == 1 and not previous.incoming.contains_key(0) and not graph.incoming.contains_key(0);
+        [_ | current] <- visible.sources;
         [_ | earlier] <- previous.sources;
-        true <- same_platform(current, earlier);
+        [_ | outgoing] <- graph.outgoing;
+        [_ | edges] <- previous.outgoing;
+        true <- outgoing == edges and visible.layouts == previous.layouts and same_platform(current, earlier);
+        [_ | retained] <- previous.scopes;
         [application | tables] <- previous.calls
     } else {
-        _ -> resolve_calls(context, prior, invalidated(context, outgoing, incoming, platform, prior), 0, [], Set[Int]())
+        _ -> when {
+            Ok(context) <- graph.parameters(visible);
+            dirty <- invalidated(context, graph.outgoing, graph.incoming, graph.platform, Some(previous));
+            Ok(resolved) <- resolve_calls(context, Some(previous), dirty, 0, [], Set[Int]())
+        } else { Err(issue) };
+        begin_checks(graph, context, resolved).finish()
     };
-    let change = translations(previous.sources[0], context.sources[0]);
-    recheck_application(context, previous, application, tables, change).
+    when {
+        Ok(scope) <- link_scope(visible);
+        context <- checked_context(visible, [scope | retained]);
+        change <- translations(previous.sources[0], context.sources[0]);
+        Ok(resolved) <- recheck_application(context, previous, application, tables, change)
+    } else { Err(issue) };
+    begin_checks(graph, context, resolved).finish().
 
 recheck_application(context: Context, previous: Package, application: Table, tables: List[Table],
     change: Relocation): Result[{List[Table], Set[Int], Relocation, Bool}, Failure] ->
@@ -201,50 +260,6 @@ suffix(remaining: Int, start: Int, edges: List[Dependencies], scopes: List[Scope
             suffix(remaining - 1, start, more, rest, next);
         _ -> LinkedLibrary(start, edges, scopes, calls)
     }.
-
-library_for(sources: List[Source], platform_start: Option[Int], prior: Option[Package]): LinkedLibrary ->
-    when {
-        Some(platform) <- platform_start;
-        Some(previous) <- prior;
-        true <- platform < sources.length() and previous.platform_start == platform;
-        true <- independent(sources, previous.sources, platform)
-    } else {
-        _ -> LinkedLibrary(sources.length())
-    };
-    let library = suffix(platform, platform, previous.outgoing, previous.scopes, previous.calls);
-    library.with_layouts(previous.layouts.iterator()).
-
-/**
- * Rebuild named arguments on each fork, since a request in a platform
- * module may also match a declaration in the new application. Never
- * detach calls from a platform that could have observed its caller.
- */
-(package: Package) replay(snapshot: LibrarySnapshot): LinkedLibrary ->
-    when {
-        [root | modules] <- package.sources;
-        true <- package.platform_start == 1 and not modules.is_empty() and not package.incoming.contains_key(0);
-        true <- outside_platform(root) and not NamedArguments.requested(root.doc, root.doc.tree.checks);
-        Some(generated) <- LinkedLibrary.additions(snapshot.sources, modules, 1, Map[Int, List[Node]]())
-    } else { _ -> LinkedLibrary(package.sources.length()) };
-    let library = suffix(1, 1, package.outgoing, package.scopes, package.calls);
-    let linked = library.with_layouts(package.layouts.iterator());
-    linked {generated: Some(generated)}.
-
-pub (package: Package) detach(snapshot: LibrarySnapshot): LibrarySnapshot ->
-    when {
-        [source | _] <- package.sources;
-        sources <- [source | snapshot.sources];
-        plain <- library_for(sources, Some(1), Some(package));
-        library <- if { plain.calls.is_empty() -> package.replay(snapshot); _ -> plain };
-        true <- not library.calls.is_empty();
-        Some(catalog) <- snapshot.independent(library.generated != None)
-    } else {
-        _ -> snapshot {linked: None}
-    };
-    let context = Context(package.sources, 0, package.scopes, package.layouts);
-    let mail = library_edges(context, package.calls, package.platform_start, library.calls);
-    snapshot {linked: Some(library {mail}), catalog: Some(catalog)}.
-
 /**
  * Layouts, scopes and source arenas live in the typing context. Keep
  * only the remaining edges and boundaries here. Both fresh and edited
@@ -256,6 +271,40 @@ struct Graph {
     reuse: ScopeReuse,
     outgoing: List[Dependencies],
     incoming: Map[Int, List[Int]],
+
+    impl {
+        package(context: Context, calls: List[Table], plans: Map[{Int, Int}, SavedPlan],
+            mailboxes: MailboxPlan, fresh: Set[Int], relocation: Relocation, reused: Bool): Package ->
+            Package {plans, mailboxes, relocation, reused_resolution: reused,
+                fresh, linked_modules: context.sources.length() - (reuse.stop - reuse.start),
+                layouts: context.layouts, entry_start: entry_start, platform_start: platform,
+                sources: context.sources, outgoing: outgoing, scopes: context.scopes, calls, incoming: incoming}.
+
+        /**
+         * Link trait parameters only after all scopes, synthesized declarations
+         * and record layouts are visible. This boundary is resumable for large
+         * platform imports. Ordinary linking consumes the same result directly.
+         */
+        parameters(context: Context, linked: List[Scope] = []): Result[Context, Failure] ->
+            when {
+                Ok(scopes) <- link_parameters(context.sources, context.scopes, context.layouts, reuse, linked)
+            } else { Err(issue) };
+            Ok(checked_context(context, scopes)).
+
+        /**
+         * Import resolution and layout synthesis are independent work units.
+         * A suspended link retains one copy of the input arenas and their edges.
+         */
+        declarations(sources: List[Source], scopes: List[Scope], library: LinkedLibrary): Result[Context, Failure] ->
+            let start = library.start;
+            when {
+                Ok(named) <- if { start < sources.length() and library.generated == None -> Ok(sources); _ -> NamedArguments.prepare(sources, scopes) };
+                Ok(layouts) <- link_layouts(named, scopes, 0, reuse, library.layouts);
+                Ok(defaults) <- prepare_defaults(named, layouts);
+                Ok({prepared, visible}) <- ClauseContracts.prepare(Context(defaults, 0, scopes, layouts), reuse, [], [])
+            } else { Err(issue) };
+            Ok(Context(prepared, 0, visible, layouts)).
+    }
 }.
 
 /**
@@ -268,84 +317,118 @@ pub struct CheckSession {
     #fresh: Set[Int],
     #relocation: Relocation,
     #reused: Bool,
+
+    impl {
+        pub complete(): Bool -> #effects.complete().
+
+        pub finish(): Result[Package, Failure] ->
+            checked(true).
+
+        pub start_package(retain_plans: Bool = true): Result[PackageBuild, Failure] ->
+            when { Ok({context, calls, plans}) <- #effects.finish() } else { Err(issue) };
+            let work = begin_plan(context, calls, #graph.platform);
+            let saved = if { retain_plans -> plans; _ -> Map[{Int, Int}, SavedPlan]() };
+            Ok(PackageBuild {#graph: #graph, #planning: work, #plans: saved, #fresh: #fresh,
+                #relocation: #relocation, #reused: #reused}).
+
+        /**
+         * A detached library never executes the seed application. Check every
+         * effect, then discard seed-only state. Mailbox demand is computed from
+         * the actual caller's graph when the library is attached.
+         */
+        pub library(inputs: LibraryInputs, root: String): Result[LibrarySnapshot, Failure] ->
+            when {
+                Ok(package) <- checked(false);
+                [source | libraries] <- package.sources
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
+            };
+            let snapshot = inputs.snapshot(libraries);
+            Ok(if { source.path.starts_with(root + "/") -> snapshot; _ -> package.detach(snapshot) }).
+
+        checked(executable: Bool, mail: Option[MailboxEdges] = None): Result[Package, Failure] ->
+            when { Ok({context, calls, plans}) <- #effects.finish() } else { Err(issue) };
+            let graph = #graph;
+            let mailboxes = if { executable -> plan(context, calls, graph.platform, mail); _ -> MailboxPlan() };
+            Ok(graph.package(context, calls, plans, mailboxes, #fresh, #relocation, #reused)).
+
+        pub advance(items: Int): Result[CheckSession, Failure] ->
+            when { Ok(next) <- #effects.advance(items) } else { Err(issue) };
+            Ok(CheckSession {#graph: #graph, #effects: next, #fresh: #fresh,
+                #relocation: #relocation, #reused: #reused}).
+    }
 }.
 
-(graph: Graph) checks(context: Context, resolved: {List[Table], Set[Int], Relocation, Bool}): CheckSession ->
+begin_checks(graph: Graph, context: Context, resolved: {List[Table], Set[Int], Relocation, Bool}): CheckSession ->
     let {calls, fresh, relocation, reused} = resolved;
     let effects = EffectSession(context, calls, graph.platform, fresh);
     CheckSession {#graph: graph, #effects: effects, #fresh: fresh, #relocation: relocation, #reused: reused}.
 
-pub (session: CheckSession) complete(): Bool -> session.#effects.complete().
-
-pub (session: CheckSession) advance(items: Int): Result[CheckSession, Failure] ->
-    when { Ok(next) <- session.#effects.advance(items) } else { Err(issue) -> Err(issue) };
-    Ok(session {#effects: next}).
-
-pub (session: CheckSession) finish(): Result[Package, Failure] ->
-    session.checked(true).
-
 /**
- * A detached library never executes the seed application. Check every
- * effect, then discard seed-only state. Mailbox demand is computed from
- * the actual caller's graph when the library is attached.
+ * An effect-checked package is still private until every mailbox and
+ * layout demand has been propagated. Saved body plans are optional.
+ * Lowering recomputes a missing plan from the checked call table.
  */
-pub (session: CheckSession) library(inputs: LibraryInputs, root: String): Result[LibrarySnapshot, Failure] ->
-    when {
-        Ok(package) <- session.checked(false);
-        [source | libraries] <- package.sources
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
-    };
-    let snapshot = inputs.snapshot(libraries);
-    Ok(if { source.path.starts_with(root + "/") -> snapshot; _ -> package.detach(snapshot) }).
+pub struct PackageBuild {
+    #graph: Graph,
+    #planning: Planning,
+    #plans: Map[{Int, Int}, SavedPlan],
+    #fresh: Set[Int],
+    #relocation: Relocation,
+    #reused: Bool,
 
-(session: CheckSession) checked(executable: Bool, mail: Option[MailboxEdges] = None): Result[Package, Failure] ->
-    when { Ok({context, calls, plans}) <- session.#effects.finish() } else { Err(issue) -> Err(issue) };
-    let graph = session.#graph;
-    let mailboxes = if { executable -> plan(context, calls, graph.platform, mail); _ -> MailboxPlan() };
-    Ok(Package {plans, mailboxes, relocation: session.#relocation, reused_resolution: session.#reused,
-        fresh: session.#fresh, linked_modules: context.sources.length() - (graph.reuse.stop - graph.reuse.start),
-        layouts: context.layouts, entry_start: graph.entry_start, platform_start: graph.platform,
-        sources: context.sources, outgoing: graph.outgoing, scopes: context.scopes, calls, incoming: graph.incoming}).
+    impl {
+        pub complete(): Bool -> #planning.complete().
 
-(graph: Graph) resolve(context: Context, sources: List[Source], prior: Option[Package], library: LinkedLibrary): Result[Package, Failure] ->
+        pub finish(): Package ->
+            let {context, calls, mailboxes} = #planning.finish();
+            #graph.package(context, calls, #plans, mailboxes, #fresh, #relocation, #reused).
+
+        pub advance(): PackageBuild ->
+            PackageBuild {#graph: #graph, #planning: #planning.advance(), #plans: #plans,
+                #fresh: #fresh, #relocation: #relocation, #reused: #reused}.
+    }
+}.
+
+resolve_graph(graph: Graph, visible: Context, sources: List[Source], prior: Option[Package], library: LinkedLibrary): Result[Package, Failure] ->
+    when { None <- prior } else { Some(previous) -> resolve_edit(graph, visible, previous) };
+    when { Ok(context) <- graph.parameters(visible) } else { Err(issue) };
     when {
-        None <- prior;
         true <- library.start == 1 and not library.calls.is_empty();
         true <- library.generated == None and context.layouts.size() == 0 or unchanged_library(sources, context.sources, library)
     } else {
         _ -> when {
-            Ok(resolved) <- resolve_edits(context, graph.outgoing, graph.incoming, graph.platform, prior)
-        } else { Err(issue) -> Err(issue) };
-        graph.checks(context, resolved).finish()
+            Ok(resolved) <- resolve_calls(context, None, None, 0, [], Set[Int]())
+        } else { Err(issue) };
+        begin_checks(graph, context, resolved).finish()
     };
-    when { Ok(table) <- analyze(context) } else { Err(issue) -> Err(issue) };
+    when { Ok(table) <- analyze(context) } else { Err(issue) };
     let resolved = {[table | library.calls], Set(0), Relocation(), false};
-    graph.checks(context, resolved).checked(true, library.mail).
+    begin_checks(graph, context, resolved).checked(true, library.mail).
 
-connect(sources: List[Source], index: Int, library: LinkedLibrary, catalog: Catalog, entry_start: Int,
+connect(sources: List[Source], index: Int, library: LinkedLibrary, imports: ImportIndex, entry_start: Int,
     platform_start: Option[Int], outgoing: List[Dependencies], scopes: List[Scope],
-    incoming: Map[Int, List[Int]]): Result[{Graph, Context}, Failure] ->
+    indexer: Option[LinkIndex]): Result[{Graph, List[Scope]}, Failure] ->
     let start = library.start;
     if {
         index >= sources.length() -> when {
+            Ok(incoming) <- case indexer {
+                None -> Ok(LinkIndex.reverse(outgoing, 0, Map[Int, List[Int]]()));
+                Some(worker) ->
+                    let reverse = worker.incoming;
+                    reverse(outgoing)
+            };
             reuse <- ScopeReuse(start, start + library.scopes.length());
-            Ok(named) <- if { start < sources.length() and library.generated == None -> Ok(sources); _ -> NamedArguments.prepare(sources, scopes) };
-            Ok(layouts) <- link_layouts(named, scopes, 0, reuse, library.layouts);
-            Ok(defaults) <- prepare_defaults(named, layouts);
-            Ok({prepared, visible}) <- ClauseContracts.prepare(Context(defaults, 0, scopes, layouts), reuse, [], []);
             platform <- case platform_start { Some(n) -> n; None -> sources.length() }
-        } else {
-            Err(issue) -> Err(issue)
-        };
-        Ok({Graph(entry_start, platform, reuse, outgoing, incoming), Context(prepared, 0, visible, layouts)});
+        } else { Err(issue) };
+        Ok({Graph(entry_start, platform, reuse, outgoing, incoming), scopes});
         index >= start and index - start < library.scopes.length() ->
             let deps = library.outgoing[index - start];
             let _edge = outgoing.push(deps);
             let _scope = scopes.push(library.scopes[index - start]);
-            connect(sources, index + 1, library, catalog, entry_start, platform_start, outgoing, scopes, record(incoming, index, deps.unique));
-        _ -> case link(catalog, sources[index], platform_start != None) {
+            connect(sources, index + 1, library, imports, entry_start, platform_start, outgoing, scopes, indexer);
+        _ -> case imports.link(sources[index], platform_start != None) {
             Err(issue) -> Err(issue);
             Ok(deps) -> case build(sources, index, deps) {
                 Err(issue) -> Err(issue);
@@ -355,21 +438,10 @@ connect(sources: List[Source], index: Int, library: LinkedLibrary, catalog: Cata
                         Some(start) where index >= start -> scope {platform: true};
                         _ -> scope
                     });
-                    connect(sources, index + 1, library, catalog, entry_start, platform_start, outgoing, scopes, record(incoming, index, deps.unique)))
+                    connect(sources, index + 1, library, imports, entry_start, platform_start, outgoing, scopes, indexer))
             }
         }
     }.
-
-/**
- * Link trait parameters only after all scopes, synthesized declarations
- * and record layouts are visible. This boundary is resumable for large
- * platform imports. Ordinary linking consumes the same result directly.
- */
-(graph: Graph) parameters(context: Context): Result[Context, Failure] ->
-    when {
-        Ok(scopes) <- link_parameters(context.sources, context.scopes, context.layouts, 0, graph.reuse, [])
-    } else { Err(issue) -> Err(issue) };
-    Ok(context {scopes}).
 
 /**
  * A shorter or longer platform can retain its common prefix only when
@@ -412,32 +484,47 @@ resized_library(sources: List[Source], catalog: Catalog, prior: Option[Package],
         true <- LibrarySnapshot.isolated(current) and LibrarySnapshot.isolated(earlier);
         saved <- suffix(1, 1, previous.outgoing, previous.scopes, previous.calls);
         Some(retained) <- stable_prefix(catalog, current, earlier, saved, LinkedLibrary(1))
-    } else { _ -> library };
+    } else { library };
     retained.
 
-prepare_graph(sources: List[Source], entry_start: Int, platform_start: Option[Int], library: LinkedLibrary, prior: Option[Package] = None): Result[{Graph, Context}, Failure] ->
+prepare_graph(sources: List[Source], entry_start: Int, platform_start: Option[Int], library: LinkedLibrary,
+    prior: Option[Package] = None, indexer: Option[LinkIndex] = None): Result[{Graph, Context}, Failure] ->
     if {
         sources.is_empty() -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
-        _ -> case index_modules(sources, 0, Catalog()) {
-            Err(issue) -> Err(issue);
-            Ok(index) ->
-                let retained = if {
-                    platform_start == Some(1) -> resized_library(sources, index, prior, library);
-                    _ -> library
+        _ ->
+            let indexed = case indexer {
+                None -> case index_modules(sources, 0, Catalog()) {
+                    Ok(catalog) -> Ok(ImportIndex(catalog));
+                    Err(issue) -> Err(issue)
                 };
-                connect(sources, 0, retained, index, entry_start, platform_start, [], [], Map[Int, List[Int]]())
-        }
+                Some(worker) ->
+                    let build = worker.modules;
+                    build(sources)
+            };
+            case indexed {
+                Err(issue) -> Err(issue);
+                Ok(index) ->
+                    let retained = if {
+                        platform_start == Some(1) -> resized_library(sources, index.catalog, prior, library);
+                        _ -> library
+                    };
+                    when {
+                        Ok({graph, scopes}) <- connect(sources, 0, retained, index, entry_start, platform_start, [], [], indexer);
+                        Ok(context) <- graph.declarations(sources, scopes, retained)
+                    } else { Err(issue) };
+                    Ok({graph, context})
+            }
     }.
 
 assemble_sources(sources: List[Source], entry_start: Int, platform_start: Option[Int], prior: Option[Package]): Result[Package, Failure] ->
-    let library = library_for(sources, platform_start, prior);
-    when {
-        Ok({graph, visible}) <- prepare_graph(sources, entry_start, platform_start, library, prior);
-        Ok(context) <- graph.parameters(visible)
-    } else {
-        Err(issue) -> Err(issue)
+    let library = case {platform_start, prior} {
+        {Some(boundary), Some(previous)} -> previous.library_for(sources, boundary);
+        _ -> LinkedLibrary(sources.length())
     };
-    graph.resolve(context, sources, prior, library).
+    when {
+        Ok({graph, visible}) <- prepare_graph(sources, entry_start, platform_start, library, prior)
+    } else { Err(issue) };
+    resolve_graph(graph, visible, sources, prior, library).
 
 /**
  * A fresh link owns one prepared graph and one active module. Completed
@@ -449,6 +536,73 @@ pub struct LinkSession {
     #active: CallSession,
     #calls: List[Table] = [],
     #fresh: Set[Int] = Set[Int](),
+
+    impl {
+        pub completed_modules(): Int ->
+            #calls.length() + if { #active.result() != None -> 1; _ -> 0 }.
+
+        pub resolution_window(limit: Int, room: Int): Int ->
+            #active.resolution_window(limit, room).
+
+        /**
+         * Project and library builds must leave room for the same capture walk.
+         * A fresh stage can attempt a wide join. Later batches stop before it
+         * when there is too little room for both the join and the handoff.
+         */
+        pub staged_window(fuel: Int, reserve: Int): Int ->
+            let remaining = fuel - reserve;
+            let estimate = remaining div 6000;
+            let limit = if { estimate > 24 -> 24; estimate < 4 -> 4; _ -> estimate };
+            if {
+                remaining <= 0 -> 0;
+                fuel >= 950000 -> limit;
+                _ -> resolution_window(limit, remaining)
+            }.
+
+        pub arena_sizes(): {Int, Int} ->
+            let context = #active.context();
+            sizes(context.sources, context.current, 0, 0).
+
+        pub resolved(): Bool ->
+            let context = #active.context();
+            context.current + 1 == context.sources.length() and #active.result() != None.
+
+        pub start_checks(): Result[CheckSession, Failure] ->
+            let active = #active;
+            let context = active.context();
+            let root = context {current: 0};
+            let calls = #calls;
+            let fresh = #fresh;
+            when {
+                Ok(table) <- active.finish();
+                _slot <- calls.push(table);
+                _mark <- fresh.add(context.current);
+                Ok(resolved) <- resolve_calls(root, None, None, context.current + 1, calls, fresh)
+            } else { Err(issue) };
+            Ok(begin_checks(#graph, root, resolved)).
+
+        pub finish(): Result[Package, Failure] ->
+            when { Ok(checks) <- start_checks() } else { Err(issue) };
+            checks.finish().
+
+        /**
+         * Visit at most one module and at most the requested number of stack
+         * transitions. Reaching a module boundary yields to the caller.
+         */
+        pub advance(transitions: Int): Result[LinkSession, Failure] ->
+            when { Ok(active) <- #active.advance(transitions) } else { Err(issue) };
+            let context = active.context();
+            let next = context.current + 1;
+            case active.result() {
+                Some(table) where next < context.sources.length() ->
+                    let calls = #calls;
+                    let fresh = #fresh;
+                    let _slot = calls.push(table);
+                    let _mark = fresh.add(context.current);
+                    Ok(LinkSession {#graph: #graph, #active: CallSession(context {current: next}), #calls: calls, #fresh: fresh});
+                _ -> Ok(LinkSession {#graph: #graph, #active: active, #calls: #calls, #fresh: #fresh})
+            }.
+    }
 }.
 
 /**
@@ -469,129 +623,147 @@ resume_root(files: ProjectFiles): Option[LinkSession] ->
 
 type Connected(graph: Graph, context: Context). // Visible declarations awaiting their parameter bounds.
 type Resumed(session: LinkSession). // A checked root already has its parameter bounds.
-type Plan = Connected | Resumed.
+type LinkPlan = Connected | Resumed.
 
-connections(files: ProjectFiles): Result[Plan, Failure] ->
-    when { None <- resume_root(files) } else { Some(session) -> Ok(Resumed(session)) };
+connections(files: ProjectFiles, indexer: Option[LinkIndex] = None): Result[LinkPlan, Failure] ->
+    when { None <- case indexer { None -> resume_root(files); Some(_) -> None } } else { Some(session) -> Ok(Resumed(session)) };
     when {
-        Ok({graph, context}) <- prepare_graph(files.sources, files.entry_start, files.platform_start, LinkedLibrary(files.sources.length()))
-    } else { Err(issue) -> Err(issue) };
+        Ok({graph, context}) <- prepare_graph(files.sources, files.entry_start, files.platform_start, LinkedLibrary(files.sources.length()), None, indexer)
+    } else { Err(issue) };
     Ok(Connected(graph, context)).
 
-start(plan: Plan): Result[LinkSession, Failure] ->
+start(plan: LinkPlan, linked: List[Scope] = []): Result[LinkSession, Failure] ->
     case plan {
         Resumed(session) -> Ok(session);
         Connected(graph, visible) -> when {
-            Ok(context) <- graph.parameters(visible)
-        } else { Err(issue) -> Err(issue) };
+            Ok(context) <- graph.parameters(visible, linked)
+        } else { Err(issue) };
         Ok(LinkSession {#graph: graph, #active: CallSession(context)})
     }.
 
-pub begin_link(files: ProjectFiles): Result[LinkSession, Failure] ->
-    when { Ok(plan) <- connections(files) } else { Err(issue) -> Err(issue) };
-    start(plan).
+pub begin_link(files: ProjectFiles, indexer: Option[LinkIndex] = None): Result[LinkSession, Failure] ->
+    when { Ok(bindings) <- bind_project(files, indexer) } else { Err(issue) };
+    bindings.start_link().
 
-pub (session: LinkSession) completed_modules(): Int ->
-    session.#calls.length() + if { session.#active.result() != None -> 1; _ -> 0 }.
+/** Keep the exact visible declarations until their parameter bounds are linked. */
+pub struct ProjectBindings {
+    #plan: LinkPlan,
 
-pub (session: LinkSession) resolved(): Bool ->
-    let context = session.#active.context();
-    context.current + 1 == context.sources.length() and session.#active.result() != None.
+    impl {
+        pub start_link(): Result[LinkSession, Failure] ->
+            start(#plan).
+    }
+}.
 
-/**
- * Visit at most one module and at most the requested number of stack
- * transitions. Reaching a module boundary yields to the caller.
- */
-pub (session: LinkSession) advance(transitions: Int): Result[LinkSession, Failure] ->
-    when { Ok(active) <- session.#active.advance(transitions) } else { Err(issue) -> Err(issue) };
-    let context = active.context();
-    let next = context.current + 1;
-    case active.result() {
-        Some(table) where next < context.sources.length() ->
-            let calls = session.#calls;
-            let fresh = session.#fresh;
-            let _slot = calls.push(table);
-            let _mark = fresh.add(context.current);
-            Ok(session {#active: CallSession(context {current: next}), #calls: calls, #fresh: fresh});
-        _ -> Ok(session {#active: active})
+pub bind_project(files: ProjectFiles, indexer: Option[LinkIndex] = None): Result[ProjectBindings, Failure] ->
+    when { Ok(plan) <- connections(files, indexer) } else { Err(issue) };
+    Ok(ProjectBindings {#plan: plan}).
+
+// Count the syntax retained by the whole project and by the prefix
+// that may already have call tables, including the current module.
+sizes(sources: List[Source], current: Int, total: Int, active: Int): {Int, Int} ->
+    case sources {
+        [] -> {total, active};
+        [file | more] ->
+            let end = total + file.doc.tree.nodes.length();
+            sizes(more, current - 1, end, if { current >= 0 -> end; _ -> active })
     }.
-
-pub (session: LinkSession) start_checks(): Result[CheckSession, Failure] ->
-    let active = session.#active;
-    let context = active.context();
-    let root = context {current: 0};
-    let calls = session.#calls;
-    let fresh = session.#fresh;
-    when {
-        Ok(table) <- active.finish();
-        _slot <- calls.push(table);
-        _mark <- fresh.add(context.current);
-        Ok(resolved) <- resolve_calls(root, None, None, context.current + 1, calls, fresh)
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    Ok(session.#graph.checks(root, resolved)).
-
-pub (session: LinkSession) finish(): Result[Package, Failure] ->
-    when { Ok(checks) <- session.start_checks() } else { Err(issue) -> Err(issue) };
-    checks.finish().
 
 pub assemble(sources: List[Source]): Result[Package, Failure] ->
     assemble_sources(sources, 0, None, None).
 
+type PreviousRoot(checked: CheckedRoot).
+type PreparedGraph(snapshot: LibrarySnapshot, prior: Option[Package]).
+type AttachedGraph(package: Package, snapshot: LibrarySnapshot).
+type CheckingReceivers(session: LinkSession, pending: List[{Int, List[Int]}]).
+type CheckingSuffix(session: LinkSession, active: CallSession, pending: List[{Int, List[Int]}]).
+type ReceiverCache = PreviousRoot | PreparedGraph | AttachedGraph | CheckingReceivers | CheckingSuffix.
+
 struct Inputs {
     sources: List[Source],
+    nodes: Int = 0,
     seen: Set[String],
     cached: Map[SourcePath, Source],
+    probe: Option[LibraryProbe] = None,
     parser: Option[(String, Limits) -> Result[Source, Failure]] = None,
     refresh: Bool = false,
     cached_only: Bool = false,
     pending: Option[List[List[String]]] = Some([]),
-    receivers: List[Int] = [],
+    standalone: Bool = false,
+    receivers: List[{Int, List[Int]}] = [],
     checked: Option[CheckedRoot] = None,
+    reuse: Option[ReceiverCache] = None,
     scans: Int = 0,
+
+    impl {
+        /**
+         * A live project reopens each file once. A single-document edit uses
+         * an immutable library snapshot and never observes later library edits.
+         */
+        file_source(path: String, limits: Limits): Result[{Source, Int}, Failure] ->
+            case parser {
+                Some(parse) ->
+                    let kind = source_kind(path);
+                    when {
+                        Ok(source) <- parse(path, limits);
+                        doc <- source.doc;
+                        true <- source.path == path and doc.kind == kind and doc.tree.limits == limits and doc.text.byte_size() <= limits.bytes
+                            and doc.tree.parsed_nodes <= limits.nodes and doc.scan.count <= limits.tokens
+                    } else {
+                        Err(issue) -> Err(issue);
+                        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+                    };
+                    Ok({source, scans + 1});
+                None -> live_source(path, limits)
+            }.
+
+        live_source(path: String, limits: Limits): Result[{Source, Int}, Failure] ->
+            let previous = cached.get(SourcePath(path));
+            case previous {
+                Some(source) where not refresh -> Ok({source, scans});
+                None where cached_only -> Err(Failure(path, DiagnosticCode.PACKAGE_READ));
+                _ -> case File.read_text_bounded(path, limits.bytes) {
+                    Err(_) -> Err(Failure(path, DiagnosticCode.PACKAGE_READ));
+                    Ok(text) -> case previous {
+                        Some(source) where source.doc.text == text -> Ok({source, scans});
+                        _ -> case read(path, text, limits) {
+                            Err(issue) -> Err(issue);
+                            Ok(source) -> Ok({source, scans + 1})
+                        }
+                    }
+                }
+            }.
+
+        /**
+         * A rejected root can reuse the receiver proof of a detached library.
+         * Its tables omit the application, while owner indices still include it.
+         * Never apply a prior table to the edited root or a changed library.
+         */
+        proven_suffix(sites: List[{Int, List[Int]}]): Bool ->
+            if {
+                sites.is_empty() -> true;
+                scans != 0 -> false;
+                _ -> case reuse {
+                    Some(PreparedGraph(_, Some(previous))) where previous.platform_start == 1 ->
+                        independent(sources, previous.sources, 1)
+                            and confirmed(previous.sources, previous.calls, sites, 1);
+                    Some(PreparedGraph(snapshot, None)) -> when {
+                        [source | libraries] <- sources;
+                        Some(linked) <- snapshot.linked;
+                        true <- linked.start == 1 and outside_platform(source)
+                            and not NamedArguments.requested(source.doc, source.doc.tree.checks)
+                            and same_platform(libraries, snapshot.sources) and LibrarySnapshot.isolated(libraries)
+                    } else { _ -> false };
+                    confirmed(sources, linked.calls, sites, 1, 1);
+                    _ -> false
+                }
+            }.
+    }
 }.
 
 inputs(sources: List[Source], seen: Set[String], cache: Map[SourcePath, Source]): Inputs ->
-    Inputs {sources: sources, seen: seen, cached: cache}.
-
-/**
- * A live project reopens each file once. A single-document edit uses
- * an immutable library snapshot and never observes later library edits.
- */
-(state: Inputs) file_source(path: String, limits: Limits): Result[{Source, Int}, Failure] ->
-    case state.parser {
-        Some(parse) ->
-            let kind = source_kind(path);
-            when {
-                Ok(source) <- parse(path, limits);
-                doc <- source.doc;
-                true <- source.path == path and doc.kind == kind and doc.tree.limits == limits and doc.text.byte_size() <= limits.bytes
-                    and doc.tree.parsed_nodes <= limits.nodes and doc.scan.count <= limits.tokens
-            } else {
-                Err(issue) -> Err(issue);
-                _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
-            };
-            Ok({source, state.scans + 1});
-        None -> state.live_source(path, limits)
-    }.
-
-(state: Inputs) live_source(path: String, limits: Limits): Result[{Source, Int}, Failure] ->
-    let previous = state.cached.get(SourcePath(path));
-    case previous {
-        Some(source) where not state.refresh -> Ok({source, state.scans});
-        None where state.cached_only -> Err(Failure(path, DiagnosticCode.PACKAGE_READ));
-        _ -> case File.read_text_bounded(path, limits.bytes) {
-            Err(_) -> Err(Failure(path, DiagnosticCode.PACKAGE_READ));
-            Ok(text) -> case previous {
-                Some(source) where source.doc.text == text -> Ok({source, state.scans});
-                _ -> case read(path, text, limits) {
-                    Err(issue) -> Err(issue);
-                    Ok(source) -> Ok({source, state.scans + 1})
-                }
-            }
-        }
-    }.
+    let {nodes, _} = sizes(sources, 0, 0, 0);
+    Inputs {sources, seen, cached: cache, nodes}.
 
 accepted_file(path: String, origin: Option[SourceRoot]): Bool ->
     path.ends_with(".terl") or case origin {
@@ -599,71 +771,179 @@ accepted_file(path: String, origin: Option[SourceRoot]): Bool ->
         None -> false
     }.
 
-(state: Inputs) load_file(path: String, limits: Limits, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
-    when { Ok({source, scans}) <- state.file_source(path, limits) } else { Err(issue) -> Err(issue) };
-    state.admit(source, scans, origin).
+load_file(state: Inputs, path: String, limits: Limits, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
+    when { Ok({source, scans}) <- state.file_source(path, limits) } else { Err(issue) };
+    admit(state, source, scans, origin).
 
-(state: Inputs) admit(source: Source, scans: Int, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
-    let valid = case origin { Some(root) -> root.accepts(source); None -> true };
-    when { true <- valid } else {
-        _ -> Err(source.failure(source.declaration, DiagnosticCode.PACKAGE_NAMESPACE))
-    };
+admit(state: Inputs, source: Source, scans: Int, origin: Option[SourceRoot]): Result[Inputs, Failure] ->
+    when { Ok(checked) <- case origin { Some(root) -> root.validate(source); None -> Ok(source) } } else { Err(issue) };
     let sources = state.sources;
     let seen = state.seen;
-    let _source = sources.push(source);
+    let _source = sources.push(checked);
     let _seen = seen.add(source.path);
-    Ok(state {sources, seen, scans}).
+    Ok(state {sources, seen, scans, nodes: state.nodes + source.doc.tree.nodes.length()}).
 
 /**
  * A required scalar receiver anywhere in the graph activates every earlier
  * scalar provider. The ordinary seen set deduplicates all paths. Once
  * activated, every remaining module requests its providers directly.
  */
-(state: Inputs) expand(plan: LibraryPlan, tail: List[List[String]]): {Inputs, List[List[String]]} ->
+expand_imports(state: Inputs, plan: LibraryPlan, tail: List[List[String]]): {Inputs, List[List[String]]} ->
     case {state.pending, plan.deferred} {
         {Some(groups), Some(paths)} ->
             let next = if { paths.is_empty() -> state; _ -> state {pending: Some([paths | groups])} };
-            {next, [plan.paths | tail]};
+            let checked = if {
+                plan.receivers.is_empty() -> next;
+                _ -> next {receivers: [{state.sources.length() - 1, plan.receivers} | state.receivers]}
+            };
+            {checked, [plan.paths | tail]};
         {Some(groups), None} ->
             {state {pending: None}, [plan.paths | groups.reverse().concat(tail)]};
         _ -> {state, [plan.paths | tail]}
     }.
 
 /**
- * Only a standalone root can discharge these obligations before the
- * next application file is known. Fall back to the full provider set
- * on any uncertainty. No partially resolved program escapes discovery.
+ * A standalone root has a closed graph. Resolve through the last
+ * module with a pending receiver, retaining every completed table for
+ * the ordinary link. Any missing or ambiguous owner reopens discovery.
  */
-(session: LinkSession) check_receivers(raw: List[Source], sites: List[Int]): Option[CheckedRoot] ->
-    when { Ok(next) <- session.advance(4096) } else { _ -> None };
-    let result = case next.#calls { [table] -> Some(table); _ -> next.#active.result() };
-    case result {
-        None -> next.check_receivers(raw, sites);
-        Some(table) where ReceiverDemand.nominal(next.#active.context().sources, table, sites) ->
-            Some(CheckedRoot {#raw: raw, #session: next});
-        _ -> None
+resume_receivers(session: LinkSession, state: Inputs, pending: List[{Int, List[Int]}], reserve: Int): Option[Inputs] ->
+    case pending {
+        [] ->
+            let checked = CheckedRoot {#raw: state.sources, #session: session};
+            Some(state {receivers: [], checked: Some(checked), reuse: None});
+        [{index, sites} | more] -> if {
+            // The root may resolve successfully and fail a later effect check.
+            // Reuse the independent suffix's owner proof on that path too.
+            // Keep the new root so the ordinary link still reports its error.
+            index > 0 and state.scans == 0 and state.proven_suffix(pending) ->
+                resume_receivers(session, state, [], reserve);
+            reserve > 0 and Execution.remaining_fuel() < reserve ->
+                Some(state {reuse: Some(CheckingReceivers(session, pending))});
+            _ ->
+                let batch = if { reserve > 0 -> 16; _ -> 4096 };
+                when { Ok(next) <- session.advance(batch) } else {
+                    _ ->
+                        let current = session.#active.context().current;
+                        if {
+                            current < index -> resume_suffix(session, state, session.#active, pending, reserve);
+                            current == index and session.#active.rejected_with_owners(sites, batch) ->
+                                resume_suffix(session, state, session.#active, more, reserve);
+                            _ -> None
+                        }
+                };
+                if {
+                    next.completed_modules() <= index -> resume_receivers(next, state, pending, reserve);
+                    _ ->
+                        let result = if {
+                            index < next.#calls.length() -> Some(next.#calls[index]);
+                            _ -> next.#active.result()
+                        };
+                        when {
+                            Some(table) <- result;
+                            true <- ReceiverDemand.non_scalar_receivers(next.#active.context().sources, table.values, sites)
+                        } else { _ -> None };
+                        resume_receivers(next, state, more, reserve)
+                }
+        }
     }.
 
-(state: Inputs) check_receivers(): Option[CheckedRoot] ->
-    case begin_link(ProjectFiles(state.sources, 0, Some(1), state.scans)) {
-        Err(_) -> None;
-        Ok(session) -> session.check_receivers(state.sources, state.receivers)
+/**
+ * An earlier error says nothing about receiver demand in later modules.
+ * Check just those modules against the same graph. Their tables are
+ * private to discovery. Resume the ordinary link before the failed batch
+ * so it still reports the original error. An unknown owner or failure
+ * in a probe requires full provider discovery.
+ */
+resume_suffix(session: LinkSession, state: Inputs, active: CallSession, pending: List[{Int, List[Int]}], reserve: Int): Option[Inputs] ->
+    case pending {
+        [] -> resume_receivers(session, state, [], reserve);
+        _ where state.scans == 0 and state.proven_suffix(pending) -> resume_receivers(session, state, [], reserve);
+        [{index, sites} | more] ->
+            let context = active.context();
+            if {
+                reserve > 0 and Execution.remaining_fuel() < reserve ->
+                    Some(state {reuse: Some(CheckingSuffix(session, active, pending))});
+                context.current < index ->
+                    resume_suffix(session, state, CallSession(context {current: index}), pending, reserve);
+                context.current != index -> None;
+                _ ->
+                    when {
+                        Ok(next) <- active.advance(if { reserve > 0 -> 16; _ -> 4096 })
+                    } else { _ -> None };
+                    case next.result() {
+                        None -> resume_suffix(session, state, next, pending, reserve);
+                        Some(table) where ReceiverDemand.non_scalar_receivers(context.sources, table.values, sites) ->
+                            resume_suffix(session, state, next, more, reserve);
+                        _ -> None
+                    }
+            }
     }.
+
+confirmed(sources: List[Source], calls: List[Table], pending: List[{Int, List[Int]}], start: Int = 0, offset: Int = 0): Bool ->
+    case pending {
+        [] -> true;
+        [{index, sites} | more] ->
+            index >= start and index - offset < calls.length()
+                and ReceiverDemand.non_scalar_receivers(sources, calls[index - offset].values, sites)
+                and confirmed(sources, calls, more, start, offset)
+    }.
+
+/**
+ * An independent library can supply the call tables when the entire
+ * ordered suffix matches. Recheck the new application once and keep
+ * the exact package that proved its receiver types.
+ */
+check_receivers(state: Inputs, reserve: Int): Option[Inputs] ->
+    // A project refresh validates every path and byte before this point.
+    // Reuse only the exact ordered graph that supplied the prior proof.
+    case state.reuse {
+        Some(CheckingReceivers(session, pending)) -> resume_receivers(session, state, pending, reserve);
+        Some(CheckingSuffix(session, active, pending)) -> resume_suffix(session, state, active, pending, reserve);
+        Some(PreviousRoot(checked)) where state.scans == 0 and state.sources == checked.#raw ->
+            Some(state {receivers: [], checked: Some(checked)});
+        // An invalid edit cannot change the receiver owners of an
+        // independent library. Keep its proof even when the new root
+        // fails to type check, so its error cannot trigger scalar imports.
+        Some(PreparedGraph(_, _)) where state.proven_suffix(state.receivers) ->
+            Some(state {receivers: []});
+        Some(PreparedGraph(snapshot, prior)) where state.scans == 0 ->
+            when {
+                [source | libraries] <- state.sources;
+                true <- same_platform(libraries, snapshot.sources);
+                // Recheck the edited root before using any of its receiver
+                // proofs. Keep the updated catalog alongside the call tables.
+                Some(Ok({package, next, _})) <- case {prior, snapshot.linked} {
+                    {Some(previous), _} -> Some(relink(source, snapshot, previous));
+                    {None, Some(library)} -> Some(attach(source, snapshot, library));
+                    _ -> None
+                };
+                true <- confirmed(package.sources, package.calls, state.receivers)
+            } else { _ -> fresh_receivers(state, reserve) };
+            Some(state {receivers: [], reuse: Some(AttachedGraph(package, next))});
+        _ -> fresh_receivers(state, reserve)
+    }.
+
+fresh_receivers(state: Inputs, reserve: Int): Option[Inputs] ->
+    when {
+        Ok(session) <- begin_link(ProjectFiles(state.sources, 0, Some(1), state.scans))
+    } else { _ -> None };
+    resume_receivers(session, state, state.receivers.reverse(), reserve).
 
 /**
  * Scalar providers normally precede explicit imports. Restore that
  * address order from the already parsed documents when a provisional
  * walk discovers scalar demand. Never open a second filesystem view.
  */
-(state: Inputs) scalar_order(root: String, limits: Limits, index: LibraryIndex): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
+scalar_order(state: Inputs, root: String, limits: Limits, index: LibraryIndex): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
     let source = state.sources[0];
     let files = ProjectFiles(state.sources, 0, Some(1), state.scans);
     let seen = Set[String]();
     let _root = seen.add(source.path);
     let ordered = inputs([source], seen, files.by_path());
     when {
-        Ok({next, eager}) <- Platform.dependencies(source, root, index, true);
-        Ok({done, final, _}) <- libraries(root, limits, ordered {pending: None, cached_only: true}, [eager.paths], next, -1);
+        Ok({next, eager}) <- Platform.dependencies(source, root, index, true, state.probe);
+        Ok({done, final, _}) <- libraries(root, limits, ordered {pending: None, cached_only: true, probe: state.probe}, [eager.paths], next, -1);
         true <- done.scans == 0 and done.sources.length() == state.sources.length()
     } else {
         Err(issue) -> Err(issue);
@@ -679,32 +959,33 @@ accepted_file(path: String, origin: Option[SourceRoot]): Bool ->
  * Count only new modules. A negative count runs to completion.
  */
 libraries(root: String, limits: Limits, state: Inputs, stack: List[List[String]],
-    index: LibraryIndex, remaining: Int): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
+    index: LibraryIndex, remaining: Int, reserve: Int = 0): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
     case stack {
         [] -> case state.pending {
-            Some(groups) where not state.receivers.is_empty() -> case state.check_receivers() {
-                Some(checked) -> Ok({state {receivers: [], checked: Some(checked)}, index, []});
-                None -> libraries(root, limits, state {pending: None}, groups.reverse(), index, remaining)
+            Some(groups) where not state.receivers.is_empty() -> if {
+                reserve > 0 and Execution.remaining_fuel() < reserve -> Ok({state, index, []});
+                _ -> case check_receivers(state, reserve) {
+                    Some(checked) -> Ok({checked, index, []});
+                    None -> libraries(root, limits, state {pending: None, reuse: None}, groups.reverse(), index, remaining, reserve)
+                }
             };
-            None where not state.receivers.is_empty() -> state.scalar_order(root, limits, index);
+            None where not state.receivers.is_empty() -> scalar_order(state, root, limits, index);
             _ -> Ok({state, index, []})
         };
-        [[] | rest] -> libraries(root, limits, state, rest, index, remaining);
+        [[] | rest] -> libraries(root, limits, state, rest, index, remaining, reserve);
         [[path | more] | rest] ->
             let tail = if { more.is_empty() -> rest; _ -> [more | rest] };
             if {
                 state.seen.contains(path) or not accepted_file(path, None) ->
-                    libraries(root, limits, state, tail, index, remaining);
+                    libraries(root, limits, state, tail, index, remaining, reserve);
                 remaining == 0 -> Ok({state, index, stack});
                 _ -> when {
-                    Ok(next) <- state.load_file(path, limits, None);
+                    Ok(next) <- load_file(state, path, limits, None);
                     source <- next.sources[state.sources.length()];
-                    Ok({discovered, imports}) <- Platform.dependencies(source, root, index, state.pending == None)
-                } else {
-                    Err(issue) -> Err(issue)
-                };
-                let {expanded, stack} = next.expand(imports, tail);
-                libraries(root, limits, expanded, stack, discovered, remaining - 1)
+                    Ok({discovered, imports}) <- Platform.dependencies(source, root, index, state.pending == None, state.probe, state.standalone)
+                } else { Err(issue) };
+                let {expanded, stack} = expand_imports(next, imports, tail);
+                libraries(root, limits, expanded, stack, discovered, remaining - 1, reserve)
             }
     }.
 
@@ -714,6 +995,7 @@ libraries(root: String, limits: Limits, state: Inputs, stack: List[List[String]]
  * A resumed scan never lists a completed directory again.
  */
 pub struct RootScan {
+    service: ServiceSettings,
     #roots: List[SourceRoot],
     #application: Option[List[SourceRoot]],
     #entries: Int = 0,
@@ -722,79 +1004,117 @@ pub struct RootScan {
     #file: Option[LibraryFile] = None,
     #limits: Limits,
     #state: Inputs,
+
+    impl {
+        pub complete(): Bool ->
+            #application == None and #roots.is_empty() and #files.is_empty().
+
+        load(path: String): Result[Inputs, Failure] ->
+            let state = #state;
+            case #file {
+                None -> load_file(state, path, #limits, #origin);
+                Some(file) -> case file.finish() {
+                    Err(issue) -> Err(issue);
+                    Ok(source) -> admit(state, source, state.scans + 1, #origin)
+                }
+            }.
+
+        start_platform(root: String, prepared: Option[LibrarySnapshot]): Result[PlatformScan, Failure] ->
+            when { true <- complete() and #state.sources.length() > #entries } else {
+                _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
+            };
+            let state = #state;
+            let {initial, index} = case prepared {
+                Some(library) -> {state {cached: library.files(), refresh: false}, library.index};
+                _ -> {state, LibraryIndex()}
+            };
+            let walk = LibraryWalk {#root: root, #limits: #limits, #imports: LibraryPlan(), #state: initial, #index: index, #stack: []};
+            let project = PlatformScan {#walk: walk, #entries: #entries, #boundary: state.sources.length()};
+            project.schedule().
+
+        pub platform(root: String): Result[PlatformScan, Failure] ->
+            start_platform(root, None).
+
+        collect(platform: Option[String], prepared: Option[LibrarySnapshot]): Result[ProjectFiles, Failure] ->
+            let state = #state;
+            case platform {
+                None where state.sources.length() <= #entries -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
+                None -> Ok(ProjectFiles(state.sources, #entries, None, state.scans));
+                Some(root) ->
+                    when { Ok(next) <- start_platform(root, prepared) } else { Err(issue) };
+                    next.finish()
+            }.
+
+        revised(roots: List[SourceRoot] = #roots, application: Option[List[SourceRoot]] = #application,
+            entries: Int = #entries, files: List[String] = #files, origin: Option[SourceRoot] = #origin,
+            file: Option[LibraryFile] = #file, state: Inputs = #state): RootScan ->
+            RootScan {service, #roots: roots, #application: application, #entries: entries,
+                #files: files, #origin: origin, #file: file, #limits: #limits, #state: state}.
+
+        /**
+         * Keep the current path at the front until analysis and namespace
+         * validation both succeed. An idle resume cannot consume its bytes.
+         * Only fresh project scans are exposed to callers. Refreshes and
+         * custom parsers continue through the ordinary input policy.
+         */
+        pub window(): Result[RootScan, Failure] ->
+            when { Ok(next) <- advance(0) } else { Err(issue) };
+            when { [path | _] <- next.#files } else { _ -> Ok(next) };
+            when {
+                Ok(file) <- case next.#file {
+                    None -> LibraryFile.scan(path, next.#limits);
+                    Some(pending) -> Ok(pending)
+                }
+            } else { Err(issue) };
+            let cursor = file.advance();
+            let paused = next {#file: Some(cursor)};
+            if { cursor.ready() -> paused.advance(1); _ -> Ok(paused) }.
+
+        /**
+         * Only accepted, previously unseen files spend the allowance. The
+         * ordinary driver drains the same cursor in one pass with a negative limit.
+         */
+        pub advance(files: Int): Result[RootScan, Failure] ->
+            case #files {
+                [path | more] ->
+                    if {
+                        #state.seen.contains(path) or not accepted_file(path, #origin) ->
+                            let rest = revised(files = more, file = None);
+                            rest.advance(files);
+                        files == 0 -> Ok(revised());
+                        _ -> when { Ok(next) <- load(path) } else { Err(issue) };
+                            let updated = revised(files = more, file = None, state = next);
+                            updated.advance(if { files < 0 -> files; _ -> files - 1 })
+                    };
+                [] -> case #roots {
+                    [] -> case #application {
+                        Some(roots) ->
+                            let next = revised(roots = roots, entries = #state.sources.length(), application = None);
+                            next.advance(files);
+                        None -> Ok(revised())
+                    };
+                    [root | more] ->
+                        when { Ok(paths) <- root.files() } else { Err(issue) };
+                        let next = revised(roots = more, files = paths, origin = Some(root));
+                        next.advance(files)
+                }
+            }.
+
+        pub finish(platform: Option[String]): Result[ProjectFiles, Failure] ->
+            when { Ok(done) <- advance(-1) } else { Err(issue) };
+            done.collect(platform, None).
+    }
 }.
 
-start_roots(paths: List[String], testing: Bool, limits: Limits, initial: Inputs): Result[RootScan, Failure] ->
-    when { Ok(plan) <- Discovery.plan(paths, testing, limits) } else { Err(issue) -> Err(issue) };
-    Ok(RootScan {#roots: plan.libraries, #application: Some(plan.application), #limits: limits, #state: initial}).
+start_roots(paths: List[String], testing: Bool, limits: Limits, initial: Inputs, wasm: Bool = false, runtime: Option[String] = None): Result[RootScan, Failure] ->
+    when { Ok(roots) <- plan_roots(paths, testing, limits) } else { Err(issue) };
+    Ok(root_scan(roots.for_sql(wasm).with_runtime(runtime), limits, initial)).
 
-pub project_roots(paths: List[String], testing: Bool, limits: Limits): Result[RootScan, Failure] ->
-    start_roots(paths, testing, limits, inputs([], Set[String](), Map[SourcePath, Source]())).
+root_scan(roots: Plan, limits: Limits, initial: Inputs): RootScan ->
+    RootScan {service: roots.service, #roots: roots.libraries, #application: Some(roots.application), #limits: limits, #state: initial}.
 
-pub (scan: RootScan) complete(): Bool ->
-    scan.#application == None and scan.#roots.is_empty() and scan.#files.is_empty().
-
-/**
- * Keep the current path at the front until analysis and namespace
- * validation both succeed. An idle resume cannot consume its bytes.
- * Only fresh project scans are exposed to callers. Refreshes and
- * custom parsers continue through the ordinary input policy.
- */
-pub (scan: RootScan) window(): Result[RootScan, Failure] ->
-    when { Ok(next) <- scan.advance(0) } else { Err(issue) -> Err(issue) };
-    when { [path | _] <- next.#files } else { _ -> Ok(next) };
-    when {
-        Ok(file) <- case next.#file {
-            None -> LibraryFile.scan(path, next.#limits);
-            Some(pending) -> Ok(pending)
-        }
-    } else { Err(issue) -> Err(issue) };
-    let cursor = file.advance();
-    let paused = next {#file: Some(cursor)};
-    if { cursor.ready() -> paused.advance(1); _ -> Ok(paused) }.
-
-(scan: RootScan) load(path: String): Result[Inputs, Failure] ->
-    let state = scan.#state;
-    case scan.#file {
-        None -> state.load_file(path, scan.#limits, scan.#origin);
-        Some(file) -> case file.finish() {
-            Err(issue) -> Err(issue);
-            Ok(source) -> state.admit(source, state.scans + 1, scan.#origin)
-        }
-    }.
-
-/**
- * Only accepted, previously unseen files spend the allowance. The
- * ordinary driver drains the same cursor in one pass with a negative limit.
- */
-pub (scan: RootScan) advance(files: Int): Result[RootScan, Failure] ->
-    case scan.#files {
-        [path | more] ->
-            let rest = scan {#files: more, #file: None};
-            if {
-                scan.#state.seen.contains(path) or not accepted_file(path, scan.#origin) -> rest.advance(files);
-                files == 0 -> Ok(scan);
-                _ -> when { Ok(next) <- scan.load(path) } else { Err(issue) -> Err(issue) };
-                    let updated = rest {#state: next};
-                    updated.advance(if { files < 0 -> files; _ -> files - 1 })
-            };
-        [] -> case scan.#roots {
-            [] -> case scan.#application {
-                Some(roots) ->
-                    let next = scan {#roots: roots, #entries: scan.#state.sources.length(), #application: None};
-                    next.advance(files);
-                None -> Ok(scan)
-            };
-            [root | more] ->
-                let result = if {
-                    root.path.ends_with(".terls") and root.namespace == None -> Ok([root.path]);
-                    _ -> Directory.files_recursive(root.path)
-                };
-                when { Ok(paths) <- result } else { _ -> Err(Failure(root.path, DiagnosticCode.PACKAGE_ROOT)) };
-                let next = scan {#roots: more, #files: paths, #origin: Some(root)};
-                next.advance(files)
-        }
-    }.
+pub project_roots(paths: List[String], testing: Bool, limits: Limits, wasm: Bool = false, runtime: Option[String] = None): Result[RootScan, Failure] ->
+    start_roots(paths, testing, limits, inputs([], Set[String](), Map[SourcePath, Source]()), wasm, runtime).
 
 /**
  * Drain the imports of each explicit source before its next sibling.
@@ -805,78 +1125,65 @@ pub struct PlatformScan {
     #entries: Int,
     #at: Int = 0,
     #boundary: Int,
+
+    impl {
+        pub complete(): Bool -> #at == #boundary and #walk.discovered().
+
+        revised(walk: LibraryWalk = #walk, at: Int = #at): PlatformScan ->
+            PlatformScan {#walk: walk, #entries: #entries, #at: at, #boundary: #boundary}.
+
+        schedule(): Result[PlatformScan, Failure] ->
+            let walk = #walk;
+            let state = walk.#state;
+            if {
+                not walk.discovered() or #at >= #boundary -> Ok(revised());
+                _ -> when {
+                    Ok({index, imports}) <- Platform.dependencies(state.sources[#at], walk.#root, walk.#index,
+                        state.pending == None, state.probe, #boundary == 1)
+                } else { Err(issue) };
+                let {expanded, paths} = expand_imports(state {standalone: #boundary == 1}, imports, []);
+                // Remove duplicates before exposing the next file to scan_next.
+                when {
+                    Ok({scheduled, _, stack}) <- libraries(walk.#root, walk.#limits, expanded, paths, index, 0)
+                } else { Err(issue) };
+                let next = revised(walk {#state: scheduled, #stack: stack, #index: index}, #at + 1);
+                next.schedule()
+            }.
+
+        pub scan_next(): Result[PlatformScan, Failure] ->
+            when { Ok(walk) <- #walk.scan_next() } else { Err(issue) };
+            Ok(revised(walk)).
+
+        pub window(): Result[PlatformScan, Failure] ->
+            when {
+                false <- complete();
+                Ok(scanned) <- #walk.scan_next();
+                Ok({walk, _}) <- scanned.prepare_file()
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Ok(revised())
+            };
+            let next = revised(walk);
+            next.schedule().
+
+        pub advance(files: Int): Result[PlatformScan, Failure] ->
+            if {
+                files == 0 or complete() -> Ok(revised());
+                _ -> when {
+                    Ok(walk) <- #walk.consume(files);
+                    current <- revised(walk);
+                    Ok(next) <- current.schedule()
+                } else { Err(issue) };
+                let added = walk.#state.sources.length() - #walk.#state.sources.length();
+                next.advance(if { files < 0 -> files; _ -> files - added })
+            }.
+
+        pub finish(): Result[ProjectFiles, Failure] ->
+            when { Ok(done) <- advance(-1) } else { Err(issue) };
+            let state = done.#walk.#state;
+            Ok(ProjectFiles(state.sources, done.#entries, Some(done.#boundary), state.scans, state.checked)).
+    }
 }.
-
-(scan: PlatformScan) schedule(): Result[PlatformScan, Failure] ->
-    let walk = scan.#walk;
-    let state = walk.#state;
-    if {
-        not walk.discovered() or scan.#at >= scan.#boundary -> Ok(scan);
-        _ -> when {
-            Ok({index, imports}) <- if {
-                scan.#boundary == 1 -> ReceiverDemand.plan(state.sources[scan.#at], walk.#root, walk.#index, state.pending == None);
-                _ -> Platform.dependencies(state.sources[scan.#at], walk.#root, walk.#index, state.pending == None)
-            }
-        } else { Err(issue) -> Err(issue) };
-        let {expanded, paths} = (state {receivers: imports.receivers}).expand(imports, []);
-        // Remove duplicates before exposing the next file to scan_next.
-        when {
-            Ok({scheduled, _, stack}) <- libraries(walk.#root, walk.#limits, expanded, paths, index, 0)
-        } else { Err(issue) -> Err(issue) };
-        let next = scan {#walk: walk {#state: scheduled, #stack: stack, #index: index}, #at: scan.#at + 1};
-        next.schedule()
-    }.
-
-(scan: RootScan) start_platform(root: String, prepared: Option[LibrarySnapshot]): Result[PlatformScan, Failure] ->
-    when { true <- scan.complete() and scan.#state.sources.length() > scan.#entries } else {
-        _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
-    };
-    let state = scan.#state;
-    let {initial, index} = case prepared {
-        Some(library) -> {state {cached: library.files(), refresh: false}, library.index};
-        _ -> {state, LibraryIndex()}
-    };
-    let walk = LibraryWalk {#root: root, #limits: scan.#limits, #imports: LibraryPlan(), #state: initial, #index: index, #stack: []};
-    let project = PlatformScan {#walk: walk, #entries: scan.#entries, #boundary: state.sources.length()};
-    project.schedule().
-
-pub (scan: RootScan) platform(root: String): Result[PlatformScan, Failure] ->
-    scan.start_platform(root, None).
-
-pub (scan: PlatformScan) complete(): Bool -> scan.#at == scan.#boundary and scan.#walk.discovered().
-
-pub (scan: PlatformScan) scan_next(): Result[PlatformScan, Failure] ->
-    when { Ok(walk) <- scan.#walk.scan_next() } else { Err(issue) -> Err(issue) };
-    Ok(scan {#walk: walk}).
-
-pub (scan: PlatformScan) window(): Result[PlatformScan, Failure] ->
-    when {
-        false <- scan.complete();
-        Ok(scanned) <- scan.#walk.scan_next();
-        Ok({walk, _}) <- scanned.prepare_file()
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Ok(scan)
-    };
-    let next = scan {#walk: walk};
-    next.schedule().
-
-pub (scan: PlatformScan) advance(files: Int): Result[PlatformScan, Failure] ->
-    if {
-        files == 0 or scan.complete() -> Ok(scan);
-        _ -> when {
-            Ok(walk) <- scan.#walk.consume(files);
-            current <- scan {#walk: walk};
-            Ok(next) <- current.schedule()
-        } else { Err(issue) -> Err(issue) };
-        let added = walk.#state.sources.length() - scan.#walk.#state.sources.length();
-        next.advance(if { files < 0 -> files; _ -> files - added })
-    }.
-
-pub (scan: PlatformScan) finish(): Result[ProjectFiles, Failure] ->
-    when { Ok(done) <- scan.advance(-1) } else { Err(issue) -> Err(issue) };
-    let state = done.#walk.#state;
-    Ok(ProjectFiles(state.sources, done.#entries, Some(done.#boundary), state.scans, state.checked)).
 
 pub discover(roots: List[String], platform: Option[String], testing: Bool, limits: Limits,
     previous: Option[ProjectFiles]): Result[ProjectFiles, Failure] ->
@@ -891,42 +1198,32 @@ pub discover(roots: List[String], platform: Option[String], testing: Bool, limit
 pub discover_inputs(roots: List[String], platform: Option[String], testing: Bool, limits: Limits,
     previous: Option[ProjectFiles], prepared: Option[LibrarySnapshot]): Result[ProjectFiles, Failure] ->
     let cached = case previous { None -> Map[SourcePath, Source](); Some(project) -> project.by_path() };
-    let initial = Inputs {sources: [], seen: Set[String](), cached, refresh: true};
+    let base = Inputs {sources: [], seen: Set[String](), cached, refresh: true};
+    let initial = case previous {
+        Some(project) -> case project.checked { Some(root) -> base {reuse: Some(PreviousRoot(root))}; None -> base };
+        None -> base
+    };
     let library = if { previous == None -> prepared; _ -> None };
     project_inputs(roots, platform, testing, limits, initial, library).
 
 /**
- * A trusted parser may own the single bounded read of each source.
- * The driver retains manifest validation, source identity, dependency
- * discovery, scope checks and ordering. Never retry a failed worker.
+ * The trusted planner supplies manifest order and captured listings.
+ * The parser owns each bounded read. The driver enforces namespaces,
+ * source identity and dependency order. Never retry a failed worker.
  * No callback survives discovery or crosses into a linked package.
  */
-pub discover_parsed(roots: List[String], platform: Option[String], testing: Bool, limits: Limits,
-    parse: (String, Limits) -> Result[Source, Failure]): Result[ProjectFiles, Failure] ->
-    let initial = Inputs {sources: [], seen: Set[String](), cached: Map[SourcePath, Source](), parser: Some(parse)};
-    project_inputs(roots, platform, testing, limits, initial, None).
+pub discover_parsed(roots: Plan, platform: Option[String], limits: Limits,
+    parse: (String, Limits) -> Result[Source, Failure], probe: Option[LibraryProbe] = None): Result[ProjectFiles, Failure] ->
+    let initial = Inputs {sources: [], seen: Set[String](), cached: Map[SourcePath, Source](), parser: Some(parse), probe};
+    root_scan(roots, limits, initial).finish(platform).
 
 project_inputs(roots: List[String], platform: Option[String], testing: Bool, limits: Limits,
     initial: Inputs, prepared: Option[LibrarySnapshot]): Result[ProjectFiles, Failure] ->
     when {
         Ok(start) <- start_roots(roots, testing, limits, initial);
         Ok(done) <- start.advance(-1)
-    } else { Err(issue) -> Err(issue) };
+    } else { Err(issue) };
     done.collect(platform, prepared).
-
-(scan: RootScan) collect(platform: Option[String], prepared: Option[LibrarySnapshot]): Result[ProjectFiles, Failure] ->
-    let state = scan.#state;
-    case platform {
-        None where state.sources.length() <= scan.#entries -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY));
-        None -> Ok(ProjectFiles(state.sources, scan.#entries, None, state.scans));
-        Some(root) ->
-            when { Ok(next) <- scan.start_platform(root, prepared) } else { Err(issue) -> Err(issue) };
-            next.finish()
-    }.
-
-pub (scan: RootScan) finish(platform: Option[String]): Result[ProjectFiles, Failure] ->
-    when { Ok(done) <- scan.advance(-1) } else { Err(issue) -> Err(issue) };
-    done.collect(platform, None).
 
 pub link_project(files: ProjectFiles, prior: Option[Package]): Result[Package, Failure] ->
     case resume_root(files) {
@@ -1009,17 +1306,15 @@ relink(source: Source, snapshot: LibrarySnapshot, previous: Package): Result[{Pa
         Err(issue) -> Err(issue);
         _ -> fresh_link(source, next, previous)
     };
-    when { Ok(checked) <- link_scope(local) } else { Err(issue) -> Err(issue) };
+    when { Ok(checked) <- link_scope(local) } else { Err(issue) };
     let scopes = [checked | retained];
-    let context = Context(sources, 0, scopes, layouts);
+    let context = checked_context(local {layouts}, scopes);
     when {
         Ok({calls, fresh, relocation, reused_resolution}) <- recheck_application(context, previous, application, tables, change);
-        Ok({_, _, plans}) <- EffectSession(context, calls, previous.platform_start, fresh).finish()
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    let mailboxes = plan(context, calls, previous.platform_start);
-    let package = previous {sources, outgoing, scopes, calls, plans, mailboxes, relocation, reused_resolution, fresh, linked_modules: 1};
+        Ok({linked, _, plans}) <- EffectSession(context, calls, previous.platform_start, fresh).finish()
+    } else { Err(issue) };
+    let mailboxes = plan(linked, calls, previous.platform_start);
+    let package = previous {sources: linked.sources, outgoing, scopes, calls, plans, mailboxes, relocation, reused_resolution, fresh, linked_modules: 1};
     Ok({package, next, true}).
 
 /**
@@ -1038,12 +1333,10 @@ attach(source: Source, snapshot: LibrarySnapshot, library: LinkedLibrary): Resul
             };
             None -> index_modules(sources, 0, Catalog())
         };
-        Ok({graph, visible}) <- connect(sources, 0, library, catalog, 0, Some(1), [], [], Map[Int, List[Int]]());
-        Ok(context) <- graph.parameters(visible);
-        Ok(package) <- graph.resolve(context, sources, None, library)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+        Ok({graph, scopes}) <- connect(sources, 0, library, ImportIndex(catalog), 0, Some(1), [], [], None);
+        Ok(visible) <- graph.declarations(sources, scopes, library);
+        Ok(package) <- resolve_graph(graph, visible, sources, None, library)
+    } else { Err(issue) };
     Ok({package, snapshot {linked: None}, true}).
 
 /**
@@ -1105,117 +1398,187 @@ pub struct LibraryWalk {
     #index: LibraryIndex,
     #stack: List[List[String]],
     #file: Option[LibraryFile] = None,
+    #edges: Option[{Graph, List[Scope]}] = None,
     #prior_probes: Int = 0,
+
+    impl {
+        pub scan_reserve(): Int ->
+            case #file {
+                Some(file) -> file.reserve;
+                None where not #state.cached.is_empty() -> 610000;
+                None ->
+                    let estimate = 155000 + 16 * #state.nodes;
+                    if { estimate < 610000 -> estimate; _ -> 610000 }
+            }.
+
+        pub discovered(): Bool -> #stack.is_empty() and #state.receivers.is_empty().
+
+        resume(files: Int, reserve: Int = 0): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
+            let state = #state;
+            when {
+                Some(file) <- #file;
+                Ok(source) <- file.finish()
+            } else {
+                None -> libraries(#root, #limits, state, #stack, #index, files, reserve);
+                Err(issue) -> Err(issue)
+            };
+            // Supply the parsed file only for this walk. Its ordered source
+            // slot now owns it. Do not retain both copies at the next handoff.
+            let cached = state.cached;
+            let _saved = cached.put(SourcePath(source.path), source);
+            let ready = state {cached, scans: state.scans + 1};
+            libraries(#root, #limits, ready, #stack, #index, files, reserve).
+
+        pub scopes(): Result[LibraryScopes, Failure] ->
+            when {
+                Ok({state, index, _}) <- resume(-1);
+                [_ | sources] <- state.sources;
+                Ok(plan) <- case #edges {
+                    None -> connections(ProjectFiles(state.sources, 0, Some(1), state.scans + 1, state.checked));
+                    Some({graph, scopes}) -> case graph.declarations(state.sources, scopes, LinkedLibrary(state.sources.length())) {
+                        Ok(context) -> Ok(Connected(graph, context));
+                        Err(issue) -> Err(issue)
+                    }
+                }
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
+            };
+            let prepared = prepared_sources(plan);
+            let inputs = LibraryInputs(index, #imports, state.cached, sources, prepared, state.scans, index.probes() - #prior_probes);
+            Ok(LibraryScopes {#plan: plan, #inputs: inputs}).
+
+        revised(state: Inputs = #state, index: LibraryIndex = #index,
+            stack: List[List[String]] = #stack, file: Option[LibraryFile] = #file): LibraryWalk ->
+            LibraryWalk {#root: #root, #limits: #limits, #imports: #imports, #state: state, #index: index,
+                #stack: stack, #file: file, #edges: #edges, #prior_probes: #prior_probes}.
+
+        /**
+         * Stop before parsing the next new module. The ordinary dependency
+         * walk skips duplicates and empty frames, including at a zero budget.
+         * A cached source needs no input and still occupies its original slot.
+         */
+        pub scan_next(): Result[LibraryWalk, Failure] ->
+            when {
+                false <- #stack.is_empty();
+                None <- #file;
+                Ok({state, _, stack}) <- libraries(#root, #limits, #state, #stack, #index, 0)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Ok(revised())
+            };
+            let ready = revised(state, stack = stack);
+            case stack {
+                [[path | _] | _] where not state.cached.contains_key(SourcePath(path)) ->
+                    when { Ok(file) <- LibraryFile.scan(path, #limits, ready.scan_reserve()) } else { Err(issue) };
+                    Ok(ready {#file: Some(file)});
+                _ -> Ok(ready)
+            }.
+
+        /**
+         * Keep a partial module private to this walk until it has been analyzed.
+         * A pending file still occupies its original position in the import stack.
+         */
+        pub prepare_file(): Result[{LibraryWalk, Bool}, Failure] ->
+            let pending = case #file {
+                None -> revised();
+                Some(file) -> revised(file = Some(file.advance()))
+            };
+            let ready = case pending.#file { Some(file) -> file.ready(); None -> true };
+            if {
+                not ready -> Ok({pending, false});
+                // Leave room to capture the partial link session between launches.
+                _ -> case pending.consume(1, 720000) {
+                    Ok(next) -> Ok({next, not next.#stack.is_empty() or next.discovered()});
+                    Err(issue) -> Err(issue)
+                }
+            }.
+
+        pub advance(files: Int): Result[LibraryWalk, Failure] ->
+            if { files <= 0 -> Ok(revised()); _ -> consume(files) }.
+
+        consume(files: Int, reserve: Int = 0): Result[LibraryWalk, Failure] ->
+            if {
+                discovered() -> Ok(revised());
+                _ -> when {
+                    Ok({state, index, stack}) <- resume(files, reserve)
+                } else { Err(issue) };
+                Ok(revised(state {cached: #state.cached}, index, stack, None))
+            }.
+
+        // End discovery before retaining the edges. The sources list already
+        // owns every selected file, so keep only unused files in the cache.
+        pub prepare_imports(): Result[LibraryWalk, Failure] ->
+            when { Ok({state, index, _}) <- resume(-1) } else { Err(issue) };
+            let ready = revised(state, index, [], None);
+            when {
+                None <- state.checked;
+                Ok(catalog) <- index_modules(state.sources, 0, Catalog());
+                Ok(edges) <- connect(state.sources, 0, LinkedLibrary(state.sources.length()), ImportIndex(catalog), 0, Some(1), [], [], None)
+            } else {
+                Some(_) -> Ok(ready);
+                Err(issue) -> Err(issue)
+            };
+            let cache = unused_files(state.sources, state.cached);
+            Ok(ready {#state: state {cached: cache}, #edges: Some(edges)}).
+    }
 }.
 
 start_inputs(source: Source, snapshot: LibrarySnapshot, imports: LibraryPlan): {Inputs, List[List[String]]} ->
     let seen = Set[String]();
     let _added = seen.add(source.path);
     let base = inputs([source], seen, snapshot.files());
-    (base {receivers: imports.receivers}).expand(imports, []).
+    expand_imports(base {standalone: true}, imports, []).
 
 pub begin_library(source: Source, platform: String, limits: Limits, snapshot: LibrarySnapshot): Result[LibraryWalk, Failure] ->
-    when { Ok({index, imports}) <- ReceiverDemand.plan(source, platform, snapshot.index, false) } else {
-        Err(issue) -> Err(issue)
-    };
+    when { Ok({index, imports}) <- Platform.dependencies(source, platform, snapshot.index, false, verify = true) } else { Err(issue) };
     let {state, stack} = start_inputs(source, snapshot, imports);
     Ok(LibraryWalk {#prior_probes: snapshot.index.probes(), #root: platform, #limits: limits, #imports: imports, #state: state, #index: index, #stack: stack}).
 
-pub (walk: LibraryWalk) discovered(): Bool -> walk.#stack.is_empty().
-
-/**
- * Stop before parsing the next new module. The ordinary dependency
- * walk skips duplicates and empty frames, including at a zero budget.
- * A cached source needs no input and still occupies its original slot.
- */
-pub (walk: LibraryWalk) scan_next(): Result[LibraryWalk, Failure] ->
-    when {
-        None <- walk.#file;
-        Ok({state, _, stack}) <- libraries(walk.#root, walk.#limits, walk.#state, walk.#stack, walk.#index, 0)
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Ok(walk)
-    };
-    let ready = walk {#state: state, #stack: stack};
-    case stack {
-        [[path | _] | _] where not state.cached.contains_key(SourcePath(path)) ->
-            when { Ok(file) <- LibraryFile.scan(path, walk.#limits) } else { Err(issue) -> Err(issue) };
-            Ok(ready {#file: Some(file)});
-        _ -> Ok(ready)
-    }.
-
-/**
- * Keep a partial module private to this walk until it has been analyzed.
- * A pending file still occupies its original position in the import stack.
- */
-pub (walk: LibraryWalk) prepare_file(): Result[{LibraryWalk, Bool}, Failure] ->
-    let pending = case walk.#file {
-        None -> walk;
-        Some(file) -> walk {#file: Some(file.advance())}
-    };
-    let ready = case pending.#file { Some(file) -> file.ready(); None -> true };
-    if {
-        not ready -> Ok({pending, false});
-        _ -> case pending.advance(1) {
-            Ok(next) -> Ok({next, true});
-            Err(issue) -> Err(issue)
-        }
-    }.
-
-(walk: LibraryWalk) resume(files: Int): Result[{Inputs, LibraryIndex, List[List[String]]}, Failure] ->
-    let state = walk.#state;
-    when {
-        Some(file) <- walk.#file;
-        Ok(source) <- file.finish()
-    } else {
-        None -> libraries(walk.#root, walk.#limits, state, walk.#stack, walk.#index, files);
-        Err(issue) -> Err(issue)
-    };
-    // Supply the parsed file only for this walk. Its ordered source
-    // slot now owns it. Do not retain both copies at the next handoff.
-    let cached = state.cached;
-    let _saved = cached.put(SourcePath(source.path), source);
-    let ready = state {cached, scans: state.scans + 1};
-    libraries(walk.#root, walk.#limits, ready, walk.#stack, walk.#index, files).
-
-pub (walk: LibraryWalk) advance(files: Int): Result[LibraryWalk, Failure] ->
-    if { files <= 0 -> Ok(walk); _ -> walk.consume(files) }.
-
-(walk: LibraryWalk) consume(files: Int): Result[LibraryWalk, Failure] ->
-    if {
-        walk.discovered() -> Ok(walk);
-        _ -> when {
-            Ok({state, index, stack}) <- walk.resume(files)
-        } else {
-            Err(issue) -> Err(issue)
-        };
-        Ok(walk {#state: state {cached: walk.#state.cached}, #index: index, #stack: stack, #file: None})
-    }.
+// Only cold walks own exactly their ordered prefix. On a cache hit
+// additional files can still be reachable through the snapshot.
 
 pub struct LibraryScopes {
-    #plan: Plan,
+    #plan: LinkPlan,
     #inputs: LibraryInputs,
+    #linked: List[Scope] = [],
+
+    impl {
+        /**
+         * This is the prepared syntax, before any call table is published. Pair
+         * it with the inputs that retain the unmodified dependency documents.
+         */
+        pub documents(): {List[Source], LibraryInputs} ->
+            {prepared_sources(#plan), #inputs}.
+
+        pub start_link(): Result[{LinkSession, LibraryInputs}, Failure] ->
+            when { Ok(link) <- start(#plan, #linked) } else { Err(issue) };
+            Ok({link, #inputs}).
+
+        pub prepare_parameters(reserve: Int): Result[{LibraryScopes, Bool}, Failure] ->
+            case #plan {
+                Resumed(_) -> Ok({LibraryScopes {#plan: #plan, #inputs: #inputs, #linked: #linked}, true});
+                Connected(graph, visible) -> when {
+                    Ok(linked) <- link_parameters(visible.sources, visible.scopes, visible.layouts, graph.reuse, #linked, reserve)
+                } else { Err(issue) };
+                Ok({LibraryScopes {#plan: #plan, #inputs: #inputs, #linked: linked}, linked.length() == visible.sources.length()})
+            }.
+    }
 }.
 
-pub (walk: LibraryWalk) scopes(): Result[LibraryScopes, Failure] ->
-    when {
-        Ok({state, index, _}) <- walk.resume(-1);
-        [_ | sources] <- state.sources;
-        Ok(plan) <- connections(ProjectFiles(state.sources, 0, Some(1), state.scans + 1, state.checked))
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
-    };
-    let prepared = case plan {
+prepared_sources(plan: LinkPlan): List[Source] ->
+    case plan {
         Connected(_, context) -> context.sources;
         Resumed(link) -> link.#active.context().sources
-    };
-    let inputs = LibraryInputs(index, walk.#imports, state.cached, sources, prepared, state.scans, index.probes() - walk.#prior_probes);
-    Ok(LibraryScopes {#plan: plan, #inputs: inputs}).
+    }.
 
-pub (scopes: LibraryScopes) start_link(): Result[{LinkSession, LibraryInputs}, Failure] ->
-    when { Ok(link) <- start(scopes.#plan) } else { Err(issue) -> Err(issue) };
-    Ok({link, scopes.#inputs}).
+unused_files(sources: List[Source], cache: Map[SourcePath, Source]): Map[SourcePath, Source] ->
+    case sources {
+        [] -> cache;
+        [source | more] where not cache.is_empty() ->
+            (cache.remove(SourcePath(source.path)); unused_files(more, cache));
+        _ -> cache
+    }.
 
 /**
  * Recompute the application's explicit and implicit imports on every
@@ -1224,19 +1587,21 @@ pub (scopes: LibraryScopes) start_link(): Result[{LinkSession, LibraryInputs}, F
  */
 pub link_snapshot(source: Source, platform: String, limits: Limits, snapshot: LibrarySnapshot, prior: Option[Package]): Result[{Package, LibrarySnapshot, Bool}, Failure] ->
     when {
-        Ok({index, imports}) <- ReceiverDemand.plan(source, platform, snapshot.index, false)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+        Ok({index, imports}) <- Platform.dependencies(source, platform, snapshot.index, false, verify = true)
+    } else { Err(issue) };
     let ready = if { prior == None -> detached(source, platform, snapshot); _ -> None };
     case {ready, prior} {
         {Some(library), None} where imports.receivers.is_empty() and snapshot.imports == imports -> attach(source, snapshot {index}, library);
-        {_, Some(previous)} where imports.receivers.is_empty() and snapshot.reusable(platform, previous.sources[0].path, source.path, imports) ->
+        {_, Some(previous)} where imports.receivers.is_empty() and LibrarySnapshot.reusable(snapshot, platform, previous.sources[0].path, source.path, imports) ->
             relink(source, snapshot {index}, previous);
         _ ->
             when {
                 {initial, stack} <- start_inputs(source, snapshot, imports);
-                Ok({state, discovered, _}) <- libraries(platform, limits, initial, stack, index, -1);
+                walk <- if {
+                    ready == None and prior == None -> initial;
+                    _ -> initial {reuse: Some(PreparedGraph(snapshot, prior))}
+                };
+                Ok({state, discovered, _}) <- libraries(platform, limits, walk, stack, index, -1);
                 [_ | libraries] <- state.sources
             } else {
                 Err(issue) -> Err(issue);
@@ -1245,13 +1610,14 @@ pub link_snapshot(source: Source, platform: String, limits: Limits, snapshot: Li
             // Different root lists can discover the same ordered closure.
             // Compare all module identities after the walk, before building
             // any scope. A permutation changes addresses and is a miss.
-            case {ready, prior} {
-                {_, Some(previous)} where not imports.receivers.is_empty() and same_platform(libraries, snapshot.sources) ->
+            case {state.reuse, ready, prior} {
+                {Some(AttachedGraph(package, next)), _, _} -> Ok({package, next {index: discovered, imports}, true});
+                {_, _, Some(previous)} where not imports.receivers.is_empty() and same_platform(libraries, snapshot.sources) ->
                     relink(source, snapshot {index: discovered, imports}, previous);
-                {Some(library), _} where same_platform(libraries, snapshot.sources) ->
+                {_, Some(library), _} where same_platform(libraries, snapshot.sources) ->
                     attach(source, snapshot {index: discovered, imports}, library);
                 _ ->
-                    let next = snapshot.discovered(discovered, imports, libraries);
+                    let next = LibrarySnapshot.discovered(snapshot, discovered, imports, libraries);
                     case trimmed(next, snapshot.sources, ready) {
                         Some({shorter, kept}) -> attach(source, shorter, kept);
                         None -> case link_project(ProjectFiles(state.sources, 0, Some(1), state.scans, state.checked), prior) {
@@ -1290,7 +1656,3 @@ affected(incoming: Map[Int, List[Int]], pending: List[Int], seen: Set[Int], resu
                 affected(incoming, next, seen, result)
         }
     }.
-
-pub (package: Package) dependents(changed: List[Int]): List[Int] ->
-    let {_, ordered} = affected(package.incoming, changed, Set[Int](), []);
-    ordered.

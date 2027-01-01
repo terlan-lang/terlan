@@ -1,7 +1,7 @@
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.test.Test.{assert_equal}.
-import std.vm.Bytes.{Bytes, InvalidUtf8, TruncatedUtf8, concat, from_list, from_utf8, utf8_decoder}.
+import std.vm.Bytes.{Bytes, InvalidUtf8, TruncatedUtf8, concat, from_int64_be, from_list, from_utf8, utf8_decoder}.
 
 module std.vm.BytesTest.
 
@@ -32,6 +32,58 @@ pub byte_search_stays_on_compact_buffers(): Bool ->
 @test
 pub all_ascii_whitespace_has_no_content_index(): Bool ->
     assert_equal(-1, from_list([9, 10, 13, 32]).first_non_ascii_whitespace()).
+
+@test
+pub binary_patterns_cover_empty_longer_and_overlapping_needles(): Bool ->
+    let empty = from_list([]);
+    let packet = from_list([0, 255, 0, 255, 0, 255, 1]);
+    let suffix = from_list([0, 255, 0, 255, 1]);
+    empty.starts_with(empty) and empty.contains(empty)
+        and packet.starts_with(empty) and packet.contains(empty)
+        and not empty.starts_with(packet) and not empty.contains(packet)
+        and packet.starts_with(packet) and packet.contains(packet)
+        and not packet.starts_with(suffix) and packet.contains(suffix)
+        and not packet.contains(from_list([255, 0, 255, 0, 1]))
+        and not packet.contains(from_list([0, 255, 0, 255, 0, 255, 2]))
+        and from_utf8("ababaababaca").contains(from_utf8("ababaca")).
+
+check_position(base: Bytes, at: Int, expected: Bytes, absent: Bytes): Bool ->
+    if {
+        at == base.length() -> not base.contains(expected);
+        _ ->
+            let tail = base.slice(at + 1, base.length() - at - 1);
+            let input = base.slice(0, at).concat(expected).concat(tail);
+            input.contains(expected) and not input.contains(absent)
+                and check_position(base, at + 1, expected, absent)
+    }.
+
+@test
+pub octets_match_in_full_and_overlapping_blocks(): Bool ->
+    let buffer = from_utf8("012345678901234567890123456789012345678901234");
+    check_position(buffer.slice(0, 6), 0, from_list([0]), from_list([128]))
+        and check_position(buffer.slice(0, 7), 0, from_list([128]), from_list([0]))
+        and check_position(buffer.slice(0, 8), 0, from_list([1]), from_list([129]))
+        and check_position(buffer.slice(0, 21), 0, from_list([255]), from_list([127]))
+        and check_position(buffer.slice(0, 22), 0, from_list([127]), from_list([255]))
+        and check_position(buffer, 0, from_list([92]), from_list([220])).
+
+@test
+pub search_preserves_unaligned_little_endian_fields(): Bool ->
+    let packet = from_list([0xaf, 0xed, 0xfe, 0xff]);
+    packet.contains(from_list([0xed, 0xfe]))
+        and packet.read_uint_le(4, 12) == 0xdfe
+        and packet.read_int_le(4, 12) == -514
+        and packet.read_int_le(16, 16) == -2
+        and packet.read_int_le(8, 1) == -1.
+
+@test
+pub whitespace_skips_only_space_tab_lf_and_cr(): Bool ->
+    from_list([]).first_non_ascii_whitespace() == -1
+        and from_list([9, 10, 13, 32, 0]).first_non_ascii_whitespace() == 4
+        and from_list([11, 32]).first_non_ascii_whitespace() == 0
+        and from_list([32, 12]).first_non_ascii_whitespace() == 1
+        and from_list([10, 255]).first_non_ascii_whitespace() == 1
+        and from_list([194, 160]).first_non_ascii_whitespace() == 0.
 
 @test
 pub byte_slice_accepts_start_middle_and_end_boundaries(): Bool ->
@@ -101,3 +153,9 @@ pub independent_decoders_retain_only_their_own_partial_scalar(): Bool ->
         _ -> false
     };
     true.
+
+@test
+pub network_words_preserve_the_sign_bit_and_both_halves(): Bool ->
+    from_int64_be(-1) == from_list([255, 255, 255, 255, 255, 255, 255, 255])
+        and from_int64_be(-9223372036854775807 - 1) == from_list([128, 0, 0, 0, 0, 0, 0, 0])
+        and from_int64_be(0x0123456789abcdef) == from_list([1, 35, 69, 103, 137, 171, 205, 239]).

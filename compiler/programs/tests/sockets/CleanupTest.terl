@@ -1,0 +1,65 @@
+import std.collections.Set.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.vm.ExecutionLimits.{slot_bytes}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Run more iterations than the host's 64 slots. A leaked listener or
+ * stream on any path will prevent a subsequent loopback exchange.
+ */
+module sockets.CleanupTest.
+
+repeat(program: Program, launch: Launch, count: Int): Bool ->
+    when { true <- count > 0 } else { _ -> true };
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.run_entry(entry, launch);
+        true <- done.value == BoolValue(true);
+        Ok(one) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 1, None).result;
+        true <- one == done;
+        // Each socket request ends a turn, independently of the instruction quantum.
+        Err(early) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 256, Some(1)).result;
+        Err(accepted) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 256, Some(4)).result;
+        Err(partial) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 256, Some(5)).result;
+        Err(sent) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 256, Some(6)).result;
+        Err(late) <- program.run_sliced(entry.address, launch, done.steps, 32, done.allocated_bytes, 256, Some(7)).result;
+        Some(before) <- early.remaining;
+        Some(ready) <- accepted.remaining;
+        Some(prefix) <- partial.remaining;
+        Some(written) <- sent.remaining;
+        Some(after) <- late.remaining;
+        true <- early.issue.code == TrapCode.CANCELLED and late.issue.code == TrapCode.CANCELLED;
+        true <- accepted.issue.code == TrapCode.CANCELLED and partial.issue.code == TrapCode.CANCELLED and sent.issue.code == TrapCode.CANCELLED;
+        true <- before.fuel > ready.fuel and ready.fuel > prefix.fuel and prefix.fuel > written.fuel and written.fuel > after.fuel;
+        true <- before.bytes > ready.bytes and ready.bytes > prefix.bytes and prefix.bytes > written.bytes;
+        true <- after.bytes == written.bytes - 2 * slot_bytes() - 3;
+        // The socket has returned three bytes, but only two can be admitted.
+        short <- done.allocated_bytes - after.bytes - 1;
+        Err(limit) <- program.run_sliced(entry.address, launch, done.steps, 32, short, 1, None).result;
+        Err(stopped) <- program.run_sliced(entry.address, launch, done.steps, 32, short, 256, Some(7)).result;
+        true <- limit.issue.code == TrapCode.LIMIT and stopped == limit;
+        Some(left) <- limit.remaining;
+        true <- left.bytes == 2 and left.fuel == after.fuel;
+        // Exhaust the guest allowance immediately after the first send.
+        fuel <- done.steps - prefix.fuel;
+        Err(empty) <- program.run_sliced(entry.address, launch, fuel, 32, done.allocated_bytes, 1, None).result;
+        Err(packed) <- program.run_sliced(entry.address, launch, fuel, 32, done.allocated_bytes, 256, None).result;
+        true <- empty.issue.code == TrapCode.FUEL and packed == empty;
+        Some(final) <- empty.remaining;
+        true <- final.fuel == 0 and final.bytes == prefix.bytes
+    } else { _ -> false };
+    repeat(program, launch, count - 1).
+
+@test
+pub cancellation_returns_all_listener_and_stream_slots(): Bool ->
+    when {
+        Ok(data) <- File.read_bytes_bounded("client.bin", 4194304);
+        Some({program, false}) <- ImageDecoder.decode(data)
+    } else { _ -> false };
+    repeat(program, Launch([], tcp = Set[Int](0x7f000001)), 65).

@@ -15,10 +15,12 @@ import std.js.Dom.{CookieList}.
  */
 module std.js.Dom.CookieChangeEventInit.
 
-pub opaque type CookieChangeEventInit.
+pub opaque type CookieChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub changed(): Option[CookieList].
 
-@compiler.intrinsic
-pub (receiver: CookieChangeEventInit) changed(): Option[CookieList].
-
-@compiler.intrinsic
-pub (receiver: CookieChangeEventInit) deleted(): Option[CookieList].
+        @compiler.intrinsic
+        pub deleted(): Option[CookieList].
+    }
+}.

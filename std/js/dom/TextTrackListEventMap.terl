@@ -14,13 +14,15 @@ import std.js.Dom.{TrackEvent}.
  */
 module std.js.Dom.TextTrackListEventMap.
 
-pub opaque type TextTrackListEventMap.
+pub opaque type TextTrackListEventMap {
+    impl {
+        @compiler.intrinsic
+        pub addtrack(): TrackEvent.
 
-@compiler.intrinsic
-pub (receiver: TextTrackListEventMap) addtrack(): TrackEvent.
+        @compiler.intrinsic
+        pub change(): std.js.Dom.Event.
 
-@compiler.intrinsic
-pub (receiver: TextTrackListEventMap) change(): std.js.Dom.Event.
-
-@compiler.intrinsic
-pub (receiver: TextTrackListEventMap) removetrack(): TrackEvent.
+        @compiler.intrinsic
+        pub removetrack(): TrackEvent.
+    }
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.SubmitEventInit.
 
-pub opaque type SubmitEventInit.
-
-@compiler.intrinsic
-pub (receiver: SubmitEventInit) submitter(): std.core.Option[std.js.Dom.HTMLElement].
+pub opaque type SubmitEventInit {
+    impl {
+        @compiler.intrinsic
+        pub submitter(): std.core.Option[std.js.Dom.HTMLElement].
+    }
+}.

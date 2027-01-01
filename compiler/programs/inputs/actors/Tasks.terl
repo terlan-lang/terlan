@@ -1,0 +1,34 @@
+import std.core.Result.{Ok}.
+import std.core.{Effect, Task}.
+import std.vm.{Message, Process}.
+
+/**
+ * Make the order and number of callback executions observable through
+ * the shared mailbox. Both observers must park before publication.
+ */
+module actors.Tasks.
+
+shared(): Bool ->
+    let owner = Process.current[Int]();
+    let work = Task.deferred[List[String]](() ->
+        let trigger = Process.receive[Bool]().unwrap();
+        _ <- owner.send(Message.wrap[Int](2));
+        _ <- Process.timer(1).sleep();
+        if { trigger and Process.current[Int]() == owner -> ["same", "actor"]; _ -> [] });
+    _ <- owner.send(Message.wrap[Int](1));
+    let first = Task.spawn(() -> work.result());
+    let second = Task.spawn(() -> work.result());
+    _ <- Process.current[Bool]().send(Message.wrap[Bool](true));
+    let expected = Ok(["same", "actor"]);
+    let joined = first.result() == Ok(expected) and second.result() == Ok(expected);
+    _ <- owner.send(Message.wrap[Int](3));
+    joined and work.result() == expected and Process.receive[Int]().unwrap() == 1
+        and Process.receive[Int]().unwrap() == 2 and Process.receive[Int]().unwrap() == 3.
+
+cancel(): Int -> Effect.cancelled[Int]().run().
+
+pub main(): Bool ->
+    let _cancelled = Task.spawn(cancel);
+    let _lazy = Task.deferred(cancel);
+    _ <- Process.yield_now();
+    shared().

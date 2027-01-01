@@ -12,10 +12,12 @@
  */
 module std.js.Dom.AesCtrParams.
 
-pub opaque type AesCtrParams.
+pub opaque type AesCtrParams {
+    impl {
+        @compiler.intrinsic
+        pub counter(): std.js.Dom.BufferSource.
 
-@compiler.intrinsic
-pub (receiver: AesCtrParams) counter(): std.js.Dom.BufferSource.
-
-@compiler.intrinsic
-pub (receiver: AesCtrParams) length(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
+    }
+}.

@@ -1,0 +1,51 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.system.Process.
+import std.system.Process.{BatchOutput, BatchRequest, Command, FramedOutput, FramedRequest, Output, ProcessError}.
+
+/**
+ * Cross a typed call boundary before observing each process result.
+ * The launch grant must apply equally to qualified and receiver calls.
+ */
+module system.ProcessCalls.
+
+qualified(command: Command): Result[Output, ProcessError] ->
+    Process.run(command).
+
+receiver(command: Command): Result[Output, ProcessError] ->
+    command.run().
+
+batch(request: BatchRequest): Result[BatchOutput, ProcessError] ->
+    request.run_many().
+
+framed(request: FramedRequest): Result[FramedOutput, ProcessError] ->
+    request.run_length_framed().
+
+pub main(): String ->
+    let command = Process.command("/bin/echo").with_arguments(["hello"]);
+    let first = qualified(command);
+    let second = receiver(command);
+    let grouped = batch(Process.batch([command], 1));
+    let script = "read line; printf 'Content-Length: 2\\r\\n\\r\\nok'";
+    let child = Process.command("/bin/sh").with_arguments(["-c", script]);
+    let reply = framed(child.length_framed([Process.exchange("request\n", 1)], "Content-Length"));
+    case {first, second, grouped, reply} {
+        {Ok(a), Ok(b), Ok(group), Ok(session)} ->
+            when {
+                [item] <- group.completions;
+                Some(c) <- item.output;
+                true <- a.stdout == "hello\n" and b.stdout == a.stdout and c.stdout == a.stdout;
+                true <- session.frames == ["ok"] and session.status == 0
+            } else { _ -> "bad-output" };
+            "granted";
+        {Err(a), Err(b), Ok(group), Err(d)} ->
+            when {
+                [item] <- group.completions;
+                None <- item.output;
+                Some(c) <- item.error;
+                true <- a.message == "process execution not granted";
+                true <- a.message == b.message and a.message == c.message and a.message == d.message
+            } else { _ -> "bad-error" };
+            "denied";
+        _ -> "inconsistent"
+    }.

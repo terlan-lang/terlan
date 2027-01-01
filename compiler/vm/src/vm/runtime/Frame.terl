@@ -3,20 +3,19 @@ import std.core.Float.{FloatArithmeticError, from_string}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import std.crypto.Hash.
-import std.io.{Console, File}.
+import std.crypto.Entropy.
+import std.io.{Console, ConsoleInput, File}.
 import std.system.{Child, Environment, Platform}.
 import std.time.Clock.
 import std.vm.{BitString, Bytes}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Primitive.{Primitive}.
-import vm.executable.{Binding, Function, FunctionTable, Instruction, Variants}.
+import vm.executable.{Binding, Function, FunctionTable, Instruction, Primitive, Variants}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue, symbol, tagged, tuple}.
 import vm.runtime.Transfer.{check_transfer}.
 import vm.runtime.Trap.{Trap, TrapIssue, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{Closure, FileAccess, JsonAccess, Launch, ListRoot, OrderedIndex, Ownership, PackedBits, Remaining, State, ValueFields}.
+import vm.runtime.{Closure, FileAccess, JsonAccess, Launch, ManagedList, OrderedIndex, Ownership, PackedBits, Remaining, State, StateSchema, TermEncoder, ValueIdentity}.
 
 /**
  * Evaluate operations in one call frame with the current launch grants.
@@ -28,220 +27,713 @@ pub struct Frame {
     functions: FunctionTable,
     address: {Int, Int},
     body: Function,
+    entry_override: Bool = false,
+
+    impl {
+        pub capture(item: Instruction, state: State, ids: List[Int], captured: Map[Int, RuntimeValue]): Result[State, Trap] ->
+            case ids {
+                [] -> case item.target {
+                    Some(local_address) -> Ok(state.with_value(ClosureValue(Closure(local_address, captured))));
+                    None -> Err(invalid(address))
+                };
+                [id | more] -> case state.locals.get(id) {
+                    Some(local) -> (captured.put(id, local); capture(item, state, more, captured));
+                    None -> Err(invalid(address))
+                }
+            }.
+
+        pub local_record(item: Instruction, state: State, slots: List[Int], fields: List[RuntimeValue]): Result[State, Trap] ->
+            case slots {
+                [] -> case item.target {
+                    Some(key) -> Ok(state.with_value(RecordValue(key, fields)));
+                    None -> Ok(state.with_value(StructuralValue(fields)))
+                };
+                [slot | more] -> case state.locals.get(slot) {
+                    Some(field) -> (fields.push(field); local_record(item, state, more, fields));
+                    None -> Err(invalid(address))
+                }
+            }.
+
+        pack_bytes(item: Instruction, state: State, root: ManagedList[RuntimeValue], octets: List[Int]): Result[State, Trap] ->
+            case root.split() {
+                None -> Ok(state.allocated(BytesValue(Bytes.from_list(octets)), octets.length()));
+                Some({IntValue(n), more}) where n >= 0 and n <= 255 ->
+                    let _byte = octets.push(n);
+                    pack_bytes(item, state, more, octets);
+                _ -> Err(trap(item, state, TrapCode.OCTET))
+            }.
+
+        pub nullary(item: Instruction, binding: Binding, state: State): Result[State, Trap] ->
+            case binding.operation {
+                Primitive.BYTE_SEARCH_TRAP -> Err(trap(item, state, TrapCode.BYTE_SEARCH));
+                Primitive.SCALAR_TRAP -> Err(trap(item, state, TrapCode.UTF8));
+                Primitive.MONOTONIC_NS -> Ok(state.with_value(IntValue(Clock.monotonic_time_ns())).sample(launch.profile, address, item, None));
+                Primitive.UNIX_NS -> Ok(state.with_value(IntValue(Clock.unix_time_ns())));
+                Primitive.YIELD_NOW -> case item.unit() {
+                    Some(unit) -> Ok(state.with_value(symbol(unit)));
+                    None -> Err(invalid(address))
+                };
+                Primitive.SUPPORTS_ISOLATION -> Ok(state.with_value(BoolValue(false)));
+                Primitive.REMAINING_FUEL -> Ok(state.with_value(IntValue(state.fuel)));
+                Primitive.HOST_SYSTEM -> Ok(state.with_value(StringValue(Platform.current().operating_system)));
+                Primitive.HOST_ARCHITECTURE -> Ok(state.with_value(StringValue(Platform.current().architecture)));
+                Primitive.CURRENT_DIRECTORY ->
+                    let directory = Environment.current_directory();
+                    let size = directory.byte_size();
+                    if {
+                        size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                        _ -> Ok(state.allocated(StringValue(directory), size))
+                    };
+                Primitive.ARG_COUNT -> Ok(state.with_value(IntValue(launch.arguments.length())));
+                _ -> primitive(item, binding, [], state)
+            }.
+
+        primitive(item: Instruction, binding: Binding, args: List[RuntimeValue], state: State): Result[State, Trap] ->
+            case {binding.operation, args} {
+                {operation, [StringValue(text)]} where Primitive.console(operation) -> case item.unit() {
+                    None -> Err(invalid(address));
+                    Some(unit) ->
+                        let _written = if {
+                            operation == Primitive.PRINT_LINE -> Console.println(text);
+                            _ -> Console.eprintln(text)
+                        };
+                        Ok(state.with_value(symbol(unit)))
+                };
+                {Primitive.ENCODE_TERM, [value, IntValue(maximum), BytesValue(layout)]} ->
+                    when {
+                        true <- layout.length() <= state.fuel;
+                        Ok(visits) <- check_transfer(value, state.fuel - layout.length(), TrapCode.PAYLOAD_VALUE)
+                    } else {
+                        Err(code) -> Err(trap(item, state, code));
+                        _ -> Err(trap(item, state, TrapCode.FUEL))
+                    };
+                    when { Some(schema) <- StateSchema.decode(layout) } else { _ -> Err(trap(item, state, TrapCode.PAYLOAD_VALUE)) };
+                    let cost = visits + layout.length();
+                    let space = if { maximum < state.bytes -> maximum; _ -> state.bytes };
+                    let bound = if { space < state.fuel - cost -> space; _ -> state.fuel - cost };
+                    case TermEncoder.bounded(schema, value, bound) {
+                        None where bound < space -> Err(trap(item, state, TrapCode.FUEL));
+                        None where space < maximum -> Err(trap(item, state, TrapCode.LIMIT));
+                        None -> Ok(State.charge(state, cost, 0).with_value(BytesValue(Bytes.from_list([]))));
+                        Some(bytes) -> Ok(State.charge(state, cost + bytes.length(), 0).allocated(BytesValue(bytes), bytes.length()))
+                    };
+                {Primitive.FIRST_REFERENCES, [ListValue(data)]} ->
+                    let count = data.length();
+                    when {
+                        true <- count <= state.fuel;
+                        Ok(reserved) <- state.reserve_slots(address, item, count)
+                    } else {
+                        Err(issue) -> Err(issue);
+                        _ -> Err(trap(item, state, TrapCode.FUEL))
+                    };
+                    let roots = Ownership.first_references(data.snapshot());
+                    Ok(State.charge(reserved, count, 0).with_value(ListValue(roots)));
+                {Primitive.INTEGER_TAG, [IntValue(_)]} -> Ok(state.with_value(BoolValue(true)));
+                {Primitive.INTEGER_TAG, [_]} -> Ok(state.with_value(BoolValue(false)));
+                {Primitive.SAME_ALLOCATION, [left, right]} ->
+                    Ok(state.with_value(BoolValue(Ownership.shared(left, right))));
+                {op, [value]} where Primitive.measures_value(op) -> case Ownership.measure(value, op == Primitive.RETAINED_SIZE, state.fuel) {
+                    Err(code) -> Err(trap(item, state, code));
+                    Ok({size, cost}) -> Ok(State.charge(state, cost, 0).with_value(IntValue(size)))
+                };
+                {kind, [reason]} where kind == Primitive.FAILURE_REASON or kind == Primitive.SEAL_VALUE ->
+                    let rejected = if { kind == Primitive.SEAL_VALUE -> TrapCode.PAYLOAD_VALUE; _ -> TrapCode.FAILURE_VALUE };
+                    case check_transfer(reason, state.fuel, rejected) {
+                        Err(code) -> Err(trap(item, state, code));
+                        Ok(cost) -> Ok(State.charge(state, cost, 0).with_value(reason))
+                    };
+                {Primitive.POSITIVE_DESCRIPTOR, [IntValue(code)]} where code > 0 -> Ok(state.with_value(IntValue(code)));
+                {Primitive.EXIT_FAILURE, [reason]} -> case check_transfer(reason, state.fuel, TrapCode.FAILURE_VALUE) {
+                    Err(code) -> Err(trap(item, state, code));
+                    Ok(cost) ->
+                        let issue = TrapIssue(TrapCode.FAILED, item.start, item.stop, None, Some(reason));
+                        Err(Trap(address, issue, Remaining(state.fuel - cost, state.bytes), state.profile))
+                };
+                {Primitive.ISOLATE, [ClosureValue(_)]} -> case binding.variants {
+                    Some(tags) -> Ok(state.with_value(symbol(tags.absent)));
+                    None -> Err(invalid(address))
+                };
+                {Primitive.ARG_GET, [IntValue(index)]} ->
+                    let args = launch.arguments;
+                    let selected = if { index < 0 or index >= args.length() -> None; _ -> Some(args[index]) };
+                    optional_text(item, state, binding.variants, selected);
+                {Primitive.CHILD_BATCH, [ListValue(commands), BoolValue(stop), IntValue(limit)]} ->
+                    capture_group(item, state, commands, stop, limit);
+                {Primitive.CHILD_OBSERVE, [StringValue(argv), StringValue(env), StringValue(cwd), StringValue(input), IntValue(timeout), IntValue(limit)]} ->
+                    when { Ok(ready) <- state.reserve_slots(address, item, 7) } else { Err(issue) };
+                    let {status, output, errors, owner, child, spawned, reaped} = if {
+                        launch.processes -> Child.observe(argv, env, cwd, input, timeout, limit);
+                        _ -> {-6, Bytes.from_list([]), Bytes.from_list([]), 0, 0, 0, 0}
+                    };
+                    let size = output.length() + errors.length();
+                    if {
+                        size > ready.bytes -> Err(trap(item, ready, TrapCode.LIMIT));
+                        _ -> Ok(ready.allocated(tuple([IntValue(status), BytesValue(output), BytesValue(errors),
+                            IntValue(owner), IntValue(child), IntValue(spawned), IntValue(reaped)]), size))
+                    };
+                {Primitive.CHILD_CAPTURE, [StringValue(argv), StringValue(env), StringValue(cwd), StringValue(input), IntValue(timeout), IntValue(limit)]} ->
+                    when { Ok(ready) <- state.reserve_slots(address, item, 3) } else { Err(issue) };
+                    let {status, output, errors} = if {
+                        launch.processes -> Child.capture(argv, env, cwd, input, timeout, limit);
+                        _ -> {-6, Bytes.from_list([]), Bytes.from_list([])}
+                    };
+                    let size = output.length() + errors.length();
+                    if {
+                        size > ready.bytes -> Err(trap(item, ready, TrapCode.LIMIT));
+                        _ -> Ok(ready.allocated(tuple([IntValue(status), BytesValue(output), BytesValue(errors)]), size))
+                    };
+                {Primitive.ENVIRONMENT_GET, [StringValue(key)]} ->
+                    optional_text(item, state, binding.variants, launch.environment.get(key));
+                {Primitive.FLOAT_PARSE, [StringValue(text)]} -> case binding.variants {
+                    None -> Err(invalid(address));
+                    Some(tags) -> case from_string(text) {
+                        Some(n) -> Ok(state.with_value(tagged(tags.present, [FloatValue(n)])));
+                        None -> Ok(state.with_value(symbol(tags.absent)))
+                    }
+                };
+                {Primitive.ATOM_TEXT, [AtomValue(name)]} -> Ok(state.with_value(StringValue(name.text)));
+                {Primitive.FLOAT_EXP, [FloatValue(n)]} -> floating(item, state, n.checked_exp());
+                {Primitive.FLOAT_EXPM1, [FloatValue(n)]} -> floating(item, state, n.checked_expm1());
+                {Primitive.FLOAT_LOG, [FloatValue(n)]} -> floating(item, state, n.checked_log());
+                {Primitive.FLOAT_ATAN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.atan())));
+                {Primitive.FLOAT_SQRT, [FloatValue(n)]} -> floating(item, state, n.checked_sqrt());
+                {Primitive.FLOAT_LOG2, [FloatValue(n)]} -> floating(item, state, n.checked_log2());
+                {Primitive.FLOAT_LOG10, [FloatValue(n)]} -> floating(item, state, n.checked_log10());
+                {Primitive.FLOAT_CBRT, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.cbrt())));
+                {Primitive.FLOAT_SIN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.sin())));
+                {Primitive.FLOAT_COS, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.cos())));
+                {Primitive.FLOAT_TAN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.tan())));
+                {Primitive.FLOAT_ASIN, [FloatValue(n)]} -> floating(item, state, n.checked_asin());
+                {Primitive.FLOAT_ACOS, [FloatValue(n)]} -> floating(item, state, n.checked_acos());
+                {Primitive.FLOAT_SINH, [FloatValue(n)]} -> floating(item, state, n.checked_sinh());
+                {Primitive.FLOAT_COSH, [FloatValue(n)]} -> floating(item, state, n.checked_cosh());
+                {Primitive.FLOAT_TANH, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.tanh())));
+                {Primitive.FLOAT_ASINH, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.asinh())));
+                {Primitive.FLOAT_ACOSH, [FloatValue(n)]} -> floating(item, state, n.checked_acosh());
+                {Primitive.FLOAT_ATANH, [FloatValue(n)]} -> floating(item, state, n.checked_atanh());
+                {Primitive.FLOAT_EXP2, [FloatValue(n)]} -> floating(item, state, n.checked_exp2());
+                {Primitive.FLOAT_LOG1P, [FloatValue(n)]} -> floating(item, state, n.checked_log1p());
+                {Primitive.FLOAT_POW, [FloatValue(x), FloatValue(y)]} -> floating(item, state, x.checked_pow(y));
+                {Primitive.FLOAT_ATAN2, [FloatValue(x), FloatValue(y)]} -> Ok(state.with_value(FloatValue(x.atan2(y))));
+                {Primitive.FLOAT_HYPOT, [FloatValue(x), FloatValue(y)]} -> floating(item, state, x.checked_hypot(y));
+                {Primitive.FLOAT_TO_INT_EXACT, [FloatValue(n)]} -> case binding.variants {
+                    None -> Err(invalid(address));
+                    Some(tags) -> case n.to_int_exact() {
+                        Some(integer) -> Ok(state.with_value(tagged(tags.present, [IntValue(integer)])));
+                        None -> Ok(state.with_value(symbol(tags.absent)))
+                    }
+                };
+                {Primitive.FLOAT_TEXT, [FloatValue(n)]} ->
+                    let text = n.to_string();
+                    if {
+                        text.byte_size() > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                        _ -> Ok(state.allocated(StringValue(text), text.byte_size()))
+                    };
+                {Primitive.BITS_PACK, [BytesValue(data), IntValue(width)]} ->
+                    bit_range(item, state, PackedBits.from_bytes(data), 0, width);
+                {Primitive.BITS_SLICE, [BitsValue(bits), IntValue(start), IntValue(width)]} ->
+                    bit_range(item, state, bits, start, width);
+                {Primitive.BITS_JOIN, [BitsValue(left), BitsValue(right)]} -> join_bits(item, state, left, right);
+                {Primitive.BITS_FROM_UINT_BE, [IntValue(n), IntValue(width)]} ->
+                    encode_integer(item, state, n, width, false, false);
+                {Primitive.BITS_FROM_INT_BE, [IntValue(n), IntValue(width)]} ->
+                    encode_integer(item, state, n, width, true, false);
+                {Primitive.BITS_FROM_UINT_LE, [IntValue(n), IntValue(width)]} ->
+                    encode_integer(item, state, n, width, false, true);
+                {Primitive.BITS_FROM_INT_LE, [IntValue(n), IntValue(width)]} ->
+                    encode_integer(item, state, n, width, true, true);
+                {Primitive.BITS_TO_UINT_BE, [BitsValue(bits)]} ->
+                    decode_integer(item, state, bits, false, false);
+                {Primitive.BITS_TO_INT_BE, [BitsValue(bits)]} ->
+                    decode_integer(item, state, bits, true, false);
+                {Primitive.BITS_TO_UINT_LE, [BitsValue(bits)]} ->
+                    decode_integer(item, state, bits, false, true);
+                {Primitive.BITS_TO_INT_LE, [BitsValue(bits)]} ->
+                    decode_integer(item, state, bits, true, true);
+                {Primitive.BITS_SCALAR, [IntValue(n)]} -> encode_scalar(item, state, n);
+                {Primitive.BITS_LENGTH, [BitsValue(bits)]} -> Ok(state.with_value(IntValue(bits.width)));
+                {Primitive.BITS_SIZE, [BitsValue(bits)]} -> Ok(state.with_value(IntValue(bits.data.length())));
+                {Primitive.BITS_ALIGNED, [BitsValue(bits)]} -> Ok(state.with_value(BoolValue(bits.aligned())));
+                {Primitive.BITS_BYTES, [BitsValue(bits)]} -> if {
+                    not bits.aligned() -> Err(trap(item, state, TrapCode.INDEX));
+                    bits.data.length() > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                    _ -> Ok(state.allocated(BytesValue(bits.data), bits.data.length()))
+                };
+                {Primitive.BYTES_TEXT, [StringValue(text)]} -> if {
+                    text.byte_size() > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                    _ -> Ok(state.allocated(BytesValue(Bytes.from_utf8(text)), text.byte_size()))
+                };
+                {Primitive.BYTES_PACK, [ListValue(root)]} -> if {
+                    root.length() > state.fuel -> Err(trap(item, state, TrapCode.FUEL));
+                    root.length() > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                    _ ->
+                        let next = State.charge(state, root.length(), 0);
+                        pack_bytes(item, next, root, [])
+                };
+                {Primitive.INPUT_LINE, [IntValue(limit)]} ->
+                    when { Some(tags) <- binding.variants } else { _ -> Err(invalid(address)) };
+                    if {
+                        limit < 1 or limit > 1_048_576 -> Ok(state.with_value(symbol(tags.absent)));
+                        _ -> case ConsoleInput.read(limit) {
+                            None -> Ok(state.with_value(symbol(tags.absent)));
+                            Some(bytes) ->
+                                let size = bytes.length();
+                                if {
+                                    size > state.fuel -> Err(trap(item, state, TrapCode.FUEL));
+                                    size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                                    _ -> Ok(State.charge(state, size, 0).allocated(tagged(tags.present, [BytesValue(bytes)]), size))
+                                }
+                        }
+                    };
+                {Primitive.ENTROPY, [IntValue(count)]} ->
+                    when { Some(tags) <- binding.variants } else { _ -> Err(invalid(address)) };
+                    if {
+                        count < 1 or count > 4096 -> Ok(state.with_value(symbol(tags.absent)));
+                        count > state.fuel -> Err(trap(item, state, TrapCode.FUEL));
+                        count > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                        _ ->
+                            let ready = State.charge(state, count, 0);
+                            case Entropy.try_bytes(count) {
+                                None -> Ok(ready.with_value(symbol(tags.absent)));
+                                Some(bytes) -> Ok(ready.allocated(tagged(tags.present, [BytesValue(bytes)]), count))
+                            }
+                    };
+                {Primitive.BYTES_DIGEST, [BytesValue(bytes)]} ->
+                    let chunks = (bytes.length() + 16_383) div 16_384;
+                    if {
+                        state.bytes < 64 -> Err(trap(item, state, TrapCode.LIMIT));
+                        state.fuel < chunks -> Err(trap(item, state, TrapCode.FUEL));
+                        _ -> Ok(State.charge(state, chunks, 64).with_value(StringValue(bytes.sha256())))
+                    };
+                {Primitive.BYTES_SIZE, [BytesValue(bytes)]} -> Ok(state.with_value(IntValue(bytes.length())));
+                {op, [BytesValue(bytes), IntValue(offset), IntValue(width)]}
+                    where op == Primitive.BYTES_UNSIGNED or op == Primitive.BYTES_SIGNED -> if {
+                        offset < 0 or width <= 0 or width > 63 or offset > bytes.length() * 8 - width ->
+                            Err(trap(item, state, TrapCode.INDEX));
+                        op == Primitive.BYTES_SIGNED -> Ok(state.with_value(IntValue(bytes.read_int_be(offset, width))));
+                        _ -> Ok(state.with_value(IntValue(bytes.read_uint_be(offset, width))))
+                    };
+                {Primitive.BYTES_PREFIX, [BytesValue(bytes)]} -> decode_prefix(item, state, bytes);
+                {Primitive.BYTES_SLICE, [BytesValue(bytes), IntValue(start), IntValue(size)]} -> if {
+                    start < 0 or size < 0 or start > bytes.length() or size > bytes.length() - start ->
+                        Err(trap(item, state, TrapCode.INDEX));
+                    // Reuse a complete immutable view after checking both bounds.
+                    size == bytes.length() -> Ok(state.with_value(BytesValue(bytes)));
+                    size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                    _ -> Ok(state.allocated(BytesValue(bytes.slice(start, size)), size))
+                };
+                {Primitive.BYTES_JOIN, [BytesValue(a), BytesValue(b)]} -> if {
+                    a.length() > state.bytes - b.length() -> Err(trap(item, state, TrapCode.LIMIT));
+                    _ -> Ok(state.allocated(BytesValue(a.concat(b)), a.length() + b.length()))
+                };
+                {Primitive.FILE_EXISTS, [StringValue(path)]} -> Ok(state.with_value(BoolValue(File.exists(path))));
+                {operation, _} where Primitive.file_result(operation) -> case binding.file {
+                    Some(file) -> FileAccess(launch, address, item, file).execute(operation, args, state);
+                    None -> Err(invalid(address))
+                };
+                {Primitive.STRING_SIZE, [StringValue(text)]} -> Ok(state.with_value(IntValue(text.byte_size())));
+                {Primitive.STRING_BYTE, [StringValue(text), IntValue(index)]} -> if {
+                    index < 0 or index >= text.byte_size() -> Err(trap(item, state, TrapCode.UTF8));
+                    _ -> Ok(state.with_value(IntValue(text.utf8_byte_at(index))))
+                };
+                {Primitive.STRING_SLICE, [StringValue(text), IntValue(start), IntValue(size)]} ->
+                    slice(item, state, text, start, size);
+                {Primitive.LIST_INDEX, [ListValue(data), IntValue(index)]} -> case data.get(index) {
+                    None -> Err(trap(item, state, TrapCode.INDEX));
+                    Some(element) -> Ok(state.with_value(element))
+                };
+                {Primitive.LIST_SIZE, [ListValue(data)]} -> Ok(state.with_value(IntValue(data.length())));
+                {Primitive.LIST_APPEND, [ListValue(data), element]} -> case state.reserve_slots(address, item, 1) {
+                    Err(issue) -> Err(issue);
+                    Ok(ready) -> Ok(ready.with_value(ListValue(data.appended(element))))
+                };
+                {Primitive.MAP_FROM_LIST, [ListValue(pairs)]} -> bulk(item, state, [], true, Some(pairs));
+                {Primitive.SET_FROM_LIST, [ListValue(items)]} -> bulk(item, state, [], false, Some(items));
+                {Primitive.SET_ITEMS, items} -> bulk(item, state, items, false);
+                {Primitive.SET_CONTAINS, [SetValue(data), key]} ->
+                    Ok(state.with_value(BoolValue(data.contains_key(key))));
+                {Primitive.SET_ADD, [SetValue(data), key]} -> if {
+                    data.contains_key(key) -> updated(item, binding.destination, args[0], state);
+                    _ -> case state.reserve_slots(address, item, 1) {
+                        Err(issue) -> Err(issue);
+                        Ok(ready) -> updated(item, binding.destination, SetValue(OrderedIndex.including(data, key, [])), ready)
+                    }
+                };
+                {Primitive.SET_REMOVE, [SetValue(data), key]} ->
+                    let next = case OrderedIndex.resolve(data, key) {
+                        None -> args[0];
+                        Some(entry) -> SetValue(entry.remaining())
+                    };
+                    updated(item, binding.destination, next, state);
+                {Primitive.MAP_ENTRIES, pairs} -> bulk(item, state, pairs, true);
+                {Primitive.MAP_GET, [original, key]} -> map_result(item, binding, state, original, key, false);
+                {Primitive.MAP_TAKE, [original, key]} -> map_result(item, binding, state, original, key, true);
+                // A put owns a key/value pair and one ordered slot.
+                {Primitive.MAP_PUT, [MapValue(data), key, element]} -> case state.reserve_slots(address, item, 3) {
+                    Err(issue) -> Err(issue);
+                    Ok(ready) -> updated(item, binding.destination, MapValue(OrderedIndex.including(data, key, [key, element])), ready)
+                };
+                {operation, _} where Primitive.json_arity(operation) != None ->
+                    JsonAccess(address, item, binding).execute(state, args);
+                _ -> Err(invalid(address))
+            }.
+
+        pub construct(item: Instruction, fields: List[RuntimeValue], state: State): Result[State, Trap] ->
+            case item.target {
+                _ where item.op == Op.INTRINSIC -> case item.intrinsic() {
+                    Some(binding) -> primitive(item, binding, fields, state);
+                    None -> Err(invalid(address))
+                };
+                None where item.op == Op.RECORD_COPY -> case fields {
+                    [VariantValue(tag, data) | supplied] -> case ordered(supplied.concat(data), item.layout, []) {
+                        Some(next) -> Ok(state.with_value(VariantValue(tag, next)));
+                        None -> Err(trap(item, state, TrapCode.INVALID))
+                    };
+                    [StructuralValue(data) | supplied] ->
+                        pack_record(item, state, None, supplied.concat(data));
+                    [RecordValue(tag, data) | supplied] ->
+                        pack_record(item, state, Some(tag), supplied.concat(data));
+                    _ -> Err(invalid(address))
+                };
+                None where item.op == Op.STRUCTURAL -> pack_record(item, state, None, fields);
+                None where item.op == Op.TUPLE -> Ok(state.with_value(tuple(fields)));
+                None -> Err(invalid(address));
+                Some(tag) where item.op == Op.RECORD -> pack_record(item, state, Some(tag), fields);
+                Some(tag) -> Ok(state.with_value(tagged(tag, fields)))
+            }.
+
+        project_path(state: State, path: List[Int]): Result[State, Trap] ->
+            case path {
+                [] -> Ok(state);
+                [position | more] -> case field(state.value, position, state) {
+                    Ok(next) -> project_path(next, more);
+                    Err(issue) -> Err(issue)
+                }
+            }.
+
+        pub read_path(item: Instruction, state: State): Result[State, Trap] ->
+            when {
+                [slot | path] <- item.inputs;
+                true <- item.valid_local_path();
+                Some(root) <- state.locals.get(slot)
+            } else { _ -> Err(invalid(address)) };
+            project_path(state.with_value(root), path).
+
+        pub trap(item: Instruction, state: State, code: TrapCode): Trap ->
+            state.failure(address, item, code).
+
+        arithmetic(item: Instruction, state: State, result: Option[Int]): Result[State, Trap] ->
+            case result {
+                Some(n) -> Ok(state.with_value(IntValue(n)));
+                None -> Err(trap(item, state, TrapCode.ARITHMETIC))
+            }.
+
+        floating(item: Instruction, state: State, result: Result[Float, FloatArithmeticError]): Result[State, Trap] ->
+            case result {
+                Ok(n) -> Ok(state.with_value(FloatValue(n)));
+                Err(reason) ->
+                    let issue = TrapIssue(TrapCode.ARITHMETIC, item.start, item.stop, Some(reason));
+                    Err(Trap(address, issue, Remaining(state.fuel, state.bytes), state.profile))
+            }.
+
+        float_operation(item: Instruction, state: State, a: Float, b: Float): Result[State, Trap] ->
+            case item.operator {
+                Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
+                Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
+                Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
+                Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
+                Operator.ADD -> floating(item, state, a.checked_add(b));
+                Operator.SUB -> floating(item, state, a.checked_sub(b));
+                Operator.MUL -> floating(item, state, a.checked_mul(b));
+                Operator.SLASH -> floating(item, state, a.checked_div(b));
+                _ -> Err(invalid(address))
+            }.
+
+        pub apply(item: Instruction, lhs: RuntimeValue, state: State): Result[State, Trap] ->
+            let tag = item.operator;
+            let rhs = state.value;
+            if {
+                tag == Operator.EQUAL -> Ok(state.with_value(BoolValue(equivalent(lhs, rhs))));
+                tag == Operator.UNEQUAL -> Ok(state.with_value(BoolValue(not equivalent(lhs, rhs))));
+                _ -> case {lhs, rhs} {
+                    {FloatValue(a), FloatValue(b)} -> float_operation(item, state, a, b);
+                    {IntValue(a), FloatValue(b)} -> float_operation(item, state, a * 1.0, b);
+                    {FloatValue(a), IntValue(b)} -> float_operation(item, state, a, b * 1.0);
+                    {IntValue(a), IntValue(b)} -> case tag {
+                        Operator.ADD -> arithmetic(item, state, a.checked_add(b));
+                        Operator.SUB -> arithmetic(item, state, a.checked_sub(b));
+                        Operator.MUL -> arithmetic(item, state, a.checked_mul(b));
+                        Operator.SLASH -> arithmetic(item, state, a.checked_div(b));
+                        Operator.QUOTIENT -> arithmetic(item, state, a.checked_div(b));
+                        Operator.MODULO -> case a.checked_div(b) {
+                            None -> Err(trap(item, state, TrapCode.ARITHMETIC));
+                            Some(q) -> Ok(state.with_value(IntValue(a - q * b)))
+                        };
+                        Operator.AMP -> Ok(state.with_value(IntValue(a & b)));
+                        Operator.BAR -> Ok(state.with_value(IntValue(a | b)));
+                        Operator.XOR -> Ok(state.with_value(IntValue(a ^ b)));
+                        _ where (tag == Operator.SHL or tag == Operator.SHR) and (b < 0 or b >= 64) ->
+                            Err(trap(item, state, TrapCode.ARITHMETIC));
+                        Operator.SHL -> Ok(state.with_value(IntValue(a << b)));
+                        Operator.SHR -> Ok(state.with_value(IntValue(a >> b)));
+                        Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
+                        Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
+                        Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
+                        Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
+                        _ -> Err(invalid(address))
+                    };
+                    {StringValue(a), StringValue(b)} where tag == Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
+                    {StringValue(a), StringValue(b)} where tag == Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
+                    {StringValue(a), StringValue(b)} where tag == Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
+                    {StringValue(a), StringValue(b)} where tag == Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
+                    {StringValue(a), StringValue(b)} where tag == Operator.ADD ->
+                        let size = a.byte_size() + b.byte_size();
+                        if {
+                            size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                            _ -> Ok(state.allocated(StringValue(a + b), size))
+                        };
+                    _ -> Err(invalid(address))
+                }
+            }.
+
+        pack_record(item: Instruction, state: State, tag: Option[{Int, Int}], fields: List[RuntimeValue]): Result[State, Trap] ->
+            case {tag, ordered(fields, item.layout, [])} {
+                {Some(key), Some(data)} -> Ok(state.with_value(RecordValue(key, data)));
+                {None, Some(data)} -> Ok(state.with_value(StructuralValue(data)));
+                _ -> Err(trap(item, state, TrapCode.INVALID))
+            }.
+
+        /**
+         * A present map result owns one payload slot. Taking a key also
+         * creates the two slots of the result tuple, even on a miss.
+         * A missing key returns the original immutable root.
+         */
+        map_result(item: Instruction, binding: Binding, state: State, original: RuntimeValue,
+            key: RuntimeValue, take: Bool): Result[State, Trap] ->
+            when {
+                MapValue(data) <- original;
+                Some(tags) <- binding.variants
+            } else { _ -> Err(invalid(address)) };
+            let found = OrderedIndex.resolve(data, key);
+            let payload = case found { None -> 0; Some(_) -> 1 };
+            let slots = if { take -> payload + 2; _ -> payload };
+            when {
+                Ok(ready) <- state.reserve_slots(address, item, slots);
+                Some(result) <- case found {
+                    Some(entry) -> case entry.cell() {
+                        [_, element] -> Some(tagged(tags.present, [element]));
+                        _ -> None
+                    };
+                    None -> Some(symbol(tags.absent))
+                }
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(invalid(address))
+            };
+            if {
+                not take -> Ok(ready.with_value(result));
+                _ ->
+                    let rest = case found {
+                        None -> original;
+                        Some(entry) -> MapValue(entry.remaining())
+                    };
+                    Ok(ready.with_value(tuple([result, rest])))
+            }.
+
+        /**
+         * A bulk constructor reuses the cells owned by its input. Reserve all
+         * ordered slots before inserting the first item.
+         */
+        bulk(item: Instruction, state: State, args: List[RuntimeValue], pairs: Bool,
+            source: Option[ManagedList[RuntimeValue]] = None): Result[State, Trap] ->
+            // All arguments have completed. A skipped branch or a failed argument
+            // must never count as entry into the folded constructor.
+            let entered = case item.target {
+                Some(origin) where launch.coverage -> state {profile: state.profile.enter(origin)};
+                _ -> state
+            };
+            let count = case source { Some(root) -> root.length(); None -> args.length() };
+            when { Ok(ready) <- entered.reserve_slots(address, item, count) } else { Err(issue) };
+            let items = case source { Some(root) -> root.snapshot(); None -> args };
+            when { Some(data) <- OrderedIndex.from_values(items, pairs) } else { _ -> Err(invalid(address)) };
+            Ok(ready.with_value(if { pairs -> MapValue(data); _ -> SetValue(data) })).
+
+        pub updated(item: Instruction, destination: Option[Int], replacement: RuntimeValue, state: State): Result[State, Trap] ->
+            when {
+                Some(slot) <- destination
+            } else {
+                _ -> Err(invalid(address))
+            };
+            let locals = state.locals;
+            let _saved = locals.put(slot, replacement);
+            case item.unit() {
+                _ where item.op == Op.UPDATE -> Ok(State.with_locals(state, locals));
+                Some(unit) -> Ok(State.with_locals(state, locals).with_value(symbol(unit)));
+                None -> Err(invalid(address))
+            }.
+
+        slice(item: Instruction, state: State, text: String, start: Int, size: Int): Result[State, Trap] ->
+            if {
+                start < 0 or size < 0 or start > text.byte_size() or size > text.byte_size() - start ->
+                    Err(trap(item, state, TrapCode.UTF8));
+                not boundary(text, start) or not boundary(text, start + size) ->
+                    Err(trap(item, state, TrapCode.UTF8));
+                size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                _ -> Ok(state.allocated(StringValue(text.utf8_slice(start, size)), size))
+            }.
+
+        encode_scalar(item: Instruction, state: State, scalar: Int): Result[State, Trap] ->
+            let width = if { scalar < 128 -> 1; scalar < 2048 -> 2; scalar < 65536 -> 3; _ -> 4 };
+            if {
+                scalar < 0 or scalar > 0x10FFFF or (scalar >= 0xD800 and scalar <= 0xDFFF) ->
+                    Err(trap(item, state, TrapCode.UTF8));
+                width > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                _ -> Ok(state.allocated(BitsValue(PackedBits.from_bytes(BitString.utf8_scalar(scalar).to_bytes())), width))
+            }.
+
+        /**
+         * Preserve an incomplete final scalar for the caller's length check.
+         * A malformed prefix fails immediately. Guest Bytes.to_utf8 chooses
+         * the declared error variant using this same contract.
+         */
+        decode_prefix(item: Instruction, state: State, bytes: Bytes): Result[State, Trap] ->
+            if {
+                bytes.length() > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                _ -> case Bytes.utf8_decoder().feed(bytes) {
+                    Err(_) -> Ok(state.with_value(tuple([StringValue(""), BoolValue(false)])));
+                    Ok({text, _}) ->
+                        let result = tuple([StringValue(text), BoolValue(true)]);
+                        Ok(state.allocated(result, text.byte_size()))
+                }
+            }.
+
+        encode_integer(item: Instruction, state: State, value: Int, width: Int, signed: Bool, little: Bool): Result[State, Trap] ->
+            let size = PackedBits.storage(width);
+            if {
+                not PackedBits.fits(value, width, signed) -> Err(trap(item, state, TrapCode.INDEX));
+                size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                _ -> Ok(state.allocated(BitsValue(PackedBits.integer(value, width, little)), size))
+            }.
+
+        decode_integer(item: Instruction, state: State, bits: PackedBits, signed: Bool, little: Bool): Result[State, Trap] ->
+            if {
+                bits.width < 1 or bits.width > 63 -> Err(trap(item, state, TrapCode.INDEX));
+                _ -> Ok(state.with_value(IntValue(bits.decode(signed, little))))
+            }.
+
+        bit_range(item: Instruction, state: State, bits: PackedBits, start: Int, width: Int): Result[State, Trap] ->
+            let size = PackedBits.storage(width);
+            if {
+                start < 0 or width < 0 or width > bits.width or start > bits.width - width ->
+                    Err(trap(item, state, TrapCode.INDEX));
+                size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                size > state.fuel -> Err(trap(item, state, TrapCode.FUEL));
+                _ -> Ok(State.charge(state, size, size).with_value(BitsValue(PackedBits.slice(bits, start, width))))
+            }.
+
+        join_bits(item: Instruction, state: State, left: PackedBits, right: PackedBits): Result[State, Trap] ->
+            if {
+                left.width > 9223372036854775807 - right.width -> Err(trap(item, state, TrapCode.LIMIT));
+                _ ->
+                    let size = PackedBits.storage(left.width + right.width);
+                    if {
+                        size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                        size > state.fuel -> Err(trap(item, state, TrapCode.FUEL));
+                        _ -> Ok(State.charge(state, size, size).with_value(BitsValue(left.concat(right))))
+                    }
+            }.
+
+        optional_text(item: Instruction, state: State, tags: Option[Variants], value: Option[String]): Result[State, Trap] ->
+            case {tags, value} {
+                {Some(linked), None} -> Ok(state.with_value(symbol(linked.absent)));
+                {Some(linked), Some(text)} ->
+                    let size = text.byte_size();
+                    if {
+                        size > state.bytes -> Err(trap(item, state, TrapCode.LIMIT));
+                        _ -> Ok(state.allocated(tagged(linked.present, [StringValue(text)]), size))
+                    };
+                _ -> Err(invalid(address))
+            }.
+
+        /**
+         * A lexical field read and a projection of a computed value share the
+         * same checked layout. Only the latter needs a separate evaluation.
+         */
+        pub field(base: RuntimeValue, position: Int, state: State): Result[State, Trap] ->
+            case base {
+                TupleValue(payload) where position >= 0 and position < payload.length() ->
+                    Ok(state.with_value(payload[position]));
+                StructuralValue(payload) where position >= 0 and position < payload.length() ->
+                    Ok(state.with_value(payload[position]));
+                RecordValue(_, payload) where position >= 0 and position < payload.length() ->
+                    Ok(state.with_value(payload[position]));
+                VariantValue(_, payload) where position >= 0 and position < payload.length() ->
+                    Ok(state.with_value(payload[position]));
+                _ -> Err(invalid(address))
+            }.
+
+        pub unary(item: Instruction, actual: State): Result[State, Trap] ->
+            case actual.value {
+                FloatValue(n) where item.operator == Operator.SUB -> Ok(actual.with_value(FloatValue(-n)));
+                IntValue(n) where item.operator == Operator.COMPLEMENT -> Ok(actual.with_value(IntValue(~n)));
+                IntValue(n) -> arithmetic(item, actual, 0.checked_sub(n));
+                BoolValue(b) -> Ok(actual.with_value(BoolValue(not b)));
+                _ -> Err(invalid(address))
+            }.
+
+        capture_group(item: Instruction, state: State, root: ManagedList[RuntimeValue], stop: Bool, limit: Int): Result[State, Trap] ->
+            let count = root.length();
+            when { true <- state.fuel >= count } else { _ -> Err(trap(item, state, TrapCode.FUEL)) };
+            when {
+                true <- count <= 64 and limit >= 0;
+                Ok(ready) <- State.charge(state, count, 0).reserve_slots(address, item, count * 4);
+                Some(commands) <- child_requests(root.snapshot(), [])
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(trap(item, state, TrapCode.INVALID))
+            };
+            let budget = if { limit < ready.bytes -> limit; _ -> ready.bytes };
+            let replies = if {
+                launch.processes -> Child.capture_group(commands, stop, budget);
+                _ -> [{-6, Bytes.from_list([]), Bytes.from_list([])} | _command <- commands]
+            };
+            let {outputs, bytes} = child_responses(replies, ManagedList[RuntimeValue](), 0);
+            if {
+                outputs.length() == 0 and limit <= ready.bytes -> Ok(ready.with_value(ListValue(outputs)));
+                bytes > budget or outputs.length() != count -> Err(trap(item, ready, TrapCode.LIMIT));
+                _ -> Ok(ready.allocated(ListValue(outputs), bytes))
+            }.
+    }
 }.
 
 /**
- * A recursive call shares its immutable frame. Argument bindings and
- * the caller's return address live separately in the machine.
+ * Only a canonical function can reuse its frame on recursion. An entry
+ * prepared with host arguments or a fixture has a launch-local body.
+ * Calls back into it must recover the original code and parameters.
  */
-pub (frame: Frame) resolve(address: {Int, Int}): Option[Frame] ->
+pub resolve(frame: Frame, address: {Int, Int}): Option[Frame] ->
     if {
-        address == frame.address -> Some(frame);
+        address == frame.address and not frame.entry_override -> Some(frame);
         _ -> case frame.functions.get(address) {
             Some(body) -> Some(Frame(frame.launch, frame.functions, address, body));
             None -> None
         }
     }.
 
-pub (frame: Frame) trap(item: Instruction, state: State, code: TrapCode): Trap ->
-    state.failure(frame.address, item, code).
-
-(frame: Frame) arithmetic(item: Instruction, state: State, result: Option[Int]): Result[State, Trap] ->
-    case result {
-        Some(n) -> Ok(state.with_value(IntValue(n)));
-        None -> Err(frame.trap(item, state, TrapCode.ARITHMETIC))
-    }.
-
-(frame: Frame) floating(item: Instruction, state: State, result: Result[Float, FloatArithmeticError]): Result[State, Trap] ->
-    case result {
-        Ok(n) -> Ok(state.with_value(FloatValue(n)));
-        Err(reason) ->
-            let issue = TrapIssue(TrapCode.ARITHMETIC, item.start, item.stop, Some(reason));
-            Err(Trap(frame.address, issue, Remaining(state.fuel, state.bytes), state.profile))
-    }.
-
-(frame: Frame) float_operation(item: Instruction, state: State, a: Float, b: Float): Result[State, Trap] ->
-    case item.operator {
-        Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
-        Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
-        Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
-        Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
-        Operator.ADD -> frame.floating(item, state, a.checked_add(b));
-        Operator.SUB -> frame.floating(item, state, a.checked_sub(b));
-        Operator.MUL -> frame.floating(item, state, a.checked_mul(b));
-        Operator.SLASH -> frame.floating(item, state, a.checked_div(b));
-        _ -> Err(invalid(frame.address))
-    }.
-
 equivalent(lhs: RuntimeValue, rhs: RuntimeValue): Bool ->
     case {lhs, rhs} {
         {IntValue(a), FloatValue(b)} -> a * 1.0 == b;
         {FloatValue(a), IntValue(b)} -> a == b * 1.0;
-        _ -> lhs == rhs
+        _ -> ValueIdentity.same(lhs, rhs)
     }.
 
-pub (frame: Frame) apply(item: Instruction, lhs: RuntimeValue, state: State): Result[State, Trap] ->
-    let tag = item.operator;
-    let rhs = state.value;
-    if {
-        tag == Operator.EQUAL -> Ok(state.with_value(BoolValue(equivalent(lhs, rhs))));
-        tag == Operator.UNEQUAL -> Ok(state.with_value(BoolValue(not equivalent(lhs, rhs))));
-        _ -> case {lhs, rhs} {
-            {FloatValue(a), FloatValue(b)} -> frame.float_operation(item, state, a, b);
-            {IntValue(a), FloatValue(b)} -> frame.float_operation(item, state, a * 1.0, b);
-            {FloatValue(a), IntValue(b)} -> frame.float_operation(item, state, a, b * 1.0);
-            {IntValue(a), IntValue(b)} -> case tag {
-                Operator.ADD -> frame.arithmetic(item, state, a.checked_add(b));
-                Operator.SUB -> frame.arithmetic(item, state, a.checked_sub(b));
-                Operator.MUL -> frame.arithmetic(item, state, a.checked_mul(b));
-                Operator.SLASH -> frame.arithmetic(item, state, a.checked_div(b));
-                Operator.QUOTIENT -> frame.arithmetic(item, state, a.checked_div(b));
-                Operator.MODULO -> case a.checked_div(b) {
-                    None -> Err(frame.trap(item, state, TrapCode.ARITHMETIC));
-                    Some(q) -> Ok(state.with_value(IntValue(a - q * b)))
-                };
-                Operator.AMP -> Ok(state.with_value(IntValue(a & b)));
-                Operator.BAR -> Ok(state.with_value(IntValue(a | b)));
-                Operator.XOR -> Ok(state.with_value(IntValue(a ^ b)));
-                _ where (tag == Operator.SHL or tag == Operator.SHR) and (b < 0 or b >= 64) ->
-                    Err(frame.trap(item, state, TrapCode.ARITHMETIC));
-                Operator.SHL -> Ok(state.with_value(IntValue(a << b)));
-                Operator.SHR -> Ok(state.with_value(IntValue(a >> b)));
-                Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
-                Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
-                Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
-                Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
-                _ -> Err(invalid(frame.address))
-            };
-            {StringValue(a), StringValue(b)} where tag == Operator.LT -> Ok(state.with_value(BoolValue(a < b)));
-            {StringValue(a), StringValue(b)} where tag == Operator.GT -> Ok(state.with_value(BoolValue(a > b)));
-            {StringValue(a), StringValue(b)} where tag == Operator.LE -> Ok(state.with_value(BoolValue(a <= b)));
-            {StringValue(a), StringValue(b)} where tag == Operator.GE -> Ok(state.with_value(BoolValue(a >= b)));
-            {StringValue(a), StringValue(b)} where tag == Operator.ADD ->
-                let size = a.byte_size() + b.byte_size();
-                if {
-                    size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                    _ -> Ok(state.allocated(StringValue(a + b), size))
-                };
-            _ -> Err(invalid(frame.address))
-        }
-    }.
-
-ordered(fields: List[RuntimeValue], layout: List[Int], result: List[RuntimeValue]): Option[ValueFields] ->
+ordered(fields: List[RuntimeValue], layout: List[Int], result: List[RuntimeValue]): Option[List[RuntimeValue]] ->
     case layout {
-        [] -> Some(ValueFields(result));
+        [] -> Some(result);
         [index | more] where index >= 0 and index < fields.length() -> (
             result.push(fields[index]);
             ordered(fields, more, result));
         _ -> None
-    }.
-
-pub (frame: Frame) local_record(item: Instruction, state: State, slots: List[Int], fields: List[RuntimeValue]): Result[State, Trap] ->
-    case slots {
-        [] -> case item.target {
-            Some(key) -> Ok(state.with_value(RecordValue(key, ValueFields(fields))));
-            None -> Ok(state.with_value(StructuralValue(ValueFields(fields))))
-        };
-        [slot | more] -> case state.locals.get(slot) {
-            Some(field) -> (fields.push(field); frame.local_record(item, state, more, fields));
-            None -> Err(invalid(frame.address))
-        }
-    }.
-
-(frame: Frame) pack_record(item: Instruction, state: State, tag: Option[{Int, Int}], fields: List[RuntimeValue]): Result[State, Trap] ->
-    case {tag, ordered(fields, item.layout, [])} {
-        {Some(key), Some(data)} -> Ok(state.with_value(RecordValue(key, data)));
-        {None, Some(data)} -> Ok(state.with_value(StructuralValue(data)));
-        _ -> Err(frame.trap(item, state, TrapCode.INVALID))
-    }.
-
-insert_pair(data: OrderedIndex, pair: ValueFields): Option[OrderedIndex] ->
-    case pair.fields {
-        [key, _] -> Some(data.including(key, pair));
-        _ -> None
-    }.
-
-(frame: Frame) entries(pairs: List[RuntimeValue], result: OrderedIndex, state: State): Result[State, Trap] ->
-    case pairs {
-        [] -> Ok(state.with_value(MapValue(result)));
-        [TupleValue(pair) | more] -> case insert_pair(result, pair) {
-            Some(next) -> frame.entries(more, next, state);
-            None -> Err(invalid(frame.address))
-        };
-        _ -> Err(invalid(frame.address))
-    }.
-
-members(items: List[RuntimeValue], index: OrderedIndex): RuntimeValue ->
-    case items {
-        [] -> SetValue(index);
-        [element | more] -> members(more, index.including(element, ValueFields([])))
-    }.
-
-/**
- * A present map result owns one payload slot. Taking a key also
- * creates the two slots of the result tuple, even on a miss.
- * A missing key returns the original immutable root.
- */
-(frame: Frame) map_result(item: Instruction, binding: Binding, state: State, data: OrderedIndex,
-    key: RuntimeValue, take: Bool): Result[State, Trap] ->
-    when { Some(tags) <- binding.variants } else { _ -> Err(invalid(frame.address)) };
-    let found = data.entries.get(key);
-    let payload = case found { None -> 0; Some(_) -> 1 };
-    let slots = if { take -> payload + 2; _ -> payload };
-    when {
-        Ok(ready) <- state.reserve_slots(frame.address, item, slots);
-        Some(result) <- case found {
-            Some(cell) -> case cell.fields {
-                [_, element] -> Some(tagged(tags.present, [element]));
-                _ -> None
-            };
-            None -> Some(symbol(tags.absent))
-        }
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Err(invalid(frame.address))
-    };
-    if {
-        not take -> Ok(ready.with_value(result));
-        _ ->
-            let rest = case found {
-                None -> data;
-                Some(_) -> data.removing(key)
-            };
-            Ok(ready.with_value(tuple([result, MapValue(rest)])))
-    }.
-
-/**
- * A bulk constructor reuses the cells owned by its input. Reserve all
- * ordered slots before inserting the first item.
- */
-(frame: Frame) bulk(item: Instruction, state: State, items: List[RuntimeValue], pairs: Bool): Result[State, Trap] ->
-    // All arguments have completed. A skipped branch or a failed argument
-    // must never count as entry into the folded constructor.
-    let entered = case item.target {
-        Some(origin) where frame.launch.coverage -> state {profile: state.profile.enter(origin)};
-        _ -> state
-    };
-    when { Ok(ready) <- entered.reserve_slots(frame.address, item, items.length()) } else {
-        Err(issue) -> Err(issue)
-    };
-    if {
-        pairs -> frame.entries(items, OrderedIndex(), ready);
-        _ -> Ok(ready.with_value(members(items, OrderedIndex())))
-    }.
-
-pub (frame: Frame) updated(item: Instruction, destination: Option[Int], replacement: RuntimeValue, state: State): Result[State, Trap] ->
-    when {
-        Some(slot) <- destination
-    } else {
-        _ -> Err(invalid(frame.address))
-    };
-    let locals = state.locals;
-    let _saved = locals.put(slot, replacement);
-    case item.unit {
-        _ where item.op == Op.UPDATE -> Ok(state.with_locals(locals));
-        Some(unit) -> Ok(state.with_locals(locals).with_value(symbol(unit)));
-        None -> Err(invalid(frame.address))
     }.
 
 /**
@@ -256,399 +748,26 @@ boundary(text: String, offset: Int): Bool ->
             byte < 128 or byte >= 192
     }.
 
-(frame: Frame) slice(item: Instruction, state: State, text: String, start: Int, size: Int): Result[State, Trap] ->
-    if {
-        start < 0 or size < 0 or start > text.byte_size() or size > text.byte_size() - start ->
-            Err(frame.trap(item, state, TrapCode.UTF8));
-        not boundary(text, start) or not boundary(text, start + size) ->
-            Err(frame.trap(item, state, TrapCode.UTF8));
-        size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        _ -> Ok(state.allocated(StringValue(text.utf8_slice(start, size)), size))
-    }.
-
-(frame: Frame) pack_bytes(item: Instruction, state: State, root: ListRoot, octets: List[Int]): Result[State, Trap] ->
-    case root.split() {
-        None -> Ok(state.allocated(BytesValue(Bytes.from_list(octets)), octets.length()));
-        Some({IntValue(n), more}) where n >= 0 and n <= 255 ->
-            let _byte = octets.push(n);
-            frame.pack_bytes(item, state, more, octets);
-        _ -> Err(frame.trap(item, state, TrapCode.OCTET))
-    }.
-
-(frame: Frame) encode_scalar(item: Instruction, state: State, scalar: Int): Result[State, Trap] ->
-    let width = if { scalar < 128 -> 1; scalar < 2048 -> 2; scalar < 65536 -> 3; _ -> 4 };
-    if {
-        scalar < 0 or scalar > 0x10FFFF or (scalar >= 0xD800 and scalar <= 0xDFFF) ->
-            Err(frame.trap(item, state, TrapCode.UTF8));
-        width > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        _ -> Ok(state.allocated(BitsValue(PackedBits.from_bytes(BitString.utf8_scalar(scalar).to_bytes())), width))
-    }.
-
 /**
- * Preserve an incomplete final scalar for the caller's length check.
- * A malformed prefix fails immediately. Guest Bytes.to_utf8 chooses
- * the declared error variant using this same contract.
+ * Validate the entire input before dispatch. A malformed portable
+ * program cannot use an earlier well-formed slot to start a process.
  */
-(frame: Frame) decode_prefix(item: Instruction, state: State, bytes: Bytes): Result[State, Trap] ->
-    if {
-        bytes.length() > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        _ -> case Bytes.utf8_decoder().feed(bytes) {
-            Err(_) -> Ok(state.with_value(tuple([StringValue(""), BoolValue(false)])));
-            Ok({text, _}) ->
-                let result = tuple([StringValue(text), BoolValue(true)]);
-                Ok(state.allocated(result, text.byte_size()))
-        }
-    }.
-
-(frame: Frame) encode_integer(item: Instruction, state: State, value: Int, width: Int, signed: Bool, little: Bool): Result[State, Trap] ->
-    let size = PackedBits.storage(width);
-    if {
-        not PackedBits.fits(value, width, signed) -> Err(frame.trap(item, state, TrapCode.INDEX));
-        size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        _ -> Ok(state.allocated(BitsValue(PackedBits.integer(value, width, little)), size))
-    }.
-
-(frame: Frame) decode_integer(item: Instruction, state: State, bits: PackedBits, signed: Bool, little: Bool): Result[State, Trap] ->
-    if {
-        bits.width < 1 or bits.width > 63 -> Err(frame.trap(item, state, TrapCode.INDEX));
-        _ -> Ok(state.with_value(IntValue(bits.decode(signed, little))))
-    }.
-
-(frame: Frame) bit_range(item: Instruction, state: State, bits: PackedBits, start: Int, width: Int): Result[State, Trap] ->
-    let size = PackedBits.storage(width);
-    if {
-        start < 0 or width < 0 or width > bits.width or start > bits.width - width ->
-            Err(frame.trap(item, state, TrapCode.INDEX));
-        size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        size > state.fuel -> Err(frame.trap(item, state, TrapCode.FUEL));
-        _ -> Ok(state.charge(size, size).with_value(BitsValue(bits.slice(start, width))))
-    }.
-
-(frame: Frame) join_bits(item: Instruction, state: State, left: PackedBits, right: PackedBits): Result[State, Trap] ->
-    if {
-        left.width > 9223372036854775807 - right.width -> Err(frame.trap(item, state, TrapCode.LIMIT));
-        _ ->
-            let size = PackedBits.storage(left.width + right.width);
-            if {
-                size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                size > state.fuel -> Err(frame.trap(item, state, TrapCode.FUEL));
-                _ -> Ok(state.charge(size, size).with_value(BitsValue(left.concat(right))))
-            }
-    }.
-
-pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): Result[State, Trap] ->
-    case binding.operation {
-        Primitive.BYTE_SEARCH_TRAP -> Err(frame.trap(item, state, TrapCode.BYTE_SEARCH));
-        Primitive.MONOTONIC_NS -> Ok(state.with_value(IntValue(Clock.monotonic_time_ns())).sample(frame.launch.profile, frame.address, item, None));
-        Primitive.UNIX_NS -> Ok(state.with_value(IntValue(Clock.unix_time_ns())));
-        Primitive.YIELD_NOW -> case item.unit {
-            Some(unit) -> Ok(state.with_value(symbol(unit)));
-            None -> Err(invalid(frame.address))
-        };
-        Primitive.SUPPORTS_ISOLATION -> Ok(state.with_value(BoolValue(false)));
-        Primitive.REMAINING_FUEL -> Ok(state.with_value(IntValue(state.fuel)));
-        Primitive.HOST_SYSTEM -> Ok(state.with_value(StringValue(Platform.current().operating_system)));
-        Primitive.HOST_ARCHITECTURE -> Ok(state.with_value(StringValue(Platform.current().architecture)));
-        Primitive.CURRENT_DIRECTORY ->
-            let directory = Environment.current_directory();
-            let size = directory.byte_size();
-            if {
-                size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                _ -> Ok(state.allocated(StringValue(directory), size))
-            };
-        Primitive.ARG_COUNT -> Ok(state.with_value(IntValue(frame.launch.arguments.length())));
-        _ -> frame.primitive(item, binding, [], state)
-    }.
-
-(frame: Frame) optional_text(item: Instruction, state: State, tags: Option[Variants], value: Option[String]): Result[State, Trap] ->
-    case {tags, value} {
-        {Some(linked), None} -> Ok(state.with_value(symbol(linked.absent)));
-        {Some(linked), Some(text)} ->
-            let size = text.byte_size();
-            if {
-                size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                _ -> Ok(state.allocated(tagged(linked.present, [StringValue(text)]), size))
-            };
-        _ -> Err(invalid(frame.address))
-    }.
-
-(frame: Frame) primitive(item: Instruction, binding: Binding, args: List[RuntimeValue], state: State): Result[State, Trap] ->
-    case {binding.operation, args} {
-        {operation, [StringValue(text)]} where operation.console() -> case item.unit {
-            None -> Err(invalid(frame.address));
-            Some(unit) ->
-                let _written = if {
-                    operation == Primitive.PRINT_LINE -> Console.println(text);
-                    _ -> Console.eprintln(text)
-                };
-                Ok(state.with_value(symbol(unit)))
-        };
-        {Primitive.FIRST_REFERENCES, [ListValue(data)]} ->
-            let count = data.length();
+child_requests(items: List[RuntimeValue], commands: List[Child.Request]): Option[List[Child.Request]] ->
+    case items {
+        [] -> Some(commands);
+        [TupleValue(fields) | more] ->
             when {
-                true <- count <= state.fuel;
-                Ok(reserved) <- state.reserve_slots(frame.address, item, count)
-            } else {
-                Err(issue) -> Err(issue);
-                _ -> Err(frame.trap(item, state, TrapCode.FUEL))
-            };
-            let roots = Ownership.first_references(data.snapshot());
-            Ok(reserved.charge(count, 0).with_value(ListValue(roots)));
-        {Primitive.INTEGER_TAG, [IntValue(_)]} -> Ok(state.with_value(BoolValue(true)));
-        {Primitive.INTEGER_TAG, [_]} -> Ok(state.with_value(BoolValue(false)));
-        {Primitive.SAME_ALLOCATION, [left, right]} ->
-            Ok(state.with_value(BoolValue(Ownership.shared(left, right))));
-        {op, [value]} where op.measures_value() -> case Ownership.measure(value, op == Primitive.RETAINED_SIZE, state.fuel) {
-            Err(code) -> Err(frame.trap(item, state, code));
-            Ok({size, cost}) -> Ok(state.charge(cost, 0).with_value(IntValue(size)))
-        };
-        {Primitive.FAILURE_REASON, [reason]} -> case check_transfer(reason, state.fuel, TrapCode.FAILURE_VALUE) {
-            Err(code) -> Err(frame.trap(item, state, code));
-            Ok(cost) -> Ok(state.charge(cost, 0).with_value(reason))
-        };
-        {Primitive.EXIT_REASON, [IntValue(code)]} where code > 0 -> Ok(state.with_value(IntValue(code)));
-        {Primitive.EXIT_FAILURE, [reason]} -> case check_transfer(reason, state.fuel, TrapCode.FAILURE_VALUE) {
-            Err(code) -> Err(frame.trap(item, state, code));
-            Ok(cost) ->
-                let issue = TrapIssue(TrapCode.FAILED, item.start, item.stop, None, Some(reason));
-                Err(Trap(frame.address, issue, Remaining(state.fuel - cost, state.bytes), state.profile))
-        };
-        {Primitive.ISOLATE, [ClosureValue(_)]} -> case binding.variants {
-            Some(tags) -> Ok(state.with_value(symbol(tags.absent)));
-            None -> Err(invalid(frame.address))
-        };
-        {Primitive.ARG_GET, [IntValue(index)]} ->
-            let args = frame.launch.arguments;
-            let selected = if { index < 0 or index >= args.length() -> None; _ -> Some(args[index]) };
-            frame.optional_text(item, state, binding.variants, selected);
-        {Primitive.CHILD_CAPTURE, [StringValue(argv), StringValue(env), StringValue(cwd), StringValue(input), IntValue(timeout), IntValue(limit)]} ->
-            when { Ok(ready) <- state.reserve_slots(frame.address, item, 3) } else { Err(issue) -> Err(issue) };
-            let {status, output, errors} = if {
-                frame.launch.processes -> Child.capture(argv, env, cwd, input, timeout, limit);
-                _ -> {-6, Bytes.from_list([]), Bytes.from_list([])}
-            };
-            let size = output.length() + errors.length();
-            if {
-                size > ready.bytes -> Err(frame.trap(item, ready, TrapCode.LIMIT));
-                _ -> Ok(ready.allocated(tuple([IntValue(status), BytesValue(output), BytesValue(errors)]), size))
-            };
-        {Primitive.ENVIRONMENT_GET, [StringValue(key)]} ->
-            frame.optional_text(item, state, binding.variants, frame.launch.environment.get(key));
-        {Primitive.FLOAT_PARSE, [StringValue(text)]} -> case binding.variants {
-            None -> Err(invalid(frame.address));
-            Some(tags) -> case from_string(text) {
-                Some(n) -> Ok(state.with_value(tagged(tags.present, [FloatValue(n)])));
-                None -> Ok(state.with_value(symbol(tags.absent)))
-            }
-        };
-        {Primitive.ATOM_TEXT, [AtomValue(name)]} -> Ok(state.with_value(StringValue(name.text)));
-        {Primitive.FLOAT_EXP, [FloatValue(n)]} -> frame.floating(item, state, n.checked_exp());
-        {Primitive.FLOAT_EXPM1, [FloatValue(n)]} -> frame.floating(item, state, n.checked_expm1());
-        {Primitive.FLOAT_LOG, [FloatValue(n)]} -> frame.floating(item, state, n.checked_log());
-        {Primitive.FLOAT_ATAN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.atan())));
-        {Primitive.FLOAT_SQRT, [FloatValue(n)]} -> frame.floating(item, state, n.checked_sqrt());
-        {Primitive.FLOAT_LOG2, [FloatValue(n)]} -> frame.floating(item, state, n.checked_log2());
-        {Primitive.FLOAT_LOG10, [FloatValue(n)]} -> frame.floating(item, state, n.checked_log10());
-        {Primitive.FLOAT_CBRT, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.cbrt())));
-        {Primitive.FLOAT_SIN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.sin())));
-        {Primitive.FLOAT_COS, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.cos())));
-        {Primitive.FLOAT_TAN, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.tan())));
-        {Primitive.FLOAT_ASIN, [FloatValue(n)]} -> frame.floating(item, state, n.checked_asin());
-        {Primitive.FLOAT_ACOS, [FloatValue(n)]} -> frame.floating(item, state, n.checked_acos());
-        {Primitive.FLOAT_SINH, [FloatValue(n)]} -> frame.floating(item, state, n.checked_sinh());
-        {Primitive.FLOAT_COSH, [FloatValue(n)]} -> frame.floating(item, state, n.checked_cosh());
-        {Primitive.FLOAT_TANH, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.tanh())));
-        {Primitive.FLOAT_ASINH, [FloatValue(n)]} -> Ok(state.with_value(FloatValue(n.asinh())));
-        {Primitive.FLOAT_ACOSH, [FloatValue(n)]} -> frame.floating(item, state, n.checked_acosh());
-        {Primitive.FLOAT_ATANH, [FloatValue(n)]} -> frame.floating(item, state, n.checked_atanh());
-        {Primitive.FLOAT_EXP2, [FloatValue(n)]} -> frame.floating(item, state, n.checked_exp2());
-        {Primitive.FLOAT_LOG1P, [FloatValue(n)]} -> frame.floating(item, state, n.checked_log1p());
-        {Primitive.FLOAT_POW, [FloatValue(x), FloatValue(y)]} -> frame.floating(item, state, x.checked_pow(y));
-        {Primitive.FLOAT_ATAN2, [FloatValue(x), FloatValue(y)]} -> Ok(state.with_value(FloatValue(x.atan2(y))));
-        {Primitive.FLOAT_HYPOT, [FloatValue(x), FloatValue(y)]} -> frame.floating(item, state, x.checked_hypot(y));
-        {Primitive.FLOAT_TO_INT_EXACT, [FloatValue(n)]} -> case binding.variants {
-            None -> Err(invalid(frame.address));
-            Some(tags) -> case n.to_int_exact() {
-                Some(integer) -> Ok(state.with_value(tagged(tags.present, [IntValue(integer)])));
-                None -> Ok(state.with_value(symbol(tags.absent)))
-            }
-        };
-        {Primitive.FLOAT_TEXT, [FloatValue(n)]} ->
-            let text = n.to_string();
-            if {
-                text.byte_size() > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                _ -> Ok(state.allocated(StringValue(text), text.byte_size()))
-            };
-        {Primitive.BITS_PACK, [BytesValue(data), IntValue(width)]} ->
-            frame.bit_range(item, state, PackedBits.from_bytes(data), 0, width);
-        {Primitive.BITS_SLICE, [BitsValue(bits), IntValue(start), IntValue(width)]} ->
-            frame.bit_range(item, state, bits, start, width);
-        {Primitive.BITS_JOIN, [BitsValue(left), BitsValue(right)]} -> frame.join_bits(item, state, left, right);
-        {Primitive.BITS_FROM_UINT_BE, [IntValue(n), IntValue(width)]} ->
-            frame.encode_integer(item, state, n, width, false, false);
-        {Primitive.BITS_FROM_INT_BE, [IntValue(n), IntValue(width)]} ->
-            frame.encode_integer(item, state, n, width, true, false);
-        {Primitive.BITS_FROM_UINT_LE, [IntValue(n), IntValue(width)]} ->
-            frame.encode_integer(item, state, n, width, false, true);
-        {Primitive.BITS_FROM_INT_LE, [IntValue(n), IntValue(width)]} ->
-            frame.encode_integer(item, state, n, width, true, true);
-        {Primitive.BITS_TO_UINT_BE, [BitsValue(bits)]} ->
-            frame.decode_integer(item, state, bits, false, false);
-        {Primitive.BITS_TO_INT_BE, [BitsValue(bits)]} ->
-            frame.decode_integer(item, state, bits, true, false);
-        {Primitive.BITS_TO_UINT_LE, [BitsValue(bits)]} ->
-            frame.decode_integer(item, state, bits, false, true);
-        {Primitive.BITS_TO_INT_LE, [BitsValue(bits)]} ->
-            frame.decode_integer(item, state, bits, true, true);
-        {Primitive.BITS_SCALAR, [IntValue(n)]} -> frame.encode_scalar(item, state, n);
-        {Primitive.BITS_LENGTH, [BitsValue(bits)]} -> Ok(state.with_value(IntValue(bits.width)));
-        {Primitive.BITS_SIZE, [BitsValue(bits)]} -> Ok(state.with_value(IntValue(bits.data.length())));
-        {Primitive.BITS_ALIGNED, [BitsValue(bits)]} -> Ok(state.with_value(BoolValue(bits.aligned())));
-        {Primitive.BITS_BYTES, [BitsValue(bits)]} -> if {
-            not bits.aligned() -> Err(frame.trap(item, state, TrapCode.INDEX));
-            bits.data.length() > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-            _ -> Ok(state.allocated(BytesValue(bits.data), bits.data.length()))
-        };
-        {Primitive.BYTES_TEXT, [StringValue(text)]} -> if {
-            text.byte_size() > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-            _ -> Ok(state.allocated(BytesValue(Bytes.from_utf8(text)), text.byte_size()))
-        };
-        {Primitive.BYTES_PACK, [ListValue(root)]} -> if {
-            root.length() > state.fuel -> Err(frame.trap(item, state, TrapCode.FUEL));
-            root.length() > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-            _ ->
-                let next = state.charge(root.length(), 0);
-                frame.pack_bytes(item, next, root, [])
-        };
-        {Primitive.BYTES_DIGEST, [BytesValue(bytes)]} ->
-            let chunks = (bytes.length() + 16_383) div 16_384;
-            if {
-                state.bytes < 64 -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                state.fuel < chunks -> Err(frame.trap(item, state, TrapCode.FUEL));
-                _ -> Ok(state.charge(chunks, 64).with_value(StringValue(Hash.sha256_bytes(bytes))))
-            };
-        {Primitive.BYTES_SIZE, [BytesValue(bytes)]} -> Ok(state.with_value(IntValue(bytes.length())));
-        {op, [BytesValue(bytes), IntValue(offset), IntValue(width)]}
-            where op == Primitive.BYTES_UNSIGNED or op == Primitive.BYTES_SIGNED -> if {
-                offset < 0 or width <= 0 or width > 63 or offset > bytes.length() * 8 - width ->
-                    Err(frame.trap(item, state, TrapCode.INDEX));
-                op == Primitive.BYTES_SIGNED -> Ok(state.with_value(IntValue(bytes.read_int_be(offset, width))));
-                _ -> Ok(state.with_value(IntValue(bytes.read_uint_be(offset, width))))
-            };
-        {Primitive.BYTES_PREFIX, [BytesValue(bytes)]} -> frame.decode_prefix(item, state, bytes);
-        {Primitive.BYTES_SLICE, [BytesValue(bytes), IntValue(start), IntValue(size)]} -> if {
-            start < 0 or size < 0 or start > bytes.length() or size > bytes.length() - start ->
-                Err(frame.trap(item, state, TrapCode.INDEX));
-            size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-            _ -> Ok(state.allocated(BytesValue(bytes.slice(start, size)), size))
-        };
-        {Primitive.BYTES_JOIN, [BytesValue(a), BytesValue(b)]} -> if {
-            a.length() > state.bytes - b.length() -> Err(frame.trap(item, state, TrapCode.LIMIT));
-            _ -> Ok(state.allocated(BytesValue(a.concat(b)), a.length() + b.length()))
-        };
-        {Primitive.FILE_EXISTS, [StringValue(path)]} -> Ok(state.with_value(BoolValue(File.exists(path))));
-        {operation, _} where operation.file_result() -> case binding.file {
-            Some(file) -> FileAccess(frame.launch, frame.address, item, file).execute(operation, args, state);
-            None -> Err(invalid(frame.address))
-        };
-        {Primitive.STRING_SIZE, [StringValue(text)]} -> Ok(state.with_value(IntValue(text.byte_size())));
-        {Primitive.STRING_BYTE, [StringValue(text), IntValue(index)]} -> if {
-            index < 0 or index >= text.byte_size() -> Err(frame.trap(item, state, TrapCode.UTF8));
-            _ -> Ok(state.with_value(IntValue(text.utf8_byte_at(index))))
-        };
-        {Primitive.STRING_SLICE, [StringValue(text), IntValue(start), IntValue(size)]} ->
-            frame.slice(item, state, text, start, size);
-        {Primitive.LIST_INDEX, [ListValue(data), IntValue(index)]} -> case data.get(index) {
-            None -> Err(frame.trap(item, state, TrapCode.INDEX));
-            Some(element) -> Ok(state.with_value(element))
-        };
-        {Primitive.LIST_SIZE, [ListValue(data)]} -> Ok(state.with_value(IntValue(data.length())));
-        {Primitive.LIST_APPEND, [ListValue(data), element]} -> case state.reserve_slots(frame.address, item, 1) {
-            Err(issue) -> Err(issue);
-            Ok(ready) -> Ok(ready.with_value(ListValue(data.appended(element))))
-        };
-        {Primitive.MAP_FROM_LIST, [ListValue(pairs)]} -> frame.bulk(item, state, pairs.snapshot(), true);
-        {Primitive.SET_FROM_LIST, [ListValue(items)]} -> frame.bulk(item, state, items.snapshot(), false);
-        {Primitive.SET_ITEMS, items} -> frame.bulk(item, state, items, false);
-        {Primitive.SET_CONTAINS, [SetValue(data), key]} ->
-            Ok(state.with_value(BoolValue(data.entries.contains_key(key))));
-        {Primitive.SET_ADD, [SetValue(data), key]} -> if {
-            data.entries.contains_key(key) -> frame.updated(item, binding.destination, SetValue(data), state);
-            _ -> case state.reserve_slots(frame.address, item, 1) {
-                Err(issue) -> Err(issue);
-                Ok(ready) -> frame.updated(item, binding.destination, SetValue(data.including(key, ValueFields([]))), ready)
-            }
-        };
-        {Primitive.SET_REMOVE, [SetValue(data), key]} ->
-            frame.updated(item, binding.destination, SetValue(data.removing(key)), state);
-        {Primitive.SET_CLEAR, [SetValue(_)]} -> frame.updated(item, binding.destination, SetValue(OrderedIndex()), state);
-        {Primitive.MAP_ENTRIES, pairs} -> frame.bulk(item, state, pairs, true);
-        {Primitive.MAP_GET, [MapValue(data), key]} -> frame.map_result(item, binding, state, data, key, false);
-        {Primitive.MAP_TAKE, [MapValue(data), key]} -> frame.map_result(item, binding, state, data, key, true);
-        // A put owns a key/value pair and one ordered slot.
-        {Primitive.MAP_PUT, [MapValue(data), key, element]} -> case state.reserve_slots(frame.address, item, 3) {
-            Err(issue) -> Err(issue);
-            Ok(ready) -> frame.updated(item, binding.destination, MapValue(data.including(key, ValueFields([key, element]))), ready)
-        };
-        {operation, _} where operation.json_arity() != None ->
-            JsonAccess(frame.address, item, binding).execute(state, args);
-        _ -> Err(invalid(frame.address))
+                [IntValue(limit), IntValue(timeout), StringValue(input), StringValue(cwd), StringValue(env), StringValue(argv)] <- fields
+            } else { _ -> None };
+            let _command = commands.push({limit, timeout, input, cwd, env, argv});
+            child_requests(more, commands);
+        _ -> None
     }.
 
-pub (frame: Frame) construct(item: Instruction, fields: List[RuntimeValue], state: State): Result[State, Trap] ->
-    case item.target {
-        _ where item.op == Op.INTRINSIC -> case item.intrinsic {
-            Some(binding) -> frame.primitive(item, binding, fields, state);
-            None -> Err(invalid(frame.address))
-        };
-        None where item.op == Op.RECORD_COPY -> case fields {
-            [StructuralValue(data) | supplied] ->
-                frame.pack_record(item, state, None, supplied.concat(data.fields));
-            [RecordValue(tag, data) | supplied] ->
-                frame.pack_record(item, state, Some(tag), supplied.concat(data.fields));
-            _ -> Err(invalid(frame.address))
-        };
-        None where item.op == Op.STRUCTURAL -> frame.pack_record(item, state, None, fields);
-        None where item.op == Op.TUPLE -> Ok(state.with_value(tuple(fields)));
-        None -> Err(invalid(frame.address));
-        Some(tag) where item.op == Op.RECORD -> frame.pack_record(item, state, Some(tag), fields);
-        Some(tag) -> Ok(state.with_value(tagged(tag, fields)))
-    }.
-
-/**
- * A lexical field read and a projection of a computed value share the
- * same checked layout. Only the latter needs a separate evaluation.
- */
-pub (frame: Frame) field(base: RuntimeValue, position: Int, state: State): Result[State, Trap] ->
-    case base {
-        TupleValue(payload) where position >= 0 and position < payload.fields.length() ->
-            Ok(state.with_value(payload.fields[position]));
-        StructuralValue(payload) where position >= 0 and position < payload.fields.length() ->
-            Ok(state.with_value(payload.fields[position]));
-        RecordValue(_, payload) where position >= 0 and position < payload.fields.length() ->
-            Ok(state.with_value(payload.fields[position]));
-        VariantValue(_, payload) where position >= 0 and position < payload.fields.length() ->
-            Ok(state.with_value(payload.fields[position]));
-        _ -> Err(invalid(frame.address))
-    }.
-
-pub (frame: Frame) capture(item: Instruction, state: State, ids: List[Int], captured: Map[Int, RuntimeValue]): Result[State, Trap] ->
-    case ids {
-        [] -> case item.target {
-            Some(address) -> Ok(state.with_value(ClosureValue(Closure(address, captured))));
-            None -> Err(invalid(frame.address))
-        };
-        [id | more] -> case state.locals.get(id) {
-            Some(local) -> (captured.put(id, local); frame.capture(item, state, more, captured));
-            None -> Err(invalid(frame.address))
-        }
-    }.
-
-pub (frame: Frame) unary(item: Instruction, actual: State): Result[State, Trap] ->
-    case actual.value {
-        FloatValue(n) where item.operator == Operator.SUB -> Ok(actual.with_value(FloatValue(-n)));
-        IntValue(n) where item.operator == Operator.COMPLEMENT -> Ok(actual.with_value(IntValue(~n)));
-        IntValue(n) -> frame.arithmetic(item, actual, 0.checked_sub(n));
-        BoolValue(b) -> Ok(actual.with_value(BoolValue(not b)));
-        _ -> Err(invalid(frame.address))
+child_responses(items: List[Child.Response], root: ManagedList[RuntimeValue], bytes: Int): {ManagedList[RuntimeValue], Int} ->
+    case items {
+        [] -> {root, bytes};
+        [{status, output, errors} | more] ->
+            let result = tuple([IntValue(status), BytesValue(output), BytesValue(errors)]);
+            child_responses(more, root.appended(result), bytes + output.length() + errors.length())
     }.

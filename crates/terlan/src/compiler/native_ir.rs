@@ -385,11 +385,6 @@ mod template_values_test;
 
 mod json_read;
 mod transitions;
-mod try_lowering;
-#[cfg(test)]
-#[path = "native_ir/try_lowering_test.rs"]
-#[cfg(test)]
-mod try_lowering_test;
 mod typed_empty_lists;
 #[cfg(test)]
 #[path = "native_ir/typed_empty_lists_test.rs"]

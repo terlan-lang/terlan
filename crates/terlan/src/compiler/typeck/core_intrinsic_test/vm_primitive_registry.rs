@@ -15,8 +15,7 @@ fn timeout_operations_are_source_calls_not_compiler_primitives() {
 /// Verifies VM primitive stdlib calls resolve to CoreIR intrinsic ids.
 ///
 /// Inputs:
-/// - Source-level module/function/arity triples for `std.vm.Bytes`,
-///   `std.vm.Tcp`, and `std.vm.Port`.
+/// - Source-level module/function/arity triples for `std.vm.Bytes` and `std.vm.Tcp`.
 ///
 /// Output:
 /// - Test passes when every selected operation maps to the expected closed
@@ -139,20 +138,6 @@ pub(super) fn core_primitive_intrinsic_resolves_vm_library_primitives() {
             1,
             CorePrimitiveIntrinsic::VmTcpCloseListener,
         ),
-        ("std.vm.Port", "open", 1, CorePrimitiveIntrinsic::VmPortOpen),
-        (
-            "std.vm.Port",
-            "write",
-            2,
-            CorePrimitiveIntrinsic::VmPortWrite,
-        ),
-        ("std.vm.Port", "read", 3, CorePrimitiveIntrinsic::VmPortRead),
-        (
-            "std.vm.Port",
-            "close",
-            1,
-            CorePrimitiveIntrinsic::VmPortClose,
-        ),
     ];
 
     for (module, function, arity, expected) in cases {
@@ -268,10 +253,6 @@ pub(super) fn vm_library_primitive_registry_keys_are_stable() {
             CorePrimitiveIntrinsic::VmTcpCloseListener,
             "vm.tcp.close_listener",
         ),
-        (CorePrimitiveIntrinsic::VmPortOpen, "vm.port.open"),
-        (CorePrimitiveIntrinsic::VmPortWrite, "vm.port.write"),
-        (CorePrimitiveIntrinsic::VmPortRead, "vm.port.read"),
-        (CorePrimitiveIntrinsic::VmPortClose, "vm.port.close"),
     ] {
         assert_eq!(intrinsic.registry_key(), key);
     }
@@ -356,16 +337,6 @@ pub(super) fn vm_library_primitive_return_types_are_registered() {
             ],
         }
     );
-    assert_eq!(
-        core_primitive_intrinsic_return_type(&CorePrimitiveIntrinsic::VmPortRead),
-        CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Bytes".to_string()),
-                CoreType::Named("Error".to_string())
-            ],
-        }
-    );
 }
 
 /// Verifies unsupported VM primitive arities are rejected by CoreIR selection.
@@ -405,7 +376,6 @@ pub(super) fn core_primitive_intrinsic_rejects_wrong_vm_primitive_arities() {
     assert_eq!(core_primitive_intrinsic("std.vm.Tcp", "connect", 2), None);
     assert_eq!(core_primitive_intrinsic("std.vm.Tcp", "listen", 2), None);
     assert_eq!(core_primitive_intrinsic("std.vm.Tcp", "accept", 1), None);
-    assert_eq!(core_primitive_intrinsic("std.vm.Port", "read", 2), None);
 }
 
 #[test]

@@ -1,0 +1,36 @@
+import frontend.packages.Checkout.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.Json.
+import std.system.Process.
+
+/**
+ * Send only the offline query request to the explicitly authorized host.
+ * The package supplies the module, never an executable or a host path.
+ */
+module frontend.sql.Wasm.
+
+pub response(text: String): Result[Json, String] ->
+    when {
+        Ok(reply) <- Json.parse(text);
+        Ok(1) <- reply.object_length()
+    } else { _ -> Err("[sql.analysis] Invalid WebAssembly response") };
+    case reply.get[String]("error") {
+        Ok(message) -> Err("[sql.verifier] " + message);
+        Err(_) -> case reply.get[Json]("ok") {
+            Ok(plan) -> Ok(plan);
+            Err(_) -> Err("[sql.analysis] Invalid WebAssembly response")
+        }
+    }.
+
+pub analyze(host: String, cache: Checkout, request: String): Result[Json, String] ->
+    when { Some({file, id}) <- cache.verifier_blob() } else {
+        _ -> Err("[package.verifier] Missing locked sql-verifier-v1.wasm")
+    };
+    let command = Process.command(host).with_arguments([file, id, "sql_input", "sql_analyze"])
+        .with_stdin(request).with_timeout_ms(30000).with_output_limit_bytes(1048576);
+    when { Ok(output) <- command.run() } else { _ -> Err("[package.verifier] Cannot run WebAssembly host") };
+    if {
+        output.status == 0 -> response(output.stdout);
+        _ -> Err("[package.verifier] " + output.stderr.trim())
+    }.

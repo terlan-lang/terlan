@@ -2,6 +2,15 @@
 # Use only the selected seed or the last verified VM and compiler image.
 # All stages use the same relative source paths for reproducible bytes.
 set -euo pipefail
+staged=false
+pack=false
+for option in "$@"; do
+    case "$option" in
+        --staged) staged=true ;;
+        --seed) pack=true ;;
+        *) echo "Use compiler/build.sh [--staged] [--seed]" >&2; exit 2 ;;
+    esac
+done
 seed=${TERLAN_SEED:-}
 digest=${TERLAN_SEED_SHA256:-}
 if [[ -n "$seed" ]]; then
@@ -68,25 +77,29 @@ compile() {
     env -i "$1" --build --target linux-x86_64-host --std ../../std "$2" ../programs
 }
 # Use only the freshly built second generation to produce the trusted
-# worker and its supervisor. Both are private to this build. An error
+# workers and their supervisor. All are private to this build. An error
 # aborts the stage without falling back to an in-process parse.
 compile_staged() {
     local compiler=$1 destination=$2 bootstrap=../programs/bootstrap
+    env -i "$compiler" --build --std ../../std "$stage/discover.bin" \
+        src ../vm/src "$bootstrap/Discover.terl"
     env -i "$compiler" --build --std ../../std "$stage/parser.bin" \
         src ../vm/src "$bootstrap/Parse.terl"
     env -i "$compiler" --build --target linux-x86_64-host --std ../../std \
         "$stage/driver" src ../vm/src "$bootstrap/host" "$bootstrap/Stage.terls"
-    env -i "$stage/driver" "$stage/parser.bin" --build --profile --std ../../std \
-        "$destination" ../programs
-    rm -- "$stage/driver" "$stage/parser.bin"
+    env -i "$stage/driver" "$stage/discover.bin" "$stage/parser.bin" --build --profile --target linux-x86_64-host --std ../../std \
+        "$destination/RunImage" ../vm/src ../vm/scripts/RunImage.terls
+    env -i "$stage/driver" "$stage/discover.bin" "$stage/parser.bin" --build --profile --std ../../std \
+        "$destination/compiler.bin" ../programs
+    rm -- "$stage/driver" "$stage/discover.bin" "$stage/parser.bin"
 }
 build_stage() {
     mkdir "$2"
-    env -i "$1" --build --target linux-x86_64-host --std ../../std \
-        "$2/RunImage" ../vm/src ../vm/scripts/RunImage.terls
-    if [[ ${3:-} == --staged ]]; then
-        compile_staged "$1" "$2/compiler.bin"
+    if [[ ${3:-false} == true ]]; then
+        compile_staged "$1" "$2"
     else
+        env -i "$1" --build --target linux-x86_64-host --std ../../std \
+            "$2/RunImage" ../vm/src ../vm/scripts/RunImage.terls
         env -i "$1" --build --std ../../std "$2/compiler.bin" ../programs
     fi
     env -i "$2/RunImage" --emit-host "$2/compiler.bin" "$2/Compile"
@@ -97,7 +110,7 @@ build_stage() {
 env -i "$seed" --build --target linux-x86_64-host --std ../../std \
     "$stage/transition" src ../vm/src ../programs/bootstrap/Build.terl
 build_stage "$stage/transition" "$stage/second"
-build_stage "$stage/second/Compile" "$stage/third" "${1:-}"
+build_stage "$stage/second/Compile" "$stage/third" "$staged"
 compile "$stage/third/Compile" "$stage/direct"
 cmp "$stage/direct" "$stage/third/Compile"
 for tool in Compile RunImage compiler.bin; do
@@ -116,7 +129,7 @@ done
     sha256sum Compile RunImage compiler.bin
     printf 'module smoke.Main. pub main(): Int -> 37.\n' > Main.terl
     env -i ./Compile --build --target linux-x86_64 direct Main.terl
-    env -i ./RunImage compiler.bin --allow-create nested --allow-metadata nested -- \
+    env -i ./RunImage --compiler-host compiler.bin --allow-create nested --allow-metadata nested -- \
         --build --target linux-x86_64 nested Main.terl
     cmp direct nested
     env -i ./direct | grep -qx 37
@@ -125,19 +138,13 @@ done
     env -i ./RunImage portable > portable.log
     grep -Fxq 'main = 37' portable.log
 )
-pack_pair() {
-    # Normalize permissions, ownership and timestamps across build machines.
-    tar -C "$1" --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner \
-        --mode='u=rwX,go=rX' -cf - RunImage compiler.bin | gzip -n > "$2"
-}
-
 # Exercise the same archive consumer as a first-time build. The fresh
 # source tree has no installed tools, previous outputs or Git metadata.
 verify_seed() {
     local file=$1 clean="$stage/recovery" digest tool
     digest=$(sha256sum < "$file")
     mkdir "$clean"
-    tar -C ../.. --exclude=_build --exclude=.terlan -cf - compiler/build.sh \
+    tar -C ../.. --exclude=_build --exclude=.terlan -cf - compiler/{build,pack_seed}.sh \
         compiler/{frontend,vm,programs}/{src,terlan.toml} compiler/vm/scripts/RunImage.terls \
         compiler/programs/bootstrap std |
         tar -C "$clean" -xf -
@@ -150,14 +157,14 @@ verify_seed() {
     for tool in Compile RunImage compiler.bin; do
         cmp "$stage/third/$tool" "$rebuilt/$tool"
     done
-    pack_pair "$rebuilt" "$clean/rebuilt.tar.gz"
+    bash ../pack_seed.sh "$rebuilt" > "$clean/rebuilt.tar.gz"
     cmp "$file" "$clean/rebuilt.tar.gz"
     echo "Verified clean recovery of the compiler, VM, image and seed archive"
 }
 
 archive=terlan-seed-linux-x86_64.tar.gz
-if [[ ${1:-} == --seed ]]; then
-    pack_pair "$stage/third" "$stage/$archive"
+if [[ $pack == true ]]; then
+    bash ../pack_seed.sh "$stage/third" > "$stage/$archive"
     verify_seed "$stage/$archive"
 elif [[ -e "_build/$archive" ]] && { ! cmp -s "$stage/third/RunImage" _build/native/RunImage ||
         ! cmp -s "$stage/third/compiler.bin" _build/native/compiler.bin; }; then
@@ -166,7 +173,7 @@ fi
 for tool in RunImage compiler.bin Compile; do
     mv -fT "$stage/third/$tool" "_build/native/$tool"
 done
-if [[ ${1:-} == --seed ]]; then
+if [[ $pack == true ]]; then
     mv -fT "$stage/$archive" "_build/$archive"
     (cd _build && sha256sum "$archive")
 fi

@@ -21,34 +21,36 @@ module std.js.Dom.MessagePort.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort)
  */
-pub opaque type MessagePort.
+pub opaque type MessagePort {
+    impl {
+        /**
+         * The **`close()`** method of the MessagePort interface disconnects the port, so it is no longer active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/close)
+         */
+        @compiler.intrinsic
+        pub close(): Unit.
 
-/**
- * The **`close()`** method of the MessagePort interface disconnects the port, so it is no longer active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/close)
- */
-@compiler.intrinsic
-pub (receiver: MessagePort) close(): Unit.
+        /**
+         * The **`start()`** method of the MessagePort interface starts the sending of messages queued on the port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/start)
+         */
+        @compiler.intrinsic
+        pub start(): Unit.
 
-/**
- * The **`start()`** method of the MessagePort interface starts the sending of messages queued on the port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/start)
- */
-@compiler.intrinsic
-pub (receiver: MessagePort) start(): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: MessagePort) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: MessagePort) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

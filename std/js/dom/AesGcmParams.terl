@@ -15,13 +15,15 @@ import std.js.Dom.{BufferSource}.
  */
 module std.js.Dom.AesGcmParams.
 
-pub opaque type AesGcmParams.
+pub opaque type AesGcmParams {
+    impl {
+        @compiler.intrinsic
+        pub additional_data(): Option[BufferSource].
 
-@compiler.intrinsic
-pub (receiver: AesGcmParams) additional_data(): Option[BufferSource].
+        @compiler.intrinsic
+        pub iv(): BufferSource.
 
-@compiler.intrinsic
-pub (receiver: AesGcmParams) iv(): BufferSource.
-
-@compiler.intrinsic
-pub (receiver: AesGcmParams) tag_length(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub tag_length(): Option[std.js.Number.JsNumber].
+    }
+}.

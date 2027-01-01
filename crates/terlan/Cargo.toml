@@ -224,7 +224,6 @@ wasmi = { version = "=0.47.2", default-features = false, features = ["std"] }
 rustix = { version = "1.1.4", features = ["fs", "process"] }
 
 [dev-dependencies]
-terlan-grammar-validation = { path = "../terlan-grammar-validation" }
 instant-acme.workspace = true
 terlan-http-native = { path = "../../std/http/native", features = ["acme-issuer"] }
 tungstenite.workspace = true

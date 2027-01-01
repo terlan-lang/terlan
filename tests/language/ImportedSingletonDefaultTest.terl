@@ -28,11 +28,13 @@ pub aggregate_contains_singleton_defaults(): Bool ->
 
 struct Wrapped {
     value: Option[Int],
-}.
 
-constructor Wrapped {
-    (value: Option[Int] = Absent): Wrapped ->
-        Wrapped(value = value)
+    impl {
+        constructor {
+            (value: Option[Int] = Absent): Wrapped ->
+                Wrapped {value}
+        }.
+    }
 }.
 
 @test

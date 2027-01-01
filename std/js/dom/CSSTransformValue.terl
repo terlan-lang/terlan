@@ -17,28 +17,30 @@ module std.js.Dom.CSSTransformValue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue)
  */
-pub opaque type CSSTransformValue.
+pub opaque type CSSTransformValue {
+    impl {
+        /**
+         * The read-only **`is2D`** property of the In the case of the `CSSTransformValue` this property returns true unless any of the individual functions return false for `Is2D`, in which case it returns false.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/is2D)
+         */
+        @compiler.intrinsic
+        pub is2_d(): Bool.
 
-/**
- * The read-only **`is2D`** property of the In the case of the `CSSTransformValue` this property returns true unless any of the individual functions return false for `Is2D`, in which case it returns false.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/is2D)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransformValue) is2_d(): Bool.
+        /**
+         * The read-only **`length`** property of the the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The read-only **`length`** property of the the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/length)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransformValue) length(): std.js.Number.JsNumber.
-
-/**
- * The **`toMatrix()`** method of the ```js-nolint toMatrix() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/toMatrix)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransformValue) to_matrix(): std.js.Dom.DOMMatrix.
+        /**
+         * The **`toMatrix()`** method of the ```js-nolint toMatrix() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/toMatrix)
+         */
+        @compiler.intrinsic
+        pub to_matrix(): std.js.Dom.DOMMatrix.
+    }
+}.

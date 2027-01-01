@@ -1,0 +1,123 @@
+import std.core.Result.{Err, Ok}.
+import std.core.Unit.
+import std.vm.GenServer.{GenServerCall, GenServerCommand, GenServerReply, ServiceUnavailable, Supervised}.
+import std.vm.Process.{PeerDown, ReplyTimeout}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Supervisor}.
+import std.vm.{GenServer, Message, Process}.
+
+module std.vm.GenServerTest.
+
+pub spawn_631(): Unit -> GenServer.serve_state[Int](0).
+
+// Crash while handling 7. A retry would also crash the replacement.
+pub spawn_632(): Unit ->
+    let command = Process.receive[GenServerCommand[Int]]().unwrap();
+    let GenServerCommand(_, id, caller, value) = command;
+    if {
+        value == 7 -> Process.exit_reason(7).fail();
+        _ ->
+            _ <- GenServer.send_reply(caller, id, value);
+            GenServer.serve_state[Int](value)
+    }.
+
+pub spawn_633(): Unit ->
+    _ <- Process.receive[GenServerReply[Int]]();
+    Unit.
+
+// Leave a second reply from the right sender with the old request ID.
+pub spawn_634(): Unit ->
+    let first = Process.receive[GenServerCommand[Int]]().unwrap();
+    let GenServerCommand(_, id, caller, value) = first;
+    _ <- GenServer.send_reply(caller, id, value);
+    _ <- GenServer.send_reply(caller, id, -1);
+    GenServer.serve_state[Int](value).
+
+@test
+pub a_nonpositive_budget_sends_nothing_to_the_child(): Bool ->
+    let root = Supervisor(631, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[GenServerCommand[Int]](631), Permanent, 0, 0, 0, 0);
+    let server = Supervised(root, spec);
+    when {
+        Err(ServiceUnavailable) <- server.call_within(5, 8);
+        Ok(_) <- root.start_child(spec);
+        Err(ReplyTimeout) <- server.call_within(7, 0);
+        Err(ReplyTimeout) <- server.call_within(8, -1);
+        Ok(0) <- server.call_within(10, 8);
+        Ok(10) <- server.call_within(11, 8);
+        Ok(_) <- root.stop_child(spec);
+        Err(ServiceUnavailable) <- server.call_within(12, 8)
+    } else { _ -> false };
+    true.
+
+@test
+pub a_failed_call_is_never_sent_to_the_replacement(): Bool ->
+    let root = Supervisor(632, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[GenServerCommand[Int]](632), Permanent, 0, 0, 0, 0);
+    let server = Supervised(root, spec);
+    when {
+        Ok(first) <- root.start_child(spec);
+        Err(PeerDown) <- server.call_within(7, 8);
+        Ok(second) <- root.current_child(spec);
+        caller <- Process.current[GenServerReply[Int]]();
+        stale <- GenServerCommand(GenServerCall, 42, caller, 18);
+        _ <- first.send(Message.wrap(stale));
+        Ok(9) <- server.call_within(9, 8);
+        Ok(state) <- root.snapshot();
+        [event] <- state.restart_history;
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    first != second and event.restart_count == 1.
+
+@test
+pub a_late_reply_to_a_cancelled_caller_does_not_restart_the_server(): Bool ->
+    let root = Supervisor(633, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[GenServerCommand[Int]](631), Permanent, 0, 0, 0, 0);
+    let server = Supervised(root, spec);
+    let caller = Process.entry[GenServerReply[Int]](633).spawn();
+    let command = GenServerCommand(GenServerCall, 83, caller, 12);
+    when {
+        Ok(child) <- root.start_child(spec);
+        watch <- caller.monitor();
+        _ <- caller.cancel();
+        Err(PeerDown) <- watch.receive_reply[Int](4, (_value: Int) -> true);
+        false <- watch.demonitor();
+        _ <- child.send(Message.wrap(command));
+        Ok(12) <- server.call_within(13, 8);
+        Ok(after) <- root.current_child(spec);
+        Ok(state) <- root.snapshot();
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    child == after and state.restart_history == [].
+
+@test
+pub a_duplicate_reply_cannot_satisfy_a_new_request(): Bool ->
+    let root = Supervisor(634, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[GenServerCommand[Int]](634), Permanent, 0, 0, 0, 0);
+    let server = Supervised(root, spec);
+    when {
+        Ok(_) <- root.start_child(spec);
+        Ok(34) <- server.call_within(34, 8);
+        Ok(34) <- server.call_within(35, 8);
+        Ok(35) <- server.call_within(36, 8);
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    true.
+
+@test
+pub a_send_to_the_stopped_child_preserves_both_down_notifications(): Bool ->
+    let root = Supervisor(635, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[GenServerCommand[Int]](631), Permanent, 0, 0, 0, 0);
+    let server = Supervised(root, spec);
+    let caller = Process.current[GenServerReply[Int]]();
+    when {
+        Ok(first) <- root.start_child(spec);
+        early <- first.monitor();
+        Ok(_) <- root.stop_child(spec);
+        late <- first.monitor();
+        request <- GenServerCommand(GenServerCall, early.request_id(), caller, 42);
+        _ <- first.send(Message.wrap(request));
+        Err(PeerDown) <- early.receive_reply[GenServerReply[Int]](4, (_value: GenServerReply[Int]) -> true);
+        Err(PeerDown) <- late.receive_reply[GenServerReply[Int]](4, (_value: GenServerReply[Int]) -> true);
+        Err(ServiceUnavailable) <- server.call_within(11, 8)
+    } else { _ -> false };
+    not early.demonitor() and not late.demonitor().

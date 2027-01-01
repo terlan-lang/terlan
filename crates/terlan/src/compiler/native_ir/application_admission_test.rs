@@ -14,7 +14,7 @@ use super::{
     NativeContinuation, NativeExpr, NativeFunction, NativeModule, NativeTransitionOperation,
     NativeType,
 };
-use crate::runtime::native_image::managed::{decode_aggregate_layout, SemanticTypeId};
+use crate::runtime::native_image::managed::SemanticTypeId;
 
 /// Lowers one canonical source module into checked CoreIR.
 fn core(source: &str) -> CoreModule {
@@ -582,78 +582,6 @@ fn suspending_boolean_binding_does_not_inherit_enclosing_unit_type() {
         .functions
         .iter()
         .any(|function| function.name == "main" && function.return_type == NativeType::Unit));
-}
-
-/// A checked Boolean expression that combines two runtime argument calls
-/// retains its continuation result type through managed `Option` equality.
-#[test]
-fn suspending_argument_option_binding_recovers_boolean_type() {
-    let module = core(
-        "module app.ScriptArguments.\n\n\
-         import std.core.Option.{None, Some}.\n\
-         import std.system.Arguments.\n\n\
-         import std.core.Option.\n\n\
-         pub main(): Bool ->\n\
-             let allowed = Arguments.count() == 1 and Arguments.get(0) == Some(\"--allow\");\n\
-             if {\n\
-                 Arguments.count() > 1 -> false;\n\
-                 Arguments.count() == 1 and not allowed -> false;\n\
-                 true -> true\n\
-             }.\n",
-    );
-
-    let native = NativeModule::lower_application(&[&module])
-        .expect("lower suspending script argument Boolean binding");
-
-    emit_native_application_object("suspending_script_argument_binding", &native)
-        .expect("emit suspending script argument Boolean binding");
-
-    assert!(native[0]
-        .functions
-        .iter()
-        .any(|function| function.name == "main" && function.return_type == NativeType::Bool));
-}
-
-/// Runtime argument capabilities nested in a tuple remain visible to
-/// suspension analysis before structured-case lowering begins.
-#[test]
-fn runtime_argument_tuple_case_uses_the_vm_capability_path() {
-    let module = core(
-        "module app.ScriptArgumentTuple.\n\n\
-         import std.core.Option.{None, Some}.\n\
-         import std.system.Arguments.\n\n\
-         pub main(): Bool ->\n\
-             case {Arguments.count(), Arguments.get(0)} {\n\
-                 {0, None} -> true;\n\
-                 {1, Some(\"--allow\")} -> true;\n\
-                 _ -> false\n\
-             }.\n",
-    );
-
-    let native = NativeModule::lower_application(&[&module])
-        .expect("lower tuple-nested runtime argument capabilities");
-
-    let option_string_layouts = native
-        .iter()
-        .flat_map(|module| &module.managed_layouts)
-        .map(|layout| decode_aggregate_layout(layout).expect("decode managed layout"))
-        .filter(|layout| layout.canonical_type() == "Apply(Option;String)")
-        .collect::<Vec<_>>();
-    assert!(option_string_layouts.len() >= 2);
-    assert!(option_string_layouts
-        .iter()
-        .all(|layout| layout.managed().semantic_id()
-            == SemanticTypeId::from_canonical("Apply(Option;String)")
-                .expect("Option[String] semantic identity")));
-    assert!(option_string_layouts
-        .iter()
-        .any(|layout| layout.variant_name() == Some("None")));
-    assert!(option_string_layouts
-        .iter()
-        .any(|layout| layout.variant_name() == Some("Some")));
-
-    emit_native_application_object("runtime_argument_tuple_case", &native)
-        .expect("emit tuple-nested runtime argument capabilities");
 }
 
 /// A constructor-valued argument dispatch retains its Boolean payload when a

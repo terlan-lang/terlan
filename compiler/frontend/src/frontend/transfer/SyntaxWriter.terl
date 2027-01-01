@@ -2,14 +2,15 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Node, Symbol}.
 import frontend.transfer.SyntaxCodes.
-import std.collections.{Iterator, List}.
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import vm.executable.Provider.{Provider}.
 import vm.image.Writer.
 
 /**
- * A successful module parse retains one text, its lexical index and a
+ * A successful parse retains one text, its lexical index and a
  * postorder arena. Return bounded pages from the same immutable snapshot.
  * Each page remains subject to ordinary guest execution limits.
  */
@@ -18,87 +19,106 @@ module frontend.transfer.SyntaxWriter.
 pub struct SyntaxWriter {
     codes: SyntaxCodes = SyntaxCodes(),
     long_symbols: List[Int] = [],
+    kind: SourceKind = SourceKind.MODULE,
+
+    impl {
+        write_symbols(items: Iterator[{Int, Symbol}], output: Writer): Option[Writer] ->
+            case items.next() {
+                None -> Some(output);
+                Some(Step({_, word}, next)) ->
+                    when { Some(tag) <- codes.tags.write(output, word.tag) } else { _ -> None };
+                    write_symbols(next, tag.number(word.id).number(word.start).number(word.stop))
+            }.
+
+        write_providers(items: Iterator[{Provider, Int}], output: Writer): Option[Writer] ->
+            case items.next() {
+                None -> Some(output);
+                Some(Step({key, value}, next)) ->
+                    when { Some(tag) <- codes.providers.write(output, key) } else { _ -> None };
+                    write_providers(next, tag.number(value))
+            }.
+
+        write_nodes(items: List[Node], at: Int, stop: Int, output: Writer): Option[Bytes] ->
+            if {
+                at >= stop -> Some(output.finish());
+                _ ->
+                    let node = items[at];
+                    let token = node.anchor;
+                    when {
+                        Some(node_kind) <- codes.nodes.ranks.get(node.kind);
+                        Some(tag) <- codes.tags.ranks.get(token.tag)
+                    } else {
+                        _ -> None
+                    };
+                    let first = node.first;
+                    let start = node.start;
+                    let stop_byte = node.stop;
+                    let left = token.start;
+                    let right = token.stop;
+                    let word = token.symbol;
+                    // Two vocabulary slots, five unsigned 24-bit offsets/indices
+                    // and the complete 64-bit interned symbol. Keep the layout
+                    // independent of the memory representation of VM records.
+                    let block = Bytes.from_list([node_kind, tag,
+                        first >> 16, (first >> 8) & 255, first & 255,
+                        start >> 16, (start >> 8) & 255, start & 255,
+                        stop_byte >> 16, (stop_byte >> 8) & 255, stop_byte & 255,
+                        left >> 16, (left >> 8) & 255, left & 255,
+                        right >> 16, (right >> 8) & 255, right & 255,
+                        (word >> 56) & 255, (word >> 48) & 255, (word >> 40) & 255, (word >> 32) & 255,
+                        (word >> 24) & 255, (word >> 16) & 255, (word >> 8) & 255, word & 255]);
+                    write_nodes(items, at + 1, stop, output.raw(block))
+            }.
+
+        /**
+         * Compare prepared arenas including any synthesized declarations. Keep
+         * every node field, independent of symbol table order and parse timings.
+         * The ordinary page protocol still admits only original parsed sources.
+         */
+        pub arena(doc: Document): Option[Bytes] ->
+            let nodes = doc.tree.nodes;
+            if {
+                doc.text.byte_size() >= 1 << 24 or nodes.length() >= 1 << 24
+                    or codes.nodes.items.length() > 256 or codes.tags.items.length() > 256 -> None;
+                _ -> write_nodes(nodes, 0, nodes.length(), Writer())
+            }.
+
+        pub page(doc: Document, offset: Int): Option[Bytes] ->
+            if {
+                doc.scan.scanned != doc.text.byte_size() -> None;
+                _ -> window(doc, 0, offset)
+            }.
+
+        pub window(doc: Document, start: Int, offset: Int): Option[Bytes] ->
+            let tree = doc.tree;
+            let scan = doc.scan;
+            let count = tree.nodes.length();
+            if {
+                doc.kind != kind or tree.parsed_nodes != count or not tree.errors.is_empty()
+                    or (doc.kind == SourceKind.SCRIPT and (start != 0 or scan.scanned != doc.text.byte_size()))
+                    or start < 0 or start > scan.scanned or scan.scanned > doc.text.byte_size() or scan.scanned >= 1 << 24 or count >= 1 << 24
+                    or codes.nodes.items.length() > 256 or codes.tags.items.length() > 256 -> None;
+                offset == 0 ->
+                    let suffix = doc.text.utf8_slice(start, scan.scanned - start);
+                    when { Some(tag) <- codes.sources.write(Writer(), doc.kind) } else { _ -> None };
+                    let header = tag.text(suffix).number(scan.count).number(scan.collisions);
+                    let initial = if { start == 0 -> header; _ -> header.ids(long_symbols) };
+                    let dispatch = if { tree.dispatch -> 1; _ -> 0 };
+                    when {
+                        Some(names) <- write_symbols(scan.symbols.iterator(), initial.number(scan.symbols.size()));
+                        Some(keys) <- write_providers(tree.providers.iterator(), names.number(tree.providers.size()))
+                    } else {
+                        _ -> None
+                    };
+                    let updates = tree.updates.fold[List[Int]]([], (items, offset) -> [offset | items]).reverse();
+                    Some(keys.number(dispatch).ids(tree.checks).ids(updates).number(count).finish());
+                offset < 1 or offset > count or (offset - 1) rem page_size() != 0 -> None;
+                _ ->
+                    let end = offset - 1 + page_size();
+                    let stop = if { end > count -> count; _ -> end };
+                    write_nodes(tree.nodes, offset - 1, stop, Writer().number(offset))
+            }.
+    }
 }.
 
 pub page_size(): Int -> 768.
-
-(writer: SyntaxWriter) symbols(items: Iterator[{Int, Symbol}], output: Writer): Option[Writer] ->
-    case items.next() {
-        None -> Some(output);
-        Some({value: {_, word}, next}) ->
-            when { Some(tag) <- writer.codes.tags.write(output, word.tag) } else { _ -> None };
-            writer.symbols(next, tag.number(word.id).number(word.start).number(word.stop))
-    }.
-
-(writer: SyntaxWriter) providers(items: Iterator[{Provider, Int}], output: Writer): Option[Writer] ->
-    case items.next() {
-        None -> Some(output);
-        Some({value: {key, value}, next}) ->
-            when { Some(tag) <- writer.codes.providers.write(output, key) } else { _ -> None };
-            writer.providers(next, tag.number(value))
-    }.
-
-(writer: SyntaxWriter) nodes(items: List[Node], at: Int, stop: Int, output: Writer): Option[Bytes] ->
-    if {
-        at >= stop -> Some(output.finish());
-        _ ->
-            let node = items[at];
-            let token = node.anchor;
-            when {
-                Some(kind) <- writer.codes.nodes.ranks.get(node.kind);
-                Some(tag) <- writer.codes.tags.ranks.get(token.tag)
-            } else {
-                _ -> None
-            };
-            let first = node.first;
-            let start = node.start;
-            let stop_byte = node.stop;
-            let left = token.start;
-            let right = token.stop;
-            let word = token.symbol;
-            // Two vocabulary slots, five unsigned 24-bit offsets/indices
-            // and the complete 64-bit interned symbol. Keep the layout
-            // independent of the memory representation of VM records.
-            let block = Bytes.from_list([kind, tag,
-                first >> 16, (first >> 8) & 255, first & 255,
-                start >> 16, (start >> 8) & 255, start & 255,
-                stop_byte >> 16, (stop_byte >> 8) & 255, stop_byte & 255,
-                left >> 16, (left >> 8) & 255, left & 255,
-                right >> 16, (right >> 8) & 255, right & 255,
-                (word >> 56) & 255, (word >> 48) & 255, (word >> 40) & 255, (word >> 32) & 255,
-                (word >> 24) & 255, (word >> 16) & 255, (word >> 8) & 255, word & 255]);
-            writer.nodes(items, at + 1, stop, output.raw(block))
-    }.
-
-pub (writer: SyntaxWriter) page(doc: Document, offset: Int): Option[Bytes] ->
-    if {
-        doc.scan.scanned != doc.text.byte_size() -> None;
-        _ -> writer.window(doc, 0, offset)
-    }.
-
-pub (writer: SyntaxWriter) window(doc: Document, start: Int, offset: Int): Option[Bytes] ->
-    let tree = doc.tree;
-    let scan = doc.scan;
-    let count = tree.nodes.length();
-    if {
-        doc.kind != SourceKind.MODULE or tree.parsed_nodes != count or not tree.errors.is_empty()
-            or start < 0 or start > scan.scanned or scan.scanned > doc.text.byte_size() or scan.scanned >= 1 << 24 or count >= 1 << 24
-            or writer.codes.nodes.items.length() > 256 or writer.codes.tags.items.length() > 256 -> None;
-        offset == 0 ->
-            let suffix = doc.text.utf8_slice(start, scan.scanned - start);
-            let header = Writer().text(suffix).number(scan.count).number(scan.collisions);
-            let initial = if { start == 0 -> header; _ -> header.ids(writer.long_symbols) };
-            let dispatch = if { tree.dispatch -> 1; _ -> 0 };
-            when {
-                Some(names) <- writer.symbols(scan.symbols.iterator(), initial.number(scan.symbols.size()));
-                Some(keys) <- writer.providers(tree.providers.iterator(), names.number(tree.providers.size()))
-            } else {
-                _ -> None
-            };
-            Some(keys.number(dispatch).ids(tree.checks).number(count).finish());
-        offset < 1 or offset > count or (offset - 1) rem page_size() != 0 -> None;
-        _ ->
-            let end = offset - 1 + page_size();
-            let stop = if { end > count -> count; _ -> end };
-            writer.nodes(tree.nodes, offset - 1, stop, Writer().number(offset))
-    }.

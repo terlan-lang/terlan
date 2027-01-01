@@ -22,66 +22,68 @@ module std.js.Dom.SVGFEDropShadowElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement)
  */
-pub opaque type SVGFEDropShadowElement.
+pub opaque type SVGFEDropShadowElement {
+    impl {
+        /**
+         * The **`dx`** read-only property of the SVGFEDropShadowElement interface reflects the dx attribute of the given feDropShadow element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/dx)
+         */
+        @compiler.intrinsic
+        pub dx(): SVGAnimatedNumber.
 
-/**
- * The **`dx`** read-only property of the SVGFEDropShadowElement interface reflects the dx attribute of the given feDropShadow element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/dx)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) dx(): SVGAnimatedNumber.
+        /**
+         * The **`dy`** read-only property of the SVGFEDropShadowElement interface reflects the dy attribute of the given feDropShadow element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/dy)
+         */
+        @compiler.intrinsic
+        pub dy(): SVGAnimatedNumber.
 
-/**
- * The **`dy`** read-only property of the SVGFEDropShadowElement interface reflects the dy attribute of the given feDropShadow element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/dy)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) dy(): SVGAnimatedNumber.
+        /**
+         * The **`in1`** read-only property of the SVGFEDropShadowElement interface reflects the in attribute of the given feDropShadow element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/in1)
+         */
+        @compiler.intrinsic
+        pub in1(): std.js.Dom.SVGAnimatedString.
 
-/**
- * The **`in1`** read-only property of the SVGFEDropShadowElement interface reflects the in attribute of the given feDropShadow element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/in1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) in1(): std.js.Dom.SVGAnimatedString.
+        /**
+         * The **`stdDeviationX`** read-only property of the SVGFEDropShadowElement interface reflects the (possibly automatically computed) X component of the stdDeviation attribute of the given feDropShadow element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/stdDeviationX)
+         */
+        @compiler.intrinsic
+        pub std_deviation_x(): SVGAnimatedNumber.
 
-/**
- * The **`stdDeviationX`** read-only property of the SVGFEDropShadowElement interface reflects the (possibly automatically computed) X component of the stdDeviation attribute of the given feDropShadow element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/stdDeviationX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) std_deviation_x(): SVGAnimatedNumber.
+        /**
+         * The **`stdDeviationY`** read-only property of the SVGFEDropShadowElement interface reflects the (possibly automatically computed) Y component of the stdDeviation attribute of the given feDropShadow element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/stdDeviationY)
+         */
+        @compiler.intrinsic
+        pub std_deviation_y(): SVGAnimatedNumber.
 
-/**
- * The **`stdDeviationY`** read-only property of the SVGFEDropShadowElement interface reflects the (possibly automatically computed) Y component of the stdDeviation attribute of the given feDropShadow element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/stdDeviationY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) std_deviation_y(): SVGAnimatedNumber.
+        /**
+         * The `setStdDeviation()` method of the SVGFEDropShadowElement interface sets the values for the stdDeviation attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/setStdDeviation)
+         */
+        @compiler.intrinsic
+        pub set_std_deviation(std_deviation_x: JsNumber, std_deviation_y: JsNumber): Unit.
 
-/**
- * The `setStdDeviation()` method of the SVGFEDropShadowElement interface sets the values for the stdDeviation attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDropShadowElement/setStdDeviation)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) set_std_deviation(std_deviation_x: JsNumber, std_deviation_y: JsNumber): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFEDropShadowElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -16,19 +16,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MediaCapabilitiesKeySystemConfiguration.
 
-pub opaque type MediaCapabilitiesKeySystemConfiguration.
+pub opaque type MediaCapabilitiesKeySystemConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub audio(): Option[KeySystemTrackConfiguration].
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) audio(): Option[KeySystemTrackConfiguration].
+        @compiler.intrinsic
+        pub init_data_type(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) init_data_type(): Option[JsString].
+        @compiler.intrinsic
+        pub key_system(): JsString.
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) key_system(): JsString.
+        @compiler.intrinsic
+        pub session_types(): Option[std.js.Array[JsString]].
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) session_types(): Option[std.js.Array[JsString]].
-
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) video(): Option[KeySystemTrackConfiguration].
+        @compiler.intrinsic
+        pub video(): Option[KeySystemTrackConfiguration].
+    }
+}.

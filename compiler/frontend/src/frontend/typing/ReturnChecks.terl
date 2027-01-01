@@ -1,0 +1,1041 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{Signature, binder}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Expectations.{Plan, expected_result, lambda_parameter, list_type, parameter, requirements}.
+import frontend.lowering.LiteralDecoder.{decoded}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, branch_result, comparable, complete, packing_family, packs_result, payload, representation, scalar, shape, singleton, structural_fields}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{ArgumentTypes, Diagnostic, PrivateAccess}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{missing_trait}.
+import frontend.typing.Calls.{Table, contextual_fields, expecting, function_signature}.
+import frontend.typing.Flow.{conflicting_arm, contextual_join, leaves, returns_through}.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.Substitutions.{callback_type}.
+import frontend.typing.Unification.{admits, list_branch, merge, variant}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, alias_members, arguments, callback, element, inaccessible_reader, list_owner, operator_result, owner as type_owner, provider, reader_owner, scoped_type, type_literal, variable}.
+import frontend.typing.{Bounds, Call, CallbackInputs, Comparison, FieldOrder, StructuralBounds, TupleIndex}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Check completed argument and result types before entry selection.
+ * An open application can still acquire its missing type from its caller.
+ */
+module frontend.typing.ReturnChecks.
+
+/**
+ * An unsolved parameter returned by a callee still needs context. Only
+ * the current signature can make a type variable rigid in this body.
+ */
+rigid(context: Context, item: ValueType): Bool ->
+    case variable(context, item) {
+        None -> true;
+        Some(key) -> [v | {_, v} <- context.variables.entries(), variable(context, v) == Some(key)].length() > 0
+    }.
+
+/**
+ * An unresolved inner application can make a whole shape incomplete.
+ * A stored field of type Slot[T] still cannot become Slot[List[Int]]
+ * for every T. Only compare fixed slots of the same declaration.
+ */
+fixed_conflict(context: Context, required: Shape, actual: ValueType): Bool ->
+    when {
+        Some(outer) <- required.applied;
+        Some(owner) <- outer.owner;
+        true <- actual.owner == outer.owner;
+        source <- context.sources[owner.module_id];
+        Some(data) <- source.data.get(owner.declaration);
+        false <- data.variables.is_empty()
+    } else { _ -> false };
+    let expected = arguments(context, outer, owner, data.variables);
+    let supplied = arguments(context, actual, owner, data.variables);
+    not [key | {key, value} <- supplied.entries(),
+        Some(want) <- [expected.get(key)],
+        not value.absent() and not want.absent() and rigid(context, value) and rigid(context, want)
+            and variable(context, value) != variable(context, want)].is_empty().
+
+/**
+ * Check completed types with the same variance, ownership and singleton
+ * rules used by the emitter. An inferred type awaiting instantiation is
+ * still contextual, especially for empty collections and nested lambdas.
+ */
+incompatible(context: Context, required: Shape, actual: ValueType): Bool ->
+    when {
+        false <- actual.absent();
+        true <- required.known()
+    } else { _ -> false };
+    let supplied = shape(context, actual);
+    not accepts(context, required, supplied) and rigid(context, actual)
+        and ((complete(context, required, 0) and complete(context, supplied, 0))
+            or fixed_conflict(context, required, actual)).
+
+/** A transparent alias can resolve to a private marker. Only reuse a
+ * bare name written in this module if it resolves to the same owner.
+ * An inferred type from a foreign signature has no such spelling. */
+visible_marker(context: Context, item: ValueType): Option[String] ->
+    when {
+        true <- item.module_id == context.current;
+        doc <- context.sources[context.current].doc;
+        node <- doc.tree.nodes[item.node];
+        true <- node.kind == Kind.TYPE_NAME or node.first == item.node - 1;
+        name <- doc.tree.nodes[node.first];
+        Kind.TYPE_NAME <- name.kind;
+        true <- type_owner(context, context.current, name.anchor) == item.owner
+    } else { _ -> None };
+    Some(doc.text.utf8_slice(name.anchor.start, name.anchor.stop - name.anchor.start)).
+
+/** Print only closed applications of visible declarations. Bound the
+ * work even for deeply nested substitutions and repeated type variables. */
+nominal(context: Context, item: ValueType, remaining: Int): Option[String] ->
+    when {
+        true <- remaining > 0;
+        Some(target) <- item.owner;
+        source <- context.sources[target.module_id]
+    } else { _ -> None };
+    when { Some(data) <- source.data.get(target.declaration) } else {
+        // Linked primitives have a public provider name and no data declaration.
+        _ where target.declaration == source.declaration and provider(context, item) != Provider.ORDINARY ->
+            when {
+                token <- source.doc.tree.nodes[source.declaration - 1].anchor;
+                true <- token.symbol == target.symbol;
+                true <- source.definition_owner(context.current, target.module_id, target.symbol) == Some(target)
+            } else { _ -> None };
+            Some(source.doc.text.utf8_slice(token.start, token.stop - token.start));
+        _ -> None
+    };
+    when { true <- data.variables.length() <= 4 } else { _ -> None };
+    when { true <- source.definition_owner(context.current, target.module_id, target.symbol) == Some(target) } else {
+        _ where data.variables.is_empty() -> visible_marker(context, item);
+        _ -> None
+    };
+    when {
+        doc <- source.doc;
+        token <- doc.tree.nodes[doc.tree.nodes[target.declaration].first].anchor;
+        true <- token.symbol == target.symbol
+    } else { _ -> None };
+    let name = doc.text.utf8_slice(token.start, token.stop - token.start);
+    when { false <- data.variables.is_empty() } else { _ -> Some(name) };
+    let slots = arguments(context, item, target, data.variables);
+    let params = [label | id <- data.variables,
+        Some(part) <- [slots.get(binder(doc, id))],
+        Some(label) <- [nominal(context, part, remaining - 1)]];
+    if {
+        params.length() != data.variables.length() -> None;
+        _ -> Some(name + "[" + String.join(params, ", ") + "]")
+    }.
+
+/** Use both the inferred parameter and the argument at the original
+ * rejection site. Unresolved or indistinguishable labels stay generic. */
+pub argument_failure(context: Context, arg: Int, param: Shape, supplied: Option[ValueType]): Failure ->
+    let source = context.sources[context.current];
+    when {
+        Some(want) <- param.applied;
+        Some(have) <- supplied;
+        Some(expected) <- nominal(context, want, 3);
+        Some(actual) <- nominal(context, have, 3);
+        true <- expected != actual
+    } else { _ -> source.failure(arg, DiagnosticCode.LOWER_TYPE) };
+    let issue = source.doc.issue(arg, DiagnosticCode.LOWER_TYPE);
+    source.diagnostic(issue {type_detail: Some(ArgumentTypes(expected, actual))}).
+
+argument_issue(context: Context, arg: Int, param: Shape, table: Table): Option[Failure] ->
+    when { Some(item) <- table.values.get(arg) } else {
+        _ -> unresolved(context, arg, param, table)
+    };
+    value_issue(context, arg, param, item, table).
+
+/**
+ * A failed field join leaves no record in the value table. Compare
+ * names first, then pair each expression with its declared field type.
+ */
+named_product(context: Context, id: Int, expected: ValueType, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    let doc = source.doc;
+    when { false <- expected.labels().is_empty() } else {
+        _ -> when {
+            Some(owner) <- expected.owner;
+            Kind.ALIAS <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind;
+            Some(labels) <- FieldOrder.slots(doc, doc.children(id))
+        } else { _ -> None };
+        case alias_members(context, expected, doc, labels) {
+            None -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE));
+            Some(fields) -> positions(context, id, [doc.field_value(pair) | pair <- labels],
+                [shape(context, part) | part <- fields], table)
+        }
+    };
+    when {
+        Some(labels) <- FieldOrder.slots(doc, doc.children(id));
+        true <- FieldOrder.same(doc, labels, context.sources[expected.module_id].doc, expected.labels())
+    } else { _ -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let fields = structural_fields(context, expected);
+    if {
+        fields.is_empty() -> None;
+        _ -> positions(context, id, [doc.field_value(pair) | pair <- labels], fields, table)
+    }.
+
+unresolved_upper(context: Context, id: Int, table: Table): Bool ->
+    let node = context.sources[context.current].doc.tree.nodes[id];
+    node.kind == Kind.REF and node.anchor.tag == Tag.UPPER
+        and not table.references.contains_key(id) and not table.values.contains_key(id)
+        and not table.sites.contains_key(id).
+
+/** Two missing operands cannot supply a type to one another. Keep a
+ * declaration, import or primitive type available for later resolution. */
+unbound_operand(context: Context, id: Int, table: Table): Bool ->
+    when { true <- unresolved_upper(context, id, table) } else { _ -> false };
+    let source = context.sources[context.current];
+    let name = source.doc.tree.nodes[id].anchor;
+    let scope = context.scopes[context.current];
+    not source.definitions.contains_key(name.symbol) and not scope.names.contains_key(name.symbol)
+        and not scope.direct.contains_key(name.symbol) and type_literal(context, name) == None.
+
+/**
+ * A valued type supplies no implicit binding for a bare alternative.
+ * Keep deferred locals and callbacks open, but do not let an expected
+ * enum invent a value for an unresolved name in an unused body.
+ */
+missing_alternative_owner(context: Context, id: Int, expected: Option[ValueType], table: Table): Bool ->
+    when {
+        Some(item) <- expected;
+        Some(target) <- item.owner;
+        true <- unresolved_upper(context, id, table);
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+    } else { _ -> false };
+    not data.constants.is_empty().
+
+/**
+ * A failed join leaves no aggregate in the value table. The declared
+ * type still constrains every element, including in an unused body.
+ * Descend only into the literal or branch that lacks a proof.
+ */
+unresolved(context: Context, id: Int, param: Shape, table: Table): Option[Failure] ->
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[id].kind;
+    when { false <- kind == Kind.REF } else {
+        _ -> case table.binding_value(doc, id) {
+            Some(value) where not table.values.contains_key(value) -> unresolved(context, value, param, table);
+            _ where not param.signature.is_empty() -> CallbackInputs.check(context, id, param, table);
+            _ where missing_alternative_owner(context, id, param.applied, table) ->
+                Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE));
+            _ -> None
+        }
+    };
+    // Scalar and tuple shapes carry their constraints without a
+    // nominal owner. Branches must propagate those shapes as well.
+    when {
+        false <- kind == Kind.MATCH or kind == Kind.CONDITIONAL or kind == Kind.SEQUENCE or kind == Kind.GROUP
+    } else {
+        _ ->
+            let ids = leaves(doc, [id], []);
+            if { ids == [id] -> None; _ -> elements(context, ids, param, table) }
+    };
+    when { true <- param.signature.is_empty() } else {
+        _ where kind == Kind.LAMBDA -> lambda_issue(context, id, param.signature, table);
+        _ -> CallbackInputs.check(context, id, param, table)
+    };
+    when { false <- kind == Kind.TUPLE and not param.parts.is_empty() } else {
+        _ -> positions(context, id, doc.children(id), param.parts, table)
+    };
+    when { Some(expected) <- param.applied } else {
+        _ where (kind == Kind.LIST or kind == Kind.ARRAY) and param.known() and param.variable == None
+            and param.primitive != Provider.DYNAMIC and param.primitive != Provider.TERM ->
+            Some(argument_failure(context, id, param, None));
+        _ -> None
+    };
+    if {
+        kind == Kind.TUPLE and doc.tree.nodes[id - 1].kind == Kind.PAIR -> named_product(context, id, expected, table);
+        kind == Kind.LIST or kind == Kind.PROJECTION -> case list_branch(context, expected) {
+            Some({list, part}) -> list_issue(context, id, list, part, table);
+            None -> None
+        };
+        kind == Kind.ARRAY -> case expected.fixed() {
+            Some(FixedArray(KnownWidth(width), part)) ->
+                let ids = doc.children(id);
+                if {
+                    ids.length() == width -> elements(context, ids, shape(context, part), table);
+                    _ -> Some(argument_failure(context, id, param, None))
+                };
+            _ -> None
+        };
+        _ -> None
+    }.
+
+pub shared_elements(context: Context, ids: List[Int], required: ValueType, table: Table): Option[Failure] ->
+    elements(context, ids, shape(context, required), table).
+
+elements(context: Context, ids: List[Int], required: Shape, table: Table): Option[Failure] ->
+    case ids {
+        [] -> None;
+        [id | more] -> case argument_issue(context, id, required, table) {
+            Some(issue) -> Some(issue);
+            None -> elements(context, more, required, table)
+        }
+    }.
+
+list_issue(context: Context, id: Int, list: ValueType, part: ValueType, table: Table): Option[Failure] ->
+    let doc = context.sources[context.current].doc;
+    when { None <- doc.cons_parts(id) } else {
+        Some({prefix, tail}) -> case elements(context, prefix, shape(context, part), table) {
+            Some(issue) -> Some(issue);
+            None -> argument_issue(context, tail, shape(context, list), table)
+        }
+    };
+    if {
+        doc.tree.nodes[id].kind == Kind.LIST and doc.tree.nodes[id].first != id and doc.tree.nodes[id - 1].kind == Kind.COMPREHENSION ->
+            case doc.children(id - 1) {
+                [projection | _] -> argument_issue(context, projection, shape(context, list), table);
+                _ -> Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE))
+            };
+        _ -> elements(context, doc.children(id), shape(context, part), table)
+    }.
+
+value_issue(context: Context, arg: Int, param: Shape, item: ValueType, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    let kind = source.doc.tree.nodes[arg].kind;
+    // A field may be present but still open, for example an empty
+    // collection. Its siblings retain their own type obligations.
+    when {
+        false <- (kind == Kind.TUPLE or kind == Kind.LIST or kind == Kind.ARRAY
+            or ((kind == Kind.REF or kind == Kind.GROUP) and not item.components().is_empty()))
+            and not complete(context, shape(context, item), 0) and complete(context, param, 0)
+    } else {
+        _ where kind == Kind.REF -> case table.binding_value(source.doc, arg) {
+            Some(value) -> argument_issue(context, value, param, table);
+            None -> None
+        };
+        _ -> unresolved(context, arg, param, table)
+    };
+    when { None <- case param.applied {
+        Some(expected) where kind == Kind.RECORD and item.owner != None and expected.owner == item.owner
+            and not complete(context, shape(context, item), 0) and complete(context, param, 0) ->
+            contextual_fields(table, context, arg, expected);
+        _ -> None
+    } } else {
+        Some(issue) -> Some(issue)
+    };
+    when { true <- incompatible(context, param, item) } else { _ -> None };
+    case param.applied {
+        Some(expected) where kind == Kind.APPLY and item.labels().is_empty() ->
+            application_issue(context, arg, param, expected, item, table);
+        Some(expected) where contextual_join(context, expected, arg, table) != None -> None;
+        _ where converts(context, arg, kind, param, item, table) -> None;
+        _ ->
+            // Once a deferred product is complete its top-level type can
+            // fail before the offending member has supplied a diagnostic.
+            let detail = if {
+                item.module_id != context.current or not table.inferred_product(item.node) -> None;
+                kind == Kind.TUPLE or kind == Kind.ARRAY -> unresolved(context, arg, param, table);
+                kind == Kind.REF and (item.fixed() != None or not item.components().is_empty()) ->
+                    case table.binding_value(source.doc, arg) {
+                        Some(value) -> argument_issue(context, value, param, table);
+                        None -> None
+                    };
+                _ -> None
+            };
+            case detail {
+                None -> Some(argument_failure(context, arg, param, Some(item)));
+                Some(issue) -> Some(issue)
+            }
+    }.
+
+converts(context: Context, arg: Int, kind: Kind, param: Shape, item: ValueType, table: Table): Bool ->
+    let doc = context.sources[context.current].doc;
+    // A named singleton can denote its descriptor in a Type slot.
+    when { false <- param.primitive == Provider.TYPE and (kind == Kind.REF or kind == Kind.SELECT) } else {
+        _ -> case item.owner { Some(owner) -> singleton(context, owner); None -> false }
+    };
+    // The shared scalar type deliberately omits the literal value. Read
+    // it at its own site only for a singleton or binary conversion.
+    when {
+        false <- param.exact != None or (param.primitive == Provider.BINARY and provider(context, item) == Provider.STRING)
+    } else {
+        _ ->
+            let actual = shape(context, item);
+            if {
+                kind == Kind.LITERAL -> accepts(context, param, actual {exact: decoded(doc, arg)});
+                // A local constant may acquire its exact value in lowering.
+                _ -> actual.exact == None and (accepts(context, param.domain(), actual)
+                    or (param.primitive == Provider.BINARY and actual.primitive == Provider.STRING))
+            }
+    };
+    case param.applied {
+        Some(expected) where not item.labels().is_empty() ->
+            let literal = kind == Kind.TUPLE and item.module_id == context.current and item.node == arg;
+            record_literal(context, expected, item, if { literal -> Some(table); _ -> None });
+        Some(expected) where kind == Kind.LIST or kind == Kind.PROJECTION -> case list_branch(context, expected) {
+            Some({list, part}) -> list_issue(context, arg, list, part, table) == None;
+            None -> false
+        };
+        _ -> false
+    }.
+
+/**
+ * Only an inferred application can be specialized by its context.
+ * Check the selected variant's payload or the revised parameter types
+ * against the original arguments. Never reinterpret a stored result.
+ */
+application_issue(context: Context, id: Int, required: Shape, expected: ValueType, actual: ValueType, table: Table): Option[Failure] ->
+    when {
+        Some(call) <- table.sites.get(id);
+        None <- call.explicit();
+        Some(target) <- call.decision.target;
+        Some(owner) <- actual.owner
+    } else { _ -> Some(argument_failure(context, id, required, Some(actual))) };
+    if {
+        context.sources[target.module_id].doc.tree.nodes[target.function].kind == Kind.ALIAS ->
+            case payload(context, required, owner) {
+                Some(parts) where positions(context, id, call.arguments, parts, table) == None -> None;
+                _ -> Some(argument_failure(context, id, required, Some(actual)))
+            };
+        _ -> when {
+            true <- expected.owner == actual.owner;
+            solved <- expecting(table, context, id, expected);
+            Some(revised) <- solved.sites.get(id);
+            Some(instance) <- revised.instance;
+            Some(result) <- instance.result;
+            true <- accepts(context, required, shape(context, result))
+        } else { _ -> Some(argument_failure(context, id, required, Some(actual))) };
+        invocation(context, id, revised, solved)
+    }.
+
+positions(context: Context, owner: Int, args: List[Int], params: List[Shape], table: Table): Option[Failure] ->
+    case {args, params} {
+        {[], []} -> None;
+        {[arg | more], [param | rest]} -> case argument_issue(context, arg, param, table) {
+            Some(issue) -> Some(issue);
+            None -> positions(context, owner, more, rest, table)
+        };
+        _ -> Some(context.sources[context.current].failure(owner, DiagnosticCode.LOWER_TYPE))
+    }.
+
+/**
+ * A local list of a resolved alternative already stores the tags and
+ * payload required by a union parameter. Check the instantiated member
+ * exactly. Never widen the binding, a receiver, or a stored product.
+ */
+pub list_variant_argument(context: Context, origin: Int, slot: Int, arg: Int, param: Shape,
+    supplied: Option[ValueType], table: Table): Bool ->
+    when {
+        true <- arg >= 0;
+        Kind.PARAM <- context.sources[origin].doc.tree.nodes[slot].kind;
+        doc <- context.sources[context.current].doc;
+        Kind.REF <- doc.tree.nodes[arg].kind;
+        Some(local) <- table.references.get(arg);
+        kind <- doc.tree.nodes[local].kind;
+        true <- kind == Kind.LET_BINDING or kind == Kind.BINDING;
+        Some(want) <- param.applied;
+        Some(have) <- supplied;
+        Some(outer) <- element(context, want);
+        Some(inner) <- element(context, have);
+        Some(target) <- inner.owner;
+        true <- outer.owner != inner.owner;
+        Some(member) <- variant(context, outer, target);
+        true <- complete(context, shape(context, inner), 0)
+    } else { _ -> false };
+    merge(context, member, inner) != None.
+
+/**
+ * Consume the resolved signature and the already ordered arguments.
+ * The lowering plan supplies any still-open contextual conversions.
+ */
+direct_argument(context: Context, origin: Int, head: Signature, bindings: Map[Int, ValueType], arg: Int, slot: Int,
+    required: Shape, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    when {
+        Kind.LAMBDA <- source.doc.tree.nodes[arg].kind;
+        Some(typed) <- context.sources[origin].doc.formal_annotation(slot);
+        false <- required.callback.is_empty()
+    } else {
+        _ -> case argument_issue(context, arg, required, table) {
+            Some(failure) where failure.issue.code == DiagnosticCode.LOWER_TYPE
+                and list_variant_argument(context, origin, slot, arg, required, table.values.get(arg), table) -> None;
+            issue -> issue
+        }
+    };
+    // The stored type is the context supplied before the lambda body
+    // ran. Later arguments can resolve its inputs or result. Check the
+    // lambda itself against that signature, never the old placeholder.
+    let signature = callback_type(context, origin, head, typed, bindings);
+    if {
+        head.generics.is_empty() and table.values.get(arg) == Some(signature) -> None;
+        _ -> check_callback(context, arg, signature, table)
+    }.
+
+direct(context: Context, origin: Int, head: Signature, bindings: Map[Int, ValueType], args: List[Int],
+    params: List[Int], table: Table): Option[Failure] ->
+    case {args, params} {
+        {[arg | more], [slot | rest]} ->
+            let required = parameter(context, origin, slot, bindings);
+            when { None <- direct_argument(context, origin, head, bindings, arg, slot, required, table) } else {
+                Some(issue) -> Some(issue)
+            };
+            let next = if { context.sources[origin].doc.tree.nodes[slot].kind == Kind.REST_PARAM -> params; _ -> rest };
+            direct(context, origin, head, bindings, more, next, table);
+        _ -> None
+    }.
+
+/**
+ * A method and a stored field use the same receiver evidence. An
+ * unresolved branch, overload or deferred lambda has no receiver yet.
+ * A concrete type name can also supply an unbound method or reader.
+ */
+known_receiver(context: Context, id: Int, table: Table): Bool ->
+    case table.values.get(id - 1) {
+        Some(item) -> not item.absent() and (rigid(context, item) and shape(context, item).known()
+            or StructuralBounds.requirement(context, item) != None);
+        None -> not table.references.contains_key(id - 1) and reader_owner(context, id - 1) != None
+    }.
+
+/**
+ * A bare struct name needs a call or a contextual callback signature.
+ * A standalone let has neither. Keep resolved values and local bindings.
+ */
+pub initializer(context: Context, id: Int, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    let node = source.doc.tree.nodes[id];
+    when { false <- table.values.contains_key(id) } else { _ -> None };
+    if {
+        node.kind == Kind.GROUP and node.first < id and source.doc.tree.nodes[id - 1].first == node.first ->
+            initializer(context, id - 1, table);
+        _ -> when {
+            true <- node.anchor.tag == Tag.UPPER and (node.kind == Kind.REF or node.kind == Kind.SELECT);
+            false <- table.references.contains_key(node.first) or table.sites.contains_key(id) or table.projections.contains_key(id);
+            Some(owner) <- reader_owner(context, id);
+            Kind.STRUCTURE <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind
+        } else { _ -> None };
+        Some(source.failure(id, DiagnosticCode.LOWER_TYPE))
+    }.
+
+/** Keep the original chain span when a private field blocks a later projection. */
+selection_end(doc: Document, first: Int, id: Int): Int ->
+    when {
+        true <- id + 1 < doc.tree.nodes.length();
+        next <- doc.tree.nodes[id + 1];
+        true <- next.first == first and (next.kind == Kind.SELECT or next.kind == Kind.PRIVATE_SELECT)
+    } else { id };
+    selection_end(doc, first, id + 1).
+
+/** Only a contextual receiver can acquire a different indexing contract. */
+pub unsupported_index(context: Context, id: Int, item: ValueType, table: Table): Result[Table, Failure] ->
+    if {
+        rigid(context, item) and shape(context, item).known() ->
+            Err(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE));
+        _ -> Ok(table)
+    }.
+
+/** List and fixed array indices share the intrinsic integer contract. */
+pub index_key(context: Context, item: ValueType, key: Int, table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    if {
+        TupleIndex.outside_array(source.doc, item, key) -> Some(source.failure(key, DiagnosticCode.LOWER_TYPE));
+        _ -> argument_issue(context, key, scalar(Provider.INTEGER), table)
+    }.
+
+pub selection(context: Context, id: Int, table: Table): Option[Failure] ->
+    when {
+        false <- table.values.contains_key(id) or table.projections.contains_key(id);
+        true <- known_receiver(context, id, table)
+    } else { _ -> None };
+    let source = context.sources[context.current];
+    let node = source.doc.tree.nodes[id];
+    let name = node.anchor;
+    when { Kind.PRIVATE_SELECT <- node.kind } else { _ -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    case table.values.get(id - 1) {
+        None where inaccessible_reader(context, id - 1, name) ->
+            Some(source.diagnostic(Diagnostic(DiagnosticCode.INACCESSIBLE_FIELD, name.start, name.stop)));
+        Some(item) -> when { Some(field) <- context.hidden_field(item, name) } else {
+            _ -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE))
+        };
+        let last = selection_end(source.doc, node.first, id);
+        let issue = source.doc.issue(last, DiagnosticCode.LOWER_TYPE);
+        Some(source.diagnostic(issue {type_detail: Some(PrivateAccess(field))}));
+        _ -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE))
+    }.
+
+pub invocation(context: Context, id: Int, call: Call, table: Table): Option[Failure] ->
+    when {
+        None <- call.decision.target
+    } else {
+        Some(target) -> when {
+            Some(instance) <- call.instance;
+            false <- call.arguments.is_empty();
+            false <- context.sources[target.module_id].doc.tree.nodes[target.function].kind == Kind.ALIAS
+        } else { _ -> None };
+        direct(context, target.module_id, target.signature, instance.bindings, call.arguments, target.signature.parameters, table)
+    };
+    // At this point method lookup, extension selection and callable field
+    // projection have all run. A missing method cannot become a callback
+    // when an entry is selected. Preserve a more specific import diagnostic.
+    let kind = call.decision.kind;
+    when { false <- kind == Resolution.RECEIVER } else {
+        _ -> case missing_trait(context, call.callee, call.decision, call.arguments.length(), table.values) {
+            Some(problem) -> Some(problem);
+            // SQL templates can still be resolved by the package verifier.
+            None where context.sources[context.current].doc.tree.nodes[id].kind == Kind.APPLY
+                and known_receiver(context, call.callee, table) ->
+                Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_CALL));
+            None -> None
+        }
+    };
+    when {
+        true <- kind == Resolution.LEXICAL or kind == Resolution.COMPUTED;
+        Some(item) <- table.values.get(call.callee);
+        true <- not item.absent() and rigid(context, item);
+        actual <- shape(context, item);
+        true <- actual.known()
+    } else { _ -> None };
+    case actual.callback {
+        [_ | params] where call.explicit() == None and positions(context, id, call.arguments, params, table) == None -> None;
+        _ -> Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE))
+    }.
+
+/**
+ * An inferred owner proves which slots exist, not that the supplied
+ * expressions have their types. Copies and literals use the same field
+ * projection, including private slots, generic substitutions and includes.
+ */
+pub field_value(context: Context, id: Int, expected: ValueType, table: Table): Option[Failure] ->
+    let node = context.sources[context.current].doc.tree.nodes[id];
+    if {
+        node.kind == Kind.LAMBDA -> check_callback(context, id, expected, table);
+        node.kind == Kind.CONDITIONAL or node.kind == Kind.MATCH or node.kind == Kind.SEQUENCE or node.kind == Kind.GROUP ->
+            check_body(context, id, expected, table);
+        _ -> argument_issue(context, id, shape(context, expected), table)
+    }.
+
+/**
+ * A named literal uses canonical order. An alias uses declaration order.
+ */
+pub record_literal(context: Context, expected: ValueType, actual: ValueType, literal: Option[Table] = None): Bool ->
+    when {
+        Some(fields) <- alias_members(context, expected, context.sources[actual.module_id].doc, actual.labels())
+    } else { _ -> false };
+    [i | i <- 0..(fields.length() - 1),
+        Some(found) <- [actual.components()[i]],
+        field_matches(context, fields[i], found, actual.labels()[i], literal)].length() == fields.length().
+
+/**
+ * Only a field expression at this construction site can acquire a
+ * contextual layout. A stored list already has its element representation.
+ */
+field_matches(context: Context, required: ValueType, found: ValueType, pair: Int, literal: Option[Table]): Bool ->
+    let param = shape(context, required);
+    case literal {
+        Some(table) -> value_issue(context, context.sources[context.current].doc.field_value(pair), param, found, table) == None;
+        None -> not incompatible(context, param, found) or record_literal(context, required, found)
+    }.
+
+/**
+ * A returned value follows the same contextual conversions as an argument.
+ * Only the defining module can expose a representation. A closed
+ * existential can hide the witness of its declared family.
+ */
+exit_issue(context: Context, id: Int, expected: ValueType, required: Shape, table: Table): Option[Failure] ->
+    // A contextual lambda stores the requested signature before the
+    // body runs. Its stored value cannot prove that the body matches.
+    when { false <- context.sources[context.current].doc.tree.nodes[id].kind == Kind.LAMBDA } else {
+        _ -> check_callback(context, id, expected, table)
+    };
+    when { Some(actual) <- table.values.get(id) } else {
+        _ -> unresolved(context, id, required, table)
+    };
+    when { Some(issue) <- value_issue(context, id, required, actual, table) } else { _ -> None };
+    case representation(context, actual) {
+        Some(inner) where accepts(context, required, inner) -> None;
+        _ -> case packing_family(context, required) {
+            Some(family) where packs_result(context, family, shape(context, actual)) -> None;
+            _ -> Some(issue)
+        }
+    }.
+
+/**
+ * Visit each unproven exit in source order so the diagnostic points
+ * to the expression that supplied the contradictory value.
+ */
+exits(context: Context, expected: ValueType, required: Shape, ids: List[Int], table: Table): Option[Failure] ->
+    case ids {
+        [] -> None;
+        [id | more] -> case exit_issue(context, id, expected, required, table) {
+            Some(issue) -> Some(issue);
+            None -> exits(context, expected, required, more, table)
+        }
+    }.
+
+/** Without a contextual type, each closed exit must join the preceding exits. */
+inferred_exits(context: Context, table: Table, sites: List[Int], shared: Shape): Option[Int] ->
+    when {
+        [id | more] <- sites;
+        Some(item) <- table.values.get(id);
+        false <- item.absent();
+        actual <- shape(context, item);
+        true <- rigid(context, item) and complete(context, actual, 0)
+    } else { _ -> None };
+    let next = if { shared.known() -> branch_result(context, shared, actual); _ -> actual };
+    if {
+        next.known() -> inferred_exits(context, table, more, next);
+        _ -> Some(id)
+    }.
+
+local_exits(context: Context, plan: Plan, pending: List[{Int, List[Int], Int}]): Option[Failure] ->
+    when { [{id, sites, failed} | more] <- pending } else { _ -> None };
+    let expected = plan.required(id);
+    when { None <- if {
+        plan.table.values.contains_key(id) -> None;
+        complete(context, expected, 0) -> elements(context, sites, expected, plan.table);
+        _ ->
+            let bad = conflicting_arm(context, plan.table, sites, failed);
+            Some(context.sources[context.current].failure(bad, DiagnosticCode.LOWER_TYPE))
+    } } else { Some(issue) -> Some(issue) };
+    local_exits(context, plan, more).
+
+/** Require the same evidence for empty literals and empty variadic constructors. */
+check_collections(context: Context, plan: Plan, ids: List[Int]): Option[Failure] ->
+    when { [id | more] <- ids } else { _ -> None };
+    let source = context.sources[context.current];
+    when { None <- case plan.table.values.get(id) {
+        Some(item) where source.doc.tree.nodes[id].kind == Kind.APPLY and item.owner != list_owner(context) ->
+            case plan.empty_type(context, id, item) {
+                Some(_) -> None;
+                None -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE))
+            };
+        _ -> when {
+            Some({_, part}) <- plan.list_element(context, id, true, None);
+            true <- part.known()
+        } else {
+            _ ->
+                let required = plan.required(id);
+                let code = if {
+                    complete(context, required, 0) and required.primitive != Provider.TERM and required.primitive != Provider.DYNAMIC ->
+                        DiagnosticCode.LOWER_TYPE;
+                    _ -> DiagnosticCode.LOWER_FORM
+                };
+                Some(source.failure(id, code))
+        };
+        None
+    } } else { Some(issue) };
+    check_collections(context, plan, more).
+
+/**
+ * Branches, comparisons and empty collections share one backwards pass after
+ * callback inference. Mutable methods may write the body into the receiver.
+ * Preserve more specific branch and return diagnostics before reporting
+ * missing element types.
+ */
+pub check_context(context: Context, id: Int, declared: Option[Int], table: Table, sites: List[Int]): Option[Failure] ->
+    when { false <- sites.is_empty() } else { _ -> declared_result(context, id, declared, table) };
+    let doc = context.sources[context.current].doc;
+    let first = doc.tree.nodes[id - 1].first;
+    let pending = [{site, exits, failed} | site <- sites, site >= first and site < id,
+        not table.values.contains_key(site), not returns_through(doc, id - 1, site),
+        exits <- [leaves(doc, [site], [])], exits.length() > 1,
+        Some(failed) <- [inferred_exits(context, table, exits, scalar(Provider.ORDINARY))]];
+    let comparisons = [site | site <- sites, site >= first and site < id, doc.tree.nodes[site].kind == Kind.BINARY];
+    let collections = [site | site <- sites, site >= first and site < id, kind <- [doc.tree.nodes[site].kind],
+        kind == Kind.LIST or kind == Kind.APPLY];
+    when { false <- pending.is_empty() and comparisons.is_empty() and collections.is_empty() } else { _ -> declared_result(context, id, declared, table) };
+    let expected = case declared {
+        Some(result) -> shape(context, scoped_type(context, result));
+        None -> when {
+            Some(head) <- function_signature(context.sources[context.current], context.current, id);
+            Some(result) <- head.result
+        } else { _ -> scalar(Provider.ORDINARY) };
+        expected_result(context, head, result, table.values.get(id - 1))
+    };
+    let plan = requirements(context, table, id - 1, expected);
+    when { None <- local_exits(context, plan, pending.reverse()) } else { Some(issue) };
+    when {
+        None <- comparisons_in(context, plan, comparisons.reverse());
+        None <- declared_result(context, id, declared, table)
+    } else { Some(issue) };
+    when { None <- plan.conflict } else {
+        Some(site) -> Some(context.sources[context.current].failure(site, DiagnosticCode.LOWER_TYPE))
+    };
+    check_collections(context, plan, collections.reverse()).
+
+comparisons_in(context: Context, plan: Plan, ids: List[Int]): Option[Failure] ->
+    when { [id | more] <- ids } else { _ -> None };
+    let inputs = context.sources[context.current].doc.children(id);
+    when { None <- open_operands(context, plan, id, inputs, None) } else { Some(issue) };
+    comparisons_in(context, plan, more).
+
+declared_result(context: Context, id: Int, declared: Option[Int], table: Table): Option[Failure] ->
+    let doc = context.sources[context.current].doc;
+    let body = id - 1;
+    when {
+        Some(annotation) <- declared;
+        true <- annotation < body and doc.tree.nodes[body].first == annotation + 1
+    } else { _ -> None };
+    let result = scoped_type(context, annotation);
+    when { None <- Bounds.annotation(context, annotation, Some(result)) } else { Some(issue) };
+    check_body(context, body, result, table).
+
+/**
+ * A contextual lambda stores its required signature before visiting its
+ * body. Its result can still supply an unbound variable of the caller.
+ */
+pub callback_result(context: Context, id: Int, table: Table): Option[Failure] ->
+    case table.values.get(id) {
+        Some(signature) -> check_callback(context, id, signature, table);
+        None -> None
+    }.
+
+check_callback(context: Context, id: Int, signature: ValueType, table: Table): Option[Failure] ->
+    let parts = callback(context, signature);
+    when { false <- parts.is_empty() } else {
+        _ -> if {
+            complete(context, shape(context, signature), 0) and rigid(context, signature) ->
+                Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE));
+            _ -> None
+        }
+    };
+    lambda_issue(context, id, parts, table).
+
+lambda_issue(context: Context, id: Int, parts: List[ValueType], table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    when {
+        [expected | inputs] <- parts;
+        [group, body] <- source.doc.children(id)
+    } else { _ -> None };
+    if {
+        not lambda_inputs(context, source.doc.children(group), inputs) -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE));
+        rigid(context, expected) and complete(context, shape(context, expected), 0) -> check_body(context, body, expected, table);
+        _ -> None
+    }.
+
+lambda_inputs(context: Context, slots: List[Int], inputs: List[ValueType]): Bool ->
+    case {slots, inputs} {
+        {[], []} -> true;
+        {[slot | more], [item | rest]} ->
+            let input = shape(context, item);
+            (not rigid(context, item) or not complete(context, input, 0) or lambda_parameter(context, slot, input))
+                and lambda_inputs(context, more, rest);
+        _ -> false
+    }.
+
+check_body(context: Context, body: Int, expected: ValueType, table: Table): Option[Failure] ->
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[body].kind;
+    if {
+        kind == Kind.MATCH or kind == Kind.CONDITIONAL or kind == Kind.SEQUENCE or kind == Kind.GROUP ->
+            // A successful join covers every exit. Walk individual branches
+            // only when the join lacks a proof, to locate the first conflict.
+            case table.values.get(body) {
+                Some(shared) where admits(context, expected, shared) -> None;
+                _ -> exits(context, expected, shape(context, expected), leaves(doc, [body], []), table)
+            };
+        _ -> exit_issue(context, body, expected, shape(context, expected), table)
+    }.
+
+/**
+ * Check every predicate at its expression, including in an unused body.
+ * The type of a callback result may still depend on its caller. A bound
+ * variable of the current function is already fixed by its signature.
+ */
+predicate(context: Context, id: Int, values: Map[Int, ValueType]): Option[Failure] ->
+    when {
+        Some(item) <- values.get(id);
+        false <- item.absent()
+    } else { _ -> None };
+    let kind = provider(context, item);
+    if {
+        kind == Provider.BOOL -> None;
+        // A tuple or function annotation can still be stored as its
+        // syntax node. Resolve it by the same rules as the emitter.
+        kind == Provider.ORDINARY and (not shape(context, item).known() or not rigid(context, item)) -> None;
+        _ -> Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_CONDITION))
+    }.
+
+/**
+ * An unresolved join does not excuse a non-Boolean exit. Check just
+ * the result edges, never a case subject or an intermediate statement.
+ */
+pub condition(context: Context, id: Int, table: Table): Option[Failure] ->
+    when { false <- table.values.contains_key(id) } else { _ -> predicate(context, id, table.values) };
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[id].kind;
+    if {
+        kind == Kind.LIST or kind == Kind.ARRAY or kind == Kind.TUPLE or kind == Kind.LAMBDA ->
+            Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_CONDITION));
+        kind == Kind.REF -> case table.binding_value(doc, id) {
+            Some(value) -> condition(context, value, table);
+            None -> None
+        };
+        _ -> case [issue | leaf <- leaves(doc, [id], []), leaf != id, Some(issue) <- [condition(context, leaf, table)]] {
+            [first | _] -> Some(first);
+            [] -> None
+        }
+    }.
+
+/**
+ * Either operand can supply the expected type of the other. Only the
+ * declaring module can project an opaque value to its representation.
+ */
+comparison_input(context: Context, id: Int, expected: Shape, item: ValueType, table: Table): Bool ->
+    case representation(context, item) {
+        Some(inner) where accepts(context, expected, inner) -> true;
+        _ -> value_issue(context, id, expected, item, table) == None
+    }.
+
+/**
+ * Check the call after the opposite operand has had a chance to bind
+ * its result. An empty list provides no such evidence. Report the
+ * unresolved call before the dependent literal in either operand order.
+ */
+open_call(context: Context, plan: Plan, id: Int): Option[Failure] ->
+    when {
+        Some(call) <- plan.table.sites.get(id);
+        Some(target) <- call.decision.target;
+        Some(instance) <- call.instance;
+        false <- call.open_receiver();
+        doc <- context.sources[target.module_id].doc;
+        false <- doc.tree.nodes[target.function].kind == Kind.ALIAS
+    } else { _ -> None };
+    let missing = [slot | slot <- target.signature.call_generics(), not instance.bindings.contains_key(binder(doc, slot))];
+    if {
+        not missing.is_empty() -> Some(context.sources[context.current].failure(id, DiagnosticCode.LOWER_GENERIC));
+        plan.types.contains_key(id) -> invocation(context, id, call, plan.table);
+        _ -> None
+    }.
+
+/**
+ * All aliases of an empty collection retain the original construction
+ * site. A second use cannot assign a different type to that same value.
+ */
+local_collection(context: Context, plan: Plan, comparison: Int, id: Int): Option[Failure] ->
+    when {
+        Some(item) <- plan.table.values.get(id);
+        true <- item.module_id == context.current and item.open_collection(context);
+        true <- item.owner == list_owner(context)
+    } else { _ -> None };
+    let source = context.sources[context.current];
+    let original = plan.required(item.node);
+    let demand = plan.required(id);
+    if {
+        complete(context, original, 0) -> if {
+            complete(context, demand, 0) and not comparable(context, original, demand) ->
+                Some(source.failure(comparison, DiagnosticCode.LOWER_TYPE));
+            _ -> None
+        };
+        source.doc.tree.nodes[item.node].kind == Kind.LIST and not plan.observed.contains(item.node) ->
+            Some(source.failure(item.node, DiagnosticCode.LOWER_FORM));
+        _ -> None
+    }.
+
+/** Follow the original literal components, retaining every known sibling's type. */
+open_operands(context: Context, plan: Plan, comparison: Int, ids: List[Int], empty: Option[Failure]): Option[Failure] ->
+    when { [id | more] <- ids } else { _ -> empty };
+    let source = context.sources[context.current];
+    let doc = source.doc;
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.REF -> when { None <- local_collection(context, plan, comparison, id) } else { Some(issue) };
+        open_operands(context, plan, comparison, more, empty);
+        node.kind == Kind.APPLY -> when { None <- open_call(context, plan, id) } else { Some(issue) };
+        open_operands(context, plan, comparison, more, empty);
+        node.kind == Kind.LIST and empty == None -> when {
+            Some(list) <- list_type(context, plan.table, id, plan.required(id));
+            Some(_) <- element(context, list)
+        } else { _ -> open_operands(context, plan, comparison, more, Some(source.failure(id, DiagnosticCode.LOWER_FORM))) };
+        open_operands(context, plan, comparison, doc.children(id).concat(more), empty);
+        node.kind == Kind.TUPLE or node.kind == Kind.ARRAY ->
+            let required = plan.required(id);
+            when { None <- if {
+                complete(context, required, 0) -> argument_issue(context, id, required, plan.table);
+                _ -> None
+            } } else { Some(issue) };
+            open_operands(context, plan, comparison, doc.children(id).concat(more), empty);
+        node.kind == Kind.GROUP or node.kind == Kind.PAIR ->
+            open_operands(context, plan, comparison, doc.children(id).concat(more), empty);
+        _ -> open_operands(context, plan, comparison, more, empty)
+    }.
+
+pub standalone_comparison(context: Context, id: Int, inputs: List[Int], table: Table): Option[Failure] ->
+    open_operands(context, requirements(context, table, id, scalar(Provider.BOOL)), id, inputs, None).
+
+/**
+ * Keep the direction that made a comparison valid. A list literal may
+ * widen to a collection of the declared union without narrowing the
+ * producer on the opposite side. A missing proof defers the comparison
+ * until its enclosing declaration supplies the remaining types.
+ */
+pub equality(context: Context, id: Int, inputs: List[Int], table: Table): Result[Comparison, Failure] ->
+    when {
+        [a, b] <- inputs;
+        Some(left) <- table.values.get(a);
+        Some(right) <- table.values.get(b);
+        first <- shape(context, left);
+        second <- shape(context, right);
+        true <- complete(context, first, 0) and complete(context, second, 0)
+    } else {
+        _ -> case inputs {
+            [x, y] where missing_alternative_owner(context, x, table.values.get(y), table)
+                or missing_alternative_owner(context, y, table.values.get(x), table)
+                or (unbound_operand(context, x, table) and unbound_operand(context, y, table)) ->
+                Err(context.sources[context.current].failure(id, DiagnosticCode.LOWER_TYPE));
+            _ -> Ok(Comparison.DEFERRED)
+        }
+    };
+    let source = context.sources[context.current];
+    if {
+        first.primitive == Provider.BINARY and second.primitive == Provider.STRING ->
+            if {
+                converts(context, b, source.doc.tree.nodes[b].kind, first, right, table) -> Ok(Comparison.RIGHT);
+                _ -> Err(source.failure(id, DiagnosticCode.LOWER_TYPE))
+            };
+        second.primitive == Provider.BINARY and first.primitive == Provider.STRING ->
+            if {
+                converts(context, a, source.doc.tree.nodes[a].kind, second, left, table) -> Ok(Comparison.LEFT);
+                _ -> Err(source.failure(id, DiagnosticCode.LOWER_TYPE))
+            };
+        comparable(context, first, second) -> Ok(Comparison.DIRECT);
+        first.applied == None and second.applied == None -> Err(source.failure(id, DiagnosticCode.LOWER_TYPE));
+        comparison_input(context, a, second, left, table) -> Ok(Comparison.LEFT);
+        comparison_input(context, b, first, right, table) -> Ok(Comparison.RIGHT);
+        _ -> Err(source.failure(id, DiagnosticCode.LOWER_TYPE))
+    }.
+
+/**
+ * Failed operator inference can mean either a contextual operand or
+ * a contradiction. A known operand outside the operator's domain is
+ * decisive even if the other operand is still awaiting a caller.
+ */
+pub invalid_operation(context: Context, id: Int, inputs: List[Int], values: Map[Int, ValueType]): Bool ->
+    let doc = context.sources[context.current].doc;
+    let op = doc.tree.nodes[id].anchor.tag;
+    let unary = inputs.length() == 1;
+    let fixed = [provider(context, item) | input <- inputs,
+        Some(item) <- [values.get(input)], not item.absent() and rigid(context, item) and shape(context, item).known()];
+    if {
+        fixed.length() == inputs.length() -> true;
+        _ -> not [leaf | leaf <- leaves(doc, inputs, []), Some(item) <- [values.get(leaf)],
+            not item.absent() and rigid(context, item) and shape(context, item).known()
+                and operator_result(provider(context, item), op, unary) == Provider.ORDINARY].is_empty()
+    }.
+
+/**
+ * The enclosing if supplies the location for a missing final wildcard.
+ * An early wildcard instead points at the offending guard.
+ */
+pub fallback(context: Context, id: Int, arms: List[Int], table: Table): Option[Failure] ->
+    let source = context.sources[context.current];
+    let doc = source.doc;
+    case arms {
+        [] -> Some(source.failure(id, DiagnosticCode.LOWER_CONDITION));
+        [arm | rest] ->
+            when { [guard, _] <- doc.children(arm) } else {
+                _ -> Some(source.failure(id, DiagnosticCode.LOWER_CONDITION))
+            };
+            if {
+                doc.tree.nodes[guard].anchor.tag != Tag.WILD -> case condition(context, guard, table) {
+                    Some(issue) -> Some(issue);
+                    None -> fallback(context, id, rest, table)
+                };
+                rest.is_empty() -> None;
+                _ -> Some(source.failure(guard, DiagnosticCode.LOWER_CONDITION))
+            }
+    }.

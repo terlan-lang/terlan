@@ -14,13 +14,15 @@ import std.js.Dom.{AnimationPlaybackEvent}.
  */
 module std.js.Dom.AnimationEventMap.
 
-pub opaque type AnimationEventMap.
+pub opaque type AnimationEventMap {
+    impl {
+        @compiler.intrinsic
+        pub cancel(): AnimationPlaybackEvent.
 
-@compiler.intrinsic
-pub (receiver: AnimationEventMap) cancel(): AnimationPlaybackEvent.
+        @compiler.intrinsic
+        pub finish(): AnimationPlaybackEvent.
 
-@compiler.intrinsic
-pub (receiver: AnimationEventMap) finish(): AnimationPlaybackEvent.
-
-@compiler.intrinsic
-pub (receiver: AnimationEventMap) remove(): AnimationPlaybackEvent.
+        @compiler.intrinsic
+        pub remove(): AnimationPlaybackEvent.
+    }
+}.

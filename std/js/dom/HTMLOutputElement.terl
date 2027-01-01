@@ -21,122 +21,124 @@ module std.js.Dom.HTMLOutputElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement)
  */
-pub opaque type HTMLOutputElement.
+pub opaque type HTMLOutputElement {
+    impl {
+        /**
+         * The **`defaultValue`** property of the HTMLOutputElement interface represents the default text content of this output element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/defaultValue)
+         */
+        @compiler.intrinsic
+        pub default_value(): JsString.
 
-/**
- * The **`defaultValue`** property of the HTMLOutputElement interface represents the default text content of this output element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/defaultValue)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) default_value(): JsString.
+        /**
+         * The **`form`** read-only property of the HTMLOutputElement interface returns an HTMLFormElement object that owns this output, or `null` if this output is not owned by any form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the HTMLOutputElement interface returns an HTMLFormElement object that owns this output, or `null` if this output is not owned by any form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/form)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`htmlFor`** property of the HTMLOutputElement interface is a string containing a space-separated list of other elements' `id`s, indicating that those elements contributed input values to (or otherwise affected) the calculation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/htmlFor)
+         */
+        @compiler.intrinsic
+        pub html_for(): std.js.Dom.DOMTokenList.
 
-/**
- * The **`htmlFor`** property of the HTMLOutputElement interface is a string containing a space-separated list of other elements' `id`s, indicating that those elements contributed input values to (or otherwise affected) the calculation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/htmlFor)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) html_for(): std.js.Dom.DOMTokenList.
+        /**
+         * The **`HTMLOutputElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<output>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
 
-/**
- * The **`HTMLOutputElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<output>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/labels)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
+        /**
+         * The **`name`** property of the HTMLOutputElement interface indicates the name of the output element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the HTMLOutputElement interface indicates the name of the output element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/name)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) name(): JsString.
+        /**
+         * The **`type`** read-only property of the HTMLOutputElement interface returns the string `'output'`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/type)
+         */
+        @compiler.intrinsic
+        pub type_(): JsString.
 
-/**
- * The **`type`** read-only property of the HTMLOutputElement interface returns the string `'output'`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/type)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) type_(): JsString.
+        /**
+         * The **`validationMessage`** read-only property of the HTMLOutputElement interface returns a string representing a localized message that describes the validation constraints that the output control does not satisfy (if any).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/validationMessage)
+         */
+        @compiler.intrinsic
+        pub validation_message(): JsString.
 
-/**
- * The **`validationMessage`** read-only property of the HTMLOutputElement interface returns a string representing a localized message that describes the validation constraints that the output control does not satisfy (if any).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/validationMessage)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) validation_message(): JsString.
+        /**
+         * The **`validity`** read-only property of the HTMLOutputElement interface returns a ValidityState object that represents the validity states this element is in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/validity)
+         */
+        @compiler.intrinsic
+        pub validity(): std.js.Dom.ValidityState.
 
-/**
- * The **`validity`** read-only property of the HTMLOutputElement interface returns a ValidityState object that represents the validity states this element is in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/validity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) validity(): std.js.Dom.ValidityState.
+        /**
+         * The **`value`** property of the HTMLOutputElement interface represents the value of the output element as a string, or the empty string if no value is set.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsString.
 
-/**
- * The **`value`** property of the HTMLOutputElement interface represents the value of the output element as a string, or the empty string if no value is set.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) value(): JsString.
+        /**
+         * The **`willValidate`** read-only property of the HTMLOutputElement interface returns `false`, because output elements are not candidates for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/willValidate)
+         */
+        @compiler.intrinsic
+        pub will_validate(): Bool.
 
-/**
- * The **`willValidate`** read-only property of the HTMLOutputElement interface returns `false`, because output elements are not candidates for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/willValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) will_validate(): Bool.
+        /**
+         * The **`checkValidity()`** method of the HTMLOutputElement interface checks if the element is valid, but always returns true because output elements are never candidates for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the HTMLOutputElement interface checks if the element is valid, but always returns true because output elements are never candidates for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) check_validity(): Bool.
+        /**
+         * The **`reportValidity()`** method of the HTMLOutputElement interface performs the same validity checking steps as the HTMLOutputElement.checkValidity method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the HTMLOutputElement interface performs the same validity checking steps as the HTMLOutputElement.checkValidity method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) report_validity(): Bool.
+        /**
+         * The **`setCustomValidity()`** method of the HTMLOutputElement interface sets the custom validity message for the output element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/setCustomValidity)
+         */
+        @compiler.intrinsic
+        pub set_custom_validity(error: JsString): Unit.
 
-/**
- * The **`setCustomValidity()`** method of the HTMLOutputElement interface sets the custom validity message for the output element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOutputElement/setCustomValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) set_custom_validity(error: JsString): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLOutputElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

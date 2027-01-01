@@ -16,31 +16,33 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.KeyboardEventInit.
 
-pub opaque type KeyboardEventInit.
+pub opaque type KeyboardEventInit {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub char_code(): Option[JsNumber].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) char_code(): Option[JsNumber].
+        @compiler.intrinsic
+        pub code(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) code(): Option[JsString].
+        @compiler.intrinsic
+        pub is_composing(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) is_composing(): Option[Bool].
+        @compiler.intrinsic
+        pub key(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) key(): Option[JsString].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub key_code(): Option[JsNumber].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) key_code(): Option[JsNumber].
+        @compiler.intrinsic
+        pub location(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) location(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: KeyboardEventInit) repeat(): Option[Bool].
+        @compiler.intrinsic
+        pub repeat(): Option[Bool].
+    }
+}.

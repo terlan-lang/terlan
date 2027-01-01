@@ -1,14 +1,13 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.
 import frontend.lexing.Numerals.{checked_integer, radix}.
-import frontend.parsing.Cursor.
-import frontend.parsing.Parser.
+import frontend.parsing.{Cursor, Parser}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.LexicalIndex.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Diagnostic, Limits, Node, Scan, Token}.
-import frontend.syntax.SyntaxTree.
-import std.collections.List.
+import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.{LexicalIndex, SyntaxTree}.
+import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.time.Clock.
 
@@ -26,12 +25,144 @@ pub struct Document {
     lex_ns: Int,
     index_ns: Int,
     parse_ns: Int,
-}.
+    linked_writes: Set[Int] = Set[Int](), // Recomputed after call resolution, never serialized as syntax.
 
-pub constructor Document {
-    (text: String, kind: SourceKind, limits: Limits): Document ->
-        let {document, _, _} = parse_snapshot(text, kind, limits);
-        document
+    impl {
+        pub constructor(text: String, kind: SourceKind, limits: Limits) ->
+            let {document, _, _} = parse_snapshot(text, kind, limits);
+            document.
+
+        /**
+         * Only declarations written by the author belong to the source view.
+         * Elaboration appends nodes without moving the original arena boundary.
+         */
+        pub roots(): List[Int] ->
+            child_ids(tree.nodes, tree.parsed_nodes - 1, 0, []).
+
+        /**
+         * Linking, call analysis and incremental relocation also need the implicit
+         * constructors and argument forwarding bodies in the same arena.
+         */
+        pub declarations(): List[Int] ->
+            declarations_from(0).
+
+        pub writes_receiver(id: Int): Bool ->
+            let node = tree.nodes[id];
+            if {
+                node.anchor.tag == Tag.IMPL -> tree.updates.contains(node.anchor.start) or linked_writes.contains(node.anchor.start);
+                _ -> node.start < node.anchor.start
+            }.
+
+        /**
+         * An elaboration pass can append whole declarations to the arena.
+         * The old node count then marks the first new subtree.
+         */
+        pub declarations_from(first: Int): List[Int] ->
+            let ids = child_ids(tree.nodes, tree.nodes.length() - 1, first, []);
+            if {
+                tree.redirects.is_empty() -> ids;
+                _ -> linked(ids, [])
+            }.
+
+        linked(ids: List[Int], result: List[Int]): List[Int] ->
+            case ids {
+                [] -> result;
+                [id | more] ->
+                    let body = if { tree.nodes[id].kind == Kind.EXPORTED -> id - 1; _ -> id };
+                    let _keep = if {
+                        tree.redirects.contains_key(body) -> Unit;
+                        _ -> result.push(id)
+                    };
+                    linked(more, result)
+            }.
+
+        pub children(id: Int): List[Int] ->
+            let nodes = tree.nodes;
+            let first = nodes[id].first;
+            if {
+                first == id -> [];
+                first == id - 1 -> [first];
+                _ -> child_ids(nodes, id - 1, first, [])
+            }.
+
+        /**
+         * The linker has already registered the declaration name and bound
+         * the generic header. Visit only the remaining children in source order.
+         */
+        pub data_body(id: Int): List[Int] ->
+            let nodes = tree.nodes;
+            body_ids(nodes, id - 1, nodes[id].first, []).
+
+        pub type_arguments(id: Int): List[Int] ->
+            let nodes = tree.nodes;
+            let node = nodes[id];
+            if {
+                node.kind == Kind.TYPE_APPLY -> argument_ids(nodes, id - 1, node.first, []);
+                node.first >= id - 1 -> [];
+                _ ->
+                    let last = nodes[id - 1];
+                    if {
+                        last.kind == Kind.TYPE_APPLY and last.first == node.first -> argument_ids(nodes, id - 2, node.first, []);
+                        _ -> []
+                    }
+            }.
+
+        /**
+         * Parameters and fields end in either their annotation or an initializer.
+         * Step over the entire initializer subtree in constant time. A variant
+         * payload already uses the member annotation itself as its formal.
+         */
+        pub formal_annotation(id: Int): Option[Int] ->
+            let nodes = tree.nodes;
+            let node = nodes[id];
+            case node.kind {
+                Kind.MEMBER_TYPE -> Some(id);
+                _ where node.first >= id - 1 -> None;
+                Kind.PARAM -> annotation_before(nodes, node.first, id - 1);
+                Kind.REST_PARAM -> annotation_before(nodes, node.first, id - 1);
+                Kind.RECEIVER -> annotation_before(nodes, node.first, id - 1);
+                Kind.FIELD -> annotation_before(nodes, node.first, id - 1);
+                _ -> None
+            }.
+
+        /**
+         * Only a plain list has one element per child. A cons groups the last
+         * head with a list tail, and a comprehension owns its qualifiers.
+         */
+        pub plain_list(id: Int): Bool ->
+            let nodes = tree.nodes;
+            nodes[id].kind == Kind.LIST and nodes[id].first < id
+                and nodes[id - 1].kind != Kind.CONS and nodes[id - 1].kind != Kind.COMPREHENSION.
+
+        /**
+         * A bar groups the final head with the explicit tail. Walk back from
+         * the tail subtree to recover all heads in their original source order.
+         */
+        pub cons_parts(id: Int): Option[{List[Int], Int}] ->
+            let nodes = tree.nodes;
+            if {
+                nodes[id].kind != Kind.LIST or nodes[id].first == id or nodes[id - 1].kind != Kind.CONS -> None;
+                _ ->
+                    let tail = id - 2;
+                    let heads = child_ids(nodes, nodes[tail].first - 1, nodes[id].first, []);
+                    Some({heads, tail})
+            }.
+
+        pub issue(id: Int, code: DiagnosticCode): Diagnostic ->
+            let node = tree.nodes[id];
+            Diagnostic(code, node.start, node.stop).
+
+        pub with_nodes(nodes: List[Node]): Document ->
+            Document {text, kind, scan, tree: tree.with_nodes(nodes), lex_ns, index_ns, parse_ns}.
+
+        /**
+         * Named values end with a wrapper in the postorder arena. Positional
+         * constructor arguments already point at the expression itself.
+         */
+        pub field_value(id: Int): Int ->
+            let form = tree.nodes[id].kind;
+            if { form == Kind.PAIR or form == Kind.NAMED_ARGUMENT -> id - 1; _ -> id }.
+    }
 }.
 
 /**
@@ -65,97 +196,45 @@ pub from_cursor(text: String, kind: SourceKind, scan: LexicalIndex, tree: Cursor
 child_ids(nodes: List[Node], index: Int, first: Int, result: List[Int]): List[Int] ->
     if {
         index < first -> result;
+        index == first -> [index | result];
         _ -> child_ids(nodes, nodes[index].first - 1, first, [index | result])
     }.
 
-/**
- * Only declarations written by the author belong to the source view.
- * Elaboration appends nodes without moving the original arena boundary.
- */
-pub (doc: Document) roots(): List[Int] ->
-    child_ids(doc.tree.nodes, doc.tree.parsed_nodes - 1, 0, []).
-
-/**
- * Linking, call analysis and incremental relocation also need the implicit
- * constructors and argument forwarding bodies in the same arena.
- */
-pub (doc: Document) declarations(): List[Int] ->
-    let ids = child_ids(doc.tree.nodes, doc.tree.nodes.length() - 1, 0, []);
+body_ids(nodes: List[Node], index: Int, name: Int, result: List[Int]): List[Int] ->
     if {
-        doc.tree.redirects.is_empty() -> ids;
-        _ -> linked(doc, ids, [])
-    }.
-
-linked(doc: Document, ids: List[Int], result: List[Int]): List[Int] ->
-    case ids {
-        [] -> result;
-        [id | more] ->
-            let body = if { doc.tree.nodes[id].kind == Kind.EXPORTED -> id - 1; _ -> id };
-            let _keep = if {
-                doc.tree.redirects.contains_key(body) -> Unit;
-                _ -> result.push(id)
-            };
-            linked(doc, more, result)
+        index <= name or nodes[index].kind == Kind.GENERIC -> result;
+        _ -> body_ids(nodes, nodes[index].first - 1, name, [index | result])
     }.
 
 /**
- * Most nodes have zero, one or two children. Skip complete subtrees
- * using their arena bounds before allocating the ordered child list.
+ * An application ends with its arguments, preceded by one or more
+ * name components. Jump over whole arguments from right to left so
+ * neither the path nor nested applications enter the result.
  */
-pub (doc: Document) children(id: Int): List[Int] ->
-    let nodes = doc.tree.nodes;
-    let first = nodes[id].first;
-    let last = id - 1;
+argument_ids(nodes: List[Node], index: Int, first: Int, result: List[Int]): List[Int] ->
     if {
-        first > last -> [];
+        index <= first -> result;
         _ ->
-            let previous = nodes[last].first - 1;
-            if {
-                previous < first -> [last];
-                nodes[previous].first == first -> [previous, last];
-                _ -> child_ids(nodes, nodes[previous].first - 1, first, [previous, last])
+            let arg = nodes[index];
+            case arg.kind {
+                Kind.TYPE_ARGUMENT where arg.first == first + 1 -> [index | result];
+                Kind.TYPE_ARGUMENT -> argument_ids(nodes, arg.first - 1, first, [index | result]);
+                _ -> result
             }
     }.
 
-/**
- * Parameters and fields end in either their annotation or an initializer.
- * Step over the entire initializer subtree in constant time. A variant
- * payload already uses the member annotation itself as its formal.
- */
-pub (doc: Document) formal_annotation(id: Int): Option[Int] ->
-    let nodes = doc.tree.nodes;
-    let node = nodes[id];
-    if {
-        node.kind == Kind.MEMBER_TYPE -> Some(id);
-        node.kind != Kind.PARAM and node.kind != Kind.REST_PARAM and node.kind != Kind.RECEIVER and node.kind != Kind.FIELD -> None;
-        node.first >= id -> None;
-        _ ->
-            let last = nodes[id - 1];
-            let index = if { last.kind == Kind.PARAM_TYPE or last.kind == Kind.MEMBER_TYPE -> id - 1; _ -> last.first - 1 };
-            if {
-                index <= node.first -> None;
-                nodes[index].kind == Kind.PARAM_TYPE or nodes[index].kind == Kind.MEMBER_TYPE -> Some(index);
-                _ -> None
-            }
+annotation_before(nodes: List[Node], first: Int, end: Int): Option[Int] ->
+    let last = nodes[end];
+    case last.kind {
+        Kind.PARAM_TYPE -> Some(end);
+        Kind.MEMBER_TYPE -> Some(end);
+        _ where last.first <= first + 1 -> None;
+        _ -> case nodes[last.first - 1].kind {
+            Kind.PARAM_TYPE -> Some(last.first - 1);
+            Kind.MEMBER_TYPE -> Some(last.first - 1);
+            _ -> None
+        }
     }.
-
-/**
- * A bar groups the final head with the explicit tail. Walk back from
- * the tail subtree to recover all heads in their original source order.
- */
-pub (doc: Document) cons_parts(id: Int): Option[{List[Int], Int}] ->
-    let nodes = doc.tree.nodes;
-    if {
-        nodes[id].kind != Kind.LIST or nodes[id].first == id or nodes[id - 1].kind != Kind.CONS -> None;
-        _ ->
-            let tail = id - 2;
-            let heads = child_ids(nodes, nodes[tail].first - 1, nodes[id].first, []);
-            Some({heads, tail})
-    }.
-
-pub (doc: Document) issue(id: Int, code: DiagnosticCode): Diagnostic ->
-    let node = doc.tree.nodes[id];
-    Diagnostic(code, node.start, node.stop).
 
 /**
  * Input tokens have already passed digit and separator validation. This
@@ -168,15 +247,3 @@ pub integer_value(source: String, token: Token, negative: Bool): Option[Int] ->
     let base = radix(source, token.start, token.stop);
     let first = if { base == 10 -> token.start; _ -> token.start + 2 };
     checked_integer(source, first, token.stop, base, true, negative).
-
-pub (doc: Document) with_nodes(nodes: List[Node]): Document ->
-    Document {text: doc.text, kind: doc.kind, scan: doc.scan, tree: doc.tree.with_nodes(nodes),
-        lex_ns: doc.lex_ns, index_ns: doc.index_ns, parse_ns: doc.parse_ns}.
-
-/**
- * Named values end with a wrapper in the postorder arena. Positional
- * constructor arguments already point at the expression itself.
- */
-pub (doc: Document) field_value(id: Int): Int ->
-    let kind = doc.tree.nodes[id].kind;
-    if { kind == Kind.PAIR or kind == Kind.NAMED_ARGUMENT -> id - 1; _ -> id }.

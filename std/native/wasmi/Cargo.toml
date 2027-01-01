@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "terlan-wasm-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+sha1 = "=0.10.7"
+wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
+
+[profile.dev]
+debug = 0
+incremental = false

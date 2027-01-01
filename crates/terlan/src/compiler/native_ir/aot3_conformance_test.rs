@@ -101,8 +101,6 @@ fn one_image_executes_closed_application_features_and_rejects_unbounded_peers() 
          pub pair(value: Int): {Int, Int} -> {value, 2}.\n\n\
          pub structured(value: {Int, Int}): Int ->\n\
              case value { {left, right} -> left + right }.\n\n\
-         pub recovered(divisor: Int): Int ->\n\
-             try 84 div divisor { value -> value catch _reason -> 42 after 0 -> 7 }.\n\n\
          pub mixed_suspend(value: Int): Int ->\n\
              let _parked = Process.yield_now();\n\
              value + 1.\n",
@@ -228,10 +226,6 @@ fn one_image_executes_closed_application_features_and_rejects_unbounded_peers() 
             &[pair.1]
         ),
         (0, 7, vec![])
-    );
-    assert_eq!(
-        invoke(&mut runtime, owner, dispatch, export("recovered"), &[0]),
-        (0, 42, vec![])
     );
 
     let (status, continuation, captures) = invoke(

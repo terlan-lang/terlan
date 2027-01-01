@@ -12,10 +12,12 @@
  */
 module std.js.Dom.NavigatorOnLine.
 
-pub opaque type NavigatorOnLine.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/onLine)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorOnLine) on_line(): Bool.
+pub opaque type NavigatorOnLine {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/onLine)
+         */
+        @compiler.intrinsic
+        pub on_line(): Bool.
+    }
+}.

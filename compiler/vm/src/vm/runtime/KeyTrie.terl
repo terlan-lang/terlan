@@ -1,0 +1,154 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+import vm.runtime.KeyEntry.{KeyEntry, edit, find}.
+import vm.runtime.ListBlock.{replaced}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+
+/**
+ * Adaptive persistent index. A branch records its actual five-bit
+ * level and the skipped common prefix. Leaves hold up to eight keys
+ * unless every hash is identical. Dense branches index directly.
+ */
+module vm.runtime.KeyTrie.
+
+const LeafLimit: Int = 8.
+const Dense: Int = 17.
+
+pub struct KeyTrie {
+    #count: Int = 0,
+    #shift: Int = -1,
+    #prefix: Int = 0,
+    #mask: Int = 0,
+    #occupied: Int = 0,
+    #children: List[KeyTrie] = [],
+    #items: List[KeyEntry] = [],
+
+    impl {
+        /**
+         * Only a change in occupancy needs to repack a sparse branch.
+         * Unchanged subtrees are copied by reference, including on promotion.
+         */
+        packed(mask: Int, dense: Bool, changed: Int, next: KeyTrie,
+            at: Int, output: List[KeyTrie]): List[KeyTrie] ->
+            if {
+                at == 32 -> output;
+                _ ->
+                    let _slot = if {
+                        at == changed and (dense or next.#count > 0) -> output.push(next);
+                        dense or (mask & (1 << at)) != 0 -> output.push(child(at));
+                        _ -> Unit
+                    };
+                    packed(mask, dense, changed, next, at + 1, output)
+            }.
+
+        offset(at: Int): Int ->
+            if {
+                #occupied >= Dense -> at;
+                _ -> rank(#mask & ((1 << at) - 1), 0)
+            }.
+
+        child(at: Int): KeyTrie ->
+            if {
+                (#mask & (1 << at)) == 0 -> KeyTrie();
+                _ -> #children[offset(at)]
+            }.
+
+        pub lookup(hash: Int, key: RuntimeValue): Option[KeyEntry] ->
+            if {
+                #shift < 0 -> find(#items, hash, key);
+                prefix(hash, #shift) != #prefix -> None;
+                _ -> child(position(hash, #shift)).lookup(hash, key)
+            }.
+
+        branch(at: Int, previous: KeyTrie, next: KeyTrie): KeyTrie ->
+            let count = #count - previous.#count + next.#count;
+            let delta = if { previous.#count == 0 -> 1; next.#count == 0 -> -1; _ -> 0 };
+            let occupied = #occupied + delta;
+            let mask = if { delta == 0 -> #mask; _ -> #mask ^ (1 << at) };
+            let children = if {
+                delta == 0 or (occupied >= Dense and #occupied >= Dense) ->
+                    replaced(#children, offset(at), next);
+                _ -> packed(mask, occupied >= Dense, at, next, 0, [])
+            };
+            if {
+                occupied == 1 and delta < 0 -> children[0];
+                _ -> KeyTrie {#shift, #prefix, #children: children, #occupied: occupied, #mask: mask, #count: count}
+            }.
+
+        pub change(previous: KeyEntry, next: Option[KeyEntry]): KeyTrie ->
+            if {
+                #shift < 0 -> leaf(edit(#items, previous.slot, next));
+                _ ->
+                    let at = position(previous.hash, #shift);
+                    let old = child(at);
+                    branch(at, old, old.change(previous, next))
+            }.
+    }
+}.
+
+prefix(hash: Int, shift: Int): Int -> hash & ((1 << shift) - 1).
+
+position(hash: Int, shift: Int): Int -> (hash >> shift) & 31.
+
+rank(mask: Int, count: Int): Int ->
+    if { mask == 0 -> count; _ -> rank(mask & (mask - 1), count + 1) }.
+
+level(difference: Int, shift: Int): Int ->
+    if { position(difference, shift) != 0 -> shift; _ -> level(difference, shift + 5) }.
+
+leaf(items: List[KeyEntry]): KeyTrie ->
+    case items {
+        [] -> KeyTrie();
+        [first | _] -> KeyTrie {#count: items.length(), #prefix: first.hash, #items: items}
+    }.
+
+fork(node: KeyTrie, item: KeyEntry, difference: Int): KeyTrie ->
+    let shift = level(difference, 0);
+    let a = position(node.#prefix, shift);
+    let b = position(item.hash, shift);
+    let other = leaf([item]);
+    let children = if { a < b -> [node, other]; _ -> [other, node] };
+    KeyTrie {#count: node.#count + 1, #shift: shift, #prefix: prefix(item.hash, shift),
+        #occupied: 2, #mask: (1 << a) | (1 << b), #children: children}.
+
+differences(items: List[KeyEntry], hash: Int, bits: Int): Int ->
+    case items {
+        [] -> bits;
+        [head | more] -> differences(more, hash, bits | (hash ^ head.hash))
+    }.
+
+pub extend(node: KeyTrie, items: List[KeyEntry]): KeyTrie ->
+    case items {
+        [] -> node;
+        [head | more] -> extend(insert(node, head), more)
+    }.
+
+/**
+ * The caller has already checked the full key. A distinct hash can
+ * split a collision bucket without reinserting all of its members.
+ */
+pub insert(node: KeyTrie, item: KeyEntry): KeyTrie ->
+    if {
+        node.#shift >= 0 ->
+            let diff = prefix(item.hash, node.#shift) ^ node.#prefix;
+            if {
+                diff != 0 -> fork(node, item, diff);
+                _ ->
+                    let at = position(item.hash, node.#shift);
+                    let old = node.child(at);
+                    node.branch(at, old, insert(old, item))
+            };
+        node.#count < LeafLimit -> leaf([item | node.#items]);
+        node.#count > LeafLimit and node.#prefix != item.hash -> fork(node, item, node.#prefix ^ item.hash);
+        node.#count > LeafLimit -> leaf([item | node.#items]);
+        _ ->
+            let diff = differences(node.#items, item.hash, 0);
+            if {
+                diff == 0 -> leaf([item | node.#items]);
+                _ ->
+                    let shift = level(diff, 0);
+                    let branch = KeyTrie {#prefix: prefix(item.hash, shift), #shift: shift};
+                    extend(branch, [item | node.#items])
+            }
+    }.

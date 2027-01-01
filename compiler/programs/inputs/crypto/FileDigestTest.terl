@@ -1,15 +1,101 @@
+import std.collections.List.
 import std.core.Result.{Err, Ok}.
-import std.crypto.Hash.{LabeledFile}.
-import std.crypto.{FileDigest, Hash}.
+import std.crypto.Hash.{LabeledFile, LabeledFilePattern}.
+import std.crypto.{FileDigest, FileScan, Hash, Sha256}.
 import std.io.File.
-import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
-import std.vm.Bytes.
+import std.vm.{Bytes, Execution}.
 
 /**
  * compiler/test.sh creates these inputs in a private working directory.
  * The largest file is sparse and exceeds the entire guest heap.
  */
 module crypto.FileDigestTest.
+
+@test
+pub fragment_matches_cross_full_and_partial_chunks_without_truncating_the_digest(): Bool ->
+    let files = [LabeledFile("boundary", "inputs/binary")];
+    when {
+        Ok(expected) <- Hash.sha256_labeled_file_digests(files);
+        Ok(report) <- Hash.audit_labeled_files(files, ["never", "abaβaba", "after"]);
+        Ok(missed) <- Hash.audit_labeled_files(files, ["abaβabb", "a.*a", "after"]);
+        Ok(last) <- FileScan.read("boundary", ["βend"], 65536);
+        Ok(digest) <- Hash.sha256_file("boundary")
+    } else { _ -> false };
+    not report.portable and missed.portable and last.matched and last.hex == digest
+        and expected == report.digest and expected == missed.digest and report.file_count == 1.
+
+@test
+pub entire_overlap_and_exact_eof_are_visible_to_the_matcher(): Bool ->
+    when {
+        Ok(term) <- File.read_text("needle");
+        Ok(hit) <- FileScan.read("overlap", [term], 16385);
+        Ok(miss) <- FileScan.read("16384", ["A"], 16384);
+        Err(long) <- FileScan.read("overlap", [term + "x"], 16385);
+        Err(empty) <- FileScan.read("0", [""], 0);
+        Err(short) <- FileScan.read("overlap", [term], 16384)
+    } else { _ -> false };
+    hit.matched and hit.byte_count == 16385 and not miss.matched
+        and empty.code == File.InvalidPath and long.code == File.InvalidPath and short.code == File.LimitExceeded.
+
+terms(count: Int, words: List[String]): List[String] ->
+    if { count == 0 -> words; _ -> (words.push("not present"); terms(count - 1, words)) }.
+
+@test
+pub bounded_fragments_and_cross_file_separation(): Bool ->
+    let files = [LabeledFile("base/a.txt", "a"), LabeledFile("base/b.txt", "b")];
+    let limit = terms(256, []);
+    when {
+        Ok(report) <- Hash.audit_labeled_files(files, ["ab"]);
+        Ok(plain) <- Hash.audit_labeled_files(files, limit);
+        Err(empty) <- Hash.audit_labeled_files([], [""]);
+        Err(many) <- Hash.audit_labeled_files(files, ["extra" | limit]);
+        Err(label) <- Hash.audit_labeled_files([LabeledFile("absent", "../label")], [])
+    } else { _ -> false };
+    report.portable and plain.portable and report.digest == plain.digest
+        and empty.code == File.InvalidPath and many.code == File.InvalidPath and label.code == File.InvalidPath.
+
+@test
+pub scan_streams_past_guest_memory_and_preserves_input_limits(): Bool ->
+    when {
+        Ok(clean) <- FileScan.read_beneath(".", "large", ["missing"], 33554433);
+        Err(loop) <- FileScan.read_beneath("base", "loop", [], 10);
+        Err(link) <- FileScan.read_beneath("base", "inner", [], 10)
+    } else { _ -> false };
+    not clean.matched and clean.byte_count == 33554433
+        and clean.hex == "bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a"
+        and loop.code == File.InvalidPath and link.code == File.InvalidPath.
+
+@test
+pub inventories_apply_patterns_in_order_and_reuse_directory_listings(): Bool ->
+    let files = [LabeledFile("repo/src/z.rs", "rust:src/z.rs"), LabeledFile("repo/src/a.txt", "text:src/a.txt"),
+        LabeledFile("repo/src/nested/δ.txt", "text:src/nested/δ.txt"), LabeledFile("repo/src/b.bin", "data:src/b.bin")];
+    let patterns = [LabeledFilePattern("rust", "src/*.rs"), LabeledFilePattern("text", "src/**/*.txt"),
+        LabeledFilePattern("data", "src/*.bin")];
+    when {
+        Ok(expected) <- Hash.sha256_labeled_file_digests(files);
+        Ok(report) <- Hash.audit_labeled_file_patterns("./repo", patterns, ["abaβaba"]);
+        Ok(single) <- Hash.audit_labeled_file_patterns(".", [LabeledFilePattern("one", "repo/src/*.txt")], []);
+        Ok(trailing) <- Hash.audit_labeled_file_patterns("./", [LabeledFilePattern("one", "repo/src/*.txt")], []);
+        Ok(direct) <- Hash.audit_labeled_file_patterns(".", [LabeledFilePattern("one", "./repo/src/a.txt")], [])
+    } else { _ -> false };
+    report.file_count == 4 and not report.portable and expected == report.digest
+        and trailing == single and single == direct and single.file_count == 1.
+
+@test
+pub inventory_duplicates_links_and_invalid_patterns_are_errors(): Bool ->
+    let first = LabeledFilePattern("src", "src/*.txt");
+    when {
+        Err(duplicate) <- Hash.audit_labeled_file_patterns("repo", [first, LabeledFilePattern("again", "src/./a.txt")], []);
+        Err(link) <- Hash.audit_labeled_file_patterns("repo", [LabeledFilePattern("link", "shortcut")], []);
+        Err(escape) <- Hash.audit_labeled_file_patterns("base", [LabeledFilePattern("escape", "escape/*.txt")], []);
+        Err(empty) <- Hash.audit_labeled_file_patterns("repo", [], []);
+        Err(invalid) <- Hash.audit_labeled_file_patterns("repo", [LabeledFilePattern("bad:", "src/a.txt")], []);
+        Err(glob) <- Hash.audit_labeled_file_patterns("repo", [LabeledFilePattern("bad", "src/**")], []);
+        Err(missing) <- Hash.audit_labeled_file_patterns("repo", [LabeledFilePattern("none", "src/*.none")], [])
+    } else { _ -> false };
+    duplicate.code == File.InvalidPath and link.code == File.InvalidPath and escape.code == File.InvalidPath
+        and empty.code == File.InvalidPath and invalid.code == File.InvalidPath
+        and glob.code == File.InvalidPath and missing.code == File.NotFound.
 
 /**
  * Nonzero guards catch both an ignored view offset and a read through
@@ -47,6 +133,93 @@ pub larger_than_guest_heap(): Bool ->
     matches("large", 33554433, "bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a").
 
 @test
+pub file_frames_stream_payloads_larger_than_the_heap(): Bool ->
+    let selected = Hash.sha256_selected_files(".", ["large"]);
+    let labeled = Hash.sha256_labeled_file_contents([LabeledFile("large", "pieces/δ")]);
+    selected == Ok("3efb41910769780fff79272b89863ff956c4ec05cbab6b1e19ea38a57de4c52f")
+        and labeled == Ok("42bb7d6e03be3a52c3a2fe9e4a74c9803f23de9ee52927865fab3330697c3813").
+
+scan_cost(fragments: List[String]): Int ->
+    let start = Execution.remaining_fuel();
+    let result = FileScan.read("boundary", fragments, 65536);
+    let spent = start - Execution.remaining_fuel();
+    if { result.is_ok() -> spent; _ -> -1 }.
+
+@test
+pub each_fragment_costs_one_step_per_chunk_even_after_a_match(): Bool ->
+    let baseline = scan_cost([]);
+    baseline > 0 and scan_cost(["missing"]) == baseline + 3
+        and scan_cost(["a"]) == baseline + 3 and scan_cost(["a", "missing"]) == baseline + 6.
+
+cost(path: String, prefix: Bytes): Int ->
+    let start = Execution.remaining_fuel();
+    let result = FileDigest.append_beneath(".", path, prefix, 20000);
+    let spent = start - Execution.remaining_fuel();
+    if { result.is_ok() -> spent; _ -> -1 }.
+
+@test
+pub checkpoint_tail_is_not_charged_as_new_file_data(): Bool ->
+    let prefix = Sha256().update(Bytes.from_utf8("existing")).checkpoint();
+    let empty = cost("0", prefix);
+    empty > 0 and cost("1", prefix) == empty + 1 and cost("16383", prefix) == empty + 1
+        and cost("16384", prefix) == empty + 1 and cost("16385", prefix) == empty + 2.
+
+@test
+pub file_frames_match_the_selected_and_labeled_formats(): Bool ->
+    let selected = Hash.sha256_selected_files("base", ["a.txt", "b.txt"]);
+    let labeled = Hash.sha256_labeled_file_contents([LabeledFile("base/a.txt", "a.txt"), LabeledFile("base/bb.txt", "b.txt")]);
+    selected == Ok("71d40351bccb0eba3ca4fdbb0dfdf03b024d221805e140c74c5c7395fdf7c33b")
+        and labeled == Ok("ae6e2c0577dfe61fdefcf0cb3a332286d15a229a1f258caf3471bb9511c56c5b").
+
+@test
+pub confined_file_frames_reject_escapes_and_invalid_labels(): Bool ->
+    when {
+        Err(escaped) <- Hash.sha256_selected_files("base", ["inner", "escape/a.txt"]);
+        Err(traversal) <- Hash.sha256_selected_files("base", ["../tree/a.txt"]);
+        Err(missing) <- Hash.sha256_selected_files("base", ["absent"]);
+        Err(label) <- Hash.sha256_labeled_file_contents([LabeledFile("base/a.txt", "../invalid")])
+    } else { _ -> false };
+    escaped.code == File.InvalidPath and escaped.path == "escape/a.txt"
+        and traversal.code == File.InvalidPath and missing.code == File.NotFound
+        and missing.path == "base/absent" and label.code == File.InvalidPath.
+
+@test
+pub manifests_preserve_relative_paths_and_stream_large_payloads(): Bool ->
+    Hash.verify_sha256_manifest("linked", "valid") == Ok(true)
+        and Hash.verify_sha256_manifest(".", "large.manifest") == Ok(true)
+        and Hash.verify_sha256_manifest("base", "changed") == Ok(false).
+
+@test
+pub manifest_escapes_are_rejected_even_with_matching_digests(): Bool ->
+    Hash.verify_sha256_manifest("base", "parent") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "absolute") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "outside") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "intermediate") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "loop") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "directory") == Ok(false).
+
+@test
+pub invalid_manifest_rows_never_select_a_payload(): Bool ->
+    Hash.verify_sha256_manifest("base", "uppercase") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "truncated") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "separator") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "empty.path") == Ok(false)
+        and Hash.verify_sha256_manifest("base", "bad.offset") == Ok(false).
+
+@test
+pub manifest_file_errors_stay_typed(): Bool ->
+    when {
+        Err(root) <- Hash.verify_sha256_manifest("absent", "valid");
+        Err(manifest) <- Hash.verify_sha256_manifest("base", "absent");
+        Err(payload) <- Hash.verify_sha256_manifest("base", "missing");
+        Err(short) <- FileDigest.read_beneath("base", "inner", 0)
+    } else { _ -> false };
+    root.code == File.NotFound and root.path == "absent"
+        and manifest.code == File.NotFound and manifest.path == "absent"
+        and payload.code == File.NotFound and payload.path == "base/absent"
+        and short.code == File.LimitExceeded.
+
+@test
 pub rejects_nonregular_missing_and_over_limit_files(): Bool ->
     when {
         Err(directory) <- Hash.sha256_file("tree");
@@ -57,8 +230,8 @@ pub rejects_nonregular_missing_and_over_limit_files(): Bool ->
     } else {
         _ -> false
     };
-    directory.code == InvalidPath and pipe.code == InvalidPath and missing.code == NotFound
-        and missing.path == "absent" and negative.code == InvalidLimit and short.code == LimitExceeded.
+    directory.code == File.InvalidPath and pipe.code == File.InvalidPath and missing.code == File.NotFound
+        and missing.path == "absent" and negative.code == File.InvalidLimit and short.code == File.LimitExceeded.
 
 @test
 pub installed_tree_follows_only_the_root_link(): Bool ->
@@ -71,7 +244,7 @@ pub installed_tree_follows_only_the_root_link(): Bool ->
     } else {
         _ -> false
     };
-    direct == expected and linked == expected and regular.code == InvalidPath and missing.code == NotFound.
+    direct == expected and linked == expected and regular.code == File.InvalidPath and missing.code == File.NotFound.
 
 @test
 pub labels_use_caller_order_and_normalized_separators(): Bool ->
@@ -85,4 +258,4 @@ pub labels_use_caller_order_and_normalized_separators(): Bool ->
         _ -> false
     };
     hex == "105c5c550227f118f484cbc08bb3e9b8a8c3feded6180bcc410e5f7f0d38da07"
-        and bad.code == InvalidPath and missing.code == NotFound.
+        and bad.code == File.InvalidPath and missing.code == File.NotFound.

@@ -4082,7 +4082,6 @@ dependencies = [
  "terlan-data-native",
  "terlan-dev-dependencies",
  "terlan-grammar",
- "terlan-grammar-validation",
  "terlan-http-native",
  "terlan-lexer",
  "terlan-libpq",
@@ -4200,23 +4199,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "terlan-grammar-validation"
-version = "0.0.11"
-dependencies = [
- "lalrpop",
- "lalrpop-util",
- "regex",
- "serde_json",
- "terlan-generated-parser",
- "terlan-grammar",
- "terlan-lexer",
- "terlan-parser-generator",
- "terlan-source-parser",
- "terlan-syntax-lowering",
- "terlan-syntax-types",
-]
-
-[[package]]
 name = "terlan-http-native"
 version = "0.0.11"
 dependencies = [
@@ -4290,6 +4272,16 @@ dependencies = [
  "rustls",
  "socket2",
  "terlan-runtime-abi",
+ "url",
+]
+
+[[package]]
+name = "terlan-package-standards"
+version = "0.0.11"
+dependencies = [
+ "base64 0.22.1",
+ "semver",
+ "spdx",
  "url",
 ]
 

@@ -30,14 +30,16 @@ pub sample_expire(session: Session): Unit ->
 pub sample_with_response(response: Response, session: Session): Response ->
     with_response(response, session).
 
-@compiler.native {std.test.fixture.http_request}
-request_fixture(cookie_header: String): Request.
-
-@compiler.native {std.test.fixture.http_response_header}
-response_header(response: Response, name: String): String.
+request_fixture(cookie_header: String): Request ->
+    if { cookie_header == "" -> Request(); _ -> Request(headers = [{"Cookie", cookie_header}]) }.
 
 session_cookie(session: Session): String ->
-    response_header(sample_with_response(Response.text("ok"), session), "Set-Cookie").
+    let reply = sample_with_response(Response.text("ok"), session);
+    case reply.header_values("Set-Cookie") {
+        [] -> "";
+        [value] -> value;
+        _ -> "unexpected duplicate session cookies"
+    }.
 
 value_or_empty(session: Session, key: String): String ->
     case session.get(key) {

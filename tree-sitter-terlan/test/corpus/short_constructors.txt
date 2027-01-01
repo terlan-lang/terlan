@@ -1,0 +1,75 @@
+==================
+Owner result and pattern clauses
+==================
+pub constructor Box[T](value: T) -> Box {value: value}.
+pub constructor Flag(value: Int).
+Flag(0) -> Flag {enabled: false};
+Flag(n) where n > 0 -> Flag {enabled: true};
+Flag(_) -> Flag {enabled: false}.
+---
+
+(source_file
+  (constructor_declaration
+    (pub_keyword)
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier))))
+    (expression
+      (record_expression
+        (type_identifier)
+        (record_field
+          (identifier)
+          (expression
+            (identifier))))))
+  (constructor_declaration
+    (pub_keyword)
+    (type_identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier))))
+    (constructor_arm
+      (type_identifier)
+      (pattern
+        (number))
+      (expression
+        (record_expression
+          (type_identifier)
+          (record_field
+            (identifier)
+            (expression
+              (identifier))))))
+    (constructor_arm
+      (type_identifier)
+      (pattern
+        (identifier))
+      (guard_clause
+        (expression
+          (binary_expression
+            (expression
+              (identifier))
+            (expression
+              (number)))))
+      (expression
+        (record_expression
+          (type_identifier)
+          (record_field
+            (identifier)
+            (expression
+              (identifier))))))
+    (constructor_arm
+      (type_identifier)
+      (pattern)
+      (expression
+        (record_expression
+          (type_identifier)
+          (record_field
+            (identifier)
+            (expression
+              (identifier))))))))

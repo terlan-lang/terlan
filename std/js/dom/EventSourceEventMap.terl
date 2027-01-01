@@ -14,13 +14,15 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.EventSourceEventMap.
 
-pub opaque type EventSourceEventMap.
+pub opaque type EventSourceEventMap {
+    impl {
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: EventSourceEventMap) error(): Event.
+        @compiler.intrinsic
+        pub message(): std.js.Dom.MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: EventSourceEventMap) message(): std.js.Dom.MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: EventSourceEventMap) open(): Event.
+        @compiler.intrinsic
+        pub open(): Event.
+    }
+}.

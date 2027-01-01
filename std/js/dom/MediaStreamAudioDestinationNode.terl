@@ -17,12 +17,14 @@ module std.js.Dom.MediaStreamAudioDestinationNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamAudioDestinationNode)
  */
-pub opaque type MediaStreamAudioDestinationNode.
-
-/**
- * The `stream` property of the AudioContext interface represents a MediaStream containing a single audio MediaStreamTrack with the same number of channels as the node itself.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamAudioDestinationNode/stream)
- */
-@compiler.intrinsic
-pub (receiver: MediaStreamAudioDestinationNode) stream(): std.js.Dom.MediaStream.
+pub opaque type MediaStreamAudioDestinationNode {
+    impl {
+        /**
+         * The `stream` property of the AudioContext interface represents a MediaStream containing a single audio MediaStreamTrack with the same number of channels as the node itself.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamAudioDestinationNode/stream)
+         */
+        @compiler.intrinsic
+        pub stream(): std.js.Dom.MediaStream.
+    }
+}.

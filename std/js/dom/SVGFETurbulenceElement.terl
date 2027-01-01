@@ -21,66 +21,68 @@ module std.js.Dom.SVGFETurbulenceElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement)
  */
-pub opaque type SVGFETurbulenceElement.
+pub opaque type SVGFETurbulenceElement {
+    impl {
+        /**
+         * The **`baseFrequencyX`** read-only property of the SVGFETurbulenceElement interface reflects the X component of the baseFrequency attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/baseFrequencyX)
+         */
+        @compiler.intrinsic
+        pub base_frequency_x(): SVGAnimatedNumber.
 
-/**
- * The **`baseFrequencyX`** read-only property of the SVGFETurbulenceElement interface reflects the X component of the baseFrequency attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/baseFrequencyX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) base_frequency_x(): SVGAnimatedNumber.
+        /**
+         * The **`baseFrequencyY`** read-only property of the SVGFETurbulenceElement interface reflects the Y component of the baseFrequency attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/baseFrequencyY)
+         */
+        @compiler.intrinsic
+        pub base_frequency_y(): SVGAnimatedNumber.
 
-/**
- * The **`baseFrequencyY`** read-only property of the SVGFETurbulenceElement interface reflects the Y component of the baseFrequency attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/baseFrequencyY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) base_frequency_y(): SVGAnimatedNumber.
+        /**
+         * The **`numOctaves`** read-only property of the SVGFETurbulenceElement interface reflects the numOctaves attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/numOctaves)
+         */
+        @compiler.intrinsic
+        pub num_octaves(): std.js.Dom.SVGAnimatedInteger.
 
-/**
- * The **`numOctaves`** read-only property of the SVGFETurbulenceElement interface reflects the numOctaves attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/numOctaves)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) num_octaves(): std.js.Dom.SVGAnimatedInteger.
+        /**
+         * The **`seed`** read-only property of the SVGFETurbulenceElement interface reflects the seed attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/seed)
+         */
+        @compiler.intrinsic
+        pub seed(): SVGAnimatedNumber.
 
-/**
- * The **`seed`** read-only property of the SVGFETurbulenceElement interface reflects the seed attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/seed)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) seed(): SVGAnimatedNumber.
+        /**
+         * The **`stitchTiles`** read-only property of the SVGFETurbulenceElement interface reflects the stitchTiles attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/stitchTiles)
+         */
+        @compiler.intrinsic
+        pub stitch_tiles(): SVGAnimatedEnumeration.
 
-/**
- * The **`stitchTiles`** read-only property of the SVGFETurbulenceElement interface reflects the stitchTiles attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/stitchTiles)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) stitch_tiles(): SVGAnimatedEnumeration.
+        /**
+         * The **`type`** read-only property of the SVGFETurbulenceElement interface reflects the type attribute of the given feTurbulence element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/type)
+         */
+        @compiler.intrinsic
+        pub type_(): SVGAnimatedEnumeration.
 
-/**
- * The **`type`** read-only property of the SVGFETurbulenceElement interface reflects the type attribute of the given feTurbulence element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFETurbulenceElement/type)
- */
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) type_(): SVGAnimatedEnumeration.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFETurbulenceElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -1,6 +1,5 @@
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{StorageFull, TextWritePlan, Unknown}.
 
 /**
  * Fail the second publication during write, sync, or close. Both files
@@ -9,12 +8,12 @@ import std.io.File.{StorageFull, TextWritePlan, Unknown}.
 module io.PublicationFailure.
 
 pub main(): Int ->
-    let first = TextWritePlan("keep/new/first", "one");
-    let last = TextWritePlan("keep/new/next/second", "two");
+    let first = File.TextWritePlan("keep/new/first", "one");
+    let last = File.TextWritePlan("keep/new/next/second", "two");
     case File.write_text_many([first, last]) {
         Ok(_) -> 0;
         Err(issue) where issue.path != "keep/new/next/second" -> 98;
-        Err(issue) where issue.code == StorageFull -> 1;
-        Err(issue) where issue.code == Unknown -> 2;
+        Err(issue) where issue.code == File.StorageFull -> 1;
+        Err(issue) where issue.code == File.Unknown -> 2;
         _ -> 99
     }.

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.NavigatorCookies.
 
-pub opaque type NavigatorCookies.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/cookieEnabled)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorCookies) cookie_enabled(): Bool.
+pub opaque type NavigatorCookies {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/cookieEnabled)
+         */
+        @compiler.intrinsic
+        pub cookie_enabled(): Bool.
+    }
+}.

@@ -15,34 +15,36 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.AddressErrors.
 
-pub opaque type AddressErrors.
+pub opaque type AddressErrors {
+    impl {
+        @compiler.intrinsic
+        pub address_line(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) address_line(): Option[JsString].
+        @compiler.intrinsic
+        pub city(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) city(): Option[JsString].
+        @compiler.intrinsic
+        pub country(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) country(): Option[JsString].
+        @compiler.intrinsic
+        pub dependent_locality(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) dependent_locality(): Option[JsString].
+        @compiler.intrinsic
+        pub organization(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) organization(): Option[JsString].
+        @compiler.intrinsic
+        pub phone(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) phone(): Option[JsString].
+        @compiler.intrinsic
+        pub postal_code(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) postal_code(): Option[JsString].
+        @compiler.intrinsic
+        pub recipient(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) recipient(): Option[JsString].
+        @compiler.intrinsic
+        pub region(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AddressErrors) region(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: AddressErrors) sorting_code(): Option[JsString].
+        @compiler.intrinsic
+        pub sorting_code(): Option[JsString].
+    }
+}.

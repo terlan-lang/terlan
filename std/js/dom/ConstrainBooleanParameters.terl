@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ConstrainBooleanParameters.
 
-pub opaque type ConstrainBooleanParameters.
+pub opaque type ConstrainBooleanParameters {
+    impl {
+        @compiler.intrinsic
+        pub exact(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ConstrainBooleanParameters) exact(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: ConstrainBooleanParameters) ideal(): Option[Bool].
+        @compiler.intrinsic
+        pub ideal(): Option[Bool].
+    }
+}.

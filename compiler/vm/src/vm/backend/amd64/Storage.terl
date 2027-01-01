@@ -2,8 +2,7 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.vm.ExecutionLimits.{entry_bytes}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.{IntegerIndex, Value}.
+import vm.backend.amd64.{FrozenRecords, IndexKind, IntegerIndex, Value}.
 import vm.executable.TestKind.{TestKind}.
 import vm.executable.Variants.
 import vm.runtime.RuntimeValue.{symbol}.
@@ -18,16 +17,77 @@ import vm.runtime.RuntimeValue.{symbol}.
 module vm.backend.amd64.Storage.
 
 /**
- * A host has a bounded region for the interpreter itself. Guest entry
- * limits remain in Program.run_entry and are independent of this region.
+ * A compiler supervisor retains the decoded compiler, the syntax tree
+ * and the generated image together. Its live arena and copying space
+ * must both fit signed 32-bit displacements alongside the map index.
+ * Application and native test arenas stay independent of the supervisor.
  */
-pub capacity(out: Assembler): Int ->
-    if { out.host -> 268435456; _ -> entry_bytes() }.
+pub capacity(out: Assembler): Int -> out.arena_bytes.
 
 pub statistics(out: Assembler): Int -> capacity(out) * 2.
 
+// Keep the index next to its epoch. The last completed collection's
+// protected prefix and new cursor follow the index in host-only storage.
+pub collection_snapshot(out: Assembler): Int -> statistics(out) + 32 + IntegerIndex.bytes().
+
+// A zero-initialized arena offset outside both copying regions and the index.
+pub remembered(out: Assembler): Int -> collection_snapshot(out) + 16.
+
+/** In a scheduled host this slot is the immutable grant snapshot. */
+pub session_slot(out: Assembler): Int -> remembered(out) + 8.
+
+pub actor_sessions(out: Assembler): Bool ->
+    case out.native_link { Some(link) -> link.scheduled; None -> false }.
+
+/**
+ * Scheduled hosts keep a second traced root for application services.
+ * The two following words hold the active task row and its actor ID.
+ * No channel, handle or scheduler address enters the application image.
+ */
+pub shared_services(out: Assembler): Bool ->
+    case out.native_link { Some(link) -> link.services; None -> false }.
+
+pub service_slot(out: Assembler): Int -> session_slot(out) + Value.width().
+
+pub service_session(out: Assembler): Assembler ->
+    out.emit([0x4d, 0x8d, 0x84, 0x24]).emit(little(service_slot(out), 4)).
+
+/** Compare the running task with the service reservation, preserving RAX. */
+pub service_turn(out: Assembler): Assembler ->
+    let current = out.emit([0x50, 0x49, 0x8b, 0x84, 0x24, 0x38, 0xff, 0xff, 0xff]);
+    current.emit([0x49, 0x39, 0x84, 0x24]).emit(little(service_slot(out) + 16, 4)).emit([0x58]).
+
+/** Service pipes live until launch teardown. All other pipes keep their actor ID. */
+pub pipe_owner(out: Assembler): Assembler ->
+    let actor = out.emit([0x49, 0x8b, 0x44, 0x24, 0xb8]);
+    when { true <- shared_services(out) } else { actor };
+    let ready = {-499, out.position};
+    service_turn(actor).branch([0x0f, 0x85], ready).emit([0x48, 0xc7, 0xc0, 0xfe, 0xff, 0xff, 0xff]).label(ready).
+
+/**
+ * One 32-byte slot per 128-byte actor row. Task rows never index this
+ * table. The zero-filled mapping commits pages only for active owners.
+ * R8 receives the address of the tagged State followed by its busy flag.
+ */
+pub actor_slot(out: Assembler): Assembler ->
+    let index = out.emit([0x49, 0xc1, 0xe8, 2]);
+    index.emit([0x4f, 0x8d, 0x84, 0x04]).emit(little(actor_base(out), 4)).
+
+actor_base(out: Assembler): Int -> service_slot(out) + if { shared_services(out) -> 32; _ -> 0 }.
+
+pub current_session(out: Assembler): Assembler ->
+    if {
+        actor_sessions(out) -> actor_slot(out.emit([0x4d, 0x8b, 0x44, 0x24, 0xb8]));
+        _ -> out.emit([0x4d, 0x8d, 0x84, 0x24]).emit(little(session_slot(out), 4))
+    }.
+
 pub mapped(out: Assembler): Int ->
-    if { out.host -> statistics(out) + 32 + IntegerIndex.bytes(); _ -> capacity(out) }.
+    if {
+        not out.hosted() -> capacity(out);
+        out.native_link == None -> session_slot(out);
+        actor_sessions(out) -> actor_base(out) + entry_bytes() div 4;
+        _ -> session_slot(out) + Value.width()
+    }.
 
 /**
  * The first three discriminators belong to immediate values. Tuple and
@@ -44,6 +104,15 @@ pub process_tag(): Int -> 11.
 // Entry tokens carry a checked dispatch index, never a code address.
 pub entry_tag(): Int -> 12.
 
+// Monitor identities are owned by one actor and cannot cross a mailbox.
+pub monitor_tag(): Int -> 13.
+
+// A task handle names an actor-private continuation and its serial.
+pub task_tag(): Int -> 14.
+
+// A package resource carries an actor and a session-local slot.
+pub native_tag(): Int -> 15.
+
 pub record_tag(): Int -> 16.
 
 // One tag is reserved for mutable JSON roots before nominal shape IDs.
@@ -54,7 +123,7 @@ pub identity(out: Assembler, kind: TestKind, owner: Option[{Int, Int}]): Option[
         {TestKind.TUPLE, None} -> Some({out, tuple_tag()});
         {TestKind.LIST, None} -> Some({out, 4});
         {TestKind.CONS, None} -> Some({out, 4});
-        {TestKind.MAP, None} -> Some({out, IndexKind.MAP.code()});
+        {TestKind.MAP, None} -> Some({out, IndexKind.code(IndexKind.MAP)});
         {TestKind.STRUCTURAL, None} -> Some({out, record_tag()});
         {TestKind.RECORD, None} -> Some({out, record_tag()});
         {TestKind.RECORD, Some(key)} ->
@@ -82,18 +151,20 @@ pub empty_collection(out: Assembler, tag: Int): Assembler ->
     out.emit([0x31, 0xc0, 0xba, tag, 0, 0, 0]).
 
 pub fresh(out: Assembler, tag: Int, count: Int): Option[Assembler] ->
-    // Every list reserves a final slot for the private growth marker.
-    let overhead = if { tag == 4 -> 2; _ -> 1 };
+    // Lists have a growth marker. Hosted cells have a private collector link.
+    let linked = out.hosted() and tag == cell_tag();
+    let overhead = if { tag == 4 or linked -> 2; _ -> 1 };
     let bytes = (count + overhead) * Value.width();
     if {
-        out.host and tag == 4 and count == 0 -> Some(Value.push(empty_collection(out, tag)));
+        out.hosted() and tag == 4 and count == 0 -> Some(Value.push(empty_collection(out, tag)));
         count < 0 or bytes > capacity(out) -> None;
         _ ->
             let checked = reserve(out, bytes);
             // RDI = base + cursor, RCX = first slot offset.
             let header = checked.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x48, 0xc7, 0x07]).emit(little(count, 4));
             let fields = header.emit([0x49, 0x8d, 0x4d, 16, 0x48, 0x89, 0x4f, 8]);
-            let next = fields.emit([0x4c, 0x89, 0xe8, 0x49, 0x81, 0xc5]).emit(little(bytes, 4));
+            let ready = if { linked -> fields.emit([0x48, 0xc7, 0x47, 32, 0, 0, 0, 0]); _ -> fields };
+            let next = ready.emit([0x4c, 0x89, 0xe8, 0x49, 0x81, 0xc5]).emit(little(bytes, 4));
             Some(Value.push(next.emit([0xba]).emit(little(tag, 4))))
     }.
 
@@ -101,7 +172,17 @@ pub initialize(out: Assembler, slot: Int): Assembler ->
     let offset = (slot + 1) * Value.width();
     // Recover the private handle without disturbing the evaluated field.
     let base = out.emit([0x48, 0x8b, 0x3c, 0x24]);
-    let value = base.emit([0x49, 0x89, 0x84, 0x3c]).emit(little(offset, 4));
+    // A turn can pin the destination while its field is still evaluating.
+    // The collector skips pinned objects, so publish the new field's
+    // entire allocation range before the next collection. RDI holds the
+    // destination offset and R13 the first free offset.
+    let protected = if {
+        out.hosted() and out.defined({-401, 0}) ->
+            // cmp rdi,[r12-128] / jae +5 / mov [r12-128],r13
+            base.emit([0x49, 0x3b, 0x7c, 0x24, 0x80, 0x73, 5, 0x4d, 0x89, 0x6c, 0x24, 0x80]);
+        _ -> base
+    };
+    let value = protected.emit([0x49, 0x89, 0x84, 0x3c]).emit(little(offset, 4));
     value.emit([0x49, 0x89, 0x94, 0x3c]).emit(little(offset + 8, 4)).
 
 pub restore(out: Assembler): Assembler -> out.emit([0x58, 0x5a]).
@@ -129,8 +210,11 @@ pub field(out: Assembler, index: Int): Assembler ->
     let offset = index * Value.width();
     // Load the data offset before replacing the enclosing handle.
     let base = out.emit([0x49, 0x8b, 0x4c, 0x04, 8]);
-    let value = base.emit([0x49, 0x8b, 0x84, 0x0c]).emit(little(offset, 4));
-    value.emit([0x49, 0x8b, 0x94, 0x0c]).emit(little(offset + 8, 4)).
+    let done = {-512, out.position};
+    let slots = FrozenRecords.field(base, index, done);
+    let value = slots.emit([0x49, 0x8b, 0x84, 0x0c]).emit(little(offset, 4));
+    let ready = value.emit([0x49, 0x8b, 0x94, 0x0c]).emit(little(offset + 8, 4));
+    if { slots.position == base.position -> ready; _ -> ready.label(done) }.
 
 pub project(out: Assembler, index: Int, allow_tuple: Bool): Option[Assembler] ->
     if {
@@ -175,8 +259,8 @@ pub allocate(out: Assembler, list: Bool): Assembler ->
 
 pub copy(out: Assembler): Assembler ->
     let verified = out.emit([0x83, 0xfa, record_tag()]).branch([0x0f, 0x82], {-2, 73});
-    let source = verified.emit([0x49, 0x8b, 0x0c, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
-    Value.push(allocate(source, false).emit([0x48, 0x01, 0xc9, 0xf3, 0x48, 0xa5])).
+    let source = verified.emit([0x49, 0x8b, 0x0c, 0x04, 0x49, 0x8b, 0x74, 0x04, 8]);
+    Value.push(FrozenRecords.expand(allocate(source, false))).
 
 /**
  * Append the final list to a prefix kept on the stack. Both sources

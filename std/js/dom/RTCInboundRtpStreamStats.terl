@@ -17,160 +17,162 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCInboundRtpStreamStats.
 
-pub opaque type RTCInboundRtpStreamStats.
+pub opaque type RTCInboundRtpStreamStats {
+    impl {
+        @compiler.intrinsic
+        pub audio_level(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) audio_level(): Option[JsNumber].
+        @compiler.intrinsic
+        pub bytes_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) bytes_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub concealed_samples(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) concealed_samples(): Option[JsNumber].
+        @compiler.intrinsic
+        pub concealment_events(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) concealment_events(): Option[JsNumber].
+        @compiler.intrinsic
+        pub decoder_implementation(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) decoder_implementation(): Option[JsString].
+        @compiler.intrinsic
+        pub estimated_playout_timestamp(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) estimated_playout_timestamp(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub fec_bytes_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) fec_bytes_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub fec_packets_discarded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) fec_packets_discarded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub fec_packets_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) fec_packets_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub fec_ssrc(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) fec_ssrc(): Option[JsNumber].
+        @compiler.intrinsic
+        pub fir_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) fir_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frame_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frame_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_assembled_from_multiple_packets(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_assembled_from_multiple_packets(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_decoded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_decoded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_dropped(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_dropped(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_per_second(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_per_second(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_rendered(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) frames_rendered(): Option[JsNumber].
+        @compiler.intrinsic
+        pub freeze_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) freeze_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub header_bytes_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) header_bytes_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub inserted_samples_for_deceleration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) inserted_samples_for_deceleration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub jitter_buffer_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) jitter_buffer_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub jitter_buffer_emitted_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) jitter_buffer_emitted_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub jitter_buffer_minimum_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) jitter_buffer_minimum_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub jitter_buffer_target_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) jitter_buffer_target_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub key_frames_decoded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) key_frames_decoded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub last_packet_received_timestamp(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) last_packet_received_timestamp(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub mid(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) mid(): Option[JsString].
+        @compiler.intrinsic
+        pub nack_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) nack_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packets_discarded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) packets_discarded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub pause_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) pause_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub playout_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) playout_id(): Option[JsString].
+        @compiler.intrinsic
+        pub pli_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) pli_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub qp_sum(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) qp_sum(): Option[JsNumber].
+        @compiler.intrinsic
+        pub remote_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) remote_id(): Option[JsString].
+        @compiler.intrinsic
+        pub removed_samples_for_acceleration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) removed_samples_for_acceleration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub retransmitted_bytes_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) retransmitted_bytes_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub retransmitted_packets_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) retransmitted_packets_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub rtx_ssrc(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) rtx_ssrc(): Option[JsNumber].
+        @compiler.intrinsic
+        pub silent_concealed_samples(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) silent_concealed_samples(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_assembly_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_assembly_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_audio_energy(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_audio_energy(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_decode_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_decode_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_freezes_duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_freezes_duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_inter_frame_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_inter_frame_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_pauses_duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_pauses_duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_processing_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_processing_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_samples_duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_samples_duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_samples_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_samples_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_squared_inter_frame_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) total_squared_inter_frame_delay(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCInboundRtpStreamStats) track_identifier(): JsString.
+        @compiler.intrinsic
+        pub track_identifier(): JsString.
+    }
+}.

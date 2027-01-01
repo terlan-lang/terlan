@@ -19,28 +19,30 @@ module std.js.Dom.PerformanceObserver.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver)
  */
-pub opaque type PerformanceObserver.
+pub opaque type PerformanceObserver {
+    impl {
+        /**
+         * The **`disconnect()`** method of the PerformanceObserver interface is used to stop the performance observer from receiving any PerformanceEntry events.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/disconnect)
+         */
+        @compiler.intrinsic
+        pub disconnect(): Unit.
 
-/**
- * The **`disconnect()`** method of the PerformanceObserver interface is used to stop the performance observer from receiving any PerformanceEntry events.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/disconnect)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserver) disconnect(): Unit.
+        /**
+         * The **`observe()`** method of the **PerformanceObserver** interface is used to specify the set of performance entry types to observe.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/observe)
+         */
+        @compiler.intrinsic
+        pub observe(options: std.core.Option[std.js.Dom.PerformanceObserverInit]): Unit.
 
-/**
- * The **`observe()`** method of the **PerformanceObserver** interface is used to specify the set of performance entry types to observe.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/observe)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserver) observe(options: std.core.Option[std.js.Dom.PerformanceObserverInit]): Unit.
-
-/**
- * The **`takeRecords()`** method of the PerformanceObserver interface returns the current list of PerformanceEntry objects stored in the performance observer, emptying it out.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/takeRecords)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserver) take_records(): std.js.Dom.PerformanceEntryList.
+        /**
+         * The **`takeRecords()`** method of the PerformanceObserver interface returns the current list of PerformanceEntry objects stored in the performance observer, emptying it out.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserver/takeRecords)
+         */
+        @compiler.intrinsic
+        pub take_records(): std.js.Dom.PerformanceEntryList.
+    }
+}.

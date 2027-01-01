@@ -14,13 +14,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ComputedKeyframe.
 
-pub opaque type ComputedKeyframe.
+pub opaque type ComputedKeyframe {
+    impl {
+        @compiler.intrinsic
+        pub computed_offset(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ComputedKeyframe) computed_offset(): JsNumber.
+        @compiler.intrinsic
+        pub easing(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: ComputedKeyframe) easing(): std.js.String.JsString.
-
-@compiler.intrinsic
-pub (receiver: ComputedKeyframe) offset(): std.core.Option[JsNumber].
+        @compiler.intrinsic
+        pub offset(): std.core.Option[JsNumber].
+    }
+}.

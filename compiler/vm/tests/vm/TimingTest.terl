@@ -1,9 +1,16 @@
 import std.core.Option.{None, Some}.
 import vm.runtime.Alarm.{Expire, Restart}.
 import vm.runtime.Timers.
-import vm.runtime.Timing.{nanoseconds}.
+import vm.runtime.Timing.{counter, nanoseconds}.
 
 module vm.TimingTest.
+
+@test
+pub sample_counters_omit_only_leading_zeros(): Bool ->
+    counter(0) == "0" and counter(9) == "9" and counter(10) == "10" and counter(99) == "99"
+        and counter(100) == "100" and counter(999) == "999" and counter(1000) == "1000"
+        and counter(12007) == "12007" and counter(1000000) == "1000000"
+        and counter(9223372036854775807) == "9223372036854775807" and counter(-1) == "-1".
 
 @test
 pub durations_retain_decimal_boundaries_and_full_precision(): Bool ->

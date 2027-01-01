@@ -1,14 +1,14 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.{render}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.Syntax.{MissingTrait, defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -47,6 +47,72 @@ runs(compiled: Result[Program, Failure]): Bool ->
     direct == saved and saved.value == BoolValue(true).
 
 @test
+pub bare_calls_and_callback_references_bypass_unrelated_local_methods(): Bool ->
+    let library = "module lib.Events. pub replay(event:Int, gate:Int):Int -> event + gate.";
+    let caller = "import lib.Events.{replay}. module app.Main. "
+        + "struct Segment {value:Int, impl {pub replay(gate:Int):Int -> value + gate.}}. "
+        + "consume(event:Int):Int -> replay(event, 9). "
+        + "pub main():Bool -> let f = replay; consume(7) == 16 and f(4, 3) == 7 and Segment(8).replay(1) == 9.";
+    when {
+        Ok(api) <- read("lib/Events.terl", library, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, api])
+    } else { _ -> false };
+    runs(lower_package(package, Mode.RUN)).
+
+/** Equal method names belong to separate defining modules. */
+travel(route: String, pace: String, expression: String): Result[Program, Failure] ->
+    let first = "module lib.Route. pub struct Route[T] {item:T}. "
+        + "pub (r:Route[T]) advance[T](next:Route[T]):T -> next.item. "
+        + "pub (r:Route[T]) scale[T](factor:Int = 2, n:Int):Int -> factor*n. "
+        + "(r:Route[T]) hidden[T]():Int -> 0.";
+    let second = "module lib.Pace. pub struct Pace[T] {item:T}. "
+        + "pub (p:Pace[T]) advance[T](next:Pace[T]):T -> p.item. "
+        + "pub (p:Pace[T]) times[T](factor:Int = 3, n:Int):Int -> factor*n.";
+    let app = "import lib.Route.{Route," + route + "}. import lib.Pace.{Pace," + pace + "}. "
+        + "module app.Main. pub main():Bool -> " + expression + ".";
+    when {
+        Ok(a) <- read("lib/Route.terl", first, defaults());
+        Ok(b) <- read("lib/Pace.terl", second, defaults());
+        Ok(caller) <- read("app/Main.terl", app, defaults());
+        Ok(package) <- assemble([b, caller, a])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub renamed_receiver_keeps_its_provider_and_type_arguments(): Bool ->
+    let call = "let r=Route(3); let p=Pace(7); r.move(Route(4))==4 and p.advance(Pace(8))==7 "
+        + "and Route(true).move(Route(false))==false and move(r,Route(9))==9";
+    runs(travel("advance as move", "advance", call)).
+
+@test
+pub renamed_receiver_keeps_labels_and_skipped_defaults(): Bool ->
+    let body = "Route(0).times(n=4)==8 and Pace(0).times(n=4)==12 and Route(0).times(3,5)==15";
+    runs(travel("scale as times", "advance", body)).
+
+@test
+pub renamed_receiver_cannot_supply_a_different_owner_or_private_method(): Bool ->
+    when {
+        Err(wrong) <- travel("advance as move", "advance", "Pace(1).move(Pace(2))==1");
+        Err(hidden) <- travel("hidden as move", "advance", "Route(1).move()==0")
+    } else { _ -> false };
+    wrong.issue.code == DiagnosticCode.LOWER_CALL and hidden.issue.code == DiagnosticCode.IMPORT_PRIVATE.
+
+@test
+pub renamed_receiver_reports_arity_and_label_errors(): Bool ->
+    when {
+        Err(count) <- travel("advance as move", "advance", "Route(1).move()==1");
+        Err(label) <- travel("advance as move", "advance", "Route(1).move(unknown=Route(2))==2")
+    } else { _ -> false };
+    count.issue.code == DiagnosticCode.ARGUMENT_COUNT and label.issue.code == DiagnosticCode.ARGUMENT_LABEL.
+
+@test
+pub different_receiver_owners_still_require_distinct_import_bindings(): Bool ->
+    let call = "Route(1).advance(Route(2))==2 and Pace(3).advance(Pace(4))==3";
+    when { Err(conflict) <- travel("advance", "advance", call) } else { _ -> false };
+    conflict.issue.code == DiagnosticCode.IMPORT_CONFLICT and runs(travel("advance", "advance as step", call)).
+
+@test
 pub receiver_contract_visibility_uses_declaration_identity(): Bool ->
     runs(compile("import lib.Valid.", "pub ", "checked")) and runs(compile("import lib.Valid.{Valid as Check}.", "pub ", "checked")) and
     runs(compile("import lib.Valid.", "pub ")) and runs(compile("import lib.Valid.{Valid as Check}.", "pub ")).
@@ -63,10 +129,40 @@ pub missing_unrelated_and_private_contracts_do_not_leak(): Bool ->
     } else {
         _ -> false
     };
-    absent.issue.code == DiagnosticCode.LOWER_CALL and unrelated.issue.code == DiagnosticCode.LOWER_CALL
+    requires_trait(absent, "checked") and requires_trait(unrelated, "checked")
         and private_impl.issue.code == DiagnosticCode.LOWER_CALL
-        and missing.issue.code == DiagnosticCode.LOWER_CALL and wrong.issue.code == DiagnosticCode.LOWER_CALL
+        and requires_trait(missing, "valid") and requires_trait(wrong, "valid")
         and hidden.issue.code == DiagnosticCode.LOWER_CALL.
+
+requires_trait(problem: Failure, method: String): Bool ->
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.IMPORT_TRAIT and issue.type_detail == Some(MissingTrait(method, "lib.Valid"))
+        and problem.text.utf8_slice(issue.start, issue.stop - issue.start) == method
+        and render(issue, problem.path, problem.text).contains("[import.trait] Method " + method + " requires trait lib.Valid in scope").
+
+named_default(visibility: String, extra: String, label: String = "limit"): Result[Program, Failure] ->
+    let model = "module lib.Model. pub struct Box {value:Int}. " + visibility
+        + "trait First[T] { (x:T) check(limit:Int):Bool -> true. }. pub impl First for Box {}. " + extra;
+    let app = "import lib.Model.Box. module app.Main. pub main():Bool -> Box(1).check(" + label + "=0).";
+    when {
+        Ok(source) <- read("lib/Model.terl", model, defaults());
+        Ok(main) <- read("app/Main.terl", app, defaults());
+        Ok(package) <- assemble([main, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub named_default_suggests_only_a_unique_importable_provider_for_the_receiver(): Bool ->
+    let other = "pub trait Second[T] { (x:T) check(limit:Int):Bool -> false. }. ";
+    when {
+        Err(one) <- named_default("pub ", other + "pub struct Other. pub impl Second for Other {}.");
+        Err(two) <- named_default("pub ", other + "pub impl Second for Box {}.");
+        Err(hidden) <- named_default("", "");
+        Err(mistyped) <- named_default("pub ", "", "unknown")
+    } else { _ -> false };
+    one.issue.code == DiagnosticCode.IMPORT_TRAIT and one.issue.type_detail == Some(MissingTrait("check", "lib.Model.First"))
+        and two.issue.code == DiagnosticCode.ARGUMENT_LABEL and hidden.issue.code == DiagnosticCode.ARGUMENT_LABEL
+        and mistyped.issue.code == DiagnosticCode.ARGUMENT_LABEL.
 
 declared(membership: String, method: String, hidden: Bool = false): Result[Program, Failure] ->
     let contract = "module lib.Api. pub trait Read[Output, Owner] { (value:Owner) read():Output. }. ";
@@ -165,6 +261,72 @@ pub concrete_default_rejects_a_foreign_key(): Bool ->
         _ -> false
     }.
 
+overloaded(reverse: Bool, body: String, another: String = ""): Result[Program, Failure] ->
+    let contract = "module lib.Api. pub trait Combine[Self, T] { (item:Self) apply(n:Int, value:T):Int. }.";
+    let left = "pub impl Rule[Left] for Counter { (c:Counter) apply(n:Int, value:Left):Int -> c.base+n+value.id. }. ";
+    let right = "pub impl Rule[Right] for Counter { (c:Counter) apply(n:Int, value:Right):Int -> c.base+n-value.id. }. ";
+    let model = "import lib.Api.{Combine as Rule}. module lib.Model. pub struct Counter {base:Int}. "
+        + "pub struct Left {id:Int}. pub struct Right {id:Int}. "
+        + "pub trait Alternate[Self] { (c:Self) apply(n:Int, value:Left):Bool. }. "
+        + (if { reverse -> right + left; _ -> left + right }) + another;
+    let main = "import lib.Api.Combine. import lib.Model.{Counter, Left, Right as Other, Alternate}. module app.Main. "
+        + "struct Alien {id:Int}. pub main():Bool -> let c=Counter(7); " + body + ".";
+    when {
+        Ok(api) <- read("lib/Api.terl", contract, defaults());
+        Ok(source) <- read("lib/Model.terl", model, defaults());
+        Ok(app) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([app, source, api])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub overloaded_implementations_select_the_final_argument_in_either_order(): Bool ->
+    let body = "c.apply(2,Left(3))==12 and c.apply(2,Other(3))==6";
+    runs(overloaded(false, body)) and runs(overloaded(true, body)).
+
+@test
+pub overloaded_implementations_reject_an_unrelated_argument(): Bool ->
+    when {
+        Err(one) <- overloaded(false, "c.apply(2,Alien(3))==12");
+        Err(two) <- overloaded(true, "c.apply(2,Alien(3))==6")
+    } else { _ -> false };
+    one.issue.code == DiagnosticCode.LOWER_CALL and two.issue.code == DiagnosticCode.LOWER_CALL.
+
+@test
+pub overloaded_implementations_check_labels_and_types_together(): Bool ->
+    when {
+        Err(bad) <- overloaded(false, "c.apply(2,wrong=Other(3))==6");
+        Err(alien) <- overloaded(false, "c.apply(2,value=Alien(3))==6")
+    } else { _ -> false };
+    bad.issue.code == DiagnosticCode.ARGUMENT_LABEL and alien.issue.code == DiagnosticCode.LOWER_CALL
+        and runs(overloaded(true, "c.apply(2,value=Other(3))==6 and c.apply(n=2,value=Left(3))==12")).
+
+@test
+pub overloaded_implementations_do_not_break_ties_by_return_type(): Bool ->
+    let extra = "pub impl Alternate for Counter { (c:Counter) apply(n:Int,value:Left):Bool -> true. }.";
+    when {
+        Err(one) <- overloaded(false, "c.apply(2,Left(3))==12", extra);
+        Err(two) <- overloaded(true, "c.apply(2,Left(3))", extra)
+    } else { _ -> false };
+    one.issue.code == DiagnosticCode.LOWER_CALL and two.issue.code == DiagnosticCode.LOWER_CALL
+        and runs(overloaded(false, "c.apply(2,Other(3))==6", extra)).
+
+@test
+pub overloaded_implementations_keep_receiver_arguments(): Bool ->
+    let head = "module app.Main. trait Take[Self,T,V] { (s:Self) take(p:V,k:T):V. }. "
+        + "struct Store[T] {value:T}. struct Left {n:Int}. struct Right {n:Int}. "
+        + "impl Take[Left,A] for Store[A] { (s:Store[A]) take(p:A,k:Left):A -> s.value. }. "
+        + "impl Take[Right,B] for Store[B] { (s:Store[B]) take(p:B,k:Right):B -> p. }. "
+        + "pub main():Bool -> let s=Store(7); ";
+    when {
+        Ok(source) <- read("app/Main.terl", head + "s.take(3,Left(1))==7 and s.take(8,Right(9))==8.", defaults());
+        Ok(package) <- assemble([source]);
+        Ok(other) <- read("app/Main.terl", head + "s.take(false,Left(1))==7.", defaults());
+        Ok(bad) <- assemble([other]);
+        Err(problem) <- lower_package(bad, Mode.RUN)
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_CALL and runs(lower_package(package, Mode.RUN)).
+
 @test
 pub competing_concrete_defaults_are_ambiguous(): Bool ->
     let contract = "module lib.Api. pub trait First[T] { (x:T) read():Int. (x:T) check():Bool -> x.read() == 1. }. "
@@ -177,8 +339,7 @@ pub competing_concrete_defaults_are_ambiguous(): Bool ->
         Ok(api) <- read("lib/Api.terl", contract, defaults());
         Ok(model) <- read("lib/Model.terl", implementation, defaults());
         Ok(app) <- read("app/Main.terl", caller, defaults());
-        Ok(package) <- assemble([app, model, api]);
-        Err(issue) <- lower_package(package, Mode.RUN)
+        Err(issue) <- assemble([app, model, api])
     } else {
         _ -> false
     };
@@ -234,5 +395,200 @@ pub default_fallback_requires_visibility_and_matching_arguments(): Bool ->
         Err(_) <- specialized("Box(1).unlink(Key(3)) == 23", "");
         Err(_) <- specialized("Box(1).unlink(Policy(true)) == 23");
         Err(_) <- specialized("Box(1).merge(false) == 22")
+    } else { _ -> false };
+    true.
+
+constant_block(declaration: String, members: String, exercise: Bool = true): Result[Program, Failure] ->
+    let api = "module lib.Policy. pub trait Policy[Self, T] { " + declaration
+        + " (value:Self) allowed(): Bool -> true. }.";
+    let implementation = "import lib.Policy.{Policy as Rule}. module lib.Item. pub struct Item {id:Int}. "
+        + "pub impl Rule[Int] for Item {" + members + "}.";
+    let main = "import lib.Item.Item. import lib.Policy.Policy. module app.Main. "
+        + "accept[A: Policy[Int]](item:A): Bool -> item.allowed(). "
+        + if { exercise -> "pub main():Bool -> Item(1).allowed() and accept(Item(2))."; _ -> "pub main():Bool -> true." };
+    when {
+        Ok(policy) <- read("lib/Policy.terl", api, defaults());
+        Ok(model) <- read("lib/Item.terl", implementation, defaults());
+        Ok(app) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([app, model, policy])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub constant_only_implementations_keep_default_methods(): Bool ->
+    runs(constant_block("const LIMIT:T.", "const LIMIT = 7."))
+        and runs(constant_block("const LIMIT:Int = 4.", ""))
+        and runs(constant_block("const LIMIT:Int = 4.", "const LIMIT:Int = 8.")).
+
+@test
+pub implementation_constants_must_match_their_contract(): Bool ->
+    let declaration = "const LIMIT:T.";
+    let invalid = ["", "const LIMIT = false.", "const LIMIT:Bool = 1.",
+        "const LIMIT = 1. const LIMIT = 2.", "const LIMIT = 1. const OTHER = 0."];
+    // Check the declaration diagnostic before a dependent caller can fail witness selection.
+    let rejected = [item | item <- invalid, Err(issue) <- [constant_block(declaration, item, false)],
+        Err(_) <- [constant_block(declaration, item)],
+        issue.issue.code == DiagnosticCode.LOWER_TYPE];
+    rejected.length() == invalid.length()
+        and case constant_block("const LIMIT:Int = false.", "", false) {
+            Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+            Ok(_) -> false
+        }.
+
+mapping_constant(owner: String): Result[Program, Failure] ->
+    let text = "module app.Main. struct Item {x:Int}. struct Other {x:Int}. "
+        + "struct Layout[T] {read:(T)->Int}. struct Definition {key:Int}. "
+        + "(definition:Definition) layout[T](read:(T)->Int): Layout[T] -> Layout(read). "
+        + "trait Policy[Self] {const SOURCE:Layout[Self]. (value:Self) allowed():Bool -> let read = Policy[Self].SOURCE.read; read(value) == 9.}. "
+        + "impl Policy for Item {const SOURCE = Definition(1).layout(" + owner + ".x).}. "
+        + "pub main():Bool -> let read = Policy[Item].SOURCE.read; read(Item(9)) == 9 and Item(9).allowed() and not Item(8).allowed().";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub constant_mapping_keeps_the_implementing_owner(): Bool ->
+    runs(mapping_constant("Item")) and case mapping_constant("Other") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }.
+
+generic_binding(argument: String): Result[Program, Failure] ->
+    let policy = "module lib.Policy. pub struct Binding[A,K] {run:(A,K)->Int}. "
+        + "pub trait Policy[Self,K] {const SOURCE:Binding[Self,K]. "
+        + "(item:Self) apply(key:K):Int -> let run = Policy[Self].SOURCE.run; run(item,key).}.";
+    let items = "import lib.Policy.{Binding,Policy}. module lib.Items. pub struct Box[A] {value:A}. "
+        + "binding[T]():Binding[Box[T],Int] -> Binding[Box[T],Int]((box:Box[T],key:Int) -> key). "
+        + "pub impl Policy[Int] for Box[X] {const SOURCE = binding[" + argument + "]().}.";
+    let main = "import lib.Policy.Policy. import lib.Items.Box. module app.Main. "
+        + "pub main():Bool -> Box(true).apply(7) == 7 and Box(3).apply(9) == 9.";
+    when {
+        Ok(api) <- read("lib/Policy.terl", policy, defaults());
+        Ok(models) <- read("lib/Items.terl", items, defaults());
+        Ok(source) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([api, models, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub generic_constant_bindings_require_the_implementation_parameter(): Bool ->
+    runs(generic_binding("X")) and case generic_binding("Int") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }.
+
+constant_read(expression: String): Result[Program, Failure] ->
+    let policy = "module lib.Policy. pub trait Code[Self] {const LABEL:Int = 3. "
+        + "(item:Self) allowed():Bool -> true.}. pub trait Size[Self] {const BIG:Bool.}.";
+    let items = "import lib.Policy.{Code, Size}. module lib.Items. "
+        + "pub struct A {x:Int}. pub struct B {x:Int}. pub struct C {x:Int}. pub struct D {x:Int}. "
+        + "pub impl Code for A {const LABEL = 7.}. pub impl Size for A {const BIG = true.}. "
+        + "pub impl Code for B {const LABEL:Int = 8. (item:B) allowed():Bool -> false.}. "
+        + "pub impl Code for C {}. impl Code for D {const LABEL = 5.}.";
+    let main = "import lib.Policy.{Code as Rule, Size}. import lib.Items.{A,B,C,D}. "
+        + "module app.Main. pub main():Bool -> " + expression + ".";
+    when {
+        Ok(api) <- read("lib/Policy.terl", policy, defaults());
+        Ok(model) <- read("lib/Items.terl", items, defaults());
+        Ok(app) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([app, model, api])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub concrete_constant_reads_select_one_visible_implementation(): Bool ->
+    runs(constant_read("Rule[A].LABEL == 7 and Rule[B].LABEL == 8 and Rule[C].LABEL == 3 and Size[A].BIG")).
+
+@test
+pub private_and_missing_constants_are_inaccessible(): Bool ->
+    when {
+        Err(_) <- constant_read("Rule[D].LABEL == 5");
+        Err(_) <- constant_read("Size[B].BIG");
+        Err(_) <- constant_read("Rule[A].BIG")
+    } else { _ -> false };
+    true.
+
+/**
+ * The defining trait, extending trait, implementation and reader have
+ * different symbol tables. Both default bodies must use the same slot.
+ */
+inherited_constant(member: String, expression: String, qualifier: String = "Middle"): Result[Program, Failure] ->
+    let rule = "module lib.Rule. pub trait Rule[Owner] { const LIMIT:Int = 4. "
+        + "(item:Owner) limit():Int -> Rule[Owner].LIMIT. }.";
+    let policy = "import lib.Rule.{Rule as Base}. module lib.Policy. "
+        + "trait Middle[A] extends Base[A] {}. trait Other[B] extends Base[B] {}. "
+        + "pub trait Policy[Row] extends Middle[Row] { (item:Row) total():Int -> "
+        + qualifier + "[Row].LIMIT + Base[Row].LIMIT + Policy[Row].LIMIT + item.limit(). }.";
+    let model = "import lib.Policy.Policy. module lib.Items. pub struct Item {n:Int}. "
+        + "pub impl Policy for Item {" + member + "}. pub struct Empty implements Policy {n:Int}.";
+    let main = "import lib.Items.{Empty, Item}. import lib.Policy.{Policy as Check}. module app.Main. "
+        + "sum[T:Check](x:T):Int -> x.total(). wrap[U:Check](x:U):Int -> sum(x). "
+        + "pub main():Bool -> " + expression + ".";
+    when {
+        Ok(api) <- read("lib/Rule.terl", rule, defaults());
+        Ok(child) <- read("lib/Policy.terl", policy, defaults());
+        Ok(items) <- read("lib/Items.terl", model, defaults());
+        Ok(app) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([app, items, child, api])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub imported_parent_constants_follow_the_selected_receiver(): Bool ->
+    runs(inherited_constant("const LIMIT = 7.", "Check[Item].LIMIT == 7 and Check[Empty].LIMIT == 4 "
+        + "and wrap(Item(1)) == 28 and wrap(Empty(0)) == 16")).
+
+@test
+pub sharing_a_parent_does_not_grant_an_unrelated_trait(): Bool ->
+    case inherited_constant("", "wrap(Item(1)) == 16", "Other") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }.
+
+@test
+pub inherited_constant_overrides_must_match_the_parent_declaration(): Bool ->
+    case inherited_constant("const LIMIT = false.", "true") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }.
+
+module_constant(expression: String): Result[Program, Failure] ->
+    let model = "module lib.Model. pub struct Plans[T] {create:T}. const seed = 7. "
+        + "pub const plans = Plans(seed). pub const named:Plans[Int] = Plans(8). "
+        + "defer(value:Int): () -> Plans[Int] -> () -> Plans(value). "
+        + "pub const view = defer(seed). pub local():Int -> view().create.";
+    let main = "import lib.Model. import lib.Model.{named as other}. module app.Main. "
+        + "check(x:Int):Bool -> x == 7. pub main():Bool -> " + expression + ".";
+    when {
+        Ok(app) <- read("app/Main.terl", main, defaults());
+        Ok(source) <- read("lib/Model.terl", model, defaults());
+        Ok(package) <- assemble([app, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub imported_constant_fields_use_the_declaring_scope(): Bool ->
+    runs(module_constant("check(Model.plans.create) and other.create == 8")).
+
+@test
+pub callable_constants_keep_their_capture_and_result(): Bool ->
+    runs(module_constant("let stored = Model.view; check(Model.view().create) and check(stored().create) and check(Model.local())")).
+
+@test
+pub callable_constants_reject_extra_arguments_and_wrong_results(): Bool ->
+    when {
+        Err(_) <- module_constant("check(Model.view(1).create)");
+        Err(_) <- module_constant("Model.view().create")
+    } else { _ -> false };
+    true.
+
+@test
+pub imported_constant_fields_keep_types_and_visibility(): Bool ->
+    when {
+        Err(_) <- module_constant("Model.seed == 7");
+        Err(_) <- module_constant("Model.plans.unknown == 7");
+        Err(_) <- module_constant("Model.plans.create")
     } else { _ -> false };
     true.

@@ -2,7 +2,6 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.
-import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
 import std.system.Arguments.
 import std.vm.Bytes.
 
@@ -43,10 +42,10 @@ errors(path: String): Bool ->
     } else {
         _ -> false
     };
-    absent.code == NotFound and absent.path == missing and absent.message == "file not found"
-        and invalid.code == InvalidLimit and invalid.path == missing
-        and short.code == LimitExceeded and short.path == path
-        and directory.code == InvalidPath and directory.path == ".".
+    absent.code == File.NotFound and absent.path == missing and absent.message == "file not found"
+        and invalid.code == File.InvalidLimit and invalid.path == missing
+        and short.code == File.LimitExceeded and short.path == path
+        and directory.code == File.InvalidPath and directory.path == ".".
 
 pub main(): Bool ->
     let path = case Arguments.get(0) { Some(file) -> file; None -> "terlan.toml" };

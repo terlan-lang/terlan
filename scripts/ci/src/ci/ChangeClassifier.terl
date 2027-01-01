@@ -124,10 +124,10 @@ pub is_generated_release_manifest_input(path: String): Bool ->
         or String.starts_with(path, "scripts/self_validation/release_manifest/").
 
 pub is_generated_tree_sitter_input(path: String): Bool ->
-    starts_with_any(
-        path,
-        ["tree-sitter-terlan/", "docs/grammar/", "crates/terlan/src/compiler/syntax/"],
-    ).
+    path == "std/core/UnicodeRanges.terl" or path == "scripts/ci/check_tree_sitter.sh"
+        or starts_with_any(path, ["tree-sitter-terlan/", "docs/grammar/", "compiler/frontend/contract/",
+            "compiler/frontend/src/frontend/lexing/", "compiler/frontend/src/frontend/parsing/",
+            "compiler/frontend/src/frontend/syntax/"]).
 
 pub is_generated_artifact_input(path: String): Bool ->
     is_generated_summaries_input(path)

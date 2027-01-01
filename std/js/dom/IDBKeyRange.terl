@@ -17,20 +17,22 @@ module std.js.Dom.IDBKeyRange.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBKeyRange)
  */
-pub opaque type IDBKeyRange.
+pub opaque type IDBKeyRange {
+    impl {
+        /**
+         * The **`lowerOpen`** read-only property of the lower-bound value is included in the key range.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBKeyRange/lowerOpen)
+         */
+        @compiler.intrinsic
+        pub lower_open(): Bool.
 
-/**
- * The **`lowerOpen`** read-only property of the lower-bound value is included in the key range.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBKeyRange/lowerOpen)
- */
-@compiler.intrinsic
-pub (receiver: IDBKeyRange) lower_open(): Bool.
-
-/**
- * The **`upperOpen`** read-only property of the upper-bound value is included in the key range.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBKeyRange/upperOpen)
- */
-@compiler.intrinsic
-pub (receiver: IDBKeyRange) upper_open(): Bool.
+        /**
+         * The **`upperOpen`** read-only property of the upper-bound value is included in the key range.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBKeyRange/upperOpen)
+         */
+        @compiler.intrinsic
+        pub upper_open(): Bool.
+    }
+}.

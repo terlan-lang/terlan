@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Intl.CollatorOptions.
 
-pub opaque type CollatorOptions.
+pub opaque type CollatorOptions {
+    impl {
+        @compiler.intrinsic
+        pub numeric(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CollatorOptions) numeric(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CollatorOptions) ignore_punctuation(): Option[Bool].
+        @compiler.intrinsic
+        pub ignore_punctuation(): Option[Bool].
+    }
+}.

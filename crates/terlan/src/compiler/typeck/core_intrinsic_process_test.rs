@@ -40,10 +40,6 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "pub receive_string(): String -> Process.receive_string().\n",
             "pub send_bytes(recipient: Int, payload: Bytes): Unit -> Process.send_bytes(recipient, payload).\n",
             "pub receive_bytes(): Bytes -> Process.receive_bytes().\n",
-            "pub send_binary(recipient: Int, payload: Binary): Unit -> Process.send_binary(recipient, payload).\n",
-            "pub receive_binary(): Binary -> Process.receive_binary().\n",
-            "pub send_atom(recipient: Int, payload: Atom): Unit -> Process.send_atom(recipient, payload).\n",
-            "pub receive_atom(): Atom -> Process.receive_atom().\n",
             "pub send_pair(recipient: Process[Pair], payload: Message[Pair]): Unit -> Process.send[Pair](recipient, payload).\n",
             "pub receive_pair(): Message[Pair] -> Process.receive[Pair]().\n",
             "pub wrap_pair(payload: Pair): Message[Pair] -> Message.wrap[Pair](payload).\n",
@@ -77,30 +73,6 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             CorePrimitiveIntrinsic::VmProcessReceiveBytes,
             0,
             CoreType::Named("Bytes".to_owned()),
-        ),
-        (
-            "send_binary",
-            CorePrimitiveIntrinsic::VmProcessSendBinary,
-            2,
-            CoreType::Named("std.core.Unit.Unit".to_owned()),
-        ),
-        (
-            "receive_binary",
-            CorePrimitiveIntrinsic::VmProcessReceiveBinary,
-            0,
-            CoreType::Binary,
-        ),
-        (
-            "send_atom",
-            CorePrimitiveIntrinsic::VmProcessSendAtom,
-            2,
-            CoreType::Named("std.core.Unit.Unit".to_owned()),
-        ),
-        (
-            "receive_atom",
-            CorePrimitiveIntrinsic::VmProcessReceiveAtom,
-            0,
-            CoreType::Atom,
         ),
     ];
     for (name, expected_id, expected_arity, expected_return) in cases {
@@ -177,41 +149,20 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
 fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_lifecycle.\n\nimport std.vm.Process.\n",
-        "import std.vm.Process.{Entry, ExitReason, Monitor, Process as ProcessHandle, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
-        "pub spawn_child(entry: Entry[Int]): ProcessHandle[Int] -> Process.spawn[Int](entry).\n",
-        "pub spawn_detached_child(entry: Entry[Int]): ProcessHandle[Int] -> Process.spawn_detached[Int](entry).\n",
+        "import std.vm.Process.{ExitReason, Monitor, Process as ProcessHandle, Timer}.\n\n",
         "pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n",
         "pub link(peer: ProcessHandle[Int]): Unit -> Process.link[Int](peer).\n",
         "pub unlink(peer: ProcessHandle[Int]): Bool -> Process.unlink[Int](peer).\n",
         "pub monitor(peer: ProcessHandle[Int]): Monitor[Int] -> Process.monitor[Int](peer).\n",
         "pub demonitor(monitor: Monitor[Int]): Bool -> Process.demonitor[Int](monitor).\n",
-        "pub acquire(kind: ResourceKind[Int]): Resource[Int] -> Process.acquire[Int](kind).\n",
-        "pub release(resource: Resource[Int]): Bool -> Process.release[Int](resource).\n",
         "pub cancel(target: ProcessHandle[Int]): Unit -> Process.cancel[Int](target).\n",
         "pub fail(reason: ExitReason): Unit -> Process.fail(reason).\n",
-        "pub schedule(class: SchedulingClass): Unit -> Process.schedule(class).\n",
     ))
     .expect("parse typed Process lifecycle fixture");
     let resolved = resolve_syntax_module_output(&module).module;
     let core = lower_syntax_module_output_to_core(&module, &resolved);
     let typed = CoreType::Int;
     let cases = [
-        (
-            "spawn_detached_child",
-            CoreIntrinsicId::VmProcessSpawnDetached(typed.clone()),
-            CoreType::Apply {
-                constructor: "std.vm.Process.Process".to_string(),
-                args: vec![typed.clone()],
-            },
-        ),
-        (
-            "spawn_child",
-            CoreIntrinsicId::VmProcessSpawn(typed.clone()),
-            CoreType::Apply {
-                constructor: "std.vm.Process.Process".to_string(),
-                args: vec![typed.clone()],
-            },
-        ),
         (
             "link",
             CoreIntrinsicId::VmProcessLink(typed.clone()),
@@ -233,19 +184,6 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
         (
             "demonitor",
             CoreIntrinsicId::VmProcessDemonitor(typed.clone()),
-            CoreType::Bool,
-        ),
-        (
-            "acquire",
-            CoreIntrinsicId::VmProcessAcquireResource(typed.clone()),
-            CoreType::Apply {
-                constructor: "std.vm.Process.Resource".to_string(),
-                args: vec![typed.clone()],
-            },
-        ),
-        (
-            "release",
-            CoreIntrinsicId::VmProcessReleaseResource(typed.clone()),
             CoreType::Bool,
         ),
         (
@@ -273,7 +211,6 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
     for (name, expected_id) in [
         ("sleep", CorePrimitiveIntrinsic::VmProcessSleep),
         ("fail", CorePrimitiveIntrinsic::VmProcessFail),
-        ("schedule", CorePrimitiveIntrinsic::VmProcessSchedule),
     ] {
         let body = core
             .functions
@@ -300,14 +237,10 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
 fn syntax_output_lowering_keeps_process_descriptor_identities() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_descriptors.\n\nimport std.vm.Process.\n",
-        "import std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
+        "import std.vm.Process.{Entry, ExitReason, Timer}.\n\n",
         "pub entry(tag: Int): Entry[Int] -> Process.entry[Int](tag).\n",
         "pub timer(ticks: Int): Timer -> Process.timer(ticks).\n",
-        "pub kind(tag: Int): ResourceKind[Int] -> Process.resource_kind[Int](tag).\n",
         "pub reason(code: Int): ExitReason -> Process.exit_reason(code).\n",
-        "pub priority(): SchedulingClass -> Process.priority().\n",
-        "pub normal(): SchedulingClass -> Process.normal().\n",
-        "pub background(): SchedulingClass -> Process.background().\n",
     ))
     .expect("parse Process lifecycle descriptor fixture");
     let resolved = resolve_syntax_module_output(&module).module;
@@ -329,19 +262,6 @@ fn syntax_output_lowering_keeps_process_descriptor_identities() {
         }) if matches!(args.as_slice(), [CoreExpr::Var(tag)] if tag == "tag")
             && effects.effects == ["vm_effect_execution"]
     ));
-    let kind = core
-        .functions
-        .iter()
-        .find(|function| function.name == "kind")
-        .and_then(|function| function.clauses.first())
-        .and_then(|clause| clause.body.core_expr.as_ref())
-        .expect("resource kind CoreIR body");
-    assert!(
-        matches!(kind, CoreExpr::Cast { expr, target_type: CoreType::Apply { constructor, args } }
-        if matches!(expr.as_ref(), CoreExpr::Var(tag) if tag == "tag")
-        && constructor == "std.vm.Process.ResourceKind" && args == &[CoreType::Int]),
-        "kind: {kind:?}"
-    );
     let timer = core
         .functions
         .iter()
@@ -368,18 +288,4 @@ fn syntax_output_lowering_keeps_process_descriptor_identities() {
         if matches!(expr.as_ref(), CoreExpr::Var(code) if code == "code")
         && name == "std.vm.Process.ExitReason")
     );
-    for (name, expected) in [("priority", 1), ("normal", 2), ("background", 3)] {
-        let body = core
-            .functions
-            .iter()
-            .find(|function| function.name == name)
-            .and_then(|function| function.clauses.first())
-            .and_then(|clause| clause.body.core_expr.as_ref())
-            .unwrap_or_else(|| panic!("{name} CoreIR body"));
-        assert!(
-            matches!(body, CoreExpr::Cast { expr, target_type: CoreType::Named(class) }
-            if expr.as_ref() == &CoreExpr::Int(expected) && class == "std.vm.Process.SchedulingClass"),
-            "{name}"
-        );
-    }
 }

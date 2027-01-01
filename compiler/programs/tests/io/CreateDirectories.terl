@@ -1,7 +1,6 @@
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.io.File.
-import std.io.File.{InvalidPath}.
 
 /**
  * Start in an empty directory with a regular file called sentinel and
@@ -20,5 +19,5 @@ pub main(): Bool ->
         _ -> false
     };
     File.exists("tree/α/b") and File.exists("tree/α/c")
-        and file.code == InvalidPath and file.path == "sentinel/child"
-        and link.code == InvalidPath and link.path == "link/escaped".
+        and file.code == File.InvalidPath and file.path == "sentinel/child"
+        and link.code == File.InvalidPath and link.path == "link/escaped".

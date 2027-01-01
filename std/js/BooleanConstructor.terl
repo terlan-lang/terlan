@@ -12,7 +12,9 @@
  */
 module std.js.BooleanConstructor.
 
-pub opaque type BooleanConstructor.
-
-@compiler.intrinsic
-pub (receiver: BooleanConstructor) prototype(): std.js.Boolean.
+pub opaque type BooleanConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.Boolean.
+    }
+}.

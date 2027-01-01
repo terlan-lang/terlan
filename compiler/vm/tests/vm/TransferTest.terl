@@ -1,16 +1,28 @@
 import std.collections.Map.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import vm.runtime.Closure.
-import vm.runtime.OrderedIndex.
-import vm.runtime.RuntimeValue.{BoolValue, ClosureValue, IntValue, JsonHandle, MapValue, ProcessHandle, RuntimeValue, SetValue, TaskHandle, tuple}.
-import vm.runtime.Transfer.{check_captures}.
+import vm.runtime.ManagedList.{from_items}.
+import vm.runtime.OrderedIndex.{OrderedIndex, including}.
+import vm.runtime.Ownership.{payload_items}.
+import vm.runtime.RuntimeValue.{BoolValue, ClosureValue, IntValue, JsonHandle, ListValue, MapValue, NativeHandle, ProcessHandle, RuntimeValue, SetValue, TaskHandle, tuple}.
+import vm.runtime.Transfer.{check_captures, check_launch, check_transfer}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.
 
 module vm.TransferTest.
 
 capture(value: RuntimeValue): Closure ->
     Closure({0, 1}, Map[Int, RuntimeValue]({1, BoolValue(true)}, {2, value})).
+
+@test
+pub local_launch_shares_fuel_across_nested_callbacks_and_refuses_native_handles(): Bool ->
+    let reply = capture(ClosureValue(capture(ProcessHandle(0, [1, 0, 0]))));
+    let hidden = capture(ClosureValue(capture(tuple([NativeHandle(0, 1)]))));
+    check_launch(reply, 5) == Ok(5)
+        and check_launch(reply, 4) == Err(TrapCode.FUEL)
+        and check_launch(hidden, 6) == Err(TrapCode.CAPTURE)
+        and check_transfer(ClosureValue(reply), 5, TrapCode.MESSAGE_VALUE) == Err(TrapCode.MESSAGE_VALUE)
+        and check_captures(reply, 5) == Err({TrapCode.CAPTURE, 2}).
 
 @test
 pub transfer_charges_one_allowance_across_all_captures(): Bool ->
@@ -22,9 +34,9 @@ pub transfer_charges_one_allowance_across_all_captures(): Bool ->
 
 hidden(value: RuntimeValue): Bool ->
     let pair = tuple([BoolValue(true), value]);
-    let map = OrderedIndex().including(pair, ValueFields([pair, IntValue(0)]));
+    let map = including(OrderedIndex(), pair, [pair, IntValue(0)]);
     let keyed = capture(MapValue(map));
-    let set = capture(SetValue(OrderedIndex().including(pair, ValueFields([]))));
+    let set = capture(SetValue(including(OrderedIndex(), pair, [])));
     check_captures(keyed, 5) == Err({TrapCode.FUEL, 5})
         and check_captures(keyed, 6) == Err({TrapCode.CAPTURE, 6})
         and check_captures(set, 5) == Err({TrapCode.CAPTURE, 5}).
@@ -32,4 +44,29 @@ hidden(value: RuntimeValue): Bool ->
 @test
 pub prepared_entries_reject_nested_handles_in_keys_and_members(): Bool ->
     hidden(JsonHandle(1)) and hidden(ProcessHandle(0, [1, 0, 0]))
-        and hidden(TaskHandle(2)) and hidden(ClosureValue(capture(IntValue(0)))).
+        and hidden(TaskHandle(0, 2)) and hidden(ClosureValue(capture(IntValue(0)))).
+
+@test
+pub capture_budget_and_handle_checks_visit_only_visible_slots(): Bool ->
+    let n = IntValue(7);
+    let items = from_items[RuntimeValue]([JsonHandle(1), n, n, n, n, n, n, n, n, n]);
+    when { Some({_, tail}) <- items.split() } else { _ -> false };
+    let retained = capture(ListValue(tail));
+    let exposed = capture(ListValue(tail.prepended(JsonHandle(2))));
+    check_captures(retained, 11) == Ok(11)
+        and check_captures(retained, 10) == Err({TrapCode.FUEL, 10})
+        and check_captures(exposed, 11) == Err({TrapCode.CAPTURE, 3})
+        and check_captures(capture(ListValue(items)), 11) == Err({TrapCode.CAPTURE, 3}).
+
+@test
+pub payload_walk_obeys_the_remaining_allowance(): Bool ->
+    let a = IntValue(1);
+    let b = IntValue(2);
+    let items = from_items[RuntimeValue]([b, a, b, b, b, b, b, b, b, b]);
+    when { Some({_, tail}) <- items.split() } else { _ -> false };
+    let value = ListValue(tail);
+    let small = ListValue(from_items[RuntimeValue]([a, b]));
+    payload_items(value, 0).is_empty() and payload_items(small, 0).is_empty()
+        and payload_items(value, 2) == [a, b] and payload_items(small, 1) == [a]
+        and payload_items(value, 9) == tail.snapshot()
+        and payload_items(value, 10) == tail.snapshot() and tail.length() == 9.

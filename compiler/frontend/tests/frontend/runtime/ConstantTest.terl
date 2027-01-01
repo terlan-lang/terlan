@@ -1,0 +1,224 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library, from_seed}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/** Module-local typed constants are evaluated at each resolved use. */
+module frontend.runtime.ConstantTest.
+
+platform(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.time.Clock. module app.Seed. use(n:Int) -> n - 1.", "constant").
+
+fuel_library(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.vm.Execution. module app.Seed. use(n:Int) -> n.min(1).", "constant_fuel").
+
+receiver_library(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.time.Clock. module app.Seed. use(n:Int) -> n.min(1).", "constant_receiver").
+
+both(program: Program): Bool ->
+    when {
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(bytes);
+        Ok(first) <- program.execute(entry.address, 500, 40, 8192);
+        Ok(second) <- saved.execute(entry.address, 500, 40, 8192)
+    } else { _ -> false };
+    first.value == BoolValue(true) and first == second.
+
+@test
+pub separate_references_repeat_the_initializer_but_a_let_reuses_its_value(): Bool ->
+    verify(fuel_library(), (input) ->
+        let text = "import std.vm.Execution. module app.Main. struct Reading {fuel:Int}. "
+            + "const now:Reading = Reading(Execution.remaining_fuel()). "
+            + "pub main():Bool -> let first = now; first.fuel > now.fuel and first.fuel == first.fuel.";
+        when { Ok(library) <- input; Ok(program) <- library.program(text) } else { _ -> false };
+        both(program)).
+
+@test
+pub an_unused_initializer_is_absent_from_the_program(): Bool ->
+    verify(platform(), (input) ->
+        let text = "import std.time.Clock. module app.Main. struct Stamp {n:Int}. "
+            + "const start:Stamp = Stamp(Clock.unix_time_ns()). @pure pub main():Bool -> true.";
+        when { Ok(library) <- input; Ok(program) <- library.program(text) } else { _ -> false };
+        program.functions.size() == 1 and both(program)).
+
+clock(): String ->
+    "import std.time.Clock. module app.Main. struct Stamp {n:Int}. const start:Stamp = Stamp(Clock.unix_time_ns()). ".
+
+@test
+pub a_shadowing_local_does_not_acquire_the_initializer_effect(): Bool ->
+    verify(platform(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(clock() + "@pure pub main():Bool -> let start=Stamp(4); start.n == 4.")).
+
+host_access(library: Library, text: String): Bool ->
+    when { Err(problem) <- library.program(text) } else { _ -> false };
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.EFFECT_PURE and problem.text.utf8_slice(issue.start, issue.stop - issue.start) == "Clock.unix_time_ns()".
+
+@test
+pub pure_and_guarded_uses_follow_the_constructor_inputs(): Bool ->
+    verify(platform(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        host_access(library, clock() + "@pure pub main():Bool -> start.n > 0.")
+            and host_access(library, clock() + "pub main():Bool -> case 1 { n where n==start.n -> true; _ -> false }.")).
+
+receiver(step: String): String ->
+    "struct Box {n:Int, impl {step():Box -> " + step + ". }}. const seed:Box = Box(3). const next:Box = seed.step(). ".
+
+@test
+pub pure_receiver_initializer_uses_an_earlier_binding(): Bool ->
+    let text = "module app.Main. " + receiver("Box(n+1)") + "@pure pub main():Bool -> next.n == 4.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    both(program).
+
+@test
+pub recursive_initializer_chain_obeys_the_normal_vm_budget(): Bool ->
+    let text = "module app.Main. " + receiver("again()")
+        + "again():Box -> next. @pure pub main():Bool -> next.n == 3.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(bytes);
+        Err(first) <- program.execute(entry.address, 100, 40, 8192);
+        Err(second) <- saved.execute(entry.address, 100, 40, 8192)
+    } else { _ -> false };
+    first.issue.code == TrapCode.FUEL and first == second.
+
+@test
+pub a_cycle_cannot_hide_an_effect_in_an_unselected_branch(): Bool ->
+    verify(receiver_library(), (input) ->
+        let text = "import std.time.Clock. module app.Main. " + receiver("again()")
+            + "again():Box -> if { true -> next; _ -> Box(Clock.unix_time_ns()) }. "
+            + "@pure pub main():Bool -> next.n == 3.";
+        when { Ok(library) <- input } else { _ -> false };
+        host_access(library, text)).
+
+query(): String ->
+    "import std.time.Clock. module app.Main. struct Query {read:() -> Int}. const op:Query = Query(now). ".
+
+overloaded(): String ->
+    query() + "now(n:Int):Int -> n. now():Int -> Clock.unix_time_ns(). ".
+
+@test
+pub a_pure_caller_checks_the_overload_selected_by_the_field(): Bool ->
+    verify(platform(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        host_access(library, overloaded() + "@pure pub main():Bool -> (op.read)() > 0.")).
+
+@test
+pub a_callback_from_a_constant_is_also_checked_inside_a_guard(): Bool ->
+    verify(platform(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        host_access(library, overloaded() + "pub main():Bool -> case 1 { n where n == (op.read)() -> true; _ -> false }.")).
+
+@test
+pub only_the_selected_overload_contributes_effects(): Bool ->
+    verify(platform(), (input) ->
+        let text = query() + "now(n:Int):Int -> Clock.unix_time_ns(). now():Int -> 7. @pure pub main():Bool -> (op.read)() == 7.";
+        when { Ok(library) <- input; Ok(program) <- library.program(text) } else { _ -> false };
+        both(program)).
+
+@test
+pub an_ordinary_caller_can_use_the_same_effectful_initializer(): Bool ->
+    verify(platform(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(overloaded() + "pub main():Bool -> (op.read)() > 0.")
+        } else { _ -> false };
+        program.entries.length() == 1).
+
+@test
+pub editing_the_selected_overload_rechecks_the_constant(): Bool ->
+    verify(platform(), (input) ->
+        let path = "app/Main.terl";
+        let call = "@pure pub main():Bool -> (op.read)() == 7.";
+        let good = query() + "now(n:Int):Int -> n. now():Int -> 7. " + call;
+        let changed = overloaded() + call;
+        when {
+            Ok(library) <- input;
+            Ok({linked, before}) <- library.session.link(path, good);
+            Err(edit) <- linked.link(path, changed);
+            Err(cold) <- library.session.link(path, changed);
+            Ok({again, restored}) <- linked.link(path, good)
+        } else { _ -> false };
+        edit.issue.code == DiagnosticCode.EFFECT_PURE and edit == cold
+            and again.unchanged and before.calls == restored.calls).
+
+@test
+pub a_later_declaration_is_not_an_initializer_dependency(): Bool ->
+    let text = "module app.Main. struct Box {n:Int}. const first:Box = Box(later.n). "
+        + "const later:Box = Box(3). pub main():Bool -> first.n == 3.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Err(problem) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE.
+
+@test
+pub a_constant_may_share_the_name_of_a_qualified_alternative(): Bool ->
+    let text = "module app.Main. pub type Status:Int = READY=1 | DONE=2. "
+        + "pub const DONE:Status = Status.DONE. selected():Status -> DONE. "
+        + "pub main():Bool -> Status.READY != DONE and DONE == Status.DONE and selected() == Status.DONE.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    both(program).
+
+@test
+pub a_comparison_may_use_two_named_constants_without_a_qualifier(): Bool ->
+    let text = "module app.Main. pub type Status:Int = READY=1 | DONE=2. "
+        + "pub const READY:Status = Status.READY. pub const DONE:Status = Status.DONE. "
+        + "pub main():Bool -> DONE != READY and DONE == DONE.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    both(program).
+
+@test
+pub public_string_initializers_preserve_named_tags_and_ordinary_text(): Bool ->
+    let text = "module app.Main. pub const ReadyTag = \"ready\". pub const label = \"ready\". "
+        + "pub const Label:String = \"ready\". tag():ReadyTag -> ReadyTag. "
+        + "pub main():Bool -> tag() == ReadyTag and label == Label and Label == \"ready\".";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    both(program).
+
+@test
+pub scalar_initializers_preserve_inference_and_host_effects(): Bool ->
+    verify(platform(), (input) ->
+        let prefix = "import std.time.Clock. module app.Main. ";
+        let call = "@pure pub main():Bool -> reading > 0.";
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(prefix + "const base=7. const reading:Int=base * 6. " + call)
+        } else { _ -> false };
+        both(program)
+            and host_access(library, prefix + "const reading=Clock.unix_time_ns(). " + call)
+            and host_access(library, prefix + "const reading:Int=Clock.unix_time_ns(). " + call)).

@@ -91,6 +91,10 @@ pub target_annotation_values(): Bool ->
         and rejects("@target.vm {application: true; application: false} f(): Int -> 1.", DiagnosticCode.META_DUPLICATE).
 
 @test
+pub configuration_declarations_without_settings(): Bool ->
+    accepts("target vm. machine linux. static site.").
+
+@test
 pub configuration_values(): Bool ->
     accepts("target vm with app.policy. target vm {server.port: 123; options: {ssl: false, bins: [0x10, 0o12]}}.")
         and rejects("target vm {a.b: 1; a.b: 2}.", DiagnosticCode.META_DUPLICATE)

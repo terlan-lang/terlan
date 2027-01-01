@@ -1,0 +1,269 @@
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.crypto.Hash.
+import std.package.registry.Standards.
+
+/**
+ * Typed metadata retained between strict wire decoding and admission.
+ * Fields used only to check the wire shape are discarded after decoding.
+ */
+module std.package.registry.Publication.
+
+const MaxArchive = 67108864.
+const MaxUnpacked = 268435456.
+const MaxFiles = 4096.
+const MaxPath = 240.
+
+pub struct Digest {
+    algorithm: String,
+    value: String,
+
+    impl {
+        valid(): Bool ->
+            algorithm == "sha256" and value.byte_size() == 64 and hex(value, 0, false).
+    }
+}.
+
+pub struct Archive {
+    format: String,
+    digest: Digest,
+    compressed: Int,
+    unpacked: Int,
+    files: Int,
+
+    impl {
+        bounded(manual: Bool): Bool ->
+            format == "tar.zst" and digest.valid()
+                and compressed > 0 and compressed <= MaxArchive
+                and (manual or unpacked > 0) and unpacked <= MaxUnpacked
+                and files > 0 and files <= MaxFiles.
+    }
+}.
+
+pub struct Limits {
+    compressed: Int,
+    unpacked: Int,
+    files: Int,
+    path: Int,
+}.
+
+pub type Origin: Int =
+    REGISTRY = 1 // Resolve a version requirement against a registry.
+    | GIT = 2 // Fetch an immutable repository commit.
+    | PATH = 3 // Local paths cannot be published.
+    | NPM = 4 // Pin an npm package and its integrity digest.
+    | CARGO = 5. // Pin a crate and its selected options.
+
+pub struct Dependency {
+    schema: String,
+    name: String,
+    source: Origin,
+    requirement: String,
+    registry: String,
+    target: Option[String],
+    capabilities: List[String],
+    identity: Option[String],
+    integrity: Option[Digest],
+    options: List[String],
+
+    impl {
+        immutable(): Bool ->
+            let plain = integrity == None and options.length() == 0;
+            case source {
+                Origin.REGISTRY -> plain and identity == None and Standards.requirement(requirement)
+                    and Standards.registry_origin(registry);
+                Origin.GIT -> plain and commit(requirement) and identity == Some(requirement)
+                    and Standards.public_https(registry);
+                Origin.PATH -> false;
+                Origin.NPM -> options.length() == 0 and pinned("npm");
+                Origin.CARGO -> nonblank(options) and pinned("cargo")
+            }.
+
+        pinned(ecosystem: String): Bool ->
+            when { Some(hash) <- integrity } else { _ -> false };
+            registry == ecosystem and identity == Some(requirement)
+                and hash.valid() and exact(requirement, requirement.byte_size() - 1).
+    }
+}.
+
+pub struct Artifact {
+    schema: String,
+    path: String,
+    digest: Digest,
+    native_code: Bool,
+}.
+
+pub struct Source {
+    kind: String,
+    value: String,
+    verification: String,
+
+    impl {
+        matches(hash: String): Bool ->
+            case kind {
+                "artifact-set" -> verification == "registry-derived" and value == hash;
+                "repository-commit" -> verification == "maintainer-claimed" and commit(value);
+                _ -> false
+            }.
+    }
+}.
+
+pub struct Publication {
+    schema: String,
+    package_schema: String,
+    name: String,
+    version: String,
+    repository: String,
+    description: String,
+    license: String,
+    links: List[{String, String}],
+    archive: Archive,
+    documentation: Option[Archive],
+    dependencies: List[Dependency],
+    artifacts: List[Artifact],
+    targets: List[String],
+    capabilities: List[String],
+    compiler: String,
+    requirement: String,
+    source: Source,
+    provenance: Digest,
+    publisher: String,
+    request: String,
+    upload: String,
+    docs_upload: Option[String],
+    limits: Limits,
+
+    impl {
+        archives(): Bool ->
+            limits == Limits(MaxArchive, MaxUnpacked, MaxFiles, MaxPath)
+                and archive.bounded(false) and path(upload)
+                and case {documentation, docs_upload} {
+                    {None, None} -> true;
+                    {Some(local_archive), Some(local_upload)} -> local_archive.bounded(true) and path(local_upload);
+                    _ -> false
+                }.
+    }
+}.
+
+lower(c: Int): Bool -> c >= 97 and c <= 122.
+digit(c: Int): Bool -> c >= 48 and c <= 57.
+
+identifier(value: String, at: Int, package_name: Bool): Bool ->
+    if {
+        at == value.byte_size() -> true;
+        _ ->
+            let c = value.utf8_byte_at(at);
+            let accepted = lower(c) or digit(c) or c == 95 or c == 45
+                or (not package_name and (c == 46 or (c >= 65 and c <= 90)));
+            if { accepted -> identifier(value, at + 1, package_name); _ -> false }
+    }.
+
+name(value: String): Bool ->
+    when { true <- value.byte_size() > 0 and value.byte_size() <= 128 } else { _ -> false };
+    let last = value.utf8_byte_at(value.byte_size() - 1);
+    lower(value.utf8_byte_at(0)) and (lower(last) or digit(last)) and identifier(value, 0, true).
+
+segment(value: String): Bool ->
+    value != "" and value.byte_size() <= 128 and identifier(value, 0, false).
+
+path(value: String): Bool ->
+    value != "" and value.byte_size() <= MaxPath and not value.starts_with("/")
+        and value != ".." and not value.starts_with("../") and not value.contains("/../")
+        and not value.ends_with("/..") and not value.contains("\\") and not value.contains(":").
+
+hex(value: String, at: Int, uppercase: Bool): Bool ->
+    if {
+        at == value.byte_size() -> true;
+        _ ->
+            let c = value.utf8_byte_at(at);
+            if {
+                digit(c) or (c >= 97 and c <= 102) or (uppercase and c >= 65 and c <= 70) -> hex(value, at + 1, uppercase);
+                _ -> false
+            }
+    }.
+
+commit(value: String): Bool ->
+    (value.byte_size() == 40 or value.byte_size() == 64) and hex(value, 0, true).
+
+clean(text: String): Bool -> text != "" and text.trim() == text.
+
+links(items: List[{String, String}], seen: Set[String]): Bool ->
+    case items {
+        [] -> true;
+        [{key, url} | tail] ->
+            when {
+                true <- clean(key) and not seen.contains(key) and Standards.public_https(url)
+            } else { _ -> false };
+            (seen.add(key); links(tail, seen))
+    }.
+
+nonblank(items: List[String]): Bool ->
+    case items {
+        [] -> true;
+        [head | tail] where head.trim() != "" -> nonblank(tail);
+        _ -> false
+    }.
+
+/**
+ * Use the last separator so a scoped npm name retains its leading @.
+ */
+exact(value: String, at: Int): Bool ->
+    if {
+        at <= 0 -> false;
+        value.utf8_byte_at(at) == 64 -> Standards.version(value.utf8_slice(at + 1, value.byte_size() - at - 1));
+        _ -> exact(value, at - 1)
+    }.
+
+dependencies(items: List[Dependency], seen: Set[{Origin, String, String}]): Bool ->
+    case items {
+        [] -> true;
+        [dep | tail] ->
+            let target = case dep.target { Some(value) -> value; None -> "" };
+            let key = {dep.source, dep.name, target};
+            when {
+                true <- dep.schema == "terlan-registry-dependency-v1" and name(dep.name)
+                    and not seen.contains(key) and nonblank(dep.capabilities) and dep.immutable()
+            } else { _ -> false };
+            (seen.add(key); dependencies(tail, seen))
+    }.
+
+requires_native(items: List[String]): Bool ->
+    case items {
+        [] -> false;
+        ["native.rust" | _] -> true;
+        [_ | tail] -> requires_native(tail)
+    }.
+
+/**
+ * Significance is in publication order. The set checks path uniqueness
+ * independently of the ordered transcript used to recompute provenance.
+ */
+inventory(items: List[Artifact], seen: Set[String], transcript: List[String], missing_native: Bool): Option[String] ->
+    case items {
+        [] where missing_native -> None;
+        [] -> Some(Hash.sha256_nul_separated(transcript));
+        [item | tail] ->
+            when {
+                true <- item.schema == "terlan-registry-artifact-v1" and path(item.path)
+                    and not seen.contains(item.path) and item.digest.valid()
+            } else { _ -> None };
+            let _unique = seen.add(item.path);
+            let _name = transcript.push(item.path);
+            let _digest = transcript.push(item.digest.value);
+            inventory(tail, seen, transcript, missing_native and not item.native_code)
+    }.
+
+pub (p: Publication) admissible(): Bool ->
+    when {
+        true <- p.schema == "terlan-registry-publish-request-v1" and p.package_schema == "terlan-registry-package-version-v1";
+        true <- segment(p.publisher) and segment(p.request) and name(p.name) and p.archives();
+        true <- p.artifacts.length() == p.archive.files and p.provenance.algorithm == "sha256";
+        true <- clean(p.description) and p.description.byte_size() <= 500 and clean(p.license) and p.license.byte_size() <= 200;
+        true <- p.compiler.trim() != "" and p.compiler.byte_size() <= 100 and p.targets.length() > 0 and nonblank(p.targets);
+        true <- p.links.length() > 0 and Standards.version(p.version) and Standards.license(p.license)
+            and Standards.requirement(p.requirement) and Standards.public_https(p.repository);
+        true <- links(p.links, Set[String]()) and dependencies(p.dependencies, Set[{Origin, String, String}]());
+        Some(hash) <- inventory(p.artifacts, Set[String](), ["terlan-package-provenance-v1"], requires_native(p.capabilities))
+    } else { _ -> false };
+    p.provenance.value == hash and p.source.matches(hash).

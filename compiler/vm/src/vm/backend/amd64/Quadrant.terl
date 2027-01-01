@@ -65,7 +65,7 @@ remainder(out: Assembler): Assembler ->
  */
 pub reduce(out: Assembler): Assembler ->
     let call = out.emit([0x50]).branch([0xe8], {-77, 0});
-    when { false <- out.defined({-77, 0}) } else { _ -> call };
+    when { false <- out.defined({-77, 0}) } else { call };
     let start = call.branch([0xe9], {-77, 9}).label({-77, 0});
     let magnitude = start.emit([0x48, 0x89, 0xc1, 0x48, 0xd1, 0xe1, 0x48, 0xc1, 0xe9, 0x35, 0x45, 0x31, 0xc9, 0x81, 0xf9, 0xfe, 3, 0, 0]).branch([0x0f, 0x83], {-77, 10});
     let small = magnitude.emit([0xdd, 0x44, 0x24, 8, 0xd9, 0xe1, 0xc3]).label({-77, 10});

@@ -1,0 +1,40 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.system.Child.
+import std.time.Clock.
+import std.vm.Bytes.
+
+/**
+ * Trusted native harness. Use a short deadline and a four-byte output cap
+ * to exercise the same supervisor without waiting a minute per exchange.
+ */
+module postgresprobe.Lease.
+
+read(serial: Int, code: Int, data: Bytes): Bool ->
+    case code {
+        258 ->
+            let {next, bytes} = Child.channel_wait(serial, 0, false);
+            read(serial, next, bytes);
+        256 -> data.to_utf8() == Ok("ping");
+        _ -> false
+    }.
+
+exchange(serial: Int): Bool ->
+    let {code, data} = Child.channel_send(serial, "ping", false);
+    read(serial, code, data).
+
+pub main(): Bool ->
+    when {
+        Some({_, _, input, cwd, env, argv}) <- Child.postgres_request("/bin/cat");
+        request <- {4, 500, input, cwd, env, argv};
+        service <- Child.open_service(request, 4, true);
+        true <- service > 0 and exchange(service) and exchange(service);
+        ordinary <- Child.open_channel(request, 4, true);
+        true <- ordinary > 0 and exchange(ordinary);
+        false <- exchange(ordinary);
+        true <- Clock.sleep_ms(600);
+        true <- exchange(service);
+        true <- Clock.sleep_ms(600);
+        {expired, _} <- Child.channel_wait(service, 0, false)
+    } else { _ -> false };
+    expired == -3.

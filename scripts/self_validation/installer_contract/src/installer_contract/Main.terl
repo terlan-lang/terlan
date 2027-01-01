@@ -6,9 +6,9 @@ import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.io.Archive.
 import std.io.Console.{println}.
-import std.io.Directory.{create_all, create_temporary, remove_all}.
+import std.io.Directory.{create_all, create_new, remove_all}.
 import std.io.File.{delete, exists, is_executable, read_text, set_executable, write_text}.
-import std.system.Process.{Command, EnvironmentEntry, Output}.
+import std.system.Process.{Command, EnvironmentEntry}.
 import std.system.{Environment, Process}.
 
 /**
@@ -16,7 +16,7 @@ import std.system.{Environment, Process}.
  */
 module installer_contract.Main.
 
-struct InstallerCase {
+pub struct InstallerCase {
     raw_os: String,
     raw_arch: String,
     os: String,
@@ -37,38 +37,20 @@ child(parent: String, name: String): String ->
         _ -> String.append(parent, String.append("/", name))
     }.
 
-@pure
+pub linux_x86_64(): InstallerCase ->
+    InstallerCase("Linux", "x86_64", "linux", "x86_64", "terlc-linux-x86_64.tar.gz").
+
+pub linux_aarch64(): InstallerCase ->
+    InstallerCase("Linux", "aarch64", "linux", "aarch64", "terlc-linux-aarch64.tar.gz").
+
+pub macos_x86_64(): InstallerCase ->
+    InstallerCase("Darwin", "x86_64", "macos", "x86_64", "terlc-macos-x86_64.tar.gz").
+
+pub macos_aarch64(): InstallerCase ->
+    InstallerCase("Darwin", "arm64", "macos", "aarch64", "terlc-macos-aarch64.tar.gz").
+
 cases(): List[InstallerCase] ->
-    [
-        InstallerCase(
-            raw_os = "Linux",
-            raw_arch = "x86_64",
-            os = "linux",
-            arch = "x86_64",
-            artifact = "terlc-linux-x86_64.tar.gz",
-        ),
-        InstallerCase(
-            raw_os = "Linux",
-            raw_arch = "aarch64",
-            os = "linux",
-            arch = "aarch64",
-            artifact = "terlc-linux-aarch64.tar.gz",
-        ),
-        InstallerCase(
-            raw_os = "Darwin",
-            raw_arch = "x86_64",
-            os = "macos",
-            arch = "x86_64",
-            artifact = "terlc-macos-x86_64.tar.gz",
-        ),
-        InstallerCase(
-            raw_os = "Darwin",
-            raw_arch = "arm64",
-            os = "macos",
-            arch = "aarch64",
-            artifact = "terlc-macos-aarch64.tar.gz",
-        ),
-    ].
+    [linux_x86_64(), linux_aarch64(), macos_x86_64(), macos_aarch64()].
 
 @pure
 fixture_files(compiler_exit: Int): List[FixtureFile] ->
@@ -109,6 +91,11 @@ fixture_files(compiler_exit: Int): List[FixtureFile] ->
         FixtureFile(
             relative = "share/terlan/tree-sitter-terlan/grammar.js",
             contents = "module.exports = {};\n",
+            executable = false,
+        ),
+        FixtureFile(
+            relative = "share/terlan/runtime/compiler.bin",
+            contents = "fake portable compiler\n",
             executable = false,
         ),
         FixtureFile(
@@ -184,35 +171,7 @@ dry_run_output_holds(item: InstallerCase, output: String): Bool ->
 
 pub release_artifact_mapping_covers_every_public_platform(): Bool ->
     mapping_holds(
-        [
-            InstallerCase(
-                raw_os = "Linux",
-                raw_arch = "x86_64",
-                os = "linux",
-                arch = "x86_64",
-                artifact = "terlc-linux-x86_64.tar.gz",
-            ),
-            InstallerCase(
-                raw_os = "Linux",
-                raw_arch = "aarch64",
-                os = "linux",
-                arch = "aarch64",
-                artifact = "terlc-linux-aarch64.tar.gz",
-            ),
-            InstallerCase(
-                raw_os = "Darwin",
-                raw_arch = "x86_64",
-                os = "macos",
-                arch = "x86_64",
-                artifact = "terlc-macos-x86_64.tar.gz",
-            ),
-            InstallerCase(
-                raw_os = "Darwin",
-                raw_arch = "arm64",
-                os = "macos",
-                arch = "aarch64",
-                artifact = "terlc-macos-aarch64.tar.gz",
-            ),
+        cases().concat([
             InstallerCase(
                 raw_os = "Windows",
                 raw_arch = "AMD64",
@@ -227,7 +186,7 @@ pub release_artifact_mapping_covers_every_public_platform(): Bool ->
                 arch = "aarch64",
                 artifact = "terlc-windows-aarch64.zip",
             ),
-        ],
+        ]),
     ).
 
 @pure
@@ -272,71 +231,12 @@ dry_run_cases(root: String, items: List[InstallerCase]): Bool ->
             }
     }.
 
-pub install_sh_installs_local_artifacts_and_preserves_executability(): Bool ->
-    install_smoke_cases(Environment.current_directory(), cases()).
-
-install_smoke_cases(root: String, items: List[InstallerCase]): Bool ->
-    case items {
-        [] -> true;
-        [item | rest] ->
-            case create_temporary("terlan-installer-smoke.") {
-                Ok(workspace) -> prepare_artifact(root, workspace, item, 0, rest, false);
-                Err(_reason) -> fail("could not create installer smoke workspace")
-            }
-    }.
-
-prepare_artifact(
+struct Mirror {
     root: String,
     workspace: String,
     item: InstallerCase,
-    compiler_exit: Int,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    let stage = child(workspace, "stage");
-    let release = child(workspace, "releases/v9.9.9");
-    case create_all(stage) {
-        Ok(Unit) ->
-            prepare_release_directory(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                compiler_exit,
-                remaining,
-                rollback,
-            );
-        Err(_reason) -> cleanup(workspace, fail("could not create artifact stage"))
-    }.
+}.
 
-prepare_release_directory(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    compiler_exit: Int,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    case create_all(release) {
-        Ok(Unit) ->
-            prepare_fixture_directories(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                compiler_exit,
-                fixture_directories(stage),
-                remaining,
-                rollback,
-            );
-        Err(_reason) -> cleanup(workspace, fail("could not create release directory"))
-    }.
-
-@pure
 fixture_directories(stage: String): List[String] ->
     [
         child(stage, "share/terlan/std/core"),
@@ -345,155 +245,20 @@ fixture_directories(stage: String): List[String] ->
         child(stage, "share/terlan/runtime"),
     ].
 
-prepare_fixture_directories(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    compiler_exit: Int,
-    directories: List[String],
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    case directories {
-        [] ->
-            write_fixture_files(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                compiler_exit,
-                fixture_files(compiler_exit),
-                remaining,
-                rollback,
-            );
-        [directory | rest] ->
-            case create_all(directory) {
-                Ok(Unit) ->
-                    prepare_fixture_directories(
-                        root,
-                        workspace,
-                        stage,
-                        release,
-                        item,
-                        compiler_exit,
-                        rest,
-                        remaining,
-                        rollback,
-                    );
-                Err(_reason) ->
-                    cleanup(
-                        workspace,
-                        fail(String.append("could not create fixture directory ", directory)),
-                    )
-            }
+create_directories(paths: List[String]): Bool ->
+    case paths {
+        [] -> true;
+        [path | rest] -> create_all(path) == Ok(Unit) and create_directories(rest)
     }.
 
-write_fixture_files(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    compiler_exit: Int,
-    files: List[FixtureFile],
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
+write_files(stage: String, files: List[FixtureFile]): Bool ->
     case files {
-        [] ->
-            finalize_fixture_archive(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                compiler_exit,
-                remaining,
-                rollback,
-            );
+        [] -> true;
         [file | rest] ->
             let path = child(stage, file.relative);
-            case write_text(path, file.contents) {
-                Ok(Unit) ->
-                    continue_fixture_file(
-                        root,
-                        workspace,
-                        stage,
-                        release,
-                        item,
-                        compiler_exit,
-                        path,
-                        file,
-                        rest,
-                        remaining,
-                        rollback,
-                    );
-                Err(_reason) ->
-                    cleanup(workspace, fail(String.append("could not write ", file.relative)))
-            }
-    }.
-
-finalize_fixture_archive(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    compiler_exit: Int,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    if {
-        not write_internal_checksums(stage, fixture_files(compiler_exit)) -> cleanup(workspace, fail("could not write internal fixture checksums"));
-        _ -> create_fixture_archive(root, workspace, stage, release, item, remaining, rollback)
-    }.
-
-continue_fixture_file(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    compiler_exit: Int,
-    path: String,
-    file: FixtureFile,
-    rest: List[FixtureFile],
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    case set_executable(path, file.executable) {
-        Ok(Unit) ->
-            write_fixture_files(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                compiler_exit,
-                rest,
-                remaining,
-                rollback,
-            );
-        Err(_reason) ->
-            cleanup(
-                workspace,
-                fail(String.append("could not set executable policy for ", file.relative)),
-            )
-    }.
-
-write_internal_checksums(stage: String, files: List[FixtureFile]): Bool ->
-    case internal_checksum_rows(stage, files, "") {
-        None -> false;
-        Some(rows) -> write_internal_checksum_text(stage, rows)
-    }.
-
-write_internal_checksum_text(stage: String, rows: String): Bool ->
-    case write_text(child(stage, "SHA256SUMS"), rows) {
-        Err(_reason) -> false;
-        Ok(Unit) -> true
+            write_text(path, file.contents) == Ok(Unit)
+                and set_executable(path, file.executable) == Ok(Unit)
+                and write_files(stage, rest)
     }.
 
 internal_checksum_rows(stage: String, files: List[FixtureFile], output: String): Option[String] ->
@@ -514,101 +279,64 @@ internal_checksum_rows(stage: String, files: List[FixtureFile], output: String):
             }
     }.
 
-create_fixture_archive(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    let archive = child(release, item.artifact);
-    case Archive.create(stage, archive) {
-        Ok(Unit) ->
-            hash_fixture_archive(root, workspace, release, item, archive, remaining, rollback);
-        Err(_reason) -> cleanup(workspace, fail(String.append("could not create ", item.artifact)))
-    }.
+(mirror: Mirror) archive(): String ->
+    child(mirror.workspace, "releases/v9.9.9/" + mirror.item.artifact).
 
-hash_fixture_archive(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    archive: String,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    case Hash.sha256_file(archive) {
-        Ok(digest) ->
-            write_fixture_checksum(
-                root,
-                workspace,
-                release,
-                item,
-                archive,
-                digest,
-                remaining,
-                rollback,
-            );
-        Err(_reason) -> cleanup(workspace, fail(String.append("could not hash ", item.artifact)))
-    }.
+(mirror: Mirror) prepare(compiler_exit: Int): Bool ->
+    let stage = child(mirror.workspace, "stage");
+    let files = fixture_files(compiler_exit);
+    let path = mirror.archive();
+    when {
+        Ok(Unit) <- create_all(stage);
+        Ok(Unit) <- create_all(child(mirror.workspace, "releases/v9.9.9"));
+        true <- create_directories(fixture_directories(stage));
+        true <- write_files(stage, files);
+        Some(rows) <- internal_checksum_rows(stage, files, "");
+        Ok(Unit) <- write_text(child(stage, "SHA256SUMS"), rows);
+        Ok(Unit) <- Archive.create(stage, path);
+        Ok(digest) <- Hash.sha256_file(path);
+        Ok(Unit) <- write_text(path + ".sha256", digest + "  " + mirror.item.artifact + "\n")
+    } else { _ -> fail("could not prepare " + mirror.item.artifact) };
+    true.
 
-write_fixture_checksum(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    archive: String,
-    digest: String,
-    remaining: List[InstallerCase],
-    rollback: Bool,
-): Bool ->
-    case write_text(
-        String.append(archive, ".sha256"),
-        String.append(digest, String.append("  ", String.append(item.artifact, "\n"))),
-    ) {
-        Ok(Unit) ->
-            if {
-                rollback -> run_initial_rollback_install(root, workspace, release, item);
-                _ -> run_local_install(root, workspace, release, item, remaining)
-            };
-        Err(_reason) -> cleanup(workspace, fail("could not write archive checksum"))
-    }.
+(mirror: Mirror) upgrade(command: Command, install: String): Bool ->
+    let compiler = child(install, "terlc");
+    let archive = mirror.archive();
+    when {
+        Ok(baseline) <- read_text(compiler);
+        Ok(Unit) <- delete(archive);
+        Ok(Unit) <- delete(archive + ".sha256");
+        Ok(Unit) <- remove_all(child(mirror.workspace, "stage"));
+        true <- mirror.prepare(9);
+        Ok(output) <- command.run();
+        true <- output.status != 0;
+        true <- output.stderr.contains("Release executable terlc cannot run");
+        Ok(restored) <- read_text(compiler)
+    } else { _ -> fail("failed upgrade did not reach compiler preflight") };
+    restored == baseline and installed_layout_holds(mirror.workspace, install).
 
-run_local_install(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    remaining: List[InstallerCase],
-): Bool ->
-    let install = child(workspace, "install/bin");
-    let base = String.append("file://", child(workspace, "releases"));
-    case installer_command(root, installer_environment(item, install, base, false)).run() {
-        Ok(output) -> inspect_local_install(root, workspace, item, install, remaining, output);
-        Err(reason) -> cleanup(workspace, fail(reason.message))
-    }.
+(mirror: Mirror) check(rollback: Bool): Bool ->
+    let install = child(mirror.workspace, "install/bin");
+    let url = "file://" + child(mirror.workspace, "releases");
+    let command = installer_command(mirror.root, installer_environment(mirror.item, install, url, false));
+    when {
+        true <- mirror.prepare(0);
+        Ok(output) <- command.run();
+        true <- output.status == 0;
+        true <- installed_layout_holds(mirror.workspace, install)
+    } else { _ -> fail(mirror.item.artifact + " local installation failed") };
+    not rollback or mirror.upgrade(command, install).
 
-inspect_local_install(
-    root: String,
-    workspace: String,
-    item: InstallerCase,
-    install: String,
-    remaining: List[InstallerCase],
-    output: Output,
-): Bool ->
-    if {
-        output.status != 0 -> cleanup(workspace, fail(String.append(item.artifact, " local install failed")));
-        not installed_layout_holds(workspace, install) -> cleanup(workspace, fail(String.append(item.artifact, " installed layout is incomplete")));
-        _ -> cleanup_and_continue(root, workspace, remaining)
-    }.
-
-cleanup_and_continue(root: String, workspace: String, remaining: List[InstallerCase]): Bool ->
-    case remove_all(workspace) {
-        Ok(Unit) -> install_smoke_cases(root, remaining);
-        Err(_reason) -> false
-    }.
+/**
+ * Each archive owns a fresh local mirror and install prefix. Refuse to
+ * reuse or clean a directory created by any other run.
+ */
+pub (item: InstallerCase) install(rollback: Bool = false): Bool ->
+    let root = Environment.current_directory();
+    let workspace = child(root, ".terlan-installer");
+    when { Ok(Unit) <- create_new(workspace) } else { _ -> fail("cannot claim installer workspace") };
+    let valid = Mirror {root, workspace, item}.check(rollback);
+    remove_all(workspace) == Ok(Unit) and valid.
 
 installed_layout_holds(workspace: String, install: String): Bool ->
     executables_hold(
@@ -619,7 +347,8 @@ installed_layout_holds(workspace: String, install: String): Bool ->
             child(install, "terlan-lsp"),
         ],
     )
-        and exists(child(workspace, "install/share/terlan/std/core/Unit.terl")).
+        and exists(child(workspace, "install/share/terlan/std/core/Unit.terl"))
+        and exists(child(workspace, "install/share/terlan/runtime/compiler.bin")).
 
 executables_hold(paths: List[String]): Bool ->
     case paths {
@@ -632,293 +361,6 @@ executables_hold(paths: List[String]): Bool ->
                     _ -> false
                 }
             }
-    }.
-
-pub failed_upgrade_restores_the_previous_installation(): Bool ->
-    case create_temporary("terlan-installer-rollback.") {
-        Ok(workspace) ->
-            case cases() {
-                [item | _rest] ->
-                    prepare_artifact(
-                        Environment.current_directory(),
-                        workspace,
-                        item,
-                        0,
-                        List[InstallerCase](),
-                        true,
-                    );
-                _ -> cleanup(workspace, false)
-            };
-        Err(_reason) -> fail("could not create rollback workspace")
-    }.
-
-run_initial_rollback_install(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-): Bool ->
-    let install = child(workspace, "install/bin");
-    let base = String.append("file://", child(workspace, "releases"));
-    case installer_command(root, installer_environment(item, install, base, false)).run() {
-        Ok(output) ->
-            if {
-                output.status != 0 -> cleanup(workspace, fail("initial rollback fixture install failed"));
-                _ -> snapshot_rollback_compiler(root, workspace, release, item, install)
-            };
-        Err(reason) -> cleanup(workspace, fail(reason.message))
-    }.
-
-snapshot_rollback_compiler(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-): Bool ->
-    case read_text(child(install, "terlc")) {
-        Ok(baseline) -> remove_rollback_archive(root, workspace, release, item, install, baseline);
-        Err(_reason) -> cleanup(workspace, fail("could not snapshot installed compiler"))
-    }.
-
-remove_rollback_archive(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    let archive = child(release, item.artifact);
-    case delete(archive) {
-        Ok(Unit) ->
-            remove_rollback_checksum(root, workspace, release, item, install, baseline, archive);
-        Err(_reason) -> cleanup(workspace, fail("could not replace rollback archive"))
-    }.
-
-remove_rollback_checksum(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-    archive: String,
-): Bool ->
-    case delete(String.append(archive, ".sha256")) {
-        Ok(Unit) -> reset_rollback_stage(root, workspace, release, item, install, baseline);
-        Err(_reason) -> cleanup(workspace, fail("could not replace rollback checksum"))
-    }.
-
-reset_rollback_stage(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    case remove_all(child(workspace, "stage")) {
-        Ok(Unit) ->
-            prepare_bad_rollback_artifact(root, workspace, release, item, install, baseline);
-        Err(_reason) -> cleanup(workspace, fail("could not reset rollback stage"))
-    }.
-
-prepare_bad_rollback_artifact(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    let stage = child(workspace, "stage");
-    case create_all(stage) {
-        Ok(Unit) ->
-            prepare_bad_fixture_directories(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                install,
-                baseline,
-                fixture_directories(stage),
-            );
-        Err(_reason) -> cleanup(workspace, fail("could not create bad rollback stage"))
-    }.
-
-prepare_bad_fixture_directories(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-    directories: List[String],
-): Bool ->
-    case directories {
-        [] ->
-            write_bad_fixture_files(
-                root,
-                workspace,
-                stage,
-                release,
-                item,
-                install,
-                baseline,
-                fixture_files(9),
-            );
-        [directory | rest] ->
-            case create_all(directory) {
-                Ok(Unit) ->
-                    prepare_bad_fixture_directories(
-                        root,
-                        workspace,
-                        stage,
-                        release,
-                        item,
-                        install,
-                        baseline,
-                        rest,
-                    );
-                Err(_reason) -> cleanup(workspace, false)
-            }
-    }.
-
-write_bad_fixture_files(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-    files: List[FixtureFile],
-): Bool ->
-    case files {
-        [] ->
-            finalize_bad_fixture_archive(root, workspace, stage, release, item, install, baseline);
-        [file | rest] ->
-            let path = child(stage, file.relative);
-            case write_text(path, file.contents) {
-                Ok(Unit) ->
-                    continue_bad_fixture_file(
-                        root,
-                        workspace,
-                        stage,
-                        release,
-                        item,
-                        install,
-                        baseline,
-                        path,
-                        file,
-                        rest,
-                    );
-                Err(_reason) -> cleanup(workspace, false)
-            }
-    }.
-
-finalize_bad_fixture_archive(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    if {
-        not write_internal_checksums(stage, fixture_files(9)) -> cleanup(workspace, false);
-        _ -> create_bad_rollback_archive(root, workspace, stage, release, item, install, baseline)
-    }.
-
-continue_bad_fixture_file(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-    path: String,
-    file: FixtureFile,
-    rest: List[FixtureFile],
-): Bool ->
-    case set_executable(path, file.executable) {
-        Ok(Unit) ->
-            write_bad_fixture_files(root, workspace, stage, release, item, install, baseline, rest);
-        Err(_reason) -> cleanup(workspace, false)
-    }.
-
-create_bad_rollback_archive(
-    root: String,
-    workspace: String,
-    stage: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    let archive = child(release, item.artifact);
-    case Archive.create(stage, archive) {
-        Ok(Unit) ->
-            hash_bad_rollback_archive(root, workspace, release, item, install, baseline, archive);
-        _ -> cleanup(workspace, false)
-    }.
-
-hash_bad_rollback_archive(
-    root: String,
-    workspace: String,
-    release: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-    archive: String,
-): Bool ->
-    when {
-        Ok(digest) <- Hash.sha256_file(archive);
-        Ok(Unit) <-
-            write_text(
-                String.append(archive, ".sha256"),
-                String.append(digest, String.append("  ", String.append(item.artifact, "\n"))),
-            )
-    } else {
-        _ -> cleanup(workspace, false)
-    };
-    run_bad_rollback_install(root, workspace, item, install, baseline).
-
-run_bad_rollback_install(
-    root: String,
-    workspace: String,
-    item: InstallerCase,
-    install: String,
-    baseline: String,
-): Bool ->
-    let base = String.append("file://", child(workspace, "releases"));
-    case installer_command(root, installer_environment(item, install, base, false)).run() {
-        Ok(output) -> inspect_rollback(workspace, install, baseline, output);
-        Err(_reason) -> cleanup(workspace, false)
-    }.
-
-inspect_rollback(workspace: String, install: String, baseline: String, output: Output): Bool ->
-    if {
-        output.status == 0 -> cleanup(workspace, fail("failing upgrade unexpectedly succeeded"));
-        _ -> case read_text(child(install, "terlc")) {
-            Ok(restored) ->
-                cleanup(
-                    workspace,
-                    restored == baseline and installed_layout_holds(workspace, install),
-                );
-            _ -> cleanup(workspace, false)
-        }
-    }.
-
-cleanup(workspace: String, result: Bool): Bool ->
-    case remove_all(workspace) {
-        Ok(Unit) -> result;
-        Err(_reason) -> false
     }.
 
 pub windows_installer_retains_the_required_static_contract(): Bool ->
@@ -949,6 +391,8 @@ pub windows_installer_retains_the_required_static_contract(): Bool ->
                         "SHA256SUMS contains an unsafe path",
                         "SHA256SUMS contains a duplicate path",
                         "internal checksum verification failed",
+                        "share\\terlan\\runtime\\compiler.bin",
+                        "$checksumPaths.Contains($image)",
                         "must not be a filesystem root",
                         "\"Arm64\"",
                         "shareSource",

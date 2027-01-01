@@ -1,0 +1,106 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{Storage, Utf8, Value}.
+import vm.executable.AtomName.
+import vm.runtime.RuntimeValue.{RuntimeValue, symbol, tagged}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode}.
+
+/**
+ * Encode only data. Restore symbols and enum values from the local
+ * program's literal table, with no executable identities on disk.
+ */
+module vm.backend.amd64.StateScalar.
+
+pub require(out: Assembler, tag: Int): Assembler ->
+    out.emit([0x48, 0x81, 0xfa]).emit(little(tag, 4)).branch([0x0f,0x85], {-550, 1}).
+
+pub prefix(out: Assembler, n: Int): Assembler ->
+    out.emit([0x50, 0xb8]).emit(little(n, 4)).branch([0xe8], {-550, 10}).emit([0x58]).
+
+pub expect(out: Assembler, n: Int): Assembler ->
+    out.branch([0xe8], {-550, 11}).emit([0x48, 0x3d]).emit(little(n, 4)).branch([0x0f,0x85], {-550, 1}).
+
+numeric(out: Assembler, tag: Int, save: Bool): Assembler ->
+    let value = if { save -> require(out, tag); _ -> out.branch([0xe8], {-550, 11}) };
+    let checked = case tag {
+        1 -> value.emit([0x48, 0x83, 0xf8, 0x01]).branch([0x0f,0x87], {-550, 1});
+        8 -> value.emit([0x48, 0x89, 0xc1, 0x48, 0xc1, 0xe9, 0x34, 0x81, 0xe1, 0xff, 0x07, 0x00, 0x00, 0x81, 0xf9, 0xff])
+        .emit([0x07, 0x00, 0x00]).branch([0x0f,0x84], {-550, 1});
+        _ -> value
+    };
+    if { save -> checked.branch([0xe8], {-550, 10}); _ -> checked.emit([0xba, tag, 0, 0, 0]) }.
+
+number(out: Assembler, save: Bool): Assembler ->
+    let decimal = {-553, out.position};
+    let done = {-554, out.position};
+    let select = if {
+        save -> out.emit([0x48, 0x85, 0xd2]);
+        _ -> out.branch([0xe8], {-550, 11}).emit([0x48, 0x85, 0xc0])
+    };
+    let whole = select.branch([0x0f,0x85], decimal);
+    let integer = numeric(if { save -> prefix(whole, 0); _ -> whole }, 0, save);
+    let real = integer.branch([0xe9], done).label(decimal);
+    let start = if { save -> prefix(real, 1); _ -> real.emit([0x48, 0x83, 0xf8, 0x01]).branch([0x0f,0x85], {-550, 1}) };
+    numeric(start, 8, save).label(done).
+
+write_buffer(out: Assembler, tag: Int): Assembler ->
+    let source = require(out, tag).emit([0x49, 0x8b, 0x74, 0x04, 0x08, 0x4c, 0x01, 0xe6, 0x49, 0x8b, 0x04, 0x04]);
+    let size = source.branch([0xe8], {-550, 10}).emit([0x48, 0x89, 0xc1]);
+    let count = if { tag == 7 -> size.emit([0x48, 0x83, 0xc1, 0x07, 0x48, 0xc1, 0xe9, 0x03]); _ -> size };
+    let room = count.emit([0x48, 0x29, 0xcb]).branch([0x0f,0x82], {-550, 1});
+    Storage.reserve(room.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x49, 0x01, 0xcd]), 0).emit([0xf3, 0xa4]).
+
+// Width is in bits. Reject overflow and nonzero low padding bits.
+bit_count(out: Assembler): Assembler ->
+    let width = out.emit([0x48, 0xc1, 0xe1, 0x03, 0x48, 0x39, 0xc8]).branch([0x0f,0x87], {-550, 1});
+    let count = width.emit([0x48, 0x8d, 0x70, 0x07, 0x48, 0xc1, 0xee, 0x03, 0x89, 0xc1, 0xf7, 0xd9, 0x83, 0xe1, 0x07]);
+    let mask = count.emit([0xbf, 0x01, 0x00, 0x00, 0x00, 0xd3, 0xe7, 0xff, 0xcf, 0x74, 0x05, 0x40, 0x84, 0x7c, 0x33, 0xff]);
+    mask.branch([0x0f,0x85], {-550, 1}).
+
+read_buffer(out: Assembler, tag: Int): Assembler ->
+    let length = out.branch([0xe8], {-550, 11}).emit([0x48, 0x8b, 0x4d, 0x08, 0x48, 0x29, 0xd9]);
+    let count = if {
+        tag == 7 -> bit_count(length);
+        _ -> length.emit([0x48, 0x89, 0xc6, 0x48, 0x39, 0xc8]).branch([0x0f,0x87], {-550, 1})
+    };
+    let header = Storage.reserve(count, 16).emit([0x4b, 0x89, 0x04, 0x2c, 0x48, 0x89, 0xd9, 0x4c, 0x29, 0xe1, 0x4b, 0x89, 0x4c, 0x2c, 0x08]);
+    let next = header.emit([0x4c, 0x89, 0xe8, 0x49, 0x83, 0xc5, 0x10, 0x48, 0x01, 0xf3, 0xba, 0x06, 0x00, 0x00, 0x00]);
+    if {
+        tag == 5 -> Utf8.complete_or(next, {-550, 1});
+        tag == 7 -> next.emit([0xba, 0x07, 0x00, 0x00, 0x00]);
+        _ -> next
+    }.
+
+enumeration(out: Assembler, link: {Int, Int}, values: List[RuntimeValue], index: Int, save: Bool): Option[Assembler] ->
+    case values {
+        [] -> Some(out.branch([0xe9], {-550, 1}));
+        [value | more] -> when {
+            Some({start, pattern}) <- Value.literal(out, Some(tagged(link, [value])));
+            miss <- {-555, start.position};
+            done <- {-556, start.position};
+            found <- if {
+                save -> prefix(pattern.compare(start, miss), index);
+                _ -> pattern.load(start.emit([0x48, 0x3d]).emit(little(index, 4)).branch([0x0f,0x85], miss))
+            };
+            Some(tail) <- enumeration(found.branch([0xe9], done).label(miss), link, more, index + 1, save)
+        } else { _ -> None };
+        Some(tail.label(done))
+    }.
+
+pub emit(out: Assembler, node: StateNode, save: Bool): Option[Assembler] ->
+    case node.kind {
+        StateKind.INTEGER -> Some(numeric(out, 0, save));
+        StateKind.FLOAT -> Some(numeric(out, 8, save));
+        StateKind.BOOL -> Some(numeric(out, 1, save));
+        StateKind.NUMBER -> Some(number(out, save));
+        StateKind.ENUMERATION -> enumeration(if { save -> out; _ -> out.branch([0xe8], {-550, 11}) }, node.link, node.constants, 0, save);
+        StateKind.SYMBOL -> when {
+            Some({start, pattern}) <- Value.literal(out, Some(symbol(AtomName(node.symbol))))
+        } else { _ -> None };
+        Some(if { save -> prefix(pattern.compare(start, {-550, 1}), 0); _ -> pattern.load(expect(start, 0)) });
+        _ ->
+            let tag = case node.kind { StateKind.TEXT -> 5; StateKind.BYTES -> 6; _ -> 7 };
+            Some(if { save -> write_buffer(out, tag); _ -> read_buffer(out, tag) })
+    }.

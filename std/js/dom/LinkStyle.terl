@@ -12,10 +12,12 @@
  */
 module std.js.Dom.LinkStyle.
 
-pub opaque type LinkStyle.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/sheet)
- */
-@compiler.intrinsic
-pub (receiver: LinkStyle) sheet(): std.core.Option[std.js.Dom.CSSStyleSheet].
+pub opaque type LinkStyle {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/sheet)
+         */
+        @compiler.intrinsic
+        pub sheet(): std.core.Option[std.js.Dom.CSSStyleSheet].
+    }
+}.

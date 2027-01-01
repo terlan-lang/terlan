@@ -28,10 +28,6 @@ pub enum ResourceKind {
     PostgresRow,
     /// `std.native.collections.Vector.Vector[T]`.
     NativeVector,
-    /// Actor-owned bounded child output stream.
-    ProcessStream,
-    /// A process controlled through std.vm.Port.
-    ProcessPort,
     /// Actor-owned TCP listener.
     TcpListener,
     /// Actor-owned TCP stream.
@@ -55,10 +51,6 @@ pub enum ResourceValue {
     PostgresRow(postgres::Row),
     /// Native vector resource owned by the Rust vector adapter.
     NativeVector(vector::NativeVector),
-    /// A running child and its bounded pipe reader.
-    ProcessStream(super::dispatch::ProcessStream),
-    /// An actor-owned process group.
-    ProcessPort(super::dispatch::ProcessPort),
     /// Actor-owned TCP handles are opaque and share a single descriptor.
     TcpListener(Socket<mio::net::TcpListener>),
     /// Connected stream tied to the opening actor.
@@ -85,8 +77,6 @@ impl ResourceValue {
             Self::PostgresPool(_) => ResourceKind::PostgresPool,
             Self::PostgresRow(_) => ResourceKind::PostgresRow,
             Self::NativeVector(_) => ResourceKind::NativeVector,
-            Self::ProcessStream(_) => ResourceKind::ProcessStream,
-            Self::ProcessPort(_) => ResourceKind::ProcessPort,
             Self::TcpListener(_) => ResourceKind::TcpListener,
             Self::TcpSocket(_) => ResourceKind::TcpSocket,
         }

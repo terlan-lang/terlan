@@ -73,9 +73,7 @@ pub(super) fn specialize_intrinsic_arguments(
 ) -> Option<Vec<Option<CoreType>>> {
     let mutating_list = matches!(
         call.id,
-        CoreIntrinsicId::Primitive(
-            CorePrimitiveIntrinsic::ListPush | CorePrimitiveIntrinsic::ListClear
-        )
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListPush)
     );
     let mut types = call
         .args

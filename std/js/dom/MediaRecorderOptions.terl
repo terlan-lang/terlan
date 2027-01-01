@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.MediaRecorderOptions.
 
-pub opaque type MediaRecorderOptions.
+pub opaque type MediaRecorderOptions {
+    impl {
+        @compiler.intrinsic
+        pub audio_bits_per_second(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderOptions) audio_bits_per_second(): Option[JsNumber].
+        @compiler.intrinsic
+        pub bits_per_second(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderOptions) bits_per_second(): Option[JsNumber].
+        @compiler.intrinsic
+        pub mime_type(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderOptions) mime_type(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: MediaRecorderOptions) video_bits_per_second(): Option[JsNumber].
+        @compiler.intrinsic
+        pub video_bits_per_second(): Option[JsNumber].
+    }
+}.

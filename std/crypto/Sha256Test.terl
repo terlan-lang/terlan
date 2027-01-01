@@ -72,6 +72,18 @@ pub length_prefixes_span_more_than_one_octet(): Bool ->
     sha256_framed([text, "b"]) == "ae3fb33463cc034d47a2b088d595afa133aafe46e09f81183826f2eb2009cc75".
 
 @test
+pub framed_digest_preserves_fields_across_the_streaming_boundary(): Bool ->
+    let block = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let half = block + block + block + block;
+    let data = half + half;
+    // The eight-byte length puts the first record exactly at the buffer limit.
+    let full = data.utf8_slice(0, 504);
+    sha256_framed([full]) == "f36dfdc71baaba92d25d75bd2b44232e82b99e047bc591e358472c9e15df79b6"
+        and sha256_framed([full + "a"]) == "b665728a84199f97ec1456376198e806ee273329c2c0a780e389dc4a99cd598c"
+        and sha256_framed([full, "", "δ"]) == "2047561e700d909b6bf30ef6ddf0efa4ca781b6d8886e1dcbfb53b88729afc3f"
+        and sha256_framed([data + "a", "b"]) == "d85f8d7a1db1588110b76ea1b806f50b5ddb861564bd6dbc085c50a820b81d70".
+
+@test
 pub domain_has_one_separator_and_no_length_prefix(): Bool ->
     sha256_domain_framed("abc", []) == "dc1114cd074914bd872cc1f9a23ec910ea2203bc79779ab2e17da25782a624fc"
         and sha256_domain_framed("δ", ["λ", ""]) == "194380557120d2e82a09dfeebf2ba505ca7c95603d8e62bc35a9f62c8967c906".

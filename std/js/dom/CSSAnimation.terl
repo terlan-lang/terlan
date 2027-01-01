@@ -21,26 +21,28 @@ module std.js.Dom.CSSAnimation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSAnimation)
  */
-pub opaque type CSSAnimation.
+pub opaque type CSSAnimation {
+    impl {
+        /**
+         * The **`animationName`** property of the specifies one or more keyframe at-rules which describe the animation applied to the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSAnimation/animationName)
+         */
+        @compiler.intrinsic
+        pub animation_name(): JsString.
 
-/**
- * The **`animationName`** property of the specifies one or more keyframe at-rules which describe the animation applied to the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSAnimation/animationName)
- */
-@compiler.intrinsic
-pub (receiver: CSSAnimation) animation_name(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: CSSAnimation) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: CSSAnimation) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

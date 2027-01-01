@@ -1,0 +1,94 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Int, String}.
+import std.net.PercentEncoding.
+import std.net.uri.Component.{Component}.
+import std.net.uri.ParseIssue.{ParseIssue}.
+import std.net.uri.Syntax.{encode, special, suffix}.
+import std.net.uri.{Address, Domain}.
+
+/**
+ * Keep the serialized authority separate from the host accessor.
+ * Only literal delimiters split credentials, bracketed addresses and ports.
+ */
+module std.net.uri.Authority.
+
+pub struct Authority {
+    text: String,
+    host: Option[String],
+}.
+
+last_at(text: String, start: Int): Int ->
+    let i = text.utf8_find_any_byte(start, "@");
+    if { i < 0 -> start - 1; _ -> last_at(text, i + 1) }.
+
+userinfo(text: String): String ->
+    let {user, password} = text.split_once(":").with_default({text, ""});
+    if {
+        user == "" and password == "" -> "";
+        password == "" -> encode(user, Component.USER) + "@";
+        _ -> encode(user, Component.USER) + ":" + encode(password, Component.USER) + "@"
+    }.
+
+default_port(protocol: String): Int ->
+    if {
+        protocol == "http" or protocol == "ws" -> 80;
+        protocol == "https" or protocol == "wss" -> 443;
+        protocol == "ftp" -> 21;
+        _ -> -1
+    }.
+
+port(protocol: String, text: String): Option[String] ->
+    if {
+        text == "" -> Some("");
+        _ ->
+            when { Some(n) <- Address.decimal(text); true <- n <= 65535 } else { _ -> None };
+            if { n == default_port(protocol) -> Some(""); _ -> Some(":" + n.to_string()) }
+    }.
+
+host_text(protocol: String, text: String): Result[String, ParseIssue] ->
+    if {
+        text.starts_with("[") ->
+            when {
+                true <- text.ends_with("]");
+                Some(name) <- Address.ipv6(text.utf8_slice(1, text.byte_size() - 2))
+            } else { _ -> Err(ParseIssue.IPV6) };
+            Ok(name);
+        not special(protocol) ->
+            if { Domain.forbidden(text, false) -> Err(ParseIssue.CHARACTER); _ -> Ok(encode(text, Component.OPAQUE)) };
+        _ ->
+            when {
+                Some(decoded) <- PercentEncoding.path(text);
+                Some(ascii) <- Domain.ascii(decoded)
+            } else { _ -> Err(ParseIssue.DOMAIN) };
+            when { false <- ascii == "" } else { _ -> Err(ParseIssue.EMPTY_HOST) };
+            when { Some(name) <- Address.domain(ascii) } else { _ -> Err(ParseIssue.IPV4) };
+            if { protocol == "file" and name == "localhost" -> Ok(""); _ -> Ok(name) }
+    }.
+
+/**
+ * A file authority has neither credentials nor a port. Validate the
+ * entire host before attempting to interpret the optional port suffix.
+ */
+pub parse(protocol: String, text: String): Result[Authority, ParseIssue] ->
+    let file = protocol == "file";
+    let at = if { file -> -1; _ -> last_at(text, 0) };
+    let login = if { at < 0 -> ""; _ -> userinfo(text.utf8_slice(0, at)) };
+    let server = suffix(text, at + 1);
+    let bracket = if { server.starts_with("[") -> server.utf8_find_any_byte(0, "]"); _ -> -1 };
+    let colon = if {
+        file or (server.starts_with("[") and bracket < 0) -> -1;
+        _ -> server.utf8_find_any_byte(bracket + 1, ":")
+    };
+    let raw = if { colon < 0 -> server; _ -> server.utf8_slice(0, colon) };
+    when { false <- raw == "" } else {
+        _ -> if {
+            at >= 0 or colon >= 0 or (special(protocol) and not file) -> Err(ParseIssue.EMPTY_HOST);
+            _ -> Ok(Authority("//", None))
+        }
+    };
+    when { Ok(name) <- host_text(protocol, raw) } else { Err(issue) -> Err(issue) };
+    let field = if { colon < 0 -> ""; _ -> suffix(server, colon + 1) };
+    when { Some(number) <- port(protocol, field) } else { _ -> Err(ParseIssue.PORT) };
+    let host = if { name == "" -> None; _ -> Some(name) };
+    Ok(Authority("//" + login + name + number, host)).

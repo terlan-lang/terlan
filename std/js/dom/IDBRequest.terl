@@ -21,50 +21,52 @@ module std.js.Dom.IDBRequest.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest)
  */
-pub opaque type IDBRequest[T].
+pub opaque type IDBRequest[T] {
+    impl {
+        /**
+         * The **`error`** read-only property of the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/error)
+         */
+        @compiler.intrinsic
+        pub error(): Option[std.js.Dom.DOMException].
 
-/**
- * The **`error`** read-only property of the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/error)
- */
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) error(): Option[std.js.Dom.DOMException].
+        /**
+         * The **`result`** read-only property of the any - `InvalidStateError` DOMException - : Thrown when attempting to access the property if the request is not completed, and therefore the result is not available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/result)
+         */
+        @compiler.intrinsic
+        pub result(): T.
 
-/**
- * The **`result`** read-only property of the any - `InvalidStateError` DOMException - : Thrown when attempting to access the property if the request is not completed, and therefore the result is not available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/result)
- */
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) result(): T.
+        /**
+         * The **`source`** read-only property of the Index or an object store.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/source)
+         */
+        @compiler.intrinsic
+        pub source(): std.js.Dom.IDBCursor | std.js.Dom.IDBIndex | std.js.Dom.IDBObjectStore.
 
-/**
- * The **`source`** read-only property of the Index or an object store.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/source)
- */
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) source(): std.js.Dom.IDBCursor | std.js.Dom.IDBIndex | std.js.Dom.IDBObjectStore.
+        /**
+         * The **`transaction`** read-only property of the IDBRequest interface returns the transaction for the request, that is, the transaction the request is being made inside.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/transaction)
+         */
+        @compiler.intrinsic
+        pub transaction(): Option[std.js.Dom.IDBTransaction].
 
-/**
- * The **`transaction`** read-only property of the IDBRequest interface returns the transaction for the request, that is, the transaction the request is being made inside.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBRequest/transaction)
- */
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) transaction(): Option[std.js.Dom.IDBTransaction].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: IDBRequest[T]) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

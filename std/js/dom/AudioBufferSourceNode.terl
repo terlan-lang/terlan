@@ -22,74 +22,76 @@ module std.js.Dom.AudioBufferSourceNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode)
  */
-pub opaque type AudioBufferSourceNode.
+pub opaque type AudioBufferSourceNode {
+    impl {
+        /**
+         * The **`buffer`** property of the AudioBufferSourceNode interface provides the ability to play back audio using an AudioBuffer as the source of the sound data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/buffer)
+         */
+        @compiler.intrinsic
+        pub buffer(): Option[std.js.Dom.AudioBuffer].
 
-/**
- * The **`buffer`** property of the AudioBufferSourceNode interface provides the ability to play back audio using an AudioBuffer as the source of the sound data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/buffer)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) buffer(): Option[std.js.Dom.AudioBuffer].
+        /**
+         * The **`detune`** property of the representing detuning of oscillation in cents.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/detune)
+         */
+        @compiler.intrinsic
+        pub detune(): AudioParam.
 
-/**
- * The **`detune`** property of the representing detuning of oscillation in cents.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/detune)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) detune(): AudioParam.
+        /**
+         * The `loop` property of the AudioBufferSourceNode interface is a Boolean indicating if the audio asset must be replayed when the end of the AudioBuffer is reached.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loop)
+         */
+        @compiler.intrinsic
+        pub loop(): Bool.
 
-/**
- * The `loop` property of the AudioBufferSourceNode interface is a Boolean indicating if the audio asset must be replayed when the end of the AudioBuffer is reached.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loop)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) loop(): Bool.
+        /**
+         * The `loopEnd` property of the AudioBufferSourceNode interface specifies is a floating point number specifying, in seconds, at what offset into playing the AudioBuffer playback should loop back to the time indicated by the AudioBufferSourceNode.loopStart property.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loopEnd)
+         */
+        @compiler.intrinsic
+        pub loop_end(): JsNumber.
 
-/**
- * The `loopEnd` property of the AudioBufferSourceNode interface specifies is a floating point number specifying, in seconds, at what offset into playing the AudioBuffer playback should loop back to the time indicated by the AudioBufferSourceNode.loopStart property.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loopEnd)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) loop_end(): JsNumber.
+        /**
+         * The **`loopStart`** property of the AudioBufferSourceNode interface is a floating-point value indicating, in seconds, where in the AudioBuffer the restart of the play must happen.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loopStart)
+         */
+        @compiler.intrinsic
+        pub loop_start(): JsNumber.
 
-/**
- * The **`loopStart`** property of the AudioBufferSourceNode interface is a floating-point value indicating, in seconds, where in the AudioBuffer the restart of the play must happen.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/loopStart)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) loop_start(): JsNumber.
+        /**
+         * The **`playbackRate`** property of the AudioBufferSourceNode interface Is a k-rate AudioParam that defines the speed at which the audio asset will be played.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/playbackRate)
+         */
+        @compiler.intrinsic
+        pub playback_rate(): AudioParam.
 
-/**
- * The **`playbackRate`** property of the AudioBufferSourceNode interface Is a k-rate AudioParam that defines the speed at which the audio asset will be played.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/playbackRate)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) playback_rate(): AudioParam.
+        /**
+         * The `start()` method of the AudioBufferSourceNode Interface is used to schedule playback of the audio data contained in the buffer, or to begin playback immediately.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/start)
+         */
+        @compiler.intrinsic
+        pub start(when_: Option[JsNumber], offset: Option[JsNumber], duration: Option[JsNumber]): Unit.
 
-/**
- * The `start()` method of the AudioBufferSourceNode Interface is used to schedule playback of the audio data contained in the buffer, or to begin playback immediately.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioBufferSourceNode/start)
- */
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) start(when_: Option[JsNumber], offset: Option[JsNumber], duration: Option[JsNumber]): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceNode) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

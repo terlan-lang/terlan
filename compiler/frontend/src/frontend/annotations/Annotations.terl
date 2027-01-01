@@ -20,7 +20,7 @@ accepts(policy: Annotation, target: Word): Bool ->
     let callable = target == Word.FUNCTION or target == Word.METHOD;
     if {
         policy == Annotation.TEST or policy == Annotation.BENCHMARK -> target == Word.FUNCTION;
-        policy == Annotation.PURE or policy == Annotation.BINDING -> callable;
+        policy == Annotation.PURE or policy == Annotation.BINDING or policy == Annotation.GROUP -> callable;
         target == Word.CONFIG -> policy == Annotation.VM or policy == Annotation.JS;
         _ -> is_target(target) and target != Word.MODULE and target != Word.IMPORT
     }.
@@ -70,6 +70,15 @@ annotation_use(doc: Document, id: Int, path: Int, args: List[Int], policy: Annot
             }
         };
         not accepts(policy, target) -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_TARGET));
+        policy == Annotation.GROUP -> when {
+            [entry] <- args;
+            Kind.METADATA_ENTRY <- doc.tree.nodes[entry].kind;
+            [field, reducer] <- doc.children(entry);
+            Kind.METADATA_PATH <- doc.tree.nodes[reducer].kind;
+            [_] <- doc.children(field);
+            [_] <- doc.children(reducer)
+        } else { _ -> Some(doc.issue(id, DiagnosticCode.ANNOTATION_METADATA)) };
+        None;
         args.is_empty() -> None;
         policy == Annotation.VM or policy == Annotation.JS -> target_entries(doc, policy, args, Set[Word]());
         policy == Annotation.BINDING -> case args {

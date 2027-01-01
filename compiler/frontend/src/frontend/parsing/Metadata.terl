@@ -1,9 +1,8 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.parsing.Cursor.
-import frontend.parsing.Forms.
 import frontend.parsing.MetadataContext.{MetadataContext}.
+import frontend.parsing.{Cursor, Forms}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.Tag.
 
 /**
  * Metadata values are data. Only the enclosing declaration can introduce
@@ -29,7 +28,7 @@ pub path(p: Cursor): Cursor ->
 
 setting(p: Cursor): Cursor ->
     if {
-        Forms.name(p.current.tag) and not Forms.upper(p.current.tag) ->
+        Tag.local_name(p.current.tag) ->
             let next = p.leaf(Kind.METADATA_NAME);
             if { next.at(Tag.DOT) -> setting(next.advance()); _ -> next };
         _ -> p.reject(DiagnosticCode.META_KEY)
@@ -58,7 +57,7 @@ value(p: Cursor, depth: Int, config: Bool): Cursor ->
         start.at(Tag.LC) ->
             let nested = if { config -> MetadataContext.MAP; _ -> MetadataContext.OBJECT };
             entries(start.advance(), depth + 1, nested).emit(Kind.METADATA_OBJECT, start, start.current);
-        config and Forms.name(start.current.tag) and not Forms.upper(start.current.tag) ->
+        config and Tag.local_name(start.current.tag) ->
             start.leaf(Kind.METADATA_NAME);
         not config and name(start.current.tag) -> path(start);
         _ -> start.reject(DiagnosticCode.META_VALUE)

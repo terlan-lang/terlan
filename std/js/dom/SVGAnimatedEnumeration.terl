@@ -19,20 +19,22 @@ module std.js.Dom.SVGAnimatedEnumeration.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedEnumeration)
  */
-pub opaque type SVGAnimatedEnumeration.
+pub opaque type SVGAnimatedEnumeration {
+    impl {
+        /**
+         * The **`animVal`** property of the SVGAnimatedEnumeration interface contains the current value of an SVG enumeration.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedEnumeration/animVal)
+         */
+        @compiler.intrinsic
+        pub anim_val(): JsNumber.
 
-/**
- * The **`animVal`** property of the SVGAnimatedEnumeration interface contains the current value of an SVG enumeration.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedEnumeration/animVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedEnumeration) anim_val(): JsNumber.
-
-/**
- * The **`baseVal`** property of the SVGAnimatedEnumeration interface contains the initial value of an SVG enumeration.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedEnumeration/baseVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedEnumeration) base_val(): JsNumber.
+        /**
+         * The **`baseVal`** property of the SVGAnimatedEnumeration interface contains the initial value of an SVG enumeration.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedEnumeration/baseVal)
+         */
+        @compiler.intrinsic
+        pub base_val(): JsNumber.
+    }
+}.

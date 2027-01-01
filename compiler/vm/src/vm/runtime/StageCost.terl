@@ -1,7 +1,9 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import std.vm.binary.Reader.
 import vm.executable.Program.{entry_budget}.
-import vm.image.{Reader, Writer}.
+import vm.image.Writer.
+import vm.runtime.ExecutionProfile.{Handoff}.
 import vm.runtime.{Checkpoint, DeclarationHits, ExecutionProfile, Remaining}.
 
 /**
@@ -11,11 +13,27 @@ import vm.runtime.{Checkpoint, DeclarationHits, ExecutionProfile, Remaining}.
  */
 module vm.runtime.StageCost.
 
+// Includes the launch that returns the terminal worker.
+pub const MaximumStages: Int = 128.
+
 pub struct StageCost {
     steps: Int,
     inspected: Int,
     allocated_bytes: Int,
     profile: ExecutionProfile,
+
+    impl {
+        pub write(out: Writer): Writer ->
+            let head = out.number(steps).number(inspected).number(allocated_bytes);
+            let samples = write_points(head.number(profile.dropped).number(profile.samples.length()), profile.samples);
+            let streams = profile.entered.write(samples).number(profile.resumes);
+            let usage = streams.number(profile.pipe_events).number(profile.pipe_pending).number(profile.pipe_waits);
+            let last = profile.last;
+            if {
+                last.count == 0 -> usage.number(0);
+                _ -> usage.number(last.count).number(last.start).number(last.peak).text(last.cause)
+            }.
+    }
 }.
 
 write_points(out: Writer, items: List[Checkpoint]): Writer ->
@@ -26,10 +44,20 @@ write_points(out: Writer, items: List[Checkpoint]): Writer ->
             write_points(start.number(point.remaining.fuel).number(point.remaining.bytes), more)
     }.
 
-pub (stage: StageCost) write(out: Writer): Writer ->
-    let head = out.number(stage.steps).number(stage.inspected).number(stage.allocated_bytes);
-    let samples = write_points(head.number(stage.profile.dropped).number(stage.profile.samples.length()), stage.profile.samples);
-    stage.profile.entered.write(samples).
+handoff(input: Reader, resumes: Int): Option[{Handoff, Reader}] ->
+    when { Some({count, a}) <- input.number() } else { _ -> None };
+    when { true <- count != 0 } else { _ -> Some({Handoff(), a}) };
+    when {
+        true <- count > 0;
+        Some({start, b}) <- a.number();
+        Some({peak, c}) <- b.number();
+        true <- 0 <= peak and peak <= start and start <= resumes;
+        true <- peak > 0 or start == 0;
+        true <- count > 1 or peak == start;
+        Some({cause, next}) <- c.text();
+        true <- cause == "timer" or cause == "receive" or cause == "actor" or cause == "task"
+    } else { _ -> None };
+    Some({Handoff(start, peak, count, cause), next}).
 
 points(input: Reader, count: Int, result: List[Checkpoint]): Option[{List[Checkpoint], Reader}] ->
     if {
@@ -59,7 +87,15 @@ pub read(input: Reader): Option[{StageCost, Reader}] ->
         Some({samples, f}) <- points(e, count, []);
         Some({size, g}) <- f.count();
         true <- size <= steps;
-        Some({entered, next}) <- DeclarationHits().read(g, size);
-        true <- entered.size() == size
+        Some({entered, h}) <- DeclarationHits().read(g, size);
+        true <- entered.size() == size;
+        Some({resumes, i}) <- h.number();
+        true <- resumes >= 0;
+        Some({events, j}) <- i.number();
+        Some({pending, k}) <- j.number();
+        Some({waits, l}) <- k.number();
+        true <- pending >= 0 and pending <= events and events <= steps and waits >= 0;
+        Some({last, next}) <- handoff(l, resumes)
     } else { _ -> None };
-    Some({StageCost(steps, inspected, allocated, ExecutionProfile(samples, dropped, entered)), next}).
+    let profile = ExecutionProfile(samples, dropped, entered, resumes, last, events, pending, waits);
+    Some({StageCost(steps, inspected, allocated, profile), next}).

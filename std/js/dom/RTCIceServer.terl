@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCIceServer.
 
-pub opaque type RTCIceServer.
+pub opaque type RTCIceServer {
+    impl {
+        @compiler.intrinsic
+        pub credential(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCIceServer) credential(): Option[JsString].
+        @compiler.intrinsic
+        pub urls(): std.js.Array[JsString] | JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCIceServer) urls(): std.js.Array[JsString] | JsString.
-
-@compiler.intrinsic
-pub (receiver: RTCIceServer) username(): Option[JsString].
+        @compiler.intrinsic
+        pub username(): Option[JsString].
+    }
+}.

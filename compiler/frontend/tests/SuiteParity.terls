@@ -1,0 +1,132 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Int, String}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.vm.ExecutionLimits.
+
+/**
+ * Compare the four independently executed suites. Nested compiler tests
+ * print their own results, so identify entries by module and name and
+ * match each guest charge to the immediately following fuel report.
+ */
+number(field: String, key: String): Option[Int] ->
+    when {
+        Some({label, raw}) <- field.split_once("=");
+        true <- label == key;
+        Some(value) <- Int.from_string(raw);
+        true <- value >= 0 and value.to_string() == raw
+    } else { _ -> None };
+    Some(value).
+
+lines(path: String): List[String] ->
+    case File.read_text(path) {
+        Ok(source) -> source.trim().split("\n");
+        _ -> []
+    }.
+
+native(rows: List[String], entries: List[{Int, String}]): List[{Int, String}] ->
+    case rows {
+        [] -> entries.reverse();
+        [row | rest] -> case row.split(" ") {
+            [id, name, "=", "ok"] -> case Int.from_string(id) {
+                Some(index) -> native(rest, [{index, name} | entries]);
+                None -> native(rest, entries)
+            };
+            _ -> native(rest, entries)
+        }
+    }.
+
+coverage(rows: List[String]): Option[Int] ->
+    when { false <- rows.is_empty() } else { _ -> None };
+    case rows[rows.length() - 1].split(" ") {
+        ["coverage", count, "threshold=100", hit] -> when {
+            Some(total) <- number(count, "declarations");
+            true <- total > 0 and number(hit, "covered") == Some(total)
+        } else { _ -> None };
+        Some(total);
+        _ -> None
+    }.
+
+/**
+ * Direct profiles include the source path. Saved profiles omit it.
+ * Embedded examples use their own paths even inside the saved suite.
+ */
+entry(rows: List[String], direct: Bool): Option[{List[String], List[String]}] ->
+    case rows {
+        [] -> None;
+        [line | more] where not line.starts_with("module_id=") -> entry(more, direct);
+        [line, budget | more] ->
+            let fields = line.split(" ");
+            case fields {
+                [id, path, name, _, _, _, steps, bytes, "ok=true"]
+                    where direct and (path.starts_with("tests/") or path.starts_with("../vm/tests/")) ->
+                    Some({[id, name, steps, bytes, budget], more});
+                [id, name, _, _, _, steps, bytes, "ok=true"] where not direct ->
+                    Some({[id, name, steps, bytes, budget], more});
+                _ -> entry(more, direct)
+            };
+        _ -> None
+    }.
+
+setup(line: String): Bool ->
+    case line.split(" ") {
+        [stages, steps, bytes, reads] ->
+            number(stages, "setup_stages") != None and number(steps, "setup_steps") != None
+                and number(bytes, "setup_bytes") != None and number(reads, "setup_reads") != None;
+        _ -> false
+    }.
+
+summary(rows: List[String], count: Int, steps: Int, bytes: Int, total: Int): Option[String] ->
+    let n = rows.length();
+    when {
+        true <- n >= 3;
+        ["coverage", declarations, covered, "percent=100", "threshold=100"] <- rows[n - 1].split(" ");
+        true <- number(declarations, "declarations") == Some(total) and number(covered, "covered") == Some(total);
+        [executed, "failed=0", completed, _, "trapped_steps=0", allocated, "unmetered=0"] <- rows[n - 2].split(" ");
+        true <- number(executed, "executed") == Some(count) and number(completed, "completed_steps") == Some(steps);
+        true <- number(allocated, "allocated_bytes") == Some(bytes) and setup(rows[n - 3])
+    } else { _ -> None };
+    Some(rows[n - 3]).
+
+compare(entries: List[{Int, String}], direct: List[String], saved: List[String],
+    total: Int, count: Int = 0, steps: Int = 0, bytes: Int = 0): Bool ->
+    case entries {
+        [] -> when {
+            true <- count > 0 and entry(direct, true) == None and entry(saved, false) == None;
+            Some(cost) <- summary(direct, count, steps, bytes, total);
+            true <- summary(saved, count, steps, bytes, total) == Some(cost)
+        } else { _ -> false };
+        _ <- Console.println("matched=${count} declarations=${total} steps=${steps} allocated_bytes=${bytes} ${cost}");
+        true;
+        [{index, name} | more] -> when {
+            Some({left, next_direct}) <- entry(direct, true);
+            Some({right, next_saved}) <- entry(saved, false);
+            true <- left == right;
+            [id, label, work, allocation, report] <- left;
+            true <- number(id, "module_id") == Some(index) and label == name;
+            Some(used) <- number(work, "steps");
+            Some(size) <- number(allocation, "allocated_bytes");
+            [_, _, _, _, _, remaining] <- report.split(" ");
+            true <- number(remaining, "remaining_fuel") == Some(ExecutionLimits.entry_fuel() - used)
+                and size <= ExecutionLimits.entry_bytes()
+        } else {
+            _ -> (Console.eprintln("Suite mismatch at ${index} ${name}"); false)
+        };
+        compare(more, next_direct, next_saved, total, count + 1, steps + used, bytes + size)
+    }.
+
+parity(dir: String): Bool ->
+    let source = lines(dir + "/native");
+    let image = lines(dir + "/image");
+    when {
+        Some(total) <- coverage(source);
+        true <- coverage(image) == Some(total);
+        entries <- native(source, []);
+        true <- entries == native(image, [])
+    } else { _ -> false };
+    compare(entries, lines(dir + "/direct"), lines(dir + "/saved"), total).
+
+assert(case Arguments.get(0) { Some(dir) -> parity(dir); None -> false });
+Unit.

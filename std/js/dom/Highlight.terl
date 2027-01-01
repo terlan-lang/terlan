@@ -17,12 +17,14 @@ module std.js.Dom.Highlight.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Highlight)
  */
-pub opaque type Highlight.
-
-/**
- * It is possible to create Range objects that overlap in a document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Highlight/priority)
- */
-@compiler.intrinsic
-pub (receiver: Highlight) priority(): std.js.Number.JsNumber.
+pub opaque type Highlight {
+    impl {
+        /**
+         * It is possible to create Range objects that overlap in a document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Highlight/priority)
+         */
+        @compiler.intrinsic
+        pub priority(): std.js.Number.JsNumber.
+    }
+}.

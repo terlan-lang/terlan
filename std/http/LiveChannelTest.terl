@@ -8,9 +8,6 @@ pub home(_request: Request): Response ->
 
 pub require_user(_request: Request): MiddlewareResult -> Continue.
 
-@compiler.native {std.test.fixture.http_request}
-request_fixture(cookie_header: String): Request.
-
 pub counter_events_response(): Response ->
     Sse.response(
         [
@@ -33,7 +30,7 @@ pub application_router(): Router ->
 
 @test
 pub live_channel_sse_handler_records_queued_events(): Bool ->
-    counter_events(request_fixture("")) == Response.stream(
+    counter_events(Request()) == Response.stream(
         [
             "id: 1\nevent: counter\nretry: 1500\ndata: counter:1\n\n",
             "id: 2\nevent: counter\ndata: counter:2\n\n",
@@ -46,7 +43,7 @@ pub live_channel_sse_handler_records_queued_events(): Bool ->
 
 @test
 pub live_channel_callbacks_execute(): Bool ->
-    let request = request_fixture("");
+    let request = Request();
     home(request) == Response.html("<main>live</main>")
         and require_user(request) == Continue.
 

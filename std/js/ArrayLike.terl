@@ -12,7 +12,9 @@
  */
 module std.js.ArrayLike.
 
-pub opaque type ArrayLike[T].
-
-@compiler.intrinsic
-pub (receiver: ArrayLike[T]) length(): std.js.Number.JsNumber.
+pub opaque type ArrayLike[T] {
+    impl {
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
+    }
+}.

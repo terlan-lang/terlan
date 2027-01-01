@@ -8,7 +8,7 @@ application style:
 import std.css.keywords.BorderBox.
 import std.css.properties.BoxSizing.{Property as SizingProperty}.
 
-pub struct TileStyle includes SizingProperty {}.
+pub struct TileStyle includes SizingProperty.
 
 pub tile(): TileStyle ->
     TileStyle {box_sizing: BorderBox}.

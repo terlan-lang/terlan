@@ -12,7 +12,9 @@
  */
 module std.js.ErrorConstructor.
 
-pub opaque type ErrorConstructor.
-
-@compiler.intrinsic
-pub (receiver: ErrorConstructor) prototype(): std.js.Error.
+pub opaque type ErrorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.Error.
+    }
+}.

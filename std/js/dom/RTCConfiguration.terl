@@ -15,13 +15,15 @@ import std.js.{Array}.
  */
 module std.js.Dom.RTCConfiguration.
 
-pub opaque type RTCConfiguration.
+pub opaque type RTCConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub certificates(): Option[Array[std.js.Dom.RTCCertificate]].
 
-@compiler.intrinsic
-pub (receiver: RTCConfiguration) certificates(): Option[Array[std.js.Dom.RTCCertificate]].
+        @compiler.intrinsic
+        pub ice_candidate_pool_size(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCConfiguration) ice_candidate_pool_size(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCConfiguration) ice_servers(): Option[Array[std.js.Dom.RTCIceServer]].
+        @compiler.intrinsic
+        pub ice_servers(): Option[Array[std.js.Dom.RTCIceServer]].
+    }
+}.

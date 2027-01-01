@@ -21,74 +21,76 @@ module std.js.Dom.SVGPatternElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement)
  */
-pub opaque type SVGPatternElement.
+pub opaque type SVGPatternElement {
+    impl {
+        /**
+         * The **`height`** read-only property of the SVGPatternElement interface describes the height of the pattern as an SVGAnimatedLength.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): SVGAnimatedLength.
 
-/**
- * The **`height`** read-only property of the SVGPatternElement interface describes the height of the pattern as an SVGAnimatedLength.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/height)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) height(): SVGAnimatedLength.
+        /**
+         * The **`patternContentUnits`** read-only property of the SVGPatternElement interface reflects the patternContentUnits attribute of the given pattern element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternContentUnits)
+         */
+        @compiler.intrinsic
+        pub pattern_content_units(): SVGAnimatedEnumeration.
 
-/**
- * The **`patternContentUnits`** read-only property of the SVGPatternElement interface reflects the patternContentUnits attribute of the given pattern element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternContentUnits)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) pattern_content_units(): SVGAnimatedEnumeration.
+        /**
+         * The **`patternTransform`** read-only property of the SVGPatternElement interface reflects the patternTransform attribute of the given pattern element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternTransform)
+         */
+        @compiler.intrinsic
+        pub pattern_transform(): std.js.Dom.SVGAnimatedTransformList.
 
-/**
- * The **`patternTransform`** read-only property of the SVGPatternElement interface reflects the patternTransform attribute of the given pattern element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternTransform)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) pattern_transform(): std.js.Dom.SVGAnimatedTransformList.
+        /**
+         * The **`patternUnits`** read-only property of the SVGPatternElement interface reflects the patternUnits attribute of the given pattern element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternUnits)
+         */
+        @compiler.intrinsic
+        pub pattern_units(): SVGAnimatedEnumeration.
 
-/**
- * The **`patternUnits`** read-only property of the SVGPatternElement interface reflects the patternUnits attribute of the given pattern element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/patternUnits)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) pattern_units(): SVGAnimatedEnumeration.
+        /**
+         * The **`width`** read-only property of the SVGPatternElement interface describes the width of the pattern as an SVGAnimatedLength.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): SVGAnimatedLength.
 
-/**
- * The **`width`** read-only property of the SVGPatternElement interface describes the width of the pattern as an SVGAnimatedLength.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/width)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) width(): SVGAnimatedLength.
+        /**
+         * The **`x`** read-only property of the SVGPatternElement interface describes the x-axis coordinate of the start point of the pattern as an SVGAnimatedLength.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLength.
 
-/**
- * The **`x`** read-only property of the SVGPatternElement interface describes the x-axis coordinate of the start point of the pattern as an SVGAnimatedLength.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) x(): SVGAnimatedLength.
+        /**
+         * The **`y`** read-only property of the SVGPatternElement interface describes the y-axis coordinate of the start point of the pattern as an SVGAnimatedLength.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLength.
 
-/**
- * The **`y`** read-only property of the SVGPatternElement interface describes the y-axis coordinate of the start point of the pattern as an SVGAnimatedLength.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPatternElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) y(): SVGAnimatedLength.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGPatternElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

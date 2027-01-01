@@ -142,11 +142,7 @@ if [[ "$tag_commit" != "$head_commit" ]]; then
   exit 1
 fi
 
-release_promotion=(
-  target/debug/terlan-vm run
-  target/self-validation/release-promotion/vm/scripts_ReleasePromotion.tvm
-  --script-eval --
-)
+release_promotion=(bash scripts/ci/release_promotion.sh run)
 
 mkdir -m 700 -- "$work_dir"
 trap retire_publication_scratch EXIT
@@ -169,21 +165,14 @@ if [[ -n "${TERLAN_PUBLICATION_PLAN:-}" ]]; then
     exit 1
   }
   cp "$TERLAN_PUBLICATION_PLAN" "$publication_plan"
+  candidate_plan="$(dirname -- "$TERLAN_PUBLICATION_PLAN")/candidate-plan.json"
 else
   # One checked export owns verification, artifact inventory, sizes, and hashes.
   # A failing producer cannot be hidden by process-substitution exit semantics.
   TERLAN_RELEASE_ROOT="$repo_root" "${release_promotion[@]}" publication-plan --version "$version" > "$publication_plan"
+  candidate_plan=target/quality/release-candidate-plan.json
 fi
-jq -e --arg version "$version" '
-  . as $plan
-  | .schema == "terlan.publication-plan" and .version == $version
-  and (.source_revision | test("^[0-9a-f]{12,40}$"))
-  and (.candidate_seal | test("^sha256:[0-9a-f]{64}$"))
-  and (.artifacts | type == "array" and length > 1)
-  and all(.artifacts[];
-    (.path | type == "string") and (.size_bytes | type == "number" and . > 0)
-    and (.sha256 | test("^sha256:[0-9a-f]{64}$")))
-' "$publication_plan" >/dev/null
+bash scripts/check_publication_plan.sh . "$publication_plan" "$candidate_plan" "$head_commit" "$version"
 mapfile -t artifacts < <(jq -r '.artifacts[].path' "$publication_plan")
 awk -v version="$version" '
   $0 == "## " version { in_section = 1; next }

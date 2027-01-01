@@ -22,50 +22,52 @@ module std.js.Dom.HTMLProgressElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement)
  */
-pub opaque type HTMLProgressElement.
+pub opaque type HTMLProgressElement {
+    impl {
+        /**
+         * The **`HTMLProgressElement.labels`** read-only property returns a NodeList of the label elements associated with the A NodeList containing the `<label>` elements associated with the `<progress>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
 
-/**
- * The **`HTMLProgressElement.labels`** read-only property returns a NodeList of the label elements associated with the A NodeList containing the `<label>` elements associated with the `<progress>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/labels)
- */
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
+        /**
+         * The **`max`** property of the HTMLProgressElement interface represents the upper bound of the progress element's range.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/max)
+         */
+        @compiler.intrinsic
+        pub max(): JsNumber.
 
-/**
- * The **`max`** property of the HTMLProgressElement interface represents the upper bound of the progress element's range.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/max)
- */
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) max(): JsNumber.
+        /**
+         * The **`position`** read-only property of the HTMLProgressElement interface returns current progress of the progress element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/position)
+         */
+        @compiler.intrinsic
+        pub position(): JsNumber.
 
-/**
- * The **`position`** read-only property of the HTMLProgressElement interface returns current progress of the progress element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/position)
- */
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) position(): JsNumber.
+        /**
+         * The **`value`** property of the HTMLProgressElement interface represents the current progress of the progress element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsNumber.
 
-/**
- * The **`value`** property of the HTMLProgressElement interface represents the current progress of the progress element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLProgressElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) value(): JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLProgressElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

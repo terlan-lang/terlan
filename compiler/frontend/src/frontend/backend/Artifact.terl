@@ -1,11 +1,13 @@
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Option}.
 import std.vm.Bytes.
+import vm.backend.NativeLink.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.SourceMap.{SourceMap}.
 import vm.backend.amd64.Emitter.
-import vm.executable.CoveragePlan.
-import vm.executable.Program.
+import vm.executable.{CoveragePlan, Program}.
 import vm.image.ImageEncoder.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 
 /**
  * Both drivers emit the same artifact from the same checked program.
@@ -16,10 +18,13 @@ module frontend.backend.Artifact.
 pub encode(program: Program, mode: Mode, target: OutputTarget): Option[Bytes] ->
     encode_with(program, mode, target, CoveragePlan()).
 
-pub encode_with(program: Program, mode: Mode, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
-    when { true <- plan.declarations.is_empty() or target == OutputTarget.LINUX_X86_64_TESTS } else { _ -> None };
+pub encode_with(program: Program, mode: Mode, target: OutputTarget, plan: CoveragePlan,
+    limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None, locations: Option[SourceMap] = None): Option[Bytes] ->
     case target {
-        OutputTarget.VM -> ImageEncoder.encode(program, mode == Mode.TEST);
-        OutputTarget.LINUX_X86_64_TESTS -> if { mode == Mode.TEST -> Emitter.encode_with(program, target, plan); _ -> None };
-        _ -> if { mode == Mode.RUN -> Emitter.encode(program, target); _ -> None }
+        OutputTarget.VM -> if {
+            limits == None and locations == None -> ImageEncoder.encode(program, mode == Mode.TEST, plan);
+            _ -> None
+        };
+        OutputTarget.LINUX_X86_64_TESTS -> if { mode == Mode.TEST -> Emitter.encode_with(program, target, plan, limits, native_link, locations); _ -> None };
+        _ -> if { mode == Mode.RUN -> Emitter.encode_with(program, target, plan, limits, native_link, locations); _ -> None }
     }.

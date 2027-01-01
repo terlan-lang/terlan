@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PaymentResponseEventMap.
 
-pub opaque type PaymentResponseEventMap.
-
-@compiler.intrinsic
-pub (receiver: PaymentResponseEventMap) payerdetailchange(): std.js.Dom.PaymentRequestUpdateEvent.
+pub opaque type PaymentResponseEventMap {
+    impl {
+        @compiler.intrinsic
+        pub payerdetailchange(): std.js.Dom.PaymentRequestUpdateEvent.
+    }
+}.

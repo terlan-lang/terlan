@@ -1,0 +1,287 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Float, Int, String}.
+import std.encoding.Base64.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.executable.NativeImport.{NativeBinding, column_type, copied_type, element_type, name, option_type, text_type, tuple_types}.
+import vm.runtime.NativeGrant.{NativeGrant, Ownership, error_code}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, FloatValue, IntValue, ListValue, RecordValue, RuntimeValue, StringValue, symbol, tagged, tuple}.
+import vm.runtime.{ManagedList, NativeFrames, NativeHandles}.
+
+/** Strict decoding for version 1 package results. Only the checked
+ * return shape selects a decoder and the identities used to tag values.
+ */
+module vm.runtime.NativeReply.
+
+pub struct Reply {
+    handles: NativeHandles,
+    value: RuntimeValue,
+    slots: Int = 0,
+    issued: Int = 0,
+}.
+
+// std.encoding.Base64 checks the padding, alphabet and unused bits.
+text(encoded: String): Option[String] ->
+    case Base64.decode(encoded) {
+        Ok(decoded) where decoded.byte_size() <= NativeFrames.transfer_limit() -> Some(decoded);
+        _ -> None
+    }.
+
+label(kind: String): String ->
+    case kind {
+        "Int" -> "int";
+        "Float" -> "float";
+        "Bool" -> "bool";
+        "String" -> "string";
+        "Bytes" -> "bytes";
+        "Unit" -> "unit";
+        _ -> if { text_type(kind) != None -> "string"; _ -> "handle" }
+    }.
+
+scalar(kind: String, data: String, tags: Map[String, {Int, Int}]): Option[RuntimeValue] ->
+    case kind {
+        "Int" -> case Int.from_string(data) {
+            Some(n) where n.to_string() == data -> Some(IntValue(n));
+            _ -> None
+        };
+        "Float" -> case Float.from_string(data) {
+            Some(n) -> Some(FloatValue(n));
+            _ -> None
+        };
+        "Bool" -> case data {
+            "true" -> Some(BoolValue(true));
+            "false" -> Some(BoolValue(false));
+            _ -> None
+        };
+        "String" -> case text(data) {
+            Some(raw) -> Some(StringValue(raw));
+            None -> None
+        };
+        "Bytes" -> case Base64.decode_bytes(data) {
+            Ok(raw) where raw.length() <= NativeFrames.transfer_limit() -> Some(BytesValue(raw));
+            _ -> None
+        };
+        _ where column_type(kind) != None -> when {
+            Some(tag) <- tags.get(kind);
+            Some({left, right}) <- data.split_once(":");
+            Some(name) <- text(left);
+            Some(dtype) <- text(right)
+        } else { _ -> None };
+        Some(RecordValue(tag, [StringValue(name), StringValue(dtype)]));
+        _ -> when { Some(tag) <- tags.get(kind); Some(raw) <- text(data) } else { _ -> None };
+            Some(tagged(tag, [StringValue(raw)]))
+    }.
+
+elements(kind: String, data: List[String], tags: Map[String, {Int, Int}], root: ManagedList[RuntimeValue]): Option[ManagedList[RuntimeValue]] ->
+    case data {
+        [] -> Some(root);
+        [part | more] -> when {
+            Some(value) <- scalar(kind, part, tags)
+        } else { _ -> None };
+        elements(kind, more, tags, root.appended(value))
+    }.
+
+/** The version 1 adapter carries a row of strings as count|cells inside
+ * a second Base64 layer. This distinguishes [] from [""]. Integer rows
+ * use decimal cells with semicolons between rows. Neither format can
+ * introduce handles or recursively select a wire type.
+ */
+cells(kind: String, row: String): Option[List[String]] ->
+    when { true <- kind == "String" } else {
+        _ -> if { row == "" -> None; _ -> Some(row.split(",")) }
+    };
+    when {
+        Some(raw) <- text(row);
+        Some({size, values}) <- raw.split_once("|");
+        Some(count) <- Int.from_string(size);
+        true <- count >= 0 and count.to_string() == size
+    } else { _ -> None };
+    when { false <- count == 0 } else {
+        _ -> if { values == "" -> Some([]); _ -> None }
+    };
+    let items = values.split(",");
+    if { count == items.length() -> Some(items); _ -> None }.
+
+rows(kind: String, encoded: List[String], tags: Map[String, {Int, Int}], result: ManagedList[RuntimeValue], slots: Int)
+    : Option[{ManagedList[RuntimeValue], Int}] ->
+    case encoded {
+        [] -> Some({result, slots});
+        [row | more] -> when {
+            Some(items) <- cells(kind, row);
+            total <- slots + 1 + items.length();
+            true <- total <= 65_534;
+            Some(values) <- elements(kind, items, tags, ManagedList[RuntimeValue]())
+        } else { _ -> None };
+        rows(kind, more, tags, result.appended(ListValue(values)), total)
+    }.
+
+matrix(table: NativeHandles, call: NativeBinding, name: String, fields: List[String]): Option[Reply] ->
+    when {
+        Some({kind, separator}) <- case {call.declaration.output, name} {
+            {"List[List[Int]]", "int_rows"} -> Some({"Int", ";"});
+            {"List[List[String]]", "string_rows"} -> Some({"String", ","});
+            _ -> None
+        };
+        Some(parts) <- case fields {
+            [""] -> Some([]);
+            [encoded] -> Some(encoded.split(separator));
+            _ -> None
+        };
+        Some({root, slots}) <- rows(kind, parts, call.type_tags, ManagedList[RuntimeValue](), 1)
+    } else { _ -> None };
+    Some(Reply(table, ListValue(root), slots)).
+
+/** Require every named field exactly once, in the declared order. */
+copied(layout: List[{String, String}], fields: List[String], values: List[RuntimeValue]): Option[List[RuntimeValue]] ->
+    case {layout, fields} {
+        {[], []} -> Some(values);
+        {[{key, kind} | rest], [field | more]} -> when {
+            [encoded, code, data] <- field.split(":");
+            true <- Base64.encode(key) == encoded and code == label(kind).utf8_slice(0, 1);
+            Some(value) <- scalar(kind, data, Map[String, {Int, Int}]())
+        } else { _ -> None };
+        (values.push(value); copied(rest, more, values));
+        _ -> None
+    }.
+
+returned(call: NativeBinding, table: NativeHandles, name: String, fields: List[String]): Option[Reply] ->
+    let expected = call.declaration.output;
+    when { None <- option_type(expected) } else { Some(part) ->
+        when { Some(tags) <- call.optional } else { _ -> None };
+        case {name, fields} {
+            {"none", []} -> Some(Reply(table, symbol(tags.absent)));
+            {"some_string", []} where part == "String" -> Some(Reply(table, tagged(tags.present, [StringValue("")]), 2));
+            {kind, [data]} where kind == "some_" + label(part) ->
+                when { Some(value) <- scalar(part, data, call.type_tags) } else { _ -> None };
+                Some(Reply(table, tagged(tags.present, [value]), 2));
+            _ -> None
+        }
+    };
+    when { None <- copied_type(expected) } else {
+        Some(record) -> when {
+            true <- name == "record";
+            [encoded, body] <- fields;
+            true <- encoded == Base64.encode(record.name()) and body.byte_size() <= 65536;
+            Some(tag) <- call.type_tags.get(expected);
+            Some(data) <- copied(record.fields, body.split(","), [])
+        } else { _ -> None };
+        Some(Reply(table, RecordValue(tag, data), data.length() + 1))
+    };
+    when { Some(part) <- element_type(expected) } else {
+        _ -> if {
+            name != label(expected) -> None;
+            expected == "Unit" and fields.is_empty() -> Some(Reply(table, symbol(AtomName("unit"))));
+            _ -> when {
+                Some(data) <- case fields {
+                    [only] -> Some(only);
+                    [] where expected == "Bytes" or name == "string" -> Some("");
+                    _ -> None
+                };
+                Some(value) <- scalar(expected, data, call.type_tags)
+            } else { _ -> None };
+            Some(Reply(table, value, 1))
+        }
+    };
+    when { None <- element_type(part) } else { _ -> matrix(table, call, name, fields) };
+    when {
+        columns <- column_type(part) != None;
+        true <- name == if { columns -> "schema"; _ -> label(part).append("s") };
+        Some(items) <- case fields {
+            [] -> Some([]);
+            [""] where columns -> Some([]);
+            [raw] where raw != "" or label(part) == "string" -> Some(raw.split(","));
+            _ -> None
+        };
+        Some(root) <- elements(part, items, call.type_tags, ManagedList[RuntimeValue]())
+    } else { _ -> None };
+    let width = if { columns -> 3; _ -> 1 };
+    Some(Reply(table, ListValue(root), root.length() * width + 1)).
+
+// Request ids correlate worker replies. Live handle slots are allocated
+// only on completion, so concurrent calls cannot reserve overlapping ids.
+acquire_all(table: NativeHandles, actor: Int, slot: Int, types: List[String], repeated: Bool,
+    entries: List[String], items: ManagedList[RuntimeValue]): Option[Reply] ->
+    case entries {
+        [] ->
+            when { true <- repeated or types.is_empty() } else { _ -> None };
+            let value = if { repeated -> ListValue(items); _ -> tuple(items.snapshot()) };
+            Some(Reply(table, value, items.length() + 1, items.length()));
+        [entry | more] -> when {
+            [kind | rest] <- types;
+            true <- slot > 0 and slot < 9223372036854775807;
+            Some({live, value}) <- table.acquire(actor, slot, kind, entry.split(":"))
+        } else { _ -> None };
+        acquire_all(live, actor, slot + 1, if { repeated -> types; _ -> rest }, repeated, more, items.appended(value))
+    }.
+
+owned(table: NativeHandles, actor: Int, slot: Int, kind: String, name: String, fields: List[String]): Option[Reply] ->
+    case {element_type(kind), tuple_types(kind), name, fields} {
+        {Some(_), None, "handles", []} -> Some(Reply(table, ListValue(ManagedList[RuntimeValue]()), 1));
+        {Some(part), None, "handles", [entries]} -> acquire_all(table, actor, slot, [part], true, entries.split(","), ManagedList[RuntimeValue]());
+        {None, Some(parts), "tuple_handles", [entries]} -> acquire_all(table, actor, slot, parts, false, entries.split(","), ManagedList[RuntimeValue]());
+        {None, None, "handle", _} -> when {
+            true <- slot > 0 and slot < 9223372036854775807;
+            Some({handles, item}) <- table.acquire(actor, slot, kind, fields)
+        } else { _ -> None };
+        Some(Reply(handles, item, 1, 1));
+        _ -> None
+    }.
+
+owned_value(call: NativeBinding, table: NativeHandles, actor: Int, slot: Int, name: String,
+    fields: List[String]): Option[Reply] ->
+    let kind = call.declaration.output;
+    when { Some(part) <- option_type(kind) } else { _ -> owned(table, actor, slot, kind, name, fields) };
+    when { Some(tags) <- call.optional } else { _ -> None };
+    case {name, fields} {
+        {"none", []} -> Some(Reply(table, symbol(tags.absent)));
+        {"some_handle", _} -> when { Some(done) <- owned(table, actor, slot, part, "handle", fields) }
+            else { _ -> None };
+            Some(done {value: tagged(tags.present, [done.value]), slots: done.slots + 1});
+        _ -> None
+    }.
+
+success(call: NativeBinding, table: NativeHandles, actor: Int, serial: Int,
+    mode: Ownership, args: List[RuntimeValue], name: String, fields: List[String]): Option[Reply] ->
+    case mode {
+        Ownership.OWN -> owned_value(call, table, actor, serial, name, fields);
+        Ownership.RELEASE -> when {
+            true <- name == "unit" and fields.is_empty();
+            [only] <- args;
+            Some(next) <- table.release(actor, only)
+        } else { _ -> None };
+        Some(Reply(next, symbol(AtomName("unit"))));
+        Ownership.VALUE -> returned(call, table, name, fields)
+    }.
+
+/** Raw adapter errors close the worker. Only a declared result_err is
+ * an ordinary guest error, and only registered error codes are allowed. */
+pub decode(grant: NativeGrant, call: NativeBinding, table: NativeHandles, actor: Int, serial: Int,
+    mode: Ownership, args: List[RuntimeValue], line: String, first_slot: Int = 0): Option[Reply] ->
+    when {
+        ["reply", request, "1", status | fields] <- line.split(" ");
+        true <- request == serial.to_string()
+    } else { _ -> None };
+    when { false <- status == "result_err" } else {
+        _ -> when {
+            Some(info) <- call.result;
+            [tag, message] <- fields;
+            Some(code) <- text(tag);
+            Some(key) <- grant.error_code(code);
+            Some(detail) <- text(message)
+        } else { _ -> None };
+        let error = RecordValue(info.error, [symbol(key), StringValue(detail)]);
+        Some(Reply(table, tagged(info.tags.failure, [error]), 4))
+    };
+    let prefix = if { call.declaration.fallible -> "result_ok_"; _ -> "ok_" };
+    when {
+        true <- status.starts_with(prefix);
+        name <- status.utf8_slice(prefix.byte_size(), status.byte_size() - prefix.byte_size());
+        slot <- if { first_slot == 0 -> serial; _ -> first_slot };
+        Some(done) <- success(call, table, actor, slot, mode, args, name, fields)
+    } else { _ -> None };
+    case call.result {
+        None -> Some(done);
+        Some(info) -> Some(done {value: tagged(info.tags.success, [done.value]), slots: done.slots + 1})
+    }.

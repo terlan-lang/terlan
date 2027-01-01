@@ -1,0 +1,28 @@
+import std.core.Effect.
+import std.core.Option.{Some}.
+import std.system.{Arguments, Child, Environment}.
+import std.vm.Bytes.
+
+/**
+ * Leave an admitted provider alive at the terminal boundary. The harness
+ * observes the child before the VM returns, traps or cancels the caller.
+ */
+module system.ProviderRetirement.
+
+consume(n: Int): Int ->
+    if { n == 0 -> 0; _ -> consume(n - 1) }.
+
+pub main(): Int ->
+    when {
+        Some(path) <- Environment.get("TERLAN_POSTGRES_PROVIDER");
+        id <- Child.postgres_channel(path);
+        true <- id > 0;
+        {256, payload} <- Child.channel_wait(id, 0, false);
+        true <- payload.length() == 1
+    } else { _ -> -6 };
+    case Arguments.get(0) {
+        Some("trap") -> 1 div (payload.length() - 1);
+        Some("cancel") -> Effect.cancelled[Int]().run();
+        Some("fuel") -> consume(2000000);
+        _ -> 0
+    }.

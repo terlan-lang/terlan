@@ -23,45 +23,47 @@ module std.js.Dom.Plugin.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Plugin)
  */
-pub opaque type Plugin.
+pub opaque type Plugin {
+    impl {
+        /**
+         * Returns the plugin's description.
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub description(): JsString.
 
-/**
- * Returns the plugin's description.
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) description(): JsString.
+        /**
+         * Returns the plugin library's filename, if applicable on the current platform.
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub filename(): JsString.
 
-/**
- * Returns the plugin library's filename, if applicable on the current platform.
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) filename(): JsString.
+        /**
+         * Returns the number of MIME types, represented by MimeType objects, supported by the plugin.
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * Returns the number of MIME types, represented by MimeType objects, supported by the plugin.
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) length(): JsNumber.
+        /**
+         * Returns the plugin's name.
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * Returns the plugin's name.
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) name(): JsString.
+        /**
+         * Returns the specified MimeType object.
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): Option[MimeType].
 
-/**
- * Returns the specified MimeType object.
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) item(index: JsNumber): Option[MimeType].
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Plugin) named_item(name: JsString): Option[MimeType].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub named_item(name: JsString): Option[MimeType].
+    }
+}.

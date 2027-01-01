@@ -1,6 +1,6 @@
-import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.fixtures.Executable.{Images, compare, from_input, input_images, replay}.
 import frontend.linking.Modules.{Failure}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok, Result}.
 import std.test.Fixture.{Stage, run as verify}.
 import vm.executable.Program.
@@ -39,3 +39,25 @@ pub typed_checkpoint_round_trips_the_compiled_state_matrix(): Bool ->
             Some(done) <- replay(program)
         } else { _ -> false };
         round_trip(done.value)).
+
+layout_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/store/Layouts.terl", "store_layouts", hosts = true).
+
+matching_layout(input: Option[Images]): Bool ->
+    when {
+        Some(images) <- input;
+        true <- images.matching_hosts();
+        Some(done) <- compare(images.program, images.copy)
+    } else { _ -> false };
+    done.passed_test().
+
+@test
+pub forwarded_layouts_preserve_absent_alternatives_through_callbacks(): Bool ->
+    verify(layout_program(), (input) -> matching_layout(input)).
+
+cluster_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/store/Cluster.terl", "cluster_transport", hosts = true).
+
+@test
+pub remote_layout_survives_generic_forwarding_and_image_replay(): Bool ->
+    verify(cluster_program(), (input) -> matching_layout(input)).

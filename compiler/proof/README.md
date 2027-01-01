@@ -325,11 +325,12 @@ an opaque `OwnerJudgment`. `coverage` exposes the bound constructor result
 and inventory. A failed owner check does not revoke a separate constructor
 judgment.
 
-[The gate](owner.sh) runs both producers. A reachable raw return and a
-reachable `Ok(0)` fail at `lower.type`. When unused, each currently
-produces the same bytes as the clean module. Both block the owner claim.
-Even an unused valid forwarder has no body to check. A live direct
-forwarder passes. An extra indirect helper and an extra import block the
+[The gate](owner.sh) runs both producers. A direct raw return and a
+return of `Ok(0)` must fail with `lower.type` before image emission.
+The diagnostic and source span must agree across both producers and
+whether the client calls the function or leaves it unused. An unused
+valid forwarder leaves the original image unchanged and has no body to
+certify. A live direct forwarder passes. An extra indirect helper and an extra import block the
 claim. The [damage test](OwnerTest.terls) deletes a body, redirects a call,
 adds an unlisted function and replaces the forwarding call in an isolated
 copy by `Ok(wrap(x))`. The last mutation is encoded, decoded and executed
@@ -351,9 +352,9 @@ tries to manufacture the aggregate result.
 | Owner boundary | Executable inventory and written argument for a closed module. Trust complete linked roots, final call tables, owner identities and the absence of external introduction mechanisms in this fragment. |
 | Compiler production | Two compiler executions, common sources and seed. The build chain, file snapshot and tool identities remain trusted. Self-hosting supplies no independent soundness theorem. |
 
-Known arities are checked during linking. An unused body can still bypass
-return checking during lowering. The observed owner
-return policy and its limits are in the [typing specification](../../docs/compiler/TERLAN_CORE_TYPING_SPEC.md#monomorphic-opaque-construction-t-opaqueconstructor).
+Linking checks known arities and the resolved opaque return mismatches
+above. Other contextual conversions can still depend on reachable-body
+lowering. See the [typing specification](../../docs/compiler/TERLAN_CORE_TYPING_SPEC.md#monomorphic-opaque-construction-t-opaqueconstructor).
 These are executable checks and written arguments. No machine-checked
 soundness theorem is claimed.
 

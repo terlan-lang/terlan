@@ -1,13 +1,14 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Value.
+import vm.backend.NativeLink.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.{Assembler, Value}.
 import vm.backend.linux.{ChildProcess, Process, TestCoverage}.
-import vm.executable.CoveragePlan.
-import vm.executable.EntryPoint.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{CoveragePlan, EntryPoint, Program}.
+import vm.runtime.ExecutionPolicy.{EntryLimits, native_test_limits}.
 import vm.runtime.RuntimeValue.{StringValue}.
+import vm.runtime.TrapCode.
 
 /**
  * Fork one case at a time from the pristine entry frame. Every child
@@ -16,11 +17,51 @@ import vm.runtime.RuntimeValue.{StringValue}.
  */
 module vm.backend.linux.TestProcess.
 
-report(out: Assembler, message: String): Option[Assembler] ->
-    case Value.literal(out, Some(StringValue(message))) {
-        Some({next, value}) -> Some(Process.line(value.load(next), false));
-        None -> None
+literal(out: Assembler, message: String): Option[Assembler] ->
+    when { Some({next, value}) <- Value.literal(out, Some(StringValue(message))) } else { _ -> None };
+    Some(value.load(next)).
+
+/**
+ * The call pushed a return address above wait4's status word. For a
+ * normal exit byte 9 holds the code. Only the test stub exits 1.
+ * Native work includes comparisons and bulk operations as well as calls.
+ */
+exits(out: Assembler, reasons: List[{Int, String}]): Option[Assembler] ->
+    case reasons {
+        [] -> Some(out);
+        [{code, reason} | more] ->
+            let next = {-123, code};
+            let matched = out.emit([0x80, 0x7c, 0x24, 9, code]).branch([0x0f, 0x85], next);
+            when { Some(text) <- literal(matched, reason + " (exit ${code})") } else { _ -> None };
+            exits(Process.line(text, true).emit([0xc3]).label(next), more)
     }.
+
+/**
+ * One failure reporter per suite. Test the low seven bits before
+ * interpreting the exit byte. The core dump flag is not a signal bit.
+ * Keep unknown statuses numeric instead of guessing a trap.
+ */
+diagnose(out: Assembler): Option[Assembler] ->
+    let signal = {-2, 86};
+    let number = {-2, 87};
+    let named = Process.prefix(out.label({-2, 85}), true);
+    let normal = named.emit([0xf6, 0x44, 0x24, 8, 0x7f]).branch([0x0f, 0x85], signal);
+    when {
+        Some(other) <- exits(normal, [
+            {1, "[test.false] Returned false"},
+            {70, TrapCode.message(TrapCode.ARITHMETIC)},
+            {71, "[exec.fuel] Native test exhausted its work budget"},
+            {72, TrapCode.message(TrapCode.DEPTH)},
+            {75, TrapCode.message(TrapCode.LIMIT)},
+            {76, TrapCode.message(TrapCode.INDEX)},
+            {77, TrapCode.message(TrapCode.UTF8)}
+        ]);
+        Some(status) <- literal(other, "[test.exit] Native test exited with status ");
+        exited <- Process.prefix(status, true).emit([0x0f, 0xb6, 0x44, 0x24, 9]).branch([0xe9], number);
+        Some(killed) <- literal(exited.label(signal), "[test.signal] Native test terminated by signal ")
+    } else { _ -> None };
+    let cause = Process.prefix(killed, true).emit([0x8b, 0x44, 0x24, 8, 0x83, 0xe0, 0x7f]);
+    Some(Process.number_line(cause.label(number), true).emit([0xc3])).
 
 /**
  * The two private stack words contain wait status and the failure count.
@@ -34,26 +75,26 @@ run(out: Assembler, entry: EntryPoint): Option[Assembler] ->
     let done = {-114, out.position};
     let child = ChildProcess.split(out, parent);
     let result = child.emit([0x48, 0x83, 0xc4, 16]).branch([0xe8], entry.address);
-    let truth = result.emit([0x48, 0x83, 0xf8, 1]).branch([0x0f, 0x85], {-2, 80});
+    let truth = result.emit([0x48, 0x83, 0xf8, 1]).branch([0x0f, 0x85], {-2, 84});
     let exited = Process.terminate(truth, 0);
     let checked = ChildProcess.wait_for(exited.label(parent), wait);
     let passed = checked.emit([0x83, 0x3c, 0x24, 0]).branch([0x0f, 0x85], failed);
     let {origin, _} = entry.address;
     let name = "${origin} ${entry.name}";
     when {
-        Some(ok) <- report(passed, name + " = ok");
-        count <- ok.branch([0xe9], done).label(failed).emit([0x48, 0xff, 0x44, 0x24, 8]);
-        Some(bad) <- report(count, name + " = failed")
-    } else {
-        _ -> None
-    };
-    Some(bad.label(done)).
+        Some(ok) <- literal(passed, name + " = ok");
+        count <- Process.line(ok, false).branch([0xe9], done).label(failed).emit([0x48, 0xff, 0x44, 0x24, 8]);
+        Some(bad) <- literal(count, name + " = failed");
+        Some(prefix) <- literal(Process.line(bad, false), name + " ")
+    } else { _ -> None };
+    Some(prefix.branch([0xe8], {-2, 85}).label(done)).
 
 cases(program: Program, entries: List[EntryPoint], out: Assembler): Option[Assembler] ->
     case entries {
         [] -> Some(out);
         [entry | more] -> when {
             None <- entry.result;
+            None <- entry.exit_tag;
             Some(body) <- program.functions.get(entry.address);
             None <- body.owner;
             None <- body.writeback;
@@ -67,14 +108,17 @@ cases(program: Program, entries: List[EntryPoint], out: Assembler): Option[Assem
         cases(program, more, next)
     }.
 
-pub start(program: Program, space: Int, plan: CoveragePlan): Option[Assembler] ->
+pub start(program: Program, space: Int, plan: CoveragePlan, limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None): Option[Assembler] ->
     when {
         false <- program.entries.is_empty();
-        ready <- TestCoverage.prepare(Process.prepare(space, true), plan.declarations.length());
+        true <- native_test_limits(limits);
+        ready <- TestCoverage.prepare(Process.prepare(space, OutputTarget.LINUX_X86_64_TESTS, limits, native_link), plan.declarations.length());
         Some(done) <- cases(program, program.entries, ready.emit([0x6a, 0, 0x6a, 0]));
         Some(checked) <- TestCoverage.report(done, plan)
     } else {
         _ -> None
     };
     let result = checked.emit([0x48, 0x83, 0x7c, 0x24, 8, 0]).branch([0x0f, 0x85], {-2, 80});
-    Some(Process.finish(Process.terminate(result, 0))).
+    let rejected = Process.terminate(Process.terminate(result, 0).label({-2, 84}), 1);
+    when { Some(reporter) <- diagnose(rejected) } else { _ -> None };
+    Some(Process.finish(reporter)).

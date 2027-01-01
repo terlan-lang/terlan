@@ -12,24 +12,26 @@
  */
 module std.js.ObjectConstructor.
 
-pub opaque type ObjectConstructor.
+pub opaque type ObjectConstructor {
+    impl {
+        /**
+         * A reference to the prototype for a class of objects.
+         */
+        @compiler.intrinsic
+        pub prototype(): std.js.Object.
 
-/**
- * A reference to the prototype for a class of objects.
- */
-@compiler.intrinsic
-pub (receiver: ObjectConstructor) prototype(): std.js.Object.
+        /**
+         * Prevents the modification of attributes of existing properties, and prevents the addition of new properties.
+         * @param o Object on which to lock the attributes.
+         */
+        @compiler.intrinsic
+        pub seal[T](o: T): T.
 
-/**
- * Prevents the modification of attributes of existing properties, and prevents the addition of new properties.
- * @param o Object on which to lock the attributes.
- */
-@compiler.intrinsic
-pub (receiver: ObjectConstructor) seal[T](o: T): T.
-
-/**
- * Prevents the addition of new properties to an object.
- * @param o Object to make non-extensible.
- */
-@compiler.intrinsic
-pub (receiver: ObjectConstructor) prevent_extensions[T](o: T): T.
+        /**
+         * Prevents the addition of new properties to an object.
+         * @param o Object to make non-extensible.
+         */
+        @compiler.intrinsic
+        pub prevent_extensions[T](o: T): T.
+    }
+}.

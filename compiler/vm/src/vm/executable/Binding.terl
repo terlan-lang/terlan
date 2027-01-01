@@ -1,9 +1,7 @@
 import std.core.Option.{None, Option}.
-import vm.executable.FileResult.
-import vm.executable.JsonRead.
-import vm.executable.Primitive.{Primitive}.
-import vm.executable.ResultTags.
-import vm.executable.Variants.
+import vm.executable.NativeImport.{NativeBinding}.
+import vm.executable.Primitive.
+import vm.executable.{FileResult, JsonRead, ResultTags, Variants}.
 
 module vm.executable.Binding.
 
@@ -14,9 +12,11 @@ pub struct Binding {
     destination: Option[Int],
     result: Option[ResultTags],
     json: Option[JsonRead] = None,
-}.
+    external: Option[NativeBinding] = None,
 
-pub constructor Binding {
-    (op: Primitive, tags: Option[Variants], slot: Option[Int], file: Option[FileResult], result: Option[ResultTags]): Binding ->
-        Binding {operation: op, result, file, variants: tags, destination: if { op.writes() -> slot; _ -> None }}
+    impl {
+        pub constructor(op: Primitive, tags: Option[Variants], slot: Option[Int],
+            file: Option[FileResult], result: Option[ResultTags]) ->
+            Binding {operation: op, result, file, variants: tags, destination: if { Primitive.writes(op) -> slot; _ -> None }}.
+    }
 }.

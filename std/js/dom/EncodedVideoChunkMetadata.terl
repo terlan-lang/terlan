@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EncodedVideoChunkMetadata.
 
-pub opaque type EncodedVideoChunkMetadata.
-
-@compiler.intrinsic
-pub (receiver: EncodedVideoChunkMetadata) decoder_config(): std.core.Option[std.js.Dom.VideoDecoderConfig].
+pub opaque type EncodedVideoChunkMetadata {
+    impl {
+        @compiler.intrinsic
+        pub decoder_config(): std.core.Option[std.js.Dom.VideoDecoderConfig].
+    }
+}.

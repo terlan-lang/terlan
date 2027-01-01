@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreImportKind, CoreIntrinsicId, CoreModule, CoreRuntimeCapability, CoreType,
+    CoreExpr, CoreImportKind, CoreModule, CoreType,
 };
 
 pub(super) type Signature = Vec<CoreType>;
@@ -161,11 +161,6 @@ pub(super) fn annotate(expr: &mut CoreExpr, resolver: &HashMap<(String, usize), 
         }
         CoreExpr::Intrinsic(call) => {
             call.args.iter_mut().for_each(|arg| annotate(arg, resolver));
-            for index in runtime_string_list_arguments(&call.id) {
-                if let Some(argument) = call.args.get_mut(*index) {
-                    annotate_empty_argument(argument, &CoreType::List(Box::new(CoreType::String)));
-                }
-            }
         }
         CoreExpr::SqlQuery { parameters, .. } => {
             parameters
@@ -235,20 +230,6 @@ fn annotate_empty_argument(argument: &mut CoreExpr, expected: &CoreType) {
             *target_type = expected.clone();
         }
         _ => {}
-    }
-}
-
-fn runtime_string_list_arguments(id: &CoreIntrinsicId) -> &'static [usize] {
-    match id {
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextMany) => &[0],
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextTreeExcluding)
-        | CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryFilesRecursiveExcluding) => &[1],
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryFindNamedRecursiveExcluding) => {
-            &[2]
-        }
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::DirectoryCopyTreeExcluding) => &[2],
-        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextTreeMatching) => &[1, 2, 3],
-        _ => &[],
     }
 }
 

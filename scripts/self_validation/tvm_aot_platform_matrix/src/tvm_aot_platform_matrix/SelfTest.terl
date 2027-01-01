@@ -1,3 +1,5 @@
+import release_reports.PlatformMatrix.{Report, build_matrix, hosted_matrix_valid, json_equals, matrix_schema, official_repository}.
+import release_reports.Target.{Target, string_array, targets}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Option, String}.
@@ -6,12 +8,15 @@ import std.io.Console.{eprintln, println}.
 import std.io.Directory.
 import std.io.File.{read_text}.
 import std.system.Environment.
-import tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target, build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, host_target, hosted_matrix_valid, json_equals, json_string, load_json, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, stage_hosted_target, string_array, targets, workflow_contract, workflow_text_valid, write_json}.
+import tvm_aot_platform_matrix.CompilerWorkflow.
+import tvm_aot_platform_matrix.Core.{ProvenanceInput, host_target, json_string, load_json, native_setup_text_valid, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, source_preflight_text_valid, stage_hosted_target, workflow_contract, workflow_text_valid, write_json}.
 
 /**
  * Adversarial fixtures for the TVM AOT platform matrix contract.
  */
 module tvm_aot_platform_matrix.SelfTest.
+
+const FixtureCommit: String = "abcdef0123456789abcdef0123456789abcdef01".
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_platform_matrix.self_test]: ", message));
@@ -23,7 +28,7 @@ fixture_report(target: Target): Json ->
         put_target_artifact(
             identity,
             "self-test",
-            "self-test-revision",
+            FixtureCommit,
             "abababababababababababababababababababababababababababababababab",
             "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
             Json.array().push(Json.int(1)),
@@ -33,10 +38,10 @@ fixture_report(target: Target): Json ->
         artifact,
         Json.string("github-actions"),
         Json.string(official_repository()),
-        Json.string("terlan-lang/terlan/.github/workflows/ci.yml@refs/heads/main"),
+        Json.string("terlan-lang/terlan/.github/workflows/release.yml@refs/heads/main"),
         Json.int(100),
         Json.int(1),
-        Json.string("self-test-revision-full-sha"),
+        Json.string(FixtureCommit),
     ).
 
 reverse_reports(values: List[Report], reversed: List[Report]): List[Report] ->
@@ -50,7 +55,7 @@ fixture_reports_at(values: List[Target], reversed: List[Report]): List[Report] -
         [] -> reverse_reports(reversed, []);
         [target | rest] ->
             let value = fixture_report(target);
-            let entry = report(target.id, value);
+            let entry = Report(target.id, value);
             fixture_reports_at(rest, [entry | reversed])
     }.
 
@@ -60,7 +65,7 @@ fixture_reports(values: List[Target]): List[Report] ->
 host_row_round_trip(root: String): Bool ->
     let quality = root + "/target/quality";
     let path = quality + "/tvm-aot-platform-matrix-report.json";
-    let revision = "self-test-revision-full-sha";
+    let revision = FixtureCommit;
     when {
         Some(host) <- host_target();
         Some(matrix) <- build_matrix(fixture_reports(targets()));
@@ -81,8 +86,9 @@ host_row_round_trip(root: String): Bool ->
  */
 @test
 pub hosted_target_retains_validated_execution_evidence(): Bool ->
+    let root = ".terlan-matrix-host";
     when {
-        Ok(root) <- Directory.create_temporary("terlan-matrix-host")
+        Ok(_) <- Directory.create_new(root)
     } else {
         _ -> false
     };
@@ -97,12 +103,12 @@ replace_last_with(field: String, value: Json): Option[List[Report]] ->
         [one, two, three, four, five, six] ->
             Some(
                 [
-                    report(one.id, fixture_report(one)),
-                    report(two.id, fixture_report(two)),
-                    report(three.id, fixture_report(three)),
-                    report(four.id, fixture_report(four)),
-                    report(five.id, fixture_report(five)),
-                    report(six.id, fixture_report(six).put(field, value)),
+                    Report(one.id, fixture_report(one)),
+                    Report(two.id, fixture_report(two)),
+                    Report(three.id, fixture_report(three)),
+                    Report(four.id, fixture_report(four)),
+                    Report(five.id, fixture_report(five)),
+                    Report(six.id, fixture_report(six).put(field, value)),
                 ],
             );
         _ -> None
@@ -141,49 +147,66 @@ matrix_schema_valid(value: Json): Bool ->
 github_input(repository: String, run_id: String, commit: String): ProvenanceInput ->
     provenance_input(true, repository, "workflow", run_id, "1", commit).
 
+@test
+pub hosted_source_identity_requires_the_entire_commit(): Bool ->
+    let input = github_input(official_repository(), "100", FixtureCommit);
+    let prefix = "abcdef012345";
+    let invalid = "abcdef0123456789abcdef0123456789abcdef0g";
+    when {
+        Some(_) <- provenance(FixtureCommit, input);
+        None <- provenance("", input);
+        None <- provenance("a", input);
+        None <- provenance(prefix, input);
+        None <- provenance(prefix, input {commit_sha: prefix});
+        None <- provenance(invalid, input {commit_sha: invalid});
+        None <- provenance("abcdef0123456789abcdef0123456789abcdef02", input);
+        None <- provenance(FixtureCommit, input {run_id: "0"});
+        None <- provenance(FixtureCommit, input {run_attempt: "-1"})
+    } else { _ -> false };
+    matrix_accepts("run_attempt", Json.int(2)) and matrix_rejects("run_attempt", Json.int(0)).
+
 provenance_self_test(): Bool ->
-    let local = provenance("local-revision", provenance_input(false, "", "", "", "", ""));
+    let local = provenance(FixtureCommit, provenance_input(false, "", "", "", "", ""));
     if {
         not json_option_present(local) -> false;
         not json_option_present(
             provenance(
-                "self-test-revision",
-                github_input(official_repository(), "100", "self-test-revision-full-sha"),
+                FixtureCommit,
+                github_input(official_repository(), "100", FixtureCommit),
             ),
         ) -> false;
         json_option_present(
             provenance(
-                "self-test-revision",
-                github_input(official_repository(), "not-numeric", "self-test-revision-full-sha"),
+                FixtureCommit,
+                github_input(official_repository(), "not-numeric", FixtureCommit),
             ),
         ) -> false;
         json_option_present(
             provenance(
-                "self-test-revision",
-                github_input("fork/terlan", "100", "self-test-revision-full-sha"),
+                FixtureCommit,
+                github_input("fork/terlan", "100", FixtureCommit),
             ),
         ) -> false;
         _ -> not json_option_present(
             provenance(
-                "self-test-revision",
+                FixtureCommit,
                 github_input(official_repository(), "100", "unrelated-commit"),
             ),
         )
     }.
 
 self_test_assertions(
-    ci: String,
+    release: String,
     native_setup: String,
-    rust_setup: String,
     platform_runner: String,
     valid_matrix: Json,
     incomplete: List[Report],
 ): Bool ->
-    let normalized_ci = String.replace(ci, "\r\n", "\n");
-    let crlf_ci = String.replace(normalized_ci, "\n", "\r\n");
+    let normalized_release = String.replace(release, "\r\n", "\n");
+    let crlf_release = String.replace(normalized_release, "\n", "\r\n");
     let shared_aggregation =
         String.replace(
-            normalized_ci,
+            normalized_release,
             "make tvm-aot-platform-aggregate-check",
             "make release-hosted-validation-check",
         );
@@ -193,12 +216,12 @@ self_test_assertions(
             "make release-hosted-validation-check",
             "make unrelated-check",
         );
-    let missing_dispatch = String.replace(normalized_ci, "  workflow_dispatch:\n", "");
-    let wrong_runner = String.replace(normalized_ci, "runner: windows-11-arm", "runner: windows-2025");
-    let missing_row = String.replace(normalized_ci, "          - target: linux-x86_64\n", "");
+    let missing_dispatch = String.replace(normalized_release, "  workflow_dispatch:\n", "");
+    let wrong_runner = String.replace(normalized_release, "runner: windows-11-arm", "runner: windows-2025");
+    let missing_row = String.replace(normalized_release, "          - target: linux-x86_64\n", "");
     let missing_install =
         String.replace(
-            normalized_ci,
+            normalized_release,
             "        uses: ./.github/actions/setup-native-dependencies\n",
             "",
         );
@@ -218,23 +241,10 @@ self_test_assertions(
             "dc89fcdaa7071fbbf88b0755b799d69223240c28736924b4c30968c08e7e0b116c7e05ae98a9257be26a1dfb4aa70a628808a6b6018706bf857555c5b4335018",
             "unchecked",
         );
-    let missing_compiled_cache = String.replace(rust_setup, "target/release/deps", "target/release/omitted");
-    let missing_cache_preservation =
-        String.replace(
-            normalized_ci,
-            "cache-profile: compiler-suite-ready",
-            "cache-profile: omitted",
-        );
-    let missing_prepared_harness =
-        String.replace(
-            normalized_ci,
-            "TERLAN_RUST_SUITE_PREPARED_HARNESS",
-            "TERLAN_RUST_SUITE_OMITTED_HARNESS",
-        );
     let isolated_platform_runner = String.append(platform_runner, "\ntarget/self-validation/tvm-aot-platform-cargo");
     if {
         not workflow_contract() -> false;
-        not workflow_text_valid(crlf_ci) -> failure("workflow checker rejected Windows line endings");
+        not workflow_text_valid(crlf_release) -> failure("workflow checker rejected Windows line endings");
         not workflow_text_valid(shared_aggregation) -> failure("workflow checker rejected shared aggregation");
         workflow_text_valid(missing_aggregation) -> failure("workflow checker admitted missing aggregation");
         workflow_text_valid(missing_dispatch)
@@ -248,28 +258,23 @@ self_test_assertions(
             or native_setup_text_valid(missing_prefetch_retry)
             or native_setup_text_valid(missing_install_retry)
             or native_setup_text_valid(missing_flex_checksum) -> failure("native dependency checker admitted invalid input");
-        not compiled_cache_text_valid(rust_setup) -> failure("compiled cache action rejected valid input");
-        compiled_cache_text_valid(missing_compiled_cache) -> failure("compiled cache checker admitted incomplete inputs");
-        not compiled_cache_preservation_text_valid(normalized_ci) -> failure("compiled cache preservation rejected valid input");
-        compiled_cache_preservation_text_valid(missing_cache_preservation) -> failure("compiled cache preservation admitted incomplete inputs");
-        compiled_cache_preservation_text_valid(missing_prepared_harness) -> failure("compiled cache preservation admitted a missing prepared harness");
         not platform_runner_text_valid(platform_runner) -> failure("platform runner rejected the shared build target");
         platform_runner_text_valid(isolated_platform_runner) -> failure("platform runner admitted an isolated duplicate build target");
         not provenance_self_test() -> failure("provenance checker admitted invalid input");
         not matrix_schema_valid(valid_matrix) -> failure("valid matrix did not aggregate");
-        not hosted_matrix_valid(valid_matrix, "self-test-revision-full-sha") -> failure("hosted matrix rejected its exact candidate revision");
+        not hosted_matrix_valid(valid_matrix, FixtureCommit) -> failure("hosted matrix rejected its exact candidate revision");
         hosted_matrix_valid(valid_matrix, "unrelated-revision") -> failure("hosted matrix admitted another candidate revision");
         hosted_matrix_valid(
             valid_matrix.put("decision", Json.string("failure")),
-            "self-test-revision-full-sha",
+            FixtureCommit,
         ) -> failure("hosted matrix admitted changed aggregate metadata");
         hosted_matrix_valid(
             valid_matrix.put("targets", Json.array()),
-            "self-test-revision-full-sha",
+            FixtureCommit,
         ) -> failure("hosted matrix admitted an empty target set");
         hosted_matrix_valid(
             valid_matrix.put("targets", Json.array().push(Json.object())),
-            "self-test-revision-full-sha",
+            FixtureCommit,
         ) -> failure("hosted matrix admitted a malformed target row");
         matrix_present(incomplete) -> failure("incomplete executable checks passed");
         not matrix_rejects("decision", Json.string("skipped")) -> failure("skipped row passed");
@@ -289,18 +294,16 @@ self_test_assertions(
     }.
 
 self_test_with_matrix(
-    ci: String,
+    release: String,
     native_setup: String,
-    rust_setup: String,
     platform_runner: String,
     valid_matrix: Json,
 ): Bool ->
     case replace_last_with("executed_checks", string_array(["compiler-generated-image"])) {
         Some(incomplete) ->
             self_test_assertions(
-                ci,
+                release,
                 native_setup,
-                rust_setup,
                 platform_runner,
                 valid_matrix,
                 incomplete,
@@ -308,17 +311,16 @@ self_test_with_matrix(
         None -> failure("cannot construct incomplete fixture")
     }.
 
-self_test_with_ci(
-    ci: String,
+self_test_with_release(
+    release: String,
     native_setup: String,
-    rust_setup: String,
     platform_runner: String,
 ): Bool ->
     let fixture_targets = targets();
     let reports = fixture_reports(fixture_targets);
     case build_matrix(reports) {
         Some(valid_matrix) ->
-            self_test_with_matrix(ci, native_setup, rust_setup, platform_runner, valid_matrix);
+            self_test_with_matrix(release, native_setup, platform_runner, valid_matrix);
         None -> failure("cannot construct valid matrix fixture")
     }.
 
@@ -329,7 +331,6 @@ pub self_test(): Bool ->
         read_text(String.append(root, "/.github/workflows/source-preflight.yml")),
         read_text(String.append(root, "/.github/workflows/release.yml")),
         read_text(String.append(root, "/.github/actions/setup-native-dependencies/action.yml")),
-        read_text(String.append(root, "/.github/actions/setup-rust/action.yml")),
         read_text(
             String.append(
                 root,
@@ -338,12 +339,12 @@ pub self_test(): Bool ->
         ),
         read_text(String.append(root, "/Makefile")),
     } {
-        {Ok(ci), Ok(source_preflight), Ok(release), Ok(native_setup), Ok(rust_setup), Ok(platform_runner), Ok(makefile)} ->
+        {Ok(ci), Ok(source_preflight), Ok(release), Ok(native_setup), Ok(platform_runner), Ok(makefile)} ->
             let missing_compiler_evidence =
                 String.replace(
                     release,
-                    "name: Reuse exact Compiler CI evidence",
-                    "name: Omitted evidence",
+                    "run: bash scripts/ci/verify_compiler_run.sh",
+                    "run: true",
                 );
             let duplicate_preflight =
                 String.append(
@@ -373,8 +374,8 @@ pub self_test(): Bool ->
             let early_platform =
                 String.replace(
                     ci,
-                    "needs: [changes, source-preflight, check]",
-                    "needs: [changes, source-preflight]",
+                    "needs: source-preflight",
+                    "needs: missing",
                 );
             if {
                 not release_trigger_valid(release) -> failure("release workflow rejected exact Compiler CI evidence reuse");
@@ -383,9 +384,9 @@ pub self_test(): Bool ->
                 not source_preflight_text_valid(source_preflight, makefile) -> failure("source preflight rejected complete generated-artifact validation");
                 source_preflight_text_valid(drift_before_compiler, makefile) -> failure("source preflight admitted drift validation before compiler bootstrap");
                 source_preflight_text_valid(missing_clean_tree_assertion, makefile) -> failure("source preflight admitted incomplete generated-file comparison");
-                not compiler_before_platform_text_valid(ci) -> failure("compiler-first platform order rejected valid workflow");
-                compiler_before_platform_text_valid(early_platform) -> failure("compiler-first platform order admitted early platform validation");
-                _ -> self_test_with_ci(ci, native_setup, rust_setup, platform_runner)
+                not CompilerWorkflow.compiler(ci) -> failure("compiler-first platform order rejected valid workflow");
+                CompilerWorkflow.compiler(early_platform) -> failure("compiler-first platform order admitted early platform validation");
+                _ -> self_test_with_release(release, native_setup, platform_runner)
             };
         _ -> failure("cannot read platform workflow fixtures")
     }.

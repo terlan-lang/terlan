@@ -1,9 +1,8 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Rule.
+import vm.executable.{Instruction, Rule}.
 
 /**
  * Only calls whose result returns immediately may replace the active frame.
@@ -35,7 +34,7 @@ sequence(code: Map[Int, Instruction], ids: List[Int], sites: Set[Int]): Set[Int]
         [last] -> returning(code, last, sites);
         [id | more] ->
             let next = case code.get(id) {
-                Some(item) where item.op == Op.GUARD -> branches(code, item.arms, sites);
+                Some(item) where item.op == Op.GUARD -> branches(code, item.arms(), sites);
                 _ -> sites
             };
             sequence(code, more, next)
@@ -52,7 +51,8 @@ pub returning(code: Map[Int, Instruction], id: Int, sites: Set[Int]): Set[Int] -
                 _ -> sites
             };
             Op.CHOICE -> choices(code, item.inputs, sites);
-            Op.MATCH -> branches(code, item.arms, sites);
+            Op.MATCH -> branches(code, item.arms(), sites);
+            Op.LOCAL_MATCH -> branches(code, item.arms(), sites);
             Op.SEQUENCE -> sequence(code, item.inputs, sites);
             _ -> sites
         };

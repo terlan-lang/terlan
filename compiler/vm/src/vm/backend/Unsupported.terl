@@ -1,0 +1,21 @@
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * An emission failure can be reported from a saved program without a
+ * source tree. The compiler can additionally resolve the module address
+ * and byte range against its original source snapshot.
+ */
+module vm.backend.Unsupported.
+
+pub struct Unsupported {
+    message: String,
+    site: Option[{{Int, Int}, Int, Int}] = None,
+
+    impl {
+        pub describe(): String ->
+            case site {
+                None -> message;
+                Some({{origin, function}, start, stop}) -> message + " at ${origin}/${function} bytes ${start}..${stop}"
+            }.
+    }
+}.

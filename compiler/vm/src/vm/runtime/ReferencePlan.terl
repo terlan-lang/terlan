@@ -1,14 +1,14 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.References.
-import vm.executable.Function.
-import vm.executable.FunctionTable.
 import vm.executable.Instruction.{Instruction, literal_provider}.
-import vm.executable.Provider.{Provider}.
 import vm.executable.Program.{entry_budget}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, FunctionTable}.
 import vm.runtime.Closure.
 import vm.runtime.Ownership.{managed, payload_items}.
-import vm.runtime.RuntimeValue.{RuntimeValue, StringValue, VariantValue}.
+import vm.runtime.RuntimeValue.{MapValue, RuntimeValue, SetValue, StringValue, VariantValue, single_field}.
 
 /**
  * Number references only within an isolated handoff. A literal may also
@@ -29,12 +29,12 @@ pub struct ReferencePlan {
 literals(code: Iterator[{Int, Instruction}], items: List[RuntimeValue]): List[RuntimeValue] ->
     case code.next() {
         None -> items;
-        Some({value: {_, item}, next}) -> case item.constant {
+        Some(Step({_, item}, next)) -> case item.constant {
             Some(value) -> case value {
                 StringValue(_) -> (items.push(value); literals(next, items));
-                VariantValue(_, fields) where literal_provider(fields.single()) != Provider.ORDINARY -> (
+                VariantValue(_, fields) where literal_provider(single_field(fields)) != Provider.ORDINARY -> (
                     items.push(value);
-                    case fields.single() {
+                    case single_field(fields) {
                         Some(inner) where managed(inner) -> (items.push(inner); literals(next, items));
                         _ -> literals(next, items)
                     });
@@ -47,11 +47,22 @@ literals(code: Iterator[{Int, Instruction}], items: List[RuntimeValue]): List[Ru
 constants(bodies: Iterator[{{Int, Int}, Function}], items: List[RuntimeValue]): List[RuntimeValue] ->
     case bodies.next() {
         None -> items;
-        Some({value: {_, body}, next}) -> constants(next, literals(body.code.iterator(), items))
+        Some(Step({_, body}, next)) -> constants(next, literals(body.code.iterator(), items))
     }.
 
 pub anchors(functions: FunctionTable): List[RuntimeValue] ->
     constants(functions.iterator(), []).
+
+/**
+ * The backing sequence is one managed reference, even if a separate
+ * binding also names it. Its wrapper adds no guest nesting level.
+ */
+children(item: RuntimeValue, depth: Int): {List[RuntimeValue], Int} ->
+    case item {
+        MapValue(data) -> {[data.view()], depth};
+        SetValue(data) -> {[data.view()], depth};
+        _ -> {payload_items(item, entry_budget().fuel), depth - 1}
+    }.
 
 /**
  * Traverse in wire order. Prior capture checks bound the total visits.
@@ -65,14 +76,15 @@ walk(values: List[RuntimeValue], items: List[RuntimeValue], depth: Int): Option[
         [head | more] where not managed(head) -> walk(more, items, depth);
         [head | more] ->
             let _slot = items.push(head);
-            when { Some(all) <- walk(payload_items(head, entry_budget().fuel), items, depth - 1) } else { _ -> None };
+            let {nested, remaining} = children(head, depth);
+            when { Some(all) <- walk(nested, items, remaining) } else { _ -> None };
             walk(more, all, depth)
     }.
 
 slots(pending: Iterator[{Int, RuntimeValue}], items: List[RuntimeValue]): Option[List[RuntimeValue]] ->
     case pending.next() {
         None -> Some(items);
-        Some({value: {_, item}, next}) -> when { Some(all) <- walk([item], items, 128) } else { _ -> None };
+        Some(Step({_, item}, next)) -> when { Some(all) <- walk([item], items, 128) } else { _ -> None };
             slots(next, all)
     }.
 
@@ -102,7 +114,7 @@ pub valid_roots(items: List[RuntimeValue]): Bool ->
     case items {
         [] -> true;
         [StringValue(_) | more] -> valid_roots(more);
-        [VariantValue(_, fields) | more] -> literal_provider(fields.single()) != Provider.ORDINARY and valid_roots(more);
+        [VariantValue(_, fields) | more] -> literal_provider(single_field(fields)) != Provider.ORDINARY and valid_roots(more);
         _ -> false
     }.
 
@@ -118,7 +130,8 @@ span_items(items: List[RuntimeValue], count: Int): Int ->
     }.
 
 pub span(item: RuntimeValue): Int ->
-    span_items(payload_items(item, entry_budget().fuel), 1).
+    let {nested, _} = children(item, 1);
+    span_items(nested, 1).
 
 pub plan(callback: Closure, roots: List[RuntimeValue]): Option[ReferencePlan] ->
     let start = roots.length();

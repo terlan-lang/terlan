@@ -1,19 +1,97 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Executable.{from_input}.
+import frontend.fixtures.Executable.{Images, from_input, from_text}.
 import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
 import std.collections.Set.
-import std.core.Option.{Some}.
-import std.core.Result.{Ok, Result}.
-import std.test.Fixture.{Stage, run as verify}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.{Directory, File}.
+import std.test.Fixture.{Ready, Stage, run as verify}.
 import std.vm.Execution.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.Launch.
+import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.runtime.PublicationTest.
+
+interrupted(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/io/TemporaryTrap.terl", "temporary_trap").
+
+/**
+ * The marker lives in a separate host directory. Its two paths prove
+ * creation succeeded before the trap. An absent marker is a failure.
+ */
+interrupted_at(program: Program, fuel: Int, quantum: Int, cancel: Option[Int], expected: TrapCode): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(parent) <- Directory.create_temporary("owner-")
+    } else { _ -> false };
+    let marker = parent + "/roots";
+    let launch = Launch([marker], Set({FilePermission.TEMPORARY_PUBLISH, "lease-"}, {FilePermission.CREATE, marker}));
+    let report = program.run_sliced(entry.address, launch, fuel, 128, 65536, quantum, cancel);
+    let marker_data = File.read_text_bounded(marker, 8192);
+    let removed = Directory.remove_all(parent);
+    when {
+        Err(issue) <- report.result;
+        Ok(text) <- marker_data;
+        [first, second] <- text.split("\n");
+        Ok(_) <- removed
+    } else { _ -> false };
+    issue.issue.code == expected and first != second and not File.exists(first) and not File.exists(second).
+
+@test
+pub fuel_traps_cleanup_roots_from_the_current_and_previous_slices(): Bool ->
+    verify(interrupted(), (input) ->
+        when {
+            Ok(program) <- input;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes)
+        } else { _ -> false };
+        if {
+            Execution.supports_isolation() ->
+                interrupted_at(program, 200, 4096, None, TrapCode.FUEL)
+                    and interrupted_at(copy, 5000, 4096, None, TrapCode.FUEL)
+                    and interrupted_at(copy, 5000, 200, Some(1), TrapCode.CANCELLED);
+            _ -> denied_without_host(copy)
+        }).
+
+denied_without_host(program: Program): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 10000, 128, 65536)
+    } else { _ -> false };
+    not done.passed_test().
+
+child_failure(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/io/TemporaryChild.terl", "temporary_child").
+
+child_resumes(program: Program): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(parent) <- Directory.create_temporary("owner-")
+    } else { _ -> false };
+    let marker = parent + "/root";
+    let launch = Launch([marker], Set({FilePermission.TEMPORARY_PUBLISH, "lease-"}, {FilePermission.CREATE, marker}));
+    let result = program.execute_with(entry.address, launch, 10000, 128, 65536);
+    let removed = Directory.remove_all(parent);
+    when { Ok(done) <- result; Ok(_) <- removed } else { _ -> false };
+    done.passed_test().
+
+@test
+pub isolated_child_failure_preserves_the_launch_directory_grant(): Bool ->
+    verify(child_failure(), (input) ->
+        when {
+            Ok(program) <- input;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes)
+        } else { _ -> false };
+        if {
+            Execution.supports_isolation() -> child_resumes(program) and child_resumes(copy);
+            _ -> denied_without_host(copy)
+        }).
 
 replace(): Stage[Result[Program, Failure]] ->
     from_input("../programs/inputs/io/Replace.terl", "replace_bytes").
@@ -51,6 +129,57 @@ pub only_live_temporary_roots_authorize_new_destinations(): Bool ->
             Ok(denied) <- copy.execute_with(entry.address, plain, 10000, 64, 65536);
             Ok(done) <- program.execute_with(entry.address, granted, 10000, 64, 65536);
             Ok(saved) <- copy.execute_with(entry.address, granted, 10000, 64, 65536)
+        } else { _ -> false };
+        not denied.passed_test() and done == saved and if {
+            Execution.supports_isolation() -> done.passed_test();
+            _ -> done == denied
+        }).
+
+unowned_leaf(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/io/Delete.terl", "unowned_leaf").
+
+@test
+pub deleting_an_unowned_leaf_fails_before_the_path_is_probed(): Bool ->
+    verify(unowned_leaf(), (input) ->
+        let args = ["/dev/null/old", "denied"];
+        let granted = Launch(args, Set({FilePermission.TEMPORARY_DELETE, "rotate-/old"}));
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Ok(plain) <- program.execute_with(entry.address, Launch(args), 10000, 64, 65536);
+            Ok(other) <- copy.execute_with(entry.address, granted, 10000, 64, 65536)
+        } else { _ -> false };
+        plain.passed_test() and other == plain).
+
+rotation(): Stage[Option[Images]] ->
+    let path = "../programs/inputs/io/TemporaryDelete.terl";
+    case File.read_text_bounded(path, 4096) {
+        Ok(source) -> from_text(path, source, "temporary_rotation");
+        _ -> Ready(() -> None)
+    }.
+
+/**
+ * Replay rotation in fresh directories. The guest verifies that only
+ * the first root for this prefix permits removing the selected leaf.
+ */
+@test
+pub file_rotation_requires_a_separate_grant_bound_to_the_first_root(): Bool ->
+    verify(rotation(), (input) ->
+        let write = Set({FilePermission.TEMPORARY_PUBLISH, "rotate-"}, {FilePermission.TEMPORARY_PUBLISH, "other-"});
+        let plain = Launch(["rotate"], write);
+        let rights = write;
+        let _leaf = rights.add({FilePermission.TEMPORARY_DELETE, "rotate-/old"});
+        let granted = Launch(["rotate"], rights);
+        when {
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
+            [entry] <- program.entries;
+            Ok(denied) <- copy.execute_with(entry.address, plain, 20000, 128, 131072);
+            Ok(done) <- program.execute_with(entry.address, granted, 20000, 128, 131072);
+            Ok(saved) <- copy.execute_with(entry.address, granted, 20000, 128, 131072)
         } else { _ -> false };
         not denied.passed_test() and done == saved and if {
             Execution.supports_isolation() -> done.passed_test();

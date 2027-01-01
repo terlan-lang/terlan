@@ -5,7 +5,7 @@ mod resolve;
 use super::args::dispatch_resource_error;
 use super::io::{failure, success, timeout};
 use super::{DispatchError, NativeBoundaryBridgeValue as Bridge};
-use crate::runtime::native_image::control::process::Operation;
+use crate::runtime::native_image::control::tcp::Operation;
 use crate::terlan_native_boundary::resource::{ResourceStore, ResourceValue, Socket};
 use mio::net::{TcpListener, TcpStream};
 use mio::{Interest, Registry, Token};

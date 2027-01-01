@@ -20,22 +20,24 @@ module std.js.Dom.OVR_multiview2.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OVR_multiview2)
  */
-pub opaque type OVR_multiview2.
-
-/**
- * The **`OVR_multiview2.framebufferTextureMultiviewOVR()`** method of the WebGL API attaches a multiview texture to a WebGLFramebuffer.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OVR_multiview2/framebufferTextureMultiviewOVR)
- */
-@compiler.intrinsic
-pub (receiver: OVR_multiview2) framebuffer_texture_multiview_ovr(
-    target_: GLenum,
-    attachment: GLenum,
-    texture: Option[WebGLTexture],
-    level: GLint,
-    base_view_index: GLint,
-    num_views: GLsizei,
-): Unit.
+pub opaque type OVR_multiview2 {
+    impl {
+        /**
+         * The **`OVR_multiview2.framebufferTextureMultiviewOVR()`** method of the WebGL API attaches a multiview texture to a WebGLFramebuffer.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OVR_multiview2/framebufferTextureMultiviewOVR)
+         */
+        @compiler.intrinsic
+        pub framebuffer_texture_multiview_ovr(
+            target_: GLenum,
+            attachment: GLenum,
+            texture: Option[WebGLTexture],
+            level: GLint,
+            base_view_index: GLint,
+            num_views: GLsizei,
+        ): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

@@ -5,7 +5,6 @@ import frontend.syntax.Syntax.{defaults}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import std.io.File.{BytesWritePlan}.
 import std.io.{Console, File}.
 import std.system.Arguments.
 import std.vm.{Bytes, Execution}.
@@ -113,7 +112,7 @@ live(inputs: List[String], source: String, path: String, intervals: List[{String
     when {
         Ok({_, _, driver}) <- host.project(inputs);
         Some(data) <- ImageEncoder.encode(driver, false);
-        Ok(_) <- File.write_bytes_many([BytesWritePlan(path + ".driver", data)])
+        Ok(_) <- File.write_bytes_many([File.BytesWritePlan(path + ".driver", data)])
     } else {
         _ -> Bytes.from_utf8("")
     };

@@ -1,0 +1,131 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.net.uri.IdnaMapping.{info, normalize}.
+import std.net.uri.Punycode.
+
+module std.net.uri.Domain.
+
+scan(text: String, i: Int, domain: Bool): Bool ->
+    when { true <- i < text.byte_size() } else { _ -> false };
+    let b = text.utf8_byte_at(i);
+    if {
+        b == 0 or b == 9 or b == 10 or b == 13 or b == 32 or b == 35 or b == 47 or b == 58
+            or b == 60 or b == 62 or b == 63 or b == 64 or (b >= 91 and b <= 94) or b == 124 -> true;
+        domain and (b < 32 or b == 37 or b == 127) -> true;
+        _ -> scan(text, i + 1, domain)
+    }.
+
+pub forbidden(text: String, domain: Bool): Bool -> scan(text, 0, domain).
+
+ordinary(text: String, i: Int): Bool ->
+    if {
+        i == text.byte_size() -> true;
+        text.utf8_byte_at(i) >= 128 -> false;
+        _ -> ordinary(text, i + 1)
+    }.
+
+/**
+ * Unicode label properties share one lookup. Bits 0..2 identify the
+ * direction class, bit 3 marks combining characters, and bits 4..6
+ * describe transparent, left-joining and right-joining characters.
+ */
+joining(points: List[Int], mask: Int): Bool ->
+    case points {
+        [] -> false;
+        [point | more] ->
+            let flags = info(point);
+            if { (flags & 16) != 0 -> joining(more, mask); _ -> (flags & mask) != 0 }
+    }.
+
+context(points: List[Int], before: List[Int]): Bool ->
+    case points {
+        [] -> true;
+        [point | more] where point == 0x200c or point == 0x200d ->
+            when { [prior | _] <- before } else { _ -> false };
+            if {
+                ((info(prior) >> 8) & 255) == 9 -> context(more, [point | before]);
+                point == 0x200c and joining(before, 32) and joining(more, 64) -> context(more, [point | before]);
+                _ -> false
+            };
+        [point | more] -> context(more, [point | before])
+    }.
+
+/**
+ * RFC 5893 applies to every label if any label uses a right-to-left
+ * character or an Arabic number. Keep the last non-mark class and
+ * reject a mix of European and Arabic numbers in a single RTL label.
+ */
+direction(points: List[Int], rtl: Bool, last: Int, number: Int): Bool ->
+    when { [point | more] <- points } else {
+        _ -> last == 4 or (rtl and (last == 2 or last == 3)) or (not rtl and last == 1)
+    };
+    let kind = info(point) & 7;
+    let numeric = kind == 3 or kind == 4;
+    if {
+        kind == 6 or (rtl and kind == 1) or (not rtl and (kind == 2 or kind == 3)) -> false;
+        numeric and number != 0 and number != kind -> false;
+        _ -> direction(more, rtl, if { kind == 5 -> last; _ -> kind }, if { numeric -> kind; _ -> number })
+    }.
+
+check_domain(labels: List[List[Int]]): Bool ->
+    case labels {
+        [] -> true;
+        [[] | more] -> check_domain(more);
+        [[point | rest] | more] ->
+            let first = info(point) & 7;
+            (first == 1 or first == 2) and direction(rest, first == 2, first, 0) and check_domain(more)
+    }.
+
+bidi(points: List[Int]): Bool ->
+    when { [point | more] <- points } else { _ -> false };
+    let kind = info(point) & 7;
+    if { kind == 2 or kind == 3 -> true; _ -> bidi(more) }.
+
+label(points: List[Int]): Option[List[Int]] ->
+    case points {
+        [120, 110, 45, 45 | tail] ->
+            when {
+                true <- [ch | ch <- tail, ch >= 128].is_empty();
+                Some(decoded) <- Punycode.decode(tail);
+                Some(canonical) <- normalize(decoded);
+                true <- canonical == decoded and not [ch | ch <- decoded, ch >= 128].is_empty()
+            } else { _ -> None };
+            Some(decoded);
+        _ -> Some(points)
+    }.
+
+labels(points: List[Int], current: List[Int], seen: List[List[Int]], output: List[String], check: Bool): Option[String] ->
+    case points {
+        [point | more] where point != 46 ->
+            let _added = current.push(point);
+            labels(more, current, seen, output, check);
+        _ ->
+            when {
+                Some(value) <- label(current);
+                true <- value.is_empty() or (info(value[0]) & 8) == 0;
+                true <- context(value, []);
+                Some(ascii) <- Punycode.encode(value);
+                false <- forbidden(ascii, true) or ascii.contains(".")
+            } else { _ -> None };
+            let _seen = seen.push(value);
+            let _added = output.push(ascii);
+            let required = check or bidi(value);
+            case points {
+                [_ | more] -> labels(more, [], seen, output, required);
+                [] where required and not check_domain(seen) -> None;
+                [] -> Some(String.join(output, "."))
+            }
+    }.
+
+pub ascii(text: String): Option[String] ->
+    when { false <- text == "" } else { _ -> None };
+    let simple = ordinary(text, 0);
+    let lower = if { simple -> text.lowercase(); _ -> text };
+    // Apply the URL deny list after normalization. For example, a less
+    // than sign followed by U+0338 forms a single permitted scalar.
+    when { false <- simple and not lower.contains("xn--") } else {
+        _ -> if { forbidden(lower, true) -> None; _ -> Some(lower) }
+    };
+    when { Some(points) <- normalize(lower.codepoints()) } else { _ -> None };
+    labels(points, [], [], [], false).

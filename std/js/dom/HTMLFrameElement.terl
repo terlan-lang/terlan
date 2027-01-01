@@ -19,78 +19,80 @@ module std.js.Dom.HTMLFrameElement.
 /**
  * @deprecated
  */
-pub opaque type HTMLFrameElement.
+pub opaque type HTMLFrameElement {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub content_document(): Option[std.js.Dom.Document].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) content_document(): Option[std.js.Dom.Document].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub content_window(): Option[std.js.Dom.WindowProxy].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) content_window(): Option[std.js.Dom.WindowProxy].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub frame_border(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) frame_border(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub long_desc(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) long_desc(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub margin_height(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) margin_height(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub margin_width(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) margin_width(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) name(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub no_resize(): Bool.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) no_resize(): Bool.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub scrolling(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) scrolling(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub src(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) src(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLFrameElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaCapabilitiesDecodingInfo.
 
-pub opaque type MediaCapabilitiesDecodingInfo.
-
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesDecodingInfo) key_system_access(): std.core.Option[std.js.Dom.MediaKeySystemAccess].
+pub opaque type MediaCapabilitiesDecodingInfo {
+    impl {
+        @compiler.intrinsic
+        pub key_system_access(): std.core.Option[std.js.Dom.MediaKeySystemAccess].
+    }
+}.

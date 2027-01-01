@@ -14,13 +14,15 @@ import std.js.Dom.{CSSNumericValue}.
  */
 module std.js.Dom.CSSMathClamp.
 
-pub opaque type CSSMathClamp.
+pub opaque type CSSMathClamp {
+    impl {
+        @compiler.intrinsic
+        pub lower(): CSSNumericValue.
 
-@compiler.intrinsic
-pub (receiver: CSSMathClamp) lower(): CSSNumericValue.
+        @compiler.intrinsic
+        pub upper(): CSSNumericValue.
 
-@compiler.intrinsic
-pub (receiver: CSSMathClamp) upper(): CSSNumericValue.
-
-@compiler.intrinsic
-pub (receiver: CSSMathClamp) value(): CSSNumericValue.
+        @compiler.intrinsic
+        pub value(): CSSNumericValue.
+    }
+}.

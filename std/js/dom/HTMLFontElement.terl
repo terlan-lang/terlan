@@ -22,45 +22,47 @@ module std.js.Dom.HTMLFontElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement)
  */
-pub opaque type HTMLFontElement.
+pub opaque type HTMLFontElement {
+    impl {
+        /**
+         * The obsolete **`HTMLFontElement.color`** property is a string that reflects the `color` HTML attribute, containing either a named color or a color specified in the hexadecimal #RRGGBB format.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/color)
+         */
+        @compiler.intrinsic
+        pub color(): JsString.
 
-/**
- * The obsolete **`HTMLFontElement.color`** property is a string that reflects the `color` HTML attribute, containing either a named color or a color specified in the hexadecimal #RRGGBB format.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/color)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFontElement) color(): JsString.
+        /**
+         * The obsolete **`HTMLFontElement.face`** property is a string that reflects the `face` HTML attribute, containing a comma-separated list of one or more font names.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/face)
+         */
+        @compiler.intrinsic
+        pub face(): JsString.
 
-/**
- * The obsolete **`HTMLFontElement.face`** property is a string that reflects the `face` HTML attribute, containing a comma-separated list of one or more font names.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/face)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFontElement) face(): JsString.
+        /**
+         * The obsolete **`HTMLFontElement.size`** property is a string that reflects the `size` HTML attribute.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/size)
+         */
+        @compiler.intrinsic
+        pub size(): JsString.
 
-/**
- * The obsolete **`HTMLFontElement.size`** property is a string that reflects the `size` HTML attribute.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFontElement/size)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFontElement) size(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLFontElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLFontElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

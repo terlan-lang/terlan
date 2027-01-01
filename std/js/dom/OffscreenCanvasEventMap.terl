@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.OffscreenCanvasEventMap.
 
-pub opaque type OffscreenCanvasEventMap.
+pub opaque type OffscreenCanvasEventMap {
+    impl {
+        @compiler.intrinsic
+        pub contextlost(): Event.
 
-@compiler.intrinsic
-pub (receiver: OffscreenCanvasEventMap) contextlost(): Event.
-
-@compiler.intrinsic
-pub (receiver: OffscreenCanvasEventMap) contextrestored(): Event.
+        @compiler.intrinsic
+        pub contextrestored(): Event.
+    }
+}.

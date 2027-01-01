@@ -20,23 +20,25 @@ module std.js.Dom.MediaCapabilities.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaCapabilities)
  */
-pub opaque type MediaCapabilities.
+pub opaque type MediaCapabilities {
+    impl {
+        /**
+         * The **`decodingInfo()`** method of the MediaCapabilities interface returns a promise that fulfils with information about how well the user agent can decode/display media with a given configuration.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaCapabilities/decodingInfo)
+         */
+        @compiler.intrinsic
+        pub decoding_info(configuration: MediaDecodingConfiguration): Promise[MediaCapabilitiesDecodingInfo].
 
-/**
- * The **`decodingInfo()`** method of the MediaCapabilities interface returns a promise that fulfils with information about how well the user agent can decode/display media with a given configuration.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaCapabilities/decodingInfo)
- */
-@compiler.intrinsic
-pub (receiver: MediaCapabilities) decoding_info(configuration: MediaDecodingConfiguration): Promise[MediaCapabilitiesDecodingInfo].
-
-/**
- * The **`encodingInfo()`** method of the MediaCapabilities interface returns a promise that fulfills with the tested media configuration's capabilities for encoding media.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaCapabilities/encodingInfo)
- */
-@compiler.intrinsic
-pub (receiver: MediaCapabilities) encoding_info(configuration: MediaEncodingConfiguration): Promise[MediaCapabilitiesEncodingInfo].
+        /**
+         * The **`encodingInfo()`** method of the MediaCapabilities interface returns a promise that fulfills with the tested media configuration's capabilities for encoding media.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaCapabilities/encodingInfo)
+         */
+        @compiler.intrinsic
+        pub encoding_info(configuration: MediaEncodingConfiguration): Promise[MediaCapabilitiesEncodingInfo].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

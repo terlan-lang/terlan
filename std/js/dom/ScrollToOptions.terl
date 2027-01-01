@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ScrollToOptions.
 
-pub opaque type ScrollToOptions.
+pub opaque type ScrollToOptions {
+    impl {
+        @compiler.intrinsic
+        pub left(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ScrollToOptions) left(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ScrollToOptions) top(): Option[JsNumber].
+        @compiler.intrinsic
+        pub top(): Option[JsNumber].
+    }
+}.

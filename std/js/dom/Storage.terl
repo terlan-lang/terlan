@@ -21,52 +21,54 @@ module std.js.Dom.Storage.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage)
  */
-pub opaque type Storage.
+pub opaque type Storage {
+    impl {
+        /**
+         * The **`length`** read-only property of the `Storage` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** read-only property of the `Storage` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/length)
- */
-@compiler.intrinsic
-pub (receiver: Storage) length(): JsNumber.
+        /**
+         * The **`clear()`** method of the Storage interface clears all keys stored in a given `Storage` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): Unit.
 
-/**
- * The **`clear()`** method of the Storage interface clears all keys stored in a given `Storage` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/clear)
- */
-@compiler.intrinsic
-pub (receiver: Storage) clear(): Unit.
+        /**
+         * The **`getItem()`** method of the Storage interface, when passed a key name, will return that key's value, or `null` if the key does not exist, in the given `Storage` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/getItem)
+         */
+        @compiler.intrinsic
+        pub get_item(key: JsString): Option[JsString].
 
-/**
- * The **`getItem()`** method of the Storage interface, when passed a key name, will return that key's value, or `null` if the key does not exist, in the given `Storage` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/getItem)
- */
-@compiler.intrinsic
-pub (receiver: Storage) get_item(key: JsString): Option[JsString].
+        /**
+         * The **`key()`** method of the Storage interface, when passed a number n, returns the name of the nth key in a given `Storage` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/key)
+         */
+        @compiler.intrinsic
+        pub key(index: JsNumber): Option[JsString].
 
-/**
- * The **`key()`** method of the Storage interface, when passed a number n, returns the name of the nth key in a given `Storage` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/key)
- */
-@compiler.intrinsic
-pub (receiver: Storage) key(index: JsNumber): Option[JsString].
+        /**
+         * The **`removeItem()`** method of the Storage interface, when passed a key name, will remove that key from the given `Storage` object if it exists.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/removeItem)
+         */
+        @compiler.intrinsic
+        pub remove_item(key: JsString): Unit.
 
-/**
- * The **`removeItem()`** method of the Storage interface, when passed a key name, will remove that key from the given `Storage` object if it exists.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/removeItem)
- */
-@compiler.intrinsic
-pub (receiver: Storage) remove_item(key: JsString): Unit.
-
-/**
- * The **`setItem()`** method of the Storage interface, when passed a key name and value, will add that key to the given `Storage` object, or update that key's value if it already exists.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/setItem)
- */
-@compiler.intrinsic
-pub (receiver: Storage) set_item(key: JsString, value: JsString): Unit.
+        /**
+         * The **`setItem()`** method of the Storage interface, when passed a key name and value, will add that key to the given `Storage` object, or update that key's value if it already exists.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Storage/setItem)
+         */
+        @compiler.intrinsic
+        pub set_item(key: JsString, value: JsString): Unit.
+    }
+}.

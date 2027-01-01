@@ -4,7 +4,8 @@ import std.core.Option.{None, Some}.
 import std.core.{Option, String, Unit}.
 import std.data.Json.{JsonEncodable, encode, to_string as json_to_string}.
 import std.http.Cookies.{Jar, delete_header, headers, set_header, set_header_with_options}.
-import std.template.Template.{to_string as html_to_string}.
+import std.http.HeaderSyntax.
+import std.template.Template.{Html}.
 
 /**
  * Portable HTTP response contract.
@@ -143,45 +144,248 @@ pub struct Response {
     #chunks: List[String],
     #chunk_size: Int,
     #max_pending_writes: Int,
+
+    impl {
+        /**
+         * Builds an empty HTTP 200 response with the standard response headers.
+         */
+        pub constructor {
+            (): Response ->
+                text("")
+        }.
+
+        /**
+         * Returns the configured HTTP status without sending the response.
+         */
+        pub status_code(): Int ->
+            #status.
+
+        /**
+         * Returns the configured content type without sending the response.
+         */
+        pub content_type(): String ->
+            #content_type.
+
+        /**
+         * Returns stored header values in order, matching names case-insensitively.
+         */
+        pub header_values(name: String): List[String] ->
+            matching_header_values(#default_headers.concat(#headers), name.lowercase()).
+
+        /**
+         * Returns a buffered text, HTML, or JSON body; file and stream bodies are absent.
+         */
+        pub body_text(): Option[String] ->
+            if {
+                #kind == 0 or #kind == 1 or #kind == 2 -> Some(#payload);
+                _ -> None
+            }.
+
+        /**
+         * Replaces the body and content type while preserving the configured status and headers.
+         */
+        pub json(value: JsonEncodable): Response ->
+            json_payload(json_to_string(encode(value))).
+
+        json_payload(payload: String): Response ->
+            update(
+                json_text(payload, #status),
+                #status,
+                #default_headers,
+                #headers,
+            ).
+
+        /**
+         * Check handler output before admitting it, including bodies omitted by HEAD.
+         * Framing and the content type belong to the transport.
+         */
+        pub admissible(): Bool ->
+            #status >= 100 and #status <= 599
+                and (#kind != 5 or (#chunk_size > 0 and #max_pending_writes > 0))
+                and HeaderSyntax.value(#content_type)
+                and allowed_headers(#headers).
+
+        snapshot(): Response ->
+            Response {
+                #kind: #kind, #payload: #payload, #status: #status, #content_type: #content_type,
+                #default_headers: #default_headers, #headers: #headers, #chunks: #chunks,
+                #chunk_size: #chunk_size, #max_pending_writes: #max_pending_writes,
+            }.
+
+        /**
+         * Set the status while preserving the response body and headers.
+         */
+        pub status(code: Int): Unit ->
+            #status = code.
+
+        /**
+         * Append a header, replacing the default cache policy when supplied.
+         */
+        pub header(name: String, value: String): Unit ->
+            let defaults = if {
+                name.lowercase() == "cache-control" -> without_cache_default(#default_headers);
+                _ -> #default_headers
+            };
+            #default_headers = defaults;
+            #headers = #headers.concat([{name, value}]).
+
+        /**
+         * Set the status and return the updated response for chaining.
+         */
+        pub with_status(code: Int): Response ->
+            status(code);
+            snapshot().
+
+        /**
+         * Append a header and return the updated response for chaining.
+         */
+        pub with_header(name: String, value: String): Response ->
+            header(name, value);
+            snapshot().
+
+        /**
+         * Apply frame, referrer, content type and transport policy in order.
+         */
+        pub security_headers(policy: SecurityHeaders): Response ->
+            header("X-Frame-Options", frame_options_header(policy.frame_options));
+            header("Referrer-Policy", referrer_policy_header(policy.referrer_policy));
+            let _type = optional_content_type_options_header(policy.content_type_options);
+            optional_hsts_header(policy.hsts_max_age, policy.hsts_include_subdomains).
+
+        /**
+         * Apply the supplied security policy and return the updated response.
+         */
+        pub with_security_headers(policy: SecurityHeaders): Response ->
+            security_headers(policy).
+
+        /**
+         * Append the content type protection header when enabled.
+         */
+        pub optional_content_type_options_header(enabled: Bool): Response ->
+            if { enabled -> with_header("X-Content-Type-Options", "nosniff"); _ -> snapshot() }.
+
+        /**
+         * Append the transport security header for a positive lifetime.
+         */
+        pub optional_hsts_header(max_age: Int, include_subdomains: Bool): Response ->
+            if {
+                max_age > 0 -> with_header("Strict-Transport-Security", hsts_header(max_age, include_subdomains));
+                _ -> snapshot()
+            }.
+
+        /**
+         * Append one encoded cookie without merging other Set-Cookie values.
+         */
+        pub set_cookie_header(value: String): Unit ->
+            header("Set-Cookie", value).
+
+        /**
+         * Encode and append a cookie.
+         */
+        pub cookie(
+            name: String,
+            value: String,
+            path: String = "/",
+            http_only: Bool = false,
+            secure: Bool = false,
+        ): Unit ->
+            set_cookie_header(set_header(name, value, path, http_only, secure)).
+
+        /**
+         * Append a cookie and return the updated response.
+         */
+        pub with_cookie(
+            name: String,
+            value: String,
+            path: String = "/",
+            http_only: Bool = false,
+            secure: Bool = false,
+        ): Response ->
+            cookie(name, value, path, http_only, secure);
+            snapshot().
+
+        /**
+         * Encode a cookie with explicit lifetime, scope and security options.
+         */
+        pub cookie_with_options(
+            name: String,
+            value: String,
+            path: String = "/",
+            domain: String = "",
+            max_age: Int = 0,
+            include_max_age: Bool = false,
+            expires: String = "",
+            http_only: Bool = false,
+            secure: Bool = false,
+            same_site: String = "",
+        ): Unit ->
+            let encoded = set_header_with_options(
+                name, value, path, domain, max_age, include_max_age, expires, http_only, secure, same_site,
+            );
+            set_cookie_header(encoded).
+
+        /**
+         * Append a cookie with options and return the updated response.
+         */
+        pub with_cookie_options(
+            name: String,
+            value: String,
+            path: String = "/",
+            domain: String = "",
+            max_age: Int = 0,
+            include_max_age: Bool = false,
+            expires: String = "",
+            http_only: Bool = false,
+            secure: Bool = false,
+            same_site: String = "",
+        ): Response ->
+            cookie_with_options(
+                name, value, path, domain, max_age, include_max_age, expires, http_only, secure, same_site,
+            );
+            snapshot().
+
+        /**
+         * Expire a cookie at the given path.
+         */
+        pub delete_cookie(name: String, path: String = "/"): Unit ->
+            set_cookie_header(delete_header(name, path)).
+
+        /**
+         * Expire a cookie and return the updated response.
+         */
+        pub with_deleted_cookie(name: String, path: String = "/"): Response ->
+            delete_cookie(name, path);
+            snapshot().
+
+        /**
+         * Append the jar’s pending cookies in order.
+         */
+        pub with_cookies(jar: Jar): Response ->
+            append_cookies(headers(jar));
+            snapshot().
+
+        /**
+         * Keep the status and headers for HEAD without a file or stream body.
+         */
+        pub without_body(): Response ->
+            Response {
+                #kind: 0, #payload: "", #status: #status, #content_type: #content_type,
+                #default_headers: #default_headers, #headers: #headers, #chunks: [],
+                #chunk_size: 0, #max_pending_writes: 0,
+            }.
+
+        append_cookies(pending: List[String]): Unit ->
+            case pending {
+                [] -> Unit;
+                [value | rest] ->
+                    let _written = set_cookie_header(value);
+                    append_cookies(rest)
+            }.
+    }
 }.
-
-/**
- * Builds an empty HTTP 200 response with the standard response headers.
- */
-pub constructor Response {
-    (): Response ->
-        text("")
-}.
-
-/**
- * Returns the configured HTTP status without sending the response.
- */
-pub (response: Response) status_code(): Int ->
-    response.#status.
-
-/**
- * Returns the configured content type without sending the response.
- */
-pub (response: Response) content_type(): String ->
-    response.#content_type.
-
-/**
- * Returns stored header values in order, matching names case-insensitively.
- */
-pub (response: Response) header_values(name: String): List[String] ->
-    matching_header_values(response.#default_headers.concat(response.#headers), name.lowercase()).
 
 matching_header_values(headers: List[{String, String}], normalized_name: String): List[String] ->
     [value | {key, value} <- headers, key.lowercase() == normalized_name].
-
-/**
- * Returns a buffered text, HTML, or JSON body; file and stream bodies are absent.
- */
-pub (response: Response) body_text(): Option[String] ->
-    if {
-        response.#kind == 0 or response.#kind == 1 or response.#kind == 2 -> Some(response.#payload);
-        _ -> None
-    }.
 
 new(kind: Int, payload: String, status: Int, content_type: String): Response ->
     Response {
@@ -230,20 +434,6 @@ pub json(value: JsonEncodable, status: Int = 200): Response ->
     json_text(json_to_string(encode(value)), status).
 
 /**
- * Replaces the body and content type while preserving the configured status and headers.
- */
-pub (response: Response) json(value: JsonEncodable): Response ->
-    response.json_payload(json_to_string(encode(value))).
-
-(response: Response) json_payload(payload: String): Response ->
-    update(
-        json_text(payload, response.#status),
-        response.#status,
-        response.#default_headers,
-        response.#headers,
-    ).
-
-/**
  * Creates a JSON response from already serialized JSON text.
  *
  * Input: one UTF-8 JSON string and an optional HTTP status code.
@@ -287,8 +477,8 @@ pub html(value: String, status: Int = 200): Response ->
  * Transformation: extracts the trusted bytes through the template package and
  * composes the ordinary string response builder.
  */
-pub html(value: std.template.Template.Html, status: Int = 200): Response ->
-    html(html_to_string(value), status).
+pub html(value: Html, status: Int = 200): Response ->
+    html(value.to_string(), status).
 
 /**
  * Creates a file response.
@@ -411,87 +601,8 @@ pub stream(chunks: List[String]): Response ->
 pub redirect(location: String, status: Int = 302): Response ->
     text("", status).with_header("Location", location).
 
-/**
- * Sets the response status.
- *
- * Input: one mutable `Response` receiver and one HTTP status code.
- * Output: the same `Response` value after secure-header metadata is appended.
- * Transformation: updates the target-owned response metadata through the
- * mutable receiver ABI.
- */
-pub (mut response: Response) status(code: Int): Unit ->
-    update(response, code, response.#default_headers, response.#headers).
-
-/**
- * Sets a response header.
- *
- * Input: one mutable `Response` receiver, one UTF-8 header name, and one UTF-8
- * header value.
- * Output: `Unit`.
- * Transformation: updates the target-owned response metadata through the
- * mutable receiver ABI.
- */
-pub (mut response: Response) header(name: String, value: String): Unit ->
-    let defaults =
-        if {
-            name.lowercase() == "cache-control" -> without_cache_default(response.#default_headers);
-            _ -> response.#default_headers
-        };
-    update(response, response.#status, defaults, response.#headers.concat([{name, value}])).
-
 without_cache_default(defaults: List[{String, String}]): List[{String, String}] ->
     [{key, value} | {key, value} <- defaults, key.lowercase() != "cache-control"].
-
-/**
- * Returns a response after setting its status.
- *
- * Input: one mutable `Response` receiver and one HTTP status code.
- * Output: the same `Response` value after status metadata has been updated.
- * Transformation: uses the mutable receiver continuation rule so handlers can
- * write expression-style response builders without losing the underlying
- * target-owned mutation path.
- */
-pub (mut response: Response) with_status(code: Int): Response ->
-    response.status(code);
-    response.
-
-/**
- * Returns a response after setting one header.
- *
- * Input: one mutable `Response` receiver, one UTF-8 header name, and one UTF-8
- * header value.
- * Output: the same `Response` value after header metadata has been updated.
- * Transformation: uses the mutable receiver continuation rule so handlers can
- * chain header construction while the runtime still owns concrete response
- * storage.
- */
-pub (mut response: Response) with_header(name: String, value: String): Response ->
-    response.header(name, value);
-    response.
-
-/**
- * Applies typed secure response headers.
- *
- * Input: one mutable `Response` receiver and one `SecurityHeaders` policy.
- * Output: the same `Response` after applying the selected headers.
- * Transformation: serializes typed policy values into validated response
- * headers through the normal response metadata path.
- */
-pub (mut response: Response) security_headers(policy: SecurityHeaders): Response ->
-    response.header("X-Frame-Options", frame_options_header(policy.frame_options));
-    response.header("Referrer-Policy", referrer_policy_header(policy.referrer_policy));
-    let with_content_type = response.optional_content_type_options_header(policy.content_type_options); with_content_type.optional_hsts_header(policy.hsts_max_age, policy.hsts_include_subdomains).
-
-/**
- * Returns a response after applying typed secure response headers.
- *
- * Input: one mutable `Response` receiver and one `SecurityHeaders` policy.
- * Output: the same `Response` value after secure-header metadata is appended.
- * Transformation: keeps expression-style handlers on the typed policy path
- * instead of forcing raw header calls.
- */
-pub (mut response: Response) with_security_headers(policy: SecurityHeaders): Response ->
-    response.security_headers(policy).
 
 frame_options_header(value: FrameOptions): String ->
     case value {
@@ -505,199 +616,20 @@ referrer_policy_header(value: ReferrerPolicy): String ->
         StrictOriginWhenCrossOrigin -> "strict-origin-when-cross-origin"
     }.
 
-pub (mut response: Response) optional_content_type_options_header(enabled: Bool): Response ->
-    case enabled {
-        true -> response.with_header("X-Content-Type-Options", "nosniff");
-        false -> response
-    }.
-
-pub (mut response: Response) optional_hsts_header(max_age: Int, include_subdomains: Bool): Response ->
-    case max_age > 0 {
-        true ->
-            response
-                .with_header("Strict-Transport-Security", hsts_header(max_age, include_subdomains));
-        false -> response
-    }.
-
 hsts_header(max_age: Int, include_subdomains: Bool): String ->
     case include_subdomains {
         true -> "max-age=" + to_string(max_age) + "; includeSubDomains";
         false -> "max-age=" + to_string(max_age)
     }.
 
-/**
- * Adds a `Set-Cookie` header value.
- *
- * Input: one mutable `Response` receiver and one complete `Set-Cookie` header
- * value.
- * Output: `Unit`.
- * Transformation: appends a `Set-Cookie` header using the current
- * source-level helper. Full typed construction and option validation belong to
- * `std.http.Cookies`.
- */
-pub (mut response: Response) set_cookie_header(value: String): Unit ->
-    let _updated = response.header("Set-Cookie", value);
-    response.
-
-/**
- * Adds a validated `Set-Cookie` header.
- *
- * Input: one mutable `Response` receiver, cookie name, cookie value, optional
- * path, and practical boolean flags.
- * Output: `Unit`.
- * Transformation: builds the cookie header through `std.http.Cookies` and
- * appends it to the response without requiring handler code to assemble raw
- * `Set-Cookie` text.
- */
-pub (mut response: Response) cookie(
-    name: String,
-    value: String,
-    path: String = "/",
-    http_only: Bool = false,
-    secure: Bool = false,
-): Unit ->
-    let _updated = response.set_cookie_header(set_header(name, value, path, http_only, secure));
-    response.
-
-/**
- * Returns a response after adding a validated `Set-Cookie` header.
- *
- * Input: one mutable `Response` receiver, cookie name, cookie value, optional
- * path, and practical boolean flags.
- * Output: the same `Response` value after cookie metadata has been updated.
- * Transformation: uses the mutable receiver continuation rule so handlers can
- * write expression-style response builders without raw `Set-Cookie` headers.
- */
-pub (mut response: Response) with_cookie(
-    name: String,
-    value: String,
-    path: String = "/",
-    http_only: Bool = false,
-    secure: Bool = false,
-): Response ->
-    response.cookie(name, value, path, http_only, secure);
-    response.
-
-/**
- * Adds a validated `Set-Cookie` header with the full option surface.
- *
- * Input: one mutable `Response` receiver, cookie name, cookie value, path,
- * optional domain text, `Max-Age` seconds plus an inclusion flag, optional
- * expires text, practical boolean flags, and optional SameSite text.
- * Output: `Unit`.
- * Transformation: delegates option validation to `std.http.Cookies` and
- * appends the serialized header to the response through the existing mutable
- * response metadata path.
- */
-pub (mut response: Response) cookie_with_options(
-    name: String,
-    value: String,
-    path: String = "/",
-    domain: String = "",
-    max_age: Int = 0,
-    include_max_age: Bool = false,
-    expires: String = "",
-    http_only: Bool = false,
-    secure: Bool = false,
-    same_site: String = "",
-): Unit ->
-    let _updated =
-        response
-            .set_cookie_header(
-                set_header_with_options(
-                    name,
-                    value,
-                    path,
-                    domain,
-                    max_age,
-                    include_max_age,
-                    expires,
-                    http_only,
-                    secure,
-                    same_site,
-                ),
-            );
-    response.
-
-/**
- * Returns a response after adding a validated `Set-Cookie` header with the
- * full option surface.
- *
- * Input: one mutable `Response` receiver, cookie name, cookie value, path,
- * optional domain text, `Max-Age` seconds plus an inclusion flag, optional
- * expires text, practical boolean flags, and optional SameSite text.
- * Output: the same `Response` value after cookie metadata has been updated.
- * Transformation: keeps expression-style HTTP handlers on the typed cookie
- * serialization path exposed by `std.http.Cookies`.
- */
-pub (mut response: Response) with_cookie_options(
-    name: String,
-    value: String,
-    path: String = "/",
-    domain: String = "",
-    max_age: Int = 0,
-    include_max_age: Bool = false,
-    expires: String = "",
-    http_only: Bool = false,
-    secure: Bool = false,
-    same_site: String = "",
-): Response ->
-    response
-    .cookie_with_options(
-        name,
-        value,
-        path,
-        domain,
-        max_age,
-        include_max_age,
-        expires,
-        http_only,
-        secure,
-        same_site,
-    );
-    response.
-
-/**
- * Adds a validated cookie deletion header.
- *
- * Input: one mutable `Response` receiver, cookie name, and optional path.
- * Output: `Unit`.
- * Transformation: builds the expiring cookie header through `std.http.Cookies`
- * and appends it to the response through the existing mutable response
- * metadata path.
- */
-pub (mut response: Response) delete_cookie(name: String, path: String = "/"): Unit ->
-    let _updated = response.set_cookie_header(delete_header(name, path));
-    response.
-
-/**
- * Returns a response after adding a validated cookie deletion header.
- *
- * Input: one mutable `Response` receiver, cookie name, and optional path.
- * Output: the same `Response` value after cookie metadata has been updated.
- * Transformation: keeps logout/session-clear handlers on the standard cookie
- * deletion path instead of requiring raw expiring header text.
- */
-pub (mut response: Response) with_deleted_cookie(name: String, path: String = "/"): Response ->
-    response.delete_cookie(name, path);
-    response.
-
-/**
- * Returns a response after applying recorded cookie jar mutations.
- *
- * Input: one mutable `Response` receiver and one request-scoped cookie jar.
- * Output: the same `Response` value after all jar mutations have been attached
- * as `Set-Cookie` response metadata.
- * Transformation: lets handlers mutate a `Request.cookies()` jar and then
- * explicitly thread those validated mutations into the returned response.
- */
-pub (mut response: Response) with_cookies(jar: Jar): Response ->
-    apply_cookie_headers(response, headers(jar)).
-
-apply_cookie_headers(response: Response, pending: List[String]): Response ->
-    case pending {
-        [] -> response;
-        [header | rest] ->
-            let _written = response.set_cookie_header(header);
-            apply_cookie_headers(response, rest)
+allowed_headers(headers: List[{String, String}]): Bool ->
+    case headers {
+        [] -> true;
+        [{name, value} | rest] ->
+            let key = name.lowercase();
+            HeaderSyntax.name(name)
+                and key != "content-type" and key != "content-length" and key != "connection"
+                and key != "transfer-encoding" and key != "trailer"
+                and HeaderSyntax.value(value)
+                and allowed_headers(rest)
     }.

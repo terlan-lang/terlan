@@ -17,7 +17,7 @@ pub request(out: Assembler): Assembler ->
     let invalid = {-103, 2};
     let failed = {-103, 3};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let path = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
     let bound = path.emit([0x41, 0xbb]).emit(little(Storage.capacity(out), 4));
     let removed = assembled(bound);

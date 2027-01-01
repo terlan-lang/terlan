@@ -1,0 +1,64 @@
+import demo.Api.{dispose, height, make}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Task, Unit}.
+import std.vm.Process.
+import std.vm.Process.{PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Supervisor}.
+
+/**
+ * Parent and child workers issue identical handles. The parent's
+ * barriers return only after each child has entered the blocking call.
+ */
+module app.Main.
+
+pub spawn_8071(): Unit ->
+    let frame = make(2);
+    let parked = make(3);
+    _ <- parked.dispose();
+    frame.dispose().
+
+pub spawn_8072(): Unit ->
+    let frame = make(2);
+    let delayed = make(5);
+    _ <- delayed.dispose();
+    frame.dispose().
+
+/**
+ * The worker must be gone when stop_child returns, even for an immediate
+ * deadline. Releasing the barrier would let a survivor publish a result.
+ */
+shutdown(timeout: Int): Bool ->
+    let owner = Supervisor(8072 + timeout, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[Int](8072), Permanent, 0, 0, 0, timeout);
+    when { Ok(child) <- owner.start_child(spec) } else { _ -> false };
+    let watch = child.monitor();
+    let barrier = make(4);
+    when { Ok(Unit) <- owner.stop_child(spec) } else { _ -> false };
+    _ <- barrier.dispose();
+    when {
+        Err(PeerDown) <- watch.receive_reply[Int](10, (value: Int) -> true);
+        Err(_) <- owner.current_child(spec);
+        Ok(snapshot) <- owner.snapshot();
+        [stopped] <- snapshot.children
+    } else { _ -> false };
+    snapshot.running and snapshot.restart_history.is_empty()
+        and stopped.id == 1 and not stopped.running and not stopped.pending_restart
+        and stopped.restart_count == 0 and stopped.shutdown_timeout == timeout.
+
+pub main(): Bool ->
+    let frame = make(2);
+    let child = Process.entry[Int](8071).spawn();
+    let watch = child.monitor();
+    let barrier = make(1);
+    _ <- child.cancel();
+    when { Err(PeerDown) <- watch.receive_reply[Int](10, (value: Int) -> true) } else { _ -> false };
+    let left = Task.spawn(() -> frame.height());
+    let right = Task.spawn(() -> frame.height());
+    let read = left.result() == Ok(2) and right.result() == Ok(2) and frame.height() == 2;
+    _ <- barrier.dispose();
+    let stopped = shutdown(0) and shutdown(1) and frame.height() == 2;
+    _ <- frame.dispose();
+    read and stopped.
+
+@test
+pub actor_sessions(): Bool -> main().

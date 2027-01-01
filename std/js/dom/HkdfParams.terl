@@ -14,13 +14,15 @@ import std.js.Dom.{BufferSource}.
  */
 module std.js.Dom.HkdfParams.
 
-pub opaque type HkdfParams.
+pub opaque type HkdfParams {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-@compiler.intrinsic
-pub (receiver: HkdfParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
+        @compiler.intrinsic
+        pub info(): BufferSource.
 
-@compiler.intrinsic
-pub (receiver: HkdfParams) info(): BufferSource.
-
-@compiler.intrinsic
-pub (receiver: HkdfParams) salt(): BufferSource.
+        @compiler.intrinsic
+        pub salt(): BufferSource.
+    }
+}.

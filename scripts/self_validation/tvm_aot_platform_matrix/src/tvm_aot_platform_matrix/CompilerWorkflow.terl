@@ -1,0 +1,245 @@
+import std.collections.List.
+import std.core.String.
+import std.core.String.{JoinStrings}.
+
+/**
+ * Checks the bootstrap and compiler jobs shared by local verification and
+ * release admission. Platform packaging has its own, stricter requirements.
+ */
+module tvm_aot_platform_matrix.CompilerWorkflow.
+
+lines(source: String): List[String] ->
+    let rows = [line.trim() | line <- source.split("\n")];
+    [line | line <- rows, not line.starts_with("#")].
+
+in_order(rows: List[String], commands: List[String]): Bool ->
+    case commands {
+        [] -> true;
+        [command | rest] -> case rows {
+            [] -> false;
+            [line | tail] -> if {
+                line == command -> in_order(tail, rest);
+                _ -> in_order(tail, commands)
+            }
+        }
+    }.
+
+single(source: String, command: String): Bool ->
+    source.split(command).length() == 2.
+
+pub ordered_steps(source: String, commands: List[String]): Bool ->
+    in_order(lines(source), commands).
+
+/**
+ * One compiler invocation is required by the job sequence below. Separate
+ * instrumented execution and aggregation cannot rebuild the compiler.
+ * Count only whole, distinct additional commands from the release graph.
+ */
+one_compiler_build(rows: List[String], text: String, release: Bool): Bool ->
+    let runs = text.split("run: make ").length() - 1;
+    if {
+        runs == 1 -> true;
+        runs == 2 -> in_order(rows, [
+            "multicore-thread-sanitizer:", "runs-on: ubuntu-24.04", "steps:",
+            "run: make vm-multicore-thread-sanitizer-check",
+        ]);
+        runs == 3 and release -> in_order(rows, [
+            "multicore-thread-sanitizer:", "runs-on: ubuntu-24.04", "steps:",
+            "run: make vm-multicore-thread-sanitizer-check",
+            "release-hosted-validation:", "runs-on: ubuntu-24.04", "steps:",
+            "run: make release-hosted-validation-check",
+        ]);
+        _ -> false
+    }.
+
+/**
+ * Validate the runner keys used by our workflows. The compiler can be
+ * self-hosted on a GitHub-hosted runner. Job names and comments describe
+ * the toolchain and have no bearing on the machine that executes a job.
+ */
+pub hosted_runners(source: String, labels: List[String]): Bool ->
+    let rows = lines(source);
+    runner_keys(rows, rows.join("\n"), labels).
+
+runner_value(row: String, labels: List[String]): Bool ->
+    case labels {
+        [] -> false;
+        [label | more] ->
+            row == "runner: " + label or row == "build-runner: " + label or runner_value(row, more)
+    }.
+
+// Count keys once over the whole document. Every occurrence must be
+// consumed by a complete supported row, including a matrix label.
+runner_keys(rows: List[String], text: String, labels: List[String]): Bool ->
+    let jobs = text.split("runs-on").length() - 1;
+    let values = if { labels == [] -> 0; _ -> text.split("runner:").length() - 1 };
+    jobs > 0 and runners(rows, labels, jobs, values).
+
+runners(rows: List[String], labels: List[String], jobs: Int, values: Int): Bool ->
+    case rows {
+        [] -> jobs == 0 and values == 0;
+        [line | more] ->
+            if {
+                line == "runs-on: ubuntu-24.04" -> runners(more, labels, jobs - 1, values);
+                labels != [] and (line == "runs-on: \${{ matrix.target.runner }}"
+                    or line == "runs-on: \${{ matrix.target.build-runner }}") -> runners(more, labels, jobs - 1, values);
+                values > 0 and runner_value(line, labels) -> runners(more, labels, jobs, values - 1);
+                _ -> runners(more, labels, jobs, values)
+            }
+    }.
+
+unconditional(source: String): Bool ->
+    not source.contains("continue-on-error:")
+        and not source.contains("always()")
+        and not source.contains("actions/cache")
+        and not source.contains("cache-build:")
+        and not source.contains("setup-terlan-script-runner")
+        and not source.contains("cargo ")
+        and not source.contains("target/debug/")
+        and not source.contains("target/release/").
+
+pub compiler(source: String): Bool ->
+    let rows = lines(source);
+    let text = rows.join("\n");
+    runner_keys(rows, text, []) and unconditional(text)
+        and single(text, "if:")
+        and one_compiler_build(rows, text, false)
+        and single(text, "run: bash scripts/ci/fetch_seed.sh")
+        and not text.contains("paths:")
+        and not text.contains("paths-ignore:")
+        and in_order(rows, [
+            "workflow_dispatch:", "expected_revision:", "pull_request:", "push:", "branches: [main]",
+            "source-preflight:", "uses: ./.github/workflows/source-preflight.yml",
+            "check:", "name: Compiler check and test", "needs: source-preflight",
+            "if: github.event_name == 'workflow_dispatch' || vars.TERLAN_SEED_URL != '' || vars.TERLAN_SEED_SHA256 != ''",
+            "persist-credentials: false",
+            "EXPECTED_REVISION: \${{ inputs.expected_revision }}",
+            "run: test \"$(git rev-parse HEAD)\" = \"\${EXPECTED_REVISION:-$GITHUB_SHA}\"",
+            "- name: Verify self-hosted seed \${{ vars.TERLAN_SEED_SHA256 }}",
+            "SEED_URL: \${{ vars.TERLAN_SEED_URL }}",
+            "TERLAN_SEED_SHA256: \${{ vars.TERLAN_SEED_SHA256 }}",
+            "run: bash scripts/ci/fetch_seed.sh",
+            "- name: Build the plan and test native and saved-image execution",
+            "run: make ci-plan test test-image",
+            "- name: Require the tested plan to be unchanged",
+            "run: sha256sum --check --strict compiler/frontend/_build/candidate-plan.sha256",
+            "- name: Retain the exact compiler candidate plan",
+            "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+            "name: release-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}",
+            "path: target/quality/release-candidate-plan.json", "if-no-files-found: error",
+        ]).
+
+pub preflight(source: String): Bool ->
+    let rows = lines(source);
+    let text = rows.join("\n");
+    runner_keys(rows, text, []) and unconditional(text) and not text.contains("if:")
+        and single(text, "make ") and not text.contains("fetch_seed.sh")
+        and in_order(rows, [
+            "workflow_call:", "source-preflight:", "persist-credentials: false",
+            "bash scripts/git_hooks/check.sh HEAD", "bash scripts/git_hooks_test.sh",
+            "bash scripts/git_commit_message_test.sh", "run: bash scripts/ci/source_checks_test.sh",
+            "run: bash scripts/ci/verify_compiler_run_test.sh",
+            "run: make -f editors/editor.mk tree-sitter-cli-check",
+            "run: scripts/actionlint.sh -color=false .github/workflows/*.yml",
+        ]).
+
+pub candidate(source: String): Bool ->
+    let rows = lines(source);
+    let text = rows.join("\n");
+    runner_keys(rows, text, []) and unconditional(text) and not text.contains("if:") and not text.contains(": write")
+        and not text.contains("push:") and not text.contains("pull_request:")
+        and not text.contains("uses: ./.github/workflows/source-preflight.yml")
+        and single(text, "run: bash scripts/ci/verify_compiler_run.sh")
+        and single(text, "run: bash scripts/ci/candidate_plan.sh prepare-compiler")
+        and single(text, "run: bash scripts/ci/download_compiler.sh")
+        and single(text, "run: bash scripts/ci/admit_compiler.sh")
+        and single(text, "run: bash scripts/ci/fetch_seed.sh")
+        and one_compiler_build(rows, text, true)
+        and in_order(rows, [
+            "workflow_dispatch:", "expected_revision:", "required: true",
+            "compiler_run_id:", "required: true", "actions: read", "contents: read",
+            "revision:", "seed_digest: \${{ steps.receipt.outputs.seed_digest }}",
+            "compiler_attempt: \${{ steps.receipt.outputs.compiler_attempt }}",
+            "persist-credentials: false", "id: receipt",
+            "EXPECTED_REVISION: \${{ inputs.expected_revision }}", "RUN_ID: \${{ inputs.compiler_run_id }}",
+            "TERLAN_SEED_SHA256: \${{ vars.TERLAN_SEED_SHA256 }}",
+            "run: bash scripts/ci/verify_compiler_run.sh",
+            "dependency-audit:", "needs: revision", "persist-credentials: false",
+            "- uses: ./.github/actions/security-audit",
+            "validate:", "needs: [revision, dependency-audit]",
+            "plan_digest: \${{ steps.bundle.outputs.plan_digest }}",
+            "compiler_digest: \${{ steps.bundle.outputs.compiler_digest }}",
+            "bootstrap_digest: \${{ steps.bundle.outputs.bootstrap_digest }}",
+            "persist-credentials: false",
+            "SEED_URL: \${{ vars.TERLAN_SEED_URL }}",
+            "TERLAN_SEED_SHA256: \${{ needs.revision.outputs.seed_digest }}",
+            "run: bash scripts/ci/fetch_seed.sh", "RUN_ID: \${{ inputs.compiler_run_id }}",
+            "RUN_ATTEMPT: \${{ needs.revision.outputs.compiler_attempt }}",
+            "run: bash scripts/ci/download_candidate_plan.sh",
+            "run: make ci-verify-plan seed check calculus-check",
+            "run: sha256sum --check --strict compiler/frontend/_build/candidate-plan.sha256",
+            "id: bundle", "run: bash scripts/ci/candidate_plan.sh prepare-compiler",
+            "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+            "name: verified-compiler-linux-x86_64-\${{ github.run_id }}-\${{ github.run_attempt }}",
+            "path: |", "target/quality/prepared-compiler/compiler.tar.gz",
+            "target/quality/prepared-compiler/compiler.tar.gz.sha256", "if-no-files-found: error",
+            "- name: Retain the verified candidate plan",
+            "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+            "name: verified-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}",
+            "path: target/quality/release-candidate-plan.json", "if-no-files-found: error",
+            "compiler-handoff:", "needs: validate", "runs-on: ubuntu-24.04", "persist-credentials: false",
+            "GH_TOKEN: \${{ github.token }}", "run: bash scripts/ci/download_compiler.sh",
+            "TERLAN_CANDIDATE_PLAN_SHA256: \${{ needs.validate.outputs.plan_digest }}",
+            "TERLAN_COMPILER_SHA256: \${{ needs.validate.outputs.compiler_digest }}",
+            "TERLAN_BOOTSTRAP_SHA256: \${{ needs.validate.outputs.bootstrap_digest }}",
+            "run: bash scripts/ci/admit_compiler.sh",
+            "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+            "name: verified-seed-linux-x86_64-\${{ github.run_id }}-\${{ github.run_attempt }}",
+            "path: |", "compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz",
+            "compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz.sha256", "if-no-files-found: error",
+        ]).
+
+pub harness(source: String): Bool ->
+    let rows = lines(source);
+    let text = rows.join("\n");
+    single(text, "bash compiler/build.sh ")
+        and in_order(rows, [
+            "build:", "@bash compiler/build.sh $(if $(filter seed,$(MAKECMDGOALS)),--seed)", "seed: build",
+            "ci-plan: build", "@bash scripts/ci/candidate_plan.sh plan",
+            "ci-verify-plan: build", "@bash scripts/ci/candidate_plan.sh verify-plan",
+            "test: build", "@bash compiler/test.sh native",
+            "test-image: build", "@bash compiler/test.sh image",
+            "test-direct: build", "@bash compiler/test.sh direct",
+            "test-saved: build", "@bash compiler/test.sh saved", "check: build",
+            "export TERLAN_SUITE_REPORTS; \\",
+            "status=0; for mode in native image direct saved; do \\",
+            "bash compiler/test.sh \"$$mode\" || status=1; \\",
+            "bash compiler/test.sh parity || status=1; \\",
+            "$(proof_check) || status=1; exit $$status",
+        ]).
+
+pub bootstrap(source: String): Bool ->
+    let rows = lines(source);
+    let text = rows.join("\n");
+    not text.contains("cargo ") and not text.contains("target/debug/")
+        and in_order(rows, [
+            "set -euo pipefail",
+            "cp -- \"$seed\" \"$stage/seed.tar.gz\"",
+            "cd \"$stage\"",
+            "printf '%s  seed.tar.gz\\n' \"$digest\" | sha256sum --check --status || {",
+            "exit 2", "unpack_pair seed.tar.gz pair",
+            "build_stage \"$stage/transition\" \"$stage/second\"",
+            "build_stage \"$stage/second/Compile\" \"$stage/third\" \"$staged\"",
+            "compile \"$stage/third/Compile\" \"$stage/direct\"",
+            "cmp \"$stage/direct\" \"$stage/third/Compile\"",
+            "for tool in Compile RunImage compiler.bin; do",
+            "cmp \"$stage/second/$tool\" \"$stage/third/$tool\"",
+            "cmp direct nested",
+            "cmp \"$stage/third/$tool\" \"$rebuilt/$tool\"",
+            "bash ../pack_seed.sh \"$rebuilt\" > \"$clean/rebuilt.tar.gz\"",
+            "cmp \"$file\" \"$clean/rebuilt.tar.gz\"",
+            "bash ../pack_seed.sh \"$stage/third\" > \"$stage/$archive\"",
+            "verify_seed \"$stage/$archive\"",
+            "mv -fT \"$stage/third/$tool\" \"_build/native/$tool\"",
+            "mv -fT \"$stage/$archive\" \"_build/$archive\"",
+        ]).

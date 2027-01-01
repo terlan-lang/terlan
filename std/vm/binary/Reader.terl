@@ -1,0 +1,112 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Bytes.
+
+/**
+ * The cursor advances only on a complete read. Every variable count must
+ * fit in the remaining input before any elements are allocated.
+ */
+module std.vm.binary.Reader.
+
+pub struct Reader {
+    data: Bytes,
+    at: Int = 0,
+
+    impl {
+        pub remaining(): Int -> data.length() - at.
+
+        advance(n: Int): Reader ->
+            Reader {data, at: at + n}.
+
+        // Keep the one-byte case independent of width selection. A wider
+        // encoding must use the smallest allowed width, including signed values.
+        pub number(): Option[{Int, Reader}] ->
+            if {
+                at < 0 or at >= data.length() -> None;
+                _ ->
+                    let tag = data.read_uint_be(at * 8, 8);
+                    if {
+                        tag < 252 -> Some({tag, advance(1)});
+                        tag == 255 -> None;
+                        _ -> wide(if { tag == 252 -> 2; tag == 253 -> 4; _ -> 8 })
+                    }
+            }.
+
+        wide(width: Int): Option[{Int, Reader}] ->
+            if {
+                remaining() <= width -> None;
+                _ ->
+                    let start = (at + 1) * 8;
+                    let n = if {
+                        width == 8 -> (data.read_int_be(start, 32) << 32) | data.read_uint_be(start + 32, 32);
+                        _ -> data.read_uint_be(start, width * 8)
+                    };
+                    if {
+                        width == 2 and n < 252 -> None;
+                        width == 4 and n <= 65535 -> None;
+                        width == 8 and n >= 0 and n <= 4294967295 -> None;
+                        _ -> Some({n, advance(1 + width)})
+                    }
+            }.
+
+        pub count(): Option[{Int, Reader}] ->
+            case number() {
+                Some({n, next}) where n >= 0 and n <= next.remaining() -> Some({n, next});
+                _ -> None
+            }.
+
+        pub pair(): Option[{{Int, Int}, Reader}] ->
+            when {
+                Some({a, first}) <- number();
+                Some({b, next}) <- first.number()
+            } else {
+                _ -> None
+            };
+            Some({{a, b}, next}).
+
+        pub slot(): Option[{Option[Int], Reader}] ->
+            case number() {
+                Some({0, next}) -> Some({None, next});
+                Some({1, start}) -> case start.number() {
+                    Some({n, next}) -> Some({Some(n), next});
+                    None -> None
+                };
+                _ -> None
+            }.
+
+        pub address(): Option[{Option[{Int, Int}], Reader}] ->
+            case number() {
+                Some({0, next}) -> Some({None, next});
+                Some({1, start}) -> case start.pair() {
+                    Some({key, next}) -> Some({Some(key), next});
+                    None -> None
+                };
+                _ -> None
+            }.
+
+        pub text(): Option[{String, Reader}] ->
+            when {
+                Some({size, start}) <- count();
+                Ok(value) <- start.data.slice(start.at, size).to_utf8()
+            } else {
+                _ -> None
+            };
+            Some({value, start.advance(size)}).
+
+        pub ids(): Option[{List[Int], Reader}] ->
+            case count() {
+                Some({n, start}) -> numbers(start, n, []);
+                None -> None
+            }.
+    }
+}.
+
+numbers(input: Reader, n: Int, values: List[Int]): Option[{List[Int], Reader}] ->
+    if {
+        n == 0 -> Some({values, input});
+        _ -> case input.number() {
+            None -> None;
+            Some({item, next}) -> (values.push(item); numbers(next, n - 1, values))
+        }
+    }.

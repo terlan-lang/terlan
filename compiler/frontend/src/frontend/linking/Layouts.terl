@@ -1,13 +1,15 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.Declarations.{Data, Field, Layout, Slot, declaration}.
-import frontend.linking.Initializers.{inherited_defaults}.
-import frontend.linking.Modules.{Failure, Source, intern}.
-import frontend.linking.ScopeReuse.
+import frontend.linking.Declarations.{Data, Field, Layout, Slot, binder, declaration}.
+import frontend.linking.Initializers.{default_reads, inherited_defaults, labelled_group, layout_callback}.
+import frontend.linking.Modules.{Failure, Source, intern, with_helpers}.
 import frontend.linking.Scopes.{Scope}.
+import frontend.linking.{Owner, ScopeReuse}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.ValueTypes.{Context, parts, type_at}.
+import frontend.typing.Unification.{admits}.
+import frontend.typing.ValueTypes.{Context, declared_slot, empty_instance, type_at}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 
 /**
@@ -22,8 +24,38 @@ struct Build {
     visited: Set[{Int, Int}],
 }.
 
-fields(source: Source, origin: {Int, Int}, data: Data, ids: List[Int], path: List[Int], layout: Layout): Result[Layout, Failure] ->
+/** Strip the path to the specializing record. A sibling's fields cannot
+ * be redeclared, even if both records belong to the same module. */
+relative_path(outer: List[Int], inner: List[Int]): Option[List[Int]] ->
+    case {outer, inner} {
+        {[], [_ | _]} -> Some(inner);
+        {[a | left], [b | right]} where a == b -> relative_path(left, right);
+        _ -> None
+    }.
+
+/** Follow every inclusion with the original substitutions. A concrete
+ * child may specialize required private storage in its own module. */
+specialize(context: Context, source: Source, origin: {Int, Int}, data: Data, path: List[Int], inherited: Slot, field: Field): Bool ->
+    when {
+        {index, id} <- origin;
+        {defining, _} <- inherited.origin;
+        true <- data.variables.is_empty() and field.private and defining == index;
+        true <- inherited.field.private and not inherited.field.defaulted;
+        Some(relative) <- relative_path(path, inherited.path);
+        symbol <- source.doc.tree.nodes[source.doc.tree.nodes[id].first].anchor.symbol;
+        child <- empty_instance(index, id, Owner(id, index, symbol));
+        Some({_, expected}) <- declared_slot(context, child, inherited, relative)
+    } else { _ -> false };
+    let actual = type_at(context, index, field.annotation);
+    expected.owner == actual.owner and admits(context, expected, actual) and admits(context, actual, expected).
+
+fields(context: Context, source: Source, origin: {Int, Int}, data: Data, ids: List[Int], path: List[Int],
+    layout: Layout, positions: List[Int], changed: Bool): Result[Layout, Failure] ->
     case ids {
+        [] where changed ->
+            let remapped = layout.remapped;
+            let _saved = remapped.put(origin, positions);
+            Ok(layout {remapped});
         [] -> Ok(layout);
         [id | more] ->
             let name = source.doc.tree.nodes[id].first - 1;
@@ -31,16 +63,26 @@ fields(source: Source, origin: {Int, Int}, data: Data, ids: List[Int], path: Lis
             let {key, edges} = intern(layout.edges, 0, source.doc.text, token.start, token.stop);
             let slots = layout.slots;
             when {
-                Some(field) <- data.fields.get(token.symbol);
-                false <- slots.contains_key(key)
+                Some(declared) <- data.fields.get(token.symbol);
+                field <- if { data.parents.is_empty() -> declared; _ -> declared {position: positions.length()} }
             } else {
+                _ -> Err(source.failure(name, DiagnosticCode.RECORD_DUPLICATE))
+            };
+            when { None <- slots.get(key) } else {
+                Some(prior) where specialize(context, source, origin, data, path, prior, field) ->
+                    let replacement = Slot(origin, path, prior.position, field);
+                    let _update = slots.put(key, replacement);
+                    let revised = [if { item.position == prior.position -> replacement; _ -> item } | item <- layout.ordered];
+                    let _position = positions.push(prior.position);
+                    fields(context, source, origin, data, more, path, layout {edges, slots, ordered: revised}, positions, true);
                 _ -> Err(source.failure(name, DiagnosticCode.RECORD_DUPLICATE))
             };
             let ordered = layout.ordered;
             let slot = Slot(origin, path, ordered.length(), field);
             let _slot = slots.put(key, slot);
             let _order = ordered.push(slot);
-            fields(source, origin, data, more, path, Layout(edges, slots, ordered))
+            let _position = if { data.parents.is_empty() -> Unit; _ -> positions.push(slot.position) };
+            fields(context, source, origin, data, more, path, layout {edges, slots, ordered}, positions, changed)
     }.
 
 parents(context: Context, origin: Int, ids: List[Int], path: List[Int], active: Set[{Int, Int}], build: Build): Result[Build, Failure] ->
@@ -53,7 +95,7 @@ parents(context: Context, origin: Int, ids: List[Int], path: List[Int], active: 
                 parent <- context.sources[target.module_id];
                 Kind.STRUCTURE <- parent.doc.tree.nodes[target.declaration].kind;
                 Some(data) <- parent.data.get(target.declaration);
-                true <- data.variables.length() == parts(source.doc, id).length()
+                true <- data.variables.length() == source.doc.type_arguments(id).length()
             } else {
                 _ -> Err(source.failure(id, DiagnosticCode.RECORD_PARENT))
             };
@@ -72,6 +114,48 @@ parents(context: Context, origin: Int, ids: List[Int], path: List[Int], active: 
             }
     }.
 
+/** Reuse required parent storage referenced by the child's own defaults.
+ * A local redeclaration already has a parameter. A sibling or a field from
+ * another document must never supply a same-named local. */
+default_inputs(source: Source, owner: {Int, Int}, data: Data, path: List[Int], layout: Layout): List[{Int, Int, Int}] ->
+    when {
+        false <- data.parents.is_empty();
+        true <- has_defaults(data.fields.iterator());
+        {index, id} <- owner;
+        reads <- default_reads(source.doc, id);
+        true <- reads.size() > 0
+    } else { _ -> [] };
+    [{slot.position, field, annotation} | slot <- layout.ordered, not slot.field.defaulted,
+        Some(relative) <- [relative_path(path, slot.path)],
+        Some({field, annotation}) <- [inherited_input(source, index, data, slot, relative)],
+        name <- [source.doc.tree.nodes[field].anchor.symbol],
+        not data.fields.contains_key(name), reads.contains(name)].
+
+/** Follow only local includes. Each hop must belong to the current record
+ * before its node can be read from this document. Substitute the declaring
+ * field's type back through the intervening records in reverse order. */
+inherited_input(source: Source, index: Int, data: Data, slot: Slot, path: List[Int]): Option[{Int, Int}] ->
+    case path {
+        [parent] -> callback_input(source, index, slot {path: [parent]});
+        [parent | more] ->
+            when {
+                {origin, _} <- slot.origin;
+                true <- origin == index;
+                false <- [id | id <- data.parents, id == parent].is_empty();
+                doc <- source.doc;
+                name <- doc.tree.nodes[doc.tree.nodes[parent].first].anchor;
+                Some(entries) <- source.definitions.get(name.symbol);
+                [owner] <- [entry.node | entry <- entries, doc.tree.nodes[entry.node].kind == Kind.STRUCTURE];
+                Some(base) <- source.data.get(owner);
+                [next | _] <- more;
+                false <- [id | id <- base.parents, id == next].is_empty();
+                Some({field, annotation}) <- inherited_input(source, index, base, slot, more);
+                Some(projected) <- input_annotation(source, base, annotation, parent)
+            } else { _ -> None };
+            Some({field, projected});
+        [] -> None
+    }.
+
 expand(context: Context, key: {Int, Int}, data: Data, path: List[Int], active: Set[{Int, Int}], build: Build): Result[Build, Failure] ->
     let {origin, _} = key;
     let visited = build.visited;
@@ -80,16 +164,17 @@ expand(context: Context, key: {Int, Int}, data: Data, path: List[Int], active: S
     let start = Build {layout: build.layout, visited: visited};
     when {
         Ok(next) <- parents(context, origin, data.parents, path, active, start);
-        Ok(layout) <- fields(context.sources[origin], key, data, data.members, path, next.layout)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+        source <- context.sources[origin];
+        inputs <- default_inputs(source, key, data, path, next.layout);
+        positions <- [position | {position, _, _} <- inputs];
+        Ok(layout) <- fields(context, source, key, data, data.members, path, next.layout, positions, not positions.is_empty())
+    } else { Err(issue) };
     Ok(Build {layout: layout, visited: next.visited}).
 
 has_defaults(fields: Iterator[{Int, Field}]): Bool ->
     case fields.next() {
         None -> false;
-        Some({value: {_, field}, next: rest}) -> field.defaulted or has_defaults(rest)
+        Some(Step({_, field}, rest)) -> field.defaulted or has_defaults(rest)
     }.
 
 records(context: Context, ids: List[Int], layouts: Map[{Int, Int}, Layout]): Result[Map[{Int, Int}, Layout], Failure] ->
@@ -105,7 +190,7 @@ records(context: Context, ids: List[Int], layouts: Map[{Int, Int}, Layout]): Res
                     data.members.length() != data.fields.size() -> Err(source.failure(id, DiagnosticCode.RECORD_DUPLICATE));
                     data.parents.is_empty() and not has_defaults(data.fields.iterator()) -> records(context, more, layouts);
                     _ ->
-                        let empty = Layout(Map[Int, Int](), Map[Int, Slot](), []);
+                        let empty = Layout(Map[Int, Int](), Map[Int, Slot](), [], Map[{Int, Int}, List[Int]]());
                         let start = Build {layout: empty, visited: Set[{Int, Int}]()};
                         let key = {context.current, id};
                         case expand(context, key, data, [], Set[{Int, Int}](), start) {
@@ -134,8 +219,8 @@ pub link_layouts(sources: List[Source], scopes: List[Scope], index: Int, reuse: 
 
 /**
  * Generate defaults once per declaring record, even when several children
- * include it through different instantiations. Layouts without defaults
- * leave the source arenas unchanged.
+ * include it through different instantiations. A child may also need a
+ * constructor callback when it declares no defaults of its own.
  */
 owners(slots: List[Slot], selected: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
     case slots {
@@ -155,17 +240,120 @@ owners(slots: List[Slot], selected: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
 collect_owners(items: Iterator[{{Int, Int}, Layout}], selected: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
     case items.next() {
         None -> selected;
-        Some({value: {_, layout}, next: more}) -> collect_owners(more, owners(layout.ordered, selected))
+        Some(Step({{index, _}, layout}, more)) ->
+            let _module = if { selected.contains_key(index) -> Unit; _ -> (selected.put(index, Set[Int]()); Unit) };
+            collect_owners(more, owners(layout.ordered, selected))
     }.
 
-prepare(sources: List[Source], selected: Map[Int, Set[Int]], result: List[Source]): Result[List[Source], Failure] ->
+/** Reuse the original annotation, or the concrete argument of a directly
+ * included generic field. Never read a node from another source arena. */
+callback_input(source: Source, index: Int, slot: Slot): Option[{Int, Int}] ->
+    let doc = source.doc;
+    let annotation = slot.field.annotation;
+    when {
+        {origin, id} <- slot.origin;
+        true <- origin == index and slot.path.length() <= 1;
+        Some(data) <- source.data.get(id)
+    } else { _ -> None };
+    // A default expression separates its annotation from its field node.
+    when { false <- slot.field.defaulted } else {
+        _ -> when {
+            [field] <- [child | child <- doc.children(id), doc.tree.nodes[child].kind == Kind.FIELD,
+                doc.formal_annotation(child) == Some(annotation)]
+        } else { _ -> None };
+        Some({field, annotation})
+    };
+    when {
+        [path] <- slot.path;
+        false <- data.variables.is_empty()
+    } else { _ -> Some({annotation + 1, annotation}) };
+    when { Some(actual) <- input_annotation(source, data, annotation, path) } else { _ -> None };
+    Some({annotation + 1, actual}).
+
+/** A bare type parameter can reuse its argument node without rebuilding
+ * the syntax tree. A concrete annotation needs no substitution. */
+input_annotation(source: Source, data: Data, annotation: Int, path: Int): Option[Int] ->
+    let doc = source.doc;
+    let first = doc.tree.nodes[annotation].first;
+    let variables = [binder(doc, variable) | variable <- data.variables];
+    when {
+        false <- [i | i <- first..(annotation - 1), doc.tree.nodes[i].kind == Kind.TYPE_NAME,
+            symbol <- variables, symbol == doc.tree.nodes[i].anchor.symbol].is_empty()
+    } else { _ -> Some(annotation) };
+    let args = doc.type_arguments(path);
+    when {
+        true <- first + 1 == annotation and args.length() == data.variables.length();
+        [arg] <- [args[i] | i <- 0..(args.length() - 1), variables[i] == doc.tree.nodes[first].anchor.symbol]
+    } else { _ -> None };
+    Some(arg).
+
+callback_inputs(source: Source, index: Int, slots: List[Slot], inputs: List[{Int, Int}], storage: Int = -1): Option[List[{Int, Int}]] ->
+    case slots {
+        [] -> Some(inputs);
+        [slot | more] where slot.field.defaulted and slot.position != storage ->
+            callback_inputs(source, index, more, inputs, storage);
+        [slot | more] -> case callback_input(source, index, slot) {
+            None -> None;
+            Some(pair) -> (inputs.push(pair); callback_inputs(source, index, more, inputs, storage))
+        }
+    }.
+
+/** The defining module may also rebuild the record by supplying the
+ * private initial state. Keep this callback out of imported overloads. */
+storage_callback(source: Source, index: Int, id: Int, layout: Layout): Result[Source, Failure] ->
+    when {
+        doc <- source.doc;
+        false <- source.definitions.contains_key(labelled_group(doc.tree.nodes[id].start));
+        [state | _] <- [slot | slot <- layout.ordered, slot.origin == {index, id}, slot.field.private, slot.field.defaulted];
+        Some(inputs) <- callback_inputs(source, index, layout.ordered, [], state.position)
+    } else { _ -> Ok(source) };
+    case layout_callback(doc, id, inputs, true) {
+        Err(issue) -> Err(source.diagnostic(issue));
+        Ok(next) -> Ok(with_helpers(source, next))
+    }.
+
+callbacks(source: Source, index: Int, layouts: Map[{Int, Int}, Layout], roots: List[Int]): Result[Source, Failure] ->
+    case roots {
+        [] -> Ok(source);
+        [root | more] ->
+            when {
+                doc <- source.doc;
+                id <- declaration(doc, root);
+                Kind.STRUCTURE <- doc.tree.nodes[id].kind;
+                Some(layout) <- layouts.get({index, id});
+                Some(data) <- source.data.get(id);
+                true <- data.variables.is_empty() and not data.parents.is_empty();
+                name <- doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+                Some([only]) <- source.definitions.get(name.symbol);
+                true <- only.node == id and not source.definitions.contains_key(labelled_group(name.start));
+                Some(inputs) <- callback_inputs(source, index, layout.ordered, [])
+            } else { _ -> callbacks(source, index, layouts, more) };
+            case layout_callback(doc, id, inputs) {
+                Err(issue) -> Err(source.diagnostic(issue));
+                Ok(next) -> case storage_callback(with_helpers(source, next), index, id, layout) {
+                    Err(issue) -> Err(issue);
+                    Ok(updated) -> callbacks(updated, index, layouts, more)
+                }
+            }
+    }.
+
+prepare(sources: List[Source], selected: Map[Int, Set[Int]], layouts: Map[{Int, Int}, Layout], result: List[Source]): Result[List[Source], Failure] ->
     case sources {
         [] -> Ok(result);
         [source | more] -> case selected.get(result.length()) {
-            None -> (result.push(source); prepare(more, selected, result));
-            Some(ids) -> case inherited_defaults(source.doc, ids) {
+            None -> (result.push(source); prepare(more, selected, layouts, result));
+            Some(ids) -> case inherited_defaults(source.doc, ids, (id: Int) ->
+                when {
+                    key <- {result.length(), id};
+                    Some(layout) <- layouts.get(key);
+                    Some(data) <- source.data.get(id)
+                } else { _ -> [] };
+                [{field, annotation} | {_, field, annotation} <- default_inputs(source, key, data, [], layout)]) {
                 Err(issue) -> Err(source.diagnostic(issue));
-                Ok(doc) -> (result.push(source.with_declarations(doc)); prepare(more, selected, result))
+                Ok(doc) -> case callbacks(with_helpers(source, doc), result.length(), layouts, source.doc.roots()) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> (result.push(next); prepare(more, selected, layouts, result))
+                }
             }
         }
     }.
@@ -174,5 +362,5 @@ pub prepare_defaults(sources: List[Source], layouts: Map[{Int, Int}, Layout]): R
     let selected = collect_owners(layouts.iterator(), Map[Int, Set[Int]]());
     if {
         selected.size() == 0 -> Ok(sources);
-        _ -> prepare(sources, selected, [])
+        _ -> prepare(sources, selected, layouts, [])
     }.

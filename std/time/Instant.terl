@@ -24,35 +24,37 @@ pub struct Instant {
      * Milliseconds from the producer's monotonic or epoch origin.
      */
     milliseconds: Float,
+
+    impl {
+        /**
+         * Adds a duration to an instant.
+         *
+         * Input: one `Instant` and one `Duration`.
+         * Output: `Instant` advanced by the supplied duration.
+         * Transformation: adds both millisecond payloads.
+         */
+        pub add_duration(duration: Duration): Instant ->
+            Instant(milliseconds + duration.milliseconds).
+
+        /**
+         * Subtracts a duration from an instant.
+         *
+         * Input: one `Instant` and one `Duration`.
+         * Output: `Instant` moved backward by the supplied duration.
+         * Transformation: subtracts the duration millisecond payload.
+         */
+        pub subtract_duration(duration: Duration): Instant ->
+            Instant(milliseconds - duration.milliseconds).
+
+        /**
+         * Returns the duration from an earlier instant to a later instant.
+         *
+         * Input: two `Instant` values using the same origin.
+         * Output: `Duration` representing `later - earlier`.
+         * Transformation: subtracts timestamp payloads and stores the millisecond
+         * difference as a portable duration.
+         */
+        pub duration_since(earlier: Instant): Duration ->
+            Duration(milliseconds - earlier.milliseconds).
+    }
 }.
-
-/**
- * Adds a duration to an instant.
- *
- * Input: one `Instant` and one `Duration`.
- * Output: `Instant` advanced by the supplied duration.
- * Transformation: adds both millisecond payloads.
- */
-pub (instant: Instant) add_duration(duration: Duration): Instant ->
-    Instant(instant.milliseconds + duration.milliseconds).
-
-/**
- * Subtracts a duration from an instant.
- *
- * Input: one `Instant` and one `Duration`.
- * Output: `Instant` moved backward by the supplied duration.
- * Transformation: subtracts the duration millisecond payload.
- */
-pub (instant: Instant) subtract_duration(duration: Duration): Instant ->
-    Instant(instant.milliseconds - duration.milliseconds).
-
-/**
- * Returns the duration from an earlier instant to a later instant.
- *
- * Input: two `Instant` values using the same origin.
- * Output: `Duration` representing `later - earlier`.
- * Transformation: subtracts timestamp payloads and stores the millisecond
- * difference as a portable duration.
- */
-pub (later: Instant) duration_since(earlier: Instant): Duration ->
-    Duration(later.milliseconds - earlier.milliseconds).

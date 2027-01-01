@@ -1,10 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::terlan_syntax::span::Span;
-use crate::terlan_typeck::{
-    CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreLetBinding, CorePattern,
-    CoreRecordExprField, CoreRuntimeCapability, CoreType,
-};
+use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreRecordExprField, CoreType};
 
 use super::call_composition::{CallContracts, CallTarget, ComposedContinuationProfile};
 use super::{
@@ -71,44 +67,6 @@ fn tuple_contained_suspending_calls_participate_in_admission() {
         &body,
         &suspending,
         &composable,
-    ));
-}
-
-#[test]
-fn process_transition_arguments_compose_before_the_transition() {
-    let identity = ("app.render".to_string(), 1);
-    let expression = CoreExpr::Intrinsic(CoreIntrinsicCall {
-        id: CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteText),
-        args: vec![
-            CoreExpr::Binary("artifact.txt".to_string()),
-            CoreExpr::Call {
-                type_args: Vec::new(),
-                function: identity.0.clone(),
-                args: vec![CoreExpr::Var("rows".to_string())],
-            },
-        ],
-        return_type: CoreType::Dynamic,
-        effects: CoreEffectSet {
-            effects: vec!["filesystem".to_string()],
-        },
-        span: Span { start: 0, end: 0 },
-    });
-    let suspending = HashSet::from([identity.clone()]);
-    let region = composed_call_region(
-        &expression,
-        &suspending,
-        &|name, arity| (name.to_string(), arity) == identity,
-        &HashMap::new(),
-    )
-    .expect("nested call must compose before the process transition");
-
-    assert!(matches!(region.target, CallTarget::Direct(ref name) if name == "app.render"));
-    let CoreExpr::Intrinsic(resume) = region.resume else {
-        panic!("process transition must remain as the resume expression");
-    };
-    assert!(matches!(
-        resume.args.as_slice(),
-        [CoreExpr::Var(_), CoreExpr::Var(name)] if name == "$native_call_result"
     ));
 }
 

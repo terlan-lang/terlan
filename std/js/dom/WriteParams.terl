@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.WriteParams.
 
-pub opaque type WriteParams.
+pub opaque type WriteParams {
+    impl {
+        @compiler.intrinsic
+        pub data(): Option[std.js.Dom.Blob | std.js.Dom.BufferSource | std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: WriteParams) data(): Option[std.js.Dom.Blob | std.js.Dom.BufferSource | std.js.String.JsString].
+        @compiler.intrinsic
+        pub position(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: WriteParams) position(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: WriteParams) size(): Option[JsNumber].
+        @compiler.intrinsic
+        pub size(): Option[JsNumber].
+    }
+}.

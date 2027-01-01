@@ -1,0 +1,18 @@
+import std.core.Option.{None, Option, Some}.
+
+module frontend.sql.Operation.
+
+pub type Operation: Int =
+    SELECT = 1   // Read projected columns.
+    | INSERT = 2 // Insert rows, optionally returning columns.
+    | UPDATE = 3 // Update rows, optionally returning columns.
+    | DELETE = 4. // Delete rows, optionally returning columns.
+
+pub parse(name: String): Option[Operation] ->
+    case name {
+        "select" -> Some(Operation.SELECT);
+        "insert" -> Some(Operation.INSERT);
+        "update" -> Some(Operation.UPDATE);
+        "delete" -> Some(Operation.DELETE);
+        _ -> None
+    }.

@@ -91,13 +91,8 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | VmProcessReceiveString
         | VmProcessSendBytes
         | VmProcessReceiveBytes
-        | VmProcessSendBinary
-        | VmProcessReceiveBinary
-        | VmProcessSendAtom
-        | VmProcessReceiveAtom
         | VmProcessSleep
-        | VmProcessFail
-        | VmProcessSchedule => PrimitiveEffect::VmExecution,
+        | VmProcessFail => PrimitiveEffect::VmExecution,
         VmTcpLocalPort
         | VmTcpListen
         | VmTcpListenWithBacklog
@@ -106,11 +101,7 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | VmTcpSend
         | VmTcpReceive
         | VmTcpClose
-        | VmTcpCloseListener
-        | VmPortOpen
-        | VmPortWrite
-        | VmPortRead
-        | VmPortClose => PrimitiveEffect::Io,
+        | VmTcpCloseListener => PrimitiveEffect::Io,
         TypeOf
         | IsType
         | MemoryLayoutSize
@@ -185,10 +176,8 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | ListFirst
         | ListRest
         | ListConcat
-        | ListSubtract
         | ListIterator
         | ListPush
-        | ListClear
         | IteratorNext
         | MapNew
         | MapFromEntries
@@ -200,7 +189,6 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | MapIterator
         | MapPut
         | MapRemove
-        | MapClear
         | SetNew
         | SetFromList
         | SetIsEmpty
@@ -209,7 +197,6 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | SetIterator
         | SetAdd
         | SetRemove
-        | SetClear
         | TaskDone
         | TaskFailed
         | VmBytesUtf8Prefix

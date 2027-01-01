@@ -1,0 +1,29 @@
+import frontend.packages.HealthCheck.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Preserve an explicit zero body limit. An absent value leaves the choice
+ * to the HTTP host. Dependencies never configure the entry application.
+ */
+module frontend.packages.ServiceSettings.
+
+pub struct ServiceSettings {
+    max_request_bytes: Option[Int] = None,
+    max_body_bytes: Option[Int] = None,
+    health: Option[HealthCheck] = None,
+
+    impl {
+        pub valid_limits(): Bool ->
+            case max_request_bytes {
+                Some(limit) where limit <= 0 -> false;
+                Some(limit) -> case max_body_bytes {
+                    Some(size) -> size >= 0 and size <= limit;
+                    None -> true
+                };
+                None -> case max_body_bytes {
+                    Some(size) -> size >= 0;
+                    None -> true
+                }
+            }.
+    }
+}.

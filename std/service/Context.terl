@@ -1,4 +1,6 @@
-import std.core.Option.{None, Option}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Int, Unit}.
 import std.time.Clock.
 
 /**
@@ -11,20 +13,22 @@ module std.service.Context.
  */
 pub struct Deadline {
     monotonic_ns: Int,
+
+    impl {
+        /**
+         * Remaining budget, clamped to zero after expiration.
+         */
+        pub remaining_ns(): Int ->
+            let now = Clock.monotonic_time_ns();
+            if {
+                now >= monotonic_ns -> 0;
+                _ -> monotonic_ns - now
+            }.
+
+        pub expired(): Bool ->
+            remaining_ns() == 0.
+    }
 }.
-
-/**
- * Remaining budget, clamped to zero after expiration.
- */
-pub (deadline: Deadline) remaining_ns(): Int ->
-    let now = Clock.monotonic_time_ns();
-    if {
-        now >= deadline.monotonic_ns -> 0;
-        _ -> deadline.monotonic_ns - now
-    }.
-
-pub (deadline: Deadline) expired(): Bool ->
-    deadline.remaining_ns() == 0.
 
 pub struct Source {
     module_name: String,
@@ -52,14 +56,42 @@ pub struct RequestContext {
 }.
 
 /**
+ * The scheduler shares this value only with actors in one live scope.
+ * The public snapshot cannot carry a terminal flag into another request.
+ */
+struct Scope {
+    context: RequestContext,
+    terminal: Bool = false,
+}.
+
+/**
  * Returns the calling VM actor's host-supplied snapshot, including its actor ID.
  * Metadata survives suspension and nested child creation. Detached request
  * children keep actor and deployment metadata with empty request and connection
  * identities and no trace or deadline. Actors without host metadata return None.
  * Domain dependencies remain explicit values.
  */
-@compiler.native
-pub current(): Option[RequestContext].
+pub current(): Option[RequestContext] ->
+    case identity() {
+        Some({actor, scope}) ->
+            let context = scope.context;
+            Some(context {actor_id: Some(actor.to_string())});
+        None -> None
+    }.
+
+@compiler.intrinsic
+identity(): Option[{Int, Scope}].
+
+@compiler.intrinsic
+invoke[T](scope: Scope, callback: () -> T): Option[T].
+
+/**
+ * Run one service callback in its own actor. Descendants inherit the
+ * snapshot and are retired before the caller resumes. Actor failures
+ * return None. Launch limits still terminate the entire execution.
+ */
+pub run[T](context: RequestContext, callback: () -> T): Option[T] ->
+    invoke[T](Scope(context), callback).
 
 /**
  * Observes whether the calling actor's host request/channel lifetime has ended.
@@ -67,5 +99,34 @@ pub current(): Option[RequestContext].
  * graceful close or drain. An expired channel admission deadline alone does
  * not cancel an accepted channel. This query does not bypass VM cancellation.
  */
-@compiler.native
-pub cancelled(): Bool.
+pub cancelled(): Bool ->
+    case identity() {
+        Some({_, scope}) -> scope.terminal;
+        None -> false
+    }.
+
+/**
+ * An admitted channel owns one actor tree. The scheduler retires that
+ * tree before resuming the owner. Only then may the owner start one
+ * terminal callback in a fresh tree with the same admission metadata.
+ * A failed cleanup cannot restart delivery or trigger a second callback.
+ */
+pub (context: RequestContext) run_channel[T](
+    work: () -> Result[T, String],
+    close: () -> Unit,
+    cancel: (String) -> Unit,
+): Result[T, String] ->
+    let result = case run[Result[T, String]](context, work) {
+        Some(outcome) -> outcome;
+        None -> Err("channel actor stopped")
+    };
+    let terminal = Scope(context, true);
+    case result {
+        Ok(_) -> case invoke[Unit](terminal, close) {
+            Some(_) -> result;
+            None -> Err("channel cleanup failed")
+        };
+        Err(reason) ->
+            let _cleaned = invoke[Unit](terminal, () -> cancel(reason));
+            result
+    }.

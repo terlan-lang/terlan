@@ -14,22 +14,24 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.MediaRecorderEventMap.
 
-pub opaque type MediaRecorderEventMap.
+pub opaque type MediaRecorderEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dataavailable(): std.js.Dom.BlobEvent.
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) dataavailable(): std.js.Dom.BlobEvent.
+        @compiler.intrinsic
+        pub error(): std.js.Dom.ErrorEvent.
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) error(): std.js.Dom.ErrorEvent.
+        @compiler.intrinsic
+        pub pause(): Event.
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) pause(): Event.
+        @compiler.intrinsic
+        pub resume(): Event.
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) resume(): Event.
+        @compiler.intrinsic
+        pub start(): Event.
 
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) start(): Event.
-
-@compiler.intrinsic
-pub (receiver: MediaRecorderEventMap) stop(): Event.
+        @compiler.intrinsic
+        pub stop(): Event.
+    }
+}.

@@ -20,44 +20,46 @@ module std.js.Dom.ResizeObserverEntry.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry)
  */
-pub opaque type ResizeObserverEntry.
+pub opaque type ResizeObserverEntry {
+    impl {
+        /**
+         * The **`borderBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the new border box size of the observed element when the callback is run.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/borderBoxSize)
+         */
+        @compiler.intrinsic
+        pub border_box_size(): Array[ResizeObserverSize].
 
-/**
- * The **`borderBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the new border box size of the observed element when the callback is run.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/borderBoxSize)
- */
-@compiler.intrinsic
-pub (receiver: ResizeObserverEntry) border_box_size(): Array[ResizeObserverSize].
+        /**
+         * The **`contentBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the new content box size of the observed element when the callback is run.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/contentBoxSize)
+         */
+        @compiler.intrinsic
+        pub content_box_size(): Array[ResizeObserverSize].
 
-/**
- * The **`contentBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the new content box size of the observed element when the callback is run.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/contentBoxSize)
- */
-@compiler.intrinsic
-pub (receiver: ResizeObserverEntry) content_box_size(): Array[ResizeObserverSize].
+        /**
+         * The `contentRect` read-only property of the object containing the new size of the observed element when the callback is run.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/contentRect)
+         */
+        @compiler.intrinsic
+        pub content_rect(): std.js.Dom.DOMRectReadOnly.
 
-/**
- * The `contentRect` read-only property of the object containing the new size of the observed element when the callback is run.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/contentRect)
- */
-@compiler.intrinsic
-pub (receiver: ResizeObserverEntry) content_rect(): std.js.Dom.DOMRectReadOnly.
+        /**
+         * The **`devicePixelContentBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the size in device pixels of the observed element when the callback is run.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/devicePixelContentBoxSize)
+         */
+        @compiler.intrinsic
+        pub device_pixel_content_box_size(): Array[ResizeObserverSize].
 
-/**
- * The **`devicePixelContentBoxSize`** read-only property of the ResizeObserverEntry interface returns an array containing the size in device pixels of the observed element when the callback is run.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/devicePixelContentBoxSize)
- */
-@compiler.intrinsic
-pub (receiver: ResizeObserverEntry) device_pixel_content_box_size(): Array[ResizeObserverSize].
-
-/**
- * The **`target`** read-only property of the An Element or SVGElement representing the element being observed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/target)
- */
-@compiler.intrinsic
-pub (receiver: ResizeObserverEntry) target_(): std.js.Dom.Element.
+        /**
+         * The **`target`** read-only property of the An Element or SVGElement representing the element being observed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ResizeObserverEntry/target)
+         */
+        @compiler.intrinsic
+        pub target_(): std.js.Dom.Element.
+    }
+}.

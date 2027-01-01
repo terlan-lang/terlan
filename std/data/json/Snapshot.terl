@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step as Yielded}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -21,6 +22,62 @@ pub type View[T, E] = Scalar | Sequence[T] | Fields[E].
 pub struct Snapshot[T, E] {
     view: (T) -> Option[View[T, E]],
     entry: (E) -> Result[{String, T}, CodecIssue],
+
+    impl {
+        pub capture(value: T, fuel: Int, slots: Int): Outcome ->
+            visit(Visit(value), [], fuel, slots).
+
+        visit(step: Step[T, E], stack: List[Parent[T, E]], fuel: Int, slots: Int): Outcome ->
+            case step {
+                Visit(input) -> case (view)(input) {
+                    None -> Outcome(fuel, slots, Err(CodecIssue.VALUE));
+                    Some(Scalar(node)) -> visit(Complete(node), stack, fuel, slots);
+                    Some(Sequence(items)) ->
+                        let n = items.length();
+                        if {
+                            n > fuel -> Outcome(fuel, slots, Err(CodecIssue.FUEL));
+                            n > slots -> Outcome(fuel, slots, Err(CodecIssue.LIMIT));
+                            _ -> case items {
+                                [] -> visit(Complete(JsonArray([])), stack, fuel, slots);
+                                [first | rest] -> visit(Visit(first), [Elements(rest, []) | stack], fuel - n, slots - n)
+                            }
+                        };
+                    Some(Fields(n, entries)) -> if {
+                        n > fuel div 2 -> Outcome(fuel, slots, Err(CodecIssue.FUEL));
+                        n > slots div 2 -> Outcome(fuel, slots, Err(CodecIssue.LIMIT));
+                        _ -> visit(Members(entries, [], 0), stack, fuel - n * 2, slots - n * 2)
+                    }
+                };
+                Members(entries, fields, bytes) -> case entries.next() {
+                    None -> case ObjectFields.finish(fields, bytes, fuel) {
+                        Some({node, left}) -> visit(Complete(node), stack, left, slots);
+                        None -> Outcome(fuel, slots, Err(CodecIssue.FUEL))
+                    };
+                    Some(Yielded(value, next)) -> when {
+                        Ok({key, child}) <- (entry)(value)
+                    } else { Err(issue) -> Outcome(fuel, slots, Err(issue)) };
+                    let size = key.byte_size() + 1;
+                    when { true <- size <= fuel } else { _ -> Outcome(fuel, slots, Err(CodecIssue.FUEL)) };
+                    let parent = Field(key, Members(next, fields, bytes + size));
+                    visit(Visit(child), [parent | stack], fuel - size, slots)
+                };
+                Complete(node) -> case stack {
+                    [] -> Outcome(fuel, slots, Ok(node));
+                    [parent | more] -> case parent {
+                        Elements(rest, nodes) ->
+                            let _added = nodes.push(node);
+                            case rest {
+                                [] -> visit(Complete(JsonArray(nodes)), more, fuel, slots);
+                                [first | tail] -> visit(Visit(first), [Elements(tail, nodes) | more], fuel, slots)
+                            };
+                        Field(key, waiting) ->
+                            let Members(entries, fields, bytes) = waiting;
+                            let _added = fields.push({key, node});
+                            visit(Members(entries, fields, bytes), more, fuel, slots)
+                    }
+                }
+            }.
+    }
 }.
 
 type Visit[T](value: T). // Enter a value in the input snapshot.
@@ -31,57 +88,3 @@ type Step[T, E] = Visit[T] | Complete | Members[E].
 type Elements[T](rest: List[T], nodes: List[JsonNode]). // Pending siblings of one element.
 type Field[E](key: String, rest: Members[E]). // Key and pending siblings of one value.
 type Parent[T, E] = Elements[T] | Field[E].
-
-pub (source: Snapshot[T, E]) capture(value: T, fuel: Int, slots: Int): Outcome ->
-    source.visit(Visit(value), [], fuel, slots).
-
-(source: Snapshot[T, E]) visit(step: Step[T, E], stack: List[Parent[T, E]], fuel: Int, slots: Int): Outcome ->
-    case step {
-        Visit(input) -> case (source.view)(input) {
-            None -> Outcome(fuel, slots, Err(CodecIssue.VALUE));
-            Some(Scalar(node)) -> source.visit(Complete(node), stack, fuel, slots);
-            Some(Sequence(items)) ->
-                let n = items.length();
-                if {
-                    n > fuel -> Outcome(fuel, slots, Err(CodecIssue.FUEL));
-                    n > slots -> Outcome(fuel, slots, Err(CodecIssue.LIMIT));
-                    _ -> case items {
-                        [] -> source.visit(Complete(JsonArray([])), stack, fuel, slots);
-                        [first | rest] -> source.visit(Visit(first), [Elements(rest, []) | stack], fuel - n, slots - n)
-                    }
-                };
-            Some(Fields(n, entries)) -> if {
-                n > fuel div 2 -> Outcome(fuel, slots, Err(CodecIssue.FUEL));
-                n > slots div 2 -> Outcome(fuel, slots, Err(CodecIssue.LIMIT));
-                _ -> source.visit(Members(entries, [], 0), stack, fuel - n * 2, slots - n * 2)
-            }
-        };
-        Members(entries, fields, bytes) -> case entries.next() {
-            None -> case ObjectFields.finish(fields, bytes, fuel) {
-                Some({node, left}) -> source.visit(Complete(node), stack, left, slots);
-                None -> Outcome(fuel, slots, Err(CodecIssue.FUEL))
-            };
-            Some({value, next}) -> when {
-                Ok({key, child}) <- (source.entry)(value)
-            } else { Err(issue) -> Outcome(fuel, slots, Err(issue)) };
-            let size = key.byte_size() + 1;
-            when { true <- size <= fuel } else { _ -> Outcome(fuel, slots, Err(CodecIssue.FUEL)) };
-            let parent = Field(key, Members(next, fields, bytes + size));
-            source.visit(Visit(child), [parent | stack], fuel - size, slots)
-        };
-        Complete(node) -> case stack {
-            [] -> Outcome(fuel, slots, Ok(node));
-            [parent | more] -> case parent {
-                Elements(rest, nodes) ->
-                    let _added = nodes.push(node);
-                    case rest {
-                        [] -> source.visit(Complete(JsonArray(nodes)), more, fuel, slots);
-                        [first | tail] -> source.visit(Visit(first), [Elements(tail, nodes) | more], fuel, slots)
-                    };
-                Field(key, waiting) ->
-                    let Members(entries, fields, bytes) = waiting;
-                    let _added = fields.push({key, node});
-                    source.visit(Members(entries, fields, bytes), more, fuel, slots)
-            }
-        }
-    }.

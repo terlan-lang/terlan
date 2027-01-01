@@ -1,21 +1,27 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
 import frontend.driver.Compiler.{Discovered, prepare_parsed}.
-import frontend.linking.Modules.{Failure, Source, analyze}.
+import frontend.linking.Imports.{Dependencies, ImportIndex}.
+import frontend.linking.LibraryProbe.{LibraryProbe, Query, Reply}.
+import frontend.linking.LinkIndex.
+import frontend.linking.Modules.{Failure, Source, analyze, source_kind}.
+import frontend.packages.Discovery.{Plan}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Syntax.{Limits, defaults}.
-import frontend.transfer.SyntaxReader.
 import frontend.transfer.SyntaxWriter.{page_size}.
-import std.collections.List.
+import frontend.transfer.{Dependents, ModuleIndex, RootPlan, SourceFailure, SyntaxReader}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.{Console, File}.
 import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
 import std.vm.{Bytes, Execution}.
 import vm.executable.Program.
-import vm.image.{ImageDecoder, Reader}.
-import vm.runtime.Launch.
+import vm.image.ImageDecoder.
 import vm.runtime.Prepared.{Prepared, prepare}.
 import vm.runtime.RuntimeValue.{BytesValue}.
+import vm.runtime.{Checkpoint, Launch}.
 
 /**
  * Bootstrap only. The caller supplies the parser image built from the
@@ -25,32 +31,151 @@ import vm.runtime.RuntimeValue.{BytesValue}.
 module bootstrap.SourceParser.
 
 pub struct SourceParser {
+    #planner: Program,
+    #requests: Prepared,
     #program: Program,
     #reader: SyntaxReader,
+
+    impl {
+        plan(paths: List[String], testing: Bool, limits: Limits): Result[Plan, Failure] ->
+            let path = case paths { [first | _] -> first; [] -> "" };
+            let flag = if { testing -> "1"; _ -> "0" };
+            when {
+                true <- limits == defaults();
+                Ok(done) <- #requests.run(Launch([flag | paths], profile = true));
+                true <- done.profile.dropped == 0;
+                BytesValue(data) <- done.value;
+                Some(result) <- RootPlan.decode(data)
+            } else {
+                Err(trap) -> (Console.eprintln(trap.issue.message()); Err(Failure(path, DiagnosticCode.PACKAGE_READ)));
+                _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+            };
+            let _row = Console.println("plan_steps=${done.steps} allocated_bytes=${done.allocated_bytes} manifest_reads=${done.profile.file_reads()} frame=${data.length()}");
+            result.
+
+        lookup(probe: Query): Option[Reply] ->
+            when { Some(data) <- query(#requests, RootPlan.arguments(probe), "probe") } else { _ -> None };
+            RootPlan.reply(probe, data).
+
+        modules(sources: List[Source]): Result[ImportIndex, Failure] ->
+            when {
+                Some(worker) <- initialize(#planner, ModuleIndex.arguments(sources, ["index"]), "index");
+                Some(data) <- query(worker, [], "catalog")
+            } else { _ -> Err(Failure("", DiagnosticCode.PACKAGE_READ)) };
+            ModuleIndex.decode(sources, data, (words: List[String]) -> names(worker, words)).
+
+        incoming(rows: List[Dependencies]): Result[Map[Int, List[Int]], Failure] ->
+            Dependents.resolve(rows, (words: List[String]) -> query(#requests, ["dependents" | words], "dependents")).
+
+        pub indexer(): Option[LinkIndex] ->
+            Some(LinkIndex((sources: List[Source]) -> modules(sources),
+                (rows: List[Dependencies]) -> incoming(rows))).
+
+        pub discover(args: List[String]): Result[Discovered, String] ->
+            prepare_parsed(args,
+                (paths: List[String], testing: Bool, limits: Limits) -> plan(paths, testing, limits),
+                (path: String, limits: Limits) -> read(path, limits),
+                Some(LibraryProbe((query: Query) -> lookup(query)))).
+
+        read(path: String, limits: Limits): Result[Source, Failure] ->
+            let base = #reader;
+            let reader = base {kind: source_kind(path)};
+            when {
+                true <- limits == reader.limits;
+                Ok(input) <- prepare(#program, Launch([path], profile = true));
+                true <- input.profile.dropped == 0 and input.profile.file_reads() == 1;
+                Some(size) <- read_size(input.profile.samples)
+            } else {
+                _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+            };
+            collect_source(input, reader, path, None, size).
+    }
 }.
 
-pub open(path: String): Result[SourceParser, String] ->
+image(path: String): Result[Program, String] ->
     when {
         true <- Execution.supports_isolation();
         Ok(data) <- File.read_regular_bytes_bounded(path, 67108864);
         Some({program, false}) <- ImageDecoder.decode(data)
     } else {
-        _ -> Err("Expected a trusted bootstrap parser image on an isolated host")
+        _ -> Err("Expected a trusted bootstrap image on an isolated host")
     };
-    Ok(SourceParser {#program: program, #reader: SyntaxReader(defaults())}).
+    Ok(program).
 
-pub (parser: SourceParser) discover(args: List[String]): Result[Discovered, String] ->
-    prepare_parsed(args, (path: String, limits: Limits) -> parser.read(path, limits)).
+pub open(planner: String, parser: String): Result[SourceParser, String] ->
+    when {
+        Ok(discovery) <- image(planner);
+        Ok(program) <- image(parser)
+    } else { Err(message) };
+    when { Some(requests) <- initialize(discovery, [], "discovery") } else {
+        _ ->
+            let problem = Failure(planner, DiagnosticCode.PACKAGE_READ);
+            Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+    };
+    Ok(SourceParser {#planner: discovery, #requests: requests, #program: program, #reader: SyntaxReader(defaults())}).
+
+initialize(program: Program, args: List[String], metric: String): Option[Prepared] ->
+    when {
+        Ok(ready) <- prepare(program, Launch(args, profile = true));
+        true <- ready.profile.dropped == 0 and ready.profile.file_reads() == 0
+    } else {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); None);
+        _ -> None
+    };
+    let _row = Console.println("${metric}_steps=${ready.steps} allocated_bytes=${ready.allocated_bytes} inspected=${ready.inspected}");
+    Some(ready).
+
+/**
+ * Probes and link indices never read source text. Each operation
+ * receives only paths, declared names or numeric module addresses.
+ */
+query(worker: Prepared, args: List[String], metric: String): Option[Bytes] ->
+    let before = Execution.remaining_fuel();
+    when {
+        Ok(done) <- worker.run(Launch(args, profile = true));
+        true <- done.profile.dropped == 0 and done.profile.file_reads() == 0;
+        BytesValue(data) <- done.value;
+        true <- data.length() > 0 and data.length() <= reply_bytes()
+    } else {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); None);
+        _ -> None
+    };
+    let _row = Console.println("${metric}_steps=${done.steps} allocated_bytes=${done.allocated_bytes} frame=${data.length()} host_steps=${before - Execution.remaining_fuel()}");
+    Some(data).
+
+/**
+ * A lookup page is read-only and independent of earlier modules. As
+ * with a parser window, charge and report the complete launch inside
+ * its isolated worker. Only validated prefix ordinals can escape.
+ */
+names(worker: Prepared, words: List[String]): Option[Bytes] ->
+    Execution.isolate(() -> case query(worker, words, "imports") {
+        Some(data) -> data;
+        None -> Bytes.from_utf8("")
+    }).
+
+struct Work {
+    steps: Int = 0,
+    bytes: Int = 0,
+    inspected: Int = 0,
+    stages: Int = 0,
+
+    impl {
+        include(stage: Prepared): Work ->
+            Work(steps + stage.steps, bytes + stage.allocated_bytes,
+                inspected + stage.inspected, stages + 1).
+    }
+}.
 
 /**
  * Charge each returned page to a fresh launch of the same captured tree.
  * Include the header, all checkpoints and transfer visits in the totals.
  * Refuse oversized output before appending beyond the isolation limit.
  */
-pages(stage: Prepared, path: String, count: Int, at: Int, data: Bytes, steps: Int, bytes: Int): Bytes ->
+pages(stage: Prepared, path: String, count: Int, at: Int, data: Bytes, work: Work): Bytes ->
     if {
         at > count ->
-            let _row = Console.println("source=${path} steps=${steps} allocated_bytes=${bytes} frame=${data.length()}");
+            let _row = Console.println("source=${path} steps=${work.steps} allocated_bytes=${work.bytes} frame=${data.length()} stages=${work.stages} inspected=${work.inspected}");
             data;
         _ ->
             when {
@@ -71,38 +196,34 @@ pages(stage: Prepared, path: String, count: Int, at: Int, data: Bytes, steps: In
             };
             when { true <- size >= 0 and chunk.length() <= reply_bytes() - data.length() } else { _ -> Bytes.from_utf8("") };
             let offset = if { at == 0 -> 1; _ -> at + page_size() };
-            pages(stage, path, size, offset, data.concat(chunk), steps + done.steps, bytes + done.allocated_bytes)
+            pages(stage, path, size, offset, data.concat(chunk),
+                work {steps: work.steps + done.steps, bytes: work.bytes + done.allocated_bytes})
     }.
 
-resume(stage: Prepared, path: String, remaining: Int, steps: Int, bytes: Int): Bytes ->
-    let total = steps + stage.steps;
-    let allocated = bytes + stage.allocated_bytes;
-    if {
-        remaining == 0 -> pages(stage, path, 0, 0, Bytes.from_utf8(""), total, allocated);
-        _ ->
-            when {
-                Ok(next) <- stage.advance(Launch([], profile = true));
-                true <- next.profile.dropped == 0 and next.profile.file_reads() == 0
-            } else {
-                Err(issue) -> (Console.eprintln(path + " " + issue.issue.message()); Bytes.from_utf8(""));
-                _ -> Bytes.from_utf8("")
-            };
-            resume(next, path, remaining - 1, total, allocated)
-    }.
-
-worker(input: Prepared, path: String, start: Int, dispatch: Bool): Bytes ->
-    let flag = if { dispatch -> "1"; _ -> "0" };
+/**
+ * Four scan launches, one index, two parse launches and one verifier
+ * are the upper bound. Each pending callback is numbered by the guest.
+ * Only the initial read and first scan receive any arguments.
+ */
+resume(stage: Prepared, path: String, args: List[String], ordinal: Int, work: Work): Bytes ->
     when {
-        Ok(first) <- input.advance(Launch([start.to_string(), flag], profile = true));
-        true <- first.profile.dropped == 0 and first.profile.file_reads() == 0
+        true <- ordinal <= 8;
+        Ok({next, ready}) <- stage.checkpoint(Launch(args, profile = true), ordinal);
+        true <- next.profile.dropped == 0 and next.profile.file_reads() == 0
     } else {
         Err(issue) -> (Console.eprintln(path + " " + issue.issue.message()); Bytes.from_utf8(""));
         _ -> Bytes.from_utf8("")
     };
+    let cost = work.include(next);
     if {
-        start == 0 -> resume(first, path, 7, input.steps, input.allocated_bytes);
-        _ -> resume(first, path, 7, 0, 0)
+        ready -> pages(next, path, 0, 0, Bytes.from_utf8(""), cost);
+        _ -> resume(next, path, [], ordinal + 1, cost)
     }.
+
+worker(input: Prepared, path: String, start: Int, dispatch: Bool): Bytes ->
+    let flag = if { dispatch -> "1"; _ -> "0" };
+    let work = if { start == 0 -> Work().include(input); _ -> Work() };
+    resume(input, path, [start.to_string(), flag], 1, work).
 
 /**
  * All workers start from the same immutable read. Verify progress,
@@ -116,15 +237,26 @@ collect_source(input: Prepared, reader: SyntaxReader, path: String, prior: Optio
     when {
         Some(packet) <- Execution.isolate(() -> worker(input, path, start, dispatch));
         Some({{parsed, size}, header}) <- Reader(packet).pair();
-        true <- size <= reader.limits.bytes and (start == 0 or size == expected);
+        true <- size == expected and size <= reader.limits.bytes;
         Some({{count, declaration}, body}) <- header.pair();
+    } else {
+        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+    };
+    when { true <- count >= 0 } else {
+        _ -> when {
+            true <- count == -1 and parsed == 0 and declaration == 0;
+            Some(problem) <- SourceFailure.decode(path, body, size)
+        } else { _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ)) };
+        Err(problem)
+    };
+    when {
         Some(doc) <- reader.append_window(packet.slice(body.at, body.remaining()), prior);
         true <- base + parsed == doc.tree.parsed_nodes and doc.scan.scanned > start and doc.scan.scanned <= size
     } else {
         _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
     };
     if {
-        doc.scan.scanned < size -> collect_source(input, reader, path, Some(doc), size);
+        doc.scan.scanned < size -> collect_source(input, reader, path, Some(doc), expected);
         _ ->
             when {
                 Ok(source) <- analyze(path, doc);
@@ -136,13 +268,15 @@ collect_source(input: Prepared, reader: SyntaxReader, path: String, prior: Optio
             Ok(source)
     }.
 
-(parser: SourceParser) read(path: String, limits: Limits): Result[Source, Failure] ->
-    let reader = parser.#reader;
-    when {
-        true <- path.ends_with(".terl") and limits == reader.limits;
-        Ok(input) <- prepare(parser.#program, Launch([path], profile = true));
-        true <- input.profile.dropped == 0 and input.profile.file_reads() == 1
-    } else {
-        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
-    };
-    collect_source(input, reader, path, None, 0).
+/**
+ * The supervisor measured the read before launching any parser window.
+ * Never let the first returned header choose the expected input size.
+ */
+read_size(samples: List[Checkpoint]): Option[Int] ->
+    case samples {
+        [] -> None;
+        [point | more] -> case point.read_bytes {
+            None -> read_size(more);
+            size -> size
+        }
+    }.

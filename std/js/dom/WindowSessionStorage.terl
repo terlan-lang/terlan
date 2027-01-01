@@ -12,10 +12,12 @@
  */
 module std.js.Dom.WindowSessionStorage.
 
-pub opaque type WindowSessionStorage.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/sessionStorage)
- */
-@compiler.intrinsic
-pub (receiver: WindowSessionStorage) session_storage(): std.js.Dom.Storage.
+pub opaque type WindowSessionStorage {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/sessionStorage)
+         */
+        @compiler.intrinsic
+        pub session_storage(): std.js.Dom.Storage.
+    }
+}.

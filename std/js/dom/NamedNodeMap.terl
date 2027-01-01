@@ -22,68 +22,70 @@ module std.js.Dom.NamedNodeMap.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap)
  */
-pub opaque type NamedNodeMap.
+pub opaque type NamedNodeMap {
+    impl {
+        /**
+         * The read-only **`length`** property of the NamedNodeMap interface is the number of objects stored in the map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The read-only **`length`** property of the NamedNodeMap interface is the number of objects stored in the map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/length)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) length(): JsNumber.
+        /**
+         * The **`getNamedItem()`** method of the NamedNodeMap interface returns the Attr corresponding to the given name, or `null` if there is no corresponding attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/getNamedItem)
+         */
+        @compiler.intrinsic
+        pub get_named_item(qualified_name: JsString): Option[Attr].
 
-/**
- * The **`getNamedItem()`** method of the NamedNodeMap interface returns the Attr corresponding to the given name, or `null` if there is no corresponding attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/getNamedItem)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) get_named_item(qualified_name: JsString): Option[Attr].
+        /**
+         * The **`getNamedItemNS()`** method of the NamedNodeMap interface returns the Attr corresponding to the given local name in the given namespace, or `null` if there is no corresponding attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/getNamedItemNS)
+         */
+        @compiler.intrinsic
+        pub get_named_item_ns(namespace: Option[JsString], local_name: JsString): Option[Attr].
 
-/**
- * The **`getNamedItemNS()`** method of the NamedNodeMap interface returns the Attr corresponding to the given local name in the given namespace, or `null` if there is no corresponding attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/getNamedItemNS)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) get_named_item_ns(namespace: Option[JsString], local_name: JsString): Option[Attr].
+        /**
+         * The **`item()`** method of the NamedNodeMap interface returns the item in the map matching the index.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): Option[Attr].
 
-/**
- * The **`item()`** method of the NamedNodeMap interface returns the item in the map matching the index.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/item)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) item(index: JsNumber): Option[Attr].
+        /**
+         * The **`removeNamedItem()`** method of the NamedNodeMap interface removes the Attr corresponding to the given name from the map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/removeNamedItem)
+         */
+        @compiler.intrinsic
+        pub remove_named_item(qualified_name: JsString): Attr.
 
-/**
- * The **`removeNamedItem()`** method of the NamedNodeMap interface removes the Attr corresponding to the given name from the map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/removeNamedItem)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) remove_named_item(qualified_name: JsString): Attr.
+        /**
+         * The **`removeNamedItemNS()`** method of the NamedNodeMap interface removes the Attr corresponding to the given namespace and local name from the map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/removeNamedItemNS)
+         */
+        @compiler.intrinsic
+        pub remove_named_item_ns(namespace: Option[JsString], local_name: JsString): Attr.
 
-/**
- * The **`removeNamedItemNS()`** method of the NamedNodeMap interface removes the Attr corresponding to the given namespace and local name from the map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/removeNamedItemNS)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) remove_named_item_ns(namespace: Option[JsString], local_name: JsString): Attr.
+        /**
+         * The **`setNamedItem()`** method of the NamedNodeMap interface puts the Attr identified by its name in the map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/setNamedItem)
+         */
+        @compiler.intrinsic
+        pub set_named_item(attr: Attr): Option[Attr].
 
-/**
- * The **`setNamedItem()`** method of the NamedNodeMap interface puts the Attr identified by its name in the map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/setNamedItem)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) set_named_item(attr: Attr): Option[Attr].
-
-/**
- * The **`setNamedItemNS()`** method of the NamedNodeMap interface puts the Attr identified by its name in the map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/setNamedItemNS)
- */
-@compiler.intrinsic
-pub (receiver: NamedNodeMap) set_named_item_ns(attr: Attr): Option[Attr].
+        /**
+         * The **`setNamedItemNS()`** method of the NamedNodeMap interface puts the Attr identified by its name in the map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NamedNodeMap/setNamedItemNS)
+         */
+        @compiler.intrinsic
+        pub set_named_item_ns(attr: Attr): Option[Attr].
+    }
+}.

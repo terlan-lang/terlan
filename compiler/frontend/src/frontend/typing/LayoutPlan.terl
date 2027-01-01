@@ -1,0 +1,71 @@
+import frontend.typing.LayoutDemand.{LayoutDemand}.
+import frontend.typing.ValueTypes.{Context, ValueType}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Index each request once by its first free binder. All arguments of
+ * that call are substituted together. Hidden locals are shared by repeated
+ * requests and are absent from functions that never need layout evidence.
+ */
+module frontend.typing.LayoutPlan.
+
+pub struct LayoutPlan {
+    reserved: Int = 0,
+    #requests: Map[{Int, Int}, List[{LayoutDemand, Int}]] = Map[{Int, Int}, List[{LayoutDemand, Int}]](),
+
+    impl {
+        pub solve(context: Context, callers: Map[{Int, Int}, List[Map[Int, ValueType]]],
+            pending: List[LayoutDemand]): LayoutPlan ->
+            case pending {
+                [] -> LayoutPlan {reserved, #requests};
+                [request | more] -> when {
+                    Some({origin, id}) <- request.parameter(context);
+                    key <- {origin, id};
+                    items <- case #requests.get(key) { Some(known) -> known; None -> [] };
+                    None <- lookup(items, request)
+                } else { _ -> solve(context, callers, more) };
+                // Reserve consecutive hidden locals after the mailbox readers.
+                // Generated temporaries start after the last reserved slot.
+                let slot = -1 - context.sources[origin].doc.tree.nodes.length() - reserved;
+                let requests = #requests;
+                let _entry = items.push({request, slot});
+                let _index = requests.put(key, items);
+                let next = LayoutPlan {#requests: requests, reserved: reserved + 1};
+                let rest = case callers.get(key) {
+                    Some(calls) -> forward(context, request, calls, more);
+                    None -> more
+                };
+                next.solve(context, callers, rest)
+            }.
+
+        pub collect(origin: Int, parameters: List[Int], result: List[{LayoutDemand, Int}]): List[{LayoutDemand, Int}] ->
+            case parameters {
+                [] -> result;
+                [id | more] -> case #requests.get({origin, id}) {
+                    Some(items) -> collect(origin, more, result.concat(items));
+                    None -> collect(origin, more, result)
+                }
+            }.
+
+        pub local(key: {Int, Int}, request: LayoutDemand): Option[Int] ->
+            when { Some(items) <- #requests.get(key) } else { _ -> None };
+            lookup(items, request).
+    }
+}.
+
+lookup(items: List[{LayoutDemand, Int}], request: LayoutDemand): Option[Int] ->
+    case items {
+        [] -> None;
+        [{prior, slot} | _] where prior == request -> Some(slot);
+        [_ | more] -> lookup(more, request)
+    }.
+
+forward(context: Context, request: LayoutDemand, calls: List[Map[Int, ValueType]], pending: List[LayoutDemand]): List[LayoutDemand] ->
+    case calls {
+        [] -> pending;
+        [bindings | more] -> case request.specialize(context, bindings) {
+            Some(next) -> forward(context, request, more, [next | pending]);
+            _ -> forward(context, request, more, pending)
+        }
+    }.

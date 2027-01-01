@@ -1,0 +1,18 @@
+/**
+ * The deployment controller probes the path relative to the application.
+ * Both durations use whole seconds.
+ */
+module frontend.packages.HealthCheck.
+
+pub struct HealthCheck {
+    path: String,
+    interval_secs: Int = 10,
+    timeout_secs: Int = 2,
+
+    impl {
+        pub valid(): Bool ->
+            path.starts_with("/") and not path.contains("?") and not path.contains("#")
+                and not path.contains("\n") and not path.contains("\r") and not path.contains("\u0000")
+                and timeout_secs > 0 and timeout_secs < interval_secs.
+    }
+}.

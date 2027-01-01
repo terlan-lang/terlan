@@ -64,9 +64,10 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
     $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Terlan\bin"
 }
 
-if ($Version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?$') {
+if ($Version -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)(?:[-.][0-9A-Za-z.-]+)?$') {
     throw "invalid Terlan release version: $Version"
 }
+$requiresCompilerImage = [version]$Matches[1] -ge [version]'0.0.11'
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
 $installRoot = [System.IO.Path]::GetPathRoot($InstallDir)
@@ -244,6 +245,12 @@ try {
     }
     if ($checksumCount -eq 0) {
         throw "release artifact contains an empty SHA256SUMS manifest"
+    }
+    if ($requiresCompilerImage) {
+        $image = "share\terlan\runtime\compiler.bin"
+        if (-not $checksumPaths.Contains($image) -or (Get-Item -LiteralPath (Join-Path $tmpDir $image)).Length -eq 0) {
+            throw "release artifact requires a nonempty checksum-verified $image"
+        }
     }
 
     $prefix = Split-Path -Parent $InstallDir

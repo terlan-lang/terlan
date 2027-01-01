@@ -1,0 +1,136 @@
+import frontend.diagnostics.DiagnosticCode.
+import frontend.lowering.LiteralDecoder.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.{Document, Kind, SourceKind, Tag}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.io.Console.
+import vm.runtime.RuntimeValue.{FloatValue, IntValue}.
+
+/**
+ * Project only the structure promised by the shared editor examples.
+ * Node IDs, byte offsets and compiler-generated declarations stay private.
+ */
+module contract.Shape.
+
+count(doc: Document, ids: List[Int], kind: Kind, total: Int = 0): Int ->
+    case ids {
+        [] -> total;
+        [id | more] -> count(doc, more, kind, if { doc.tree.nodes[id].kind == kind -> total + 1; _ -> total })
+    }.
+
+name(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+qualified(doc: Document, id: Int): Option[String] ->
+    case doc.tree.nodes[id].kind {
+        Kind.REF -> Some(name(doc, id));
+        Kind.SELECT -> case qualified(doc, id - 1) {
+            Some(prefix) -> Some(prefix + "." + name(doc, id));
+            None -> None
+        };
+        _ -> None
+    }.
+
+call(doc: Document, callee: Int, args: List[Int]): String ->
+    let arity = args.length();
+    let labels = count(doc, args, Kind.NAMED_ARGUMENT);
+    let suffix = ",0,${arity},${labels})";
+    case qualified(doc, callee) {
+        Some(path) -> "call(" + path + suffix;
+        None where doc.tree.nodes[callee].kind == Kind.SELECT ->
+            "method(" + expression(doc, callee - 1) + "," + name(doc, callee) + suffix;
+        None -> "?"
+    }.
+
+block(doc: Document, owner: Int, raw: Int, types: Int): String ->
+    let node = doc.tree.nodes[raw];
+    let text = doc.text.utf8_slice(node.anchor.start + 1, node.stop - node.anchor.start - 2);
+    let body = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+    let values = count(doc, doc.children(raw), Kind.SQL_PARAMETER);
+    let label = name(doc, owner);
+    if {
+        doc.tree.nodes[owner].anchor.tag == Tag.HTML -> "html(\"${body}\")";
+        _ -> "raw(${label},${types},${values},\"${body}\")"
+    }.
+
+expression(doc: Document, id: Int): String ->
+    let node = doc.tree.nodes[id];
+    let ids = doc.children(id);
+    case {node.kind, ids} {
+        {Kind.LITERAL, _} where node.anchor.tag == Tag.TEXT -> "interpolation(0)";
+        {Kind.LITERAL, _} -> case LiteralDecoder.numeric(doc, node.anchor, false) {
+            Some(IntValue(n)) -> "int(${n})";
+            Some(FloatValue(n)) -> "float(${n})";
+            _ -> "?"
+        };
+        {Kind.INTERPOLATION, _} ->
+            let values = count(doc, ids, Kind.INTERPOLATED_VALUE);
+            "interpolation(${values})";
+        {Kind.SEQUENCE, [guard, body]} where doc.tree.nodes[guard].kind == Kind.GUARD ->
+            "when(" + expression(doc, guard - 1) + "," + expression(doc, body) + ")";
+        {Kind.ARM, [pattern, result]} ->
+            let label = if { doc.tree.nodes[pattern].kind == Kind.WILDCARD -> "_"; _ -> name(doc, pattern) };
+            "arm(" + label + "," + expression(doc, result) + ")";
+        {Kind.REF, _} -> "name(" + name(doc, id) + ")";
+        {Kind.MATCH, [subject]} -> "case(" + expression(doc, subject) + ")";
+        {Kind.LIST, [item]} where doc.tree.nodes[item].kind == Kind.CONS
+            or doc.tree.nodes[item].kind == Kind.COMPREHENSION -> expression(doc, item);
+        {Kind.LIST, _} -> let size = ids.length(); "list(${size})";
+        {Kind.CONS, [head, tail]} -> "cons(" + expression(doc, head) + "," + expression(doc, tail) + ")";
+        {Kind.COMPREHENSION, _} ->
+            let generators = count(doc, ids, Kind.GENERATOR);
+            let filters = count(doc, ids, Kind.FILTER);
+            "comprehension(${generators},${filters})";
+        {Kind.BINARY, [lhs, rhs]} where node.anchor.tag == Tag.LT ->
+            "Lt(" + expression(doc, lhs) + "," + expression(doc, rhs) + ")";
+        {Kind.BINARY, [value, target]} where node.anchor.tag == Tag.CAST ->
+            "cast(" + expression(doc, value) + "," + name(doc, target) + ")";
+        {Kind.RECORD_UPDATE, [base, field]} ->
+            "update(" + expression(doc, base) + "," + name(doc, field) + ")";
+        {Kind.APPLY, [callee | args]} -> call(doc, callee, args);
+        {Kind.SQL_QUERY, [owner, types, raw]} -> block(doc, owner, raw, doc.children(types).length());
+        {Kind.RAW_BLOCK, [owner]} -> block(doc, owner, id, 0);
+        _ -> "?"
+    }.
+
+shape(doc: Document): String ->
+    case doc.roots() {
+        [first] where doc.tree.nodes[first].kind == Kind.MODULE_NAME -> "module";
+        [first, id] where doc.tree.nodes[first].kind == Kind.MODULE_NAME -> case doc.tree.nodes[id].kind {
+            Kind.IMPLEMENTATION -> "impl";
+            Kind.ALIAS -> "type";
+            Kind.FUNCTION -> expression(doc, id - 1);
+            _ -> "?"
+        };
+        _ -> "?"
+    }.
+
+pub accepts(source: String, expected: String): Bool ->
+    let doc = Document(source, SourceKind.MODULE, defaults());
+    let actual = if { doc.tree.errors == [] -> shape(doc); _ -> "rejected" };
+    if {
+        doc.tree.errors == [] and actual == expected -> true;
+        _ -> (Console.eprintln("${source}\nexpected ${expected}, got ${actual}"); false)
+    }.
+
+pub rejects(source: String, expected: Option[DiagnosticCode]): Bool ->
+    let doc = Document(source, SourceKind.MODULE, defaults());
+    case doc.tree.errors.reverse() {
+        [issue | _] -> expected == None or expected == Some(issue.code);
+        [] -> false
+    }.
+
+different(left: String, right: String): Bool ->
+    let prefix = "module contract.Cases. probe(): Int -> ";
+    let a = Document(prefix + left + ".", SourceKind.MODULE, defaults());
+    let b = Document(prefix + right + ".", SourceKind.MODULE, defaults());
+    a.tree.errors == [] and b.tree.errors == [] and shape(a) != shape(b).
+
+@test
+pub preserve_association_and_call_identity(): Bool ->
+    different("a < b < c", "a < (b < c)")
+        and different("Console.println(1)", "Other.println(1)")
+        and different("f(1)", "f(value = 1)").

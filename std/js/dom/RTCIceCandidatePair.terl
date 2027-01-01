@@ -17,16 +17,18 @@ module std.js.Dom.RTCIceCandidatePair.
 /**
  * The **`RTCIceCandidatePair`** dictionary describes a pair of ICE candidates which together comprise a description of a viable connection between two WebRTC endpoints.
  */
-pub opaque type RTCIceCandidatePair.
+pub opaque type RTCIceCandidatePair {
+    impl {
+        /**
+         * The **`local`** property of the **RTCIceCandidatePair** dictionary specifies the RTCIceCandidate which describes the configuration of the local end of a viable WebRTC connection.
+         */
+        @compiler.intrinsic
+        pub local(): RTCIceCandidate.
 
-/**
- * The **`local`** property of the **RTCIceCandidatePair** dictionary specifies the RTCIceCandidate which describes the configuration of the local end of a viable WebRTC connection.
- */
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePair) local(): RTCIceCandidate.
-
-/**
- * The **`remote`** property of the **RTCIceCandidatePair** dictionary specifies the viable WebRTC connection.
- */
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePair) remote(): RTCIceCandidate.
+        /**
+         * The **`remote`** property of the **RTCIceCandidatePair** dictionary specifies the viable WebRTC connection.
+         */
+        @compiler.intrinsic
+        pub remote(): RTCIceCandidate.
+    }
+}.

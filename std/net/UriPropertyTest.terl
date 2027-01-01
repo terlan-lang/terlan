@@ -32,8 +32,8 @@ pub option_text_equals(left: Option[String], right: Option[String]): Bool ->
  *
  * Input: generated deterministic valid URI samples.
  * Output: `true` when every sample renders idempotently after parsing.
- * Transformation: checks the maintained URI parser bridge through the public
- * `parse` and `to_string` API while allowing parser-owned normalization.
+ * The first parse may normalize the input. Parsing the rendered URI
+ * again must preserve its exact spelling.
  */
 @test
 pub generated_valid_uris_render_idempotently_after_parse(): Bool ->

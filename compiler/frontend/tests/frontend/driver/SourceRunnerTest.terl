@@ -1,5 +1,4 @@
-import frontend.driver.Coverage.
-import frontend.driver.SourceRunner.
+import frontend.driver.{Coverage, SourceRunner}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -7,12 +6,10 @@ import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
-import vm.runtime.Launch.
-import vm.runtime.Runner.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{describe}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
+import vm.runtime.{Launch, Runner}.
 
 module frontend.driver.SourceRunnerTest.
 
@@ -37,6 +34,43 @@ pub source_runner_retains_nominal_names_and_trap_locations(): Bool ->
     let main = "struct Cell {number: Int}. pub main(): Cell -> Cell {number: 7}.";
     let trap = "divide(x: Int): Int -> 3 div x. pub main(): Int -> 1 + divide(0).";
     run(main, Mode.RUN, false, true) and run(trap, Mode.RUN, true, false).
+
+@test
+pub coverage_keeps_unreached_worker_operations_and_excludes_declarations_without_entries(): Bool ->
+    let text = "module demo.Api. @compiler.native {demo.ready} pub ready(): Bool. "
+        + "@compiler.native {demo.unused} pub unused(): Bool. "
+        + "pub trait Check[T] { (value: T) check(): Bool. }. "
+        + "@test pub first(): Bool -> ready().";
+    when {
+        Ok(source) <- read("demo/Api.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.TEST);
+        Ok(plan) <- Coverage(true, ["demo"], 100).plan(package);
+        [{_, used}, {_, unused}, {_, test}] <- plan.declarations;
+        Some(bytes) <- ImageEncoder.encode(program, true, plan);
+        Some({_, true, saved}) <- ImageDecoder.decode_with_plan(bytes)
+    } else { _ -> false };
+    saved == plan and plan.required() == 3 and used.contains("name=ready ")
+        and unused.contains("name=unused ") and test.contains("name=first ").
+
+@test
+pub saved_coverage_keeps_unreachable_declarations_in_the_denominator(): Bool ->
+    let text = "module app.Trial. shared(): Bool -> true. unused(): Bool -> false. ";
+    let tests = "@test pub first(): Bool -> shared(). @test pub second(): Bool -> shared().";
+    when {
+        Ok(source) <- read("app/Trial.terl", text + tests, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.TEST);
+        Some(plan) <- Coverage(true, ["app"], 75).select(package);
+        Some(bytes) <- ImageEncoder.encode(program, true, plan);
+        Some({copy, true, saved}) <- ImageDecoder.decode_with_plan(bytes);
+        true <- plan == saved and saved.declarations.length() == 4;
+        Some(again) <- ImageEncoder.encode(copy, true, saved);
+        true <- bytes == again
+    } else { _ -> false };
+    let total = Runner.run(copy, Launch([], coverage = true), true, (id: Int) -> None, describe, (trap: Trap) -> "trap");
+    total.executed == 2 and total.failed == 0 and total.entered.report(saved)
+        and not total.entered.report(saved {threshold: 76}).
 
 @test
 pub coverage_counts_unreachable_bodies_and_deduplicates_test_calls(): Bool ->

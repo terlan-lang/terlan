@@ -1,0 +1,7 @@
+module control.Barrier.
+
+@compiler.native {control.wait}
+pub waiting(): Bool.
+
+@compiler.native {control.release}
+pub release(): Bool.

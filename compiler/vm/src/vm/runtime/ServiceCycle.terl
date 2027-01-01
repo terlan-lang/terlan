@@ -1,0 +1,12 @@
+import std.collections.List.
+import vm.runtime.ServiceClass.{ServiceClass}.
+
+/**
+ * Share one weighted rotation with native emission. Empty classes
+ * forfeit their turn. A new launch starts with ordinary FIFO service.
+ */
+module vm.runtime.ServiceCycle.
+
+pub slots(): List[ServiceClass] ->
+    [ServiceClass.PRIORITY, ServiceClass.PRIORITY, ServiceClass.NORMAL,
+        ServiceClass.PRIORITY, ServiceClass.NORMAL, ServiceClass.BACKGROUND].

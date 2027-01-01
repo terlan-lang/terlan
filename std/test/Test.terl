@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 
@@ -166,7 +167,7 @@ pub each_result_report[T, E](rows: List[Row[T, E]], actual: (T) -> E): TableResu
 pub each_iterator[T](iterator: Iterator[T], assertion: (T) -> Assertion): Assertion ->
     case iterator.next() {
         None -> true;
-        Some({value: current, next: rest}) ->
+        Some(Step(current, rest)) ->
             case assertion(current) {
                 true -> each_iterator(rest, assertion);
                 false -> false
@@ -186,7 +187,7 @@ pub each_iterator[T](iterator: Iterator[T], assertion: (T) -> Assertion): Assert
 pub each_result_iterator[T, E](iterator: Iterator[Row[T, E]], actual: (T) -> E): Assertion ->
     case iterator.next() {
         None -> true;
-        Some({value: {_name, input, expected}, next: rest}) ->
+        Some(Step({_name, input, expected}, rest)) ->
             case assert_equal(expected, actual(input)) {
                 true -> each_result_iterator(rest, actual);
                 false -> false
@@ -210,7 +211,7 @@ pub each_result_report_iterator[T, E](
 ): TableResultReport[E] ->
     case iterator.next() {
         None -> {true, None};
-        Some({value: {name, input, expected}, next: rest}) ->
+        Some(Step({name, input, expected}, rest)) ->
             let observed = actual(input);
             case expected == observed {
                 true -> each_result_report_iterator(rest, index + 1, actual);

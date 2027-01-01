@@ -14,16 +14,18 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.IDBDatabaseEventMap.
 
-pub opaque type IDBDatabaseEventMap.
+pub opaque type IDBDatabaseEventMap {
+    impl {
+        @compiler.intrinsic
+        pub abort(): Event.
 
-@compiler.intrinsic
-pub (receiver: IDBDatabaseEventMap) abort(): Event.
+        @compiler.intrinsic
+        pub close(): Event.
 
-@compiler.intrinsic
-pub (receiver: IDBDatabaseEventMap) close(): Event.
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: IDBDatabaseEventMap) error(): Event.
-
-@compiler.intrinsic
-pub (receiver: IDBDatabaseEventMap) versionchange(): std.js.Dom.IDBVersionChangeEvent.
+        @compiler.intrinsic
+        pub versionchange(): std.js.Dom.IDBVersionChangeEvent.
+    }
+}.

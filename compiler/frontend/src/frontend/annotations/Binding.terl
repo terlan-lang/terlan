@@ -11,7 +11,13 @@ module frontend.annotations.Binding.
 pub struct Binding {
     kind: Word,
     path: Option[Int],
-}.
 
-pub (binding: Binding) bare(key: Word): Bool ->
-    binding.kind == key and binding.path == None.
+    impl {
+        /** Only a named native operation can be dispatched to a package worker. */
+        pub native_operation(): Option[Int] ->
+            if { kind == Word.NATIVE -> path; _ -> None }.
+
+        pub bare(key: Word): Bool ->
+            kind == key and path == None.
+    }
+}.

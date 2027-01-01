@@ -2,7 +2,6 @@ use std::collections::HashSet;
 
 use crate::terlan_typeck::{
     CoreExpr, CoreExprSummary, CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic,
-    CoreRuntimeCapability,
 };
 
 use super::super::{TargetProfile, TargetProfileViolation};
@@ -107,10 +106,8 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
                     | CorePrimitiveIntrinsic::ListFirst
                     | CorePrimitiveIntrinsic::ListRest
                     | CorePrimitiveIntrinsic::ListConcat
-                    | CorePrimitiveIntrinsic::ListSubtract
                     | CorePrimitiveIntrinsic::ListIterator
                     | CorePrimitiveIntrinsic::ListPush
-                    | CorePrimitiveIntrinsic::ListClear
                     | CorePrimitiveIntrinsic::IteratorNext
                     | CorePrimitiveIntrinsic::MapNew
                     | CorePrimitiveIntrinsic::MapFromEntries
@@ -122,7 +119,6 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
                     | CorePrimitiveIntrinsic::MapIterator
                     | CorePrimitiveIntrinsic::MapPut
                     | CorePrimitiveIntrinsic::MapRemove
-                    | CorePrimitiveIntrinsic::MapClear
                     | CorePrimitiveIntrinsic::SetNew
                     | CorePrimitiveIntrinsic::SetFromList
                     | CorePrimitiveIntrinsic::SetIsEmpty
@@ -131,32 +127,8 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
                     | CorePrimitiveIntrinsic::SetIterator
                     | CorePrimitiveIntrinsic::SetAdd
                     | CorePrimitiveIntrinsic::SetRemove
-                    | CorePrimitiveIntrinsic::SetClear
                     | CorePrimitiveIntrinsic::TaskDone
                     | CorePrimitiveIntrinsic::TaskResult
-            ) | CoreIntrinsicId::Runtime(
-                CoreRuntimeCapability::ConsolePrintln
-                    | CoreRuntimeCapability::ConsoleEprintln
-                    | CoreRuntimeCapability::FileExists
-                    | CoreRuntimeCapability::FileReadText
-                    | CoreRuntimeCapability::FileReadTextBounded
-                    | CoreRuntimeCapability::FileReadBytes
-                    | CoreRuntimeCapability::FileReadBytesBounded
-                    | CoreRuntimeCapability::FileWriteText
-                    | CoreRuntimeCapability::FileWriteTextMany
-                    | CoreRuntimeCapability::FileWriteBytes
-                    | CoreRuntimeCapability::FileWriteBytesMany
-                    | CoreRuntimeCapability::FileAppendText
-                    | CoreRuntimeCapability::FileDelete
-                    | CoreRuntimeCapability::FileIsExecutable
-                    | CoreRuntimeCapability::FileSetExecutable
-                    | CoreRuntimeCapability::FileCopy
-                    | CoreRuntimeCapability::ArchiveCreate
-                    | CoreRuntimeCapability::ArchiveExtract
-                    | CoreRuntimeCapability::HashSha256File
-                    | CoreRuntimeCapability::HashVerifySha256Manifest
-                    | CoreRuntimeCapability::HashSha256Tree
-                    | CoreRuntimeCapability::GitSourceTreeIdentity
             )
         )
 }

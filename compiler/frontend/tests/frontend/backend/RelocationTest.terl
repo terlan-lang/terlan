@@ -58,3 +58,11 @@ pub literal_labels_include_exact_utf8_bytes_and_empty_headers(): Bool ->
         and code.slice(14, 8) == Bytes.from_list([0, 0, 0, 0, 0, 0, 0, 0])
         and code.slice(22, 2) == Bytes.from_utf8("λ")
         and code.slice(32, 8) == Bytes.from_list([18, 0, 0, 0, 0, 0, 0, 0]).
+
+@test
+pub duplicate_branch_targets_cannot_redirect_an_earlier_call(): Bool ->
+    let key = {-401, 37};
+    let first = Assembler().branch([0xe8], key).label(key).emit([0xc3]);
+    let duplicate = first.label(key).emit([0xc3]);
+    first.finish() == Some(Bytes.from_list([0xe8, 0, 0, 0, 0, 0xc3]))
+        and duplicate.finish() == None and duplicate.finish_image(0) == None.

@@ -761,6 +761,25 @@ probe(): Int -> markup {body}.
         (identifier)))))
 
 ==================
+raw-spaced-markup
+==================
+module contract.Cases.
+probe(): Int -> markup {<body>}.
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (raw_block_expression
+        (identifier)))))
+
+==================
 html-spaced
 ==================
 module contract.Cases.
@@ -1663,5 +1682,138 @@ probe(): Int -> 1_000.5.
     (type_expression
       (type_identifier))
     (expression
-      (number)))
-  (ERROR))
+      (number))))
+
+==================
+when-empty-fallback
+==================
+
+module contract.Cases.
+probe(): Int -> when { true <- flag } else {}; 1.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (refutable_expression
+        (refutable_binding
+          (pattern
+            (identifier))
+          (expression
+            (identifier)))
+        (identifier
+          (MISSING _identifier_word))
+        (expression
+          (number))))))
+
+==================
+if-empty-arms
+==================
+
+module contract.Cases.
+probe(): Int -> if {}.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (ERROR
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))))
+
+==================
+case-empty-arms
+==================
+
+module contract.Cases.
+probe(): Int -> case input {}.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (case_expression
+        (expression
+          (identifier))))))
+
+==================
+when-existing-value
+==================
+
+module contract.Cases.
+probe(): Int -> when { [head | tail] <- values } else { total }; head.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (refutable_expression
+        (refutable_binding
+          (pattern
+            (list_pattern
+              (pattern
+                (identifier))
+              (pattern
+                (identifier))))
+          (expression
+            (identifier)))
+        (identifier)
+        (expression
+          (identifier))))))
+
+==================
+when-forwarded-error
+==================
+
+module contract.Cases.
+probe(): Int -> when { Ok(value) <- input } else { Err(reason) }; value.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (refutable_expression
+        (refutable_binding
+          (pattern
+            (constructor_pattern
+              (type_identifier)
+              (pattern
+                (identifier))))
+          (expression
+            (identifier)))
+        (forwarded_variant
+          (type_identifier)
+          (identifier))
+        (expression
+          (identifier))))))

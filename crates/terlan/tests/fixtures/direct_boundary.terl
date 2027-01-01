@@ -1,7 +1,7 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Process.
-import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
+import std.vm.Process.{Entry, ExitReason, Monitor, Process, SchedulingClass, Timer}.
 
 module direct_boundary.
 
@@ -79,10 +79,6 @@ pub monitor_capture(peer: Process[Int], value: Int): Int ->
     let monitor = Process.monitor[Int](peer);
     value + 1.
 
-pub resource_capture(kind: ResourceKind[Int], value: Int): Int ->
-    let resource = Process.acquire[Int](kind);
-    value + 1.
-
 pub cancellation_capture(peer: Process[Int], value: Int): Int ->
     Process.cancel[Int](peer);
     value + 1.
@@ -112,9 +108,6 @@ pub composed_link(peer: Process[Int], value: Int): Int ->
 
 pub composed_monitor(peer: Process[Int], value: Int): Int ->
     monitor_capture(peer, value) + 1.
-
-pub composed_resource(kind: ResourceKind[Int], value: Int): Int ->
-    resource_capture(kind, value) + 1.
 
 pub composed_cancellation(peer: Process[Int], value: Int): Int ->
     cancellation_capture(peer, value) + 1.
@@ -197,9 +190,6 @@ link_only(peer: Process[Int]): Unit ->
 monitor_only(peer: Process[Int]): Monitor[Int] ->
     Process.monitor[Int](peer).
 
-resource_only(kind: ResourceKind[Int]): Resource[Int] ->
-    Process.acquire[Int](kind).
-
 cancel_only(peer: Process[Int]): Unit ->
     Process.cancel[Int](peer).
 
@@ -231,10 +221,6 @@ pub delegated_link(peer: Process[Int], value: Int): Int ->
 
 pub delegated_monitor(peer: Process[Int], value: Int): Int ->
     let monitor = monitor_only(peer);
-    value + 1.
-
-pub delegated_resource(kind: ResourceKind[Int], value: Int): Int ->
-    let resource = resource_only(kind);
     value + 1.
 
 pub delegated_cancellation(peer: Process[Int], value: Int): Int ->

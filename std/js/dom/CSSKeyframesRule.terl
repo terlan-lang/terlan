@@ -20,52 +20,54 @@ module std.js.Dom.CSSKeyframesRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule)
  */
-pub opaque type CSSKeyframesRule.
+pub opaque type CSSKeyframesRule {
+    impl {
+        /**
+         * The read-only **`cssRules`** property of the CSSKeyframeRule interface returns a CSSRuleList containing the rules in the keyframes at-rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/cssRules)
+         */
+        @compiler.intrinsic
+        pub css_rules(): std.js.Dom.CSSRuleList.
 
-/**
- * The read-only **`cssRules`** property of the CSSKeyframeRule interface returns a CSSRuleList containing the rules in the keyframes at-rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/cssRules)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) css_rules(): std.js.Dom.CSSRuleList.
+        /**
+         * The read-only **`length`** property of the CSSKeyframeRule interface returns the number of CSSKeyframeRule objects in its list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The read-only **`length`** property of the CSSKeyframeRule interface returns the number of CSSKeyframeRule objects in its list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/length)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) length(): std.js.Number.JsNumber.
+        /**
+         * The **`name`** property of the CSSKeyframeRule interface gets and sets the name of the animation as used by the animation-name property.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the CSSKeyframeRule interface gets and sets the name of the animation as used by the animation-name property.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/name)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) name(): JsString.
+        /**
+         * The **`appendRule()`** method of the CSSKeyframeRule interface appends a CSSKeyFrameRule to the end of the rules.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/appendRule)
+         */
+        @compiler.intrinsic
+        pub append_rule(rule: JsString): Unit.
 
-/**
- * The **`appendRule()`** method of the CSSKeyframeRule interface appends a CSSKeyFrameRule to the end of the rules.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/appendRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) append_rule(rule: JsString): Unit.
+        /**
+         * The **`deleteRule()`** method of the CSSKeyframeRule interface deletes the CSSKeyFrameRule that matches the specified keyframe selector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/deleteRule)
+         */
+        @compiler.intrinsic
+        pub delete_rule(select: JsString): Unit.
 
-/**
- * The **`deleteRule()`** method of the CSSKeyframeRule interface deletes the CSSKeyFrameRule that matches the specified keyframe selector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/deleteRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) delete_rule(select: JsString): Unit.
-
-/**
- * The **`findRule()`** method of the CSSKeyframeRule interface finds the CSSKeyFrameRule that matches the specified keyframe selector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/findRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSKeyframesRule) find_rule(select: JsString): std.core.Option[std.js.Dom.CSSKeyframeRule].
+        /**
+         * The **`findRule()`** method of the CSSKeyframeRule interface finds the CSSKeyFrameRule that matches the specified keyframe selector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSKeyframesRule/findRule)
+         */
+        @compiler.intrinsic
+        pub find_rule(select: JsString): std.core.Option[std.js.Dom.CSSKeyframeRule].
+    }
+}.

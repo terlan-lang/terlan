@@ -1,0 +1,131 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{binder, declaration}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Node}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/** Resolve omitted private field annotations before ordinary layout and default checks. */
+module frontend.linking.InheritedFields.
+
+struct Annotation {
+    member: Int,
+    bindings: List[Map[Int, Int]],
+}.
+
+parents(doc: Document, owner: Int): List[Int] ->
+    case [id | id <- doc.children(owner), doc.tree.nodes[id].kind == Kind.INCLUDED_TYPE] {
+        [group] -> doc.children(group);
+        _ -> []
+    }.
+
+bind(doc: Document, variables: List[Int], arguments: List[Int], result: Map[Int, Int]): Option[Map[Int, Int]] ->
+    case {variables, arguments} {
+        {[], []} -> Some(result);
+        {[v | vs], [a | rest]} where doc.tree.nodes[a].kind == Kind.TYPE_ARGUMENT ->
+            let _entry = result.put(binder(doc, v), a);
+            bind(doc, vs, rest, result);
+        _ -> None
+    }.
+
+/** Only a local parent can lend private storage. Keep substitutions in the
+ * order encountered walking back from the declaration to the concrete child. */
+find_field(doc: Document, records: Map[Int, Int], ids: List[Int], name: Int,
+    bindings: List[Map[Int, Int]], path: Set[Int]): Option[Annotation] ->
+    when { [id | more] <- ids; true <- bindings.length() < doc.tree.limits.depth } else { _ -> None };
+    let nodes = doc.tree.nodes;
+    let parent = nodes[id];
+    let parts = if { parent.kind == Kind.TYPE_APPLY -> doc.children(id); _ -> [id] };
+    when {
+        [head | args] <- parts;
+        Some(owner) <- records.get(nodes[head].anchor.symbol);
+        false <- path.contains(owner);
+        children <- doc.children(owner);
+        vars <- [item | item <- children, nodes[item].kind == Kind.GENERIC];
+        Some(scope) <- bind(doc, vars, args, Map[Int, Int]())
+    } else { _ -> find_field(doc, records, more, name, bindings, path) };
+    let chain = [scope | bindings];
+    let found = case [field | field <- children, nodes[field].kind == Kind.FIELD, nodes[field].anchor.symbol == name] {
+        [] ->
+            let _entered = path.add(owner);
+            find_field(doc, records, parents(doc, owner), name, chain, path);
+        [field] where nodes[field].start < nodes[field].anchor.start ->
+            when { Some(annotation) <- doc.formal_annotation(field); true <- annotation == field - 1 }
+            else { _ -> None };
+            Some(Annotation(annotation, chain));
+        _ -> None
+    };
+    case found {
+        Some(_) -> found;
+        None -> find_field(doc, records, more, name, bindings, path)
+    }.
+
+/** Splice type arguments without their wrapper. Nested generics retain
+ * their own binders and every node still points to an authored token. */
+copy_type(doc: Document, ids: List[Int], scopes: List[Map[Int, Int]], output: List[Node]): List[Node] ->
+    when { [id | more] <- ids; true <- output.length() < doc.tree.limits.nodes } else { output };
+    let node = doc.tree.nodes[id];
+    let first = output.length();
+    let next = case scopes {
+        [scope | outer] where node.kind == Kind.TYPE_NAME -> case scope.get(node.anchor.symbol) {
+            Some(argument) -> copy_type(doc, doc.children(argument), outer, output);
+            None -> (output.push(node {first}); output)
+        };
+        _ ->
+            let children = copy_type(doc, doc.children(id), scopes, output);
+            when { true <- children.length() < doc.tree.limits.nodes } else { children };
+            let _node = children.push(node {first});
+            children
+    };
+    copy_type(doc, more, scopes, next).
+
+/** Insert each annotation between the private name and its initializer.
+ * Rebase both subtree starts and the parser's deferred check sites. */
+rewrite(doc: Document, inserts: Map[Int, Annotation], at: Int, offsets: List[Int], output: List[Node]): Result[Document, Diagnostic] ->
+    let tree = doc.tree;
+    when { true <- at < tree.nodes.length() } else {
+        _ ->
+            let checks = [offsets[id] | id <- tree.checks, tree.nodes[id].kind != Kind.FIELD];
+            Ok(doc {tree: tree {nodes: output, parsed_nodes: output.length(), checks}})
+    };
+    let node = tree.nodes[at];
+    let copied = case inserts.get(at) {
+        None -> output;
+        Some(annotation) -> copy_type(doc, [annotation.member], annotation.bindings, output)
+    };
+    when { true <- copied.length() < tree.limits.nodes } else {
+        _ -> Err(doc.issue(at, DiagnosticCode.LIMIT_NODES))
+    };
+    let _offset = offsets.push(copied.length());
+    let _node = copied.push(node {first: offsets[node.first]});
+    rewrite(doc, inserts, at + 1, offsets, copied).
+
+collect(doc: Document, records: Map[Int, Int], owners: List[Int], fields: List[Int],
+    inserts: Map[Int, Annotation]): Result[Document, Diagnostic] ->
+    when { [field | more] <- fields } else { _ -> rewrite(doc, inserts, 0, [], []) };
+    let nodes = doc.tree.nodes;
+    when {
+        [owner] <- [id | id <- owners, nodes[id].first < field, field < id];
+        Some(annotation) <- find_field(doc, records, parents(doc, owner), nodes[field].anchor.symbol, [], Set[Int]());
+        [_, value] <- doc.children(field)
+    } else { _ -> Err(doc.issue(field, DiagnosticCode.DECL_FIELD_TYPE)) };
+    let _insert = inserts.put(nodes[value].first, annotation);
+    collect(doc, records, owners, more, inserts).
+
+index_records(doc: Document, ids: List[Int], records: Map[Int, Int]): Map[Int, Int] ->
+    when { [id | more] <- ids } else { records };
+    let _record = records.put(doc.tree.nodes[doc.tree.nodes[id].first].anchor.symbol, id);
+    index_records(doc, more, records).
+
+/** Leave ordinary files untouched. The layout checker still rejects duplicate
+ * parents, type mismatches and attempts to override an existing default. */
+pub expand(doc: Document): Result[Document, Diagnostic] ->
+    when { true <- doc.tree.errors.is_empty() } else { _ -> Ok(doc) };
+    let nodes = doc.tree.nodes;
+    let fields = [id | id <- doc.tree.checks, nodes[id].kind == Kind.FIELD];
+    when { false <- fields.is_empty() } else { _ -> Ok(doc) };
+    let owners = [id | root <- doc.roots(), id <- [declaration(doc, root)], nodes[id].kind == Kind.STRUCTURE];
+    let records = index_records(doc, owners, Map[Int, Int]());
+    collect(doc, records, owners, fields, Map[Int, Annotation]()).

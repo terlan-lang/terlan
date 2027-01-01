@@ -21,47 +21,49 @@ module std.js.Dom.MediaList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList)
  */
-pub opaque type MediaList.
+pub opaque type MediaList {
+    impl {
+        /**
+         * The read-only **`length`** property of the MediaList interface returns the number of media queries in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The read-only **`length`** property of the MediaList interface returns the number of media queries in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/length)
- */
-@compiler.intrinsic
-pub (receiver: MediaList) length(): JsNumber.
+        /**
+         * The **`mediaText`** property of the MediaList interface is a stringifier that returns a string representing the `MediaList` as text, and also allows you to set a new `MediaList`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/mediaText)
+         */
+        @compiler.intrinsic
+        pub media_text(): JsString.
 
-/**
- * The **`mediaText`** property of the MediaList interface is a stringifier that returns a string representing the `MediaList` as text, and also allows you to set a new `MediaList`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/mediaText)
- */
-@compiler.intrinsic
-pub (receiver: MediaList) media_text(): JsString.
+        @compiler.intrinsic
+        pub to_string(): JsString.
 
-@compiler.intrinsic
-pub (receiver: MediaList) to_string(): JsString.
+        /**
+         * The `appendMedium()` method of the MediaList interface adds a media query to the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/appendMedium)
+         */
+        @compiler.intrinsic
+        pub append_medium(medium: JsString): Unit.
 
-/**
- * The `appendMedium()` method of the MediaList interface adds a media query to the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/appendMedium)
- */
-@compiler.intrinsic
-pub (receiver: MediaList) append_medium(medium: JsString): Unit.
+        /**
+         * The `deleteMedium()` method of the MediaList interface removes from this `MediaList` the given media query.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/deleteMedium)
+         */
+        @compiler.intrinsic
+        pub delete_medium(medium: JsString): Unit.
 
-/**
- * The `deleteMedium()` method of the MediaList interface removes from this `MediaList` the given media query.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/deleteMedium)
- */
-@compiler.intrinsic
-pub (receiver: MediaList) delete_medium(medium: JsString): Unit.
-
-/**
- * The **`item()`** method of the MediaList interface returns the media query at the specified `index`, or `null` if the specified `index` doesn't exist.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/item)
- */
-@compiler.intrinsic
-pub (receiver: MediaList) item(index: JsNumber): std.core.Option[JsString].
+        /**
+         * The **`item()`** method of the MediaList interface returns the media query at the specified `index`, or `null` if the specified `index` doesn't exist.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaList/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): std.core.Option[JsString].
+    }
+}.

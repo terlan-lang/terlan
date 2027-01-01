@@ -1,0 +1,23 @@
+import std.core.String.
+
+/**
+ * Identify the rejected part without including cookies or credentials
+ * in diagnostics.
+ */
+module std.http.CookieError.
+
+pub type CookieError: Int =
+    NAME = 1          // Missing or invalid cookie token.
+    | VALUE = 2       // Unsafe character in the cookie value.
+    | PATH = 3        // Nonabsolute path or embedded separator.
+    | ATTRIBUTE = 4   // Invalid domain or expiry.
+    | SAME_SITE = 5.  // Unrecognized cross-site policy.
+
+pub message(error: CookieError): String ->
+    case error {
+        CookieError.NAME -> "error[http.cookie.invalid_name] Invalid cookie name";
+        CookieError.VALUE -> "error[http.cookie.invalid_value] Invalid cookie value";
+        CookieError.PATH -> "error[http.cookie.invalid_path] Invalid cookie path";
+        CookieError.ATTRIBUTE -> "error[http.cookie.invalid_attribute] Invalid cookie attribute";
+        CookieError.SAME_SITE -> "error[dispatch.http.cookie.invalid_same_site] Unsupported SameSite policy"
+    }.

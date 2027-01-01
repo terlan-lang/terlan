@@ -1,0 +1,71 @@
+/**
+ * Code examples are literal bytes, including unmatched braces and text that
+ * looks like a Terlan expression. Only prose can open an interpolation.
+ */
+module frontend.lexing.Markdown.
+
+byte(text: String, at: Int): Int ->
+    if { at < text.byte_size() -> text.utf8_byte_at(at); _ -> -1 }.
+
+run(text: String, at: Int, marker: Int): Int ->
+    if { byte(text, at) == marker -> run(text, at + 1, marker); _ -> at }.
+
+indent(text: String, at: Int, first: Int, left: Int): Bool ->
+    if {
+        at == first -> true;
+        at == 0 -> false;
+        _ ->
+            let c = text.utf8_byte_at(at - 1);
+            c == 10 or c == 13 or (left > 0 and c == 32 and indent(text, at - 1, first, left - 1))
+    }.
+
+line_end(text: String, at: Int, file: Bool): Bool ->
+    case byte(text, at) {
+        32 -> line_end(text, at + 1, file);
+        9 -> line_end(text, at + 1, file);
+        10 -> true;
+        13 -> true;
+        125 -> not file;
+        _ -> at == text.byte_size()
+    }.
+
+// A fence can close with a longer run, but never with a different marker.
+fence(text: String, at: Int, marker: Int, width: Int, file: Bool): Int ->
+    let end = text.utf8_find_any_byte(at, "\r\n");
+    when { true <- end >= 0 } else { _ -> text.byte_size() };
+    let start = run(text, end + 1, 32);
+    let stop = run(text, start, marker);
+    if {
+        start <= end + 4 and stop - start >= width and line_end(text, stop, file) -> stop;
+        _ -> fence(text, stop, marker, width, file)
+    }.
+
+// Only equal runs delimit inline code. An unmatched run is punctuation.
+span(text: String, at: Int, width: Int, fallback: Int, file: Bool): Int ->
+    let next = text.utf8_find_any_byte(at, "`\r\n}");
+    if {
+        next < 0 -> fallback;
+        byte(text, next) == 96 ->
+            let stop = run(text, next + 1, 96);
+            if { stop - next == width -> stop; _ -> span(text, stop, width, fallback, file) };
+        byte(text, next) == 125 ->
+            if {
+                not file and byte(text, next + 1) == 46 -> fallback;
+                _ -> span(text, next + 1, width, fallback, file)
+            };
+        _ ->
+            let line = if { byte(text, next) == 13 and byte(text, next + 1) == 10 -> next + 2; _ -> next + 1 };
+            if { line_end(text, line, file) -> fallback; _ -> span(text, line, width, fallback, file) }
+    }.
+
+pub after(text: String, at: Int, first: Int, file: Bool): Int ->
+    let marker = text.utf8_byte_at(at);
+    let stop = run(text, at + 1, marker);
+    let width = stop - at;
+    let block = width >= 3 and indent(text, at, first, 3);
+    let info = if { block and marker == 96 -> text.utf8_find_any_byte(stop, "`\r\n"); _ -> -1 };
+    if {
+        block and (info < 0 or text.utf8_byte_at(info) != 96) -> fence(text, stop, marker, width, file);
+        marker == 96 -> span(text, stop, width, stop, file);
+        _ -> stop
+    }.

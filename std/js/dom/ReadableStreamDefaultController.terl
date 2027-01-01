@@ -19,28 +19,30 @@ module std.js.Dom.ReadableStreamDefaultController.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController)
  */
-pub opaque type ReadableStreamDefaultController[R].
+pub opaque type ReadableStreamDefaultController[R] {
+    impl {
+        /**
+         * The **`desiredSize`** read-only property of the required to fill the stream's internal queue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/desiredSize)
+         */
+        @compiler.intrinsic
+        pub desired_size(): Option[std.js.Number.JsNumber].
 
-/**
- * The **`desiredSize`** read-only property of the required to fill the stream's internal queue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/desiredSize)
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamDefaultController[R]) desired_size(): Option[std.js.Number.JsNumber].
+        /**
+         * The **`close()`** method of the ReadableStreamDefaultController interface closes the associated stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/close)
+         */
+        @compiler.intrinsic
+        pub close(): Unit.
 
-/**
- * The **`close()`** method of the ReadableStreamDefaultController interface closes the associated stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/close)
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamDefaultController[R]) close(): Unit.
-
-/**
- * The **`enqueue()`** method of the ```js-nolint enqueue(chunk) ``` - `chunk` - : The chunk to enqueue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/enqueue)
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamDefaultController[R]) enqueue(chunk: Option[R]): Unit.
+        /**
+         * The **`enqueue()`** method of the ```js-nolint enqueue(chunk) ``` - `chunk` - : The chunk to enqueue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/enqueue)
+         */
+        @compiler.intrinsic
+        pub enqueue(chunk: Option[R]): Unit.
+    }
+}.

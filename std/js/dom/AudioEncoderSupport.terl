@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.AudioEncoderSupport.
 
-pub opaque type AudioEncoderSupport.
+pub opaque type AudioEncoderSupport {
+    impl {
+        @compiler.intrinsic
+        pub config(): Option[std.js.Dom.AudioEncoderConfig].
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderSupport) config(): Option[std.js.Dom.AudioEncoderConfig].
-
-@compiler.intrinsic
-pub (receiver: AudioEncoderSupport) supported(): Option[Bool].
+        @compiler.intrinsic
+        pub supported(): Option[Bool].
+    }
+}.

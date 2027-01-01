@@ -1,0 +1,185 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Exports.
+import frontend.lowering.HostType.{HostType, Integer, Named, Optional, Pair, Sequence, Text, accepts, label, parameters}.
+import frontend.lowering.Intrinsics.{field}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.ValueTypes.{Context, ValueType, public_field, type_at}.
+import std.collections.Iterator.{Iterator, Step}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Int, String, Unit}.
+import vm.backend.NativeLink.{ANSWER_CODE, ANSWER_MESSAGE, ANSWER_STATE, ANSWER_STATUS, ANSWER_VALUE, NativeLink}.
+import vm.executable.NativeImport.{signature}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction}.
+import vm.runtime.Launch.
+import vm.runtime.NativeGrant.{errors, namespace, permission}.
+
+/** Resolve the selected runtime against the same typed source snapshot. */
+module frontend.lowering.HostRuntime.
+
+variant(name: String): Option[Provider] ->
+    case name {
+        "IntValue" -> Some(Provider.INTEGER);
+        "FloatValue" -> Some(Provider.FLOAT);
+        "BoolValue" -> Some(Provider.BOOL);
+        "StringValue" -> Some(Provider.STRING);
+        "BytesValue" -> Some(Provider.BINARY);
+        "NativeHandle" -> Some(Provider.ORDINARY);
+        _ -> None
+    }.
+
+/**
+ * The emitter constructs the primitive payloads directly. Resolve only
+ * actual members of the selected RuntimeValue union. An unrelated type
+ * in the same file must never supply a constructor tag.
+ */
+variants(package: Package, file: String, pack: Target): Option[Map[Provider, {Int, Int}]] ->
+    let context = Context(package.sources, pack.module_id, package.scopes, package.layouts);
+    when {
+        Some(result) <- pack.signature.result;
+        Some(owner) <- type_at(context, pack.module_id, result).owner;
+        source <- package.sources[owner.module_id];
+        true <- owner.module_id < package.platform_start and source.path == file;
+        Some(union) <- context.union_data(owner)
+    } else { _ -> None };
+    let doc = source.doc;
+    let found = union.alternatives.fold(Map[Provider, {Int, Int}](), (items, arm) ->
+        let member = type_at(context, owner.module_id, arm);
+        when {
+            Some(target) <- member.owner;
+            true <- target.module_id == owner.module_id;
+            id <- target.declaration;
+            name <- doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+            Some(kind) <- variant(doc.text.utf8_slice(name.start, name.stop - name.start));
+            Some(visible) <- source.definition_owner(pack.module_id, owner.module_id, target.symbol);
+            true <- visible.declaration == id;
+            Some(data) <- source.data.get(id);
+            true <- data.tagged and data.variables.is_empty();
+            true <- case kind {
+                Provider.ORDINARY -> data.members.length() == 2
+                    and field(context, member, "owner", 0, Provider.INTEGER)
+                    and field(context, member, "slot", 1, Provider.INTEGER);
+                Provider.BINARY -> data.members.length() == 1 and value_field(context, member, "value", 0, Named("std.vm.Bytes.Bytes"));
+                _ -> data.members.length() == 1 and field(context, member, "value", 0, kind)
+            }
+        } else { items };
+        (items.put(kind, {owner.module_id, id}); items));
+    if { found.size() == 6 -> Some(found); _ -> None }.
+
+value_field(context: Context, item: ValueType, name: String, index: Int, expected: HostType): Bool ->
+    when { Some({position, actual}) <- public_field(context, item, name) } else { _ -> false };
+    position == index and accepts(expected, context, actual).
+
+/** Validate the resolved field order before any emitted code can read it. */
+answer_layout(package: Package, exchange: Target, state: HostType, value: HostType): Result[Unit, String] ->
+    let context = Context(package.sources, exchange.module_id, package.scopes, package.layouts);
+    when {
+        Some(result) <- exchange.signature.result;
+        answer <- type_at(context, exchange.module_id, result);
+        Some(owner) <- answer.owner
+    } else { _ -> Err("[native.runtime] Missing vm.runtime.NativeHost.Answer") };
+    when {
+        Some(5) <- context.record_size(answer);
+        true <- value_field(context, answer, "state", ANSWER_STATE, state);
+        true <- field(context, answer, "status", ANSWER_STATUS, Provider.INTEGER);
+        true <- value_field(context, answer, "value", ANSWER_VALUE, value);
+        true <- field(context, answer, "code", ANSWER_CODE, Provider.INTEGER);
+        true <- field(context, answer, "message", ANSWER_MESSAGE, Provider.STRING)
+    } else {
+        _ ->
+            let source = package.sources[owner.module_id];
+            let node = source.doc.tree.nodes[owner.declaration];
+            let message = "[native.runtime] Expected vm.runtime.NativeHost.Answer(state: State, status: Int, value: RuntimeValue, code: Int, message: String)";
+            Err(Diagnostics.render_at(source.path, source.doc.text, node.start, node.stop, message))
+    };
+    Ok(Unit).
+
+entry(package: Package, host: String, name: String, inputs: List[HostType], output: HostType): Result[Target, String] ->
+    let symbol = "vm.runtime.NativeHost." + name;
+    when { Ok(target) <- Exports.resolve(package, symbol, 0) } else {
+        Err(reason) -> Err("[native.runtime] " + reason + " in " + host)
+    };
+    let source = package.sources[target.module_id];
+    let node = source.doc.tree.nodes[target.function];
+    let head = target.signature;
+    let context = Context(package.sources, target.module_id, package.scopes, package.layouts);
+    when {
+        true <- source.path == host and not head.variadic and head.generics.is_empty();
+        true <- parameters(context, inputs, head.parameters);
+        Some(result) <- head.result;
+        true <- accepts(output, context, type_at(context, target.module_id, result))
+    } else {
+        _ ->
+            let expected = String.join([label(part) | part <- inputs], ", ");
+            let message = "[native.runtime] Expected " + symbol + "(" + expected + "): " + label(output)
+                + " in " + host + ", found " + symbol + "/" + head.parameters.length().to_string();
+            Err(Diagnostics.render_at(source.path, source.doc.text, node.start, node.stop, message))
+    };
+    Ok(target).
+
+pub resolve(package: Package, path: String): Result[{NativeLink, List[Target]}, String] ->
+    let host = path + "/vm/runtime/NativeHost.terl";
+    let state = Named("vm.runtime.NativeHost.State");
+    let bytes = Named("std.vm.Bytes.Bytes");
+    let value = Named("vm.runtime.RuntimeValue.RuntimeValue");
+    let values = Sequence(value);
+    when {
+        Ok(start) <- entry(package, host, "start", [bytes], Pair(Integer, state));
+        Ok(exchange) <- entry(package, host, "exchange", [state, bytes, values, Integer, Integer], Named("vm.runtime.NativeHost.Answer"));
+        Ok(pack) <- entry(package, host, "pack_list", [values], value);
+        Ok(unpack) <- entry(package, host, "unpack_list", [value], Optional(values));
+        Ok(singleton) <- entry(package, host, "pack_atom", [Text], value);
+        Ok(wrap) <- entry(package, host, "pack_variant", [value, Integer, Integer], value);
+        Ok(record) <- entry(package, host, "pack_record", [values, Integer, Integer], value);
+        Ok(fields) <- entry(package, host, "unpack_record", [value], Optional(values));
+        Ok(optional) <- entry(package, host, "unpack_optional", [value], Optional(value));
+        Ok(raw) <- entry(package, host, "unpack_text", [value], Optional(Text));
+        Ok(column) <- entry(package, host, "unpack_column", [value], Optional(Pair(Text, Text)));
+        Ok(_) <- answer_layout(package, exchange, state, value);
+        Some(tags) <- variants(package, path + "/vm/runtime/RuntimeValue.terl", singleton)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err("[native.runtime] Missing or incompatible runtime value variants in " + path + "/vm/runtime/RuntimeValue.terl")
+    };
+    let link = NativeLink({start.module_id, start.function}, {exchange.module_id, exchange.function},
+        {pack.module_id, pack.function}, {unpack.module_id, unpack.function},
+        {singleton.module_id, singleton.function}, {wrap.module_id, wrap.function},
+        {record.module_id, record.function}, {fields.module_id, fields.function}, {optional.module_id, optional.function},
+        {raw.module_id, raw.function}, {column.module_id, column.function}, tags);
+    Ok({link, [start, exchange, pack, unpack, singleton, wrap, record, fields, optional, raw, column]}).
+
+check(package: Package, launch: Launch, address: {Int, Int}, code: Iterator[{Int, Instruction}], link: NativeLink)
+    : Result[NativeLink, String] ->
+    when { Some(Step({_, item}, more)) <- code.next() } else { _ -> Ok(link) };
+    when { Some(binding) <- item.intrinsic(); Some(call) <- binding.external }
+    else { _ -> check(package, launch, address, more, link) };
+    let signature = call.declaration.signature();
+    when {
+        Some(grant) <- launch.native_package(call.declaration.owner);
+        namespace <- grant.namespace();
+        Some(mode) <- grant.permission(signature)
+    } else {
+        _ ->
+            let {origin, _} = address;
+            let source = package.sources[origin];
+            let detail = "[native.signature] No grant for " + signature;
+            Err(Diagnostics.render_at(source.path, source.doc.text, item.start, item.stop, detail))
+    };
+    let permissions = link.permissions;
+    let errors = link.errors;
+    let _entry = permissions.put(signature, mode);
+    let _codes = if {
+        errors.contains_key(namespace) -> Unit;
+        _ -> (errors.put(namespace, grant.errors()); Unit)
+    };
+    check(package, launch, address, more, link {permissions, errors}).
+
+/** Inspect only lowered bodies. A callback's code belongs to its parent. */
+pub required(package: Package, launch: Launch, items: Iterator[{{Int, Int}, Function}], link: NativeLink)
+    : Result[NativeLink, String] ->
+    when { Some(Step({address, body}, more)) <- items.next() } else { _ -> Ok(link) };
+    when { Ok(next) <- check(package, launch, address, body.code.iterator(), link) } else { Err(issue) };
+    required(package, launch, more, next).

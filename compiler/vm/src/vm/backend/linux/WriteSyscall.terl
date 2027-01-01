@@ -79,12 +79,44 @@ modify(name: Assembler, op: Primitive, failed: {Int, Int}): Assembler ->
     let result = changed.label(close).emit([0x41, 0x89, 0xc0, 0xb8, 3, 0, 0, 0, 0x0f, 5]);
     result.emit([0x45, 0x85, 0xc0, 0x41, 0x0f, 0x48, 0xc0]).
 
+/**
+ * Save the expected device and inode above the 224-byte parent frame.
+ * PathBuffer pins the directory in R13 without following any links.
+ * Use that descriptor for both fstat and openat, even if the name moves.
+ * The file is never truncated. Only a singly linked regular file can
+ * reach transfer, with R8 still carrying the original text view.
+ */
+checked_append(name: Assembler): Assembler ->
+    let group = -451;
+    let denied = {group, 0};
+    let close_file = {group, 1};
+    let close_parent = {group, 2};
+    let invalid = {group, 3};
+    let parent = PathBuffer.parent(name.emit([0x41, 0x52, 0x41, 0x51]), group, true);
+    let args = parent.emit([0x44, 0x89, 0xef, 0x48, 0x89, 0xe6]);
+    let stat = args.emit([0xb8, 5, 0, 0, 0, 15, 5, 0x85, 0xc0]).branch([15, 0x88], close_parent);
+    let device = stat.emit([0x48, 0x8b, 4, 0x24, 0x48, 0x3b, 0x84, 0x24, 224, 0, 0, 0]).branch([15, 0x85], denied);
+    let inode = device.emit([0x48, 0x8b, 0x44, 0x24, 8, 0x48, 0x3b, 0x84, 0x24, 232, 0, 0, 0]).branch([15, 0x85], denied);
+
+    // WRONLY | CREAT | NOCTTY | APPEND | NONBLOCK | NOFOLLOW | CLOEXEC, mode 0600.
+    let flags = inode.emit([0x4c, 0x89, 0xfe, 0xba, 65, 13, 10, 0, 0x41, 0xba, 128, 1, 0, 0]);
+    let file = flags.emit([0xb8, 1, 1, 0, 0, 15, 5, 0x85, 0xc0]).branch([15, 0x88], close_parent);
+    let fd = file.emit([0x89, 0xc7, 0x48, 0x89, 0xe6, 0xb8, 5, 0, 0, 0, 15, 5, 0x85, 0xc0]).branch([15, 0x88], close_file);
+    let links = fd.emit([0x48, 0x83, 0x7c, 0x24, 16, 1]).branch([15, 0x85], invalid);
+    let mode = links.emit([0x8b, 0x44, 0x24, 24, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]).branch([15, 0x85], invalid);
+    let written = transfer(mode, false, close_file).branch([0xe9], close_file);
+    let rejected = written.label(invalid).emit([0xb8, 243, 255, 255, 255]);
+    let closed = PathBuffer.close_fd(rejected.label(close_file)).branch([0xe9], close_parent);
+    let replaced = closed.label(denied).emit([0xb8, 243, 255, 255, 255]);
+    PathBuffer.finish_parent(replaced.label(close_parent), group).emit([0x48, 0x83, 0xc4, 16]).
+
 pub request(out: Assembler, op: Primitive): Assembler ->
     let id = case op {
         Primitive.DELETE_FILE -> 0;
         Primitive.SET_TIMESTAMPS -> 1;
         Primitive.SET_EXECUTABLE -> 2;
         Primitive.APPEND_TEXT -> 3;
+        Primitive.APPEND_TEXT_CHECKED -> 5;
         _ -> 4
     };
     let entry = {-89, id};
@@ -92,10 +124,15 @@ pub request(out: Assembler, op: Primitive): Assembler ->
     let invalid = {-91, id};
     let failed = {-92, id};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let name = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
     let result = if {
-        op == Primitive.DELETE_FILE -> PathBuffer.invoke(name.emit([0xb8, 87, 0, 0, 0]));
+        op == Primitive.DELETE_FILE ->
+            // unlinkat(parent, leaf, 0) never follows the final link.
+            let parent = PathBuffer.parent(name, -450, true);
+            let args = parent.emit([0x44, 0x89, 0xef, 0x4c, 0x89, 0xfe, 0x31, 0xd2]);
+            PathBuffer.finish_parent(args.emit([0xb8, 7, 1, 0, 0, 15, 5]), -450);
+        op == Primitive.APPEND_TEXT_CHECKED -> checked_append(name);
         _ -> modify(name, op, failed)
     };
     let bad = result.emit([0xc3]).label(invalid).emit([0xb8, 234, 255, 255, 255]);

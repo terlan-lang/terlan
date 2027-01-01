@@ -1,4 +1,5 @@
-import std.collections.List.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
 import std.template.Template.
 import std.template.Template.{Html, JoinHtml}.
 import std.test.Test.{assert_equal}.
@@ -29,3 +30,175 @@ pub join_concatenates_trusted_fragments(): Bool ->
 pub trusted_bytes_are_preserved(): Bool ->
     assert_equal("<&\"'>", Template.trusted("<&\"'>").to_string())
         and assert_equal("", List[Html]().join().to_string()).
+
+template Label {title: String, count: Int = 2} -> text {${title}: ${count + 1}}.
+template Plain {} -> text {λ}.
+template Card {title: String} -> html {<b title="${title}">${title}</b>}.
+template Box {item: Html} -> html {<div>${item}</div>}.
+template TextFields {item: Html} -> html {<title>${item}</title><textarea>${item}</TeXtArEa   ><div title="${item}">${item}</div>}.
+template FileTextFields from "./text-fields.terl.html" {item: Html}.
+template Row {key: Int, value: String} -> xml {<row id="${key}">${value}</row>}.
+template Heading {title: String} -> markdown {# ${title}}.
+template Config {title: String, count: Int} -> yaml {name: ${title}
+replicas: ${count}}.
+
+@test
+pub templates_use_function_arguments_and_defaults(): Bool ->
+    Label("Ada", 6) == "Ada: 7" and Label(count = 3, title = "Bob") == "Bob: 4"
+        and Label(title = "λ") == "λ: 3" and Plain() == "λ".
+
+@test
+pub trusted_children_and_escaped_properties_are_distinct(): Bool ->
+    let title = "<&\"'>";
+    let escaped = "&lt;&amp;&quot;&#39;&gt;";
+    let card = Card(title = title);
+    let expected = "<div><b title=\"" + escaped + "\">" + escaped + "</b></div>";
+    Box(card).to_string() == expected and accepts_html(card) == card.
+
+@test
+pub trusted_html_is_escaped_in_text_fields_and_attributes_only(): Bool ->
+    let item = Template.trusted("<b>λ & 'x'</b>");
+    let escaped = "&lt;b&gt;λ &amp; &#39;x&#39;&lt;/b&gt;";
+    let expected = "<title>" + escaped + "</title><textarea>" + escaped
+        + "</TeXtArEa   ><div title=\"" + escaped + "\"><b>λ & 'x'</b></div>";
+    TextFields(item).to_string() == expected and FileTextFields(item).to_string() == expected + "\n".
+
+@test
+pub text_formats_preserve_property_types(): Bool ->
+    Row(7, "<a&b>") == "<row id=\"7\">&lt;a&amp;b&gt;</row>"
+        and Heading("A *name*") == "# A \\*name\\*"
+        and Config(count = 3, title = "x:\n\"y\"") == "name: \"x:\\u000a\\\"y\\\"\"\nreplicas: 3".
+
+template FileCard from "./card.terl.html" {title: String, #count: Int = 2}.
+template FileRow from "./row.terl.xml" {key: Int, value: String}.
+template FileHeading from "./heading.terl.md" {title: String}.
+template FileConfig from "./config.terl.yaml" {title: String, count: Int}.
+
+@test
+pub file_attributes_are_quoted_and_text_is_escaped(): Bool ->
+    let title = "λ \"<&>";
+    let safe = "λ &quot;&lt;&amp;&gt;";
+    let text = "λ&#32;&quot;&lt;&amp;&gt;";
+    let expected = "<title>" + safe + "</title><p data-name=\"" + safe + "\">" + text + " 3</p>\n";
+    FileCard(title = title).to_string() == expected and FileCard(title).to_string() == expected.
+
+@test
+pub file_formats_share_inline_rendering_and_preserve_newlines(): Bool ->
+    FileRow(7, "<a&b>") == Row(7, "<a&b>") + "\n"
+        and FileHeading("A *name*") == Heading("A *name*") + "\n"
+        and FileConfig(count = 3, title = "x:\nλ") == Config("x:\nλ", 3) + "\n".
+
+template Link from "./link.terl.html" {url: String, classes: List[String]}.
+template Assets from "./assets.terl.html" {
+    links: List[String],
+    sheet: String,
+    script: String,
+    disabled: Bool = false,
+    deferred: Bool = true,
+    parallel: Bool = false,
+    legacy: Bool = false,
+}.
+template Wrapper from "./wrapper.terl.html" {name: String}.
+template Badge from "./child-badge.terl.html" {label: String}.
+
+@test
+pub links_filter_destinations_and_preserve_safe_queries(): Bool ->
+    Link("/a?q=1&v=2", ["x", "y"]).to_string() == "<a class=\"x y\" href=\"/a?q=1&amp;v=2\">go</a>\n"
+        and Link("HTTPS://example.test", []).to_string() == "<a class=\"\" href=\"HTTPS://example.test\">go</a>\n"
+        and Link("jAvAsCrIpT:alert(1)", ["a b"]).to_string() == "<a>go</a>\n"
+        and Link("java\nscript:alert(1)", [""]).to_string() == "<a>go</a>\n"
+        and Link(" data:text/html,bad", ["a"]).to_string() == "<a class=\"a\">go</a>\n".
+
+@test
+pub file_assets_escape_urls_and_emit_script_flags_by_presence(): Bool ->
+    let markup = Assets(["alternate", "stylesheet"], "/theme.css?v=1&x=2", "/app.js?v=\"a\"");
+    let link = "<link rel=\"alternate stylesheet\" href=\"/theme.css?v=1&amp;x=2\">";
+    markup.to_string() == link + "<script src=\"/app.js?v=&quot;a&quot;\" defer></script>\n".
+
+@test
+pub file_assets_drop_unsafe_destinations_and_keep_neighboring_attributes(): Bool ->
+    let markup = Assets(["stylesheet"], "data:text/css,bad", "java\nscript:bad", true, false, true, true);
+    markup.to_string() == "<link rel=\"stylesheet\" disabled><script async nomodule></script>\n".
+
+template Versioned from "./versioned.terl.html" {version: String, locale: String}.
+template Search {term: String} -> html {<a href="?q=${term}">search</a>}.
+
+@test
+pub local_asset_queries_encode_each_value_once_and_keep_literal_separators(): Bool ->
+    let version = "r-1.0_~&x=+%20<#/λ";
+    let safe = "r-1.0_~%26x%3D%2B%2520%3C%23%2F%CE%BB";
+    let css = "<link href='/assets/theme.css?v=" + safe + "&amp;lang=en%20GB' rel=\"stylesheet\">";
+    let js = "<script src=\"/app.js?v=" + safe + "\"></script>\n";
+    Versioned(version, "en GB").to_string() == css + js.
+
+@test
+pub inline_query_values_cannot_close_an_attribute_or_add_a_field(): Bool ->
+    Search("\"'&q=2").to_string() == "<a href=\"?q=%22%27%26q%3D2\">search</a>"
+        and Search("").to_string() == "<a href=\"?q=\">search</a>".
+
+@test
+pub nested_components_escape_strings_once_and_preserve_children(): Bool ->
+    Wrapper("<x>").to_string() == "<b>&lt;x&gt;<b>&lt;x&gt;<i>&lt;x&gt;</i></b>\n</b>\n\n".
+
+template Counter from "./counter.terl.html" {count: Option[Int], visible: Bool}.
+
+@test
+pub optional_scalars_keep_their_types_and_omit_missing_values(): Bool ->
+    Counter(Some(7), true).to_string() == "<input data-count=\"7\" checked>\n"
+        and Counter(None, false).to_string() == "<input>\n".
+
+template Explicit from "./explicit.terl.html" {children: String}.
+
+@test
+pub an_explicit_children_property_stays_an_ordinary_string(): Bool ->
+    Explicit("<untrusted>").to_string() == "<div>&lt;untrusted&gt;</div>\n".
+
+template Summary from "./summary.terl.html" {label: String}.
+template Metric from "./metric-card.terl.html" {label: String, total: Int = 2, scale: Int = total + 1, #suffix: String = "!"}.
+template UnitLabel from "./unit-label.terl.html" {value: String, count: Int = 1}.
+
+@test
+pub named_properties_keep_omitted_defaults_and_html_children(): Bool ->
+    Summary("<A>").to_string() == "<p>&lt;A&gt;:4/5!<em>&lt;A&gt;</em></p>\n<p>&lt;A&gt;:2/3!<i>&lt;A&gt;:1</i>\n</p>\n\n".
+
+template Data {labels: List[String], groups: Map[String, List[Int]], flags: List[Bool]} -> yaml {labels: ${labels}
+groups: ${groups}
+flags: ${flags}}.
+template FileData from "./data.terl.yaml" {labels: List[String], groups: Map[String, List[Int]], flags: List[Bool]}.
+
+@test
+pub yaml_collections_preserve_nested_types_and_quote_strings(): Bool ->
+    let labels = ["false", "λ: #", "a\nb"];
+    let groups = Map({"key: #", [1, 2]});
+    let expected = "labels: [\"false\",\"λ: #\",\"a\\nb\"]\ngroups: {\"key: #\":[1,2]}\nflags: [true,false]";
+    Data(labels, groups, [true, false]) == expected
+        and FileData(labels, groups, [true, false]) == expected + "\n"
+        and Data([], Map[String, List[Int]](), []) == "labels: []\ngroups: {}\nflags: []".
+
+template Snippet {title: String} -> markdown {# ${title}
+Use ``a ` ${literal} {item}``.
+```terlan
+let value = {n: 1};
+${unknown}
+```
+~~~text
+{unclosed
+~~~~
+${title}}.
+template FileSnippet from "./snippet.terl.md" {title: String}.
+
+@test
+pub markdown_examples_are_literal_and_prose_resumes_after_code(): Bool ->
+    let prose = "A \\*name\\*";
+    let example = "Use ``a ` $" + "{literal} {item}``.\n```terlan\nlet value = {n: 1};\n$" + "{unknown}\n```\n~~~text\n{unclosed\n~~~~\n";
+    let expected = "# " + prose + "\n" + example + prose;
+    Snippet("A *name*") == expected and FileSnippet("A *name*") == expected + "\n"
+        and Heading("~~~") == "# \\~\\~\\~".
+
+template Flow {labels: List[String]} -> yaml {{labels: ${labels}, options: {}, count: 2}}.
+template FileFlow from "./flow.terl.yaml" {labels: List[String]}.
+
+@test
+pub yaml_flow_maps_can_contain_interpolated_collections(): Bool ->
+    let expected = "{labels: [\"on\"], options: {}, count: 2}";
+    Flow(["on"]) == expected and FileFlow(["on"]) == expected + "\n".

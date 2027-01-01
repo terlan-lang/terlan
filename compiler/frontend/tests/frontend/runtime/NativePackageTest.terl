@@ -1,0 +1,618 @@
+import frontend.bindings.Declarations.{member, text as property}.
+import frontend.bindings.Generator.
+import frontend.bindings.rust.Crate.{Crate, parse, parse_json}.
+import frontend.bindings.rust.Package.{generate as rust_package, resolve as resolve_crate}.
+import frontend.driver.Compiler.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble, link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.Iterator.{Iterator, Step}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.Json.
+import std.data.json.JsonNode.{JsonArray}.
+import std.io.File.{TextWritePlan}.
+import std.io.{Directory, File}.
+import std.system.Child.
+import std.system.Process.{Command, Output, ProcessError}.
+import std.vm.ExecutionLimits.{slot_bytes}.
+import std.vm.{Bytes, Execution}.
+import vm.backend.HostImage.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.NativeImport.{signature}.
+import vm.executable.{Function, Instruction, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.NativeGrant.{admit}.
+import vm.runtime.RuntimeValue.{IntValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, NativeTransport, Prepared}.
+
+module frontend.runtime.NativePackageTest.
+
+compile(body: String): Option[Program] ->
+    when {
+        Ok(unit) <- read("demo/Api.terl", "module demo.Api. " + body, defaults());
+        Ok(package) <- assemble([unit]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> None };
+    Some(program).
+
+bindings(code: Iterator[{Int, Instruction}], names: List[String]): List[String] ->
+    case code.next() {
+        None -> names;
+        Some(Step({_, item}, rest)) ->
+            when {
+                Some(binding) <- item.intrinsic();
+                Some(call) <- binding.external
+            } else { _ -> bindings(rest, names) };
+            bindings(rest, [call.declaration.signature() | names])
+    }.
+
+imports(functions: Iterator[{{Int, Int}, Function}], names: List[String]): List[String] ->
+    case functions.next() {
+        None -> names;
+        Some(Step({_, body}, rest)) -> imports(rest, bindings(body.code.iterator(), names))
+    }.
+
+round_trip(program: Program): Option[Program] ->
+    when {
+        Some(image) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(image);
+        Some(encoded) <- ImageEncoder.encode(copy, false);
+        true <- image == encoded
+    } else { _ -> None };
+    Some(copy).
+
+/**
+ * Record open (1), send (2), poll (3) and close (4) in order, even
+ * after a trap. The worker always suspends once before returning ownership.
+ */
+service(events: Json): NativeTransport ->
+    let open = (_command: Child.Request, _chunk: Int, _staged: Bool) ->
+        _ <- events.push(1);
+        31;
+    let send = (channel: Int, line: String, finish: Bool) ->
+        when { true <- channel == 31 and not finish and line == request_line() } else { _ -> {-1, Bytes.from_utf8("")} };
+        _ <- events.push(2);
+        {258, Bytes.from_utf8("")};
+    let poll = (channel: Int, count: Int, finish: Bool) ->
+        if {
+            channel == 31 and finish and count == -1 ->
+                _ <- events.push(4);
+                {259, Bytes.from_utf8("")};
+            channel == 31 and not finish and count == 0 ->
+                _ <- events.push(3);
+                {256, Bytes.from_utf8(reply_line())};
+            _ -> {-1, Bytes.from_utf8("")}
+        };
+    NativeTransport(open, send, poll).
+
+request_line(): String -> "call 1 ZGVtby5tYWtl i:2\n".
+
+reply_line(): String -> "reply 1 1 ok_handle ZGVtbw== 2 1 ZGVtby5BcGkuRnJhbWU=\n".
+
+worker_images(): Option[{Prepared, Prepared, Launch}] ->
+    let source = "pub opaque type Frame. @compiler.native {demo.make} pub make(n: Int): Frame. "
+        + "pub main(): Bool -> let _frame = make(2); true.";
+    let catalog = "terlan.native.v1 demo\nown demo.Api make function demo.make value demo.Api.Frame Int";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        ["demo.Api make function demo.make value demo.Api.Frame Int"] <- imports(copy.functions.records(), []);
+        [entry] <- program.entries;
+        true <- program.entries == copy.entries;
+        Some(grant) <- admit("/demo", catalog);
+        Some(launch) <- Launch([]).allow_native(grant)
+    } else { _ -> None };
+    Some({Prepared(program.functions, entry.address), Prepared(copy.functions, entry.address), launch}).
+
+@test
+pub completed_exchange_keeps_its_charges_and_single_close_across_slices(): Bool ->
+    let direct = Json.array();
+    let saved = Json.array();
+    when {
+        Some({first, second, launch}) <- worker_images();
+        normal <- first.schedule(launch, 256, 32, 1024, 256, None, Some(service(direct)));
+        sliced <- second.schedule(launch, 256, 32, 1024, 1, None, Some(service(saved)));
+        Ok(done) <- normal.result;
+        true <- normal.result == sliced.result and done.passed_test();
+        Ok("[1,2,3,4]") <- direct.stringify();
+        Ok("[1,2,3,4]") <- saved.stringify()
+    } else { _ -> false };
+    // Two argument slots precede the request. The reply owns one handle.
+    done.allocated_bytes == 3 * slot_bytes() + request_line().byte_size() + reply_line().byte_size().
+
+@test
+pub cancellation_accounts_for_completed_io_and_closes_the_worker_once(): Bool ->
+    let unopened = Json.array();
+    let pending = Json.array();
+    let acquired = Json.array();
+    when {
+        Some({first, second, launch}) <- worker_images();
+        Err(before) <- first.schedule(launch, 256, 32, 1024, 256, Some(0), Some(service(unopened))).result;
+        Ok("[]") <- unopened.stringify();
+        true <- before.issue.code == TrapCode.CANCELLED;
+        Err(wait) <- first.schedule(launch, 256, 32, 1024, 256, Some(1), Some(service(pending))).result;
+        Err(live) <- second.schedule(launch, 256, 32, 1024, 256, Some(2), Some(service(acquired))).result;
+        Some(sent) <- wait.remaining;
+        Some(received) <- live.remaining;
+        Ok("[1,2,4]") <- pending.stringify();
+        Ok("[1,2,3,4]") <- acquired.stringify()
+    } else { _ -> false };
+    wait.issue.code == TrapCode.CANCELLED and live.issue.code == TrapCode.CANCELLED
+        and sent.bytes == 1024 - 2 * slot_bytes() - request_line().byte_size()
+        and received.bytes == sent.bytes - reply_line().byte_size() - slot_bytes()
+        and received.fuel == sent.fuel - 1.
+
+rejected_exchange(first: Prepared, second: Prepared, launch: Launch, fuel: Int, bytes: Int, code: TrapCode): Bool ->
+    let direct = Json.array();
+    let saved = Json.array();
+    when {
+        Err(plain) <- first.schedule(launch, fuel, 32, bytes, 256, None, Some(service(direct))).result;
+        Err(interrupted) <- second.schedule(launch, fuel, 32, bytes, 256, Some(2), Some(service(saved))).result;
+        Ok("[1,2,3,4]") <- direct.stringify();
+        Ok("[1,2,3,4]") <- saved.stringify()
+    } else { _ -> false };
+    plain.issue.code == code and plain == interrupted.
+
+@test
+pub cancellation_cannot_hide_a_limit_on_the_completed_reply(): Bool ->
+    let events = Json.array();
+    when {
+        Some({first, second, launch}) <- worker_images();
+        Err(wait) <- first.schedule(launch, 256, 32, 1024, 256, Some(1), Some(service(events))).result;
+        Some(sent) <- wait.remaining;
+        Ok("[1,2,4]") <- events.stringify()
+    } else { _ -> false };
+    let short = 1024 - sent.bytes + reply_line().byte_size() + slot_bytes() - 1;
+    rejected_exchange(first, second, launch, 256, short, TrapCode.LIMIT)
+        and rejected_exchange(first, second, launch, 256 - sent.fuel, 1024, TrapCode.FUEL).
+
+denied(program: Program, launch: Launch): Bool ->
+    when {
+        [entry] <- program.entries;
+        Err(trap) <- program.execute_with(entry.address, launch, 1000, 32, 16384)
+    } else { _ -> false };
+    trap.issue.code == TrapCode.NATIVE_ACCESS.
+
+@test
+pub generated_foreign_records_keep_their_catalog_identity_through_lowering_and_replay(): Bool ->
+    let main = "import demo.Api. import demo.Types.{point,DemoRight}. module app.Main. "
+        + "pub main():Int -> Api.snap(point(7,1.5,true),DemoRight).x.";
+    when {
+        Ok(text) <- File.read_text_bounded("../programs/inputs/bindings/Projection.json", 4096);
+        Ok([api, types, manifest, catalog]) <- Generator.generate(text, "package");
+        true <- manifest.path == "package/terlan.toml" and catalog.path == "package/native/terlan-vm.catalog";
+        Ok(caller) <- read("app/Main.terl", main, defaults());
+        Ok(provider) <- read("demo/Api.terl", api.contents, defaults());
+        Ok(records) <- read("demo/Types.terl", types.contents, defaults());
+        Ok(package) <- assemble([caller, provider, records]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(saved) <- round_trip(program);
+        [name] <- imports(saved.functions.records(), []);
+        Some(grant) <- admit("/no/such/helper", catalog.contents)
+    } else { _ -> false };
+    grant.permission(name) == Some(0) and grant.errors().is_empty()
+        and grant.permission(name + " Bool") == None
+        and imports(program.functions.records(), []) == [name]
+        and denied(program, Launch([])) and denied(saved, Launch([])).
+
+@test
+pub binding_command_publishes_once_and_preserves_existing_files(): Bool ->
+    let path = "../programs/inputs/bindings/Projection.json";
+    when { Ok(root) <- Directory.create_temporary("terlan-bind-test-") } else {
+        _ -> case Compiler.execute(["bind", "cpp", "--manifest", path, "--out", path]) {
+            Err(message) -> not Execution.supports_isolation() and message.contains("Cannot publish new bindings at " + path);
+            _ -> false
+        }
+    };
+    let args = ["bind", "cpp", "--manifest", path, "--out", root];
+    let catalog = root + "/native/terlan-vm.catalog";
+    let passed = case Compiler.execute(args) {
+        Ok(_) -> when {
+            Ok(before) <- File.read_text_bounded(catalog, 4096);
+            Err(message) <- Compiler.execute(args);
+            Ok(after) <- File.read_text_bounded(catalog, 4096)
+        } else { _ -> false };
+        before.contains("demo.snap") and before == after and message.contains("Cannot publish new bindings at " + root);
+        _ -> false
+    };
+    case Directory.remove_all(root) { Ok(_) -> passed; _ -> false }.
+
+@test
+pub invalid_native_manifests_never_publish_a_partial_package(): Bool ->
+    when {
+        Ok(text) <- File.read_text_bounded("../programs/inputs/bindings/Projection.json", 4096);
+        Err(_) <- Generator.generate(text.replace("demo.Types.Side", "demo.Types.Unknown"), "package");
+        Err(_) <- Generator.generate(text.replace("owned_value_projection", "dispose"), "package");
+        Err(_) <- Compiler.execute(["bind", "cpp", "--manifest", "../programs/inputs/bindings/Projection.json", "--out", ""])
+    } else { _ -> false };
+    true.
+
+@test
+pub unlinked_handle_pair_preserves_its_signature_and_source_location(): Bool ->
+    let path = "../programs/inputs/bindings/demo/Pair.terl";
+    let args = ["--build", "--target", "linux-x86_64-host", "unused", path];
+    when {
+        Ok(sources) <- Compiler.prepare(args);
+        Ok(linked) <- sources.link();
+        Ok(work) <- linked.start_lower();
+        Err(reason) <- work.encode()
+    } else { _ -> false };
+    reason.contains("demo/Pair.terl:6:") and reason.contains("[native.unsupported] Cannot emit demo.Pair pair function "
+        + "demo.pair value Tuple[demo.Pair.Frame,demo.Pair.Frame]").
+
+@test
+pub rust_calls_preserve_public_paths_handles_and_results_through_replay(): Bool ->
+    let options = "module std.core.Option. pub type None. pub type Some[T](value:T). pub type Option[T] = None | Some[T].";
+    let results = "module std.core.Result. pub type Ok[T](value:T). pub type Err[E](reason:E). pub type Result[T,E] = Ok[T] | Err[E].";
+    when {
+        Ok(text) <- File.read_text_bounded("../programs/inputs/bindings/Rust.json", 4096);
+        Some(doc) <- parse_json(text);
+        crate <- Crate("demo", "1.0.0", "demo", "manifest", "lock", doc);
+        Ok([report, skipped, api, catalog, _, _, helper]) <- rust_package(crate, "package");
+        true <- report.contents.contains("terlan.rust-bindings.v1") and not report.contents.contains("private");
+        true <- skipped.contents.contains("unchecked") and skipped.contents.contains("borrow");
+        true <- helper.contents.contains("upstream::pair(") and not helper.contents.contains("upstream::internal");
+        true <- helper.contents.contains("upstream::Counter::find(pool.write(");
+        true <- api.contents.contains("pub find(data: List[Int]): Option[Int].");
+        main <- "pub main(): Bool -> case counter_create() { Err(_) -> false; Ok(value) -> "
+            + "let found = value.find([pair(1)]); let _done = value.dispose(); case found { Some(0) -> true; _ -> false } }.";
+        source <- api.contents.replace("Option.{Option}", "Option.{Option, Some}")
+            .replace("Result.{Result}", "Result.{Err, Ok, Result}");
+        Ok(unit) <- read("demo/Bindings.terl", source + main, defaults());
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(option) <- read("std/core/Option.terl", options, defaults());
+        Ok(result) <- read("std/core/Result.terl", results, defaults());
+        Ok(error) <- read("std/core/Error.terl", "module std.core.Error. pub struct Error {code:Atom,message:String}.", defaults());
+        Ok(package) <- link_project(ProjectFiles([unit, list, option, result, error], 0, Some(1), 5), None);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(copy) <- round_trip(program);
+        Some(grant) <- admit("/no/such/helper", catalog.contents);
+        names <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    names.length() == 4 and grant.error_code("rust_error") != None
+        and names.fold(true, (ok, name) -> ok and catalog.contents.contains(name + "\n"))
+        and denied(copy, Launch([])).
+
+@test
+pub rust_exports_retain_specializations_trait_owners_and_aliases(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/RustExports.json", 8192);
+        Some(doc) <- parse_json(input);
+        crate <- Crate("facade", "1.0.0", "facade", "manifest", "lock", doc);
+        Ok([report, skipped, api, catalog, _, _, helper]) <- rust_package(crate, "package");
+        Some(inventory) <- parse_json(report.contents);
+        Some(JsonArray([first, second])) <- member(inventory, "resource_aliases");
+        true <- property(first, "rust_path") == Some("OtherCounter") and property(second, "rust_path") == Some("ThirdCounter");
+        true <- property(first, "canonical_path") == Some("Counter") and property(second, "canonical_path") == Some("Counter");
+        Some(JsonArray(items)) <- parse_json(skipped.contents);
+        names <- [name | item <- items, Some(name) <- [property(item, "rust_path")]];
+        true <- names == ["<Counter as Show>::defaulted", "<Counter as Show>::show",
+            "<Token as core::convert::From>::from", "Item::get", "Item::get", "Show::defaulted",
+            "Show::show", "extras::*", "impostor", "remote", "unknown", "wrong_alias"];
+        true <- skipped.contents.contains("\"primitive\":\"i32\"") and skipped.contents.contains("\"primitive\":\"bool\"");
+        true <- property(items[0], "reason") == Some("native_bindgen.rust_trait_method");
+        true <- property(items[8], "reason") == Some("native_bindgen.rust_generic_callable");
+        true <- property(items[9], "reason") == Some("native_bindgen.rust_external_reexport");
+        true <- property(items[10], "reason") == Some("native_bindgen.rust_unresolved_reexport");
+        true <- property(items[11], "reason") == Some("native_bindgen.rust_unsupported_result")
+    } else { _ -> false };
+    api.contents.contains("pub token(value: String): Result[Bool, Error].")
+        and api.contents.contains("pub first_length(text: String): Int.")
+        and api.contents.contains("pub second_length(text: String): Int.")
+        and helper.contents.contains("upstream::second::length(read::<String>")
+        and not catalog.contents.contains("impostor") and not catalog.contents.contains("cycle").
+
+@test
+pub rust_requests_reject_invalid_names_and_dependency_injection_before_cargo(): Bool ->
+    when {
+        Ok(request) <- parse("custom-native@=2.3.4");
+        Err(_) <- parse("-p");
+        Err(_) <- parse("bad name");
+        Err(_) <- parse("crate@");
+        Err(_) <- parse("crate@1\"\nother");
+        Err(_) <- parse("crate@1;echo");
+        Err(_) <- Generator.run(["native", "--crate", "custom", "--out", ""])
+    } else { _ -> false };
+    request.namespace() == "custom_native" and request.requirement == "=2.3.4".
+
+/**
+ * The renamed library and two versions of demo require the root dependency
+ * edge to select the right rustdoc file and lock the generated worker.
+ * Replay the same commands with either an in-memory or a real workspace.
+ */
+rust_tools(command: Command, disk: Bool): Result[Output, ProcessError] ->
+    let failed = Ok(Output(1, "", "unexpected Cargo request"));
+    when {
+        true <- command.program == "cargo";
+        Some(root) <- command.working_directory;
+        manifest <- root + "/Cargo.toml"
+    } else { _ -> failed };
+    when { true <- not disk or case File.read_text_bounded(manifest, 4096) {
+        Ok(body) -> body.contains("package = \"demo\", version = \"^1\"");
+        _ -> false
+    } } else { _ -> failed };
+    case command.arguments {
+        ["+nightly", "metadata", "--format-version", "1", "--manifest-path", path] where path == manifest ->
+            let graph = "{\"resolve\":{\"root\":\"app\",\"nodes\":[{\"id\":\"app\",\"deps\":[{\"name\":\"upstream\",\"pkg\":\"chosen\"}]}]},"
+                + "\"packages\":[{\"id\":\"other\",\"name\":\"demo\",\"version\":\"2.0.0\"},"
+                + "{\"id\":\"chosen\",\"name\":\"demo\",\"version\":\"1.0.0\",\"targets\":[{\"name\":\"renamed\",\"kind\":[\"lib\"]}]}]}";
+            Ok(Output(0, graph, ""));
+        ["+nightly", "rustdoc", "-Z", "unstable-options", "--output-format", "json", "--locked",
+            "--manifest-path", path, "--target-dir", target, "--lib", "--package", "demo@1.0.0"]
+                where path == manifest and target == root + "/target" ->
+            when { true <- disk } else { _ -> Ok(Output(0, "", "")) };
+            when {
+                Ok(doc) <- File.read_text_bounded("../programs/inputs/bindings/Rust.json", 4096);
+                Ok(_) <- File.write_text_many([TextWritePlan(target + "/doc/renamed.json", doc),
+                    TextWritePlan(root + "/Cargo.lock", "locked")])
+            } else { _ -> failed };
+            Ok(Output(0, "", ""));
+        _ -> failed
+    }.
+
+@test
+pub rust_resolution_replays_both_locked_commands_without_host_authority(): Bool ->
+    when {
+        Ok(request) <- parse("demo@^1");
+        Ok(doc) <- File.read_text_bounded("../programs/inputs/bindings/Rust.json", 4096);
+        Ok(crate) <- request.resolve("capture", (command) -> rust_tools(command, false),
+            (files) -> case files {
+                [manifest, main] -> manifest.path == "capture/Cargo.toml"
+                    and manifest.contents.contains("package = \"demo\", version = \"^1\"")
+                    and main.path == "capture/src/main.rs";
+                _ -> false
+            },
+            (path, limit) -> case {path, limit} {
+                {"capture/target/doc/renamed.json", 67108864} -> Some(doc);
+                {"capture/Cargo.lock", 8388608} -> Some("locked");
+                _ -> None
+            })
+    } else { _ -> false };
+    crate.lock == "locked" and crate.version == "1.0.0"
+        and crate.manifest.contains("package = \"demo\", version = \"=1.0.0\"").
+
+@test
+pub rust_resolution_locks_the_selected_dependency_and_uses_its_library_name(): Bool ->
+    when { Ok(request) <- parse("demo@^1") } else { _ -> false };
+    let result = resolve_crate(request, "package", (command) -> rust_tools(command, true));
+    case result {
+        Ok([report, _, _, _, manifest, lock, _]) ->
+            lock.contents == "locked" and report.contents.contains("\"crate_version\":\"1.0.0\"")
+                and manifest.contents.contains("package = \"demo\", version = \"=1.0.0\"");
+        Err("Cannot create Cargo workspace") -> not Execution.supports_isolation();
+        _ -> false
+    }.
+
+@test
+pub generated_handle_methods_preserve_wire_inputs_and_ownership(): Bool ->
+    when {
+        Ok(text) <- File.read_text_bounded("../programs/inputs/bindings/Resource.json", 4096);
+        Ok([api, _, catalog]) <- Generator.generate(text, "package");
+        true <- api.contents.contains("pub opaque type Frame {\n    impl {");
+        true <- api.contents.contains("pub height(all: Bool): Int.") and api.contents.contains("pub dispose(): Unit.");
+        true <- api.contents.contains("pub make(count: Int): Frame.");
+        main <- "pub main(): Int -> let f = make(2); let n = f.height(false); f.dispose(); n.";
+        Ok(unit) <- read("demo/Api.terl", api.contents + main, defaults());
+        Ok(package) <- assemble([unit]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(copy) <- round_trip(program);
+        Some(grant) <- admit("/no/such/helper", catalog.contents);
+        names <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    names.length() == 3 and [name | name <- names, name == "demo.Api height method demo.height value Int demo.Api.Frame Bool"].length() == 1
+        and grant.errors().is_empty() and denied(copy, Launch([])).
+
+@test
+pub native_receivers_preserve_the_checked_operation_and_defaulted_input(): Bool ->
+    let source = "pub opaque type Frame { impl { @compiler.native {demo.frame.height} pub height(all: Bool = false): Int. }}. "
+        + "@compiler.native {demo.frame.open} pub make(n: Int): Frame. "
+        + "pub main(): Int -> make(2).height().";
+    let create = "demo.Api make function demo.frame.open value demo.Api.Frame Int";
+    let height = "demo.Api height method demo.frame.height value Int demo.Api.Frame Bool";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        names <- imports(program.functions.records(), []);
+        saved <- imports(copy.functions.records(), []);
+        true <- names == [create, height] or names == [height, create];
+        true <- saved == names or saved == names.reverse()
+    } else { _ -> false };
+    denied(program, Launch([])) and denied(copy, Launch([])).
+
+@test
+pub host_failures_preserve_native_operation_and_signature_after_replay(): Bool ->
+    let source = "@compiler.native {demo.count} pub count(n: Int): Int. pub main(): Int -> count(7).";
+    let host = OutputTarget.LINUX_X86_64_HOST;
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        error <- HostImage.encoding_error(program, host, "missing")
+    } else { _ -> false };
+    error.starts_with("[native.unsupported] Cannot emit demo.Api count function demo.count value Int Int at 0/")
+        and error.contains(" bytes ") and error == HostImage.encoding_error(copy, host, "missing")
+        and error == HostImage.encoding_error(copy, OutputTarget.LINUX_X86_64_TESTS, "missing")
+        and HostImage.encoding_error(copy, OutputTarget.VM, "portable") == "portable".
+
+@test
+pub a_grant_for_a_different_return_type_never_opens_its_worker(): Bool ->
+    let source = "@compiler.native {demo.count} pub count(n: Int): Int. pub main(): Int -> count(7).";
+    let catalog = "terlan.native.v1 demo\nvalue demo.Api count function demo.count value Bool Int";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        Some(grant) <- admit("/no/such/helper", catalog);
+        Some(launch) <- Launch([]).allow_native(grant)
+    } else { _ -> false };
+    denied(program, launch) and denied(copy, launch).
+
+@test
+pub unreachable_package_declarations_require_no_worker(): Bool ->
+    let source = "@compiler.native {demo.add} pub add(n: Int): Int. pub main(): Int -> 42.";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        true <- imports(copy.functions.records(), []).is_empty();
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 100, 16, 1024)
+    } else { _ -> false };
+    done.value == IntValue(42).
+
+@test
+pub package_names_cannot_select_builtins_or_cross_provider_boundaries(): Bool ->
+    let call = " pub count(n: Int): Int. pub main(): Int -> count(7).";
+    compile("@compiler.native {std.core.Int.abs}" + call) == None
+        and compile("@compiler.native {other.count}" + call) == None
+        and compile("@compiler.native" + call) == None.
+
+@test
+pub generic_scalar_and_closed_atom_inputs_survive_image_reload(): Bool ->
+    let source = "pub const Left = \"left\". pub const Right = \"right\". pub type Side = Left | Right. @compiler.native {demo.pick} pub pick[T](n: T, s: Side): Int. pub main(): Int -> pick(7, Left).";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        [name] <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    name == "demo.Api pick function demo.pick value Int Scalar Atoms[demo.Api.Side:left,right]"
+        and compile("@compiler.native {demo.cast} pub cast[T](n: T): T. pub main(): Int -> cast(7).") == None.
+
+@test
+pub closed_atom_lists_retain_their_owner_and_members_in_images(): Bool ->
+    let source = "import std.collections.List. module demo.Api. pub const Left = \"left\". pub const Right = \"right\". pub type Side = Left | Right. @compiler.native {demo.sides} pub sides(xs: List[Side]): Int. pub main(): Int -> sides([Right, Left]).";
+    when {
+        Ok(unit) <- read("demo/Api.terl", source, defaults());
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(package) <- link_project(ProjectFiles([unit, list], 0, Some(1), 2), None);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(copy) <- round_trip(program);
+        [name] <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    name == "demo.Api sides function demo.sides value Int List[Atoms[demo.Api.Side:left,right]]".
+
+@test
+pub constrained_native_arguments_keep_local_marker_and_wrapper_identities(): Bool ->
+    let source = "pub const On = \"on\". pub opaque type Label = String. pub trait Flag[T] { (v: T) same(): T -> v. }. pub impl Flag for On {}. pub impl Flag for Label {}. @compiler.native {demo.select} pub select[T: Flag](v: T): Int. pub main(): Int -> select(On).";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        [name] <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    name == "demo.Api select function demo.select value Int Choice[demo.Api.Flag:demo.Api.Label:on]".
+
+@test
+pub integer_enum_tags_and_codes_survive_image_reload(): Bool ->
+    let source = "pub type Mode: Int = ZERO = 0 | TWO = 2. @compiler.native {demo.pick} pub pick(m: Mode): Int. pub main(): Int -> pick(Mode.TWO).";
+    when {
+        Some(program) <- compile(source);
+        Some(copy) <- round_trip(program);
+        [name] <- imports(copy.functions.records(), [])
+    } else { _ -> false };
+    name == "demo.Api pick function demo.pick value Int EnumInt[demo.Api.Mode:0,2]"
+        and compile("pub type Mode: Int = ZERO = 0. @compiler.native {demo.make} pub make(): Mode. pub main(): Mode -> make().") == None.
+
+/** Keep a valid signature while changing which arguments the body sends. */
+swapped(items: Iterator[{{Int, Int}, Function}], out: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
+    case items.next() {
+        None -> out;
+        Some(Step({key, body}, more)) ->
+            let code = body.code;
+            let revised = case code.get(body.result) {
+                Some(call) where call.intrinsic() != None and call.inputs.length() == 2 ->
+                    let _replace = code.put(body.result, call {inputs: call.inputs.reverse()});
+                    body {code};
+                _ -> body
+            };
+            let _body = out.put(key, revised);
+            swapped(more, out)
+    }.
+
+@test
+pub native_arguments_preserve_declaration_order_before_dispatch(): Bool ->
+    let source = "@compiler.native {demo.diff} pub diff(a: Int, b: Int): Int. pub main(): Int -> diff(7, 2).";
+    when {
+        Some(program) <- compile(source);
+        true <- denied(program, Launch([]));
+        [entry] <- program.entries;
+        bodies <- swapped(program.functions.records(), Map[{Int, Int}, Function]());
+        changed <- Program(bodies, program.entries, program.instructions);
+        Some(saved) <- round_trip(changed);
+        Err(direct) <- changed.execute(entry.address, 1000, 32, 16384);
+        Err(replayed) <- saved.execute(entry.address, 1000, 32, 16384)
+    } else { _ -> false };
+    direct.issue.code == TrapCode.INVALID and replayed.issue.code == TrapCode.INVALID
+        and HostImage.encoding_error(saved, OutputTarget.LINUX_X86_64_HOST, "unknown", None, true)
+            .starts_with("[native.unsupported] Cannot emit demo.Api diff function demo.diff value Int Int").
+
+@test
+pub c_adapter_inserts_methods_and_preserves_extension_enums_through_replay(): Bool ->
+    let manifest = "../programs/inputs/bindings/Counter.json";
+    let main = "pub main(): Int -> let counter = open(); let answer = counter.twice(); counter.dispose(); answer.";
+    when {
+        Ok(input) <- File.read_text_bounded(manifest, 4096);
+        Ok([api, _, catalog]) <- Generator.project(input, "package", manifest, true);
+        Ok(unit) <- read("counter/Api.terl", api.contents + main, defaults());
+        Ok(package) <- assemble([unit]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(copy) <- round_trip(program);
+        Some(_) <- admit("/counter", catalog.contents);
+        names <- imports(copy.functions.records(), []);
+        true <- names.length() == 3 and names == imports(program.functions.records(), []);
+        true <- names.fold(true, (ok, name) -> ok and catalog.contents.contains(" " + name + "\n"))
+    } else { _ -> false };
+    catalog.contents.contains("own counter.Api open function counter.open value counter.Api.Counter Int\n")
+        and catalog.contents.contains("release counter.Api dispose method counter.drop value Unit counter.Api.Counter\n")
+        and catalog.contents.contains("value counter.Api value method counter.value value Int counter.Api.Counter EnumInt[counter.Api.Scale:1,2]\n")
+        and denied(copy, Launch([])).
+
+@test
+pub c_adapter_rejects_mismatched_symbols_ownership_and_untrusted_defaults(): Bool ->
+    let path = "../programs/inputs/bindings/Counter.json";
+    when {
+        Ok(input) <- File.read_text_bounded(path, 4096);
+        Err(_) <- Generator.generate(input, "package");
+        Err(_) <- Generator.project(input.replace("CounterMethods.terl", "../CounterMethods.terl"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("thread_confined", "unknown"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("function.open", "function.value"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("transfer_full", "borrowed_call"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("destructor_symbol\":\"function.drop", "destructor_symbol\":\"function.open"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("default\":\"1", "default\":\"open()"), "package", path, true);
+        Err(_) <- Generator.project(input.replace("function.value\",\"role", "function.unknown\",\"role"), "package", path, true)
+    } else { _ -> false };
+    true.
+
+@test
+pub generated_overloads_keep_one_calling_convention_and_check_default_types(): Bool ->
+    let path = "../programs/inputs/bindings/Counter.json";
+    when {
+        Ok(input) <- File.read_text_bounded(path, 4096);
+        item <- "{\"name\":\"value\",\"operation\":\"counter.values\",\"c_symbol\":\"function.value\","
+            + "\"role\":\"immutable_method\",\"blocking\":\"fast\",\"resource\":\"borrowed_handle\","
+            + "\"args\":[{\"name\":\"counter\",\"ty\":\"Counter\"},{\"name\":\"scale\",\"ty\":\"Int\",\"default\":\"2\"}],\"returns\":\"Int\"},";
+        extra <- input.replace("\"functions\":[", "\"imports\":[{\"module\":\"std.vm\",\"names\":[\"Bytes\"]}],\"functions\":[" + item);
+        Ok([api, _, catalog]) <- Generator.project(extra, "package", path, true);
+        Err(_) <- Generator.project(extra.replace("default\":\"2", "default\":\"false"), "package", path, true)
+    } else { _ -> false };
+    api.contents.contains("import std.vm.Bytes.") and api.contents.contains("pub value(counter: Counter, scale: Int = 2): Int.")
+        and catalog.contents.contains("value function counter.values") and catalog.contents.contains("value function counter.value ").
+
+@test
+pub c_array_input_keeps_the_element_width_length_and_borrow_contract(): Bool ->
+    let path = "../programs/inputs/bindings/Array.json";
+    when {
+        Ok(input) <- File.read_text_bounded(path, 4096);
+        Ok([api, _, catalog]) <- Generator.project(input, "pkg", path, true);
+        true <- api.contents.contains("pub sum(values: List[Float] = [0.0]): Float.");
+        true <- catalog.contents.contains("demo.Api sum function demo.sum value Float List[Float]");
+        Err(_) <- Generator.project(input.replace("const double *", "double *"), "pkg", path, true);
+        Err(_) <- Generator.project(input.replace("const double *", "const float *"), "pkg", path, true);
+        Err(_) <- Generator.project(input.replace("const double *", "const int64_t *"), "pkg", path, true);
+        Err(_) <- Generator.project(input.replace("borrowed_call", "transfer_full"), "pkg", path, true);
+        Err(_) <- Generator.project(input.replace("name\":\"length", "name\":\"missing"), "pkg", path, true);
+        Err(_) <- Generator.project(input.replace("abi_version\":1", "abi_version\":0"), "pkg", path, true)
+    } else { _ -> false };
+    true.

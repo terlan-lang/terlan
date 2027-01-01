@@ -9,10 +9,14 @@ import std.time.Clock.
 module app.Main.
 
 struct Point {x: Int, y: Int}.
-struct Box[T] {#value: T, ready: Bool = true}.
+struct Box[T] {
+    #value: T, ready: Bool = true,
 
-constructor Box[T] {
-    (item: T): Box[T] -> Box {#value: item}
+    impl {
+        constructor {
+            (item: T): Box[T] -> Box {#value: item}
+        }.
+    }
 }.
 
 wrap[T](value: T): Result[Box[T], Int] -> Ok(Box(value)).

@@ -18,12 +18,24 @@ pub install_sh_dry_runs_every_supported_unix_mapping(): Bool ->
     Main.install_sh_dry_runs_every_supported_unix_mapping().
 
 @test
-pub install_sh_installs_local_artifacts_and_preserves_executability(): Bool ->
-    Main.install_sh_installs_local_artifacts_and_preserves_executability().
+pub install_sh_installs_linux_x86_64_and_preserves_executability(): Bool ->
+    Main.linux_x86_64().install().
+
+@test
+pub install_sh_installs_linux_aarch64_and_preserves_executability(): Bool ->
+    Main.linux_aarch64().install().
+
+@test
+pub install_sh_installs_macos_x86_64_and_preserves_executability(): Bool ->
+    Main.macos_x86_64().install().
+
+@test
+pub install_sh_installs_macos_aarch64_and_preserves_executability(): Bool ->
+    Main.macos_aarch64().install().
 
 @test
 pub failed_upgrade_restores_the_previous_installation(): Bool ->
-    Main.failed_upgrade_restores_the_previous_installation().
+    Main.linux_x86_64().install(rollback = true).
 
 @test
 pub windows_installer_retains_the_required_static_contract(): Bool ->

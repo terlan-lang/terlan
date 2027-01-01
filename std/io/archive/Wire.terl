@@ -1,0 +1,54 @@
+import std.collections.List.
+import std.vm.Bytes.
+
+/**
+ * Little endian words and the reflected IEEE checksum shared by ZIP and gzip.
+ */
+module std.io.archive.Wire.
+
+pub short(n: Int): Bytes -> Bytes.from_list([n & 255, (n >> 8) & 255]).
+
+pub word(n: Int): Bytes ->
+    Bytes.from_list([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255]).
+
+pub byte(data: Bytes, at: Int): Int -> data.read_uint_be(at * 8, 8).
+
+pub u16(data: Bytes, at: Int): Int -> byte(data, at) + (byte(data, at + 1) << 8).
+
+pub u32(data: Bytes, at: Int): Int -> u16(data, at) + (u16(data, at + 2) << 16).
+
+pub fill(value: Int, count: Int): Bytes ->
+    if {
+        count == 0 -> Bytes.from_list([]);
+        count == 1 -> Bytes.from_list([value]);
+        _ ->
+            let half = fill(value, count div 2);
+            let even = half.concat(half);
+            if { (count & 1) == 0 -> even; _ -> even.concat(Bytes.from_list([value])) }
+    }.
+
+polynomial(value: Int, count: Int): Int ->
+    if {
+        count == 0 -> value;
+        (value & 1) == 0 -> polynomial(value >> 1, count - 1);
+        _ -> polynomial((value >> 1) ^ 0xedb88320, count - 1)
+    }.
+
+rows(values: List[Int], n: Int): List[Int] ->
+    if {
+        n == 256 -> values;
+        _ -> (values.push(polynomial(n, 8)); rows(values, n + 1))
+    }.
+
+pub table(): List[Int] -> rows([], 0).
+
+checksum(data: Bytes, offset: Int, end: Int, crc: Int, lookup: List[Int]): Int ->
+    if {
+        offset == end -> crc ^ 0xffffffff;
+        _ ->
+            let index = (crc ^ data.read_uint_be(offset, 8)) & 255;
+            checksum(data, offset + 8, end, (crc >> 8) ^ lookup[index], lookup)
+    }.
+
+pub crc32(data: Bytes, lookup: List[Int]): Int ->
+    checksum(data, 0, data.length() * 8, 0xffffffff, lookup).

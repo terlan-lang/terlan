@@ -1,14 +1,16 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.executable.AtomName.
-import vm.image.{Codebook, Reader, Writer}.
+import vm.image.{Codebook, Writer}.
 import vm.numeric.Binary64.
 import vm.runtime.CaptureKind.{CaptureKind, vocabulary}.
+import vm.runtime.ManagedList.{from_items}.
 import vm.runtime.Ownership.{managed}.
 import vm.runtime.ReferencePlan.{plan, valid_roots}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
-import vm.runtime.{CaptureWriter, Closure, ListRoot, OrderedIndex, PackedBits, ValueFields}.
+import vm.runtime.{CaptureWriter, Closure, OrderedIndex, PackedBits}.
 
 /**
  * Copy immutable values from an isolated preparation into the parent.
@@ -28,6 +30,43 @@ pub write(out: Writer, callback: Closure, roots: List[RuntimeValue] = []): Optio
 pub struct Base {
     #items: List[RuntimeValue],
     #literals: List[RuntimeValue],
+
+    impl {
+        pub restore(input: Reader): Option[{Closure, Base}] ->
+            when {
+                Some({address, head}) <- input.pair();
+                Some({count, first}) <- head.count();
+                Some({slots, end, items}) <- read_slots(vocabulary(), first, count, Map[Int, RuntimeValue](), #items);
+                true <- end.remaining() == 0
+            } else { _ -> None };
+            // Retain at most 4 MiB of extra 16-byte slots across handoffs.
+            // The guest charge still covers every descendant of every reference.
+            let saved = if { items.length() > 262144 -> #literals; _ -> items };
+            Some({Closure(address, slots), Base {#literals, #items: saved}}).
+
+        /**
+         * Each handoff may refer to allocations in earlier frames. Replay only
+         * the wire data, in order, and discard each intermediate closure.
+         */
+        pub restore_frames(frames: List[Reader]): Option[{Closure, Base}] ->
+            case frames {
+                [] -> None;
+                [last] -> restore(last);
+                [first | more] ->
+                    when { Some({_, next}) <- restore(first) } else { _ -> None };
+                    next.restore_frames(more)
+            }.
+
+        /**
+         * A completed preparation can reuse the program literals for storage.
+         * Drop all earlier handoff data before retaining the final snapshot.
+         */
+        pub literals(): Base -> Base {#items: #literals, #literals: #literals}.
+
+        pub emit(out: Writer, callback: Closure): Option[Writer] ->
+            when { Some(refs) <- plan(callback, #items) } else { _ -> None };
+            CaptureWriter.encode(out, callback, refs).
+    }
 }.
 
 pub snapshot(roots: List[RuntimeValue]): Option[Base] ->
@@ -35,16 +74,6 @@ pub snapshot(roots: List[RuntimeValue]): Option[Base] ->
         valid_roots(roots) -> Some(Base {#items: roots, #literals: roots});
         _ -> None
     }.
-
-/**
- * A completed preparation can reuse the program literals for storage.
- * Drop all earlier handoff data before retaining the final snapshot.
- */
-pub (base: Base) literals(): Base -> Base {#items: base.#literals, #literals: base.#literals}.
-
-pub (base: Base) emit(out: Writer, callback: Closure): Option[Writer] ->
-    when { Some(refs) <- plan(callback, base.#items) } else { _ -> None };
-    CaptureWriter.encode(out, callback, refs).
 
 read_values(book: Codebook[CaptureKind], input: Reader, count: Int, items: List[RuntimeValue], depth: Int, roots: List[RuntimeValue]): Option[{List[RuntimeValue], Reader, List[RuntimeValue]}] ->
     if {
@@ -55,26 +84,17 @@ read_values(book: Codebook[CaptureKind], input: Reader, count: Int, items: List[
         (items.push(value); read_values(book, next, count - 1, items, depth, seen))
     }.
 
-entries(items: List[RuntimeValue], data: OrderedIndex, pairs: Bool): Option[RuntimeValue] ->
-    case items {
-        [] -> if { pairs -> Some(MapValue(data)); _ -> Some(SetValue(data)) };
-        [item | more] where not pairs -> entries(more, data.including(item, ValueFields([])), false);
-        [TupleValue(cell) | more] -> case cell.fields {
-            [key, _] -> entries(more, data.including(key, cell), true);
-            _ -> None
-        };
-        _ -> None
-    }.
-
 pub assemble(kind: CaptureKind, key: {Int, Int}, items: List[RuntimeValue]): Option[RuntimeValue] ->
     case kind {
-        CaptureKind.RECORD -> Some(RecordValue(key, ValueFields(items)));
-        CaptureKind.VARIANT -> Some(VariantValue(key, ValueFields(items)));
-        CaptureKind.STRUCTURE -> Some(StructuralValue(ValueFields(items)));
-        CaptureKind.TUPLE -> Some(TupleValue(ValueFields(items)));
-        CaptureKind.LIST -> Some(ListValue(ListRoot().prepended(items.reverse())));
-        CaptureKind.SET -> entries(items, OrderedIndex(), false);
-        CaptureKind.MAP -> entries(items, OrderedIndex(), true);
+        CaptureKind.RECORD -> Some(RecordValue(key, items));
+        CaptureKind.VARIANT -> Some(VariantValue(key, items));
+        CaptureKind.STRUCTURE -> Some(StructuralValue(items));
+        CaptureKind.TUPLE -> Some(TupleValue(items));
+        CaptureKind.LIST -> Some(ListValue(from_items(items)));
+        CaptureKind.SET -> when { Some(data) <- OrderedIndex.from_values(items, false) } else { _ -> None };
+            Some(SetValue(data));
+        CaptureKind.MAP -> when { Some(data) <- OrderedIndex.from_values(items, true) } else { _ -> None };
+            Some(MapValue(data));
         _ -> None
     }.
 
@@ -110,8 +130,25 @@ read_item(book: Codebook[CaptureKind], index: Int, start: Reader, depth: Int, ro
         _ -> read_tagged(book, book.items[index], start, depth, roots)
     }.
 
+/**
+ * Only a list or a completed reference can follow an ordered tag.
+ * Check before descending at the same depth so a malformed chain of
+ * map tags cannot bypass the capture depth limit.
+ */
+read_order(book: Codebook[CaptureKind], pairs: Bool, start: Reader, depth: Int, roots: List[RuntimeValue]): Option[{RuntimeValue, Reader, List[RuntimeValue]}] ->
+    when {
+        Some({tag, _}) <- start.number();
+        true <- tag == 15 or book.ranks.get(CaptureKind.LIST) == Some(tag);
+        Some({view, next, seen}) <- read_value(book, start, depth, roots);
+        Some(data) <- OrderedIndex.restore(view, pairs)
+    } else { _ -> None };
+    let value = if { pairs -> MapValue(data); _ -> SetValue(data) };
+    Some({value, next, seen}).
+
 read_tagged(book: Codebook[CaptureKind], kind: CaptureKind, start: Reader, depth: Int, roots: List[RuntimeValue]): Option[{RuntimeValue, Reader, List[RuntimeValue]}] ->
     case kind {
+        CaptureKind.MAP -> read_order(book, true, start, depth, roots);
+        CaptureKind.SET -> read_order(book, false, start, depth, roots);
         CaptureKind.INTEGER -> when { Some({n, next}) <- start.number(); true <- n < 0 or n >= 27344 } else { _ -> None }; Some({IntValue(n), next, roots});
         CaptureKind.FALSE -> Some({BoolValue(false), start, roots});
         CaptureKind.TRUE -> Some({BoolValue(true), start, roots});
@@ -160,28 +197,3 @@ pub read(input: Reader, roots: List[RuntimeValue] = []): Option[Closure] ->
         Some({callback, _}) <- base.restore(input)
     } else { _ -> None };
     Some(callback).
-
-pub (base: Base) restore(input: Reader): Option[{Closure, Base}] ->
-    when {
-        Some({address, head}) <- input.pair();
-        Some({count, first}) <- head.count();
-        Some({slots, end, items}) <- read_slots(vocabulary(), first, count, Map[Int, RuntimeValue](), base.#items);
-        true <- end.remaining() == 0
-    } else { _ -> None };
-    // Retain at most 4 MiB of extra 16-byte slots across handoffs.
-    // The guest charge still covers every descendant of every reference.
-    let saved = if { items.length() > 262144 -> base.#literals; _ -> items };
-    Some({Closure(address, slots), base {#items: saved}}).
-
-/**
- * Each handoff may refer to allocations in earlier frames. Replay only
- * the wire data, in order, and discard each intermediate closure.
- */
-pub (base: Base) restore_frames(frames: List[Reader]): Option[{Closure, Base}] ->
-    case frames {
-        [] -> None;
-        [last] -> base.restore(last);
-        [first | more] ->
-            when { Some({_, next}) <- base.restore(first) } else { _ -> None };
-            next.restore_frames(more)
-    }.

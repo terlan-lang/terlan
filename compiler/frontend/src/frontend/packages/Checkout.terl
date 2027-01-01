@@ -1,0 +1,92 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.packages.GitPin.{GitPin, object_id}.
+import frontend.packages.Lockfile.{Locked, parse}.
+import frontend.packages.Paths.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.{Directory, File}.
+import std.system.Process.
+
+/**
+ * A checkout is a local source of locked objects. Do not fetch, resolve
+ * branches, run a package script or select a tool from the checkout.
+ */
+module frontend.packages.Checkout.
+
+pub struct Checkout {
+    path: String,
+    locked: Locked,
+
+    impl {
+        git(args: List[String]): Option[String] ->
+            let options = ["--no-replace-objects", "--no-optional-locks", "-C", path,
+                "--git-dir=.git", "--work-tree=.", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+            let command = Process.command("/usr/bin/git").with_arguments(options.concat(args))
+                .with_environment([Process.environment_entry("GIT_ALLOW_PROTOCOL", ""), Process.environment_entry("GIT_NO_LAZY_FETCH", "1"),
+                    Process.environment_entry("GIT_CONFIG_NOSYSTEM", "1"), Process.environment_entry("GIT_CONFIG_GLOBAL", "/dev/null")]).with_timeout_ms(30000).with_output_limit_bytes(16777216);
+            when { Ok(reply) <- command.run(); true <- reply.status == 0 } else { _ -> None };
+            Some(reply.stdout).
+
+        /**
+         * Compare the exact UTF-8 input that entered parsing to the committed
+         * blob. A clean working tree alone cannot attest a later file read.
+         */
+        pub matches(candidate: String, text: String): Bool ->
+            let prefix = path + "/";
+            when {
+                true <- candidate.starts_with(prefix) and directory(path);
+                Ok(info) <- Directory.entry_info(candidate);
+                true <- info.regular and not info.symbolic_link
+            } else { _ -> false };
+            let file = candidate.utf8_slice(prefix.byte_size(), candidate.byte_size() - prefix.byte_size());
+            git(["cat-file", "blob", locked.pin.revision + ":" + file]) == Some(text).
+
+        /**
+         * Ask the locked tree for the expected object ID. The host checks the
+         * bytes against this ID before instantiating the module.
+         */
+        pub verifier_blob(): Option[{String, String}] ->
+            let name = "sql-verifier-v1.wasm";
+            let candidate = path + "/" + name;
+            when {
+                true <- object_id(locked.tree);
+                Ok(info) <- Directory.entry_info(candidate);
+                true <- info.regular and not info.symbolic_link;
+                Some(line) <- git(["ls-tree", locked.tree, "--", name]);
+                Some({header, file}) <- line.split_once("\t");
+                true <- file == name + "\n";
+                ["100644", "blob", id] <- header.split(" ");
+                true <- object_id(id)
+            } else { _ -> None };
+            Some({candidate, id}).
+    }
+}.
+
+directory(path: String): Bool ->
+    case Directory.entry_info(path) {
+        Ok(info) -> info.directory and not info.symbolic_link;
+        _ -> false
+    }.
+
+pub resolve(root: String, pin: GitPin): Result[Checkout, Failure] ->
+    let path = Paths.join(root, "terlan.lock");
+    when {
+        true <- pin.valid();
+        Ok(text) <- File.read_text_bounded(path, 1048576);
+        Ok(lock) <- parse(path, text);
+        Some(locked) <- lock.find(pin)
+    } else { _ -> Err(Failure(path, DiagnosticCode.PACKAGE_LOCK)) };
+    let store = Paths.join(root, ".terlan");
+    let packages = store + "/packages";
+    let cache = packages + "/git";
+    let dir = cache + "/" + pin.revision;
+    let checkout = Checkout(dir, locked);
+    when {
+        true <- directory(store) and directory(packages) and directory(cache) and directory(dir) and directory(dir + "/.git");
+        true <- checkout.git(["rev-parse", "HEAD", "HEAD^{tree}"]) == Some(pin.revision + "\n" + locked.tree + "\n");
+        true <- checkout.git(["config", "--local", "--no-includes", "--get-all", "remote.origin.url"]) == Some(pin.url + "\n");
+        Some("") <- checkout.git(["status", "--porcelain", "--ignore-submodules=none", "--untracked-files=all"])
+    } else { _ -> Err(Failure(dir, DiagnosticCode.PACKAGE_CHECKOUT)) };
+    Ok(checkout).

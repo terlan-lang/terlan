@@ -20,76 +20,78 @@ module std.js.Dom.SVGNumberList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList)
  */
-pub opaque type SVGNumberList.
+pub opaque type SVGNumberList {
+    impl {
+        /**
+         * The **`length`** property of the SVGNumberList interface returns the number of items in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** property of the SVGNumberList interface returns the number of items in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/length)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) length(): JsNumber.
+        /**
+         * The **`numberOfItems`** property of the SVGNumberList interface returns the number of items in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/numberOfItems)
+         */
+        @compiler.intrinsic
+        pub number_of_items(): JsNumber.
 
-/**
- * The **`numberOfItems`** property of the SVGNumberList interface returns the number of items in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/numberOfItems)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) number_of_items(): JsNumber.
+        /**
+         * The **`appendItem()`** method of the SVGNumberList interface inserts a new item at the end of the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/appendItem)
+         */
+        @compiler.intrinsic
+        pub append_item(new_item: SVGNumber): SVGNumber.
 
-/**
- * The **`appendItem()`** method of the SVGNumberList interface inserts a new item at the end of the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/appendItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) append_item(new_item: SVGNumber): SVGNumber.
+        /**
+         * The **`clear()`** method of the SVGNumberList interface clears all existing items from the list, with the result being an empty list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): std.core.Unit.
 
-/**
- * The **`clear()`** method of the SVGNumberList interface clears all existing items from the list, with the result being an empty list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/clear)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) clear(): std.core.Unit.
+        /**
+         * The **`getItem()`** method of the SVGNumberList interface returns the specified item from the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/getItem)
+         */
+        @compiler.intrinsic
+        pub get_item(index: JsNumber): SVGNumber.
 
-/**
- * The **`getItem()`** method of the SVGNumberList interface returns the specified item from the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/getItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) get_item(index: JsNumber): SVGNumber.
+        /**
+         * The **`initialize()`** method of the SVGNumberList interface clears all existing items from the list and re-initializes the list to hold the single item specified by the parameter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/initialize)
+         */
+        @compiler.intrinsic
+        pub initialize(new_item: SVGNumber): SVGNumber.
 
-/**
- * The **`initialize()`** method of the SVGNumberList interface clears all existing items from the list and re-initializes the list to hold the single item specified by the parameter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/initialize)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) initialize(new_item: SVGNumber): SVGNumber.
+        /**
+         * The **`insertItemBefore()`** method of the SVGNumberList interface inserts a new item into the list at the specified position.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/insertItemBefore)
+         */
+        @compiler.intrinsic
+        pub insert_item_before(new_item: SVGNumber, index: JsNumber): SVGNumber.
 
-/**
- * The **`insertItemBefore()`** method of the SVGNumberList interface inserts a new item into the list at the specified position.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/insertItemBefore)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) insert_item_before(new_item: SVGNumber, index: JsNumber): SVGNumber.
+        /**
+         * The **`removeItem()`** method of the SVGNumberList interface removes an existing item at the given index from the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/removeItem)
+         */
+        @compiler.intrinsic
+        pub remove_item(index: JsNumber): SVGNumber.
 
-/**
- * The **`removeItem()`** method of the SVGNumberList interface removes an existing item at the given index from the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/removeItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) remove_item(index: JsNumber): SVGNumber.
-
-/**
- * The **`replaceItem()`** method of the SVGNumberList interface replaces an existing item in the list with a new item.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/replaceItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGNumberList) replace_item(new_item: SVGNumber, index: JsNumber): SVGNumber.
+        /**
+         * The **`replaceItem()`** method of the SVGNumberList interface replaces an existing item in the list with a new item.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumberList/replaceItem)
+         */
+        @compiler.intrinsic
+        pub replace_item(new_item: SVGNumber, index: JsNumber): SVGNumber.
+    }
+}.

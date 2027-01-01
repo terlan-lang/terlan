@@ -21,26 +21,28 @@ module std.js.Dom.HTMLTitleElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTitleElement)
  */
-pub opaque type HTMLTitleElement.
+pub opaque type HTMLTitleElement {
+    impl {
+        /**
+         * The **`text`** property of the HTMLTitleElement interface represents the child text content of the document's title as a string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTitleElement/text)
+         */
+        @compiler.intrinsic
+        pub text(): JsString.
 
-/**
- * The **`text`** property of the HTMLTitleElement interface represents the child text content of the document's title as a string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTitleElement/text)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTitleElement) text(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLTitleElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLTitleElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

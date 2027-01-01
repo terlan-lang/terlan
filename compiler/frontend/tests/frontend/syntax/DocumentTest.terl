@@ -26,6 +26,44 @@ pub completed_document_preserves_anchors_and_declarations(): Bool ->
         and preserved(text, SourceKind.MODULE, defaults()).
 
 @test
+pub declaration_bodies_keep_fields_and_alias_targets_in_source_order(): Bool ->
+    let text = "module app.Main. type Missing. type Apply[F[_], T] = F[T]. "
+        + "struct Row[A, B] {key: A, value: B, flag: Bool = valid(pair(1, 2))}.";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    when {
+        [] <- doc.tree.errors;
+        [_, missing, alias, row] <- doc.roots();
+        [_, _, _, target] <- doc.children(alias);
+        [_, _, _, key, value, flag] <- doc.children(row);
+        [name, plain] <- doc.children(key);
+        [_, typed, initial] <- doc.children(flag)
+    } else { _ -> false };
+    doc.data_body(missing).is_empty() and doc.data_body(alias) == [target]
+        and doc.data_body(row) == [key, value, flag]
+        and doc.formal_annotation(key) == Some(plain) and doc.formal_annotation(plain) == Some(plain)
+        and doc.formal_annotation(flag) == Some(typed) and initial > typed + 1
+        and doc.formal_annotation(name) == None and doc.formal_annotation(initial) == None.
+
+@test
+pub type_arguments_keep_their_own_application_and_source_order(): Bool ->
+    let text = "module app.Main. type Example = demo.Map[std.core.Key, List[(Int) -> Bool], Pair[String, Unit]].";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    when {
+        [] <- doc.tree.errors;
+        [_, alias] <- doc.roots();
+        [_, application] <- doc.children(alias);
+        [_, _, key, values, pair] <- doc.children(application);
+        [callback] <- doc.type_arguments(values);
+        [_, callback_node] <- doc.children(values - 1);
+        [_, left, right] <- doc.children(pair - 1)
+    } else { _ -> false };
+    doc.type_arguments(application) == [key, values, pair]
+        and doc.type_arguments(alias).is_empty() and doc.type_arguments(key).is_empty()
+        and callback == callback_node and doc.type_arguments(callback).is_empty()
+        and doc.type_arguments(pair) == [left, right]
+        and doc.type_arguments(pair - 1) == [left, right].
+
+@test
 pub completed_document_keeps_script_offsets_and_recovery(): Bool ->
     preserved("let xs = [1, 2]; case xs { [a, b | rest] -> a + b; _ -> 0 }.", SourceKind.SCRIPT, defaults())
         and preserved("module app.Bad. pub bad(: Bool -> . pub next(): Int -> 3.", SourceKind.MODULE, defaults()).

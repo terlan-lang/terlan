@@ -12,10 +12,12 @@
  */
 module std.js.Dom.WebAssembly.WebAssemblyInstantiatedSource.
 
-pub opaque type WebAssemblyInstantiatedSource.
+pub opaque type WebAssemblyInstantiatedSource {
+    impl {
+        @compiler.intrinsic
+        pub instance(): std.js.Dom.WebAssembly.Instance.
 
-@compiler.intrinsic
-pub (receiver: WebAssemblyInstantiatedSource) instance(): std.js.Dom.WebAssembly.Instance.
-
-@compiler.intrinsic
-pub (receiver: WebAssemblyInstantiatedSource) module_(): std.js.Dom.WebAssembly.Module.
+        @compiler.intrinsic
+        pub module_(): std.js.Dom.WebAssembly.Module.
+    }
+}.

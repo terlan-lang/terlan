@@ -12,7 +12,9 @@
  */
 module std.js.Dom.CSSMatrixComponentOptions.
 
-pub opaque type CSSMatrixComponentOptions.
-
-@compiler.intrinsic
-pub (receiver: CSSMatrixComponentOptions) is2_d(): std.core.Option[Bool].
+pub opaque type CSSMatrixComponentOptions {
+    impl {
+        @compiler.intrinsic
+        pub is2_d(): std.core.Option[Bool].
+    }
+}.

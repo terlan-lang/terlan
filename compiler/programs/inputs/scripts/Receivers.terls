@@ -2,11 +2,13 @@ import std.core.Unit.
 
 struct Counter {
     n: Int,
+
+    impl {
+        next(): Counter -> Counter(n + 1).
+
+        pair[T](value: T): {Int, T} -> {n, value}.
+    }
 }.
-
-(c: Counter) next(): Counter -> Counter(c.n + 1).
-
-(c: Counter) pair[T](value: T): {Int, T} -> {c.n, value}.
 
 (Counter(2).next()).pair("grouped");
 assert(Counter(2).next().pair("three") == {3, "three"});

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.PageSwapEventInit.
 
-pub opaque type PageSwapEventInit.
+pub opaque type PageSwapEventInit {
+    impl {
+        @compiler.intrinsic
+        pub activation(): Option[std.js.Dom.NavigationActivation].
 
-@compiler.intrinsic
-pub (receiver: PageSwapEventInit) activation(): Option[std.js.Dom.NavigationActivation].
-
-@compiler.intrinsic
-pub (receiver: PageSwapEventInit) view_transition(): Option[std.js.Dom.ViewTransition].
+        @compiler.intrinsic
+        pub view_transition(): Option[std.js.Dom.ViewTransition].
+    }
+}.

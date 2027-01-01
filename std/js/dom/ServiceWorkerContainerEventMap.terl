@@ -14,13 +14,15 @@ import std.js.Dom.{MessageEvent}.
  */
 module std.js.Dom.ServiceWorkerContainerEventMap.
 
-pub opaque type ServiceWorkerContainerEventMap.
+pub opaque type ServiceWorkerContainerEventMap {
+    impl {
+        @compiler.intrinsic
+        pub controllerchange(): std.js.Dom.Event.
 
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainerEventMap) controllerchange(): std.js.Dom.Event.
+        @compiler.intrinsic
+        pub message(): MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainerEventMap) message(): MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainerEventMap) messageerror(): MessageEvent.
+        @compiler.intrinsic
+        pub messageerror(): MessageEvent.
+    }
+}.

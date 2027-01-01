@@ -12,7 +12,9 @@
  */
 module std.js.Dom.SpeechSynthesisEventMap.
 
-pub opaque type SpeechSynthesisEventMap.
-
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventMap) voiceschanged(): std.js.Dom.Event.
+pub opaque type SpeechSynthesisEventMap {
+    impl {
+        @compiler.intrinsic
+        pub voiceschanged(): std.js.Dom.Event.
+    }
+}.

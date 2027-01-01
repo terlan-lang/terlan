@@ -15,13 +15,15 @@ import std.js.Dom.{PaymentItem}.
  */
 module std.js.Dom.PaymentDetailsModifier.
 
-pub opaque type PaymentDetailsModifier.
+pub opaque type PaymentDetailsModifier {
+    impl {
+        @compiler.intrinsic
+        pub additional_display_items(): Option[std.js.Array[PaymentItem]].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsModifier) additional_display_items(): Option[std.js.Array[PaymentItem]].
+        @compiler.intrinsic
+        pub supported_methods(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsModifier) supported_methods(): std.js.String.JsString.
-
-@compiler.intrinsic
-pub (receiver: PaymentDetailsModifier) total(): Option[PaymentItem].
+        @compiler.intrinsic
+        pub total(): Option[PaymentItem].
+    }
+}.

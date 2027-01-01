@@ -1,0 +1,60 @@
+import std.vm.ExecutionLimits.{entry_bytes}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.runtime.{ServiceClass, ServiceCycle}.
+
+/**
+ * Programs that change service class reserve one byte per possible
+ * actor after the control table. The mapping starts zeroed. Zero is
+ * normal service and an untouched launch can use the FIFO fast path.
+ */
+module vm.backend.amd64.ActorPriority.
+
+pub bytes(weighted: Bool): Int -> if { weighted -> entry_bytes() div 128; _ -> 0 }.
+
+pub configure(out: Assembler, weighted: Bool): Assembler ->
+    if { weighted -> out.label({-460, 0}); _ -> out }.
+
+pub assign(out: Assembler): Assembler ->
+    let base = Storage.mapped(out);
+    let scalar = out.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let lower = scalar.emit([0x48, 0x83, 0xf8, ServiceClass.code(ServiceClass.PRIORITY)]).branch([0x0f, 0x82], {-2, 73});
+    let upper = lower.emit([0x48, 0x83, 0xf8, ServiceClass.code(ServiceClass.BACKGROUND)]).branch([0x0f, 0x87], {-2, 73});
+    // The running ID always names the owner, even inside a task.
+    let index = upper.emit([0x49, 0x8b, 0x4c, 0x24, 0xb8, 0x48, 0xc1, 0xe9, 7]);
+    let stored = index.emit([0x41, 0x88, 0x84, 0x0c]).emit(little(base + 16 + entry_bytes(), 4));
+    stored.emit([0x41, 0xc6, 0x84, 0x24]).emit(little(base + 8, 4)).emit([1]).
+
+// Advance the cycle even when the caller is its only runnable member.
+pub runnable(out: Assembler): Assembler ->
+    when { true <- out.defined({-460, 0}) } else { out };
+    out.emit([0x41, 0x0a, 0x8c, 0x24]).emit(little(Storage.mapped(out) + 8, 4)).
+
+/**
+ * Select the oldest ready row in the next nonempty class. RDI walks
+ * the links and RSI trails one row behind. A task inherits the current
+ * class of its owner, including a change made after it was queued.
+ */
+pub pick(out: Assembler): Assembler ->
+    when { true <- out.defined({-460, 0}) } else { out };
+    let base = Storage.mapped(out);
+    let active = out.emit([0x41, 0x80, 0xbc, 0x24]).emit(little(base + 8, 4)).emit([0]).branch([0x0f, 0x84], {-460, 5});
+    let slot = active.label({-460, 1}).emit([0x41, 0x0f, 0xb6, 0x8c, 0x24]).emit(little(base + 9, 4));
+    let slots = [ServiceClass.code(level) | level <- ServiceCycle.slots()];
+    let cycle = slot.emit([0x48, 0xba]).emit(slots).emit(little(0, 8 - slots.length()));
+    let start = cycle.emit([0xc1, 0xe1, 3, 0x48, 0xd3, 0xea, 0x31, 0xf6, 0x49, 0x8b, 0x7c, 0x24, 0xa8]);
+    let scan = start.label({-460, 2}).emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let live = scan.emit([0x48, 0x83, 0x7f, 0x30, 0]).branch([0x0f, 0x85], {-460, 4});
+    let owner = live.emit([0x48, 0x89, 0xf8, 0x48, 0x83, 0x7f, 0x48, 0xff, 0x48, 0x0f, 0x44, 0x47, 0x50]);
+    let index = owner.emit([0x49, 0x2b, 0x84, 0x24, 0x70, 0xff, 0xff, 0xff, 0x48, 0xc1, 0xe8, 7]);
+    let tag = index.emit([0x41, 0x8a, 0x84, 4]).emit(little(base + 16 + entry_bytes(), 4));
+    let match_class = tag.emit([0x84, 0xc0, 0x75, 2, 0xb0, ServiceClass.code(ServiceClass.NORMAL), 0x38, 0xd0]).branch([0x0f, 0x84], {-460, 3});
+    let next = match_class.emit([0x48, 0x89, 0xfe, 0x48, 0x8b, 0x3f, 0x48, 0x85, 0xff]).branch([0x0f, 0x85], {-460, 2});
+    let advance = next.label({-460, 3}).emit([0xc1, 0xe9, 3, 0xff, 0xc1, 0x83, 0xf9, slots.length(), 0x72, 2, 0x31, 0xc9]);
+    let save = advance.emit([0x41, 0x88, 0x8c, 0x24]).emit(little(base + 9, 4));
+    let selected = save.emit([0x48, 0x85, 0xff]).branch([0x0f, 0x84], {-460, 1});
+    // Splice a non-head match ahead of the old head. The common dequeue
+    // consumes RDI and skips retired rows without spending a live turn.
+    let found = selected.label({-460, 4}).emit([0x48, 0x85, 0xf6]).branch([0x0f, 0x84], {-460, 5});
+    let unlink = found.emit([0x48, 0x8b, 7, 0x48, 0x89, 6, 0x48, 0x85, 0xc0, 0x75, 5, 0x49, 0x89, 0x74, 0x24, 0xa0]);
+    unlink.emit([0x49, 0x8b, 0x44, 0x24, 0xa8, 0x48, 0x89, 7]).label({-460, 5}).

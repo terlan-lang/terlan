@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ContentVisibilityAutoStateChangeEventInit.
 
-pub opaque type ContentVisibilityAutoStateChangeEventInit.
-
-@compiler.intrinsic
-pub (receiver: ContentVisibilityAutoStateChangeEventInit) skipped(): std.core.Option[Bool].
+pub opaque type ContentVisibilityAutoStateChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub skipped(): std.core.Option[Bool].
+    }
+}.

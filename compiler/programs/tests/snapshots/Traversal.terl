@@ -1,0 +1,41 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Bytes.
+
+/**
+ * A comprehension reads its input snapshot. Rebinding the collection
+ * leaves an earlier cursor and the materialized values unchanged.
+ */
+module snapshots.Traversal.
+
+type Ready.
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+struct Point {x: Int, y: Int}.
+struct Box[T] {value: T}.
+
+check[T](value: T): Bool ->
+    let table = Map[T, T]({value, value});
+    let seen = Set[T](value, value);
+    let cursor = seen.iterator();
+    let before = [item | item <- seen];
+    let entries = [{k, v} | {k, v} <- table];
+    let _remove = seen.remove(value);
+    let {_, rest} = table.take(value);
+    before == [value] and entries == [{value, value}]
+        and [item | item <- cursor] == before and [item | item <- seen] == []
+        and [k | {k, _} <- rest] == [] and [v | {_, v} <- table] == before.
+
+@test
+pub comprehensions_preserve_snapshot_types(): Bool ->
+    check(3) and check(2.5) and check(false) and check("λ") and check(Unit) and check(Ready)
+        and check(Point(1, 2)) and check(Side.ASK) and check({3, false}) and check({"a", {1, true}})
+        and check(Box[Point](Point(3, 5))) and check([1, 2]) and check([false]) and check(["a"])
+        and check([[1], [2]]) and check([Point(1, 2)]) and check(Map[Int, Bool]({1, true}))
+        and check(Set[Int](2, 1)) and check[Option[Bool]](Some(true)) and check[Option[Int]](None)
+        and check[Result[Bool, Int]](Ok(false)) and check[Result[Int, String]](Err("bad"))
+        and check[Option[Point]](Some(Point(1, 3))) and check(Bytes.from_list([0, 255])).

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.QueuingStrategy.
 
-pub opaque type QueuingStrategy[T].
+pub opaque type QueuingStrategy[T] {
+    impl {
+        @compiler.intrinsic
+        pub high_water_mark(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: QueuingStrategy[T]) high_water_mark(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: QueuingStrategy[T]) size(): Option[std.js.Dom.QueuingStrategySize[T]].
+        @compiler.intrinsic
+        pub size(): Option[std.js.Dom.QueuingStrategySize[T]].
+    }
+}.

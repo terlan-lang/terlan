@@ -17,12 +17,14 @@ module std.js.Dom.CSSMatrixComponent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMatrixComponent)
  */
-pub opaque type CSSMatrixComponent.
-
-/**
- * The **`matrix`** property of the See the matrix() and matrix3d() pages for examples.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMatrixComponent/matrix)
- */
-@compiler.intrinsic
-pub (receiver: CSSMatrixComponent) matrix(): std.js.Dom.DOMMatrix.
+pub opaque type CSSMatrixComponent {
+    impl {
+        /**
+         * The **`matrix`** property of the See the matrix() and matrix3d() pages for examples.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMatrixComponent/matrix)
+         */
+        @compiler.intrinsic
+        pub matrix(): std.js.Dom.DOMMatrix.
+    }
+}.

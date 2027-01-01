@@ -22,8 +22,7 @@ pub opaque type Resource[T].
  *
  * Input: no runtime input.
  * Output: singleton change-kind value.
- * Transformation: aliases a language-neutral atom so source code does not
- * depend on backend atom syntax.
+ * The singleton identifies this operation in a Change pattern.
  */
 pub type Inserted.
 
@@ -32,8 +31,7 @@ pub type Inserted.
  *
  * Input: no runtime input.
  * Output: singleton change-kind value.
- * Transformation: aliases a language-neutral atom so source code does not
- * depend on backend atom syntax.
+ * The singleton identifies this operation in a Change pattern.
  */
 pub type Updated.
 
@@ -42,8 +40,7 @@ pub type Updated.
  *
  * Input: no runtime input.
  * Output: singleton change-kind value.
- * Transformation: aliases a language-neutral atom so source code does not
- * depend on backend atom syntax.
+ * The singleton identifies this operation in a Change pattern.
  */
 pub type Deleted.
 
@@ -51,9 +48,7 @@ pub type Deleted.
  * ChangeKind represents the portable model-change category carrier.
  *
  * Input: no type parameter.
- * Output: language-neutral atom value.
- * Transformation: keeps sync event classification target-neutral while the
- * named singleton aliases document and constrain the standard change kinds.
+ * Each variant has a distinct type and is matched exhaustively.
  */
 pub type ChangeKind = Inserted | Updated | Deleted.
 
@@ -61,7 +56,7 @@ pub type ChangeKind = Inserted | Updated | Deleted.
  * Change represents one typed model-change event.
  *
  * Input: type parameter `T`.
- * Output: a tuple-backed event containing the kind and changed value.
+ * Output: a typed event containing the kind and changed value.
  * Transformation: couples the change classification with a typechecked payload
  * while leaving runtime delivery and replay outside this module.
  */
@@ -72,7 +67,7 @@ pub type Change[T](kind: ChangeKind, value: T).
  *
  * Input: one changed value.
  * Output: `Change[T]` tagged as `Inserted`.
- * Transformation: wraps the value in the portable change tuple shape.
+ * Transformation: wraps the value in the portable change event shape.
  */
 pub inserted[T](value: T): Change[T] ->
     Change(Inserted, value).
@@ -82,7 +77,7 @@ pub inserted[T](value: T): Change[T] ->
  *
  * Input: one changed value.
  * Output: `Change[T]` tagged as `Updated`.
- * Transformation: wraps the value in the portable change tuple shape.
+ * Transformation: wraps the value in the portable change event shape.
  */
 pub updated[T](value: T): Change[T] ->
     Change(Updated, value).
@@ -92,7 +87,7 @@ pub updated[T](value: T): Change[T] ->
  *
  * Input: one deleted value or deletion tombstone.
  * Output: `Change[T]` tagged as `Deleted`.
- * Transformation: wraps the value in the portable change tuple shape.
+ * Transformation: wraps the value in the portable change event shape.
  */
 pub deleted[T](value: T): Change[T] ->
     Change(Deleted, value).
@@ -102,10 +97,10 @@ pub deleted[T](value: T): Change[T] ->
  *
  * Input: one `Change[T]`.
  * Output: the event's `ChangeKind`.
- * Transformation: pattern matches the portable change tuple and returns the
+ * Transformation: pattern matches the portable change event and returns the
  * classification field.
  */
-pub (change: Change[T]) kind(): ChangeKind ->
+pub kind[T](change: Change[T]): ChangeKind ->
     case change {
         Change(kind, _value) -> kind
     }.
@@ -115,10 +110,10 @@ pub (change: Change[T]) kind(): ChangeKind ->
  *
  * Input: one `Change[T]`.
  * Output: the event payload.
- * Transformation: pattern matches the portable change tuple and returns the
+ * Transformation: pattern matches the portable change event and returns the
  * typed value field.
  */
-pub (change: Change[T]) value(): T ->
+pub value[T](change: Change[T]): T ->
     case change {
         Change(_kind, value) -> value
     }.
@@ -130,7 +125,7 @@ pub (change: Change[T]) value(): T ->
  * Output: `true` when the event kind is `Inserted`.
  * Transformation: compares the event kind against the portable singleton.
  */
-pub (change: Change[T]) is_inserted(): Bool ->
+pub is_inserted[T](change: Change[T]): Bool ->
     kind(change) == Inserted.
 
 /**
@@ -140,7 +135,7 @@ pub (change: Change[T]) is_inserted(): Bool ->
  * Output: `true` when the event kind is `Updated`.
  * Transformation: compares the event kind against the portable singleton.
  */
-pub (change: Change[T]) is_updated(): Bool ->
+pub is_updated[T](change: Change[T]): Bool ->
     kind(change) == Updated.
 
 /**
@@ -150,5 +145,5 @@ pub (change: Change[T]) is_updated(): Bool ->
  * Output: `true` when the event kind is `Deleted`.
  * Transformation: compares the event kind against the portable singleton.
  */
-pub (change: Change[T]) is_deleted(): Bool ->
+pub is_deleted[T](change: Change[T]): Bool ->
     kind(change) == Deleted.

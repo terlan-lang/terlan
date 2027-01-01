@@ -1,6 +1,6 @@
 import std.core.Option.{None, Some}.
 import std.vm.Bytes.
-import vm.image.Reader.
+import std.vm.binary.Reader.
 import vm.image.Writer.
 
 /**

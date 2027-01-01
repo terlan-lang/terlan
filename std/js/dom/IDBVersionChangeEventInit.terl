@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.IDBVersionChangeEventInit.
 
-pub opaque type IDBVersionChangeEventInit.
+pub opaque type IDBVersionChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub new_version(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: IDBVersionChangeEventInit) new_version(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: IDBVersionChangeEventInit) old_version(): Option[JsNumber].
+        @compiler.intrinsic
+        pub old_version(): Option[JsNumber].
+    }
+}.

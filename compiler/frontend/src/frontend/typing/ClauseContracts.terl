@@ -1,14 +1,15 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.Modules.{Failure, Source, with_declarations}.
 import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.typing.IncludedMethods.
 import frontend.typing.ClausePatterns.{ClausePatterns}.
-import frontend.typing.ClauseType.{ClauseType, Solution}.
+import frontend.typing.ClauseType.{ClauseType, Scheme, Solution}.
 import frontend.typing.ClauseWriter.{Arm, ClauseWriter}.
 import frontend.typing.ValueTypes.{Context}.
-import std.collections.List.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 
@@ -51,19 +52,20 @@ clauses(state: ClausePatterns, ids: List[Int], params: List[Int], prior: Option[
             case {more, solved} {
                 {[], _} -> solved;
                 {[next | tail], Some(contract)} where doc.tree.nodes[next].kind == Kind.FUNCTION_CLAUSE ->
-                    let fresh = ClausePatterns {context: state.context, doc, solution: contract.solution};
+                    let fresh = state {solution: contract.solution};
                     clauses(fresh, doc.children(next).concat(tail), [], solved);
                 _ -> None
             };
         _ -> None
     }.
 
-infer(context: Context, doc: Document, id: Int): Option[Contract] ->
+infer(context: Context, doc: Document, id: Int, schemes: Map[Int, Scheme]): Option[Contract] ->
     when {
         [name | ids] <- doc.children(id);
         Kind.BINDING <- doc.tree.nodes[name].kind
     } else { _ -> None };
-    let state = ClausePatterns {context, doc, solution: Solution {limit: doc.tree.limits.depth}};
+    let solution = Solution {limit: doc.tree.limits.depth, remaining: doc.tree.limits.nodes};
+    let state = ClausePatterns {context, doc, schemes, solution};
     clauses(state, ids, [], None).
 
 /**
@@ -81,44 +83,117 @@ only_cons(doc: Document, arms: List[Arm]): Bool ->
     }.
 
 struct Expansion {
-    source: Source,
+    doc: Document,
     scope: Scope,
+    visited: Set[Int] = Set[Int](),
+    schemes: Map[Int, Scheme] = Map[Int, Scheme](),
+
+    impl {
+        /**
+         * Visit each candidate once in dependency order. A cycle has no solved
+         * scheme to borrow. Leave it for the ordinary diagnostics. Rebuild the
+         * declaration index once after all signatures have been written.
+         */
+        expand(context: Context, checks: List[Int], stack: List[Pending]): Result[Expansion, Failure] ->
+            let local_doc = doc;
+            case {checks, stack} {
+                {[], []} -> Ok(Expansion {doc, scope, visited, schemes});
+                {[id | more], _} ->
+                    let node = local_doc.tree.nodes[id];
+                    let local_visited = visited;
+                    if {
+                        node.kind != Kind.FUNCTION or local_visited.contains(id) or local_doc.tree.redirects.contains_key(id) ->
+                            expand(context, more, stack);
+                        _ ->
+                            let _seen = local_visited.add(id);
+                            let calls = dependencies(context.sources[context.current], node.first, id, []);
+                            (Expansion {doc, scope, schemes, visited: local_visited}).expand(context, calls, [Pending(id, more) | stack])
+                    };
+                {[], [pending | rest]} ->
+                    case write(context, pending.id) {
+                        Ok(next) -> next.expand(context, pending.rest, rest);
+                        Err(issue) -> Err(issue)
+                    }
+            }.
+
+        write(context: Context, id: Int): Result[Expansion, Failure] ->
+            let local_doc = doc;
+            when {
+                Some(contract) <- infer(context, local_doc, id, schemes)
+            } else { _ -> Ok(Expansion {doc, scope, visited, schemes}) };
+            let exported = id + 1 < local_doc.tree.parsed_nodes and local_doc.tree.nodes[id + 1].kind == Kind.EXPORTED;
+            let writer = ClauseWriter(local_doc, contract.solution, local_doc.tree.nodes, scope.names);
+            let _written = writer.function(id, exported, contract.inputs, contract.result, contract.arms);
+            if {
+                writer.nodes.length() > local_doc.tree.limits.nodes ->
+                    Err(context.sources[context.current].failure(id, DiagnosticCode.LIMIT_NODES));
+                _ ->
+                    let redirects = local_doc.tree.redirects;
+                    let end = writer.nodes.length() - 1;
+                    let function_id = if { exported -> end - 1; _ -> end };
+                    let _redirects = redirects.put(id, function_id);
+                    let updated = local_doc.with_nodes(writer.nodes);
+                    let arena = updated.tree;
+                    let nonempty = arena.nonempty;
+                    let _domain = if {
+                        only_cons(local_doc, contract.arms) ->
+                            let result = writer.nodes[function_id - 1].first - 1;
+                            nonempty.add(writer.nodes[result].first - 1);
+                        _ -> Unit
+                    };
+                    let tree = arena {redirects, nonempty};
+                    let local_scope = scope;
+                    let local_schemes = schemes;
+                    let name = local_doc.tree.nodes[id].anchor.symbol;
+                    let _save = case context.sources[context.current].definitions.get(name) {
+                        Some([entry]) where entry.node == id ->
+                            local_schemes.put(name, Scheme(contract.solution, contract.inputs, contract.result));
+                        _ -> Unit
+                    };
+                    Ok(Expansion {
+                        visited,
+                        doc: updated {tree}, scope: local_scope {names: writer.names}, schemes: local_schemes})
+            }.
+    }
 }.
 
-(current: Expansion) expand(context: Context, checks: List[Int]): Result[Expansion, Failure] ->
-    let source = current.source;
-    let doc = source.doc;
-    case checks {
-        [] -> Ok(current);
-        [id | more] where doc.tree.nodes[id].kind != Kind.FUNCTION -> current.expand(context, more);
-        [id | more] -> when {
-            false <- doc.tree.redirects.contains_key(id);
-            Some(contract) <- infer(context, doc, id)
-        } else { _ -> current.expand(context, more) };
-        let exported = id + 1 < doc.tree.parsed_nodes and doc.tree.nodes[id + 1].kind == Kind.EXPORTED;
-        let writer = ClauseWriter(doc, contract.solution, doc.tree.nodes, current.scope.names);
-        let done = writer.function(id, exported, contract.inputs, contract.result, contract.arms);
-        if {
-            done.nodes.length() > doc.tree.limits.nodes -> Err(source.failure(id, DiagnosticCode.LIMIT_NODES));
-            _ ->
-                let redirects = doc.tree.redirects;
-                let end = done.nodes.length() - 1;
-                let function_id = if { exported -> end - 1; _ -> end };
-                let _redirects = redirects.put(id, function_id);
-                let updated = doc.with_nodes(done.nodes);
-                let arena = updated.tree;
-                let nonempty = arena.nonempty;
-                let _domain = if {
-                    only_cons(doc, contract.arms) ->
-                        let result = done.nodes[function_id - 1].first - 1;
-                        nonempty.add(done.nodes[result].first - 1);
-                    _ -> Unit
-                };
-                let tree = arena {redirects, nonempty};
-                let scope = current.scope;
-                let next = Expansion(source.with_declarations(updated {tree}), scope {names: done.names});
-                next.expand(context, more)
-        }
+struct Pending {
+    id: Int,
+    rest: List[Int],
+}.
+
+/**
+ * Follow only unique local clause declarations. Resolution of overloads,
+ * imports and callbacks belongs to the ordinary call checker.
+ */
+dependencies(source: Source, at: Int, stop: Int, found: List[Int]): List[Int] ->
+    if {
+        at >= stop -> found;
+        _ ->
+            let nodes = source.doc.tree.nodes;
+            let node = nodes[at];
+            when {
+                Kind.APPLY <- node.kind;
+                Kind.REF <- nodes[node.first].kind;
+                Some([entry]) <- source.definitions.get(nodes[node.first].anchor.symbol);
+                Kind.FUNCTION <- nodes[entry.node].kind;
+                Some(head) <- entry.signature;
+                None <- head.result
+            } else { _ -> dependencies(source, at + 1, stop, found) };
+            let _found = found.push(entry.node);
+            dependencies(source, at + 1, stop, found)
+    }.
+
+included(context: Context, source: Source, ids: List[Int]): Result[Source, Failure] ->
+    case ids {
+        [] -> Ok(source);
+        [id | more] ->
+            when {
+                Kind.STRUCTURE <- source.doc.tree.nodes[id].kind;
+                Some(layout) <- context.layouts.get({context.current, id})
+            } else { _ -> included(context, source, more) };
+            when { Ok(next) <- IncludedMethods.expand(source, id, layout) } else { Err(issue) };
+            included(context, next, more)
     }.
 
 pub prepare(context: Context, reuse: ScopeReuse, sources: List[Source], scopes: List[Scope]): Result[{List[Source], List[Scope]}, Failure] ->
@@ -127,14 +202,28 @@ pub prepare(context: Context, reuse: ScopeReuse, sources: List[Source], scopes: 
         index >= context.sources.length() -> Ok({sources, scopes});
         _ ->
             let source = context.sources[index];
-            let entry = Expansion(source, context.scopes[index]);
+            let scope = context.scopes[index];
             when {
-                Ok(next) <- if {
-                    reuse.contains(index) -> Ok(entry);
-                    _ -> entry.expand(context {current: index}, source.doc.tree.checks)
+                false <- reuse.contains(index);
+                false <- source.doc.tree.checks.is_empty()
+            } else {
+                _ -> (sources.push(source); scopes.push(scope); prepare(context, reuse, sources, scopes))
+            };
+            let local = context {current: index};
+            when {
+                Ok(visible) <- if {
+                    context.layouts.is_empty() -> Ok(source);
+                    _ -> included(local, source, source.doc.tree.checks)
                 }
-            } else { Err(issue) -> Err(issue) };
-            let _sources = sources.push(next.source);
+            } else { Err(issue) };
+            let entry = Expansion(visible.doc, scope);
+            when {
+                Ok(next) <- entry.expand(local, visible.doc.tree.checks, [])
+            } else { Err(issue) };
+            let _sources = sources.push(if {
+                next.doc.tree.nodes.length() == visible.doc.tree.nodes.length() -> visible;
+                _ -> with_declarations(visible, next.doc)
+            });
             let _scopes = scopes.push(next.scope);
             prepare(context, reuse, sources, scopes)
     }.

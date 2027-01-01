@@ -1,13 +1,13 @@
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{EvidenceReports, OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
 import release_reports.ReportContract.
-import std.core.Option.Some.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.data.Json.
 import std.io.{Console, File}.
 import std.system.Process.
-import std.system.Process.EnvironmentEntry.
+import std.system.Process.{EnvironmentEntry}.
 
 /**
  * Linux publication checkpoint for installed smoke and rollback verification.
@@ -45,16 +45,15 @@ binding_holds(root: String): Bool ->
     };
     EvidenceReports.seal_matches(readiness, ReportContract.readiness(), digest).
 
-pub declare(root: String, vm: String, image: String): Result[Owner, String] ->
+pub declare(root: String, verifier: String): Result[Owner, String] ->
     when {
-        true <- PreparationContext.tool_path(vm) and PreparationContext.tool_path(image)
+        true <- PreparationContext.tool_path(verifier)
     } else {
         _ -> Err("preparation tools must be inside target/")
     };
     when {
         Ok(context) <- PreparationContext.capture(root, ["PATH", "HOME"]);
         true <- binding_holds(root);
-        Ok(version) <- OwnerTools.run(root, OwnerStorage.child(root, vm), ["--version"], context.environment);
         Ok(tools) <- OwnerTools.installer_identity(root, context.environment, context.runtime_tools)
     } else {
         Err(reason) -> Err(reason);
@@ -73,25 +72,20 @@ pub declare(root: String, vm: String, image: String): Result[Owner, String] ->
             context.revision,
             "x86_64-unknown-linux-gnu",
             "installed-distribution",
-            String.concat([version, "\n", tools]),
+            tools,
             context.sources,
             [
-                vm,
-                image,
+                verifier,
                 "dist/release-candidate.json",
                 "dist/terlan-release.json",
                 "dist/terlc-linux-x86_64.tar.gz",
                 "dist/terlc-linux-x86_64.tar.gz.sha256",
                 "target/quality/release-readiness-attestation-report.json",
             ],
-            OwnerStorage.child(root, vm),
-            [
-                "run",
-                OwnerStorage.child(root, image),
-                "--script-eval",
-                "--",
-                "release-staged-distribution",
-            ],
+            // The installer launches programs in private temporary directories.
+            // Use the verified native host instead of widening guest permissions.
+            OwnerStorage.child(root, verifier),
+            ["release-staged-distribution"],
             private_environment(context.environment, scratch),
             output(),
             "TERLAN_STAGED_DISTRIBUTION_OUTPUT",
@@ -101,16 +95,16 @@ pub declare(root: String, vm: String, image: String): Result[Owner, String] ->
         ),
     ).
 
-pub prepare(root: String, vm: String, image: String): Result[Decision, String] ->
+pub prepare(root: String, verifier: String): Result[Decision, String] ->
     when {
-        Ok(owner) <- declare(root, vm, image)
+        Ok(owner) <- declare(root, verifier)
     } else {
         Err(reason) -> Err(reason)
     };
     Ok(PreparationOwner.run_locked(root, owner)).
 
-pub run_locked(root: String, vm: String, image: String): Bool ->
-    case prepare(root, vm, image) {
+pub run_locked(root: String, verifier: String): Bool ->
+    case prepare(root, verifier) {
         Err(reason) ->
             let _printed = Console.eprintln(reason);
             false;

@@ -1,5 +1,6 @@
 import std.core.Unit.
 import std.io.Console.
+import std.system.Arguments.
 
 /**
  * Share one console value across an indirect call and a nested write.
@@ -13,6 +14,7 @@ apply(write: (String) -> Unit, text: String): Unit -> write(text).
 
 pub main(): Unit ->
     let text = "aλ" + "🌍";
+    _ <- Console.println(Arguments.count().to_string());
     when {
         Unit <- apply(emit, text);
         Unit <- Console.eprintln("error " + text)

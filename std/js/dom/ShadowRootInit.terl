@@ -14,16 +14,18 @@ import std.core.{Option}.
  */
 module std.js.Dom.ShadowRootInit.
 
-pub opaque type ShadowRootInit.
+pub opaque type ShadowRootInit {
+    impl {
+        @compiler.intrinsic
+        pub clonable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ShadowRootInit) clonable(): Option[Bool].
+        @compiler.intrinsic
+        pub custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
 
-@compiler.intrinsic
-pub (receiver: ShadowRootInit) custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
+        @compiler.intrinsic
+        pub delegates_focus(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ShadowRootInit) delegates_focus(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: ShadowRootInit) serializable(): Option[Bool].
+        @compiler.intrinsic
+        pub serializable(): Option[Bool].
+    }
+}.

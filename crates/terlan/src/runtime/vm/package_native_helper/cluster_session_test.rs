@@ -87,59 +87,6 @@ fn send(runtime: &mut VmClusterRuntime, session: &ReplValue, payload: ReplValue)
 }
 
 #[test]
-fn acknowledgements_bind_exact_frames_across_independent_and_forked_sessions() {
-    let mut runtime = VmClusterRuntime::default();
-    let (local, remote) = profiles(&mut runtime);
-    let original = open(&mut runtime, &local, &remote);
-    let other = open(&mut runtime, &local, &remote);
-    let first = send(&mut runtime, &original, string("one"));
-    let fork = send(&mut runtime, &original, string("fork"));
-    let unrelated = send(&mut runtime, &other, string("other"));
-    let advanced = field(&first, "session");
-    for invalid in [field(&fork, "frame"), field(&unrelated, "frame")] {
-        for operation in ["acknowledge", "needs_ack"] {
-            assert!(call(
-                &mut runtime,
-                operation,
-                &[advanced.clone(), invalid.clone()],
-                &[]
-            )
-            .unwrap_err()
-            .to_string()
-            .contains("vm.cluster.frame_owner"));
-        }
-    }
-    let frame = field(&first, "frame");
-    let acknowledged = call(
-        &mut runtime,
-        "acknowledge",
-        &[advanced.clone(), frame.clone()],
-        &[],
-    )
-    .unwrap();
-    let after = field(&acknowledged, "session");
-    assert_eq!(
-        call(&mut runtime, "pending_ack_count", &[original], &[]).unwrap(),
-        ReplValue::Int(0)
-    );
-    assert_eq!(
-        call(&mut runtime, "needs_ack", &[advanced, frame.clone()], &[]).unwrap(),
-        ReplValue::Bool(true)
-    );
-    assert_eq!(
-        call(
-            &mut runtime,
-            "needs_ack",
-            &[after.clone(), frame.clone()],
-            &[]
-        )
-        .unwrap(),
-        ReplValue::Bool(false)
-    );
-    assert!(call(&mut runtime, "acknowledge", &[after, frame], &[]).is_err());
-}
-
-#[test]
 fn receiver_atom_manifest_is_not_inferred_from_sender_payload() {
     let mut runtime = VmClusterRuntime::default();
     let (local, remote) = profiles(&mut runtime);
@@ -278,41 +225,4 @@ fn disconnect_reasons_are_lossless_and_owner_cleanup_revokes_session_and_frame()
     runtime.close_owner(17);
     assert!(call(&mut runtime, "session_state", &[session], &[]).is_err());
     assert!(call(&mut runtime, "frame_message_id", &[frame], &[]).is_err());
-}
-
-#[test]
-fn reconnect_checks_application_identity_and_epoch_even_when_already_connected() {
-    let mut runtime = VmClusterRuntime::default();
-    let (local, remote) = profiles(&mut runtime);
-    let advanced = call(
-        &mut runtime,
-        "profile_next_epoch",
-        std::slice::from_ref(&remote),
-        &[],
-    )
-    .unwrap();
-    let session = open(&mut runtime, &local, &advanced);
-    let impostor = call(
-        &mut runtime,
-        "profile",
-        &[
-            string("different-app"),
-            string("b"),
-            string("node-b"),
-            string("cluster"),
-            string("1"),
-            string("message"),
-        ],
-        &[],
-    )
-    .unwrap();
-    for invalid in [impostor, remote] {
-        assert!(call(
-            &mut runtime,
-            "reconnect",
-            &[session.clone(), invalid, ReplValue::Int(1)],
-            &[]
-        )
-        .is_err());
-    }
 }

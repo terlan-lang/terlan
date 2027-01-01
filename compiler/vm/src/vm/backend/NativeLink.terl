@@ -1,0 +1,35 @@
+import std.collections.{List, Map}.
+import vm.executable.AtomName.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Addresses and constructor identities from the same lowering session
+ * as the application. Never persisted in a portable program.
+ */
+module vm.backend.NativeLink.
+
+// Shared offsets for the native answer record read by the host stubs.
+pub const ANSWER_STATE = 0.
+pub const ANSWER_STATUS = 1.
+pub const ANSWER_VALUE = 2.
+pub const ANSWER_CODE = 3.
+pub const ANSWER_MESSAGE = 4.
+
+pub struct NativeLink {
+    start: {Int, Int},
+    exchange: {Int, Int},
+    pack_list: {Int, Int},
+    unpack_list: {Int, Int},
+    pack_atom: {Int, Int},
+    pack_variant: {Int, Int},
+    pack_record: {Int, Int},
+    unpack_record: {Int, Int},
+    unpack_optional: {Int, Int},
+    unpack_text: {Int, Int},
+    unpack_column: {Int, Int},
+    variants: Map[Provider, {Int, Int}],
+    permissions: Map[String, Int] = Map[String, Int](),
+    errors: Map[String, List[AtomName]] = Map[String, List[AtomName]](),
+    scheduled: Bool = false,
+    services: Bool = false,
+}.

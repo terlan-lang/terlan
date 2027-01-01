@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MediaKeySystemMediaCapability.
 
-pub opaque type MediaKeySystemMediaCapability.
+pub opaque type MediaKeySystemMediaCapability {
+    impl {
+        @compiler.intrinsic
+        pub content_type(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaKeySystemMediaCapability) content_type(): Option[JsString].
+        @compiler.intrinsic
+        pub encryption_scheme(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaKeySystemMediaCapability) encryption_scheme(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: MediaKeySystemMediaCapability) robustness(): Option[JsString].
+        @compiler.intrinsic
+        pub robustness(): Option[JsString].
+    }
+}.

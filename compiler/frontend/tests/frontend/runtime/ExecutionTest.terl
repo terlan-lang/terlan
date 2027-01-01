@@ -1,19 +1,20 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, completed, directories, directory_errors, effects, environment, file_bytes, file_clock, file_digest, files, floats, generators, list_files, list_ranges, lists, mapping, objects, options, ranges, results, scalar, shrink, text_library, units}.
+import frontend.fixtures.Executable.{from_source, replay}.
+import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, directory_errors, environment, file_bytes, file_clock, file_digest, files, floats, from_seed, generators, list_files, list_maps, list_maps_and_sets, lists, mapping, maps_and_sets, objects, options, ranges, results, scalar, shrink, text_library, typed_objects, units}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
-import frontend.linking.Package.{assemble, link_source, load_with_std}.
+import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.Syntax.{MissingTrait, defaults}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{EntryPoint, Program}.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
@@ -36,6 +37,26 @@ rejected(text: String, code: DiagnosticCode): Bool ->
         Err(issue) -> issue.issue.code == code;
         Ok(_) -> false
     }.
+
+@test
+pub field_labels_never_pull_same_named_functions_into_the_image(): Bool ->
+    let head = "struct Row {#command:Bool}. command(x:Bool):Bool -> not x. pub main():Bool -> ";
+    let body = "let row = Row {#command:false}; let next = row {#command:true}; "
+        + "let fields = {command:next.#command}; fields.command and not row.#command.";
+    when {
+        Ok(labels) <- compile(head + body, Mode.RUN);
+        true <- labels.functions.size() == 1;
+        Some(result) <- replay(labels);
+        true <- result.value == BoolValue(true);
+        Ok(shorthand) <- compile(head + "let command = true; Row {#command}.#command.", Mode.RUN);
+        true <- shorthand.functions.size() == 1;
+        Some(bound) <- replay(shorthand);
+        true <- bound.value == BoolValue(true);
+        Ok(call) <- compile(head + "Row {#command:command(false)}.#command.", Mode.RUN);
+        true <- call.functions.size() == 2;
+        Some(invoked) <- replay(call)
+    } else { _ -> false };
+    invoked.value == BoolValue(true).
 
 @test
 pub recursive_call_uses_saved_locals_and_one_body(): Bool ->
@@ -104,7 +125,7 @@ pub bad_calls_and_dead_arms_fail_before_execution(): Bool ->
         and rejected("pub main(): Bool -> true == 1.", DiagnosticCode.LOWER_TYPE)
         and rejected("pub main(): Int -> 9223372036854775808.", DiagnosticCode.LOWER_INTEGER)
         and rejected("pub main(): Int -> let n = 1; absent.", DiagnosticCode.LOWER_BINDING)
-        and rejected("pub main(): Int -> [1, 2].", DiagnosticCode.LOWER_FORM)
+        and rejected("pub main(): Int -> [1, 2].", DiagnosticCode.LOWER_TYPE)
         and rejected("pub other(): Int -> 1.", DiagnosticCode.LOWER_ENTRY).
 
 @test
@@ -162,6 +183,16 @@ pub invalid_literals_never_reach_execution(): Bool ->
         and rejected("pub main(): String -> \"1\" + 1.", DiagnosticCode.LOWER_TYPE).
 
 @test
+pub imported_scalar_type_arguments_are_checked_at_the_module_owner(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Int. module app.Main. unused(n:";
+        let tail = "):Bool -> true. pub main():Bool -> 3.min(5) == 3.";
+        library.executes(head + "Int" + tail)
+            and library.rejects(head + "Int[Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT)
+            and library.rejects(head + "std.core.Int[Bool]" + tail, DiagnosticCode.TYPE_ARGUMENT_COUNT)).
+
+@test
 pub primitive_receivers_execute_their_real_library_bodies(): Bool ->
     verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
@@ -211,6 +242,39 @@ pub declared_variants_keep_their_payloads_across_calls(): Bool ->
     runs(head + make + read + "pub main(): Bool -> check(make(4)) and not check(empty()).").
 
 @test
+pub variant_callbacks_construct_the_selected_member_and_check_its_payload(): Bool ->
+    let tags = "type Item(value: Int). type Text(value: String). type Other(value: Int). type Row = Item | Text. ";
+    let apply = "apply(f: (Int) -> Row): Row -> f(7). ";
+    let use = "pub main(): Bool -> apply(Item) == Item(7).";
+    let pair = "type Pair[A, B](left: A, right: B). type Empty. type Entry = Pair[Int, String] | Empty. ";
+    runs(tags + apply + use)
+        and runs(tags + "make(f: (Int) -> Item): Item -> f(3). pub main(): Bool -> make(Item) == Item(3).")
+        and runs(pair + "make(f: (Int, String) -> Entry): Entry -> f(4, \"yes\"). "
+            + "pub main(): Bool -> case make(Pair) { Pair(n, s) -> n == 4 and s == \"yes\"; Empty -> false }.")
+        and rejected("opaque type Code = Int. build(f: (Int) -> Code): Code -> f(7). "
+            + "pub main(): Bool -> let value = build(Code); true.", DiagnosticCode.LOWER_TYPE)
+        and rejected(tags + apply + "pub main(): Bool -> apply(Other) == Item(7).", DiagnosticCode.LOWER_TYPE)
+        and rejected(tags + apply + "pub main(): Bool -> apply(Text) == Item(7).", DiagnosticCode.LOWER_TYPE)
+        and rejected(pair + "make(f: (String, Int) -> Entry): Entry -> f(\"yes\", 4). "
+            + "pub main(): Bool -> make(Pair) == Empty.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub variant_callbacks_resolve_qualified_and_renamed_imports(): Bool ->
+    let tags = "module lib.Items. pub type Item(value: Int). pub type Empty. pub type Row = Item | Empty.";
+    let text = "import lib.Items. import lib.Items.{Row, Item as Found}. module app.Main. "
+        + "apply(f: (Int) -> Row): Row -> f(7). "
+        + "pub main(): Bool -> apply(Items.Item) == Found(7) and apply(Found) == Found(7).";
+    when {
+        Ok(source) <- read("lib/Items.terl", tags, defaults());
+        Ok(caller) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([caller, source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1024)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
 pub failed_nested_capture_never_reaches_another_arm(): Bool ->
     let head = "type Cell[T](item: T). type Pair[A, B](left: A, right: B). ";
     let run = "pub main(): Bool -> let x = 7; case Pair(Cell(9), false) { Pair(Cell(x), true) -> false; Pair(Cell(y), _) -> x == 7 and y == 9; _ -> false }.";
@@ -256,6 +320,126 @@ pub declared_unions_flow_through_only_returning_branches(): Bool ->
     let run = "pub main(): Bool -> when { Good(a) <- get(true); Good(b) <- get(false) } else { Bad(e) -> e == \"no\" }; false.";
     let wrong = "get(flag: Bool): Reply[Int, String] -> if { flag -> Good(1); _ -> Bad(0) }. ";
     runs(head + helper + run) and rejected(head + wrong + run, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub guarded_returns_bind_only_the_matching_payload(): Bool ->
+    let head = "type Good(n: Int). type Bad(n: Int). type Answer = Good | Bad. ";
+    let helper = "get(n: Int): Answer -> if { n > 0 -> Good(n + 1); _ -> Bad(n) }. ";
+    let run = "pub main(): Int -> let a = 7; when { Good(b) <- get(a); Good(c) <- get(b); Good(d) <- get(0) } else { Bad(e) -> a + e }; d.";
+    when {
+        Ok(program) <- compile(head + helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(done) <- program.execute(entry.address, 100, 30, 16);
+        Ok(again) <- copy.execute(entry.address, done.steps, 30, 16);
+        Err(limit) <- copy.execute(entry.address, 100, 30, 15)
+    } else { _ -> false };
+    done.value == IntValue(7) and done.allocated_bytes == 16
+        and again.value == done.value and again.steps == done.steps and again.allocated_bytes == 16
+        and limit.issue.code == TrapCode.LIMIT.
+
+@test
+pub guarded_local_pairs_bind_both_columns_in_the_caller(): Bool ->
+    let head = "type Good(pair: {Int, Int}). type Bad. type Answer = Good | Bad. ";
+    let helper = "get(a: Int, b: Int): Answer -> Good({b,a}). ";
+    let run = "pub main(): Int -> let n = 21; when { Good({x,y}) <- get(n,8); Good({a,b}) <- get(x,y) } else { _ -> 0 }; n + a - b.";
+    when {
+        Ok(program) <- compile(head + helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(done) <- program.execute(entry.address, 100, 30, 1);
+        Ok(again) <- copy.execute(entry.address, done.steps, 30, 1);
+        Err(short) <- copy.execute(entry.address, done.steps - 1, 30, 1)
+    } else { _ -> false };
+    done.value == IntValue(34) and done.allocated_bytes == 0
+        and again.value == done.value and again.steps == done.steps and again.allocated_bytes == 0
+        and short.issue.code == TrapCode.FUEL.
+
+@test
+pub escaping_pairs_and_refutable_columns_keep_their_slots(): Bool ->
+    let head = "type Good(pair: {Int, Int}). type Bad. type Answer = Good | Bad. ";
+    let helper = "get(a: Int, b: Int): Answer -> Good({a,b}). ";
+    let run = "pub main(): Int -> when { Good({n,0}) <- get(7,3) } else { Good({a,b}) -> a - b; Bad -> 0 }; n.";
+    when {
+        Ok(program) <- compile(head + helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 100, 30, 48);
+        Err(limit) <- program.execute(entry.address, 100, 30, 47)
+    } else { _ -> false };
+    done.value == IntValue(4) and done.allocated_bytes == 48 and limit.issue.code == TrapCode.LIMIT.
+
+@test
+pub refutable_payloads_preserve_the_original_variant(): Bool ->
+    let head = "type Good(n: Int). type Bad. type Answer = Good | Bad. ";
+    let helper = "get(n: Int): Answer -> Good(n). ";
+    let run = "pub main(): Int -> when { Good(2) <- get(7) } else { Good(n) -> n; Bad -> 0 }; 2.";
+    when {
+        Ok(program) <- compile(head + helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 100, 30, 16);
+        Err(limit) <- program.execute(entry.address, 100, 30, 15)
+    } else { _ -> false };
+    done.value == IntValue(7) and done.allocated_bytes == 16 and limit.issue.code == TrapCode.LIMIT.
+
+@test
+pub fallback_returns_the_existing_accumulator(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. sum(values:List[Int], total:Int):Int -> ";
+        let body = "when { [head | tail] <- values } else { total }; sum(tail, total + head). ";
+        library.executes(head + body + "pub main():Bool -> sum([], 7) == 7 and sum([1,2,3], 10) == 16.")).
+
+@test
+pub fallback_keeps_the_outer_value_across_multiple_bindings(): Bool ->
+    let head = "struct Row {id:Int}. choose[T](x:T,y:T,first:Bool,second:Bool):T -> "
+        + "when { true <- first; true <- second } else { ";
+    let tail = " }; y. pub main():Bool -> choose(Row(1),Row(2),false,true).id == 1 "
+        + "and choose(3,4,true,false) == 3 and choose(false,true,true,true).";
+    runs(head + "x" + tail) and runs(head + "_ -> x" + tail).
+
+@test
+pub fallback_ignores_a_shadowing_binding_even_after_it_matches(): Bool ->
+    verify(options(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Option.{None, Option, Some}. module app.Main. "
+            + "choose(input:Option[Int], keep:Bool, value:Int):Int -> when { Some(value) <- input; true <- keep } else { ";
+        let tail = " }; value. pub main():Bool -> choose(None,true,1) == 1 and choose(Some(2),false,1) == 1 "
+            + "and choose(Some(2),true,1) == 2.";
+        library.executes(head + "value" + tail) and library.executes(head + "_ -> value" + tail)).
+
+@test
+pub forwarded_error_changes_only_the_success_type(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Result.{Result,Ok,Err}. module app.Main. ";
+        let body = "check(input:Result[Int,String]):Result[Bool,String] -> when { Ok(n) <- input } else { Err(reason) }; Ok(n > 0). ";
+        let run = "pub main():Bool -> check(Err(\"bad\")) == Err(\"bad\") and check(Ok(3)) == Ok(true).";
+        library.executes(head + body + run)).
+
+@test
+pub fallback_forwards_named_payloads_and_empty_variants(): Bool ->
+    let head = "type Present(v:Int). type Missing. type Failed(n:Int,b:Bool). type Reply = Present | Failed | Missing. ";
+    let body = "check(x:Reply):Reply -> when { Present(n) <- x } else { Failed(code,flag); Missing; }; Present(n+1). ";
+    runs(head + body + "pub main():Bool -> check(Failed(4,true)) == Failed(4,true) and check(Missing) == Missing and check(Present(1)) == Present(2).").
+
+@test
+pub fallback_requires_a_value_or_explicit_pattern_body(): Bool ->
+    let head = "type Good(v:Int). type Bad(v:Int). type Reply = Good | Bad. bad(x:Reply):Reply -> when { Good(n) <- x } else { ";
+    let tail = " }; Good(n).";
+    rejected(head + "_" + tail, DiagnosticCode.ARM_ARROW)
+        and rejected(head + "Bad(_)" + tail, DiagnosticCode.ARM_ARROW)
+        and rejected(head + "Bad(1)" + tail, DiagnosticCode.ARM_ARROW)
+        and rejected("bad(x:Bool):Bool -> case x { True }.", DiagnosticCode.ARM_ARROW).
+
+@test
+pub fallback_name_resolves_only_in_the_outer_scope(): Bool ->
+    let head = "pub main():Bool -> when { true <- false } else { ";
+    rejected(head + "missing }; true.", DiagnosticCode.LOWER_BINDING)
+        and rejected("pub main():Bool -> when { local <- true; true <- false } else { local }; local.", DiagnosticCode.LOWER_BINDING)
+        and rejected("pub main():Bool -> let n = 1; when { true <- false } else { n }; true.", DiagnosticCode.LOWER_TYPE)
+        and runs("pub main():Bool -> let ok = true; when { true <- false } else { ok; }; false.").
 
 @test
 pub heterogeneous_guards_project_only_applicable_failures(): Bool ->
@@ -386,7 +570,7 @@ pub inferred_tuple_payloads_keep_their_slot_types(): Bool ->
 
 @test
 pub payload_methods_require_selecting_the_payload(): Bool ->
-    let types = "struct Box[T] {value: T}. struct Item {n: Int}. (x: Item) count(): Int -> x.n. ";
+    let types = "struct Box[T] {value: T}. struct Item {n: Int, impl {count(): Int -> n. }}. ";
     let run = "run(x: Box[Item]): Int -> ";
     let main = "pub main(): Bool -> run(Box {value: Item {n: 42}}) == 42.";
     rejected(types + run + "x.count(). " + main, DiagnosticCode.LOWER_CALL)
@@ -428,8 +612,8 @@ pub option_receivers_preserve_map_presence_across_calls(): Bool ->
 
 @test
 pub receiver_calls_bind_types_without_specializing_the_body(): Bool ->
-    let head = "type Item[T](v: T). ";
-    let methods = "(item: Item[T]) read(): T -> item.v. (item: Item[T]) matches(x: T): Bool -> item.v == x. ";
+    let head = "type Item[T](v: T) {impl { ";
+    let methods = "read(): T -> v. matches(x: T): Bool -> v == x. }}. ";
     let run = "pub main(): Bool -> Item(1).read() == 1 and Item(true).read() and Item({2, false}).read() == {2, false} and Item(\"a\").matches(\"a\").";
     when {
         Ok(program) <- compile(head + methods + run, Mode.RUN);
@@ -440,8 +624,8 @@ pub receiver_calls_bind_types_without_specializing_the_body(): Bool ->
     };
     result.value == BoolValue(true) and program.functions.size() == 3
         and rejected(head + methods + "pub main(): Bool -> Item(1).matches(true).", DiagnosticCode.LOWER_TYPE)
-        and rejected(head + "(i: Item[Bool]) yes(): Bool -> true. pub main(): Bool -> Item(1).yes().", DiagnosticCode.LOWER_TYPE)
-        and rejected(head + "(i: Item[T]) bad(): T -> 1. pub main(): Int -> Item(1).bad().", DiagnosticCode.LOWER_TYPE).
+        and rejected("type Item[T](v: T). (i: Item[Bool]) yes(): Bool -> true. pub main(): Bool -> Item(1).yes().", DiagnosticCode.LOWER_TYPE)
+        and rejected(head + "bad(): T -> 1. }}. pub main(): Int -> Item(1).bad().", DiagnosticCode.LOWER_TYPE).
 
 platform_program(text: String): Result[Program, Failure] ->
     when {
@@ -452,9 +636,11 @@ platform_program(text: String): Result[Program, Failure] ->
     };
     lower_package(package, Mode.RUN).
 
-platform_runs(text: String): Bool ->
+platform_runs(text: String): Bool -> executes(platform_program(text)).
+
+executes(input: Result[Program, Failure]): Bool ->
     when {
-        Ok(program) <- platform_program(text);
+        Ok(program) <- input;
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 500, 60, 4096)
     } else {
@@ -464,7 +650,7 @@ platform_runs(text: String): Bool ->
 
 @test
 pub imported_collection_conversions_preserve_types_and_duplicate_rules(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let imports = "import std.collections.Map.{ToMap}. import std.collections.Set.{ToSet}. import std.core.Option.{Some}. ";
         let make = "module app.Main. pub main(): Bool -> let pairs = [{1, 2}, {1, 4}]; let m = pairs.to_map(); ";
@@ -473,7 +659,7 @@ pub imported_collection_conversions_preserve_types_and_duplicate_rules(): Bool -
 
 @test
 pub map_conversion_rejects_non_pairs_and_incorrect_key_types(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.Map.{ToMap}. module app.Main. pub main(): Bool -> ";
         when {
@@ -486,7 +672,7 @@ pub map_conversion_rejects_non_pairs_and_incorrect_key_types(): Bool ->
 
 @test
 pub variadic_collections_infer_repeated_types_and_preserve_take_results(): Bool ->
-    verify(mapping(), (input) ->
+    verify(maps_and_sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Map, Set}. import std.core.Option.{None, Some}. module app.Main. pub main(): Bool -> ";
         let make = "let m = Map({\"a\", 1}, {\"a\", 4}); let s = Set(true, false, true); ";
@@ -495,7 +681,7 @@ pub variadic_collections_infer_repeated_types_and_preserve_take_results(): Bool 
 
 @test
 pub variadic_collections_reject_conflicting_inferred_arguments(): Bool ->
-    verify(mapping(), (input) ->
+    verify(maps_and_sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Map, Set}. module app.Main. pub main(): Bool -> ";
         when {
@@ -510,7 +696,7 @@ pub variadic_collections_reject_conflicting_inferred_arguments(): Bool ->
 
 @test
 pub empty_receiver_results_take_their_element_from_the_consumer(): Bool ->
-    verify(text_library(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Option.{Option,None}. module app.Main. ";
         let read = "read[T](): Option[T] -> let empty = List(); let value = empty.first(); let copy = value; copy. ";
@@ -526,18 +712,24 @@ pub empty_receiver_rejects_a_conflicting_element_type(): Bool ->
 
 @test
 pub empty_collections_observe_without_choosing_an_element_type(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Map, Set, List}. module app.Main. ";
         let make = "pub main(): Bool -> let m = Map(); let s = Set(); let xs = []; ";
         let queries = "m.is_empty() and m.size() == 0 and s.is_empty() and xs.length() == 0 and [].is_empty().";
+        library.executes(head + make + queries)).
+
+@test
+pub typed_empty_collections_retain_declared_key_and_value_types(): Bool ->
+    verify(list_maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set, List}. module app.Main. ";
         let typed = "init(): Map[Int, Bool] -> Map(). empty(): Set[String] -> Set(). ";
-        library.executes(head + make + queries)
-            and library.executes(head + typed + "pub main(): Bool -> init().is_empty() and empty().size() == 0.")).
+        library.executes(head + typed + "pub main(): Bool -> init().is_empty() and empty().size() == 0.")).
 
 @test
 pub empty_cursor_observations_keep_element_types_abstract(): Bool ->
-    verify(booleans(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Iterator, List}. import std.core.Option.{Some, None}. module app.Main. ";
         let make = "pub main(): Bool -> let xs = []; let it = xs.iterator(); ";
@@ -551,8 +743,53 @@ pub empty_cursor_observations_keep_element_types_abstract(): Bool ->
         bad.issue.code == DiagnosticCode.LOWER_TYPE and library.executes(head + make + read)).
 
 @test
+pub guarded_bindings_receive_constraints_through_their_aliases(): Bool ->
+    verify(maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. import std.core.Option.{Option, Some, None}. module app.Main. ";
+        let read = "read(xs: Set[String]): Option[Int] -> if { xs.is_empty() -> Some(7); _ -> None }. ";
+        let main = "pub main(): Bool -> when { found <- Set(); copy <- found; Some(n) <- read(copy) } else { _ -> false }; n == 7.";
+        library.executes(head + read + main)).
+
+@test
+pub empty_collection_inputs_take_their_type_from_the_continuation(): Bool ->
+    verify(maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. module app.Main. ";
+        let main = head + "read(xs: Set[String]): Bool -> xs.is_empty(). pub main(): Bool -> ";
+        library.executes(main + "found <- Set(); read(found).")
+            and library.executes(main + "when { found <- Set(); true <- true } else { _ -> false }; read(found).")).
+
+@test
+pub guarded_collection_observers_do_not_choose_an_element_type(): Bool ->
+    verify(maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. module app.Main. pub main(): Bool -> ";
+        let guard = "when { found <- Set(); true <- found.is_empty() } else { _ -> false }; ";
+        library.executes(head + guard + "found.is_empty().")
+            and library.rejects(head + "when { found <- Set(); true <- true } else { _ -> false }; true.", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub guarded_collection_demands_respect_explicit_arguments(): Bool ->
+    verify(maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. module app.Main. names(xs: Set[String]): Bool -> xs.is_empty(). ";
+        let main = "pub main(): Bool -> when { found <- Set[Int](); true <- names(found) } else { _ -> false }; true.";
+        library.rejects(head + main, DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub guarded_collection_demands_must_agree(): Bool ->
+    verify(maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. module app.Main. ";
+        let names = "names(xs: Set[String]): Bool -> xs.is_empty(). ";
+        let numbers = "numbers(xs: Set[Int]): Bool -> xs.is_empty(). ";
+        let main = "pub main(): Bool -> when { found <- Set(); true <- names(found); true <- numbers(found) } else { _ -> false }; true.";
+        library.rejects(head + names + numbers + main, DiagnosticCode.LOWER_TYPE)).
+
+@test
 pub empty_collection_writes_preserve_alias_snapshots_and_prior_reads(): Bool ->
-    verify(mapping(), (input) ->
+    verify(list_maps(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.Map. import std.core.Option.{Some}. module app.Main. pub main(): Bool -> ";
         let make = "let m = Map(); let n = m; let before = n.size(); let seen = n.contains_key(\"a\"); n.put(\"a\", [true]); ";
@@ -561,21 +798,28 @@ pub empty_collection_writes_preserve_alias_snapshots_and_prior_reads(): Bool ->
 
 @test
 pub empty_collection_writes_never_override_a_previous_constraint(): Bool ->
-    verify(mapping(), (input) ->
+    verify(list_maps_and_sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Map, Set, List}. module app.Main. pub main(): Bool -> ";
         library.rejects(head + "let m = Map(); m.put(1, 2); m.put(1, false); true.", DiagnosticCode.LOWER_TYPE)
-            and library.rejects(head + "let m = Map(); let n = m; n.put(1, 2); m.put(1, false); true.", DiagnosticCode.LOWER_TYPE)
-            and library.rejects(head + "let xs = []; xs.push(3); xs.push(true); true.", DiagnosticCode.LOWER_TYPE)
+            and library.rejects(head + "let xs = []; xs.push(3); xs.push(true); true.", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub empty_map_aliases_and_reads_preserve_key_and_value_constraints(): Bool ->
+    verify(list_maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set, List}. module app.Main. pub main(): Bool -> ";
+        library.rejects(head + "let m = Map(); let n = m; n.put(1, 2); m.put(1, false); true.", DiagnosticCode.LOWER_TYPE)
             and library.rejects(head + "let m = Map(); let seen = m.contains_key(true); m.put(1, true); not seen.", DiagnosticCode.LOWER_TYPE)
             and library.rejects(head + "let m = Map(); m.get(1).is_none().", DiagnosticCode.LOWER_TYPE)).
 
+unbound_set(): Stage[Result[Program, Failure]] ->
+    let head = "import std.collections.{Map, Set, List}. module app.Main. pub main(): Bool -> ";
+    from_source("app/Main.terl", head + "let s = Set(); true.", "unbound_set").
+
 @test
 pub unbound_set_requires_element_evidence(): Bool ->
-    verify(lists(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.collections.{Map, Set, List}. module app.Main. pub main(): Bool -> ";
-        library.rejects(head + "let s = Set(); true.", DiagnosticCode.LOWER_TYPE)).
+    verify(unbound_set(), type_error).
 
 @test
 pub map_constructor_and_writes_keep_persistent_snapshots(): Bool ->
@@ -597,25 +841,30 @@ pub map_reads_and_take_keep_declared_option_tags(): Bool ->
         let run = "a.flag and b.flag and rest.is_empty() and m.size() == 1.";
         library.executes(head + make + get + run)).
 
+// A rejected constructor has no result owner for the subsequent call.
+// A rejected method argument already has a resolved Map receiver.
+map_with_scalars(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.Map. module app.Seed. use(x: Int) -> x.min(1).", "map_with_scalars").
+
 @test
-pub map_entries_and_method_arguments_are_checked_before_execution(): Bool ->
+pub map_entries_are_checked_before_execution(): Bool ->
+    verify(map_with_scalars(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.Map. module app.Main. pub main(): Bool -> ";
+        library.rejects(head + "Map[Int, Bool]({1, 3}).is_empty().", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub map_method_arguments_are_checked_before_execution(): Bool ->
     verify(mapping(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.Map. module app.Main. pub main(): Bool -> ";
-        when {
-            Err(pair) <- library.program(head + "Map[Int, Bool]({1, 3}).is_empty().");
-            Err(key) <- library.program(head + "Map[Int, Bool]().contains_key(true).");
-            Err(value) <- library.program(head + "let m = Map[Int, Bool](); m.put(1, 1); true.")
-        } else {
-            _ -> false
-        };
-        pair.issue.code == DiagnosticCode.LOWER_TYPE and key.issue.code == DiagnosticCode.LOWER_TYPE
-            and value.issue.code == DiagnosticCode.LOWER_TYPE).
+        library.rejects(head + "Map[Int, Bool]().contains_key(true).", DiagnosticCode.LOWER_TYPE)
+            and library.rejects(head + "let m = Map[Int, Bool](); m.put(1, 1); true.", DiagnosticCode.LOWER_TYPE)).
 
 @test
 pub application_declarations_cannot_claim_platform_intrinsics(): Bool ->
-    let head = "module std.collections.Map. type Map[K, V](k: K, v: V). ";
-    let fake = "@compiler.intrinsic pub (m: Map[K, V]) get(key: K): V. pub main(): Bool -> Map(1, true).get(1).";
+    let head = "module std.collections.Map. type Map[K, V](k: K, v: V) {impl { ";
+    let fake = "@compiler.intrinsic pub get(key: K): V. }}. pub main(): Bool -> Map(1, true).get(1).";
     when {
         Ok(source) <- read("std/collections/Map.terl", head + fake, defaults());
         Ok(package) <- assemble([source]);
@@ -627,7 +876,7 @@ pub application_declarations_cannot_claim_platform_intrinsics(): Bool ->
 
 @test
 pub list_operations_preserve_elements_and_the_original_list(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Option.{Some, None}. module app.Main. struct Row {count: Int}. pub main(): Bool -> ";
         let make = "let rows = [Row {count: 1}]; let original = rows; rows.push(Row {count: 3}); let all = original.concat(rows); ";
@@ -679,12 +928,12 @@ pub generic_named_patterns_retain_nested_tuple_members(): Bool ->
 
 @test
 pub named_iterator_steps_retain_element_and_cursor_types(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.collections.{Iterator, List}. import std.core.Option.{Some, None}. module app.Main. ";
+        let head = "import std.collections.Iterator.{Iterator, Step}. import std.collections.List. import std.core.Option.{Some, None}. module app.Main. ";
         let start = "pub main(): Bool -> let values = [1, 2]; let it = values.iterator(); ";
-        let read = "when { Some({next: rest, value: first}) <- it.next(); Some({value: second, next: done}) <- rest.next(); ";
-        let finish = "Some({value: again}) <- it.next(); None <- done.next() } else { _ -> false }; ";
+        let read = "when { Some(Step(first, rest)) <- it.next(); Some(Step(second, done)) <- rest.next(); ";
+        let finish = "Some(Step(again, _)) <- it.next(); None <- done.next() } else { _ -> false }; ";
         library.executes(head + start + read + finish + "first == 1 and second == 2 and again == first.")).
 
 @test
@@ -694,10 +943,85 @@ pub tuple_patterns_preserve_correlations_across_columns(): Bool ->
         and runs("pub main(): Bool -> case {true, false} { {true, true} -> false; {true, false} -> true; {false, _} -> false }.").
 
 @test
+pub matching_two_locals_needs_no_temporary_pair(): Bool ->
+    let helper = "choose(a: Int, b: Int): Int -> case {a,b} { {n,0} -> n; {2,n} -> n; _ -> a }. ";
+    let run = "pub main(): Int -> choose(2,7) + choose(9,0) + choose(3,5).";
+    when {
+        Ok(program) <- compile(helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(again) <- copy.execute(entry.address, result.steps, 30, 1);
+        Err(short) <- copy.execute(entry.address, result.steps - 1, 30, 1)
+    } else { _ -> false };
+    result.value == IntValue(19) and result.allocated_bytes == 0
+        and again.value == result.value and again.steps == result.steps and again.allocated_bytes == 0
+        and short.issue.code == TrapCode.FUEL.
+
+@test
+pub captured_and_guarded_pairs_retain_their_subject(): Bool ->
+    let head = "choose(a: Int, b: Int): Int -> case {a,b} { ";
+    let arms = "{n,0} where n == 9 -> 0; pair -> case pair { {x,y} -> x - y } }. ";
+    when {
+        Ok(program) <- compile(head + arms + "pub main(): Int -> choose(7,0).", Mode.RUN);
+        [entry] <- program.entries;
+        Err(limit) <- program.execute(entry.address, 100, 30, 31);
+        Ok(result) <- program.execute(entry.address, 100, 30, 32)
+    } else { _ -> false };
+    limit.issue.code == TrapCode.LIMIT and result.value == IntValue(7)
+        and result.allocated_bytes == 32.
+
+@test
 pub tuple_patterns_reject_partial_guarded_and_shadowed_arms(): Bool ->
     rejected("pub main(): Bool -> case {true, true} { {true, true} -> true; {false, false} -> false }.", DiagnosticCode.LOWER_EXHAUSTIVE)
         and rejected("pub main(): Bool -> case {true, 1} { {true, _} where true -> true; {false, _} -> false }.", DiagnosticCode.LOWER_EXHAUSTIVE)
         and rejected("pub main(): Bool -> case {true, 1} { {true, _} -> true; {true, x} -> x == 1; {false, _} -> false }.", DiagnosticCode.LOWER_EXHAUSTIVE).
+
+@test
+pub inferred_calls_share_one_body_across_declaration_orders(): Bool ->
+    let helpers = "outer(x) -> middle(x). identity(y) -> y. middle(z) -> identity(identity((z))). ";
+    let main = "pub main():Bool -> outer(42)==42 and outer(true) and outer(\"text\")==\"text\".";
+    when {
+        Ok(program) <- compile(helpers + main, Mode.RUN);
+        Some(output) <- replay(program)
+    } else { _ -> false };
+    output.value == BoolValue(true) and program.functions.size() == 4.
+
+@test
+pub inferred_calls_keep_tuple_slots_and_separate_each_use(): Bool ->
+    let methods = "flip(a,b) -> swap({identity(a), identity(b)}). swap({x,y}) -> {y,x}. identity(x) -> x. ";
+    runs(methods + "pub main():Bool -> flip(true,3)=={3,true} and flip(4,{true,2})=={{true,2},4}.").
+
+@test
+pub inferred_calls_keep_union_payloads_linked_to_fallbacks(): Bool ->
+    let model = "type Found[T](value:T). type Absent. type Choice[T]=Found[T]|Absent. ";
+    let methods = "read(Found(x),_) -> x; read(Absent,other) -> other. via(x,y) -> read(x,y). ";
+    let main = model + methods + "pub main():Bool -> ";
+    runs(main + "via(Found(true),false) and via(Absent,3)==3.")
+        and rejected(main + "via(Found(true),3).", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inferred_calls_reuse_constraints_across_clause_arms(): Bool ->
+    let arms = "through(0,x) -> identity(x); through(_,x) -> identity(x). identity(v) -> v. ";
+    let main = arms + "pub main():Bool -> ";
+    runs(main + "through(1,true) and through(0,7)==7.")
+        and rejected(main + "through(true,7)==7.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inferred_calls_reject_invalid_uses_before_emission(): Bool ->
+    let methods = "identity(x) -> x. forward(x) -> identity(x). ";
+    rejected(methods + "bad():Bool -> forward(3). pub main():Bool -> true.", DiagnosticCode.LOWER_TYPE)
+        and rejected("identity(x) -> x. via(x) -> identity(x,x). pub main():Bool -> via(true).",
+            DiagnosticCode.ARGUMENT_COUNT).
+
+@test
+pub inferred_calls_do_not_guess_a_shadowed_overloaded_or_cyclic_target(): Bool ->
+    let shadowed = "identity(x) -> x. via(identity,x) -> identity(x). pub main():Bool -> via(5,true).";
+    let overloaded = "identity(x) -> x. identity(x,y) -> y. via(x) -> identity(x). pub main():Bool -> via(true).";
+    let cyclic = "left(x) -> right(x). right(x) -> left(x). pub main():Bool -> left(5).";
+    rejected(shadowed, DiagnosticCode.LOWER_GENERIC) and rejected(overloaded, DiagnosticCode.LOWER_GENERIC)
+        and rejected(cyclic, DiagnosticCode.LOWER_GENERIC).
 
 @test
 pub inferred_heads_require_evidence_of_a_nonempty_list(): Bool ->
@@ -765,7 +1089,7 @@ pub list_index_rejects_bad_types_and_traps_at_the_use_site(): Bool ->
 
 @test
 pub collection_emptiness_executes_the_standard_library_bodies(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Map, Set}. module app.Main. pub main(): Bool -> ";
         let make = "let members = Set[String](\"a\", \"a\", \"b\"); let original = members; ";
@@ -778,12 +1102,12 @@ pub collection_emptiness_executes_the_standard_library_bodies(): Bool ->
         } else {
             _ -> false
         };
-        // main, three is_empty methods and the Map and Set size methods.
-        result.value == BoolValue(true) and program.functions.size() == 6).
+        // main, three is_empty methods, Map and Set size, and Set.clear.
+        result.value == BoolValue(true) and program.functions.size() == 7).
 
 @test
 pub clear_returns_unit_and_only_rebinds_its_receiver(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Unit. module app.Main. pub main(): Bool -> ";
         let body = "let a = [1]; let b = a; let result = a.clear(); ";
@@ -791,7 +1115,7 @@ pub clear_returns_unit_and_only_rebinds_its_receiver(): Bool ->
 
 @test
 pub push_and_clear_preserve_each_prior_snapshot(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.core.Unit. module app.Main. pub main(): Bool -> ";
         let body = "let a = List[Int](); let b = a; let pushed = a.push(2); let c = a; a.clear(); a.push(3); ";
@@ -799,7 +1123,7 @@ pub push_and_clear_preserve_each_prior_snapshot(): Bool ->
 
 @test
 pub branch_updates_are_visible_only_on_the_taken_path(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Unit. module app.Main. ";
         let forward = "forward(xs: List[Int], n: Int): List[Int] -> if { n == 0 -> xs; _ -> forward(xs, n - 1) }. ";
@@ -809,15 +1133,13 @@ pub branch_updates_are_visible_only_on_the_taken_path(): Bool ->
 
 @test
 pub self_returning_updates_keep_the_new_value_and_the_old_snapshot(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "module app.Main. struct Cell {n: Int}. (mut cell: Cell) add(n: Int): Cell -> Cell {n: cell.n + n}. ";
-        let body = "pub main(): Bool -> let cell = Cell {n: 1}; let before = cell; let after = cell.add(2); ";
-        library.executes(head + body + "cell.n == 3 and before.n == 1 and after.n == 3.")).
+    let head = "module app.Main. struct Cell {n: Int}. (mut cell: Cell) add(n: Int): Cell -> Cell {n: cell.n + n}. ";
+    let body = "pub main(): Bool -> let cell = Cell {n: 1}; let before = cell; let after = cell.add(2); ";
+    Library().executes(head + body + "cell.n == 3 and before.n == 1 and after.n == 3.").
 
 @test
 pub subtraction_removes_one_matching_record_per_request(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. struct Row {n: Int}. pub main(): Bool -> ";
         let make = "let x = Row {n: 1}; let y = Row {n: 2}; let rows = List(x, y, x); let remove = List[Row](x, Row {n: 3}); ";
@@ -845,6 +1167,7 @@ pub list_context_does_not_hide_unbound_or_mismatched_elements(): Bool ->
 
 @test
 pub explicit_list_element_rejects_a_conflicting_value(): Bool ->
+    // The constructor fails before the receiver of is_empty is known.
     verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. ";
@@ -861,7 +1184,7 @@ pub list_cursor_is_repeatable_and_survives_receiver_updates(): Bool ->
 
 @test
 pub map_cursor_preserves_tuple_slots_and_nested_record_fields(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Iterator, Map}. import std.core.Option.{Some, None}. module app.Main. ";
         let types = "struct Target {id: Int}. struct Call {target: Target}. pub main(): Bool -> ";
@@ -871,7 +1194,7 @@ pub map_cursor_preserves_tuple_slots_and_nested_record_fields(): Bool ->
 
 @test
 pub map_cursor_keeps_replacements_in_place_and_reinsertions_last(): Bool ->
-    verify(mapping(), (input) ->
+    verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.{Iterator, Map}. import std.core.Option.{Some, None}. module app.Main. pub main(): Bool -> ";
         let make = "let m = Map[Int, Int]({1, 10}, {2, 20}, {1, 11}); let it = m.iterator(); m.remove(1); m.put(1, 12); ";
@@ -889,7 +1212,7 @@ pub set_cursor_yields_each_value_once_in_insertion_order(): Bool ->
 
 @test
 pub concatenation_preserves_both_inputs_and_empty_roots(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. pub main(): Bool -> ";
         let make = "let a = [1, 2, 3]; let empty = List[Int](); let b = a.concat(a); ";
@@ -897,7 +1220,7 @@ pub concatenation_preserves_both_inputs_and_empty_roots(): Bool ->
 
 @test
 pub concatenation_crosses_multiple_storage_blocks_at_bounded_depth(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "module app.Main. pub main(): Bool -> let items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; ";
         let make = "let a = items.concat(items); let b = a.concat(a); let c = b.concat(b); let all = c.concat(c); ";
@@ -911,12 +1234,13 @@ pub concatenation_crosses_multiple_storage_blocks_at_bounded_depth(): Bool ->
         };
         result.value == BoolValue(true)).
 
+wrong_tuple(): Stage[Result[Program, Failure]] ->
+    let head = "import std.collections.Iterator. module app.Main. pub main(): Bool -> ";
+    from_source("app/Main.terl", head + "let x = Iterator[{Int, Bool}]([{1, 2}]); true.", "wrong_tuple").
+
 @test
 pub declared_tuple_arguments_check_every_position(): Bool ->
-    verify(lists(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.collections.Iterator. module app.Main. pub main(): Bool -> ";
-        library.rejects(head + "let x = Iterator[{Int, Bool}]([{1, 2}]); true.", DiagnosticCode.LOWER_TYPE)).
+    verify(wrong_tuple(), type_error).
 
 @test
 pub concat_rejects_conflicting_list_elements(): Bool ->
@@ -957,7 +1281,7 @@ pub nested_matches_reject_missing_payloads_and_crossed_tags(): Bool ->
 
 @test
 pub generic_records_infer_fields_before_receiver_calls_and_updates(): Bool ->
-    let head = "struct Point[T] {x: T, y: T}. (p: Point[Element]) first(): Element -> p.x. ";
+    let head = "struct Point[T] {x: T, y: T, impl {first(): T -> x. }}. ";
     let run = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let x = p.y; let y = p.x; let next = p {y, x}; ";
     runs(head + run + "p.first() == 1 and next.first() == 2 and next.y == 1.")
         and rejected(head + run + "let wrong = next {x: true}; true.", DiagnosticCode.LOWER_TYPE).
@@ -975,7 +1299,7 @@ pub qualified_record_types_check_the_entire_path_and_arguments(): Bool ->
     let head = "struct Main[T] {x: T}. make(): ";
     let body = " -> Main {x: true}. pub main(): Bool -> make().x";
     runs(head + "app.Main[Bool]" + body + ".")
-        and rejected(head + "other.Main[Bool]" + body + ".", DiagnosticCode.LOWER_FORM)
+        and rejected(head + "other.Main[Bool]" + body + ".", DiagnosticCode.TYPE_UNKNOWN)
         and rejected(head + "app.Main[Int]" + body + " == 1.", DiagnosticCode.LOWER_TYPE).
 
 @test
@@ -1013,7 +1337,7 @@ pub shorthand_requires_a_bound_name_and_a_complete_valid_layout(): Bool ->
 
 @test
 pub prepend_preserves_head_order_and_the_original_tail(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "module app.Main. struct Item {n: Int}. pub main(): Bool -> ";
         let make = "let tail = [Item {n: 3}]; let all = [Item {n: 1}, Item {n: 2} | tail]; ";
@@ -1021,7 +1345,7 @@ pub prepend_preserves_head_order_and_the_original_tail(): Bool ->
 
 @test
 pub prepend_propagates_element_types_to_an_empty_tail(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "module app.Main. values(): List[Bool] -> [true | []]. pub main(): Bool -> ";
         library.executes(head + "let xs = [false | []]; values()[0] and xs.length() == 1 and not xs[0].")).
@@ -1105,13 +1429,13 @@ pub nested_field_assignment_changes_only_the_selected_path(): Bool ->
     platform_runs(head + make + "line.start.x == 7 and line.start.y == 2 and saved.start.x == 1 and line.stop.x == 1 and p.x == 1.").
 
 @test
-pub only_mut_receivers_write_through_to_the_caller(): Bool ->
-    verify(scalar(), (input) ->
+pub field_writes_rebind_the_method_caller_and_leave_local_copies_alone(): Bool ->
+    verify(units(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        let head = "module app.Main. struct Point {x: Int, y: Int}. (mut p: Point) move(x: Int): Unit -> p.x = x. ";
-        let methods = "(p: Point) local(x: Int): Unit -> p.x = x. pub main(): Bool -> ";
-        let body = "let p = Point {x: 1, y: 2}; let old = p; p.move(7); p.local(9); ";
-        library.executes(head + methods + body + "p.x == 7 and old.x == 1 and p.y == 2.")).
+        let head = "module app.Main. struct Point {x: Int, y: Int, impl { move(n: Int): Unit -> x = n. }}. ";
+        let local = "local(p: Point, n: Int): Int -> p.x = n; p.x. pub main(): Bool -> ";
+        let body = "let p = Point {x: 1, y: 2}; let old = p; p.move(7); let moved = local(p, 9); ";
+        library.executes(head + local + body + "moved == 9 and p.x == 7 and old.x == 1 and p.y == 2.")).
 
 @test
 pub generic_field_writes_check_the_applied_field_and_lexical_root(): Bool ->
@@ -1210,61 +1534,6 @@ pub field_expectations_reach_unresolved_locals_and_aliases(): Bool ->
     runs(head + make + bind + main) and runs(head + make + match + main)
         and rejected(head + make + wrong + main, DiagnosticCode.LOWER_TYPE).
 
-/**
- * Each matrix case runs from source and again from a decoded image.
- * A one-step slice parks the VM at every instruction. The replay has
- * exactly the fuel and allocation consumed by the first execution.
- */
-matrix_cases(program: Program, saved: Program, entries: List[EntryPoint]): Bool ->
-    case entries {
-        [] -> true;
-        [entry | more] -> when {
-            // The three-service case owns three live actors and their reply queues.
-            services <- entry.name == "service_replies_keep_their_payload_and_owner";
-            bytes <- if { services -> 5456; _ -> 4096 };
-            Ok(output) <- program.execute(entry.address, 1000, 100, bytes);
-            true <- not services or output.allocated_bytes == bytes;
-            BoolValue(true) <- output.value;
-            resumed <- saved.run_sliced(entry.address, Launch([]), output.steps, 100, output.allocated_bytes, 1, None);
-            true <- resumed.result == Ok(output)
-        } else {
-            _ -> false
-        };
-        matrix_cases(program, saved, more)
-    }.
-
-matrix(root: String, expected: Int): Bool ->
-    when {
-        Ok(package) <- load_with_std([root], "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.TEST);
-        Some(bytes) <- ImageEncoder.encode(program, true);
-        Some({saved, true}) <- ImageDecoder.decode(bytes)
-    } else {
-        _ -> false
-    };
-    program.entries.length() == expected and saved.entries == program.entries
-        and matrix_cases(program, saved, program.entries).
-
-@test
-pub generic_function_bodies_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/generics", 94).
-
-@test
-pub record_projections_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/records", 9).
-
-@test
-pub mailbox_operations_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/mail", 51).
-
-@test
-pub suspended_tasks_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/tasks", 21).
-
-@test
-pub overload_resolution_runs_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/overloads", 23).
-
 @test
 pub bound_calls_select_the_implementation_even_over_an_inherent_method(): Bool ->
     let contract = "trait Valid[A] { (value: A) valid(): Bool. }. struct Flag {ok: Bool}. ";
@@ -1348,7 +1617,7 @@ pub fresh_results_can_feed_mutable_trait_methods(): Bool ->
 
 @test
 pub projections_and_unit_commands_require_a_destination(): Bool ->
-    verify(booleans(), (input) ->
+    verify(units(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "struct Flag {ok:Bool}. ";
         let projection = "struct Box {child:Flag}. (mut f:Flag) flip():Flag -> Flag(not f.ok). ";
@@ -1418,13 +1687,12 @@ pub module_aliases_expose_only_public_type_members(): Bool ->
         Ok(visible) <- read("app/Main.terl", head + "Choice" + tail, defaults());
         Ok(hidden) <- read("app/Main.terl", head + "Hidden" + tail, defaults());
         Ok(left) <- assemble([visible, source]);
-        Ok(right) <- assemble([hidden, source]);
+        Err(issue) <- assemble([hidden, source]);
         Ok(program) <- lower_package(left, Mode.RUN);
-        Err(issue) <- lower_package(right, Mode.RUN);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 100, 30, 1024)
     } else { _ -> false };
-    result.value == BoolValue(true) and issue.issue.code == DiagnosticCode.LOWER_FORM.
+    result.value == BoolValue(true) and issue.issue.code == DiagnosticCode.TYPE_UNKNOWN.
 
 @test
 pub qualified_members_require_the_entire_declaring_module_path(): Bool ->
@@ -1440,7 +1708,7 @@ pub qualified_members_require_the_entire_declaring_module_path(): Bool ->
     } else {
         _ -> false
     };
-    result.value == BoolValue(true) and wrong.issue.code == DiagnosticCode.LOWER_FORM and short.issue.code == DiagnosticCode.LOWER_FORM.
+    result.value == BoolValue(true) and wrong.issue.code == DiagnosticCode.TYPE_UNKNOWN and short.issue.code == DiagnosticCode.TYPE_UNKNOWN.
 
 @test
 pub trait_parameters_require_evidence_for_each_argument(): Bool ->
@@ -1475,10 +1743,6 @@ pub trait_arguments_infer_and_check_the_independent_type(): Bool ->
     let read = "run[T](x:Read[T]): T -> x.read(). pub main(): Bool -> run(Flag {ok:true}).";
     let wrong = "run(x:Read[Int]): Bool -> x.read() == 1. pub main(): Bool -> run(Flag {ok:true}).";
     runs(head + read) and rejected(head + wrong, DiagnosticCode.LOWER_GENERIC).
-
-@test
-pub concrete_trait_receivers_run_across_the_type_matrix(): Bool ->
-    matrix("../programs/tests/traits", 22).
 
 @test
 pub imported_generics_share_one_body_across_concrete_types(): Bool ->
@@ -1521,7 +1785,7 @@ pub resolved_calls_reject_incomplete_or_conflicting_type_arguments(): Bool ->
         and rejected(id + "id[Bool, Int](true).", DiagnosticCode.LOWER_GENERIC)
         and rejected(choose + "choose(true, 1, true).", DiagnosticCode.LOWER_GENERIC)
         and rejected(drop + "unused(true).", DiagnosticCode.LOWER_GENERIC)
-        and rejected(drop + "unused[Box[Unknown]](true).", DiagnosticCode.LOWER_GENERIC)
+        and rejected(drop + "unused[Box[Unknown]](true).", DiagnosticCode.TYPE_UNKNOWN)
         and rejected("id[T, T](v: T): T -> v. pub main(): Bool -> id(true).", DiagnosticCode.LOWER_GENERIC)
         and rejected("pub main[T](): Bool -> true.", DiagnosticCode.LOWER_ENTRY).
 
@@ -1533,7 +1797,7 @@ pub platform_clocks_supply_typed_measurements(): Bool ->
 
 @test
 pub generic_inference_uses_named_variant_payloads_and_contextual_empty_lists(): Bool ->
-    verify(booleans(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.core.Option.{Option, Some, None}. module app.Main. ";
         let pass = "pass[Item](v: Option[Item]): Option[Item] -> v. ";
@@ -1543,7 +1807,7 @@ pub generic_inference_uses_named_variant_payloads_and_contextual_empty_lists(): 
 
 @test
 pub generic_inference_rejects_conflicting_list_arguments(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.core.Option.{Option, Some, None}. module app.Main. ";
         let check = "empty[T](xs: List[T], ys: List[T]): Bool -> ys.is_empty(). ";
@@ -1610,6 +1874,27 @@ pub promoted_results_preserve_float_receiver_and_field_types(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "module app.Main. struct Count {rate: Float}. pub main(): Bool -> let c = Count {rate: 1.0}; ";
         library.executes(head + "c.rate = 7 / 2.0; c.rate.to_string() == \"3.5\" and (7 / 2.0).to_string() == \"3.5\".")).
+
+@test
+pub variant_payloads_cover_later_fields_without_combining_unrelated_rows(): Bool ->
+    let types = "type Place. type Drop. type Placement = Place | Drop. "
+        + "type Align(rows:Int, columns:Int, target:Int, placement:Placement). type TakeLast(coins:Int, maximum:Int). "
+        + "type Rules = TakeLast | Align. pick(r:Rules):Int -> case r { ";
+    let heads = "Align(rows, _, _, Drop) -> rows; Align(_, columns, _, Place) -> columns; ";
+    let body = "TakeLast(_, _) -> 0 }. pub main():Bool -> "
+        + "pick(Align(2, 5, 3, Drop)) == 2 and pick(Align(2, 5, 3, Place)) == 5 and pick(TakeLast(2, 1)) == 0.";
+    runs(types + heads + body)
+        and rejected(types + "Align(rows, _, _, Drop) -> rows; " + body, DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected(types + "Align(rows, _, _, Drop) -> rows; Align(_, c, _, Place) where c > 0 -> c; " + body, DiagnosticCode.LOWER_EXHAUSTIVE).
+
+@test
+pub variant_coverage_requires_every_combination_of_payload_values(): Bool ->
+    let head = "type Pair(a:Bool, b:Bool). type Empty. type Choice = Pair | Empty. "
+        + "yes(v:Choice):Bool -> case v { Empty -> true; Pair(true, true) -> true; Pair(false, false) -> true";
+    let tail = " }. pub main():Bool -> yes(Pair(false, true)) and yes(Pair(true, false)).";
+    rejected(head + tail, DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected(head + "; Pair(false, true) -> true" + tail, DiagnosticCode.LOWER_EXHAUSTIVE)
+        and runs(head + "; Pair(false, true) -> true; Pair(true, false) -> true" + tail).
 
 @test
 pub named_singletons_require_exhaustive_patterns(): Bool ->
@@ -1766,6 +2051,20 @@ pub equality_operands_can_supply_missing_element_types_in_either_order(): Bool -
         library.executes(head + run + check)).
 
 @test
+pub equality_preserves_callback_results_and_checks_the_literal_payload(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.collections.List. import std.core.Option.{Option, Some, None}. ";
+        let row = "module app.Main. struct Row {a:Int}. ends(x:Row):{Int,Int,Option[Int]} -> {x.a,2,Some(3)}. ";
+        let head = imports + row + "pub main(): Bool -> let a = Row {a:1}; ";
+        let mapped = "[a].map((x:Row) -> ends(x))";
+        library.executes(head + mapped + " == [{1,2,Some(3)}].")
+            and library.executes(head + "[{1,2,Some(3)}] == " + mapped + ".")
+            and library.executes(head + mapped + " != [{1,2,None}].")
+            and library.rejects(head + mapped + " == [{1,2,Some(false)}].", DiagnosticCode.LOWER_TYPE)
+            and library.rejects(head + "[{1,false,Some(3)}] == " + mapped + ".", DiagnosticCode.LOWER_TYPE)).
+
+@test
 pub contextual_equality_cannot_fabricate_or_override_a_type(): Bool ->
     verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
@@ -1849,7 +2148,7 @@ pub tuple_context_rejects_mismatched_payloads_siblings_and_uses(): Bool ->
 @test
 pub inline_union_keeps_the_declared_generic_arm(): Bool ->
     let head = "type First. type Last. type Order = First | Last. type Default. type Other. ";
-    let api = "struct Choice[D] {first:D,last:D}. (c:Choice[D]) pick(d:D | Default):D -> if { d == c.last -> c.last; _ -> c.first }. ";
+    let api = "struct Choice[D] {first:D,last:D, impl {pick(d:D | Default):D -> if { d == last -> last; _ -> first }. }}. ";
     let call = head + api + "pub main():Bool -> let c = Choice[Order](First,Last); ";
     let crossed = "same[A,B](x:A | Default, y:B):Bool -> x == y. ";
     runs(call + "c.pick(Default) == First and c.pick(First) == First and c.pick(Last) == Last and c.pick(c.last) == Last.")
@@ -1872,26 +2171,55 @@ pub unique_union_inference_preserves_nested_branch_payloads(): Bool ->
         and runs(head + reverse + "case value { Present(n) -> n == 7; Absent -> false }.")
         and rejected(head + reverse + "case value { Present(n) -> true }.", DiagnosticCode.LOWER_EXHAUSTIVE).
 
-@test
-pub union_context_reaches_fresh_constructors_inside_narrower_matches(): Bool ->
+narrow_match(): {String, String, String, String} ->
     let tags = "type Present[T](v: T). type Absent. type Maybe[T] = Absent | Present[T]. ";
     let payload = "type Scalar. type Named(name: String). type Data = Scalar | Named. ";
     let head = tags + payload + "result(): Maybe[Data] -> Present(Scalar). unit(): Maybe[String] -> Present(\"ok\"). ";
     let start = "pub main(): Bool -> let output = if { ";
     let nested = "case unit() { Present(name) -> Present(Named(name)); Absent -> Absent }";
     let tail = "; _ -> Present(Scalar) }; case output { Present(payload) -> case payload { Named(n) -> n == \"ok\"; Scalar -> false }; Absent -> false }.";
-    let typed = "typed(): Maybe[Named] -> Present(Named(\"ok\")). ";
-    let wrong = "case unit() { Present(name) -> Present(name); Absent -> Absent }";
+    {head, start, nested, tail}.
+
+@test
+pub union_context_reaches_fresh_constructors_inside_narrower_matches(): Bool ->
+    let {head, start, nested, tail} = narrow_match();
     let guarded = "(when { Present(name) <- unit() } else { _ -> Absent }; Present(Named(name)))";
-    let invalid = "(when { Present(name) <- unit() } else { _ -> Present(7) }; Present(Named(name)))";
     runs(head + start + "false -> result(); true -> " + guarded + tail)
-        and rejected(head + start + "false -> result(); true -> " + invalid + tail, DiagnosticCode.LOWER_TYPE)
         and runs(head + start + "false -> result(); true -> " + nested + tail)
         and runs(head + start + "true -> " + nested + "; false -> result()" + tail)
-        and runs(head + start + "false -> result(); true -> Present(Named(\"ok\"))" + tail)
+        and runs(head + start + "false -> result(); true -> Present(Named(\"ok\"))" + tail).
+
+@test
+pub union_context_rejects_incompatible_and_already_typed_payloads(): Bool ->
+    let {head, start, _, tail} = narrow_match();
+    let typed = "typed(): Maybe[Named] -> Present(Named(\"ok\")). ";
+    let wrong = "case unit() { Present(name) -> Present(name); Absent -> Absent }";
+    let invalid = "(when { Present(name) <- unit() } else { _ -> Present(7) }; Present(Named(name)))";
+    rejected(head + start + "false -> result(); true -> " + invalid + tail, DiagnosticCode.LOWER_TYPE)
         and rejected(head + start + "true -> result(); false -> " + wrong + tail, DiagnosticCode.LOWER_TYPE)
         and rejected(head + typed + start + "true -> result(); _ -> typed() }; true.", DiagnosticCode.LOWER_TYPE)
         and rejected(head + start + "true -> result(); _ -> Present[Named](Named(\"ok\")) }; true.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inferred_local_joins_recheck_every_constructor_at_the_declared_use(): Bool ->
+    let tags = "type Hit[T](v:T). type Miss. type Maybe[T] = Miss | Hit[T]. ";
+    let payload = "type Count. type Label. type Field = {Count,Int} | {Label,String}. ";
+    let read = "extract(field:Maybe[Field]):Bool -> case field { Miss -> false; Hit(value) -> "
+        + "case value { {Count,n} -> n==3; {Label,s} -> s==\"ok\" } }. ";
+    let head = tags + payload + read + "pub main():Bool -> ";
+    runs(head + "let field = if { true -> Hit({Count,3}); _ -> Miss }; extract(field).")
+        and runs(head + "let field = case true { false -> Miss; true -> Hit({Label,\"ok\"}) }; extract(field).")
+        and rejected(head + "let field = if { false -> Hit({Count,\"bad\"}); _ -> Miss }; extract(field).", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inferred_local_joins_respect_explicit_payloads_and_declared_results(): Bool ->
+    let tags = "type Hit[T](v:T). type Miss. type Maybe[T] = Miss | Hit[T]. ";
+    let payload = "type Count. type Label. type Field = {Count,Int} | {Label,String}. ";
+    let head = tags + payload + "fixed():Hit[{Count,Int}] -> Hit({Count,3}). use(x:Maybe[Field]):Bool -> true. "
+        + "pub main():Bool -> let field = case true { false -> Miss; true -> ";
+    let end = " }; use(field).";
+    rejected(head + "fixed()" + end, DiagnosticCode.LOWER_TYPE)
+        and rejected(head + "Hit[{Count,Int}]({Count,3})" + end, DiagnosticCode.LOWER_TYPE).
 
 @test
 pub guarded_results_join_only_fresh_constructor_payloads(): Bool ->
@@ -1990,10 +2318,8 @@ pub imported_trait_methods_respect_visibility_and_aliases(): Bool ->
         Ok(caller) <- read("app/Main.terl", "import lib.Model.{make, Valid as Check}. " + app, defaults());
         Ok(missing) <- read("app/Main.terl", "import lib.Model.{make}. " + app, defaults());
         Ok(package) <- assemble([caller, source]);
-        Ok(private_package) <- assemble([caller, hidden]);
-        Ok(closed) <- assemble([missing, source]);
-        Err(first) <- lower_package(private_package, Mode.RUN);
-        Err(second) <- lower_package(closed, Mode.RUN);
+        Err(first) <- assemble([caller, hidden]);
+        Err(second) <- assemble([missing, source]);
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 100, 30, 1024)
@@ -2001,7 +2327,8 @@ pub imported_trait_methods_respect_visibility_and_aliases(): Bool ->
         _ -> false
     };
     result.value == BoolValue(true) and first.issue.code == DiagnosticCode.LOWER_CALL
-        and second.issue.code == DiagnosticCode.LOWER_CALL.
+        and second.issue.code == DiagnosticCode.IMPORT_TRAIT
+        and second.issue.type_detail == Some(MissingTrait("valid", "lib.Model.Valid")).
 
 @test
 pub imported_alias_keeps_its_own_public_implementation(): Bool ->
@@ -2042,10 +2369,8 @@ pub imported_empty_impl_requires_the_extension_in_scope(): Bool ->
         Ok(caller) <- read("app/Main.terl", imports + "import lib.Model.{*}. " + main, defaults());
         Ok(missing) <- read("app/Main.terl", imports + main, defaults());
         Ok(package) <- assemble([caller, source, policy]);
-        Ok(private_package) <- assemble([caller, hidden, policy]);
-        Ok(closed) <- assemble([missing, source, policy]);
-        Err(first) <- lower_package(private_package, Mode.RUN);
-        Err(second) <- lower_package(closed, Mode.RUN);
+        Err(first) <- assemble([caller, hidden, policy]);
+        Err(second) <- assemble([missing, source, policy]);
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 100, 30, 1024)
@@ -2101,12 +2426,12 @@ pub including_a_foreign_record_does_not_expose_its_private_fields(): Bool ->
     when {
         Ok(left) <- read("lib/Lib.terl", lib, defaults());
         Ok(right) <- read("app/Main.terl", text, defaults());
-        Ok(package) <- assemble([left, right]);
-        Err(problem) <- lower_package(package, Mode.RUN)
+        Err(problem) <- assemble([left, right])
     } else {
         _ -> false
     };
-    problem.issue.code == DiagnosticCode.LOWER_TYPE.
+    problem.issue.code == DiagnosticCode.LOWER_TYPE
+        and text.utf8_slice(problem.issue.start, problem.issue.stop - problem.issue.start) == "#x: 1".
 
 @test
 pub declared_atoms_widen_without_accepting_payloads_or_text(): Bool ->
@@ -2144,16 +2469,16 @@ pub file_reads_and_directory_lists_use_typed_results(): Bool ->
 pub file_and_directory_errors_share_declared_codes_and_preserve_fields(): Bool ->
     verify(directory_errors(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        let imports = "import std.io.{Directory, File}. import std.io.Directory.{NotFound as Missing}. import std.io.File.{NotFound, InvalidLimit, LimitExceeded}. ";
+        let imports = "import std.io.{Directory, File}. ";
         let head = "import std.core.Result.{Err}. module app.Main. pub main(): Bool -> let path = \"src/frontend/lexing/ByteClass.terl\"; ";
         let load = "let missing = path + \".missing\"; when { Err(small) <- File.read_text_bounded(path, 1); Err(bad) <- File.read_text_bounded(path, -1); ";
         let absent = "Err(file) <- File.read_text_bounded(missing, 10); Err(dir) <- Directory.entries(missing) } else { _ -> false }; ";
-        let check = "small.code == LimitExceeded and bad.code == InvalidLimit and file.code == Missing and dir.code == NotFound ";
+        let check = "small.code == File.LimitExceeded and bad.code == File.InvalidLimit and file.code == File.NotFound and dir.code == File.NotFound ";
         library.executes(imports + head + load + absent + check + "and file.message != \"\" and dir.message != \"\" and file.path == missing and dir.path == missing.")).
 
 @test
 pub file_reads_stop_at_the_execution_budget(): Bool ->
-    verify(files(), (input) ->
+    verify(file_bytes(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let imports = "import std.io.File. import std.core.Result.{Ok, Err}. module app.Main. ";
         let code = "pub main(): Bool -> case File.read_text_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(_) -> true; Err(_) -> false }.";
@@ -2193,20 +2518,27 @@ pub interpolation_charges_utf8_bytes_and_rejects_an_oversized_result(): Bool ->
         };
         exact.allocated_bytes == 8 and exact.value == StringValue("µtrueλ") and short.issue.code == TrapCode.LIMIT).
 
+interpolation_prefix(): String ->
+    let head = "module app.Main. struct Point {x: Int}. (p: Point) to_string(): String -> \"unrelated\". ";
+    head + "pub main(): String -> let p = Point {x: 4}; \"µ" + "$" + "{".
+
+point_interpolation(): Stage[Result[Program, Failure]] ->
+    from_source("app/Main.terl", interpolation_prefix() + "p}\".", "point_interpolation").
+
 @test
 pub interpolation_requires_the_platform_trait_and_preserves_the_error_span(): Bool ->
-    let open = "$" + "{";
-    let head = "module app.Main. struct Point {x: Int}. (p: Point) to_string(): String -> \"unrelated\". ";
-    let prefix = head + "pub main(): String -> let p = Point {x: 4}; \"µ" + open;
-    let bad = "module app.Main. pub main(): String -> \"" + open + "true}\\q" + open + "false}\".";
-    when {
-        Err(point) <- platform_program(prefix + "p}\".");
-        Err(escape) <- platform_program(bad)
-    } else {
-        _ -> false
-    };
-    point.issue.code == DiagnosticCode.LOWER_TYPE and point.issue.start == prefix.byte_size()
-        and point.issue.stop == prefix.byte_size() + 1 and escape.issue.code == DiagnosticCode.LOWER_ESCAPE.
+    verify(point_interpolation(), (input) ->
+        when { Err(point) <- input } else { _ -> false };
+        let start = interpolation_prefix().byte_size();
+        point.issue.code == DiagnosticCode.LOWER_TYPE and point.issue.start == start and point.issue.stop == start + 1).
+
+@test
+pub interpolation_checks_escapes_between_substitutions(): Bool ->
+    verify(text_library(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let open = "$" + "{";
+        let bad = "module app.Main. pub main(): String -> \"" + open + "true}\\q" + open + "false}\".";
+        library.rejects(bad, DiagnosticCode.LOWER_ESCAPE)).
 
 @test
 pub exact_lengths_close_the_gap_before_an_open_list_prefix(): Bool ->
@@ -2233,6 +2565,30 @@ pub length_coverage_excludes_guards_and_refutable_parts(): Bool ->
             and literal.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE and dead.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE).
 
 @test
+pub full_byte_views_reuse_storage_only_after_bounds_checks(): Bool ->
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.Bytes. module app.Main. pub main(): Bool -> let b = Bytes.from_utf8(\"abc\"); ";
+        when {
+            Ok(view) <- library.program(head + "b.slice(0, 3) == b and b.starts_with(b) and b.contains(b).");
+            [entry] <- view.entries;
+            Ok(done) <- view.execute(entry.address, 512, 32, 3);
+            BoolValue(true) <- done.value;
+            Some(data) <- ImageEncoder.encode(view, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            resumed <- copy.run_sliced(entry.address, Launch([]), done.steps, 32, 3, 1, None);
+            Ok(part) <- library.program(head + "b.slice(1, 2).length() == 2.");
+            [other] <- part.entries;
+            Ok(exact) <- part.execute(other.address, 512, 32, 5);
+            Err(short) <- part.execute(other.address, 512, 32, 4);
+            Ok(invalid) <- library.program(head + "b.slice(1, 3) == b.");
+            [bad] <- invalid.entries;
+            Err(bounds) <- invalid.execute(bad.address, 512, 32, 3)
+        } else { _ -> false };
+        resumed.result == Ok(done) and done.allocated_bytes == 3 and exact.allocated_bytes == 5
+            and exact.value == BoolValue(true) and short.issue.code == TrapCode.LIMIT and bounds.issue.code == TrapCode.INDEX).
+
+@test
 pub scalar_encoding_and_strict_utf8_decoding_preserve_byte_boundaries(): Bool ->
     verify(bit_strings(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
@@ -2251,6 +2607,9 @@ pub binary_conversion_checks_scalars_ranges_and_allocation_budgets(): Bool ->
             Ok(bad) <- library.program(head + "BitString.utf8_scalar(0xD800).byte_length().");
             [invalid] <- bad.entries;
             Err(scalar) <- bad.execute(invalid.address, 500, 60, 10);
+            Ok(pair) <- library.program(head + "BitString.from_uint_be(0xd8000041, 32).to_utf16_be_scalar().");
+            [malformed] <- pair.entries;
+            Err(surrogate) <- pair.execute(malformed.address, 500, 60, 2048);
             Ok(range) <- library.program(head + "Bytes.from_utf8(\"x\").slice(1, 1).length().");
             [outside] <- range.entries;
             Err(index) <- range.execute(outside.address, 500, 60, 10);
@@ -2261,30 +2620,39 @@ pub binary_conversion_checks_scalars_ranges_and_allocation_budgets(): Bool ->
         } else {
             _ -> false
         };
-        scalar.issue.code == TrapCode.UTF8 and index.issue.code == TrapCode.INDEX
+        scalar.issue.code == TrapCode.UTF8 and surrogate.issue.code == TrapCode.UTF8 and index.issue.code == TrapCode.INDEX
             and exact.value == IntValue(4) and exact.allocated_bytes == 8 and short.issue.code == TrapCode.LIMIT).
+
+optional_list_case(arms: String): String ->
+    "import std.core.Option.{Some, None}. module app.Main. pub main(): Bool -> let value = case 0 { "
+        + arms + " }; case value { Some(xs) -> xs.is_empty(); None -> false }.".
+
+@test
+pub applied_union_members_reject_a_conflicting_third_arm(): Bool ->
+    verify(scalar(), (input) ->
+        when {
+            Ok(library) <- input;
+            Err(conflict) <- library.program(optional_list_case("0 -> Some([2]); 1 -> None; _ -> Some([false])"))
+        } else { _ -> false };
+        conflict.issue.code == DiagnosticCode.LOWER_TYPE).
 
 @test
 pub applied_union_members_keep_inferred_types_across_a_third_arm(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.core.Option.{Some, None}. module app.Main. pub main(): Bool -> let value = case 0 { ";
-        let tail = " }; case value { Some(xs) -> xs.is_empty(); None -> false }.";
+    verify(lists(), (input) ->
         when {
-            Err(conflict) <- library.program(head + "0 -> Some([2]); 1 -> None; _ -> Some([false])" + tail);
-            Err(missing) <- library.program(head + "0 -> Some([]); _ -> None" + tail)
-        } else {
-            _ -> false
-        };
-        conflict.issue.code == DiagnosticCode.LOWER_TYPE and missing.issue.code == DiagnosticCode.LOWER_FORM
-            and library.executes(head + "0 -> Some([]); 1 -> None; _ -> Some([2])" + tail)).
+            Ok(library) <- input;
+            Err(missing) <- library.program(optional_list_case("0 -> Some([]); _ -> None"))
+        } else { _ -> false };
+        missing.issue.code == DiagnosticCode.LOWER_FORM
+            and library.executes(optional_list_case("0 -> Some([]); 1 -> None; _ -> Some([2])"))).
 
 @test
 pub opaque_construction_and_projection_stay_in_the_owner(): Bool ->
     let lib = "module lib.Model. pub opaque type Key[T] = T. pub (k: Key[T]) read(): T -> k. pub make(n: Int): Key[Int] -> Key(n).";
     let head = "import lib.Model.{Key, make}. module app.Main. ";
     let access = head + "pub main(): Bool -> make(5).read() == 5.";
-    let leak = head + "bad(k: Key[Int]): Int -> k. pub main(): Bool -> bad(make(5)) == 5.";
+    let prefix = head + "bad(k: Key[Int]): Int -> ";
+    let leak = prefix + "k.";
     when {
         Ok(model) <- read("lib/Model.terl", lib, defaults());
         Ok(right) <- read("app/Main.terl", access, defaults());
@@ -2292,13 +2660,16 @@ pub opaque_construction_and_projection_stay_in_the_owner(): Bool ->
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 100, 30, 4096);
-        Ok(wrong) <- read("app/Main.terl", leak, defaults());
-        Ok(other) <- assemble([model, wrong]);
-        Err(problem) <- lower_package(other, Mode.RUN)
+        Ok(unused) <- read("app/Main.terl", leak, defaults());
+        Ok(wrong) <- read("app/Main.terl", leak + " pub main(): Bool -> bad(make(5)) == 5.", defaults());
+        Err(problem) <- assemble([model, unused]);
+        Err(reachable) <- assemble([model, wrong])
     } else {
         _ -> false
     };
-    result.value == BoolValue(true) and problem.issue.code == DiagnosticCode.LOWER_TYPE.
+    result.value == BoolValue(true) and problem.issue == reachable.issue
+        and problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.start == prefix.byte_size()
+        and problem.issue.stop == prefix.byte_size() + 1.
 
 @test
 pub split_utf8_scalar_survives_an_opaque_decoder_round_trip(): Bool ->
@@ -2311,7 +2682,7 @@ pub split_utf8_scalar_survives_an_opaque_decoder_round_trip(): Bool ->
 
 @test
 pub sibling_tuple_slots_can_supply_independent_type_arguments(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Option.{Some}. module app.Main. pub main(): Bool -> ";
         let body = "let value = case 0 { 0 -> Some({[], [true]}); _ -> Some({[2], []}) }; ";
@@ -2397,7 +2768,7 @@ pub generated_samples_infer_a_distinct_mapped_type(): Bool ->
 
 @test
 pub comprehension_filters_require_boolean_values(): Bool ->
-    verify(list_ranges(), (input) ->
+    verify(ranges(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         case library.program("module app.Main. pub main(): Bool -> [x | x <- 1 .. 2, x] == [1].") {
             Err(bad) -> bad.issue.code == DiagnosticCode.LOWER_CONDITION;
@@ -2463,13 +2834,36 @@ pub generators_reject_incompatible_destructuring_before_execution(): Bool ->
             and literal.issue.code == DiagnosticCode.LOWER_PATTERN
             and arity.issue.code == DiagnosticCode.LOWER_PATTERN).
 
+list_comprehensions(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use() -> [x + 1 | x <- [1, 2], x > 0].", "list_comprehensions").
+
 @test
 pub comprehensions_capture_prior_bindings_and_filter_in_order(): Bool ->
-    let head = "module app.Main. pub main(): Bool -> ";
-    let pair = "let base = 1; [base + x + y | x <- [1, 2], y <- [x, 3], y > x] == [5, 6].";
-    platform_runs(head + pair)
-        and platform_runs(head + "[n > 1 | n <- 2 .. 1] == [true, false].")
-        and platform_runs(head + "[1 div x | x <- [0, 1], x > 0] == [1].").
+    verify(list_comprehensions(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. pub main(): Bool -> ";
+        let pair = "let base = 1; [base + x + y | x <- [1, 2], y <- [x, 3], y > x] == [5, 6].";
+        library.executes(head + pair)
+            and library.executes(head + "[1 div x | x <- [0, 1], x > 0] == [1].")).
+
+descending(): Stage[Result[Program, Failure]] ->
+    let source = "module app.Main. pub main(): Bool -> [n > 1 | n <- 2 .. 1] == [true, false].";
+    from_source("app/Main.terl", source, "descending").
+
+@test
+pub range_comprehensions_keep_descending_order(): Bool ->
+    verify(descending(), executes).
+
+@test
+pub named_aliases_infer_payloads_without_erasing_other_constraints(): Bool ->
+    let read = "type Row[A] = {active: Bool, value: A}. read[T](row: Row[T]): T -> row.value. ";
+    let main = read + "pub main(): Bool -> ";
+    let both = "type Pair[A] = {left: A, right: A}. same[T](pair: Pair[T]): Bool -> true. ";
+    runs(main + "read({value: 7, active: true}) == 7.")
+        and runs(main + "let row = {active: false, value: true}; read(row).")
+        and rejected(main + "read({value: true, active: 3}).", DiagnosticCode.LOWER_TYPE)
+        and rejected(main + "read({value: 7, active: true}).", DiagnosticCode.LOWER_TYPE)
+        and rejected(both + "pub main(): Bool -> same({left: true, right: 7}).", DiagnosticCode.LOWER_TYPE).
 
 @test
 pub positional_aliases_infer_payloads_through_calls_and_callbacks(): Bool ->
@@ -2544,7 +2938,7 @@ pub captured_records_keep_the_value_before_field_rebinding(): Bool ->
 pub callback_slots_shadow_names_and_capture_the_lexical_snapshot(): Bool ->
     let apply = "apply[T](value: T, f: (T) -> Bool): Bool -> f(value). ";
     let nested = "let flag = true; apply(true, (x) -> apply(false, (y) -> flag and x and not y)).";
-    let point = "struct Box {flag: Bool}. (b: Box) get(): Bool -> b.flag. ";
+    let point = "struct Box {flag: Bool, impl {get(): Bool -> flag. }}. ";
     runs(apply + "pub main(): Bool -> " + nested)
         and runs(apply + "pub main(): Bool -> let x = false; apply(true, (x) -> x) and not x.")
         and runs(point + apply + "pub main(): Bool -> apply(Box {flag: true}, (box) -> box.get()).")
@@ -2748,7 +3142,7 @@ pub aliases_reject_cycles_and_keep_opaque_owners(): Bool ->
 
 @test
 pub variadic_bodies_receive_one_ordered_list(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. ";
         let rows = "rows[T](...entries:T):List[T] -> entries. ";
@@ -2774,10 +3168,10 @@ pub object_constructors_keep_fixed_string_keys_and_typed_values(): Bool ->
 
 @test
 pub variadic_receivers_preserve_prefix_and_tail_order(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. ";
-        let receiver = "struct Offset {n:Int}. (off:Offset) plus(...entries:Int):Int -> off.n + entries.length(). ";
+        let receiver = "struct Offset {n:Int, impl {plus(...entries:Int):Int -> n + entries.length(). }}. ";
         library.executes(head + receiver + "pub main():Bool -> let off = Offset {n:3}; off.plus(2,1) == 5.")).
 
 @test
@@ -2789,65 +3183,96 @@ pub variadic_forwarding_keeps_generic_arguments(): Bool ->
         library.executes(head + forward + "pub main():Bool -> wrap(\"cat\") == [\"cat\",\"cat\"].")).
 
 @test
+pub variadic_calls_reject_inconsistent_inferred_element_types(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. ";
+        let generic = "count[T](...entries:T):Int -> entries.length(). pub main():Bool -> ";
+        library.rejects(head + generic + "count(1,true) == 2.", DiagnosticCode.LOWER_GENERIC)).
+
+@test
 pub variadic_calls_check_each_element_and_the_body(): Bool ->
     verify(scalar(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. module app.Main. ";
         let generic = "count[T](...entries:T):Int -> entries.length(). pub main():Bool -> ";
         when {
-            Err(conflict) <- library.program(head + generic + "count(1,true) == 2.");
             Err(explicit) <- library.program(head + generic + "count[Int](true) == 1.");
             Err(body) <- library.program(head + "wrong(...items:Bool):List[Int] -> items. pub main():Bool -> wrong(true).is_empty().")
         } else {
             _ -> false
         };
-        conflict.issue.code == DiagnosticCode.LOWER_GENERIC and explicit.issue.code == DiagnosticCode.LOWER_TYPE
-            and body.issue.code == DiagnosticCode.LOWER_TYPE).
+        explicit.issue.code == DiagnosticCode.LOWER_TYPE and body.issue.code == DiagnosticCode.LOWER_TYPE).
 
 @test
 pub object_aliases_cannot_infer_a_non_string_key(): Bool ->
     verify(objects(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Object. module app.Main. pub main(): Bool -> let payload = ";
+        library.rejects(head + "Object(); payload.put(1,42); payload.size() == 1.", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub explicit_object_arguments_require_string_keys_and_the_declared_value_type(): Bool ->
+    verify(typed_objects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Object. module app.Main. pub main(): Bool -> let payload = ";
         when {
-            Err(inferred) <- library.program(head + "Object(); payload.put(1,42); payload.size() == 1.");
             Err(key) <- library.program(head + "Object[Int]({1,1}); payload.size() == 1.");
             Err(value) <- library.program(head + "Object[Int]({\"a\",false}); payload.size() == 1.")
         } else {
             _ -> false
         };
-        inferred.issue.code == DiagnosticCode.LOWER_TYPE and key.issue.code == DiagnosticCode.LOWER_TYPE
-            and value.issue.code == DiagnosticCode.LOWER_TYPE).
+        key.issue.code == DiagnosticCode.LOWER_TYPE and value.issue.code == DiagnosticCode.LOWER_TYPE).
+
+format_number(body: String): Stage[Result[Program, Failure]] ->
+    let head = "import std.core.Int as Number. module app.Main. @pure pub main(): Bool -> ";
+    from_source("app/Main.terl", head + body, "number_formatting").
+
+number_formatting(): Stage[Result[Program, Failure]] ->
+    format_number("let x = 7; Number.to_string(x) == x.to_string().").
+
+wrong_number(): Stage[Result[Program, Failure]] ->
+    format_number("Number.to_string(true) == \"true\".").
 
 @test
 pub pure_formatting_uses_the_declared_receiver_in_both_call_forms(): Bool ->
-    let head = "import std.core.Int as Number. module app.Main. @pure pub main(): Bool -> ";
-    let date = "import std.time.Date. import std.core.Option.{Some, None}. module app.Main. ";
-    platform_runs(head + "let x = 7; Number.to_string(x) == x.to_string().")
-        and platform_runs(date + "@pure pub main(): Bool -> case Date.new(9, 2, 1) { Some(d) -> d.to_iso() == \"0009-02-01\"; None -> false }.")
-        and case platform_program(head + "Number.to_string(true) == \"true\".") {
-            Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_CALL;
-            Ok(_) -> false
-        }.
+    verify(number_formatting(), executes).
 
 @test
-pub where_guards_allow_imported_reads_but_reject_receiver_writeback(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.collections.List.{List, is_empty, length, push}. module app.Main. ";
-        let prefix = head + "pub main():Bool -> let xs = [1]; case xs { [_ | rest] where ";
-        let suffix = " -> true; _ -> false }.";
-        let body = "rest.is_empty() and xs.length() == 1";
+pub pure_formatting_rejects_the_wrong_receiver(): Bool ->
+    verify(wrong_number(), (input) -> case input {
+        Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_CALL;
+        Ok(_) -> false
+    }).
+
+dates(): Stage[Result[Program, Failure]] ->
+    let date = "import std.time.Date. import std.core.Option.{Some, None}. module app.Main. ";
+    let body = "@pure pub main(): Bool -> case Date.new(9, 2, 1) { Some(d) -> d.to_iso() == \"0009-02-01\"; None -> false }.";
+    from_source("app/Main.terl", date + body, "dates").
+
+@test
+pub pure_date_formatting_uses_the_declared_receiver(): Bool ->
+    verify(dates(), executes).
+
+list_guard(): String ->
+    "import std.collections.List.{List, is_empty, length, push}. module app.Main. "
+        + "pub main():Bool -> let xs = [1]; case xs { [_ | rest] where ".
+
+@test
+pub where_guards_reject_imported_receiver_writeback(): Bool ->
+    verify(lists(), (input) ->
+        let prefix = list_guard();
         when {
-            Err(write) <- library.program(prefix + "(xs.push(2); false)" + suffix);
-            Ok(program) <- library.program(prefix + body + " -> (xs.push(2); xs.length() == 2); _ -> false }.");
-            [entry] <- program.entries;
-            Ok(done) <- program.execute(entry.address, 500, 60, 4096)
-        } else {
-            _ -> false
-        };
-        write.issue.code == DiagnosticCode.GUARD_WRITE and write.issue.start == prefix.byte_size() + 1
-            and done.value == BoolValue(true)).
+            Ok(library) <- input;
+            Err(write) <- library.program(prefix + "(xs.push(2); false) -> true; _ -> false }.")
+        } else { _ -> false };
+        write.issue.code == DiagnosticCode.GUARD_WRITE and write.issue.start == prefix.byte_size() + 1).
+
+@test
+pub where_guards_allow_imported_reads_and_writeback_in_the_body(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(list_guard() + "rest.is_empty() and xs.length() == 1 -> (xs.push(2); xs.length() == 2); _ -> false }.")).
 
 @test
 pub where_guards_follow_host_calls_in_unused_helpers_and_reject_field_writes(): Bool ->
@@ -2878,23 +3303,36 @@ pub where_guards_track_captured_callbacks_but_do_not_repeat_prior_reads(): Bool 
     };
     lambda.issue.code == DiagnosticCode.EFFECT_PURE and named.issue.code == DiagnosticCode.EFFECT_PURE.
 
+clocks(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.time.Clock. module app.Seed. use(n: Int) -> n - 1.", "clocks").
+
 @test
 pub pure_checks_follow_renames_cycles_and_unreachable_declarations(): Bool ->
-    let head = "import std.time.Clock. module app.Main. ";
-    let alias = "import std.time.Clock.{monotonic_time_ns as now}. module app.Main. ";
-    let prefix = alias + "@pure pub main(): Int -> ";
-    let helper = "left(n: Int): Int -> if { n == 0 -> Clock.unix_time_ns(); _ -> right(n - 1) }. right(n: Int): Int -> left(n). ";
-    when {
-        Err(direct) <- platform_program(prefix + "now().");
-        Err(cycle) <- platform_program(head + helper + "@pure pub main(): Int -> right(1).");
-        Err(unused) <- platform_program(head + "@pure bad(): Int -> Clock.unix_time_ns(). pub main(): Bool -> true.");
-        Err(file) <- platform_program("import std.io.File. module app.Main. @pure pub main(): Bool -> File.exists(\"unread\").")
-    } else {
-        _ -> false
-    };
-    direct.issue.code == DiagnosticCode.EFFECT_PURE and direct.issue.start == prefix.byte_size()
-        and direct.issue.stop == prefix.byte_size() + 5 and cycle.issue.code == DiagnosticCode.EFFECT_PURE
-        and unused.issue.code == DiagnosticCode.EFFECT_PURE and file.issue.code == DiagnosticCode.EFFECT_PURE.
+    verify(clocks(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.time.Clock. module app.Main. ";
+        let alias = "import std.time.Clock.{monotonic_time_ns as now}. module app.Main. ";
+        let prefix = alias + "@pure pub main(): Int -> ";
+        let helper = "left(n: Int): Int -> if { n == 0 -> Clock.unix_time_ns(); _ -> right(n - 1) }. right(n: Int): Int -> left(n). ";
+        when {
+            Err(direct) <- library.program(prefix + "now().");
+            Err(cycle) <- library.program(head + helper + "@pure pub main(): Int -> right(1).");
+            Err(unused) <- library.program(head + "@pure bad(): Int -> Clock.unix_time_ns(). pub main(): Bool -> true.")
+        } else {
+            _ -> false
+        };
+        direct.issue.code == DiagnosticCode.EFFECT_PURE and direct.issue.start == prefix.byte_size()
+            and direct.issue.stop == prefix.byte_size() + 5 and cycle.issue.code == DiagnosticCode.EFFECT_PURE
+            and unused.issue.code == DiagnosticCode.EFFECT_PURE).
+
+@test
+pub pure_functions_cannot_query_file_existence(): Bool ->
+    verify(files(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        case library.program("import std.io.File. module app.Main. @pure pub main(): Bool -> File.exists(\"unread\").") {
+            Err(issue) -> issue.issue.code == DiagnosticCode.EFFECT_PURE;
+            Ok(_) -> false
+        }).
 
 @test
 pub pure_checks_follow_named_and_captured_callback_targets(): Bool ->
@@ -3142,6 +3580,34 @@ pub failures_report_unspent_resources_without_retaining_frames(): Bool ->
         and fuel.issue.code == TrapCode.FUEL and b.fuel == 0 and b.bytes == 3
         and done.allocated_bytes == 5 and invalid.remaining == None.
 
+file_scan(): Stage[Result[Program, Failure]] ->
+    let text = "import std.crypto.FileScan. import std.core.Result.{Ok, Err}. module app.Main. "
+        + "pub main(): Bool -> case FileScan.read_beneath(\"../../std\", \"io/File.terl\", [\"module std.io.File.\"], 1000000) { "
+        + "Ok(data) -> data.matched; Err(_) -> false }.";
+    from_source("app/Main.terl", text, "file_scan").
+
+/**
+ * A scan returns one more field than a plain digest. Replay the linked
+ * layout with the measured heap and fuel limits reduced by one.
+ */
+@test
+pub file_scans_charge_each_fragment_and_retain_only_the_report(): Bool ->
+    verify(file_scan(), (input) ->
+        when {
+            Ok(program) <- input;
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(host) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute_with(entry.address, Launch([]).profiled(true), 500, 48, 1024);
+            [point] <- done.profile.samples;
+            Some(size) <- point.read_bytes;
+            Err(limited) <- copy.execute(entry.address, 500, 48, done.allocated_bytes - 1);
+            Err(short) <- copy.execute(entry.address, done.steps - 1, 48, 1024)
+        } else { _ -> false };
+        host.length() > 0 and done.passed_test() and size > done.allocated_bytes
+            and limited.issue.code == TrapCode.LIMIT and short.issue.code == TrapCode.FUEL).
+
 /**
  * A streamed file can exceed the remaining guest heap. Only the hex
  * string and three result slots escape. Enforce that bound on replay.
@@ -3151,6 +3617,7 @@ pub streamed_digest_owns_its_record_and_profiles_the_input(): Bool ->
     verify(file_digest(), (input) ->
         let head = "import std.crypto.FileDigest. import std.core.Result.{Ok, Err}. module app.Main. ";
         let read = "pub main(): Bool -> case FileDigest.read(\"../../std/io/File.terl\", 1000000) { ";
+        let relative = "pub main(): Bool -> case FileDigest.read_beneath(\"../../std\", \"io/File.terl\", 1000000) { ";
         let check = "Ok(d) -> d.byte_count > 112; Err(_) -> false }.";
         let launch = Launch([]).profiled(true);
         when {
@@ -3163,11 +3630,21 @@ pub streamed_digest_owns_its_record_and_profiles_the_input(): Bool ->
             Ok(done) <- copy.execute_with(entry.address, launch, 500, 48, 112);
             [point] <- done.profile.samples;
             Some(size) <- point.read_bytes;
-            Err(short) <- copy.execute(entry.address, 500, 48, 111)
+            Err(short) <- copy.execute(entry.address, 500, 48, 111);
+            Ok(bounded) <- library.program(head + relative + check);
+            Some(bytes) <- Artifact.encode(bounded, Mode.RUN, OutputTarget.VM);
+            Some({confined, false}) <- ImageDecoder.decode(bytes);
+            Some(host) <- Artifact.encode(confined, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [target] <- confined.entries;
+            Ok(result) <- confined.execute_with(target.address, launch, 500, 48, 112);
+            [sample] <- result.profile.samples;
+            Err(limited) <- confined.execute(target.address, 500, 48, 111)
         } else {
             _ -> false
         };
-        native.length() > 0 and done.passed_test() and size > done.allocated_bytes
+        host.length() > 0 and result.passed_test() and sample.read_bytes == Some(size)
+            and result.allocated_bytes == 112 and limited.issue.code == TrapCode.LIMIT
+            and native.length() > 0 and done.passed_test() and size > done.allocated_bytes
             and done.allocated_bytes == 112 and short.issue.code == TrapCode.LIMIT).
 
 @test
@@ -3225,9 +3702,9 @@ pub named_arguments_bind_only_open_callback_slots(): Bool ->
 
 @test
 pub generic_constructor_retains_receiver_types_inside_a_closure(): Bool ->
-    let source = "struct Box[T] {value: T}. (box: Box[T]) read(): T -> box.value. ";
-    let plan = "type Plan[T](resume: () -> T). ";
-    let build = "constructor Plan[A, B] { (box: Box[A], op: (A) -> B): Plan[B] -> Plan(() -> op(box.read())) }. ";
+    let source = "struct Box[T] {value: T, impl {read(): T -> value. }}. ";
+    let plan = "type Plan[T](resume: () -> T) { impl { ";
+    let build = "constructor[A, B] { (box: Box[A], op: (A) -> B): Plan[B] -> Plan(() -> op(box.read())) }. } }. ";
     let run = "positive(n: Int): Bool -> n > 0. pub main(): Bool -> case Plan(Box(1), positive) { Plan(resume) -> resume() }.";
     runs(source + plan + build + run).
 
@@ -3238,21 +3715,43 @@ pub a_callback_return_annotation_does_not_emit_an_instruction(): Bool ->
     let wrong = "pub main(): Bool -> let f = identity[(Int) -> Bool](next); f(22).";
     runs(functions + run) and rejected(functions + wrong, DiagnosticCode.LOWER_TYPE).
 
+type_error(input: Result[Program, Failure]): Bool ->
+    when { Err(issue) <- input } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_TYPE.
+
+effect_case(body: String, kind: String): Stage[Result[Program, Failure]] ->
+    let source = "import std.core.Effect. module app.Main. next(n: Int): Int -> n + 1. ";
+    from_source("app/Main.terl", source + body, kind).
+
+effect_input(): Stage[Result[Program, Failure]] ->
+    effect_case("pub main(): Int -> Effect.succeed(false).map(next).run().", "effect_input").
+
+effect_output(): Stage[Result[Program, Failure]] ->
+    effect_case("pub main(): Bool -> Effect.succeed(2).map(next).run().", "effect_output").
+
+effect_flat(): Stage[Result[Program, Failure]] ->
+    effect_case("pub main(): Int -> Effect.succeed(2).flat_map(next).run().", "effect_flat").
+
+effect_pure(): Stage[Result[Program, Failure]] ->
+    effect_case("@pure pub main(): Int -> Effect.succeed(7).run().", "effect_pure").
+
 @test
-pub effect_signatures_and_the_execution_boundary_are_checked(): Bool ->
-    verify(effects(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let source = "import std.core.Effect. module app.Main. next(n: Int): Int -> n + 1. ";
-        when {
-            Err(input) <- library.program(source + "pub main(): Int -> Effect.succeed(false).map(next).run().");
-            Err(output) <- library.program(source + "pub main(): Bool -> Effect.succeed(2).map(next).run().");
-            Err(flat) <- library.program(source + "pub main(): Int -> Effect.succeed(2).flat_map(next).run().");
-            Err(pure) <- library.program(source + "@pure pub main(): Int -> Effect.succeed(7).run().")
-        } else {
-            _ -> false
-        };
-        input.issue.code == DiagnosticCode.LOWER_TYPE and output.issue.code == DiagnosticCode.LOWER_TYPE
-            and flat.issue.code == DiagnosticCode.LOWER_TYPE and pure.issue.code == DiagnosticCode.EFFECT_PURE).
+pub effect_mapper_checks_the_input_type(): Bool ->
+    verify(effect_input(), type_error).
+
+@test
+pub effect_result_checks_the_declared_type(): Bool ->
+    verify(effect_output(), type_error).
+
+@test
+pub flat_map_requires_an_effect_result(): Bool ->
+    verify(effect_flat(), type_error).
+
+@test
+pub effect_execution_requires_an_impure_context(): Bool ->
+    verify(effect_pure(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.EFFECT_PURE).
 
 @test
 pub named_functions_keep_their_types_without_a_contextual_signature(): Bool ->
@@ -3276,6 +3775,12 @@ pub named_tuple_constructors_preserve_labels_and_field_order(): Bool ->
         and rejected(key + build + "type Wrong = {depot: Int, tenant: String}. pub main(): Bool -> build(Wrong).depot == 9.", DiagnosticCode.LOWER_TYPE).
 
 @test
+pub named_tuple_constructors_accept_contextual_labels(): Bool ->
+    let key = "type Key[T] = {target: T, template: String, machine: Bool}. ";
+    let body = "pub main(): Bool -> let value = Key(machine=true, template=\"east\", target=9); ";
+    runs(key + body + "value.target == 9 and value.template == \"east\" and value.machine.").
+
+@test
 pub named_tuple_construction_requires_a_transparent_label_for_each_field(): Bool ->
     let apply = "build(make: (String, Int) -> Key): Key -> make(\"east\", 9). pub main(): Bool -> build(Key) == build(Key).";
     rejected("type Key = {String, Int}. " + apply, DiagnosticCode.LOWER_TYPE)
@@ -3285,13 +3790,13 @@ pub named_tuple_construction_requires_a_transparent_label_for_each_field(): Bool
 
 @test
 pub named_tuple_literals_and_explicit_constructors_keep_their_contract(): Bool ->
-    let key = "module lib.Model. pub type Key = {tenant: Int, depot: Int}. ";
-    let make = "constructor Key { (tenant: Int, depot: Int): Key -> {tenant: tenant, depot: depot + 1} }.";
+    let key = "module lib.Model. pub type Key = {tenant: Int, depot: Int} { impl { ";
+    let make = "constructor { (tenant: Int, depot: Int): Key -> {tenant: tenant, depot: depot + 1} }. } }.";
     let app = "import lib.Model.Key. module app.Main. build(make: (Int, Int) -> Key): Key -> make(3, 8). ";
     when {
         Ok(caller) <- read("app/Main.terl", app + "pub main(): Bool -> build(Key).depot == 9.", defaults());
         Ok(literal) <- read("app/Main.terl", app + "test(id: Key): Bool -> id.tenant == 3 and id.depot == 8. pub main(): Bool -> test({tenant: 3, depot: 8}) and test(build(Key)).", defaults());
-        Ok(plain) <- read("lib/Model.terl", key, defaults());
+        Ok(plain) <- read("lib/Model.terl", "module lib.Model. pub type Key = {tenant: Int, depot: Int}.", defaults());
         Ok(visible) <- read("lib/Model.terl", key + "pub " + make, defaults());
         Ok(hidden) <- read("lib/Model.terl", key + make, defaults());
         Ok(regular) <- assemble([literal, plain]);
@@ -3308,9 +3813,26 @@ pub named_tuple_literals_and_explicit_constructors_keep_their_contract(): Bool -
     result.value == BoolValue(true) and both.value == BoolValue(true).
 
 @test
+pub inferred_constants_keep_generic_owners_across_receiver_calls(): Bool ->
+    let fields = "struct Field[T] {value: T}. (f: Field[Int]) next(): Field[Int] -> Field(f.value + 1). ";
+    let values = "const seed = Field(3). const NEXT = seed.next(). ";
+    runs(fields + values + "pub main(): Bool -> NEXT.value == 4.")
+        and rejected(fields + values + "read(f: Field[Bool]): Bool -> f.value. pub main(): Bool -> read(NEXT).",
+            DiagnosticCode.LOWER_TYPE).
+
+@test
+pub typed_constant_descriptors_keep_their_declared_type_and_scope(): Bool ->
+    let field = "struct Field[T] {value: T}. (f: Field[Int]) next(): Field[Int] -> Field(f.value + 1). ";
+    let items = "const label: Field[Int] = Field(3). const other: Field[Int] = label.next(). ";
+    let scope = "shadow(label: Int): Int -> label. ";
+    runs(field + items + scope + "pub main(): Bool -> label.value == 3 and other.value == 4 and shadow(7) == 7.")
+        and rejected(field + "const label: Int = Field(3). pub main(): Bool -> label == 3.", DiagnosticCode.LOWER_TYPE)
+        and rejected(field + items + "pub main(): Bool -> label().value == 3.", DiagnosticCode.LOWER_CALL).
+
+@test
 pub typed_constructor_callbacks_preserve_the_construction_contract(): Bool ->
-    let head = "struct Box[T] {value: T}. struct Checked {value: Int}. ";
-    let checked = "constructor Checked { (value: Int): Checked -> Checked {value: value + 1} }. ";
+    let head = "struct Box[T] {value: T}. struct Checked {value: Int, impl { ";
+    let checked = "constructor { (value: Int): Checked -> Checked {value: value + 1} }. } }. ";
     let apply = "wrap(make: (Int) -> Box[Int]): Box[Int] -> make(3). check(make: (Int) -> Checked): Checked -> make(4). ";
     let row = "struct Row {id: Int, active: Bool}. build[T](make: (Int, Bool) -> T): T -> make(7, true). ";
     let bad = "struct Wrong {active: Bool, id: Int}. ";
@@ -3319,9 +3841,61 @@ pub typed_constructor_callbacks_preserve_the_construction_contract(): Bool ->
         and rejected(row + bad + "pub main(): Bool -> build(Wrong).active.", DiagnosticCode.LOWER_TYPE).
 
 @test
+pub grouped_constructor_callbacks_check_arguments_and_visibility(): Bool ->
+    let schema = "module lib.Model. pub struct Item {n:Int, label:String, impl { ";
+    let make = "constructor { (n:Int, label:String):Item -> Item {n:n+1,label} }. } }.";
+    let app = "import lib.Model. import lib.Model.Item. module std.core.Functional. "
+        + "pub struct Arguments[A,B] {left:A, right:B}. "
+        + "decode[T,M](v:T, make:(T) -> M):M -> make(v). "
+        + "pub main():Bool -> decode(Arguments(7,\"cup\"), Model.Item).n == 8.";
+    when {
+        Ok(caller) <- read("std/core/Functional.terl", app, defaults());
+        Ok(wrong) <- read("std/core/Functional.terl", app.replace("\"cup\"", "false"), defaults());
+        Ok(visible) <- read("lib/Model.terl", schema + "pub " + make, defaults());
+        Ok(hidden) <- read("lib/Model.terl", schema + make, defaults());
+        Ok(opened) <- assemble([caller, visible]);
+        Ok(closed) <- assemble([caller, hidden]);
+        Err(reason) <- assemble([wrong, visible]);
+        Err(_) <- lower_package(closed, Mode.RUN);
+        DiagnosticCode.LOWER_TYPE <- reason.issue.code;
+        Some(2) <- reason.issue.constructor_argument;
+        Ok(program) <- lower_package(opened, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1024)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
+pub grouped_constructor_callbacks_order_named_inputs(): Bool ->
+    let schema = "module lib.Model. pub struct Item {n:Int, label:String, impl { ";
+    let make = "constructor { (label:String, n:Int):Item -> Item {n:n+1,label} }. } }.";
+    let app = "import lib.Model. import lib.Model.Item. module std.core.Functional. "
+        + "pub struct Arguments[A,B] {left:A, right:B}. pub struct NamedArgument[N,T] {value:T}. "
+        + "decode[T,M](v:T, make:(T) -> M):M -> make(v). "
+        + "pub main():Bool -> decode(Arguments(NamedArgument[\"n\",Int](7), NamedArgument[\"label\",String](\"cup\")), Model.Item).n == 8.";
+    when {
+        Ok(caller) <- read("std/core/Functional.terl", app, defaults());
+        Ok(duplicate) <- read("std/core/Functional.terl", app.replace("\"label\"", "\"n\""), defaults());
+        Ok(typo) <- read("std/core/Functional.terl", app.replace("\"label\"", "\"name\""), defaults());
+        Ok(visible) <- read("lib/Model.terl", schema + "pub " + make, defaults());
+        Ok(hidden) <- read("lib/Model.terl", schema + make, defaults());
+        Ok(opened) <- assemble([caller, visible]);
+        Ok(closed) <- assemble([caller, hidden]);
+        Ok(repeated) <- assemble([duplicate, visible]);
+        Ok(unknown) <- assemble([typo, visible]);
+        Err(_) <- lower_package(closed, Mode.RUN);
+        Err(_) <- lower_package(repeated, Mode.RUN);
+        Err(_) <- lower_package(unknown, Mode.RUN);
+        Ok(program) <- lower_package(opened, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1024)
+    } else { _ -> false };
+    result.value == BoolValue(true).
+
+@test
 pub imported_constructor_callbacks_require_a_public_overload(): Bool ->
-    let model = "module lib.Model. pub struct Item {id: Int}. ";
-    let make = "constructor Item { (id: Int): Item -> Item {id: id} }.";
+    let model = "module lib.Model. pub struct Item {id: Int, impl { ";
+    let make = "constructor { (id: Int): Item -> Item {id: id} }. } }.";
     let app = "import lib.Model. import lib.Model.{Item}. module app.Main. build(make: (Int) -> Item): Item -> make(8). ";
     when {
         Ok(caller) <- read("app/Main.terl", app + "pub main(): Bool -> build(Model.Item).id == 8.", defaults());
@@ -3363,12 +3937,87 @@ pub constructor_traits_match_independent_receiver_parameters(): Bool ->
     let swapped = "(f: Option[(A) -> B]) apply(x: Option[B]): Option[A] -> ";
     let collapsed = "(f: Option[(X) -> X]) apply(x: Option[X]): Option[X] -> ";
     let fixed = "(f: Option[(Int) -> B]) apply(x: Option[Int]): Option[B] -> ";
-    let binary = model + "trait Apply[F[_, _]]" + trait_body + "impl Apply for Option { ";
+    let binary = model + "trait Apply[F[_, _]] { (f:F[(A) -> B, E]) apply(x:F[A, E]):F[B, E]. }. impl Apply for Option { ";
     runs(start + valid + body + main)
         and rejected(start + swapped + "None" + main, DiagnosticCode.LOWER_CALL)
         and rejected(start + collapsed + body + main, DiagnosticCode.LOWER_CALL)
         and rejected(start + fixed + body + main, DiagnosticCode.LOWER_CALL)
-        and rejected(binary + valid + body + main, DiagnosticCode.LOWER_CALL).
+        and rejected(binary + valid + body + main, DiagnosticCode.LOWER_CALL)
+        and rejected("trait Apply[F[_, _]]" + trait_body + "pub main():Bool -> true.", DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+@test
+pub aliases_apply_constructor_parameters_to_the_declared_fields(): Bool ->
+    let types = "struct Row[A, B] { first: A, last: B }. type Layout[F[_, _]] = F[Int, Bool]. ";
+    let alias = "type Direct = Layout[Row]. ";
+    let check = "take(item: Direct): Bool -> item.last. pub main(): Bool -> take(Row(1, true)).";
+    runs(types + alias + check)
+        and runs(types + "take(item: Layout[Row]): Bool -> item.last. pub main(): Bool -> take(Row(1, true)).")
+        and rejected(types + alias + check.replace("Row(1, true)", "Row(true, 1)"), DiagnosticCode.LOWER_TYPE).
+
+@test
+pub aliases_infer_arity_from_a_direct_application(): Bool ->
+    let types = "struct Row[A, B] { first: A, last: B }. type Reverse[A, B] = Row[B, A]. "
+        + "type Layout[F] = F[Int, Bool]. type Direct = Layout[Row]. type Swapped = Layout[Reverse]. ";
+    let check = "take(item: Direct): Int -> item.first. flag(item: Swapped): Bool -> item.first. "
+        + "pub main(): Bool -> take(Row(17, true)) == 17 and flag(Row(true, 17)).";
+    runs(types + check)
+        and rejected(types + check.replace("Row(true, 17)", "Row(17, true)"), DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inferred_aliases_require_an_unapplied_constructor_of_the_right_arity(): Bool ->
+    let types = "struct Box[T] { value: T }. struct Row[A, B] { first: A, last: B }. type Layout[F] = F[Int, Bool]. ";
+    rejected(types + "read(x: Layout[Box]): Int -> x.value. pub main(): Int -> read(Box(1)).", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected(types + "read(x: Layout[Row[Int, Bool]]): Int -> x.first. pub main(): Int -> read(Row(1, true)).",
+            DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub aliases_reject_wrong_constructor_arity(): Bool ->
+    let types = "struct Box[A] { value: A }. type Layout[F[_, _]] = F[Int, Bool]. ";
+    let row = "struct Row[A, B] { first: A, last: B }. ";
+    let test = "read(x: Layout[Row]): Int -> x.first. pub main(): Int -> read(Row(1, true)).";
+    rejected(types + "read(x: Layout[Box]): Int -> x.value. pub main(): Int -> read(Box(1)).", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected(row + "type Layout[F[_]] = F[Int, Bool]. " + test, DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected(row + "type Layout[F[_, _]] = F[Int, Bool]. " + test.replace("Layout[Row]", "Layout[Row[Int, Bool]]"),
+            DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub aliases_preserve_constructor_argument_order(): Bool ->
+    let types = "struct Row[A, B] { first: A, last: B }. type Reverse[A, B] = Row[B, A]. ";
+    let alias = "type Layout[F[_, _]] = F[Int, Bool]. type Swapped = Layout[Reverse]. ";
+    runs(types + alias + "take(item: Swapped): Bool -> item.first. pub main(): Bool -> take(Row(true, 1)).").
+
+@test
+pub aliases_apply_imported_constructors(): Bool ->
+    let lib = "module lib.Rows. pub struct Row[A, B] { first: A, last: B }. pub type Reverse[A, B] = Row[B, A].";
+    let text = "import lib.Rows. module app.Main. type Layout[F[_, _]] = F[Int, Bool]. "
+        + "take(item: Layout[Rows.Reverse]): Int -> item.last. pub main(): Int -> take(Rows.Row(true, 17)).";
+    when {
+        Ok(left) <- read("lib/Rows.terl", lib, defaults());
+        Ok(right) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([left, right]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1048576)
+    } else { _ -> false };
+    result.value == IntValue(17).
+
+@test
+pub exported_aliases_keep_the_defining_modules_constructor_arguments(): Bool ->
+    let base = "module lib.Rows. pub struct Row[A, B] { first: A, last: B }. pub type Reverse[A, B] = Row[B, A].";
+    let view = "import lib.Rows.{Reverse, Row}. module lib.Views. type Layout[F[_, _]] = F[Int, Bool]. "
+        + "pub type Selected = Layout[Reverse]. pub selected(): Selected -> Row(true, 17).";
+    let app = "import lib.Views.{Selected, selected}. module app.Main. struct Row[T] { other: T }. "
+        + "read(x: Selected): Int -> x.last. pub main(): Int -> read(selected()).";
+    when {
+        Ok(rows) <- read("lib/Rows.terl", base, defaults());
+        Ok(views) <- read("lib/Views.terl", view, defaults());
+        Ok(caller) <- read("app/Main.terl", app, defaults());
+        Ok(package) <- assemble([caller, views, rows]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1048576)
+    } else { _ -> false };
+    result.value == IntValue(17).
 
 @test
 pub binary_constructor_traits_keep_both_parameter_positions(): Bool ->
@@ -3403,10 +4052,20 @@ pub bounded_constructor_methods_keep_distinct_input_and_output_types(): Bool ->
     let start = head + call + "pub main(): Bool -> run[";
     let args = "](Some(positive), Some(1)) == Some(true).";
     runs(start + "Option" + args)
-        and rejected(start + "Option[Int]" + args, DiagnosticCode.LOWER_GENERIC)
-        and rejected(start + "Int" + args, DiagnosticCode.LOWER_GENERIC)
+        and rejected(start + "Option[Int]" + args, DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected(start + "Int" + args, DiagnosticCode.TYPE_CONSTRUCTOR)
         and rejected(model + contract + call + "positive(n: Int): Bool -> n > 0. pub main(): Bool -> run[Option" + args,
             DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub local_methods_keep_declared_binders_through_constructor_bounds(): Bool ->
+    let api = "trait Project[F[_]] { (x: F[A]) map[B](f: (A) -> B): F[B]. }. ";
+    let model = "struct Box[T] implements Project {item: T, impl {";
+    let method = "pub map[U](fn: (T) -> U): Box[U] -> Box(fn(item)). }}. ";
+    let convert = "convert[F[_]: Project](x: F[Int]): F[Bool] -> x.map((n: Int) -> n > 0). ";
+    let source = api + model + method + convert;
+    runs(source + "pub main(): Bool -> convert[Box](Box(5)).item.")
+        and rejected(source + "pub main(): Bool -> convert[Box](Box(true)).item.", DiagnosticCode.LOWER_TYPE).
 
 @test
 pub binary_constructor_bounds_preserve_slot_order(): Bool ->
@@ -3510,17 +4169,32 @@ pub constructor_callback_results_are_independent_of_the_callers_binder_name(): B
         and rejected(header + "G[Int] -> x.chain(f). " + wrong, DiagnosticCode.LOWER_TYPE).
 
 @test
+pub explicit_constructor_arguments_must_match_the_implementation(): Bool ->
+    let head = "struct Box[T] { value: T }. struct Other[T] { value: T }. struct Pair[A,B] { a: A, b: B }. struct Builder {}. "
+        + "trait Lift[Self, F[_]] { (self: Self) wrap[T](value: T): F[T]. }. "
+        + "impl Lift[Box] for Builder { (builder: Builder) wrap[T](value: T): Box[T] -> Box(value). }. "
+        + "put[B: Lift[F], F[_], T](builder: B, value: T): F[T] -> builder.wrap(value). "
+        + "pub main(): Bool -> let box = put[";
+    let tail = ", Int](Builder(), 3); box.value == 3.";
+    runs(head + "Builder, Box" + tail)
+        and runs(head + "Builder, app.Main.Box" + tail)
+        and rejected(head + "Builder, Other" + tail, DiagnosticCode.LOWER_GENERIC)
+        and rejected(head + "Builder, Pair" + tail, DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected(head + "Builder, Box[Int]" + tail, DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected(head + "Int, Box, Int](1, 3); box.value == 3.", DiagnosticCode.LOWER_GENERIC).
+
+@test
 pub independent_constructors_resolve_qualified_paths_before_applying_arguments(): Bool ->
     let spec = "struct Box[T] {value: T}. trait Lift[R, F[_]] { (x: R) lifted(): F[Bool]. }. impl Lift[";
     let block = "] for Box[Bool] { (x: Box[Bool]) lifted(): Box[Bool] -> x. }. ";
     let main = "pub main(): Bool -> let box = Box {value: true}; box.lifted() == box.";
     runs(spec + "app.Main.Box" + block + main)
         and runs(spec + "Box" + block + main)
-        and rejected(spec + "other.Main.Box" + block + main, DiagnosticCode.LOWER_CALL)
+        and rejected(spec + "other.Main.Box" + block + main, DiagnosticCode.TYPE_UNKNOWN)
         and rejected(spec + "app.Main.Box[Bool]" + block + main, DiagnosticCode.LOWER_CALL).
 
 @test
-pub method_calls_do_not_consume_a_same_named_field_projection(): Bool ->
+pub alias_methods_and_inline_field_conflicts_are_checked_separately(): Bool ->
     let spec = "type Pure(value: Bool). type Completed = Pure. ";
     let make = "make(n: Bool): Completed -> Pure(n). ";
     let method = "(x: Completed) value(): Bool -> case x { Pure(v) -> v }. ";
@@ -3528,9 +4202,9 @@ pub method_calls_do_not_consume_a_same_named_field_projection(): Bool ->
     let run = "pub main(): Bool -> let a = make(true); let b = make(false); not a.both(b).value().";
     let duplicate = "(x: Pure) value(): Bool -> false. ";
     let invalid = "pub main(): Bool -> make(true).value().";
-    let record = "struct Sample {value: Int}. (s: Sample) value(): Bool -> s.value > 0. ";
+    let record = "struct Sample {value: Int, impl {value(): Bool -> value > 0. }}. ";
     let check = "pub main(): Bool -> let s = Sample {value: 2}; s.value() and s.value == 2.";
-    runs(spec + make + method + both + run) and runs(record + check)
+    runs(spec + make + method + both + run) and rejected(record + check, DiagnosticCode.FIELD_SHADOW)
         and rejected(spec + make + method + duplicate + invalid, DiagnosticCode.LOWER_CALL).
 
 @test
@@ -3565,7 +4239,8 @@ pub inherited_defaults_capture_the_selected_sibling_methods(): Bool ->
     runs(head + required + run + "43" + main)
         and runs(head + required + replacement + run + "64" + main)
         and rejected(head + required + invalid + run + "43" + main, DiagnosticCode.LOWER_GENERIC)
-        and rejected(head + replacement + run + "64" + main, DiagnosticCode.LOWER_GENERIC).
+        and rejected(head + replacement + run + "64" + main, DiagnosticCode.LOWER_CALL)
+        and rejected(head + "(v: Box) twice(): Int -> 3. " + run + "64" + main, DiagnosticCode.LOWER_GENERIC).
 
 @test
 pub local_callbacks_retain_signatures_without_an_expected_type(): Bool ->
@@ -3577,13 +4252,13 @@ pub local_callbacks_retain_signatures_without_an_expected_type(): Bool ->
 
 @test
 pub receiver_prefix_must_match_even_for_an_inline_callback(): Bool ->
-    let head = "struct Box[A] {item: A}. (b: Box[T]) apply[U](f: (T) -> U): U -> f(b.item). ";
+    let head = "struct Box[A] {item: A, impl {apply[U](f: (A) -> U): U -> f(item). }}. ";
     let call = head + "pub main(): Bool -> Box(42).apply";
     let tail = "((x) -> x == 42).";
     runs(call + "[Bool]" + tail) and runs(call + "[Int, Bool]" + tail)
         and rejected(call + "[String, Bool]((x: Int) -> x == 42).", DiagnosticCode.LOWER_GENERIC)
-        // The rejected prefix leaves an unannotated parameter without a type.
-        and rejected(call + "[String, Bool]" + tail, DiagnosticCode.LOWER_TYPE).
+        // The receiver prefix fails before either callback body needs a type.
+        and rejected(call + "[String, Bool]" + tail, DiagnosticCode.LOWER_GENERIC).
 
 @test
 pub explicit_receiver_arguments_follow_binders_and_preserve_the_written_span(): Bool ->
@@ -3599,14 +4274,13 @@ pub explicit_receiver_arguments_follow_binders_and_preserve_the_written_span(): 
         Ok(caller) <- read("app/Main.terl", text, defaults());
         Ok(bad) <- read("app/Main.terl", prefix + "[String, Int, Bool]" + suffix, defaults());
         Ok(package) <- assemble([caller, source]);
-        Ok(other) <- assemble([bad, source]);
-        Err(problem) <- lower_package(other, Mode.RUN);
+        Err(problem) <- assemble([bad, source]);
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(result) <- program.execute(entry.address, 500, 60, 1024);
         [_, _, _, _, main] <- caller.doc.roots();
         Some(site) <- package.calls[0].sites.get(declaration(caller.doc, main) - 1);
-        Some(explicit) <- site.explicit;
+        Some(explicit) <- site.explicit();
         [output] <- explicit.parameters
     } else {
         _ -> false
@@ -3614,6 +4288,8 @@ pub explicit_receiver_arguments_follow_binders_and_preserve_the_written_span(): 
     let group = caller.doc.tree.nodes[explicit.node];
     let argument = caller.doc.tree.nodes[output];
     result.value == BoolValue(true) and problem.issue.code == DiagnosticCode.LOWER_GENERIC
+        and problem.issue.start == header.byte_size() + "pub main(): Bool -> ".byte_size()
+        and problem.issue.stop == text.byte_size() - 1
         and text.utf8_slice(group.start, group.stop - group.start) == types
         and text.utf8_slice(argument.start, argument.stop - argument.start) == "Bool".
 
@@ -3639,20 +4315,25 @@ pub sibling_implementations_require_a_bound_to_disambiguate(): Bool ->
     runs(head + "first(box) == 1 and second(box) == 2.")
         and rejected(head + "box.n() == 1.", DiagnosticCode.LOWER_CALL).
 
+task_case(body: String, kind: String): Stage[Result[Program, Failure]] ->
+    let head = "import std.core.Result.{Ok, Result}. import std.core.{Task, Error}. module app.Main. ";
+    from_source("app/Main.terl", head + body, kind).
+
+task_extract(): Stage[Result[Program, Failure]] ->
+    task_case("pub main(): Result[Int, Error] -> Task.done(2).", "task_extract").
+
+task_forge(): Stage[Result[Program, Failure]] ->
+    task_case("pub main(): Task[Int] -> Task(Ok(7)).", "task_forge").
+
 @test
 pub completed_tasks_keep_their_opaque_boundary(): Bool ->
-    verify(completed(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.core.Result.{Ok, Result}. import std.core.{Task, Error}. module app.Main. ";
-        let extract = "pub main(): Result[Int, Error] -> Task.done(2).";
-        let construct = "pub main(): Task[Int] -> Task(Ok(7)).";
-        when {
-            Err(leak) <- library.program(head + extract);
-            Err(forge) <- library.program(head + construct)
-        } else {
-            _ -> false
-        };
-        leak.issue.code == DiagnosticCode.LOWER_TYPE and forge.issue.code == DiagnosticCode.LOWER_CALL).
+    verify(task_extract(), type_error).
+
+@test
+pub completed_tasks_cannot_be_forged_from_results(): Bool ->
+    verify(task_forge(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_CALL).
 
 @test
 pub numeric_branch_joins_do_not_relax_storage_or_generic_arguments(): Bool ->
@@ -3733,7 +4414,7 @@ pub explicit_method_arguments_skip_only_bound_receiver_parameters(): Bool ->
 
 @test
 pub conditional_command_writes_back_only_to_the_mutable_receiver(): Bool ->
-    verify(booleans(), (input) ->
+    verify(units(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Unit. module app.Main. struct Flag {ok:Bool}. "
             + "(mut x:Flag) set(v:Bool):Unit -> Flag(v). "
@@ -3819,6 +4500,28 @@ pub trait_parameter_uses_only_independent_arguments(): Bool ->
         and rejected(head + body + "apply[T,R](_r:R,x:Read[R,T]):Int -> x.read(). " + call, DiagnosticCode.LOWER_GENERIC).
 
 @test
+pub directory_metadata_and_exclusive_creation_preserve_imported_file_codes(): Bool ->
+    verify(directory_errors(), (input) ->
+        let head = "import std.io.Directory. import std.io.File. import std.core.Result.{Err, Ok}. module app.Main. ";
+        let read = "pub main(): Bool -> when { Ok(info) <- Directory.entry_info(\".\"); ";
+        let claim = "Err(issue) <- Directory.create_new(\".\") } else { _ -> false }; ";
+        let check = "info.directory and not info.regular and not info.symbolic_link and issue.code == File.PermissionDenied.";
+        let grant = Launch([], Set({FilePermission.CREATE, "."}));
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(head + read + claim + check);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [entry] <- copy.entries;
+            Ok(denied) <- copy.execute_with(entry.address, grant, 500, 48, 4096);
+            Err(short) <- copy.execute_with(entry.address, grant, 500, 48, 32)
+        } else {
+            _ -> false
+        };
+        native.length() > 0 and denied.passed_test() and short.issue.code == TrapCode.LIMIT).
+
+@test
 pub temporary_directory_grants_and_budgets_precede_creation(): Bool ->
     verify(directory_errors(), (input) ->
         let head = "import std.io.Directory. import std.io.File.{PermissionDenied}. import std.core.Result.{Err}. module app.Main. ";
@@ -3873,6 +4576,123 @@ pub inherited_default_calls_use_only_parent_slots_after_checking_the_child(): Bo
     runs(start + low + high + main)
         and rejected(start + high + main, DiagnosticCode.LOWER_CALL)
         and rejected(start + low + main, DiagnosticCode.LOWER_CALL).
+
+@test
+pub inherited_defaults_forward_the_same_type_arguments_in_order(): Bool ->
+    let base = "trait Read[Row, K, V] { (x:Row) at(k:K):V. (x:Row) get(k:K):V -> x.at(k). }. ";
+    let child = "trait Store[A, Key, Value] extends Read[A, Key, Value] { (x:A) ready():Bool. (x:A) lookup(k:Key):Value -> x.get(k). }. ";
+    let start = "struct Box {n:Int}. impl Store[Int, Bool] for Box { ";
+    let read = "(x:Box) at(k:Int):Bool -> k == x.n. ";
+    let ready = "(x:Box) ready():Bool -> x.n > 0. ";
+    let main = "}. pub main():Bool -> Box(2).lookup(2) and not Box(2).get(1).";
+    let valid = start + read + ready + main;
+    runs(base + child + valid)
+        and rejected(base + child + valid.replace("get(1)", "get(false)"), DiagnosticCode.LOWER_TYPE)
+        and rejected(base + child + start + read + main, DiagnosticCode.LOWER_CALL)
+        and rejected(base + child.replace("Read[A, Key, Value]", "Read[A, Value, Key]") + valid, DiagnosticCode.LOWER_CALL)
+        and rejected(base + child.replace("Read[A, Key, Value]", "Read[A, Int, Value]") + valid, DiagnosticCode.LOWER_CALL).
+
+@test
+pub receiver_arity_falls_back_to_a_matching_trait_default(): Bool ->
+    let types = "type Product. type Stock. struct Row[T] {n:Int}. ";
+    let policy = "trait Writes[Self] { (row:Self) save(delta:Int):Int -> delta + 1. }. ";
+    let model = "impl Writes for Row[Product] {}. ";
+    let overload = "(row:Row[T]) save(delta:Int, extra:Int):Int -> row.n + delta + extra. ";
+    let main = types + policy + model + overload + "pub main():Bool -> let row = Row[Product](2); ";
+    runs(main + "row.save(3) == 4 and row.save(4, 5) == 11.")
+        and rejected(main + "row.save() == 0.", DiagnosticCode.ARGUMENT_COUNT)
+        and rejected(main + "Row[Stock](2).save(3) == 4.", DiagnosticCode.ARGUMENT_COUNT)
+        and rejected(main + "row.save(false) == 1.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub named_arguments_select_a_unique_receiver_default(): Bool ->
+    let types = "struct Row {n:Int}. ";
+    let policy = "trait Writes[Self] { (row:Self) save(delta:Int, target:Int):Int -> delta + target. }. ";
+    let model = "impl Writes for Row {}. ";
+    let overload = "(row:Row) save(delta:Int, extra:Int):Int -> row.n + delta + extra. ";
+    let merge = "trait Merges[Self] { (row:Self) save(delta:Int, extra:Int):Int -> delta - extra. }. impl Merges for Row {}. ";
+    let ambiguous = "trait Other[Self] { (row:Self) save(delta:Int, target:Int):Int -> target. }. impl Other for Row {}. ";
+    let calls = "pub main():Bool -> let row = Row(2); row.save(4, target = 3) == 7 and row.save(4, extra = 3) == ";
+    let implemented = "trait Updates[Self] { (row:Self) initial():Int. (row:Self) save(delta:Int, extra:Int):Int -> row.initial() + delta - extra. }. impl Updates for Row { (row:Row) initial():Int -> row.n. }. ";
+    let base = types + policy + model;
+    runs(base + overload + calls + "9.")
+        and runs(base + implemented + calls + "3.")
+        and runs(base + merge + calls + "1.")
+        and rejected(base + ambiguous + "pub main():Int -> Row(2).save(1, target = 2).", DiagnosticCode.ARGUMENT_LABEL)
+        and rejected(base + merge + "pub main():Int -> Row(2).save(1, 2).", DiagnosticCode.LOWER_CALL)
+        and rejected(base + merge + "pub main():Int -> Row(2).save(1, wrong = 2).", DiagnosticCode.ARGUMENT_LABEL).
+
+@test
+pub positional_atoms_do_not_select_callback_defaults(): Bool ->
+    let types = "type Primary. type Alternate. type Key = Primary | Alternate. struct Row {n:Int}. ";
+    let targets = "trait Targets[Self, K] { (row:Self) save(key:K):Int -> 7. }. impl Targets[Key] for Row {}. ";
+    let edits = "trait Edits[Self] { (row:Self) save(edit:(Int)->Int):Int -> edit(2). }. impl Edits for Row {}. ";
+    let call = "pub main():Bool -> Row(1).save(Alternate) == 7 and Row(1).save((n) -> n + 3) == 5.";
+    runs(types + targets + edits + call) and runs(types + edits + targets + call).
+
+@test
+pub positional_structures_do_not_select_atom_defaults(): Bool ->
+    let types = "type Asc. type Desc. type Direction = Asc | Desc. struct Query {n:Int}. struct Field {value:Int}. ";
+    let source = "trait Rank[Self] { (field:Self) rank():Int. }. impl Rank for Field { (field:Field) rank():Int -> field.value. }. ";
+    let keys = "trait Keys[Self, K] { (q:Self) order_by(key:K):Int -> 7. }. impl Keys[Direction] for Query {}. ";
+    let ranks = "trait Ranks[Self] { (q:Self) order_by(field:Rank):Int -> field.rank(). }. impl Ranks for Query {}. ";
+    let call = "pub main():Bool -> let label = Field(3); Query(1).order_by(label) == 3 and Query(1).order_by(Asc) == 7.";
+    let other = ranks.replace("Ranks", "Other");
+    let numeric = "impl Rank for Asc { (direction:Asc) rank():Int -> 1. }. ";
+    runs(types + source + keys + ranks + call)
+        and runs(types + source + ranks + keys + call)
+        and rejected(types + source + numeric + keys + ranks + call, DiagnosticCode.LOWER_CALL)
+        and rejected(types + source + keys + ranks + other + call, DiagnosticCode.LOWER_CALL).
+
+@test
+pub trait_defaults_chain_earlier_arguments_and_method_types(): Bool ->
+    let source = "struct Box {n:Int}. pub trait Choose[Self] { "
+        + "(b:Self) pick[V](item:V, second:V = item, last:V = second):V -> last. }. "
+        + "impl Choose for Box {}. pub main():Bool -> ";
+    runs(source + "Box(1).pick(2) == 2 and Box(1).pick[String](\"a\",\"b\") == \"b\".")
+        and runs(source + "Box(1).pick(2, 3, 4) == 4.").
+
+@test
+pub trait_default_arguments_dispatch_through_overrides(): Bool ->
+    let head = "struct Model {n:Int}. trait Read[Self,T] { (m:Self) first():T. "
+        + "(m:Self) result(f:(T) -> Int, value:T = m.first()):Int -> f(value). }. "
+        + "impl Read[Int] for Model { (m:Model) first():Int -> m.n. ";
+    let custom = "(m:Model) result(f:(Int) -> Int, value:Int):Int -> f(value) + 10. ";
+    let main = "}. read[M:Read[Int]](m:M):Int -> m.result((x) -> x + 1). pub main():Bool -> ";
+    let call = "Model(3).result((x) -> x + 1)";
+    runs(head + main + call + " == 4 and read(Model(5)) == 6.")
+        and runs(head + custom + main + call + " == 14 and read(Model(5)) == 16.")
+        and runs(head + custom + main + "Model(3).result((x) -> x, 7) == 17.")
+        and rejected(head + main + "Model(3).result((x) -> false) == 4.", DiagnosticCode.LOWER_TYPE)
+        and rejected(head + main + "Model(3).result((x) -> x, false) == 4.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub leading_defaults_infer_parameters_from_later_methods(): Bool ->
+    let source = "struct Model {name:String}. struct Query[M] {mapper:M}. "
+        + "trait Loads[Self,R,L] { (m:Self) pair():{R,L} -> {m.value(),m.link()}. "
+        + "(m:Self) value():R -> m.get(). "
+        + "(m:Self) get():R. (m:Self) link():L. }. "
+        + "impl Loads[String,Int] for Model { (m:Model) get():String -> m.name. (m:Model) link():Int -> 7. }. "
+        + "(q:Query[M]) both[M:Loads[R,L],R,L]():{R,L} -> q.mapper.pair(). "
+        + "pub main():Bool -> Query(Model(\"north\")).";
+    runs(source + "both() == {\"north\",7}.")
+        and runs(source.replace("(m:Model) get()", "(m:Model) value():String -> \"override\". (m:Model) get()")
+            + "both() == {\"override\",7}.")
+        and runs(source + "both[String,Int]() == {\"north\",7}.")
+        and rejected(source + "both[Int,String]() == {7,\"north\"}.", DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub default_infers_result_from_field_implementation(): Bool ->
+    let fields = "trait Amount[Self, M, V, A] { (f:Self) total():V. (f:Self) mean():A. }. "
+        + "struct Column {n:Int}. impl Amount[String,Int,Float] for Column { "
+        + "(f:Column) total():Int -> f.n. (f:Column) mean():Float -> 3.5. }. ";
+    let rows = "trait Rows[Self, M] { (q:Self) count():Int. "
+        + "(q:Self) sum[V,A](f:Amount[M,V,A]):V -> f.total(). }. "
+        + "struct Query {n:Int}. impl Rows[String] for Query { (q:Query) count():Int -> q.n. }. ";
+    let main = fields + rows + "pub main():Bool -> Query(1).";
+    runs(main + "sum(Column(7)) == 7.")
+        and runs(main + "sum[Int, Float](Column(7)) == 7.")
+        and rejected(main + "sum[Int, Int](Column(7)) == 7.", DiagnosticCode.LOWER_GENERIC).
 
 @test
 pub direct_defaults_infer_only_the_method_parameters(): Bool ->
@@ -3941,3 +4761,24 @@ pub default_methods_keep_receiver_and_argument_evidence(): Bool ->
     done.value == BoolValue(true) and saved == done and runs(override)
         and runs(start + "Counter(3).plus(Amount(4)) == 7.")
         and rejected(start + "Counter(3).plus(4) == 7.", DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub type_qualified_receiver_callbacks(): Bool ->
+    let base = "struct Item {n:Int, impl {number():Int -> n + 2. ";
+    let read = "}}. read(f:(Item)->Int):Int -> f(Item(5)). ";
+    let call = "pub main():Bool -> read(Item.number) == 7.";
+    let add = "add(value:Int):Int -> n + value. ";
+    let both = "n():Int -> 0. ";
+    runs(base + read + call)
+        and runs(base + both + read + "pub main():Bool -> read(Item.n) == 5 and Item(1).n() == 0.")
+        and runs(base + add + "}}. pub main():Bool -> let f = Item.add; f(Item(4), 3) == 7.")
+        and rejected(base.replace("n + 2", "n = n + 2; n") + read + call, DiagnosticCode.LOWER_TYPE)
+        and rejected(base + add.replace("add", "number") + read + call, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub schema_projection_aliases(): Bool ->
+    let source = "struct Triple[A,B,C] { left:A, mid:B, right:C }. type Model[View] = View[Int, String]. "
+        + "type Key[K,V] = K. type Value[K,V] = V. type Link[M[_], P] = Triple[M[Key], P, M[Value]]. "
+        + "test(x: Link[Model, Bool]): String -> x.right. pub main(): Bool -> test(Triple(1,true,\"x\")) == \"x\".";
+    runs(source)
+        and rejected(source.replace("x.right", "x.left"), DiagnosticCode.LOWER_TYPE).

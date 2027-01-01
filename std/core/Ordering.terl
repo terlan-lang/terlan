@@ -86,19 +86,10 @@ pub type Comparison implements Ordering = Lt | Eq | Gt.
  * ```
  */
 pub (left: Comparison) compare(right: Comparison): Comparison ->
-    case left == right {
-        true -> Eq;
-        false ->
-            case left {
-                Lt -> Lt;
-                Eq ->
-                    case right {
-                        Lt -> Gt;
-                        Eq -> Eq;
-                        Gt -> Lt
-                    };
-                Gt -> Gt
-            }
+    if {
+        left == right -> Eq;
+        left == Lt or right == Gt -> Lt;
+        _ -> Gt
     }.
 
 /**
@@ -140,17 +131,11 @@ pub (value: Comparison) to_string(): String ->
  * ```
  */
 pub from_string(value: String): Option[Comparison] ->
-    case value == "lt" {
-        true -> Some(Lt);
-        false ->
-            case value == "eq" {
-                true -> Some(Eq);
-                false ->
-                    case value == "gt" {
-                        true -> Some(Gt);
-                        false -> None
-                    }
-            }
+    case value {
+        "lt" -> Some(Lt);
+        "eq" -> Some(Eq);
+        "gt" -> Some(Gt);
+        _ -> None
     }.
 
 /**

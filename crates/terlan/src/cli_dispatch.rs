@@ -109,7 +109,6 @@ where
         "migrate" => commands::migrate::run(cmd),
         "hover" => commands::hover::run(cmd, state),
         "lsp" => commands::lsp::run(&cmd.args),
-        "syntax-contract" => commands::syntax_contract::run(&cmd.args),
         "__sql-runtime" => commands::sql_runtime::run(&cmd.args),
         "__native-vector-runtime" => commands::native_vector_runtime::run(&cmd.args),
         "version" => run_version_command(&cmd),

@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCIceCandidateInit.
 
-pub opaque type RTCIceCandidateInit.
+pub opaque type RTCIceCandidateInit {
+    impl {
+        @compiler.intrinsic
+        pub candidate(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidateInit) candidate(): Option[JsString].
+        @compiler.intrinsic
+        pub sdp_m_line_index(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidateInit) sdp_m_line_index(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub sdp_mid(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidateInit) sdp_mid(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: RTCIceCandidateInit) username_fragment(): Option[JsString].
+        @compiler.intrinsic
+        pub username_fragment(): Option[JsString].
+    }
+}.

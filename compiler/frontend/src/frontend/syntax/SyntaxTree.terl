@@ -19,13 +19,14 @@ pub struct SyntaxTree {
     limits: Limits,
     providers: Map[Provider, Int],
     dispatch: Bool,
-}.
+    updates: Set[Int] = Set[Int](), // Source offsets survive arena relocation.
+    impl {
+        pub constructor(cursor: Cursor) ->
+            SyntaxTree {nodes: cursor.nodes, parsed_nodes: cursor.nodes.length(), errors: cursor.errors,
+                checks: cursor.checks, limits: cursor.limits, providers: cursor.providers,
+                dispatch: cursor.dispatch, updates: cursor.updates}.
 
-pub constructor SyntaxTree {
-    (cursor: Cursor): SyntaxTree ->
-        SyntaxTree {nodes: cursor.nodes, parsed_nodes: cursor.nodes.length(), errors: cursor.errors, checks: cursor.checks,
-            limits: cursor.limits, providers: cursor.providers, dispatch: cursor.dispatch}
+        pub with_nodes(entries: List[Node]): SyntaxTree ->
+            SyntaxTree {nodes: entries, parsed_nodes, redirects, nonempty, errors, checks, limits, providers, dispatch, updates}.
+    }
 }.
-
-pub (tree: SyntaxTree) with_nodes(nodes: List[Node]): SyntaxTree ->
-    tree {nodes}.

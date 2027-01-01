@@ -1,0 +1,83 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+/**
+ * Release evidence must contain all seven operations. Timings are
+ * descriptive. Sample sizes, correctness and structural bounds are gates.
+ */
+module release_reports.ManagedProfile.
+
+pub const Schema: String = "terlan.tvm.managed-list-profile".
+
+pub struct Operation {
+    name: String,
+    samples: Int,
+    minimum: Int,
+    maximum: Int,
+}.
+
+pub operations(): List[Operation] ->
+    [
+        Operation("lookup.inline.8", 512, 0, 0),
+        Operation("lookup.regular.1024", 512, 0, 0),
+        Operation("lookup.relaxed.1025", 512, 0, 0),
+        Operation("update.regular.1024", 128, 3, 3),
+        Operation("append.full.1024", 128, 1, 4),
+        Operation("concat.regular.1024x1024", 64, 1, 6),
+        Operation("build.transient.2050", 16, 70, 70),
+    ].
+
+pub (op: Operation) row(p50: Int, p95: Int, maximum: Int, objects: Int): Json ->
+    Json.object()
+        .put("name", Json.string(op.name))
+        .put("samples", Json.int(op.samples))
+        .put("p50_ns", Json.int(p50))
+        .put("p95_ns", Json.int(p95))
+        .put("max_ns", Json.int(maximum))
+        .put("objects_per_operation_max", Json.int(objects)).
+
+pub document(rows: Json, inline_limit: Int, branch_factor: Int): Json ->
+    Json.object()
+        .put("schema", Json.string(Schema))
+        .put("benchmark", Json.string("managed-list-profile"))
+        .put("inline_limit", Json.int(inline_limit))
+        .put("branch_factor", Json.int(branch_factor))
+        .put("correctness_verified", Json.bool(true))
+        .put("operations", rows).
+
+number(row: Json, field: String): Option[Int] ->
+    when {
+        Ok(item) <- row.get(field);
+        Ok(n) <- item.as_int()
+    } else { _ -> None };
+    Some(n).
+
+(op: Operation) accepts(row: Json): Bool ->
+    when {
+        Ok([Some(name)]) <- row.string_fields(["name"]);
+        true <- name == op.name and number(row, "samples") == Some(op.samples);
+        Some(p50) <- number(row, "p50_ns");
+        Some(p95) <- number(row, "p95_ns");
+        Some(maximum) <- number(row, "max_ns");
+        Some(objects) <- number(row, "objects_per_operation_max")
+    } else { _ -> false };
+    p50 >= 0 and p95 >= p50 and maximum >= p95 and objects >= op.minimum and objects <= op.maximum.
+
+matches(rows: Json, at: Int, required: List[Operation]): Bool ->
+    case required {
+        [] -> rows.length() == Ok(at);
+        [op | rest] ->
+            when { Ok(row) <- rows.at(at) } else { _ -> false };
+            op.accepts(row) and matches(rows, at + 1, rest)
+    }.
+
+pub valid(value: Json): Bool ->
+    when {
+        Ok([Some(schema), Some("managed-list-profile")]) <- value.string_fields(["schema", "benchmark"]);
+        true <- schema == Schema and number(value, "inline_limit") == Some(8) and number(value, "branch_factor") == Some(32);
+        Ok(verified) <- value.get("correctness_verified");
+        Ok(true) <- verified.as_bool();
+        Ok(rows) <- value.get("operations")
+    } else { _ -> false };
+    matches(rows, 0, operations()).

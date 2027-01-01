@@ -17,13 +17,15 @@ module std.js.Dom.CaretPosition.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CaretPosition)
  */
-pub opaque type CaretPosition.
+pub opaque type CaretPosition {
+    impl {
+        @compiler.intrinsic
+        pub offset(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: CaretPosition) offset(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub offset_node(): std.js.Dom.Node.
 
-@compiler.intrinsic
-pub (receiver: CaretPosition) offset_node(): std.js.Dom.Node.
-
-@compiler.intrinsic
-pub (receiver: CaretPosition) get_client_rect(): std.core.Option[std.js.Dom.DOMRect].
+        @compiler.intrinsic
+        pub get_client_rect(): std.core.Option[std.js.Dom.DOMRect].
+    }
+}.

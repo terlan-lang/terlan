@@ -4,10 +4,9 @@ use std::collections::HashMap;
 
 use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::{
-    encode_set_add_operation, encode_set_clear_operation, encode_set_contains_operation,
-    encode_set_empty_operation, encode_set_from_list_operation, encode_set_is_empty_operation,
-    encode_set_iterator_operation, encode_set_length_operation, encode_set_remove_operation,
-    SemanticTypeId,
+    encode_set_add_operation, encode_set_contains_operation, encode_set_empty_operation,
+    encode_set_from_list_operation, encode_set_is_empty_operation, encode_set_iterator_operation,
+    encode_set_length_operation, encode_set_remove_operation, SemanticTypeId,
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
@@ -27,8 +26,7 @@ pub(super) fn infer_set_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nativ
             | CorePrimitiveIntrinsic::SetFromList
             | CorePrimitiveIntrinsic::SetIterator
             | CorePrimitiveIntrinsic::SetAdd
-            | CorePrimitiveIntrinsic::SetRemove
-            | CorePrimitiveIntrinsic::SetClear,
+            | CorePrimitiveIntrinsic::SetRemove,
         ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
@@ -106,9 +104,6 @@ pub(super) fn lower_set_intrinsic(
         }
         CorePrimitiveIntrinsic::SetRemove if lowered.len() == 2 => {
             encode_set_remove_operation(set_semantic)
-        }
-        CorePrimitiveIntrinsic::SetClear if lowered.len() == 1 => {
-            encode_set_clear_operation(set_semantic)
         }
         CorePrimitiveIntrinsic::SetIterator if lowered.len() == 1 => {
             let element = standard_abi::iterator_element(&call.return_type)

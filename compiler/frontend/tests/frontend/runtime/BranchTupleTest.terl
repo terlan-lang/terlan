@@ -1,0 +1,44 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok}.
+
+/**
+ * Only a fresh constructor may take payload context from its sibling.
+ * Local algebraic types exercise the same rule as Option and Result.
+ */
+module frontend.runtime.BranchTupleTest.
+
+rejected(before: String, bad: String, after: String): Bool ->
+    let prefix = "module app.Main. type Present[T](value: T). type Missing. type Maybe[T] = Present[T] | Missing. "
+        + "type Success[T](value: T). type Failed[E](cause: E). type Outcome[T,E] = Success[T] | Failed[E]. "
+        + "struct Lane { id: Int }. struct Receipt { count: Int }. "
+        + "(lane: Lane) send(): Maybe[{Lane, Maybe[Receipt]}] -> Present({lane, Present(Receipt(2))}). "
+        + "(lane: Lane) submit(): Outcome[{Lane, Maybe[Receipt]}, String] -> Success({lane, Present(Receipt(2))}). "
+        + "probe(): Bool -> let lane = Lane(1); " + before;
+    let text = prefix + bad + after + "; true.";
+    when {
+        Ok(unused) <- read("app/Main.terl", text, defaults());
+        Err(problem) <- assemble([unused]);
+        Ok(called) <- read("app/Main.terl", text + " pub main(): Bool -> probe().", defaults());
+        Err(same) <- assemble([called])
+    } else { _ -> false };
+    problem.path == same.path and problem.issue == same.issue and problem.issue.code == DiagnosticCode.LOWER_TYPE
+        and problem.issue.start == prefix.byte_size() and problem.issue.stop == prefix.byte_size() + bad.byte_size().
+
+@test
+pub reject_wrong_nested_payload_after_a_declared_receiver(): Bool ->
+    rejected("let x = if { true -> lane.send(); _ -> ", "Present({lane, Present(false)})", " }").
+
+@test
+pub reject_wrong_nested_payload_before_a_declared_receiver(): Bool ->
+    rejected("let x = if { true -> ", "Success({lane, Present(false)})", "; _ -> lane.submit() }").
+
+@test
+pub explicit_payloads_do_not_change_type_at_a_join(): Bool ->
+    rejected("let x = if { true -> lane.send(); _ -> ", "Present[{Lane, Missing}]({lane, Missing})", " }").
+
+@test
+pub stored_payloads_do_not_change_type_at_a_join(): Bool ->
+    rejected("let v = Present({lane, Missing}); let x = if { true -> ", "v", "; _ -> lane.send() }").

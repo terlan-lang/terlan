@@ -2,7 +2,7 @@ import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.parsing.{Cursor, Expression, Forms}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Token}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.Tag.
 import std.collections.List.
 
 /**
@@ -17,7 +17,7 @@ parameters(p: Cursor, at: Int, names: List[Token]): List[Token] ->
         _ ->
             let node = p.nodes[at];
             if {
-                node.kind == Kind.PARAM and node.anchor.tag == Tag.NAME ->
+                node.kind == Kind.PARAM and Tag.local_name(node.anchor.tag) ->
                     parameters(p, node.first - 1, [node.anchor | names]);
                 node.kind == Kind.PARAM or node.kind == Kind.REST_PARAM -> [];
                 _ -> names
@@ -69,11 +69,11 @@ arms(p: Cursor, arity: Int, depth: Int): Cursor ->
             }
     }.
 
-pub attach(p: Cursor, symbol: Int, depth: Int): Cursor ->
+pub attach(p: Cursor, owner: Token, depth: Int): Cursor ->
     when {
         true <- p.at(Tag.DOT) and not p.nodes.is_empty();
         [name | _] <- p.rest;
-        true <- name.symbol == symbol and name.tag == Tag.NAME;
+        true <- name.symbol == owner.symbol and name.tag == owner.tag;
         next <- p.advance();
         true <- next.next_tag() == Tag.LP;
         open <- next.advance();
@@ -83,7 +83,7 @@ pub attach(p: Cursor, symbol: Int, depth: Int): Cursor ->
         true <- result.kind == Kind.RETURN_TYPE;
         names <- parameters(p, result.first - 1, []);
         [first | _] <- names
-    } else { _ -> p };
+    } else { p };
     let start = next {current: first};
     let refs = references(next, names);
     let arity = names.length();

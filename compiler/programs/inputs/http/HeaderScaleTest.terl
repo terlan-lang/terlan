@@ -1,0 +1,21 @@
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.http.Cookies.{try_set_header_with_options}.
+import std.http.{CookieError, Response}.
+
+/**
+ * Large inputs for direct and saved-image native test binaries.
+ */
+module compiler.http.HeaderScaleTest.
+
+expand(name: String): String ->
+    if { name.byte_size() == 65536 -> name; _ -> expand(name + name) }.
+
+@test
+pub names_respect_their_separate_wire_limits(): Bool ->
+    let text = expand("A");
+    let cookie = text.utf8_slice(0, 65535);
+    try_set_header_with_options(cookie, "v") == Ok(cookie + "=v; Path=/")
+        and try_set_header_with_options(text, "v") == Err(CookieError.NAME)
+        and Response.text("ok").with_header(text.utf8_slice(0, 32768), "v").admissible()
+        and not Response.text("ok").with_header(text.utf8_slice(0, 32769), "v").admissible().

@@ -1,9 +1,8 @@
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import vm.executable.Function.
 import vm.executable.Op.{Op}.
-import vm.executable.ResultTags.
-import vm.runtime.RuntimeValue.{RuntimeValue, StringValue, VariantValue}.
+import vm.executable.{Function, ResultTags}.
+import vm.runtime.RuntimeValue.{IntValue, RuntimeValue, StringValue, VariantValue, single_field}.
 
 module vm.executable.EntryPoint.
 
@@ -12,43 +11,57 @@ pub struct EntryPoint {
     name: String,
     result: Option[ResultTags],
     fixture: Bool = false,
-}.
+    exit_tag: Option[{Int, Int}] = None,
 
-/**
- * Only the first operand of a direct two-argument test application may
- * supply the fixture. The image never names a separate setup address.
- */
-pub (entry: EntryPoint) initializer(body: Function): Option[{Int, {Int, Int}}] ->
-    when {
-        true <- entry.fixture and entry.result == None and body.parameters.is_empty();
-        Some(root) <- body.code.get(body.result);
-        Op.CALL <- root.op;
-        true <- root.layout.is_empty() and root.target != None;
-        [id, _] <- root.inputs;
-        Some(call) <- body.code.get(id);
-        Op.CALL <- call.op;
-        true <- call.inputs.is_empty() and call.layout.is_empty();
-        Some(target) <- call.target
-    } else { _ -> None };
-    Some({id, target}).
+    impl {
+        unwrap(local_result: RuntimeValue): Result[RuntimeValue, RuntimeValue] ->
+            case result {
+                None -> Ok(local_result);
+                Some(tags) ->
+                    when {
+                        VariantValue(tag, data) <- local_result;
+                        Some(item) <- single_field(data)
+                    } else {
+                        _ -> Err(StringValue("Invalid entry result"))
+                    };
+                    if {
+                        tag == tags.success -> Ok(item);
+                        tag == tags.failure -> Err(item);
+                        _ -> Err(StringValue("Invalid entry result"))
+                    }
+            }.
+
+        /**
+         * Only the first operand of a direct two-argument test application may
+         * supply the fixture. The image never names a separate setup address.
+         */
+        pub initializer(body: Function): Option[{Int, {Int, Int}}] ->
+            when {
+                true <- fixture and result == None and exit_tag == None and body.parameters.is_empty();
+                Some(root) <- body.code.get(body.result);
+                Op.CALL <- root.op;
+                true <- root.layout.is_empty() and root.target != None;
+                [id, _] <- root.inputs;
+                Some(call) <- body.code.get(id);
+                Op.CALL <- call.op;
+                true <- call.inputs.is_empty() and call.layout.is_empty();
+                Some(target) <- call.target
+            } else { _ -> None };
+            Some({id, target}).
+    }
+}.
 
 /**
  * Interpret the declared entry contract once for both launch paths.
  * A program returning an ordinary value, including false, succeeds.
  */
-pub (entry: EntryPoint) outcome(result: RuntimeValue): Result[RuntimeValue, RuntimeValue] ->
-    case entry.result {
-        None -> Ok(result);
-        Some(tags) ->
-            when {
-                VariantValue(tag, data) <- result;
-                Some(item) <- data.single()
-            } else {
-                _ -> Err(StringValue("Invalid entry result"))
-            };
-            if {
-                tag == tags.success -> Ok(item);
-                tag == tags.failure -> Err(item);
-                _ -> Err(StringValue("Invalid entry result"))
-            }
-    }.
+pub outcome(entry: EntryPoint, result: RuntimeValue): Result[RuntimeValue, RuntimeValue] ->
+    when { Ok(value) <- entry.unwrap(result) } else { Err(issue) };
+    when { Some(expected) <- entry.exit_tag } else { _ -> Ok(value) };
+    when {
+        VariantValue(tag, data) <- value;
+        true <- tag == expected;
+        Some(IntValue(code)) <- single_field(data);
+        true <- code >= 0 and code <= 255
+    } else { _ -> Err(StringValue("Invalid process exit status")) };
+    Ok(IntValue(code)).

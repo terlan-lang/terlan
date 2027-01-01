@@ -18,6 +18,37 @@ struct Words {
     f: Int = 0x9b05688c,
     g: Int = 0x1f83d9ab,
     h: Int = 0x5be0cd19,
+
+    impl {
+        rounds(k: List[Int], words: List[Int], i: Int): Words ->
+            if {
+                i == 64 -> Words {a, b, c, d, e, f, g, h};
+                _ ->
+                    let s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
+                    let choose = g ^ (e & (f ^ g));
+                    let t1 = h + s1 + choose + k[i] + words[i];
+                    let s0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22);
+                    let majority = (a & b) ^ ((a ^ b) & c);
+                    let local_a = (t1 + s0 + majority) & 0xffffffff;
+                    let local_e = (d + t1) & 0xffffffff;
+                    Words(local_a, a, b, c, local_e, e, f, g).rounds(k, words, i + 1)
+            }.
+
+        compress(block: Bytes, at: Int, k: List[Int]): Words ->
+            let w = rounds(k, schedule(block, at * 8, [], 0), 0);
+            Words(
+                (a + w.a) & 0xffffffff, (b + w.b) & 0xffffffff,
+                (c + w.c) & 0xffffffff, (d + w.d) & 0xffffffff,
+                (e + w.e) & 0xffffffff, (f + w.f) & 0xffffffff,
+                (g + w.g) & 0xffffffff, (h + w.h) & 0xffffffff,
+            ).
+
+        blocks(data: Bytes, at: Int, k: List[Int]): Words ->
+            if {
+                data.length() - at < 64 -> Words {a, b, c, d, e, f, g, h};
+                _ -> compress(data, at, k).blocks(data, at + 64, k)
+            }.
+    }
 }.
 
 /**
@@ -29,6 +60,62 @@ pub struct Sha256 {
     #pending: Bytes = Bytes.from_list([]),
     #length: Int = 0,
     #constants: List[Int] = constants(),
+
+    impl {
+        /**
+         * Consume complete blocks directly from the input. Only the block
+         * straddling a chunk boundary needs a temporary concatenation.
+         */
+        pub update(data: Bytes): Sha256 ->
+            let size = data.length();
+            let pending = #pending;
+            let needed = 64 - pending.length();
+            let length = #length + size;
+            if {
+                size == 0 -> Sha256 {#state, #pending, #length, #constants};
+                size < needed -> Sha256 {
+                    #state, #constants,
+                    #pending: pending.concat(data), #length: length};
+                _ ->
+                    let k = #constants;
+                    let state = case pending.length() {
+                        0 -> #state.blocks(data, 0, k);
+                        _ -> #state.compress(pending.concat(data.slice(0, needed)), 0, k).blocks(data, needed, k)
+                    };
+                    let rest = length & 63;
+                    Sha256 {
+                        #constants,
+                        #state: state, #pending: data.slice(size - rest, rest), #length: length}
+            }.
+
+        /**
+         * Append one high bit, enough zeros to reach byte 56, and the original
+         * length in bits as an unsigned big-endian word. Leave the input intact.
+         */
+        pub finish(): String ->
+            let length = #length;
+            let padding = zeros([128], (119 - #pending.length()) & 63);
+            let bits = [(length >> 53) & 255, (length >> 45) & 255, (length >> 37) & 255, (length >> 29) & 255,
+                (length >> 21) & 255, (length >> 13) & 255, (length >> 5) & 255, (length & 31) << 3];
+            let last = #pending.concat(Bytes.from_list(padding.concat(bits)));
+            let w = #state.blocks(last, 0, #constants);
+            hex(w.a, 28, "") + hex(w.b, 28, "") + hex(w.c, 28, "") + hex(w.d, 28, "")
+                + hex(w.e, 28, "") + hex(w.f, 28, "") + hex(w.g, 28, "") + hex(w.h, 28, "").
+
+        /**
+         * Preserve an unfinished digest across bounded streaming reads. The
+         * header holds the big-endian byte count and eight little-endian words.
+         * The suffix is the exact pending part of the final block.
+         */
+        pub checkpoint(): Bytes ->
+            let n = #length;
+            let data = [(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
+                (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+            let w = #state;
+            let left = append_word(append_word(append_word(append_word(data, w.a), w.b), w.c), w.d);
+            let right = append_word(append_word(append_word(append_word(left, w.e), w.f), w.g), w.h);
+            Bytes.from_list(right).concat(#pending).
+    }
 }.
 
 /**
@@ -69,57 +156,6 @@ schedule(block: Bytes, offset: Int, words: List[Int], i: Int): List[Int] ->
             schedule(block, offset, words, i + 1)
     }.
 
-(w: Words) rounds(k: List[Int], words: List[Int], i: Int): Words ->
-    if {
-        i == 64 -> w;
-        _ ->
-            let s1 = rotate(w.e, 6) ^ rotate(w.e, 11) ^ rotate(w.e, 25);
-            let choose = w.g ^ (w.e & (w.f ^ w.g));
-            let t1 = w.h + s1 + choose + k[i] + words[i];
-            let s0 = rotate(w.a, 2) ^ rotate(w.a, 13) ^ rotate(w.a, 22);
-            let majority = (w.a & w.b) ^ ((w.a ^ w.b) & w.c);
-            let a = (t1 + s0 + majority) & 0xffffffff;
-            let e = (w.d + t1) & 0xffffffff;
-            Words(a, w.a, w.b, w.c, e, w.e, w.f, w.g).rounds(k, words, i + 1)
-    }.
-
-(state: Words) compress(block: Bytes, at: Int, k: List[Int]): Words ->
-    let w = state.rounds(k, schedule(block, at * 8, [], 0), 0);
-    Words(
-        (state.a + w.a) & 0xffffffff, (state.b + w.b) & 0xffffffff,
-        (state.c + w.c) & 0xffffffff, (state.d + w.d) & 0xffffffff,
-        (state.e + w.e) & 0xffffffff, (state.f + w.f) & 0xffffffff,
-        (state.g + w.g) & 0xffffffff, (state.h + w.h) & 0xffffffff,
-    ).
-
-(state: Words) blocks(data: Bytes, at: Int, k: List[Int]): Words ->
-    if {
-        data.length() - at < 64 -> state;
-        _ -> state.compress(data, at, k).blocks(data, at + 64, k)
-    }.
-
-/**
- * Consume complete blocks directly from the input. Only the block
- * straddling a chunk boundary needs a temporary concatenation.
- */
-pub (digest: Sha256) update(data: Bytes): Sha256 ->
-    let size = data.length();
-    let pending = digest.#pending;
-    let needed = 64 - pending.length();
-    let length = digest.#length + size;
-    if {
-        size == 0 -> digest;
-        size < needed -> digest {#pending: pending.concat(data), #length: length};
-        _ ->
-            let k = digest.#constants;
-            let state = case pending.length() {
-                0 -> digest.#state.blocks(data, 0, k);
-                _ -> digest.#state.compress(pending.concat(data.slice(0, needed)), 0, k).blocks(data, needed, k)
-            };
-            let rest = length & 63;
-            digest {#state: state, #pending: data.slice(size - rest, rest), #length: length}
-    }.
-
 zeros(padding: List[Int], count: Int): List[Int] ->
     if {
         count == 0 -> padding;
@@ -132,40 +168,12 @@ hex(word: Int, shift: Int, text: String): String ->
         _ -> hex(word, shift - 4, text + "0123456789abcdef".utf8_slice((word >> shift) & 15, 1))
     }.
 
-/**
- * Append one high bit, enough zeros to reach byte 56, and the original
- * length in bits as an unsigned big-endian word. Leave the input intact.
- */
-pub (digest: Sha256) finish(): String ->
-    let length = digest.#length;
-    let padding = zeros([128], (119 - digest.#pending.length()) & 63);
-    let bits = [(length >> 53) & 255, (length >> 45) & 255, (length >> 37) & 255, (length >> 29) & 255,
-        (length >> 21) & 255, (length >> 13) & 255, (length >> 5) & 255, (length & 31) << 3];
-    let last = digest.#pending.concat(Bytes.from_list(padding.concat(bits)));
-    let w = digest.#state.blocks(last, 0, digest.#constants);
-    hex(w.a, 28, "") + hex(w.b, 28, "") + hex(w.c, 28, "") + hex(w.d, 28, "")
-        + hex(w.e, 28, "") + hex(w.f, 28, "") + hex(w.g, 28, "") + hex(w.h, 28, "").
-
 append_word(data: List[Int], x: Int): List[Int] ->
     let _a = data.push(x & 255);
     let _b = data.push((x >> 8) & 255);
     let _c = data.push((x >> 16) & 255);
     let _d = data.push((x >> 24) & 255);
     data.
-
-/**
- * Preserve an unfinished digest across bounded streaming reads. The
- * header holds the big-endian byte count and eight little-endian words.
- * The suffix is the exact pending part of the final block.
- */
-pub (digest: Sha256) checkpoint(): Bytes ->
-    let n = digest.#length;
-    let data = [(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
-        (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
-    let w = digest.#state;
-    let left = append_word(append_word(append_word(append_word(data, w.a), w.b), w.c), w.d);
-    let right = append_word(append_word(append_word(append_word(left, w.e), w.f), w.g), w.h);
-    Bytes.from_list(right).concat(digest.#pending).
 
 /**
  * Restore only complete checkpoints within SHA-256's bit length bound.

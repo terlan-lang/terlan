@@ -1,0 +1,58 @@
+import release_control.{CandidatePlan, Support}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Result, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.{Archive, Directory, File}.
+
+/**
+ * Prepare the self-hosted outputs for the separate distribution job.
+ * The caller owns a private scratch directory and publishes only the archive.
+ */
+module release_control.CompilerBundle.
+
+stage(directory: String, names: List[String]): Result[Unit, String] ->
+    case names {
+        [] -> Ok(Unit);
+        [name | rest] ->
+            let destination = directory + "/" + name;
+            when {
+                Ok(_) <- File.copy("compiler/frontend/_build/native/" + name, destination);
+                Ok(_) <- File.set_executable(destination, name != "compiler.bin")
+            } else { Err(issue) -> Err(issue.message) };
+            stage(directory, rest)
+    }.
+
+/**
+ * Check the extracted archive against the admitted plan before execution.
+ * A portable image must regenerate the exact native compiler.
+ */
+pub write(plan: Json, scratch: String): Result[Unit, String] ->
+    let staging = scratch + "/tools";
+    let archive = scratch + "/compiler.tar.gz";
+    let directory = scratch + "/extracted";
+    let replay = scratch + "/regenerated";
+    when { Ok(_) <- Directory.create_new(staging) } else { _ -> Err("cannot stage the candidate toolchain") };
+    when {
+        Ok(_) <- stage(staging, CandidatePlan.tool_files());
+        Ok(source) <- Support.render(plan)
+    } else { Err(reason) -> Err(reason) };
+    when {
+        Ok(_) <- File.write_text(staging + "/release-candidate-plan.json", source + "\n")
+    } else { Err(issue) -> Err(issue.message) };
+    when {
+        Ok(_) <- Archive.create(staging, archive);
+        Ok(_) <- Archive.extract(archive, directory)
+    } else { Err(issue) -> Err(issue.message) };
+    when {
+        true <- CandidatePlan.matches_bundle(plan, directory)
+    } else { _ -> Err("extracted tools differ from the candidate plan") };
+    when {
+        Ok(_) <- Support.run(directory + "/RunImage", ["--emit-host", directory + "/compiler.bin", replay], 120_000)
+    } else { Err(reason) -> Err(reason) };
+    when {
+        Ok(compiler) <- Hash.sha256_file(directory + "/Compile");
+        Ok(regenerated) <- Hash.sha256_file(replay);
+        true <- compiler == regenerated
+    } else { _ -> Err("staged image did not reproduce the candidate compiler") };
+    Ok(Unit).

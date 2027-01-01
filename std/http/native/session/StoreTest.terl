@@ -1,0 +1,35 @@
+import session.Store.
+import std.core.Option.{None, Some}.
+
+module session.StoreTest.
+
+@test
+pub rotation_keeps_the_values_until_the_new_deadline(): Bool ->
+    let store = Store();
+    when {
+        true <- store.create("one", 4);
+        true <- store.change("one", "", Some("λ\u0000data"));
+        Some(true) <- store.rotate("one", "two", 7);
+        false <- store.live("one");
+        None <- store.rotate("one", "three", 8)
+    } else { _ -> false };
+    store.maintain(4);
+    let valid = store.get("two", "") == Some("λ\u0000data");
+    store.maintain(7);
+    valid and not store.live("two") and not store.change("two", "", None).
+
+@test
+pub a_collision_never_overwrites_or_renews_a_live_identity(): Bool ->
+    let store = Store();
+    when {
+        false <- store.create("", 12);
+        true <- store.create("a", 9);
+        true <- store.create("b", 10);
+        false <- store.create("a", 12);
+        true <- store.change("b", "id", Some(""));
+        Some(false) <- store.rotate("a", "b", 12);
+        Some(false) <- store.rotate("a", "a", 12);
+        Some("") <- store.get("b", "id")
+    } else { _ -> false };
+    store.maintain(9);
+    not store.live("a") and store.live("b") and store.expire("b") and not store.expire("b").

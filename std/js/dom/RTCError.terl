@@ -20,36 +20,38 @@ module std.js.Dom.RTCError.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError)
  */
-pub opaque type RTCError.
+pub opaque type RTCError {
+    impl {
+        /**
+         * The RTCError read-only property **`receivedAlert`** specifies the fatal DTLS error which resulted in an alert being received from the remote peer.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/receivedAlert)
+         */
+        @compiler.intrinsic
+        pub received_alert(): Option[JsNumber].
 
-/**
- * The RTCError read-only property **`receivedAlert`** specifies the fatal DTLS error which resulted in an alert being received from the remote peer.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/receivedAlert)
- */
-@compiler.intrinsic
-pub (receiver: RTCError) received_alert(): Option[JsNumber].
+        /**
+         * The read-only **`sctpCauseCode`** property in an why the SCTP negotiation failed, if the `RTCError` represents an SCTP error.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sctpCauseCode)
+         */
+        @compiler.intrinsic
+        pub sctp_cause_code(): Option[JsNumber].
 
-/**
- * The read-only **`sctpCauseCode`** property in an why the SCTP negotiation failed, if the `RTCError` represents an SCTP error.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sctpCauseCode)
- */
-@compiler.intrinsic
-pub (receiver: RTCError) sctp_cause_code(): Option[JsNumber].
+        /**
+         * The RTCError interface's read-only property **`sdpLineNumber`** specifies the line number within the An unsigned integer value indicating the line within the SDP at which the syntax error described by the `RTCError` object occurred.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sdpLineNumber)
+         */
+        @compiler.intrinsic
+        pub sdp_line_number(): Option[JsNumber].
 
-/**
- * The RTCError interface's read-only property **`sdpLineNumber`** specifies the line number within the An unsigned integer value indicating the line within the SDP at which the syntax error described by the `RTCError` object occurred.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sdpLineNumber)
- */
-@compiler.intrinsic
-pub (receiver: RTCError) sdp_line_number(): Option[JsNumber].
-
-/**
- * The read-only **`sentAlert`** property in an while sending data to the remote peer, if the error represents an outbound DTLS error.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sentAlert)
- */
-@compiler.intrinsic
-pub (receiver: RTCError) sent_alert(): Option[JsNumber].
+        /**
+         * The read-only **`sentAlert`** property in an while sending data to the remote peer, if the error represents an outbound DTLS error.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCError/sentAlert)
+         */
+        @compiler.intrinsic
+        pub sent_alert(): Option[JsNumber].
+    }
+}.

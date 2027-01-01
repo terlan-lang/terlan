@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.TextTrackCueEventMap.
 
-pub opaque type TextTrackCueEventMap.
+pub opaque type TextTrackCueEventMap {
+    impl {
+        @compiler.intrinsic
+        pub enter(): Event.
 
-@compiler.intrinsic
-pub (receiver: TextTrackCueEventMap) enter(): Event.
-
-@compiler.intrinsic
-pub (receiver: TextTrackCueEventMap) exit(): Event.
+        @compiler.intrinsic
+        pub exit(): Event.
+    }
+}.

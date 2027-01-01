@@ -136,10 +136,8 @@ pub(super) fn infer_native_type_impl(
                 call.id,
                 CoreIntrinsicId::Primitive(
                     CorePrimitiveIntrinsic::ListConcat
-                        | CorePrimitiveIntrinsic::ListSubtract
                         | CorePrimitiveIntrinsic::ListIterator
                         | CorePrimitiveIntrinsic::ListPush
-                        | CorePrimitiveIntrinsic::ListClear
                 )
             ) =>
         {

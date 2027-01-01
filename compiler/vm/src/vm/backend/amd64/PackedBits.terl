@@ -1,7 +1,5 @@
-import vm.backend.amd64.Assembler.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Storage.
+import vm.backend.amd64.{Assembler, Buffers, Storage}.
 
 /**
  * All bit buffers start at a byte boundary. The last octet is padded

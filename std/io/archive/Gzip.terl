@@ -1,0 +1,50 @@
+import std.core.Option.{None, Option, Some}.
+import std.io.archive.Entry.{MAX_BYTES}.
+import std.io.archive.{Inflate, Wire}.
+import std.vm.{ByteBuilder, Bytes}.
+
+/**
+ * RFC 1952 framing. Stored DEFLATE blocks keep the result independent
+ * of compression libraries, platform defaults and compression heuristics.
+ */
+module std.io.archive.Gzip.
+
+blocks(data: Bytes, at: Int, out: ByteBuilder): ByteBuilder ->
+    let left = data.length() - at;
+    let size = if { left > 65535 -> 65535; _ -> left };
+    let last = if { left == size -> 1; _ -> 0 };
+    let header = Bytes.from_list([last]).concat(Wire.short(size)).concat(Wire.short(65535 - size));
+    let next = out.append(header.concat(data.slice(at, size)));
+    if { last == 1 -> next; _ -> blocks(data, at + size, next) }.
+
+pub encode(data: Bytes): Bytes ->
+    let header = Bytes.from_list([31, 139, 8, 0, 0, 0, 0, 0, 0, 255]);
+    let trailer = Wire.word(Wire.crc32(data, Wire.table())).concat(Wire.word(data.length()));
+    blocks(data, 0, ByteBuilder().append(header)).append(trailer).finish().
+
+terminated(data: Bytes, at: Int, end: Int): Int ->
+    if {
+        at >= end -> end;
+        Wire.byte(data, at) == 0 -> at + 1;
+        _ -> terminated(data, at + 1, end)
+    }.
+
+pub decode(data: Bytes): Option[Bytes] ->
+    let end = data.length() - 8;
+    when {
+        true <- end > 10 and data.starts_with(Bytes.from_list([31, 139, 8]));
+        true <- Wire.u32(data, end + 4) <= MAX_BYTES
+    } else { _ -> None };
+    let flags = Wire.byte(data, 3);
+    let lookup = Wire.table();
+    let extra = if { (flags & 4) == 0 -> 10; _ -> 12 + Wire.u16(data, 10) };
+    let name = if { (flags & 8) == 0 -> extra; _ -> terminated(data, extra, end) };
+    let comment = if { (flags & 16) == 0 -> name; _ -> terminated(data, name, end) };
+    let start = if { (flags & 2) == 0 -> comment; _ -> comment + 2 };
+    when {
+        true <- flags < 32 and start < end;
+        true <- start == comment or (Wire.crc32(data.slice(0, comment), lookup) & 65535) == Wire.u16(data, comment);
+        Some(raw) <- Inflate.inflate(data.slice(start, end - start), Wire.u32(data, end + 4));
+        true <- Wire.crc32(raw, lookup) == Wire.u32(data, end)
+    } else { _ -> None };
+    Some(raw).

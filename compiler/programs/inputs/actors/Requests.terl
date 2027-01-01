@@ -1,0 +1,45 @@
+import std.core.Option.{None, Some}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
+import std.vm.{Bytes, Execution, Process}.
+
+module actors.Requests.
+
+/**
+ * A request without explicit spawn still needs a separate actor. Preserve
+ * the managed capture and the current scope across a nested suspension.
+ */
+nested(): Bool ->
+    let owner = Process.current[Int]();
+    let context = RequestContext("outer", "c", "/", "handler", "test", None, Source("app", "start", "", 1), None);
+    let result = Context.run[Bool](context, () ->
+        let caller = Process.current[Int]();
+        let before = Context.current();
+        let nested = Context.run[Bool](context {request_id: "inner"}, () ->
+            _ <- Process.timer(2).sleep();
+            when { Some(active) <- Context.current() } else { _ -> false };
+            active.request_id == "inner" and active.actor_id != None and caller != Process.current[Int]());
+        let failed = Context.run[Int](context, () ->
+            _ <- Process.exit_reason(1).fail();
+            42);
+        nested == Some(true) and failed == None and owner != caller and before != None
+            and Context.current() == before);
+    result == Some(true) and Context.current() == None.
+
+/**
+ * Fork copies the address space, including the root's local ID. The
+ * isolated worker must start without the parent's active monitors.
+ */
+pub main(): Bool ->
+    let watch = Process.current[Int]().monitor();
+    let result = Execution.isolate(() ->
+        let local = Process.current[Int]().monitor();
+        if {
+            watch.demonitor() or not local.demonitor() -> Bytes.from_utf8("shared");
+            _ -> Bytes.from_utf8("private")
+        });
+    let isolated = if {
+        Execution.supports_isolation() -> result == Some(Bytes.from_utf8("private"));
+        _ -> result == None
+    };
+    isolated and watch.demonitor() and nested().

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AesCbcParams.
 
-pub opaque type AesCbcParams.
-
-@compiler.intrinsic
-pub (receiver: AesCbcParams) iv(): std.js.Dom.BufferSource.
+pub opaque type AesCbcParams {
+    impl {
+        @compiler.intrinsic
+        pub iv(): std.js.Dom.BufferSource.
+    }
+}.

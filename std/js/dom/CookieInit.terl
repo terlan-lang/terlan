@@ -15,22 +15,24 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CookieInit.
 
-pub opaque type CookieInit.
+pub opaque type CookieInit {
+    impl {
+        @compiler.intrinsic
+        pub domain(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: CookieInit) domain(): Option[JsString].
+        @compiler.intrinsic
+        pub expires(): Option[std.js.Dom.DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: CookieInit) expires(): Option[std.js.Dom.DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub name(): JsString.
 
-@compiler.intrinsic
-pub (receiver: CookieInit) name(): JsString.
+        @compiler.intrinsic
+        pub partitioned(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CookieInit) partitioned(): Option[Bool].
+        @compiler.intrinsic
+        pub path(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: CookieInit) path(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: CookieInit) value(): JsString.
+        @compiler.intrinsic
+        pub value(): JsString.
+    }
+}.

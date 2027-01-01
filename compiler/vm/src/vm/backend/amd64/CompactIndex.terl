@@ -1,11 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Equality.
-import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.IntegerIndex.
-import vm.backend.amd64.ListStorage.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Assembler, Equality, IndexKind, IntegerIndex, ListStorage, Storage, Value}.
 import vm.executable.Variants.
 
 /**
@@ -18,22 +12,22 @@ module vm.backend.amd64.CompactIndex.
 
 pub empty(out: Assembler, kind: IndexKind): Assembler ->
     if {
-        out.host -> Storage.empty_collection(out, kind.code());
-        _ -> Storage.allocate(out.emit([0x31, 0xc9, 0xba, kind.code(), 0, 0, 0]), true)
+        out.hosted() -> Storage.empty_collection(out, IndexKind.code(kind));
+        _ -> Storage.allocate(out.emit([0x31, 0xc9, 0xba, IndexKind.code(kind), 0, 0, 0]), true)
     }.
 
 pub order(out: Assembler, kind: IndexKind): Assembler ->
-    let valid = out.emit([0x83, 0xfa, kind.code()]).branch([0x0f, 0x85], {-2, 73});
+    let valid = out.emit([0x83, 0xfa, IndexKind.code(kind)]).branch([0x0f, 0x85], {-2, 73});
     valid.emit([0xba, 4, 0, 0, 0]).
 
 /**
- * Return a pointer to the first field of a checked two-element tuple.
- * The pointer stays private to this operation.
+ * Load one tagged field from the pair addressed by RSI. A frozen map
+ * entry can have different physical widths for its key and value.
  */
-fields(out: Assembler): Assembler ->
+part(out: Assembler, index: Int): Assembler ->
     let tuple = out.emit([0x48, 0x83, 0x7e, 8, 3]).branch([0x0f, 0x85], {-2, 73});
-    let valid = tuple.emit([0x48, 0x8b, 0x36, 0x49, 0x83, 0x3c, 0x34, 2]).branch([0x0f, 0x85], {-2, 73});
-    valid.emit([0x49, 0x8b, 0x74, 0x34, 8, 0x4c, 0x01, 0xe6]).
+    let valid = tuple.emit([0x48, 0x8b, 6, 0x49, 0x83, 0x3c, 4, 2]).branch([0x0f, 0x85], {-2, 73});
+    Storage.field(valid, index).
 
 /**
  * RAX and RDX hold the root, RSI addresses the search key. Return the
@@ -45,20 +39,22 @@ search(out: Assembler): Assembler ->
     let missing = {-38, 2};
     let compare = {-38, 3};
     let done = {-38, 4};
+    let ready = {-38, 7};
     let map = IndexKind.MAP;
     let start = out.label({-38, 0});
     let ordered = if {
-        out.host -> IntegerIndex.search(start, Storage.statistics(out), {-38, 6}).label({-38, 6});
+        out.hosted() -> IntegerIndex.search(start, Storage.statistics(out), {-38, 6}).label({-38, 6});
         _ -> start
     };
     let saved = Value.push(ordered).emit([0x56, 0x45, 0x31, 0xdb]);
     let root = saved.label(again).emit([0x48, 0x8b, 0x44, 0x24, 8]);
     let more = root.emit([0x4d, 0x3b, 0x1c, 0x04]).branch([0x0f, 0x83], missing);
-    let charged = more.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let charged = more.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 91});
     let data = charged.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
     let slot = data.emit([0x4c, 0x89, 0xd9, 0x48, 0xc1, 0xe1, 4, 0x48, 0x01, 0xce, 0x56]);
-    let key = slot.emit([0x48, 0x83, 0x7c, 0x24, 24, map.code()]).branch([0x0f, 0x85], compare);
-    let left = fields(key).label(compare).emit([0x48, 0x8b, 0x06, 0x4c, 0x8b, 0x46, 8]);
+    let key = slot.emit([0x48, 0x83, 0x7c, 0x24, 24, IndexKind.code(map)]).branch([0x0f, 0x85], compare);
+    let entry = part(key, 0).emit([0x49, 0x89, 0xd0]).branch([0xe9], ready);
+    let left = entry.label(compare).emit([0x48, 0x8b, 0x06, 0x4c, 0x8b, 0x46, 8]).label(ready);
     let right = left.emit([0x48, 0x8b, 0x4c, 0x24, 8, 0x48, 0x8b, 0x51, 8, 0x48, 0x8b, 9]);
     let equal = Equality.compare(right, false).emit([0x5e, 0x85, 0xc0]).branch([0x0f, 0x85], done);
     let next = equal.emit([0x49, 0xff, 0xc3]).branch([0xe9], again);
@@ -76,10 +72,14 @@ locate(out: Assembler, kind: IndexKind, pair: Bool): Assembler ->
         _ -> search(out.branch([0xe9], {-38, 5})).label({-38, 5})
     };
     let slot = Value.push(start).emit([0x48, 0x89, 0xe6]);
-    let key = if { pair -> fields(slot); _ -> slot };
-    let root = key.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x48, 0x8b, 0x54, 0x24, 24]);
-    let checked = root.emit([0x48, 0x83, 0xfa, kind.code()]).branch([0x0f, 0x85], {-2, 73});
-    checked.branch([0xe8], {-38, 0}).
+    // A projected key has no addressable slot of its own. Supply one
+    // for the duration of the search and preserve the original pair.
+    let key = if { pair -> Value.push(part(slot, 0)).emit([0x48, 0x89, 0xe6]); _ -> slot };
+    let at = if { pair -> 32; _ -> 16 };
+    let root = key.emit([0x48, 0x8b, 0x44, 0x24, at, 0x48, 0x8b, 0x54, 0x24, at + 8]);
+    let checked = root.emit([0x48, 0x83, 0xfa, IndexKind.code(kind)]).branch([0x0f, 0x85], {-2, 73});
+    let found = checked.branch([0xe8], {-38, 0});
+    if { pair -> found.emit([0x48, 0x83, 0xc4, 16]); _ -> found }.
 
 pub contains(out: Assembler): Assembler ->
     let found = locate(out, IndexKind.SET, false).emit([0x48, 0x83, 0xc4, 32, 0x4d, 0x85, 0xdb]);
@@ -102,7 +102,7 @@ pub tuple(out: Assembler): Option[Assembler] ->
  */
 copy_change(out: Assembler, remove: Bool): Assembler ->
     let source = out.emit([0x49, 0x8b, 0x0c, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
-    let budget = source.emit([0x48, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 71});
+    let budget = source.emit([0x48, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 91});
     let size = if { remove -> budget.emit([0x48, 0xff, 0xc9]); _ -> budget };
     let target = Storage.allocate(size, true);
     // R10 = remaining slots. Copy the prefix, then skip the old entry.
@@ -127,7 +127,7 @@ pub include(out: Assembler, kind: IndexKind): Assembler ->
     };
     let new_item = Storage.restore(updated.branch([0xe9], done).label(insert));
     let list = new_item.emit([0x48, 0xc7, 0x44, 0x24, 8, 4, 0, 0, 0]);
-    ListStorage.append(list).emit([0xba, kind.code(), 0, 0, 0]).label(done).
+    ListStorage.append(list).emit([0xba, IndexKind.code(kind), 0, 0, 0]).label(done).
 
 /**
  * Constructors and conversions feed the same insertion operation in
@@ -153,8 +153,7 @@ pub remove(out: Assembler): Assembler ->
     let found = locate(out, IndexKind.SET, false);
     without(Storage.restore(found.emit([0x48, 0x83, 0xc4, 16]))).
 
-payload(out: Assembler): Assembler ->
-    fields(out).emit([0x48, 0x8b, 0x46, 16, 0x48, 0x8b, 0x56, 24]).
+payload(out: Assembler): Assembler -> part(out, 1).
 
 /**
  * Look up the current key against the saved root. Pop only the key so

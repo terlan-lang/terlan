@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.range.Range.{InvalidStep, Range, exclusive, inclusive, stepped}.
@@ -131,8 +132,8 @@ pub range_sugar_works_inside_guard(): Bool ->
 pub range_sugar_supports_direct_iterator_traversal(): Bool ->
     let iterator = (1 .. 2).iterator();
     when {
-        Some({value: first, next: rest}) <- iterator.next();
-        Some({value: second, next: _done}) <- rest.next()
+        Some(Step(first, rest)) <- iterator.next();
+        Some(Step(second, _done)) <- rest.next()
     } else {
         _ -> false
     };

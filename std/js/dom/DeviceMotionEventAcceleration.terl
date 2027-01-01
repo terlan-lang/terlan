@@ -21,28 +21,30 @@ module std.js.Dom.DeviceMotionEventAcceleration.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration)
  */
-pub opaque type DeviceMotionEventAcceleration.
+pub opaque type DeviceMotionEventAcceleration {
+    impl {
+        /**
+         * The **`x`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the X axis in a `DeviceMotionEventAcceleration` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/x)
+         */
+        @compiler.intrinsic
+        pub x(): Option[JsNumber].
 
-/**
- * The **`x`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the X axis in a `DeviceMotionEventAcceleration` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/x)
- */
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventAcceleration) x(): Option[JsNumber].
+        /**
+         * The **`y`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the Y axis in a `DeviceMotionEventAcceleration` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/y)
+         */
+        @compiler.intrinsic
+        pub y(): Option[JsNumber].
 
-/**
- * The **`y`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the Y axis in a `DeviceMotionEventAcceleration` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/y)
- */
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventAcceleration) y(): Option[JsNumber].
-
-/**
- * The **`z`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the Z axis in a `DeviceMotionEventAcceleration` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/z)
- */
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventAcceleration) z(): Option[JsNumber].
+        /**
+         * The **`z`** read-only property of the DeviceMotionEventAcceleration interface indicates the amount of acceleration that occurred along the Z axis in a `DeviceMotionEventAcceleration` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventAcceleration/z)
+         */
+        @compiler.intrinsic
+        pub z(): Option[JsNumber].
+    }
+}.

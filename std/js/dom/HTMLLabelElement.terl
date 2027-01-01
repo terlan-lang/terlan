@@ -21,42 +21,44 @@ module std.js.Dom.HTMLLabelElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement)
  */
-pub opaque type HTMLLabelElement.
+pub opaque type HTMLLabelElement {
+    impl {
+        /**
+         * The read-only **`HTMLLabelElement.control`** property returns a reference to the control (in the form of an object of type HTMLElement or one of its derivatives) with which the label element is associated, or `null` if the label isn't associated with a control.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/control)
+         */
+        @compiler.intrinsic
+        pub control(): Option[std.js.Dom.HTMLElement].
 
-/**
- * The read-only **`HTMLLabelElement.control`** property returns a reference to the control (in the form of an object of type HTMLElement or one of its derivatives) with which the label element is associated, or `null` if the label isn't associated with a control.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/control)
- */
-@compiler.intrinsic
-pub (receiver: HTMLLabelElement) control(): Option[std.js.Dom.HTMLElement].
+        /**
+         * The **`form`** read-only property of the HTMLLabelElement interface returns an HTMLFormElement object that owns the HTMLLabelElement.control associated with this label, or `null` if this label is not associated with a control owned by a form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the HTMLLabelElement interface returns an HTMLFormElement object that owns the HTMLLabelElement.control associated with this label, or `null` if this label is not associated with a control owned by a form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/form)
- */
-@compiler.intrinsic
-pub (receiver: HTMLLabelElement) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`HTMLLabelElement.htmlFor`** property reflects the value of the `for` content property.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/htmlFor)
+         */
+        @compiler.intrinsic
+        pub html_for(): JsString.
 
-/**
- * The **`HTMLLabelElement.htmlFor`** property reflects the value of the `for` content property.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLabelElement/htmlFor)
- */
-@compiler.intrinsic
-pub (receiver: HTMLLabelElement) html_for(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLLabelElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLLabelElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

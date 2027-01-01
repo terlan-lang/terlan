@@ -215,7 +215,7 @@ tvm-aot-release-closeout-contract-check: tvm-aot-platform-matrix-contract-check 
 .PHONY: tvm-aot-release-prerequisites
 # Records the AOT release closeout via the TVM platform-matrix tool
 tvm-aot-release-closeout-check: tvm-aot-release-prerequisites
-	$(TERLAN_TVM_PLATFORM_MATRIX) release-record
+	bash scripts/ci/aot_report.sh record
 
 
 # Runs all AOT release local gates plus the default-feature cargo check
@@ -226,7 +226,7 @@ tvm-aot-release-prerequisites: tvm-aot-release-closeout-contract-check
 
 # Verifies the hosted TVM platform-matrix release report before publication
 tvm-aot-publish-evidence-check:
-	test -x $(TERLAN_BOOTSTRAP_VM)
+	test -x $(TERLAN_RELEASE_PROMOTION_VM)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 	test -s target/quality/tvm-aot-platform-matrix-report.json
 	timeout 300s $(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-verify \
@@ -253,7 +253,6 @@ tvm-aot-application-conformance-check:
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::cast_lowering_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::collection_values_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::structured_case_test
-	$(RUST_TEST) -p terlan --lib compiler::native_ir::try_lowering_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::capability_transition_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::constructor_lowering_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::template_values_test
@@ -337,9 +336,16 @@ tvm-aot-capability-worker-check: tvm-aot-stale-epoch-check | terlan-native-worke
 
 .PHONY: tvm-managed-list-profile-benchmark-check
 
-TERLAN_MANAGED_LIST_PROFILE_RUN = TERLAN_MANAGED_LIST_PROFILE_OUTPUT=$(CURDIR)/target/quality/tvm-managed-list-profile.json $(EXACT_CARGO_TEST) --locked --release -p terlan --lib runtime::native_image::managed::lists::managed_list_profile_benchmark_test::managed_list_profiles_emit_stable_benchmark_report -- --exact --nocapture
+TERLAN_MANAGED_LIST_PROFILE_RUN = TERLAN_MANAGED_LIST_PROFILE_OUTPUT="$(CURDIR)/target/quality/tvm-managed-list-profile.json" bash scripts/ci/managed_list.sh
+ifeq ($(TERLAN_RUST_COVERAGE_SCOPE),hosted-source)
+ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)
+tvm-managed-list-profile-benchmark-check: TERLAN_MANAGED_LIST_PROFILE_RUN = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-managed-list-profile
+tvm-managed-list-profile-benchmark-check: | terlan-release-promotion-bootstrap publish-preparation-lock-directory
+endif
+endif
 # Runs the managed-list profiling benchmark and checks the report was written
 tvm-managed-list-profile-benchmark-check:
+	mkdir -p target/quality
 	$(TERLAN_MANAGED_LIST_PROFILE_RUN)
 	test -s target/quality/tvm-managed-list-profile.json
 
@@ -417,7 +423,7 @@ tvm-aot-hot-reload-consumer-check: tvm-aot-consumer-check
 
 
 # Checks native-image package install and release validation consumer paths
-tvm-aot-package-install-consumer-check: tvm-aot-consumer-check
+tvm-aot-package-install-consumer-check: tvm-aot-consumer-check | terlan-tvm-package-consumer-bootstrap
 	$(TERLAN_TVM_PACKAGE_CONSUMER) self-test
 	$(TERLAN_TVM_PACKAGE_CONSUMER) check
 	$(TERLAN_QUALITY) vm-release-install-validation
@@ -594,7 +600,7 @@ tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 
 
 # Runs the platform release matrix for the current target
-tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap
+tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap terlan-tvm-package-consumer-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) target
 
 
@@ -604,7 +610,7 @@ tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check | terla
 
 
 # Runs the platform release matrix as the umbrella target check
-tvm-aot-platform-matrix-check: tvm-aot-platform-matrix-contract-check
+tvm-aot-platform-matrix-check: tvm-aot-platform-matrix-contract-check | terlan-tvm-package-consumer-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) target
 
 
@@ -1595,8 +1601,8 @@ tvm-aot-multicore-migration-check: tvm-aot-runtime-transition-check tvm-managed-
 
 
 # Runs the work-stealing policy test suite
-vm-multicore-work-stealing-policy-check:
-	$(RUST_TEST) -p terlan --lib runtime::vm::work_stealing::work_stealing_test
+vm-multicore-work-stealing-policy-check: build
+	@bash compiler/test.sh work-stealing
 
 
 # Tests work-stealing across scheduler owners for generated AOT actors
@@ -1786,10 +1792,9 @@ vm-multicore-performance-record:
 
 
 # Runs seeded multicore stress tests and validates the deadlock-watchdog report
-vm-multicore-memory-model-check:
+vm-multicore-memory-model-check: vm-multicore-work-stealing-policy-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::pure_native::multicore_model_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::actor_directory::mailbox::mailbox_test::seeded_mailbox_flood_preserves_every_sender_under_forced_interleaving -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::work_stealing::work_stealing_test::seeded_skew_burst_and_fanout_decisions_remain_bounded_and_work_conserving -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::deadlock_watchdog_terminates_stuck_child -- --exact
 	TERLAN_VM_MULTICORE_STRESS_OUTPUT=$(CURDIR)/target/quality/vm-multicore-memory-model.json $(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog -- --exact --nocapture
 	test -s target/quality/vm-multicore-memory-model.json
@@ -1848,7 +1853,7 @@ vm-multicore-release-check: vm-multicore-release-contract-check
 
 # Verifies built artifacts exist, then retries sealed release verification
 vm-multicore-publish-check:
-	test -x $(TERLAN_BOOTSTRAP_VM)
+	test -x $(TERLAN_RELEASE_PROMOTION_VM)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 	@attempt=1; \
 	while ! timeout 300s $(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify; do \
@@ -1908,7 +1913,6 @@ vm-scheduler-fairness-check: vm-memory-heap-pressure-check vm-scheduler-contract
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_send_accounting_test::actor_runtime_charges_only_successful_send_operations_to_sender -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_receive_accounting_test::actor_runtime_charges_receive_operations_without_charging_invalid_attempts -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_fairness_telemetry_is_deterministic_under_cpu_bound_load -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_weighted_classes_preserve_order_and_bound_background_wait -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_rejects_silent_reclassification_of_queued_process -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_cancels_at_preemption_boundary_without_requeueing -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test

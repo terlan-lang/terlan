@@ -12,10 +12,12 @@
  */
 module std.js.Dom.HmacKeyAlgorithm.
 
-pub opaque type HmacKeyAlgorithm.
+pub opaque type HmacKeyAlgorithm {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.KeyAlgorithm.
 
-@compiler.intrinsic
-pub (receiver: HmacKeyAlgorithm) hash(): std.js.Dom.KeyAlgorithm.
-
-@compiler.intrinsic
-pub (receiver: HmacKeyAlgorithm) length(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
+    }
+}.

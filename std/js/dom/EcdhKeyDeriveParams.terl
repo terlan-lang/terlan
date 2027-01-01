@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EcdhKeyDeriveParams.
 
-pub opaque type EcdhKeyDeriveParams.
-
-@compiler.intrinsic
-pub (receiver: EcdhKeyDeriveParams) public(): std.js.Dom.CryptoKey.
+pub opaque type EcdhKeyDeriveParams {
+    impl {
+        @compiler.intrinsic
+        pub public(): std.js.Dom.CryptoKey.
+    }
+}.

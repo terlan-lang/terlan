@@ -17,23 +17,25 @@ module std.js.Dom.CSSTransformComponent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformComponent)
  */
-pub opaque type CSSTransformComponent.
+pub opaque type CSSTransformComponent {
+    impl {
+        /**
+         * The **`is2D`** read-only property of the CSSTransformComponent interface indicates where the transform is 2D or 3D.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformComponent/is2D)
+         */
+        @compiler.intrinsic
+        pub is2_d(): Bool.
 
-/**
- * The **`is2D`** read-only property of the CSSTransformComponent interface indicates where the transform is 2D or 3D.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformComponent/is2D)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransformComponent) is2_d(): Bool.
+        /**
+         * The **`toMatrix()`** method of the object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformComponent/toMatrix)
+         */
+        @compiler.intrinsic
+        pub to_matrix(): std.js.Dom.DOMMatrix.
 
-/**
- * The **`toMatrix()`** method of the object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformComponent/toMatrix)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransformComponent) to_matrix(): std.js.Dom.DOMMatrix.
-
-@compiler.intrinsic
-pub (receiver: CSSTransformComponent) to_string(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub to_string(): std.js.String.JsString.
+    }
+}.

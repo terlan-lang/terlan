@@ -12,7 +12,9 @@
  */
 module std.js.Dom.TrackEventInit.
 
-pub opaque type TrackEventInit.
-
-@compiler.intrinsic
-pub (receiver: TrackEventInit) track(): std.core.Option[std.js.Dom.TextTrack].
+pub opaque type TrackEventInit {
+    impl {
+        @compiler.intrinsic
+        pub track(): std.core.Option[std.js.Dom.TextTrack].
+    }
+}.

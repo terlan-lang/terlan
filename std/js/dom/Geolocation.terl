@@ -21,36 +21,38 @@ module std.js.Dom.Geolocation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation)
  */
-pub opaque type Geolocation.
+pub opaque type Geolocation {
+    impl {
+        /**
+         * The **`clearWatch()`** method of the Geolocation interface is used to unregister location/error monitoring handlers previously installed using Geolocation.watchPosition().
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/clearWatch)
+         */
+        @compiler.intrinsic
+        pub clear_watch(watch_id: JsNumber): Unit.
 
-/**
- * The **`clearWatch()`** method of the Geolocation interface is used to unregister location/error monitoring handlers previously installed using Geolocation.watchPosition().
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/clearWatch)
- */
-@compiler.intrinsic
-pub (receiver: Geolocation) clear_watch(watch_id: JsNumber): Unit.
+        /**
+         * The **`getCurrentPosition()`** method of the Geolocation interface is used to get the current position of the device.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/getCurrentPosition)
+         */
+        @compiler.intrinsic
+        pub get_current_position(
+            success_callback: PositionCallback,
+            error_callback: Option[Option[PositionErrorCallback]],
+            options: Option[PositionOptions],
+        ): Unit.
 
-/**
- * The **`getCurrentPosition()`** method of the Geolocation interface is used to get the current position of the device.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/getCurrentPosition)
- */
-@compiler.intrinsic
-pub (receiver: Geolocation) get_current_position(
-    success_callback: PositionCallback,
-    error_callback: Option[Option[PositionErrorCallback]],
-    options: Option[PositionOptions],
-): Unit.
-
-/**
- * The **`watchPosition()`** method of the Geolocation interface is used to register a handler function that will be called automatically each time the position of the device changes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/watchPosition)
- */
-@compiler.intrinsic
-pub (receiver: Geolocation) watch_position(
-    success_callback: PositionCallback,
-    error_callback: Option[Option[PositionErrorCallback]],
-    options: Option[PositionOptions],
-): JsNumber.
+        /**
+         * The **`watchPosition()`** method of the Geolocation interface is used to register a handler function that will be called automatically each time the position of the device changes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Geolocation/watchPosition)
+         */
+        @compiler.intrinsic
+        pub watch_position(
+            success_callback: PositionCallback,
+            error_callback: Option[Option[PositionErrorCallback]],
+            options: Option[PositionOptions],
+        ): JsNumber.
+    }
+}.

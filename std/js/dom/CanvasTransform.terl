@@ -15,56 +15,58 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.CanvasTransform.
 
-pub opaque type CanvasTransform.
+pub opaque type CanvasTransform {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getTransform)
+         */
+        @compiler.intrinsic
+        pub get_transform(): std.js.Dom.DOMMatrix.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getTransform)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) get_transform(): std.js.Dom.DOMMatrix.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/resetTransform)
+         */
+        @compiler.intrinsic
+        pub reset_transform(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/resetTransform)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) reset_transform(): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/rotate)
+         */
+        @compiler.intrinsic
+        pub rotate(angle: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/rotate)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) rotate(angle: JsNumber): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/scale)
+         */
+        @compiler.intrinsic
+        pub scale(x: JsNumber, y: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/scale)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) scale(x: JsNumber, y: JsNumber): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setTransform)
+         */
+        @compiler.intrinsic
+        pub set_transform(
+            a: JsNumber,
+            b: JsNumber,
+            c: JsNumber,
+            d: JsNumber,
+            e: JsNumber,
+            f: JsNumber,
+        ): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setTransform)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) set_transform(
-    a: JsNumber,
-    b: JsNumber,
-    c: JsNumber,
-    d: JsNumber,
-    e: JsNumber,
-    f: JsNumber,
-): Unit.
+        @compiler.intrinsic
+        pub set_transform_overload_2(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): Unit.
 
-@compiler.intrinsic
-pub (receiver: CanvasTransform) set_transform_overload_2(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/transform)
+         */
+        @compiler.intrinsic
+        pub transform(a: JsNumber, b: JsNumber, c: JsNumber, d: JsNumber, e: JsNumber, f: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/transform)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) transform(a: JsNumber, b: JsNumber, c: JsNumber, d: JsNumber, e: JsNumber, f: JsNumber): Unit.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/translate)
- */
-@compiler.intrinsic
-pub (receiver: CanvasTransform) translate(x: JsNumber, y: JsNumber): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/translate)
+         */
+        @compiler.intrinsic
+        pub translate(x: JsNumber, y: JsNumber): Unit.
+    }
+}.

@@ -1,0 +1,57 @@
+import std.core.Functional.{Arguments}.
+import std.core.Option.{None, Option, Some}.
+
+/** A constructor receives each projection in order, followed by the revision. */
+module records.GroupedRows.
+
+struct Column[Owner, T] {
+    value: T,
+
+    impl {
+        group[U](right: Column[Owner, U]): Column[Owner, Arguments[T, U]] ->
+            Column[Owner, Arguments[T, U]](Arguments(value, right.value)).
+    }
+}.
+struct Table[Owner, Scope, Key] {
+    scope: Scope, key: Key,
+
+    impl {
+        row[T, M](fields: Column[Owner, T], revision: Int, make: (Scope, Key, T, Int) -> M): M ->
+            make(scope, key, fields.value, revision).
+    }
+}.
+
+struct Stock.
+struct Four {scope: String, key: Int, a: String, b: String, c: Bool, d: Int, revision: Int}.
+struct Five {scope: String, key: Int, a: String, b: String, c: Bool, d: Int, e: String, revision: Int}.
+struct Nine {
+    scope: String, key: Int, a: String, b: String, c: Bool, d: Int, e: String,
+    f: Int, g: String, h: {Int, Bool}, i: Option[String], revision: Int,
+
+    impl {
+        constructor(scope: String, key: Int, a: String, b: String, c: Bool, d: Int, e: String,
+            f: Int, g: String, h: {Int, Bool}, i: Option[String], revision: Int) ->
+            Nine {scope, key, a, b, c, d, e, f, g, h, i, revision: revision + 1}.
+    }
+}.
+
+pub main(): Bool ->
+    let table = Table[Stock, String, Int]("west", 7);
+    let ab = Column[Stock, String]("one").group(Column[Stock, String]("two"));
+    let cd = Column[Stock, Bool](true).group(Column[Stock, Int](4));
+    let e = Column[Stock, String]("five");
+    let gh = Column[Stock, String]("seven").group(Column[Stock, {Int, Bool}]({8, false}));
+    let first = ab.group(cd);
+    let next = e.group(Column[Stock, Int](6)).group(gh);
+    let last = Column[Stock, Option[String]](Some("nine"));
+    let empty = Column[Stock, Option[String]](None);
+    let four = table.row(first, 10, Four);
+    let five = table.row(first.group(e), 11, Five);
+    let nine = table.row(first.group(next).group(last), 12, Nine);
+    let absent = table.row(first.group(next).group(empty), 13, Nine);
+    four == Four("west", 7, "one", "two", true, 4, 10)
+        and five == Five("west", 7, "one", "two", true, 4, "five", 11)
+        and nine.scope == "west" and nine.key == 7 and nine.a == "one" and nine.b == "two"
+        and nine.c and nine.d == 4 and nine.e == "five" and nine.f == 6 and nine.g == "seven"
+        and nine.h == {8, false} and nine.i == Some("nine") and nine.revision == 13
+        and absent.i == None and absent.revision == 14.

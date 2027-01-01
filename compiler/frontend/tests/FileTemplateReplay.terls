@@ -1,0 +1,82 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+import vm.executable.Program.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+renders(program: Program, expected: String): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.run_entry(entry, Launch([]));
+        StringValue(text) <- done.value
+    } else { _ -> false };
+    text == expected.
+
+/**
+ * Only the file changes. Equal lengths keep all surrounding source spans
+ * stable, so reusing code by declaration offsets alone would be incorrect.
+ */
+replay(): Bool ->
+    let source = "module app.Main. template Label from \"label.txt\" {name: String}. pub main(): String -> Label(\"λ\").";
+    let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Some(dir) <- Arguments.get(0);
+        path <- dir + "/Main.terl";
+        file <- dir + "/label.txt";
+        Ok(_) <- File.write_text(file, "a{name}");
+        Ok({first, _, before}) <- cold.compile(path, source);
+        true <- renders(before, "aλ");
+        Ok(_) <- File.write_text(file, "b{name}");
+        Ok({second, _, after}) <- first.compile(path, source);
+        true <- not second.program_reused and renders(after, "bλ");
+        Ok(_) <- File.write_text(file, "b{missing}");
+        Err(error) <- second.compile(path, source)
+    } else { _ -> false };
+    error.path == file and error.text == "b{missing}" and error.issue.start == 2
+        and renders(before, "aλ") and renders(after, "bλ").
+
+rejects(session: CompilerSession, dir: String, source: String, fields: String, code: DiagnosticCode): Bool ->
+    let file = dir + "/outer.terl.html";
+    let text = "<ui-tile " + fields + ">text</ui-tile>";
+    when {
+        Ok(_) <- File.write_text(file, text);
+        Err(error) <- session.compile(dir + "/Main.terl", source)
+    } else { _ -> false };
+    error.path == file and error.text == text and error.issue.code == code.
+
+/**
+ * Evaluate explicit inputs in markup order, then the children. Bind
+ * the omitted default to the earlier formal in the callee's scope.
+ */
+components(): Bool ->
+    let source = "import std.template.Template. module app.Main. struct Gauge {n:Int}. "
+        + "(mut g:Gauge) add(x:Int):Gauge -> Gauge(g.n+x). "
+        + "template Outer from \"outer.terl.html\" {g:Gauge}. "
+        + "template Tile from \"ui-tile.terl.html\" {a:Int,b:Int=a+1,c:Int,#hidden:Bool=true}. "
+        + "pub main():String -> Outer(Gauge(0)).to_string().";
+    let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Some(dir) <- Arguments.get(0);
+        Ok(_) <- File.write_text(dir + "/ui-tile.terl.html", "<div>{a}:{b}:{c}:{children}</div>");
+        Ok(_) <- File.write_text(dir + "/outer.terl.html", "<ui-tile c={g.add(1).n} a={g.add(2).n}>{g.n}</ui-tile>");
+        Ok({session, _, program}) <- cold.compile(dir + "/Main.terl", source);
+        true <- renders(program, "<div>3:4:1:3</div>")
+    } else { _ -> false };
+    rejects(session, dir, source, "a={1} c={2} hidden={false}", DiagnosticCode.TEMPLATE_PROPERTY)
+        and rejects(session, dir, source, "a={1} c={2} children={g}", DiagnosticCode.TEMPLATE_PROPERTY)
+        and rejects(session, dir, source, "a={1} c={2} unknown={g}", DiagnosticCode.TEMPLATE_PROPERTY)
+        and rejects(session, dir, source, "a={1} a={1} c={2}", DiagnosticCode.TEMPLATE_DUPLICATE)
+        and rejects(session, dir, source, "a={1}", DiagnosticCode.ARGUMENT_LABEL)
+        and rejects(session, dir, source, "c={1} a={false}", DiagnosticCode.LOWER_TYPE)
+        and renders(program, "<div>3:4:1:3</div>").
+
+assert(replay());
+assert(components());
+Unit.

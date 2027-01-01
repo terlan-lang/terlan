@@ -1,8 +1,0 @@
-#!/usr/bin/env -S terlc run
-import ci.SyncSyntaxContractArtifactsMain.
-
-/**
- * Dispatches syntax-artifact synchronization through reusable modules.
- */
-
-assert(SyncSyntaxContractArtifactsMain.run()).

@@ -2,12 +2,12 @@ import frontend.lexing.Lexer.
 import frontend.linking.Declarations.{Definition, Signature, binder}.
 import frontend.linking.ImplementationHead.
 import frontend.linking.Scopes.{Candidate}.
-import frontend.syntax.Document.{Document}.
-import frontend.typing.Obligation.{Obligation, declaring_contract}.
 import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.Obligation.{Obligation, declaring_contract}.
 import frontend.typing.Substitutions.{align_receiver, project_receiver, receiver_types, signature_scope}.
 import frontend.typing.Unification.{merge}.
-import frontend.typing.ValueTypes.{Context, ValueType, arguments, constructor_arity, parts, substitute, type_at, variable}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, constructor_arity, scoped_type, substitute, variable}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 
@@ -37,22 +37,21 @@ parameters(context: Context, scope: ContractScope, required: List[Int], supplied
         } else {
             _ -> false
         };
-        same(context, substitute(context, scope.origin, left, scope.bindings), type_at(context, scope.implementation, right))
+        same(context, substitute(context, scope.origin, left, scope.bindings), scoped_type(context, right))
             and parameters(context, scope, more, rest);
         _ -> false
     }.
 
-mutable(doc: Document, id: Int): Bool ->
-    doc.tree.nodes[id].start < doc.tree.nodes[id].anchor.start.
-
 /**
  * A receiver such as F[(A) -> B] introduces independent variables.
  * Match them to distinct rigid binders, never to concrete call arguments.
+ * Read all supplied annotations in the implementation's signature scope so
+ * each use of a parameter retains the same declaration identity.
  */
 align_variables(context: Context, pending: Iterator[{Int, ValueType}], bindings: Map[Int, ValueType], seen: Set[Int]): Option[Map[Int, ValueType]] ->
     case pending.next() {
         None -> Some(bindings);
-        Some({value: {key, value}, next: rest}) -> when {
+        Some(Step({key, value}, rest)) -> when {
             false <- bindings.contains_key(key);
             Some({origin, id}) <- variable(context, value);
             true <- origin == context.current and not seen.contains(id)
@@ -68,9 +67,9 @@ align(context: Context, scope: ContractScope, left: Int, right: Int): Option[Con
     when {
         Some(a) <- context.sources[scope.origin].doc.formal_annotation(left);
         Some(b) <- context.sources[scope.implementation].doc.formal_annotation(right);
-        true <- parts(context.sources[scope.origin].doc, a).length() == scope.arity;
+        true <- context.sources[scope.origin].doc.type_arguments(a).length() == scope.arity;
         formal <- substitute(context, scope.origin, a, scope.bindings);
-        actual <- type_at(context, scope.implementation, b);
+        actual <- scoped_type(context, b);
         variables <- align_receiver(context, scope.origin, formal, actual, InferenceMode.SIGNATURE);
         Some(bindings) <- align_variables(context, variables.iterator(), scope.bindings, Set[Int]());
         true <- same(context, substitute(context, scope.origin, a, bindings), actual)
@@ -112,15 +111,15 @@ agrees(context: Context, scope: ContractScope, required: Signature, supplied: Si
         Some(right) <- supplied.result;
         Some(receiver) <- if { scope.arity == 0 -> Some(scope); _ -> align(context, scope, a, b) };
         Some(required_type) <- context.sources[scope.origin].doc.formal_annotation(a);
-        true <- scope.arity != 0 or parts(context.sources[scope.origin].doc, required_type).is_empty();
+        true <- scope.arity != 0 or context.sources[scope.origin].doc.type_arguments(required_type).is_empty();
         Some(checked) <- method_variables(context, receiver, required.generics, supplied.generics)
     } else {
         _ -> false
     };
     required.variadic == supplied.variadic
-        and mutable(context.sources[scope.origin].doc, a) == mutable(context.sources[scope.implementation].doc, b)
+        and context.sources[scope.origin].doc.writes_receiver(a) == context.sources[scope.implementation].doc.writes_receiver(b)
         and parameters(context, checked, required.parameters, supplied.parameters)
-        and same(context, substitute(context, checked.origin, left, checked.bindings), type_at(context, checked.implementation, right)).
+        and same(context, substitute(context, checked.origin, left, checked.bindings), scoped_type(context, right)).
 
 matches(context: Context, scope: ContractScope, group: List[Definition], supplied: Signature, found: Bool): Bool ->
     case group {
@@ -162,12 +161,12 @@ valid_subject(context: Context, arity: Int, subject: ValueType, formal: ValueTyp
         _ -> when {
             Some(target) <- subject.owner;
             true <- formal.owner == subject.owner;
-            true <- parts(context.sources[subject.module_id].doc, subject.node).is_empty();
+            true <- context.sources[subject.module_id].doc.type_arguments(subject.node).is_empty();
             Some(data) <- context.sources[target.module_id].data.get(target.declaration)
         } else {
             _ -> false
         };
-        data.variables.length() == arity and parts(context.sources[formal.module_id].doc, formal.node).length() == arity
+        data.variables.length() == arity and context.sources[formal.module_id].doc.type_arguments(formal.node).length() == arity
     }.
 
 /**
@@ -210,7 +209,7 @@ match_method(context: Context, candidate: Candidate, receiver: ValueType, head: 
         Some(typed) <- doc.formal_annotation(param);
         origin <- Context(context.sources, index, context.scopes, context.layouts);
         local <- origin.with_variables(signature_scope(origin, index, head));
-        formal <- type_at(local, index, typed);
+        formal <- scoped_type(local, typed);
         Some(root) <- header.contract.owner;
         Some(declared) <- context.sources[root.module_id].data.get(root.declaration);
         Some(root_info) <- declared.contract;

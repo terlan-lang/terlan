@@ -20,13 +20,15 @@ module std.js.ImportCallOptions.
  * If your host environment supports additional options, this type may be
  * augmented via interface merging.
  */
-pub opaque type ImportCallOptions.
+pub opaque type ImportCallOptions {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub assert(): Option[std.js.ImportAssertions].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: ImportCallOptions) assert(): Option[std.js.ImportAssertions].
-
-@compiler.intrinsic
-pub (receiver: ImportCallOptions) with_(): Option[std.js.ImportAttributes].
+        @compiler.intrinsic
+        pub with_(): Option[std.js.ImportAttributes].
+    }
+}.

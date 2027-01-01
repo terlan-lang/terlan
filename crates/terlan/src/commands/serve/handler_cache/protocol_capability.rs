@@ -352,7 +352,7 @@ pub(super) fn trusted_host_capability(wait: &PureNativeCapabilityWait) -> bool {
     std::env::var("TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES").as_deref() == Ok("1")
         && matches!(
             wait.request().capability.as_str(),
-            "system.environment" | "filesystem" | "postgres" | "package-native"
+            "filesystem" | "postgres" | "package-native"
         )
 }
 

@@ -17,12 +17,14 @@ module std.js.Dom.PictureInPictureEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureEvent)
  */
-pub opaque type PictureInPictureEvent.
-
-/**
- * The read-only **`pictureInPictureWindow`** property of the PictureInPictureEvent interface returns the PictureInPictureWindow the event relates to.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureEvent/pictureInPictureWindow)
- */
-@compiler.intrinsic
-pub (receiver: PictureInPictureEvent) picture_in_picture_window(): std.js.Dom.PictureInPictureWindow.
+pub opaque type PictureInPictureEvent {
+    impl {
+        /**
+         * The read-only **`pictureInPictureWindow`** property of the PictureInPictureEvent interface returns the PictureInPictureWindow the event relates to.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PictureInPictureEvent/pictureInPictureWindow)
+         */
+        @compiler.intrinsic
+        pub picture_in_picture_window(): std.js.Dom.PictureInPictureWindow.
+    }
+}.

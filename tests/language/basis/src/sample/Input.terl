@@ -7,12 +7,14 @@ module sample.Input.
  */
 pub struct Input[Basis] {
     basis: Basis,
-}.
 
-/**
- * Wraps the input in a result to exercise success-pattern inference.
- */
-pub constructor Input[Basis] {
-    (basis: Basis): Result[Input[Basis], Int] ->
-        Ok(Input {basis: basis})
+    impl {
+        /**
+         * Wraps the input in a result to exercise success-pattern inference.
+         */
+        pub constructor {
+            (basis: Basis): Result[Input[Basis], Int] ->
+                Ok(Input {basis: basis})
+        }.
+    }
 }.

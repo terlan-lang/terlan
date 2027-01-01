@@ -1,14 +1,14 @@
 import release_promotion.CandidateFiles.{basename}.
-import release_promotion.CandidateInputs.Inputs.
+import release_promotion.CandidateInputs.{Inputs}.
 import release_promotion.{CandidateEvidenceTest, CandidateFixture, CandidateInputs, Preflight, PreparationCommands, PreparationGraphTest, PreparationOwnerTest, ProcessActivityTest, PublicationBundle, PublicationCacheTest, PublicationChecks, PublicationPlan, Readiness}.
 import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
-import std.crypto.Hash.
+import std.crypto.{FileDigest, Hash}.
 import std.data.Json.
-import std.data.Json.RequiredFieldRow.
+import std.data.Json.{RequiredFieldRow}.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
@@ -86,26 +86,20 @@ checksum_sidecars_hold(root: String, archives: List[String]): Bool ->
     }.
 
 file_row(root: String, path: String, include_size: Bool): DocumentResult ->
-    let digest = file_digest(child(root, path));
-    if {
-        not digest.valid -> document_failure(digest.message);
-        _ -> case File.size(child(root, path)) {
-            Err(reason) -> document_failure(reason.message);
-            Ok(size) ->
-                let row =
-                    Json.object()
-                        .put("path", Json.string(path))
-                        .put("sha256", Json.string(digest.value));
-                DocumentResult(
-                    valid = true,
-                    document = if {
-                        include_size -> row.put("size_bytes", Json.int(size));
-                        _ -> row
-                    },
-                    message = "",
-                )
-        }
-    }.
+    when { Ok(file) <- FileDigest.read_beneath(root, path, 0x1fffffffffffffff) } else {
+        Err(reason) -> document_failure(reason.message)
+    };
+    let row = Json.object()
+        .put("path", Json.string(path))
+        .put("sha256", Json.string("sha256:" + file.hex));
+    DocumentResult(
+        valid = true,
+        document = if {
+            include_size -> row.put("size_bytes", Json.int(file.byte_count));
+            _ -> row
+        },
+        message = "",
+    ).
 
 file_rows(root: String, paths: List[String], include_size: Bool, output: Json): DocumentResult ->
     case paths {
@@ -385,7 +379,7 @@ paths_json(paths: List[String], output: Json): Json ->
 
 repository_contract(root: String): Bool ->
     when {
-        Ok(makefile) <- File.read_text(child(root, "Makefile"));
+        Ok(makefile) <- File.read_text(child(root, "mk/release-publish.mk"));
         Ok(publisher) <- File.read_text(child(root, "scripts/publish_release_from_dist.sh"))
     } else {
         _ -> fail("release promotion repository wiring is missing")
@@ -402,8 +396,8 @@ contract_text(makefile: String, publisher: String): Bool ->
         and not String.contains(publisher, "cargo run")
         and not String.contains(publisher, "npm ")
         and not String.contains(publisher, "make release-artifact")
-        and String.contains(publisher, "scripts_ReleasePromotion.tvm")
-        and String.contains(publisher, "verify")
+        and String.contains(publisher, "scripts/ci/release_promotion.sh run")
+        and String.contains(publisher, "bash scripts/check_publication_plan.sh")
         and String.contains(publisher, "publication-plan")
         and String.contains(publisher, "--draft --verify-tag")
         and String.contains(publisher, "--draft=false")
@@ -422,10 +416,10 @@ self_test(root: String, report: Bool): Bool ->
         Err(reason) -> fail(reason.message);
         Ok(fixture) ->
             let created = CandidateFixture.create(fixture);
-            let sealed = created and seal(fixture, "0.0.7");
+            let sealed = created and seal(fixture, "0.0.11");
             let verified =
                 if {
-                    sealed -> verify(fixture, "0.0.7");
+                    sealed -> verify(fixture, "0.0.11");
                     _ -> document_failure("fixture creation failed")
                 };
             let paths =
@@ -435,7 +429,7 @@ self_test(root: String, report: Bool): Bool ->
                 };
             let bookkeeping_ignored =
                 if {
-                    verified.valid and CandidateEvidenceTest.self_test(fixture) -> let stable = verify(fixture, "0.0.7");
+                    verified.valid and CandidateEvidenceTest.self_test(fixture) -> let stable = verify(fixture, "0.0.11");
                     stable.valid;
                     _ -> false
                 };
@@ -450,7 +444,7 @@ self_test(root: String, report: Bool): Bool ->
                 case File.write_text(child(fixture, "dist/terlc-linux-x86_64.tar.gz"), "changed") {
                     Err(_reason) -> false;
                     Ok(_written) ->
-                        let drift = verify(fixture, "0.0.7");
+                        let drift = verify(fixture, "0.0.11");
                         not drift.valid
                 };
             let restored =
@@ -462,7 +456,7 @@ self_test(root: String, report: Bool): Bool ->
                 case File.write_text(child(fixture, "dist/terlc-linux-aarch64.tar.gz"), "extra") {
                     Err(_reason) -> false;
                     Ok(_written) ->
-                        let drift = verify(fixture, "0.0.7");
+                        let drift = verify(fixture, "0.0.11");
                         let _deleted = File.delete(child(fixture, "dist/terlc-linux-aarch64.tar.gz"));
                         not drift.valid
                 };
@@ -472,7 +466,7 @@ self_test(root: String, report: Bool): Bool ->
                 case File.write_text(child(fixture, "docs/index.md"), "stale\n") {
                     Err(_reason) -> false;
                     Ok(_written) ->
-                        let drift = verify(fixture, "0.0.7");
+                        let drift = verify(fixture, "0.0.11");
                         not drift.valid
                 };
             let docs_restored =
@@ -484,7 +478,7 @@ self_test(root: String, report: Bool): Bool ->
                 case File.write_text(child(fixture, "docs/internal-roadmap.md"), "internal\n") {
                     Err(_reason) -> false;
                     Ok(_written) ->
-                        let stable = verify(fixture, "0.0.7");
+                        let stable = verify(fixture, "0.0.11");
                         let _deleted = File.delete(child(fixture, "docs/internal-roadmap.md"));
                         stable.valid
                 };
@@ -495,7 +489,7 @@ self_test(root: String, report: Bool): Bool ->
                 ) {
                     Err(_reason) -> false;
                     Ok(_written) ->
-                        let drift = verify(fixture, "0.0.7");
+                        let drift = verify(fixture, "0.0.11");
                         not drift.valid
                 };
             let report_restored =
@@ -510,7 +504,7 @@ self_test(root: String, report: Bool): Bool ->
                 case File.delete(child(fixture, "target/quality/self-test-report.json")) {
                     Err(_reason) -> false;
                     Ok(_deleted) ->
-                        let drift = verify(fixture, "0.0.7");
+                        let drift = verify(fixture, "0.0.11");
                         not drift.valid
                 };
             let cleaned =
@@ -521,7 +515,7 @@ self_test(root: String, report: Bool): Bool ->
             let contract =
                 contract_text(
                     "release-promotion-pipeline-check:\n\t$(TERLAN_RELEASE_PROMOTION) seal\nrelease-promotion-dry-run:\n\t$(TERLAN_RELEASE_PROMOTION) dry-run\n",
-                    "scripts_ReleasePromotion.tvm publication-plan --draft --verify-tag --draft=false uploaded asset set does not exactly match the sealed candidate",
+                    "scripts/ci/release_promotion.sh run bash scripts/check_publication_plan.sh publication-plan --draft --verify-tag --draft=false uploaded asset set does not exactly match the sealed candidate",
                 );
             created
                 and sealed
@@ -585,7 +579,7 @@ publication_entry(root: String, command: String): Bool ->
         "preflight" ->
             let candidate = verify(root, version);
             if {
-                candidate.valid and Preflight.run(root, version, seal_digest(candidate.document)) -> let _printed = println(String.concat(["release ", version, " offline preflight passed"]));
+                candidate.valid and Preflight.run(root, version, candidate.document) -> let _printed = println(String.concat(["release ", version, " offline preflight passed"]));
                 true;
                 _ -> fail(candidate.message)
             };

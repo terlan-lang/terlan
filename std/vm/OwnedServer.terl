@@ -1,0 +1,62 @@
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage, Entry}.
+import std.vm.{Message, Process}.
+
+/**
+ * All aliases address a single worker. Its owner sends the initial state
+ * before publishing the descriptor. Calls from the owner's tasks use
+ * independent monitors, so each task consumes only its own reply.
+ */
+module std.vm.OwnedServer.
+
+pub type ForeignOwner.
+pub type Stopped.
+pub type Failure = ForeignOwner | Stopped.
+
+struct Reply[R] implements ActorMessage {id: Int, value: R}.
+
+type Initialize[S](state: S).
+type Submit[C, R](id: Int, reply: Process[Reply[R]], command: C).
+pub type Request[S, C, R] = Initialize[S] | Submit[C, R].
+pub impl ActorMessage for Request[S, C, R] {}.
+
+pub struct OwnedServer[S, C, R] {
+    #owner: Process[Reply[R]],
+    #worker: Process[Request[S, C, R]],
+
+    impl {
+        pub call(command: C): Result[R, Failure] ->
+            when { true <- Process.current[Reply[R]]() == #owner } else { _ -> Err(ForeignOwner) };
+            let watch = #worker.monitor();
+            let id = watch.request_id();
+            let request = Submit[C, R](id, #owner, command);
+            _ <- #worker.send(Message.wrap[Request[S, C, R]](request));
+            when {
+                Ok(message) <- watch.receive_until[Reply[R]](() -> false, (reply: Reply[R]) -> reply.id == id)
+            } else { _ -> Err(Stopped) };
+            Ok(message.unwrap().value).
+
+        pub stop(): Bool ->
+            when { true <- Process.current[Reply[R]]() == #owner } else { _ -> false };
+            _ <- #worker.cancel();
+            true.
+    }
+}.
+
+pub start[S, C, R](entry: Entry[Request[S, C, R]], initial: S): OwnedServer[S, C, R] ->
+    let worker = entry.spawn_owned();
+    _ <- worker.send(Message.wrap[Request[S, C, R]](Initialize[S](initial)));
+    OwnedServer[S, C, R](Process.current[Reply[R]](), worker).
+
+pub serve[S, C, R](handle: (S, C) -> {S, R}): Unit ->
+    when { Initialize(initial) <- Process.receive[Request[S, C, R]]().unwrap() }
+        else { _ -> Process.exit_reason(1).fail() };
+    loop[S, C, R](initial, handle).
+
+loop[S, C, R](state: S, handle: (S, C) -> {S, R}): Unit ->
+    when { Submit(id, reply, command) <- Process.receive[Request[S, C, R]]().unwrap() }
+        else { _ -> Process.exit_reason(1).fail() };
+    let {next, value} = handle(state, command);
+    _ <- reply.send(Message.wrap(Reply[R](id, value)));
+    loop[S, C, R](next, handle).

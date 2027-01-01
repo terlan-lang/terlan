@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ScriptProcessorNodeEventMap.
 
-pub opaque type ScriptProcessorNodeEventMap.
-
-@compiler.intrinsic
-pub (receiver: ScriptProcessorNodeEventMap) audioprocess(): std.js.Dom.AudioProcessingEvent.
+pub opaque type ScriptProcessorNodeEventMap {
+    impl {
+        @compiler.intrinsic
+        pub audioprocess(): std.js.Dom.AudioProcessingEvent.
+    }
+}.

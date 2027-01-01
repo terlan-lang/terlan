@@ -14,10 +14,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.TextEncoderEncodeIntoResult.
 
-pub opaque type TextEncoderEncodeIntoResult.
+pub opaque type TextEncoderEncodeIntoResult {
+    impl {
+        @compiler.intrinsic
+        pub read(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: TextEncoderEncodeIntoResult) read(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: TextEncoderEncodeIntoResult) written(): JsNumber.
+        @compiler.intrinsic
+        pub written(): JsNumber.
+    }
+}.

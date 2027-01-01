@@ -14,13 +14,15 @@ import std.js.Dom.{PaymentRequestUpdateEvent}.
  */
 module std.js.Dom.PaymentRequestEventMap.
 
-pub opaque type PaymentRequestEventMap.
+pub opaque type PaymentRequestEventMap {
+    impl {
+        @compiler.intrinsic
+        pub paymentmethodchange(): std.js.Dom.PaymentMethodChangeEvent.
 
-@compiler.intrinsic
-pub (receiver: PaymentRequestEventMap) paymentmethodchange(): std.js.Dom.PaymentMethodChangeEvent.
+        @compiler.intrinsic
+        pub shippingaddresschange(): PaymentRequestUpdateEvent.
 
-@compiler.intrinsic
-pub (receiver: PaymentRequestEventMap) shippingaddresschange(): PaymentRequestUpdateEvent.
-
-@compiler.intrinsic
-pub (receiver: PaymentRequestEventMap) shippingoptionchange(): PaymentRequestUpdateEvent.
+        @compiler.intrinsic
+        pub shippingoptionchange(): PaymentRequestUpdateEvent.
+    }
+}.

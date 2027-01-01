@@ -1,9 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{BufferKind, Buffers, Storage, Value}.
 import vm.executable.Primitive.{Primitive}.
 import vm.runtime.RuntimeValue.{StringValue}.
 
@@ -36,8 +33,8 @@ pub arguments(out: Assembler, op: Primitive): Option[Assembler] ->
             let path = Value.push(empty.load(list.emit([0x49, 0x89, 0xc0])));
             let mode = case op {
                 Primitive.COPY_MANY -> 1;
-                Primitive.WRITE_BYTES_MANY -> BufferKind.RAW.code();
-                _ -> BufferKind.TEXT.code()
+                Primitive.WRITE_BYTES_MANY -> BufferKind.code(BufferKind.RAW);
+                _ -> BufferKind.code(BufferKind.TEXT)
             };
             Some(path.emit([0x4c, 0x89, 0xc0, 0x41, 0xba]).emit(little(mode, 4)))
     }.
@@ -47,7 +44,7 @@ pub request(out: Assembler): Assembler ->
     let done = {-97, 0};
     let bound = out.emit([0x41, 0xbb]).emit(little(Storage.capacity(out) - 40, 4));
     let called = bound.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> called };
+    when { false <- out.defined(entry) } else { called };
     assembled(called.branch([0xe9], done)).label(done).
 
 /**
@@ -86,7 +83,10 @@ plan(out: Assembler): Assembler ->
     let advance_step = out.label(advance_point);
     let record_code = advance_step.emit([0x48, 0x83, 0x7b, 8, 0x11]).branch([0xf, 0x82], invalid_point);
     let width_code = record_code.emit([0x48, 0x8b, 0x13, 0x49, 0x83, 0x3c, 0x14, 2]).branch([0xf, 0x85], invalid_point);
-    let fields_code = width_code.emit([0x49, 0x8b, 0x54, 0x14, 8, 0x4c, 1, 0xe2, 0x48, 0x83, 0x7a, 8, 5]);
+    // Every publication requires a string path. Records with buffer
+    // fields always retain the ordinary layout in FrozenRecords.
+    let data = width_code.emit([0x49, 0x8b, 0x54, 0x14, 8, 0x48, 0x85, 0xd2]).branch([0x0f, 0x88], invalid_point);
+    let fields_code = data.emit([0x4c, 1, 0xe2, 0x48, 0x83, 0x7a, 8, 5]);
     let invalid_step = fields_code.branch([0xf, 0x85], invalid_point);
     let input_code = invalid_step.emit([0x48, 0x8b, 2, 0x48, 0x8b, 0x4a, 0x10, 0x83, 0x7d, 0xd8, 1]);
     let copying_step = input_code.branch([0xf, 0x84], copying_point);

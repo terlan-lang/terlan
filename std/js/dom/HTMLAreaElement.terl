@@ -21,96 +21,98 @@ module std.js.Dom.HTMLAreaElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement)
  */
-pub opaque type HTMLAreaElement.
+pub opaque type HTMLAreaElement {
+    impl {
+        /**
+         * The **`alt`** property of the HTMLAreaElement interface specifies the text of the hyperlink, defining the textual label for an image map's link.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/alt)
+         */
+        @compiler.intrinsic
+        pub alt(): JsString.
 
-/**
- * The **`alt`** property of the HTMLAreaElement interface specifies the text of the hyperlink, defining the textual label for an image map's link.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/alt)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) alt(): JsString.
+        /**
+         * The **`coords`** property of the HTMLAreaElement interface specifies the coordinates of the element's shape as a list of floating-point numbers.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/coords)
+         */
+        @compiler.intrinsic
+        pub coords(): JsString.
 
-/**
- * The **`coords`** property of the HTMLAreaElement interface specifies the coordinates of the element's shape as a list of floating-point numbers.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/coords)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) coords(): JsString.
+        /**
+         * The **`download`** property of the HTMLAreaElement interface is a string indicating that the linked resource is intended to be downloaded rather than displayed in the browser.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/download)
+         */
+        @compiler.intrinsic
+        pub download(): JsString.
 
-/**
- * The **`download`** property of the HTMLAreaElement interface is a string indicating that the linked resource is intended to be downloaded rather than displayed in the browser.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/download)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) download(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub no_href(): Bool.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) no_href(): Bool.
+        /**
+         * The **`ping`** property of the HTMLAreaElement interface is a space-separated list of URLs.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/ping)
+         */
+        @compiler.intrinsic
+        pub ping(): JsString.
 
-/**
- * The **`ping`** property of the HTMLAreaElement interface is a space-separated list of URLs.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/ping)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) ping(): JsString.
+        /**
+         * The **`HTMLAreaElement.referrerPolicy`** property reflect the HTML `referrerpolicy` attribute of the resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/referrerPolicy)
+         */
+        @compiler.intrinsic
+        pub referrer_policy(): JsString.
 
-/**
- * The **`HTMLAreaElement.referrerPolicy`** property reflect the HTML `referrerpolicy` attribute of the resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/referrerPolicy)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) referrer_policy(): JsString.
+        /**
+         * The **`HTMLAreaElement.rel`** property reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/rel)
+         */
+        @compiler.intrinsic
+        pub rel(): JsString.
 
-/**
- * The **`HTMLAreaElement.rel`** property reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/rel)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) rel(): JsString.
+        /**
+         * The **`HTMLAreaElement.relList`** read-only property reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/relList)
+         */
+        @compiler.intrinsic
+        pub rel_list(): std.js.Dom.DOMTokenList.
 
-/**
- * The **`HTMLAreaElement.relList`** read-only property reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/relList)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) rel_list(): std.js.Dom.DOMTokenList.
+        /**
+         * The **`shape`** property of the HTMLAreaElement interface specifies the shape of an image map area.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/shape)
+         */
+        @compiler.intrinsic
+        pub shape(): JsString.
 
-/**
- * The **`shape`** property of the HTMLAreaElement interface specifies the shape of an image map area.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/shape)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) shape(): JsString.
+        /**
+         * The **`target`** property of the HTMLAreaElement interface is a string that indicates where to display the linked resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/target)
+         */
+        @compiler.intrinsic
+        pub target_(): JsString.
 
-/**
- * The **`target`** property of the HTMLAreaElement interface is a string that indicates where to display the linked resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAreaElement/target)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) target_(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLAreaElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

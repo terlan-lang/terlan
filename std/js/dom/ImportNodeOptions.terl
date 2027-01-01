@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ImportNodeOptions.
 
-pub opaque type ImportNodeOptions.
+pub opaque type ImportNodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
 
-@compiler.intrinsic
-pub (receiver: ImportNodeOptions) custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
-
-@compiler.intrinsic
-pub (receiver: ImportNodeOptions) self_only(): Option[Bool].
+        @compiler.intrinsic
+        pub self_only(): Option[Bool].
+    }
+}.

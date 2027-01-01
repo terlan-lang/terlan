@@ -3,7 +3,8 @@
 Write the target after `for` and give the method receiver its explicit type.
 The compiler fills the trait's receiver argument from the target.
 
-Save this example as `ValidateTest.terl` and run `terlc test ValidateTest.terl`.
+Save this example as `ValidateTest.terl` in the compiler checkout and run
+`bin/terlc --test --std std ValidateTest.terl`.
 
 ```terlan
 module probe.
@@ -25,9 +26,16 @@ pub impl Validate for Interval {
 pub valid[T: Validate](value: T): Bool ->
     value.validate().
 
+pub struct Check[T: Validate] {
+    value: T,
+    passed: Bool = self.value.validate(),
+}.
+
 @test
 pub checks_intervals(): Bool ->
-    valid(Interval {low: 1, high: 2}) and not valid(Interval {low: 3, high: 2}).
+    let good = Interval {low: 1, high: 2};
+    let bad = Interval {low: 3, high: 2};
+    valid(good) and not valid(bad) and Check(good).passed and not Check(bad).passed.
 ```
 
 ## Which parameter comes from the target?
@@ -40,6 +48,15 @@ trait. It does not enter the implementation's scope.
 The `T` in `valid[T: Validate]` is a separate type parameter. The bound
 requires a `Validate` implementation for the type supplied to `valid`.
 Both calls in the test use the `Interval` implementation.
+
+## Bounds on structs
+
+`Check[T: Validate]` makes the same guarantee for a field default.
+In `Check(good)`, the compiler infers `T` from `good` and resolves
+`self.value.validate()` using the implementation for `Interval`.
+Supplying `passed` explicitly skips the initializer. The type of `value`
+must still implement `Validate`. A generic function returning `Check[T]`
+must also establish that bound.
 
 ## Independent arguments
 

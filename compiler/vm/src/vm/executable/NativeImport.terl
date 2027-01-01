@@ -1,0 +1,367 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{ResultTags, Variants}.
+
+/**
+ * A checked call to a package provider. The image carries the declared
+ * operation and its signature, never an executable path or an authority.
+ */
+module vm.executable.NativeImport.
+
+/** Source identities needed to reconstruct a standard Result[T, Error]. */
+pub struct NativeResult {
+    tags: ResultTags,
+    error: {Int, Int},
+}.
+
+/** Arguments include the receiver in position zero for a method. */
+pub struct NativeImport {
+    owner: String,
+    member: String,
+    method: Bool,
+    operation: String,
+    inputs: List[String],
+    output: String,
+    fallible: Bool,
+
+    impl {
+        pub uses_option(): Bool ->
+            option_type(output) != None or inputs.fold(false, (used, name) -> used or nullable(name)).
+
+        /** Validate both source-derived descriptors and decoded images. */
+        pub valid(): Bool ->
+            when {
+                true <- owner.byte_size() <= 384 and operation.byte_size() <= 512;
+                Some({namespace, _}) <- owner.split_once(".")
+            } else { _ -> false };
+            within(namespace.append(".")).
+
+        /** Check operation and handle paths against the grant's full namespace. */
+        pub within(prefix: String): Bool ->
+            when {
+                true <- owner.starts_with(prefix);
+                true <- segments(owner.split("."), 0) and identifier(member, 0);
+                true <- operation.starts_with(prefix) and segments(operation.split("."), 0);
+                true <- inputs.length() <= 128 and (not method or not inputs.is_empty());
+                true <- parameters(inputs, prefix);
+                true <- output == "Unit" or optional_scalar(output) or input_type(output, prefix) or owned_output(output, prefix)
+                    or output == "List[List[Int]]" or output == "List[List[String]]" or schema(output, prefix)
+            } else { _ -> false };
+            signature().byte_size() <= 65536.
+
+        /** The linked identities above belong to one image and stay out of the ABI. */
+        pub signature(): String ->
+            let call = if { method -> "method"; _ -> "function" };
+            let reply = if { not fallible -> "value"; _ -> "result" };
+            String.join([owner, member, call, operation, reply, output | inputs], " ").
+
+        pub result_provider(): Provider ->
+            if {
+                fallible -> Provider.ORDINARY;
+                output == "Unit" -> Provider.UNIT;
+                output == "Int" -> Provider.INTEGER;
+                output == "Bool" -> Provider.BOOL;
+                output == "Float" -> Provider.FLOAT;
+                output == "String" -> Provider.STRING;
+                _ -> Provider.ORDINARY
+            }.
+
+        pub tag_keys(): List[String] ->
+            let names = [output | inputs];
+            [kind | name <- names, kind <- [tag_key(name)], text_type(kind) != None or column_type(kind) != None
+                or enum_type(kind) != None or copied_type(kind) != None].
+    }
+}.
+
+identifier(name: String, at: Int): Bool ->
+    if {
+        at == name.byte_size() -> at > 0;
+        at >= 128 -> false;
+        _ ->
+            let byte = name.utf8_byte_at(at);
+            ((byte >= 97 and byte <= 122) or (byte >= 65 and byte <= 90)
+                or byte == 95 or (at > 0 and byte >= 48 and byte <= 57))
+                and identifier(name, at + 1)
+    }.
+
+pub identifier_name(text: String): Bool -> identifier(text, 0).
+
+segments(parts: List[String], count: Int): Bool ->
+    case parts {
+        [] -> count >= 2;
+        [name | rest] -> count < 32 and identifier(name, 0) and segments(rest, count + 1)
+    }.
+
+/** Handles always name a specific resource in the registered namespace. */
+pub resource(name: String, prefix: String): Bool ->
+    name.starts_with(prefix) and name.byte_size() <= 384
+        and case name.split(".") {
+            [_ | rest] -> segments(rest, 0);
+            _ -> false
+        }.
+
+pub element_type(name: String): Option[String] ->
+    if {
+        name.starts_with("List[") and name.ends_with("]") and name.byte_size() > 6 ->
+            Some(name.utf8_slice(5, name.byte_size() - 6));
+        _ -> None
+    }.
+
+pub option_type(name: String): Option[String] ->
+    if {
+        name.starts_with("Option[") and name.ends_with("]") and name.byte_size() > 8 ->
+            Some(name.utf8_slice(7, name.byte_size() - 8));
+        _ -> None
+    }.
+
+optional_scalar(name: String): Bool ->
+    case option_type(name) {
+        Some(kind) -> kind == "String" or kind == "Float" or kind == "Int" or kind == "Bool";
+        None -> false
+    }.
+
+nullable(name: String): Bool ->
+    case element_type(name) {
+        Some(part) -> optional_scalar(part);
+        None -> false
+    }.
+
+/** Each tuple slot owns one independently disposable resource. */
+pub tuple_types(name: String): Option[List[String]] ->
+    if {
+        name.starts_with("Tuple[") and name.ends_with("]") and name.byte_size() > 7 ->
+            Some(name.utf8_slice(6, name.byte_size() - 7).split(","));
+        _ -> None
+    }.
+
+owned_tuple(parts: List[String], prefix: String, n: Int): Bool ->
+    case parts {
+        [] -> n >= 2;
+        [head | rest] -> n < 8 and resource(head, prefix) and owned_tuple(rest, prefix, n + 1)
+    }.
+
+pub owned_output(name: String, prefix: String): Bool ->
+    case element_type(name) {
+        Some(part) -> resource(part, prefix);
+        None -> case tuple_types(name) {
+            Some(parts) -> owned_tuple(parts, prefix, 0);
+            None -> case option_type(name) {
+                Some(kind) -> resource(kind, prefix);
+                None -> resource(name, prefix)
+            }
+        }
+    }.
+
+/** An opaque String keeps its declaration tag on the guest side. */
+pub text_type(name: String): Option[String] ->
+    if {
+        name.starts_with("Text[") and name.ends_with("]") and name.byte_size() > 6 ->
+            Some(name.utf8_slice(5, name.byte_size() - 6));
+        _ -> None
+    }.
+
+/** A schema is an ordered list of records with name and data_type strings. */
+pub column_type(name: String): Option[String] ->
+    if {
+        name.starts_with("Column[") and name.ends_with("]") and name.byte_size() > 8 ->
+            Some(name.utf8_slice(7, name.byte_size() - 8));
+        _ -> None
+    }.
+
+/** Declaration-qualified, integer-backed enums cross only as known input codes. */
+pub enum_type(name: String): Option[{String, List[String]}] ->
+    when {
+        true <- name.starts_with("EnumInt[") and name.ends_with("]") and name.byte_size() > 9;
+        Some({owner, codes}) <- name.utf8_slice(8, name.byte_size() - 9).split_once(":")
+    } else { _ -> None };
+    Some({owner, codes.split(",")}).
+
+valid_codes(codes: List[String], seen: Set[Int]): Bool ->
+    case codes {
+        [] -> seen.size() > 0;
+        [code | more] -> when {
+            true <- seen.size() < 256 and code.byte_size() <= 20;
+            Some(n) <- Int.from_string(code);
+            true <- n.to_string() == code and not seen.contains(n)
+        } else { _ -> false };
+        (seen.add(n); valid_codes(more, seen))
+    }.
+
+/** Closed enumerations are inputs only. No worker can create an atom. */
+pub atom_type(name: String): Option[{String, List[String]}] ->
+    when {
+        true <- name.starts_with("Atoms[") and name.ends_with("]") and name.byte_size() > 7;
+        Some({owner, choices}) <- name.utf8_slice(6, name.byte_size() - 7).split_once(":")
+    } else { _ -> None };
+    Some({owner, choices.split(",")}).
+
+valid_choices(items: List[String], seen: Set[String]): Bool ->
+    case items {
+        [] -> seen.size() > 0;
+        [item | more] where seen.size() < 256 and identifier(item, 0) and not seen.contains(item) ->
+            (seen.add(item); valid_choices(more, seen));
+        _ -> false
+    }.
+
+pub selected_type(name: String): Option[{String, String, List[String]}] ->
+    when {
+        true <- name.starts_with("Choice[") and name.ends_with("]") and name.byte_size() > 8;
+        [contract, text, choices] <- name.utf8_slice(7, name.byte_size() - 8).split(":")
+    } else { _ -> None };
+    Some({contract, text, choices.split(",")}).
+
+choice(name: String, prefix: String): Bool ->
+    when { None <- enum_type(name) } else {
+        Some({declaration, codes}) -> resource(declaration, prefix) and valid_codes(codes, Set[Int]())
+    };
+    when { Some({owner, options}) <- atom_type(name) } else {
+        _ -> when { Some({contract, text, atoms}) <- selected_type(name) } else { _ -> false };
+        resource(contract, prefix) and resource(text, prefix) and contract != text and valid_choices(atoms, Set[String]())
+    };
+    resource(owner, prefix) and valid_choices(options, Set[String]()).
+
+/** Ordered scalar fields of a copied value, independent of a handle table. */
+pub struct CopiedRecord {
+    owner: String,
+    fields: List[{String, String}],
+
+    impl {
+        pub name(): String ->
+            owner.split(".").reverse()[0].
+
+        pub descriptor(): String ->
+            "Record[" + owner + ":" + String.join([name + "=" + kind | {name, kind} <- fields], ",") + "]".
+    }
+}.
+
+fields(parts: List[String], seen: Set[String], out: List[{String, String}]): Option[List[{String, String}]] ->
+    case parts {
+        [] -> Some(out);
+        [head | more] -> when {
+            Some({name, kind}) <- head.split_once("=");
+            true <- identifier_name(name) and not seen.contains(name) and out.length() < 64;
+            true <- kind == "Int" or kind == "Float" or kind == "Bool"
+        } else { _ -> None };
+        (seen.add(name); out.push({name, kind}); fields(more, seen, out))
+    }.
+
+pub copied_type(name: String): Option[CopiedRecord] ->
+    when {
+        true <- name.starts_with("Record[") and name.ends_with("]") and name.byte_size() > 8 and name.byte_size() <= 9216;
+        Some({owner, contents}) <- name.utf8_slice(7, name.byte_size() - 8).split_once(":");
+        Some(items) <- fields(contents.split(","), Set[String](), []);
+        false <- items.is_empty()
+    } else { _ -> None };
+    Some(CopiedRecord(owner, items)).
+
+schema(name: String, prefix: String): Bool ->
+    when { Some(row) <- element_type(name); Some(owner) <- column_type(row) } else { _ -> false };
+    resource(owner, prefix).
+
+data_type(name: String, prefix: String): Bool ->
+    case name {
+        "Int" -> true;
+        "Float" -> true;
+        "String" -> true;
+        "Bool" -> true;
+        "Bytes" -> true;
+        _ -> case text_type(name) {
+            Some(owner) -> resource(owner, prefix);
+            None -> resource(name, prefix)
+        }
+    }.
+
+input_type(name: String, prefix: String): Bool ->
+    when { None <- copied_type(name) } else { Some(record) -> resource(record.owner, prefix) };
+    case element_type(name) {
+        Some(part) -> part != "Bytes" and data_type(part, prefix);
+        None -> data_type(name, prefix)
+    }.
+
+// Only a list of atoms has a worker encoding for a closed choice.
+// Keep this input-only. Results and lists of mixed variants use other codecs.
+atom_list(name: String, prefix: String): Bool ->
+    when {
+        Some(part) <- element_type(name);
+        Some({owner, options}) <- atom_type(part)
+    } else { _ -> false };
+    resource(owner, prefix) and valid_choices(options, Set[String]()).
+
+parameters(names: List[String], prefix: String, scalar: Bool = true): Bool ->
+    case names {
+        [] -> true;
+        ["Scalar" | more] where scalar -> parameters(more, prefix, false);
+        [name | more] -> (name == "List[List[String]]" or input_type(name, prefix) or choice(name, prefix)
+            or atom_list(name, prefix) or nullable(name)) and parameters(more, prefix, scalar)
+    }.
+
+pub parse_signature(text: String): Option[NativeImport] ->
+    when {
+        true <- text.byte_size() <= 65536;
+        [owner, member, call, operation, reply, output | inputs] <- text.split(" ");
+        true <- call == "function" or call == "method";
+        true <- reply == "value" or reply == "result";
+        item <- NativeImport(owner, member, call == "method", operation, inputs, output, reply == "result");
+        true <- item.valid() and item.signature() == text
+    } else { _ -> None };
+    Some(item).
+
+/** A fallible return is linked to the standard constructors in this program. */
+pub struct NativeBinding {
+    declaration: NativeImport,
+    result: Option[NativeResult],
+    type_tags: Map[String, {Int, Int}] = Map[String, {Int, Int}](),
+    optional: Option[Variants] = None,
+
+    impl {
+        pub linked(): Bool ->
+            let local_declaration = declaration;
+            when {
+                true <- local_declaration.valid() and local_declaration.fallible == (result != None)
+                    and local_declaration.uses_option() == (optional != None);
+                results <- case result {
+                    None -> [];
+                    Some(info) -> [info.tags.success, info.tags.failure, info.error]
+                };
+                Some(ids) <- case optional {
+                    None -> Some(results);
+                    Some(tags) where identifier_name(tags.absent.text) -> Some([tags.present | results]);
+                    _ -> None
+                };
+                Some(used) <- reserve(ids, Set[{Int, Int}]())
+            } else { _ -> false };
+            valid_tags(type_tags, local_declaration.tag_keys(), Set[String](), used).
+    }
+}.
+
+tag_key(name: String): String ->
+    case selected_type(name) {
+        Some({_, text, _}) -> "Text[" + text + "]";
+        None -> case element_type(name) { Some(part) -> part; None -> name }
+    }.
+
+valid_tags(tags: Map[String, {Int, Int}], keys: List[String], seen: Set[String], used: Set[{Int, Int}]): Bool ->
+    case keys {
+        [] -> seen.size() == tags.size();
+        [key | more] where seen.contains(key) -> valid_tags(tags, more, seen, used);
+        [key | more] -> when {
+            Some({origin, id}) <- tags.get(key);
+            true <- origin >= 0 and id >= 0 and not used.contains({origin, id})
+        } else { _ -> false };
+        (seen.add(key); used.add({origin, id}); valid_tags(tags, more, seen, used))
+    }.
+
+/**
+ * Result, Option, Error and nominal payloads inhabit one declaration
+ * space. An image cannot assign a constructor's identity to a field
+ * wrapper or use a negative backend label as a source declaration.
+ */
+reserve(ids: List[{Int, Int}], used: Set[{Int, Int}]): Option[Set[{Int, Int}]] ->
+    case ids {
+        [] -> Some(used);
+        [{origin, id} | more] where origin >= 0 and id >= 0 and not used.contains({origin, id}) ->
+            (used.add({origin, id}); reserve(more, used));
+        _ -> None
+    }.

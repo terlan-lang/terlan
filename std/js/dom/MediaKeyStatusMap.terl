@@ -18,20 +18,22 @@ module std.js.Dom.MediaKeyStatusMap.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap)
  */
-pub opaque type MediaKeyStatusMap.
+pub opaque type MediaKeyStatusMap {
+    impl {
+        /**
+         * The **`size`** read-only property of the MediaKeyStatusMap interface returns the number of key/value paIrs in the status map.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/size)
+         */
+        @compiler.intrinsic
+        pub size(): std.js.Number.JsNumber.
 
-/**
- * The **`size`** read-only property of the MediaKeyStatusMap interface returns the number of key/value paIrs in the status map.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/size)
- */
-@compiler.intrinsic
-pub (receiver: MediaKeyStatusMap) size(): std.js.Number.JsNumber.
-
-/**
- * The **`has()`** method of the whether a value has been associated with the given key.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/has)
- */
-@compiler.intrinsic
-pub (receiver: MediaKeyStatusMap) has(key_id: std.js.Dom.BufferSource): Bool.
+        /**
+         * The **`has()`** method of the whether a value has been associated with the given key.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/has)
+         */
+        @compiler.intrinsic
+        pub has(key_id: std.js.Dom.BufferSource): Bool.
+    }
+}.

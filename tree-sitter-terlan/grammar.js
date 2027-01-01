@@ -36,6 +36,7 @@ module.exports = grammar({
     [$.expression, $._name_ref],
     [$._body],
     [$.expression, $.pattern],
+    [$.forwarded_variant, $.pattern],
     [$.record_expression, $.expression, $.record_pattern],
     [$._list_element_expression, $.pattern],
     [$.bare_refutable_pattern, $.pattern],
@@ -134,9 +135,8 @@ module.exports = grammar({
       seq(
         optional($.pub_keyword),
         "const",
-        field("name", $.type_identifier),
-        ":",
-        field("type", $.type_expression),
+        field("name", choice($.type_identifier, $.identifier)),
+        optional(seq(":", field("type", $.type_expression))),
         "=",
         field("value", $.expression),
         "."
@@ -229,13 +229,15 @@ module.exports = grammar({
         optional($.pub_keyword),
         "struct",
         field("name", $.type_identifier),
-        optional($.type_parameters),
+        optional(alias($.callable_type_parameters, $.type_parameters)),
+        optional($.struct_includes),
         optional($.implements_clause),
-        "{",
-        repeat($.field_declaration),
-        "}",
+        optional(seq("{", optional(commaSep1($.field_declaration)), "}")),
         "."
       ),
+
+    struct_includes: ($) =>
+      seq("includes", commaSepNoTrailing(choice($._type_name_ref, $.generic_type))),
 
     implements_clause: ($) =>
       prec.right(seq("implements", commaSepNoTrailing($.type_expression))),
@@ -304,11 +306,24 @@ module.exports = grammar({
         "constructor",
         field("name", $.type_identifier),
         optional($.type_parameters),
-        "{",
-        $.constructor_clause,
-        repeat(seq(";", $.constructor_clause)),
-        "}",
+        choice(
+          seq("{", $.constructor_clause, repeat(seq(";", $.constructor_clause)), "}"),
+          seq(
+            $.parameters,
+            choice(
+              seq("->", $._body),
+              seq(".", $.constructor_arm, repeat(seq(";", $.constructor_arm)))
+            )
+          )
+        ),
         "."
+      ),
+
+    constructor_arm: ($) =>
+      seq(
+        field("name", $.type_identifier),
+        "(", commaSep1($.pattern), ")",
+        optional($.guard_clause), "->", $.expression
       ),
 
     constructor_clause: ($) =>
@@ -357,7 +372,10 @@ module.exports = grammar({
       ),
 
     field_declaration: ($) =>
-      seq(field("name", $._field_identifier), ":", $.type_expression, optional(",")),
+      choice(
+        seq(field("name", $._field_identifier), ":", $.type_expression, optional(seq("=", $.expression))),
+        seq(field("name", $.private_field_identifier), "=", $.expression)
+      ),
 
     config_declaration: ($) =>
       seq(field("name", $.identifier), "{", repeat(/[^}]/), "}", "."),
@@ -441,6 +459,8 @@ module.exports = grammar({
         $.binary_expression,
         $.raw_block_expression,
         $.interpolation,
+        $.qualified_identifier,
+        $.private_field_identifier,
         $.identifier,
         $.type_identifier,
         $.number,
@@ -465,6 +485,8 @@ module.exports = grammar({
         alias($._list_binary_expression, $.binary_expression),
         $.raw_block_expression,
         $.interpolation,
+        $.qualified_identifier,
+        $.private_field_identifier,
         $.identifier,
         $.type_identifier,
         $.number,
@@ -562,13 +584,26 @@ module.exports = grammar({
             "}",
             "else",
             "{",
-            repeat1($.case_arm),
+            choice(
+              seq(field("fallback", $.identifier), optional(";")),
+              seq($._when_arm, repeat(seq(";", $._when_arm)), optional(";"))
+            ),
             "}",
             ";",
             field("body", $.expression)
           )
           )
         )
+      ),
+
+    _when_arm: ($) => choice(alias($._explicit_arm, $.case_arm), $.forwarded_variant),
+
+    _explicit_arm: ($) => seq($.pattern, optional($.guard_clause), "->", $.expression),
+
+    forwarded_variant: ($) =>
+      seq(
+        $.type_identifier,
+        optional(seq("(", optional(seq($.identifier, repeat(seq(",", $.identifier)), optional(","))), ")"))
       ),
 
     bare_refutable_binding: ($) =>
@@ -609,7 +644,7 @@ module.exports = grammar({
       ),
 
     case_expression: ($) =>
-      seq("case", $.expression, "{", repeat1($.case_arm), "}"),
+      seq("case", $.expression, "{", repeat($.case_arm), "}"),
 
     case_arm: ($) => seq($.pattern, optional($.guard_clause), "->", $.expression, optional(";")),
 
@@ -896,9 +931,9 @@ module.exports = grammar({
 
     _field_selector: ($) => choice($.field_identifier, $.private_field_selector),
 
-    field_identifier: () => token.immediate(/\.[a-z_][A-Za-z0-9_]*/),
+    field_identifier: () => token(/\.[a-z_][A-Za-z0-9_]*/),
 
-    private_field_selector: () => token.immediate(/\.#[a-z_][A-Za-z0-9_]*/),
+    private_field_selector: () => token(/\.#[a-z_][A-Za-z0-9_]*/),
 
     private_field_identifier: ($) => seq("#", $.identifier),
 
@@ -912,7 +947,7 @@ module.exports = grammar({
 
     number: () => choice(
       ...integerLiterals(),
-      /[0-9]+(\.[0-9]+([eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)/
+      /[0-9](_?[0-9])*(\.[0-9](_?[0-9])*([eE][+-]?[0-9](_?[0-9])*)?|[eE][+-]?[0-9](_?[0-9])*)/
     ),
 
     string: ($) => choice($._interpolated_string, token(prec(-1, /"([^"\\]|\\.)*"/))),

@@ -1,18 +1,25 @@
+import std.core.Option.{None, Some}.
+import std.core.{Effect, Option, String}.
 import std.vm.Bytes.
 
 /**
- * OS entropy through a maintained native provider. These bytes are independent
- * of seeded random generators; failure never falls back to predictable data.
+ * Obtain fresh bytes from the OS. An unavailable source never falls
+ * back to a deterministic generator.
  */
 module std.crypto.Entropy.
 
 /**
- * Acquires fresh entropy from the operating system.
- *
- * Input: a byte count from 1 through 4096, inclusive.
- * Output: exactly that many opaque bytes, or a native boundary failure.
- * Transformation: requests OS randomness once without encoding, retrying, or
- * exposing partially filled output when the provider fails.
+ * Request 1 through 4096 bytes in one operation. An invalid count,
+ * a short read or a provider failure returns None without exposing data.
  */
-@compiler.native
-pub bytes(count: Int): Bytes.
+@compiler.intrinsic
+pub try_bytes(count: Int): Option[Bytes].
+
+/**
+ * Return exactly count bytes or fail the calling operation.
+ */
+pub bytes(count: Int): Bytes ->
+    case try_bytes(count) {
+        Some(data) -> data;
+        None -> Effect.fail[String, Bytes]("OS entropy request failed").run()
+    }.

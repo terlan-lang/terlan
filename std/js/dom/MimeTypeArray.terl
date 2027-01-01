@@ -22,22 +22,24 @@ module std.js.Dom.MimeTypeArray.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MimeTypeArray)
  */
-pub opaque type MimeTypeArray.
+pub opaque type MimeTypeArray {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: MimeTypeArray) length(): JsNumber.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): Option[MimeType].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: MimeTypeArray) item(index: JsNumber): Option[MimeType].
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: MimeTypeArray) named_item(name: std.js.String.JsString): Option[MimeType].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub named_item(name: std.js.String.JsString): Option[MimeType].
+    }
+}.

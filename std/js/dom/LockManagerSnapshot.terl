@@ -16,10 +16,12 @@ import std.js.{Array}.
  */
 module std.js.Dom.LockManagerSnapshot.
 
-pub opaque type LockManagerSnapshot.
+pub opaque type LockManagerSnapshot {
+    impl {
+        @compiler.intrinsic
+        pub held(): Option[Array[LockInfo]].
 
-@compiler.intrinsic
-pub (receiver: LockManagerSnapshot) held(): Option[Array[LockInfo]].
-
-@compiler.intrinsic
-pub (receiver: LockManagerSnapshot) pending(): Option[Array[LockInfo]].
+        @compiler.intrinsic
+        pub pending(): Option[Array[LockInfo]].
+    }
+}.

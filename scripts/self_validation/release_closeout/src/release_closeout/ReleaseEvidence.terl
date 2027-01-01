@@ -1,13 +1,13 @@
-import release_closeout.MulticoreEvidence.{matches_reports}.
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
+import release_reports.MulticoreInputs.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
-import std.io.Console.println.
+import std.io.Console.{println}.
 import std.io.{Directory, File}.
 import std.system.Platform.
 import std.system.Platform.{HostMetrics}.
@@ -809,15 +809,7 @@ pub fault(root: String): Bool ->
     let manifest = read_text_or_empty(Support.child(root, "tests/release/FAULT_SCENARIOS.tsv"));
     let manifest_ok = fault_manifest_valid(manifest);
     let linked =
-        matches_reports(
-            read_text_or_empty(
-                Support.child(root, "target/quality/vm-multicore-release-closeout.json"),
-            ),
-            read_text_or_empty(Support.child(root, "target/quality/vm-multicore-memory-model.json")),
-            read_text_or_empty(
-                Support.child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"),
-            ),
-        )
+        MulticoreInputs.verify(root)
             and file_has(
                 root,
                 "target/quality/vm-web-lifecycle-health-report.json",
@@ -875,9 +867,10 @@ pub fault(root: String): Bool ->
                 "linked_evidence",
                 Support.string_array(
                     [
-                        "target/quality/vm-multicore-release-closeout.json",
-                        "target/quality/vm-multicore-memory-model.json",
-                        "target/quality/vm-multicore-thread-sanitizer-report.json",
+                        MulticoreInputs.CloseoutPath,
+                        MulticoreInputs.MemoryPath,
+                        MulticoreInputs.StressPath,
+                        MulticoreInputs.SanitizerPath,
                         "target/quality/vm-web-lifecycle-health-report.json",
                     ],
                 ),

@@ -1,10 +1,10 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{mapping, scalar, text_library}.
+import frontend.fixtures.Library.{lists, scalar, text_library}.
 import frontend.fixtures.Project.{closure_paths, project}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
-import frontend.linking.Package.{Package, assemble, load}.
-import frontend.linking.SourceSession.
+import frontend.linking.Package.{Package, assemble, link_project, load}.
+import frontend.linking.{ProjectFiles, SourceSession}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Limits, defaults, helpers}.
 import frontend.typing.Resolution.{Resolution}.
@@ -17,16 +17,18 @@ import vm.executable.Provider.{Provider}.
 
 module frontend.linking.PackageTest.
 
-build(inputs: List[String], sources: List[Source]): Result[Package, Failure] ->
+read_sources(inputs: List[String], sources: List[Source]): Result[List[Source], Failure] ->
     case inputs {
-        [] -> assemble(sources);
-        [text | more] -> case read("source.terl", text, defaults()) {
-            Err(issue) -> Err(issue);
-            Ok(source) -> (
-                sources.push(source);
-                build(more, sources))
-        }
+        [] -> Ok(sources);
+        [text | more] ->
+            when { Ok(source) <- read("source.terl", text, defaults()) } else { Err(issue) };
+            let _added = sources.push(source);
+            read_sources(more, sources)
     }.
+
+build(inputs: List[String], sources: List[Source]): Result[Package, Failure] ->
+    when { Ok(items) <- read_sources(inputs, sources) } else { Err(issue) };
+    assemble(items).
 
 rejects(texts: List[String], expected: DiagnosticCode): Bool ->
     case build(texts, []) {
@@ -150,6 +152,56 @@ pub function_clauses_share_one_signature(): Bool ->
     item.exported and source.doc.tree.nodes[item.node].kind == Kind.FUNCTION
         and source.doc.tree.nodes[item.node - 1].kind == Kind.FUNCTION_CLAUSE.
 
+/** A bodyless provider ends at its return annotation. Its shorter
+ * signature must call the original binding with the declared default. */
+native_default(api: String, short: String, full: String): Bool ->
+    let client = "import lib.Model.{Item, send}. module app.Main. a(x: Item): Unit -> " + short
+        + ". b(x: Item): Unit -> " + full + ".";
+    when {
+        Ok(package) <- build([client, api], []);
+        [_, _, a, b] <- package.sources[0].doc.roots();
+        Some(first) <- package.calls[0].sites.get(a - 1);
+        Some(second) <- package.calls[0].sites.get(b - 1);
+        Some(adapter) <- first.decision.target;
+        Some(leaf) <- second.decision.target;
+        last <- adapter.function - 1;
+        call <- if { package.sources[1].doc.tree.nodes[last].kind == Kind.SEQUENCE -> last - 1; _ -> last };
+        Some(forward) <- package.calls[1].sites.get(call)
+    } else {
+        _ -> false
+    };
+    let tree = package.sources[1].doc.tree;
+    adapter.module_id == 1 and leaf.module_id == 1 and adapter.function >= tree.parsed_nodes
+        and leaf.function < tree.parsed_nodes and tree.nodes[leaf.function - 1].kind == Kind.RETURN_TYPE
+        and forward.decision.target == Some(leaf).
+
+@test
+pub native_declarations_forward_omitted_arguments_to_the_original_binding(): Bool ->
+    let api = "module lib.Model. pub opaque type Item. @compiler.native {model.send} ";
+    native_default(api + "pub send(x: Item, enabled: Bool = false): Unit.", "send(x)", "send(x, true)")
+        and native_default(api + "pub (x: Item) send(n: Int, enabled: Bool = false): Unit.", "x.send(1)", "x.send(1, true)")
+        and native_default(api + "pub (x: Item) send(n: Int, enabled: Bool = false): Unit.", "send(x, 1)", "send(x, 1, true)").
+
+@test
+pub native_defaults_keep_the_required_arguments_and_type_checks(): Bool ->
+    let api = "module lib.Model. pub opaque type Item. @compiler.native {model.send} pub send(x: Item, enabled: Bool = false): Unit.";
+    let head = "import lib.Model.{Item, send}. module app.Main. a(x: Item): Unit -> ";
+    rejects([head + "send().", api], DiagnosticCode.ARGUMENT_COUNT)
+        and rejects([head + "send(x, 1).", api], DiagnosticCode.LOWER_TYPE).
+
+@test
+pub named_native_inputs_can_skip_and_reorder_parameters(): Bool ->
+    let api = "module lib.Model. pub opaque type Item. @compiler.native {model.send} ";
+    let tail = "a: Int = 0, flag: Bool = false, count: Int = 1): Unit.";
+    let free = api + "pub send(x: Item, " + tail;
+    let method = api + "pub (x: Item) send(" + tail;
+    let head = "import lib.Model.{Item, send}. module app.Main. a(x: Item): Unit -> ";
+    native_default(free, "send(x, count = 5, flag = true)", "send(x, 0, true, 5)")
+        and native_default(method, "x.send(count = 5, flag = true)", "x.send(0, true, 5)")
+        and rejects([head + "send(x, gone = 1).", free], DiagnosticCode.ARGUMENT_LABEL)
+        and rejects([head + "send(x, flag = true, flag = false).", free], DiagnosticCode.ARGUMENT_LABEL)
+        and rejects([head + "send(x, flag = 1).", free], DiagnosticCode.LOWER_TYPE).
+
 @test
 pub explicit_and_inferred_calls_share_a_target(): Bool ->
     let text = "import lib.Tools as M. import lib.Tools.{choose as pick}. module app.Main. a(): Int -> pick(4). b(): Int -> M.choose[Int](5).";
@@ -160,12 +212,12 @@ pub explicit_and_inferred_calls_share_a_target(): Bool ->
         Some(a) <- package.calls[0].sites.get(first - 1);
         Some(b) <- package.calls[0].sites.get(second - 1);
         Some(target) <- a.decision.target;
-        Some(typed) <- b.explicit
+        Some(typed) <- b.explicit()
     } else {
         _ -> false
     };
     package.calls[0].count(Resolution.DIRECT) == 2 and target.module_id == 1
-        and b.decision.target == a.decision.target and a.explicit == None
+        and b.decision.target == a.decision.target and a.explicit() == None
         and a.arguments.length() == 1 and b.arguments.length() == 1
         and package.sources[1].doc.tree.nodes[target.function].kind == Kind.FUNCTION
         and package.sources[0].doc.tree.nodes[typed.node].kind == Kind.TYPE_ARGUMENTS
@@ -173,22 +225,29 @@ pub explicit_and_inferred_calls_share_a_target(): Bool ->
 
 @test
 pub callback_and_receiver_are_not_free_functions(): Bool ->
-    let text = "module app.Main. apply(f: (Int) -> Int): Int -> f(3). f(x: Int): Int -> x. get(x: Item): Int -> x.f(1). choose(): Int -> f(1).";
+    let text = "module app.Main. struct Item. apply(f:(Int)->Int):Int -> f(3). f(x:Int):Int -> x. "
+        + "(item:Item) f(n:Int):Int -> n. get(x:Item):Int -> x.f(1). choose():Int -> f(1).";
     when {
         Ok(package) <- build([text], []);
-        [_, apply, _, get, choose] <- package.sources[0].doc.roots();
+        [_, _, apply, free, member, get, choose] <- package.sources[0].doc.roots();
         Some(callback) <- package.calls[0].sites.get(apply - 1);
         Some(method) <- package.calls[0].sites.get(get - 1);
-        Some(direct) <- package.calls[0].sites.get(choose - 1)
+        Some(direct) <- package.calls[0].sites.get(choose - 1);
+        Some(receiver) <- method.decision.target;
+        Some(standalone) <- direct.decision.target
     } else {
         _ -> false
     };
-    callback.decision.kind == Resolution.LEXICAL and method.decision.kind == Resolution.RECEIVER
-        and direct.decision.kind == Resolution.DIRECT and package.calls[0].count(Resolution.DIRECT) == 1.
+    let missing = "module app.Main. struct Item. f(x:Int):Int -> x. get(x:Item):Int -> x.f(1).";
+    callback.decision.kind == Resolution.LEXICAL and callback.decision.target == None
+        and receiver.function == member and receiver.owner != None
+        and standalone.function == free and standalone.owner == None
+        and direct.decision.kind == Resolution.DIRECT and package.calls[0].methods == 1
+        and rejects([missing], DiagnosticCode.LOWER_CALL).
 
 @test
 pub wildcard_visibility_and_initializer_scope(): Bool ->
-    let lib = "module lib.M. pub value(): Int -> 3. hidden(): Int -> 4.";
+    let lib = "module lib.M. pub value(): () -> Int -> () -> 3. hidden(): Int -> 4.";
     let text = "import lib.M.{*}. module app.Main. run(): Int -> let value = value(); value().";
     case build([text, lib], []) {
         Err(_) -> false;
@@ -199,11 +258,31 @@ pub wildcard_visibility_and_initializer_scope(): Bool ->
 
 @test
 pub pattern_bindings_apply_only_on_the_success_path(): Bool ->
-    let text = "module app.Main. fun(): Int -> 2. run(x: Value): Int -> when { Some({fun, _}) <- x } else { _ -> fun() }; fun().";
+    let text = "module app.Main. type Some(value:{()->Int,Bool}). type None. type Value = Some | None. fun(): Int -> 2. run(x: Value): Int -> when { Some({fun, _}) <- x } else { _ -> fun() }; fun().";
     case build([text], []) {
         Err(_) -> false;
         Ok(package) -> package.calls[0].count(Resolution.DIRECT) == 1 and package.calls[0].sites.size() == 2
     }.
+
+@test
+pub renamed_receiver_selects_the_same_declaration_as_its_original_name(): Bool ->
+    let route = "module lib.Route. pub struct Route {n:Int}. pub (r:Route) advance():Int -> r.n+1.";
+    let pace = "module lib.Pace. pub struct Pace {n:Int}. pub (p:Pace) advance():Int -> p.n-1.";
+    let text = "import lib.Route.{Route,advance as step}. import lib.Pace.{Pace,advance}. module app.Main. "
+        + "a(r:Route):Int -> r.step(). b(r:Route):Int -> r.advance(). c(p:Pace):Int -> p.advance().";
+    when {
+        Ok(package) <- build([text, route, pace], []);
+        [_, _, _, a, b, c] <- package.sources[0].doc.roots();
+        calls <- package.calls[0];
+        Some(first) <- calls.sites.get(a - 1);
+        Some(second) <- calls.sites.get(b - 1);
+        Some(third) <- calls.sites.get(c - 1);
+        Some(renamed) <- first.decision.target;
+        Some(original) <- second.decision.target;
+        Some(other) <- third.decision.target
+    } else { _ -> false };
+    renamed == original and original.module_id == 1 and other.module_id == 2
+        and original.owner != None and other.owner != None and calls.methods == 3.
 
 @test
 pub aliased_receiver_retains_its_defining_type(): Bool ->
@@ -222,13 +301,33 @@ pub aliased_receiver_retains_its_defining_type(): Bool ->
     one.module_id == 1 and two.module_id == 1 and one.owner != None and two.owner != None
         and one.function != two.function and one.owner != two.owner and package.calls[0].methods == 2.
 
+/**
+ * The matrix compares inferred and written references in three modules.
+ * Supply nominal owners for every non-builtin type in the signatures.
+ */
+shape_imports(): String ->
+    "import std.vm.Bytes. import lib.Shapes.{Map, Option, Result, Set}. ".
+
+shape_package(text: String, libraries: List[String]): Result[Package, Failure] ->
+    let types = "module lib.Shapes. pub opaque type Map[K,V]. pub opaque type Option[T]. "
+        + "pub opaque type Result[T,E]. pub opaque type Set[T].";
+    when {
+        Ok(sources) <- read_sources([text | libraries], []);
+        Ok(shapes) <- read("lib/Shapes.terl", types, defaults());
+        Ok(bytes) <- read("std/vm/Bytes.terl", "module std.vm.Bytes. pub opaque type Bytes.", defaults())
+    } else { Err(issue) };
+    let _model = sources.push(shapes);
+    let platform = sources.length();
+    let _standard = sources.push(bytes);
+    link_project(ProjectFiles(sources, 0, Some(platform), sources.length()), None).
+
 same_target(value_type: String): Bool ->
-    let head = "module app.Types. pub struct Point {x: Int}. pub struct Box[T] {value: T}. identity[T](x: T): T -> x. ";
+    let head = shape_imports() + "module app.Types. pub struct Point {x: Int}. pub struct Box[T] {value: T}. identity[T](x: T): T -> x. ";
     let signature = "(x: " + value_type + "): " + value_type + " -> identity";
     let text = head + "a" + signature + "(x). b" + signature + "[" + value_type + "](x).";
     when {
-        Ok(package) <- build([text], []);
-        [_, _, _, identity, a, b] <- package.sources[0].doc.roots();
+        Ok(package) <- shape_package(text, []);
+        [_, _, _, _, _, identity, a, b] <- package.sources[0].doc.roots();
         Some(inferred) <- package.calls[0].sites.get(a - 1);
         Some(explicit) <- package.calls[0].sites.get(b - 1);
         Some(target) <- inferred.decision.target;
@@ -236,7 +335,7 @@ same_target(value_type: String): Bool ->
         Some(right) <- package.calls[0].values.get(b - 1);
         Some(inferred_types) <- inferred.instance;
         Some(explicit_types) <- explicit.instance;
-        Some(typed) <- explicit.explicit;
+        Some(typed) <- explicit.explicit();
         [argument] <- explicit.arguments
     } else {
         _ -> false
@@ -252,7 +351,7 @@ same_target(value_type: String): Bool ->
         and text.utf8_slice(l.start, l.stop - l.start) == value_type
         and text.utf8_slice(r.start, r.stop - r.start) == value_type
         and inferred.decision.target == explicit.decision.target
-        and inferred.explicit == None and inferred.arguments.length() == 1
+        and inferred.explicit() == None and inferred.arguments.length() == 1
         and args.kind == Kind.TYPE_ARGUMENTS and nodes[argument].kind == Kind.REF
         and typed.parameters == package.sources[0].doc.children(typed.node)
         and text.utf8_slice(args.start, args.stop - args.start) == "[" + value_type + "]".
@@ -329,7 +428,7 @@ pub retain_nested_result_argument_shape(): Bool -> argument_shape("Result[Box[Po
 pub chained_methods_follow_imported_return_types(): Bool ->
     let text = "import lib.Factory as F. module app.Main. run(): Int -> let item = F.make().copy(); let next = item; next.copy().count().";
     let library = "import lib.Data.{Item as Product}. module lib.Factory. pub make(): Product -> Product(3).";
-    let model = "module lib.Data. pub struct Item {n: Int}. pub constructor Item { (n: Int): Item -> Item {n: n} }. pub (x: Item) copy(): Item -> x. pub (x: Item) count(): Int -> x.n.";
+    let model = "module lib.Data. pub struct Item {n: Int, impl { pub constructor { (n: Int): Item -> Item {n: n} }. } }. pub (x: Item) copy(): Item -> x. pub (x: Item) count(): Int -> x.n.";
     when {
         Ok(package) <- build([text, library, model], []);
         [_, _, run] <- package.sources[0].doc.roots();
@@ -342,10 +441,15 @@ pub chained_methods_follow_imported_return_types(): Bool ->
         and package.calls[0].methods == 3 and package.calls[0].count(Resolution.DIRECT) == 4
         and package.calls[1].constructors == 1 and package.calls[1].count(Resolution.DIRECT) == 1.
 
+// These isolated modules have no platform imports. Declare both result
+// constructors so their bodies resolve before overload selection.
+result_types(): String ->
+    "pub type Ok[T](value:T). pub type Err[E](error:E). pub type Result[T,E] = Ok[T] | Err[E]. pub type Error. ".
+
 @test
 pub constructor_clauses_preserve_fallible_results(): Bool ->
-    let source = "module lib.Data. pub opaque type Item = Int. pub constructor Item { (): Item -> 1; (n: Int): Result[Item, Error] -> Ok(n) }. pub (x: Item) count(): Int -> 1.";
-    let text = "import lib.Data.{Item}. module app.Main. ok(): Int -> Item().count(). load(): Result[Item, Error] -> Item(3).";
+    let source = "module lib.Data. " + result_types() + "pub opaque type Item = Int { impl { pub constructor { (): Item -> Item(1); (n: Int): Result[Item, Error] -> Ok(Item(n)) }. } }. pub (x: Item) count(): Int -> 1.";
+    let text = "import lib.Data.{Error, Item, Result}. module app.Main. ok(): Int -> Item().count(). load(): Result[Item, Error] -> Item(3).";
     when {
         Ok(package) <- build([text, source], []);
         [_, _, _, load] <- package.sources[0].doc.roots();
@@ -358,13 +462,13 @@ pub constructor_clauses_preserve_fallible_results(): Bool ->
     let doc = package.sources[1].doc;
     let node = doc.tree.nodes[result.node];
     target.module_id == 1 and doc.tree.nodes[target.function].kind == Kind.CONSTRUCTOR_CLAUSE
-        and result.module_id == 1 and result.owner == None
+        and result.module_id == 1 and result.owner != None
         and node.kind == Kind.RETURN_TYPE and doc.text.utf8_slice(node.start, node.stop - node.start) == "Result[Item, Error]"
         and package.calls[0].constructors == 2 and package.calls[0].methods == 1.
 
 @test
 pub typed_constructor_selects_the_receiver_owner(): Bool ->
-    let text = "module app.Main. struct Box {n: Int}. constructor Box { (n: Int): Box -> Box {n: n}; (s: String): Box -> Box {n: 1} }. (x: Box) get(): Int -> x.n. value(): Int -> Box(1).get().";
+    let text = "module app.Main. struct Box {n: Int, impl { constructor { (n: Int): Box -> Box {n: n}; (s: String): Box -> Box {n: 1} }. } }. (x: Box) get(): Int -> x.n. value(): Int -> Box(1).get().";
     case build([text], []) {
         Err(_) -> false;
         Ok(package) -> package.calls[0].constructors == 1 and package.calls[0].methods == 1
@@ -373,8 +477,8 @@ pub typed_constructor_selects_the_receiver_owner(): Bool ->
 
 @test
 pub unresolved_overload_does_not_invent_an_owner(): Bool ->
-    let text = "module app.Main. type A = Int | Bool. type B = Int | String. struct Box {n: Int}. "
-        + "constructor Box { (a: A): Box -> Box {n: 1}; (b: B): Box -> Box {n: 2} }. "
+    let text = "module app.Main. type A = Int | Bool. type B = Int | String. struct Box {n: Int, impl { "
+        + "constructor { (a: A): Box -> Box {n: 1}; (b: B): Box -> Box {n: 2} }. } }. "
         + "(x: Box) get(): Int -> x.n. value(): Int -> Box(1).get().";
     case build([text], []) {
         Err(_) -> false;
@@ -409,7 +513,7 @@ pub tagged_payloads_exclude_the_discriminant(): Bool ->
 
 @test
 pub variadic_constructors_accept_empty_and_repeated_values(): Bool ->
-    let text = "module app.Main. opaque type Bag[T]. constructor Bag[T] { (...items: T): Bag[T] -> items }. a(): Bag[Int] -> Bag[Int](). b(): Bag[Int] -> Bag(1, 2, 3).";
+    let text = "module app.Main. opaque type Bag[T] { impl { constructor { (...items: T): Bag[T] -> items }. } }. a(): Bag[Int] -> Bag[Int](). b(): Bag[Int] -> Bag(1, 2, 3).";
     case build([text], []) {
         Err(_) -> false;
         Ok(package) -> package.calls[0].constructors == 2 and package.calls[0].count(Resolution.DIRECT) == 2
@@ -427,7 +531,10 @@ with_core(ids: List[Provider], core: Map[Provider, Int], targets: Set[Int]): Set
 @test
 pub load_real_std_closure_with_deduplication(): Bool ->
     run(project(), (input) -> case input {
-        Some(value) -> verify_closure(value.package, value.missing);
+        Some(value) -> case value.missing {
+            Some(issue) -> verify_closure(value.package, issue);
+            None -> false
+        };
         None -> false
     }).
 
@@ -455,16 +562,13 @@ pub generic_results_flow_across_modules(): Bool ->
 
 @test
 pub conflicting_arguments_never_choose_the_first_type(): Bool ->
-    let text = "module app.Main. struct A {n: Int}. struct B {n: Int}. choose[T](x: T, y: T): T -> x. run(a: A, b: B): A -> choose(a, b).";
+    let prefix = "module app.Main. struct A {n: Int}. struct B {n: Int}. choose[T](x: T, y: T): T -> x. run(a: A, b: B): A -> ";
+    let call = "choose(a, b)";
     when {
-        Ok(package) <- build([text], []);
-        [_, _, _, _, run] <- package.sources[0].doc.roots();
-        Some(call) <- package.calls[0].sites.get(run - 1);
-        Some(instance) <- call.instance
-    } else {
-        _ -> false
-    };
-    instance.bindings.is_empty() and instance.result == None.
+        Err(problem) <- build([prefix + call + "."], [])
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_GENERIC and problem.issue.start == prefix.byte_size()
+        and problem.issue.stop == prefix.byte_size() + call.byte_size().
 
 @test
 pub applied_receivers_preserve_the_callers_type_argument(): Bool ->
@@ -478,22 +582,13 @@ pub applied_receivers_preserve_the_callers_type_argument(): Bool ->
 @test
 pub applied_receivers_do_not_inherit_payload_methods(): Bool ->
     let text = "module app.Main. struct Box[T] {value: T}. struct Item {n: Int}. (x: Item) count(): Int -> x.n. run(x: Box[Item]): Int -> x.count().";
-    when {
-        Ok(package) <- build([text], []);
-        [_, _, _, _, run] <- package.sources[0].doc.roots();
-        Some(site) <- package.calls[0].sites.get(run - 1)
-    } else {
-        _ -> false
-    };
-    package.calls[0].methods == 0 and package.calls[0].count(Resolution.RECEIVER) == 1
-        and site.decision.kind == Resolution.RECEIVER and site.decision.target == None
-        and site.decision.receiver_bindings == None.
+    rejects([text], DiagnosticCode.LOWER_CALL).
 
 typed_interpolation(format: String): Bool ->
     let lib = "module lib.Model. pub struct Item {n: Int}. pub (item: Item) duplicate(): Item -> item.";
     let head = "import lib.Model.{Item as Row}. module app.Page. template Card {#item: Row, other: Row = item.duplicate()} -> ";
     let body = " {" + "$" + "{item}" + "$" + "{other.duplicate()}}.";
-    let text = head + format + body + " outside(): Int -> item.duplicate().";
+    let text = head + format + body;
     when {
         Ok(package) <- build([text, lib], []);
         [card] <- package.sources[0].analysis.templates;
@@ -501,14 +596,21 @@ typed_interpolation(format: String): Bool ->
         [_, first, _, second, _] <- package.sources[0].doc.children(block);
         Some(property) <- package.calls[0].values.get(first);
         Some(result) <- package.calls[0].values.get(second);
-        Some(owner) <- property.owner
+        Some(owner) <- property.owner;
+        // The default argument also runs in a shorter generated function.
+        Some(default_id) <- card.properties[1].default_node;
+        Some(authored) <- package.calls[0].sites.get(default_id);
+        Some(expected) <- authored.decision.target;
+        [generated] <- [site | {site_id, site} <- package.calls[0].sites.entries(),
+            site_id >= package.sources[0].doc.tree.parsed_nodes and site.decision.target == Some(expected)]
     } else {
         _ -> false
     };
     owner.module_id == 1 and property.owner == result.owner
         and property.node == card.properties[0].type_node and property.module_id == 0
-        and result.module_id == 1 and package.calls[0].methods == 2
-        and package.calls[0].count(Resolution.RECEIVER) == 1.
+        and result.module_id == 1 and package.calls[0].methods == 3 and generated.decision.kind == Resolution.DIRECT
+        and package.calls[0].count(Resolution.RECEIVER) == 0
+        and rejects([text + " outside(): Int -> item.duplicate().", lib], DiagnosticCode.LOWER_BINDING).
 
 @test
 pub template_types_are_independent_of_the_format(): Bool ->
@@ -517,10 +619,10 @@ pub template_types_are_independent_of_the_format(): Bool ->
 
 @test
 pub sql_parameters_retain_types_without_becoming_template_properties(): Bool ->
-    let text = "module app.Query. struct Key {n: Int}. id[T](x: T): T -> x. rows(k: Key): Key -> tx.sql[Key] {select " + "$" + "{id(k)}}.";
+    let text = "module app.Query. struct Connection. struct Key {n: Int}. id[T](x: T): T -> x. rows(k: Key, tx: Connection): Key -> tx.sql[Key] {select " + "$" + "{id(k)}}.";
     when {
         Ok(package) <- build([text], []);
-        [_, key, _, rows] <- package.sources[0].doc.roots();
+        [_, _, key, _, rows] <- package.sources[0].doc.roots();
         [_, param, _] <- package.sources[0].doc.children(rows - 2);
         Some(bound) <- package.calls[0].values.get(param);
         Some(owner) <- bound.owner
@@ -532,12 +634,12 @@ pub sql_parameters_retain_types_without_becoming_template_properties(): Bool ->
 
 projected(value_type: String): Bool ->
     let lib = "module lib.Holder. pub struct Holder[T] {value: T}. pub wrap[T](x: T): Holder[T] -> Holder {value: x}.";
-    let head = "import lib.Holder.{wrap}. module app.Project. struct Point {x: Int}. struct Box[T] {value: T}. ";
+    let head = shape_imports() + "import lib.Holder.{wrap}. module app.Project. struct Point {x: Int}. struct Box[T] {value: T}. ";
     let signature = "(x: " + value_type + "): " + value_type + " -> wrap";
     let text = head + "a" + signature + "(x).value. b" + signature + "[" + value_type + "](x).value.";
     when {
-        Ok(package) <- build([text, lib], []);
-        [_, _, _, _, a, b] <- package.sources[0].doc.roots();
+        Ok(package) <- shape_package(text, [lib]);
+        [_, _, _, _, _, _, a, b] <- package.sources[0].doc.roots();
         Some(left) <- package.calls[0].values.get(a - 1);
         Some(right) <- package.calls[0].values.get(b - 1)
     } else {
@@ -562,9 +664,12 @@ pub member_access_crosses_aliases_and_nested_records(): Bool ->
 @test
 pub private_and_opaque_fields_stay_hidden(): Bool ->
     let lib = "module lib.Data. pub struct Cell {#inner: Item}. pub opaque type Secret = {inner: Item}. pub struct Item {n: Int}. pub (x: Item) count(): Int -> x.n. local(c: Cell): Int -> c.#inner.count().";
-    let text = "import lib.Data.{Cell, Secret}. module app.Main. run(c: Cell, s: Secret): Int -> c.#inner.count() + c.inner.count() + s.inner.count().";
-    case build([text, lib], []) {
-        Ok(package) -> package.calls[0].methods == 0 and package.calls[1].methods == 1;
+    let head = "import lib.Data.{Cell, Secret}. module app.Main. run(c: Cell, s: Secret): Int -> ";
+    case build([lib], []) {
+        Ok(package) -> package.calls[0].methods == 1
+            and rejects([head + "c.#inner.count().", lib], DiagnosticCode.LOWER_TYPE)
+            and rejects([head + "c.inner.count().", lib], DiagnosticCode.LOWER_TYPE)
+            and rejects([head + "s.inner.count().", lib], DiagnosticCode.LOWER_TYPE);
         Err(_) -> false
     }.
 
@@ -575,10 +680,11 @@ pub branches_require_agreement_including_type_arguments(): Bool ->
     let two = "two(flag: Bool, x: A, y: A): Int -> let v = case flag { true -> x; _ -> y }; v.count(). ";
     let three = "three(flag: Bool, x: A, y: B): Int -> let v = if { flag -> x; _ -> y }; v.count(). ";
     let four = "four(flag: Bool, x: Pair[A], y: Pair[B]): Int -> let v = if { flag -> x; _ -> y }; v.item.count().";
-    case build([head + one + two + three + four], []) {
-        Ok(package) -> package.calls[0].methods == 2 and package.calls[0].count(Resolution.RECEIVER) == 2;
-        Err(_) -> false
-    }.
+    when { Ok(package) <- build([head + one + two], []) } else { _ -> false };
+    let table = package.calls[0];
+    table.methods == 2 and table.count(Resolution.DIRECT) == 2 and table.count(Resolution.RECEIVER) == 0
+        and rejects([head + three], DiagnosticCode.LOWER_TYPE)
+        and rejects([head + four], DiagnosticCode.LOWER_TYPE).
 
 /**
  * Exercise the same assertions on independent cold sessions and checked
@@ -592,7 +698,7 @@ fresh_input(linked: SourceSession): Bool ->
 
 @test
 pub map_iterator_keeps_the_entry_and_continuation_types(): Bool ->
-    run(mapping(), (input) -> case input {
+    run(scalar(), (input) -> case input {
         Ok(library) -> map_iterator_keeps_the_entry_and_continuation_types_with(library.session);
         Err(_) -> false
     }).
@@ -626,11 +732,11 @@ pub variant_bindings_retain_the_correct_union_slot(): Bool ->
 @test
 pub unrelated_variants_never_capture_a_payload_type(): Bool ->
     let head = "module app.Main. struct Item {n: Int}. (x: Item) count(): Int -> x.n. type Yes[T](value: T). type Other[T](value: T). type Flag[T] = Yes[T] | No. type No. ";
-    let run = "run(x: Flag[Item]): Int -> case x { Other(v) -> v.count(); _ -> 0 }.";
-    case build([head + run], []) {
-        Ok(package) -> package.calls[0].count(Resolution.RECEIVER) == 1;
-        Err(_) -> false
-    }.
+    let prefix = head + "run(x: Flag[Item]): Int -> case x { ";
+    let arm = "Other(v) -> v.count()";
+    when { Err(bad) <- build([prefix + arm + "; _ -> 0 }."], []) } else { _ -> false };
+    bad.issue.code == DiagnosticCode.LOWER_PATTERN and bad.issue.start == prefix.byte_size()
+        and bad.issue.stop == prefix.byte_size() + arm.byte_size().
 
 @test
 pub lists_keep_elements_distinct_from_the_remaining_list(): Bool ->
@@ -654,11 +760,14 @@ pub lists_keep_elements_distinct_from_the_remaining_list_with(session: SourceSes
 
 @test
 pub arbitrary_list_owners_do_not_gain_intrinsic_indexing(): Bool ->
-    let text = "module app.Main. struct List[T] {head: T}. struct Item {n: Int}. (x: Item) count(): Int -> x.n. run(xs: List[Item]): Int -> xs[0].count().";
-    case build([text], []) {
-        Ok(package) -> package.calls[0].count(Resolution.RECEIVER) == 1;
-        Err(_) -> false
-    }.
+    let head = "module app.Main. struct List[T] {head: T}. struct Item {n: Int}. (x: Item) count(): Int -> x.n. run(xs: List[Item]): Int -> ";
+    let body = head + "xs[0].count().";
+    when {
+        Err(unused) <- build([body], []);
+        Err(live) <- build([body + " pub main(): Int -> run(List(Item(3)))."], [])
+    } else { _ -> false };
+    unused.issue == live.issue and unused.issue.code == DiagnosticCode.LOWER_TYPE
+        and unused.issue.start == head.byte_size() and unused.issue.stop == head.byte_size() + "xs[0]".byte_size().
 
 @test
 pub primitive_owners_survive_inference_and_explicit_imports(): Bool ->
@@ -673,7 +782,11 @@ pub primitive_owners_survive_inference_and_explicit_imports_with(session: Source
     let bad = "mixed(n: Int, x: String): Int -> (n + x).abs(). ";
     let body = "run(flag: Bool, text: String): Int -> (let a = id(4).abs(); let b = id[Float](0.5).abs(); let c = flag.to_string(); let flag_copy = true.is_true(); let d = Sample.to_string(); text.length() + id(\"hi\").length()).";
     when {
-        Ok({linked, package}) <- session.link("app/Values.terl", head + expr + bad + body);
+        Err(issue) <- session.link("app/Values.terl", head + expr + bad + body);
+        true <- issue.issue.code == DiagnosticCode.LOWER_TYPE;
+        start <- (head + expr + "mixed(n: Int, x: String): Int -> (").byte_size();
+        true <- issue.issue.start == start and issue.issue.stop == start + "n + x".byte_size();
+        Ok({linked, package}) <- session.link("app/Values.terl", head + expr + body);
         true <- fresh_input(linked);
         Some(target) <- package.outgoing[0].core.get(Provider.INTEGER)
     } else {
@@ -682,7 +795,7 @@ pub primitive_owners_survive_inference_and_explicit_imports_with(session: Source
     let deps = package.outgoing[0];
     deps.links.length() == 1 and deps.links[0].target == target and deps.unique.length() == 5
         and package.calls[0].methods == 11 and package.calls[0].count(Resolution.DIRECT) == 14
-        and package.calls[0].count(Resolution.RECEIVER) == 1.
+        and package.calls[0].count(Resolution.RECEIVER) == 0.
 
 @test
 pub literal_only_source_tracks_its_provider(): Bool ->
@@ -717,11 +830,11 @@ pub bindings_survive_statements_but_stay_in_their_block(): Bool ->
     }.
 
 callback_result(value_type: String): Bool ->
-    let head = "module app.Shapes. struct Point {n: Int}. struct Box[T] {value: T}. ";
+    let head = shape_imports() + "module app.Shapes. struct Point {n: Int}. struct Box[T] {value: T}. ";
     let text = head + "run(f: () -> " + value_type + "): " + value_type + " -> f().";
     when {
-        Ok(package) <- build([text], []);
-        [_, _, _, run] <- package.sources[0].doc.roots();
+        Ok(package) <- shape_package(text, []);
+        [_, _, _, _, _, run] <- package.sources[0].doc.roots();
         Some(site) <- package.calls[0].sites.get(run - 1);
         Some(binding) <- site.decision.binding;
         Some(item) <- package.calls[0].values.get(run - 1)
@@ -738,12 +851,15 @@ callback_result(value_type: String): Bool ->
 @test
 pub callbacks_respect_arity_and_captured_type_arguments(): Bool ->
     let lib = "module lib.Factory. pub factory[T](x: T): () -> T -> () -> x.";
-    let text = "import lib.Factory.{factory}. module app.Main. struct Item {n: Int}. (x: Item) count(): Int -> x.n. run(x: Item): Int -> factory(x)().count(). wrong(f: (Int) -> Item): Int -> f().count().";
-    case build([text, lib], []) {
-        Ok(package) -> package.calls[0].methods == 1 and package.calls[0].count(Resolution.COMPUTED) == 1
-            and package.calls[0].count(Resolution.RECEIVER) == 1;
-        Err(_) -> false
-    }.
+    let text = "import lib.Factory.{factory}. module app.Main. struct Item {n: Int}. (x: Item) count(): Int -> x.n. run(x: Item): Int -> factory(x)().count().";
+    let prefix = text + " wrong(f: (Int) -> Item): Int -> ";
+    when {
+        Ok(package) <- build([text, lib], []);
+        Err(problem) <- build([prefix + "f().count().", lib], [])
+    } else { _ -> false };
+    package.calls[0].methods == 1 and package.calls[0].count(Resolution.COMPUTED) == 1
+        and problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.start == prefix.byte_size()
+        and problem.issue.stop == prefix.byte_size() + 3.
 
 @test
 pub opaque_representation_is_local_to_the_owner(): Bool ->
@@ -763,10 +879,10 @@ pub opaque_representation_is_local_to_the_owner(): Bool ->
 
 @test
 pub same_named_constructor_wraps_only_in_its_body(): Bool ->
-    let source = "module app.Main. opaque type Key = Int. constructor Key { (n: Int): Result[Key, Error] -> Ok(Key(n)) }. run(n: Int): Result[Key, Error] -> Key(n).";
+    let source = "module app.Main. " + result_types() + "opaque type Key = Int { impl { constructor { (n: Int): Result[Key, Error] -> Ok(Key(n)) }. } }. run(n: Int): Result[Key, Error] -> Key(n).";
     when {
         Ok(package) <- build([source], []);
-        [_, alias, group, run] <- package.sources[0].doc.roots();
+        [_, _, _, _, _, alias, group, run] <- package.sources[0].doc.roots();
         Some(inside) <- package.calls[0].sites.get(group - 3);
         Some(outside) <- package.calls[0].sites.get(run - 1);
         Some(wrap) <- inside.decision.target;
@@ -809,14 +925,18 @@ pub collection_literals_and_partial_tuple_results_retain_their_types_with(sessio
     package.calls[0].methods == 5 and package.calls[0].count(Resolution.DIRECT) == 5.
 
 @test
-pub repeated_generic_slots_agree_or_stay_unsolved(): Bool ->
+pub later_arguments_cannot_reopen_a_conflicting_generic_slot(): Bool ->
     let model = "module app.Main. struct A {n: Int}. struct B {n: Int}. struct Holder[T] {value: T}. (x: A) count(): Int -> x.n. ";
     let choose = "choose[T](x: T, y: T, z: T): T -> x. ";
-    let run = "run(a: Holder[A], b: Holder[B], other: Holder[A]): Int -> choose(a, other, a).value.count() + choose(a, b, a).value.count().";
-    case build([model + choose + run], []) {
-        Ok(package) -> package.calls[0].methods == 1 and package.calls[0].count(Resolution.RECEIVER) == 1;
-        Err(_) -> false
-    }.
+    let prefix = model + choose + "run(a: Holder[A], b: Holder[B], other: Holder[A]): Int -> ";
+    let suffix = ".value.count().";
+    let mixed = "choose(a, b, a)";
+    when {
+        Ok(package) <- build([prefix + "choose(a, other, a)" + suffix], []);
+        Err(problem) <- build([prefix + mixed + suffix], [])
+    } else { _ -> false };
+    package.calls[0].methods == 1 and problem.issue.code == DiagnosticCode.LOWER_GENERIC
+        and problem.issue.start == prefix.byte_size() and problem.issue.stop == prefix.byte_size() + mixed.byte_size().
 
 @test
 pub trait_receiver_position_comes_from_all_methods(): Bool ->
@@ -836,9 +956,40 @@ pub trait_receiver_position_comes_from_all_methods(): Bool ->
         and package.calls[0].methods == 1 and package.calls[0].count(Resolution.DIRECT) == 1.
 
 @test
+pub trait_bounds_exclude_the_receiver_even_in_unused_declarations(): Bool ->
+    let lib = "module lib.Contract. pub trait Read[Out, In] { (value: In) read(): Out. }. ";
+    let head = "import lib.Contract.{Read as View}. module app.Main. ";
+    let parameter = head + "unused[T](v: ";
+    let named = head + "unused[T: ";
+    let body = "): Bool -> true.";
+    let extra = "View[Bool, T]";
+    when {
+        Ok(_) <- build([parameter + "View[Bool]" + body, lib], []);
+        Ok(_) <- build([named + "View[Bool]](v: T" + body, lib], []);
+        Err(issue) <- build([parameter + extra + body, lib], []);
+        Some(counts) <- issue.issue.counts;
+        Err(other) <- build([named + extra + "](v: T" + body, lib], [])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_GENERIC and issue.issue.start == parameter.byte_size()
+        and issue.issue.stop == parameter.byte_size() + extra.byte_size()
+        and counts.provided == 2 and counts.exact == [1] and other.issue.counts == Some(counts)
+        and rejects([parameter + "View" + body, lib], DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub trait_arguments_are_checked_inside_contracts_and_implementations(): Bool ->
+    let head = "module app.Main. trait Extension[A] { (v:A) label():String. }. ";
+    let method = "trait Run[A] { (x:A) run(e:Extension[A]): Bool. }. ";
+    let valid = "trait Run[A] { (x:A) run(e:Extension): Bool. }. struct Job. ";
+    let block = "impl Run for Job { (x:Job) run(e:Extension[Job]): Bool -> true. }. ";
+    rejects([head + method], DiagnosticCode.LOWER_GENERIC)
+        and rejects([head + valid + block], DiagnosticCode.LOWER_GENERIC)
+        and rejects([head + "service[T](x:Extension[T]):T -> x."], DiagnosticCode.LOWER_GENERIC)
+        and rejects([head + "unused(x:Extension[Int]=1):Bool -> true."], DiagnosticCode.LOWER_GENERIC).
+
+@test
 pub trait_contracts_must_agree_on_the_receiver(): Bool ->
-    let mixed = "module app.Main. trait Mixed[A, B] { (x: A) get(): Int. (x: B) put(): Int. }. run(x: Mixed): Int -> x.get().";
-    let shadow = "module app.Other. trait Shadow[A] { (x: A) get[A](): Int. }. run(x: Shadow): Int -> x.get().";
+    let mixed = "module app.Main. trait Mixed[A, B] { (x: A) get(): Int. (x: B) put(): Int. }. run(x: Mixed[Int, Bool]): Int -> x.get().";
+    let shadow = "module app.Other. trait Shadow[A] { (x: A) get[A](): Int. }. run(x: Shadow[Int]): Int -> x.get().";
     case build([mixed, shadow], []) {
         Ok(package) -> package.calls[0].count(Resolution.RECEIVER) == 1 and package.calls[1].count(Resolution.RECEIVER) == 1;
         Err(_) -> false
@@ -846,14 +997,14 @@ pub trait_contracts_must_agree_on_the_receiver(): Bool ->
 
 @test
 pub list_heads_keep_expected_types_separate_from_inferred_types(): Bool ->
-    run(scalar(), (input) -> case input {
+    run(lists(), (input) -> case input {
         Ok(library) -> list_heads_keep_expected_types_separate_from_inferred_types_with(library.session);
         Err(_) -> false
     }).
 
 pub list_heads_keep_expected_types_separate_from_inferred_types_with(session: SourceSession): Bool ->
     let head = "module app.Main. struct Entry {n: Int}. struct Other {n: Int}. ";
-    let body = "run(xs: List[Entry], x: Entry): Int -> [x, unknown | xs].length(). wrong(xs: List[Entry], y: Other): Int -> [y, unknown | xs].length().";
+    let body = "run(xs: List[Entry], x: Entry, unknown): Int -> [x, unknown | xs].length(). wrong(xs: List[Entry], y: Other, unknown): Int -> [y, unknown | xs].length().";
     when {
         Ok({linked, package}) <- session.link("app/Main.terl", head + body);
         true <- fresh_input(linked);
@@ -874,13 +1025,12 @@ pub list_heads_keep_expected_types_separate_from_inferred_types_with(session: So
 pub contextual_union_checks_all_nested_payloads(): Bool ->
     let lib = "module lib.Out. pub type Good[T](value: T). pub type Missing. pub type Out[A] = Good[A] | Missing.";
     let head = "import lib.Out.{Out, Good as Pass, Missing as Empty}. module app.Main. struct A {n: Int}. struct B {n: Int}. (x: A) yes(): Int -> x.n. ";
-    let pre = "(flag: Bool, x: Out[A], a: A, b: B): Int -> let r = if { flag -> case flag { true -> Pass(";
+    let pre = "(flag: Bool, x: Out[A], a: A, b: B, unknown): Int -> let r = if { flag -> case flag { true -> Pass(";
     let post = "); _ -> (let n = 1; Empty) }; _ -> x }; case r { Pass(v) -> v.yes(); _ -> 0 }. ";
-    let run = "right" + pre + "a" + post + "wrong" + pre + "b" + post + "missing" + pre + "unknown" + post;
-    case build([head + run, lib], []) {
-        Ok(package) -> package.calls[0].methods == 1 and package.calls[0].count(Resolution.RECEIVER) == 2;
-        Err(_) -> false
-    }.
+    let run = "right" + pre + "a" + post + "missing" + pre + "unknown" + post;
+    when { Ok(package) <- build([head + run, lib], []) } else { _ -> false };
+    package.calls[0].methods == 1 and package.calls[0].count(Resolution.RECEIVER) == 1
+        and rejects([head + "wrong" + pre + "b" + post, lib], DiagnosticCode.LOWER_TYPE).
 
 @test
 pub exported_atoms_have_one_owner_across_modules(): Bool ->
@@ -931,12 +1081,12 @@ pub unrelated_export_cannot_replace_module_qualifier(): Bool ->
 
 @test
 pub imported_and_owner_calls_select_the_same_constructor(): Bool ->
-    let owner = "module lib.Model. pub opaque type Key = Int. pub constructor Key { (n: Int): Result[Key, Int] -> Ok(Key(n)) }. pub admit(n: Int): Result[Key, Int] -> Key(n).";
-    let client = "import lib.Model.{Key}. module app.Main. run(n: Int): Result[Key, Int] -> Key(n).";
+    let owner = "module lib.Model. " + result_types() + "pub opaque type Key = Int { impl { pub constructor { (n: Int): Result[Key, Int] -> Ok(Key(n)) }. } }. pub admit(n: Int): Result[Key, Int] -> Key(n).";
+    let client = "import lib.Model.{Key, Result}. module app.Main. run(n: Int): Result[Key, Int] -> Key(n).";
     when {
         Ok(package) <- build([owner, client], []);
         doc <- package.sources[0].doc;
-        [_, a, g, f] <- doc.roots();
+        [_, _, _, _, _, a, g, f] <- doc.roots();
         alias <- declaration(doc, a);
         group <- declaration(doc, g);
         admit <- declaration(doc, f);
@@ -957,3 +1107,37 @@ pub imported_and_owner_calls_select_the_same_constructor(): Bool ->
         and make.module_id == 0 and make.function == clause
         and target.module_id == make.module_id and target.function == clause
         and result.module_id == 0 and result.node == annotation.
+
+@test
+pub exported_template_private_arguments_stay_in_the_defining_module(): Bool ->
+    let component = "module lib.Page. pub template Word {name: String, #suffix: String = \"!\"} -> text {" + "$" + "{name}}.";
+    let user = "import lib.Page. module app.Main. run(): String -> Page.Word(";
+    rejects([user + "\"name\", \"other\").", component], DiagnosticCode.ARGUMENT_COUNT)
+        and rejects([user + "name = \"name\", suffix = \"other\").", component], DiagnosticCode.ARGUMENT_LABEL)
+        and rejects([user + "wrong = \"x\").", component], DiagnosticCode.ARGUMENT_LABEL).
+
+@test
+pub anonymous_receiver_unions_use_only_their_declared_owners(): Bool ->
+    let library = "module lib.Store. pub struct Pool {id: Int}. pub struct Tx {key: String}. pub struct Other {id: Int}. "
+        + "pub (db: Pool | Tx) query(): Bool -> true.";
+    let app = "import lib.Store.{Pool as Shared, Tx, Other}. module app.Query. "
+        + "pool(p: Shared): Bool -> p.query(). current(tx: Tx): Bool -> tx.query(). "
+        + "both(db: Tx | Shared): Bool -> db.query(). ";
+    when {
+        Ok(package) <- build([app, library], []);
+        [_, _, pool, tx, both] <- package.sources[0].doc.roots();
+        Some(first) <- package.calls[0].sites.get(pool - 1);
+        Some(second) <- package.calls[0].sites.get(tx - 1);
+        Some(forwarded) <- package.calls[0].sites.get(both - 1);
+        Some(target) <- first.decision.target
+    } else { _ -> false };
+    target.module_id == 1 and second.decision.target == Some(target) and forwarded.decision.target == Some(target)
+        and rejects([app + "wrong(o: Other): Bool -> o.query().", library], DiagnosticCode.LOWER_CALL)
+        and rejects([app + "partial(db: Shared | Other): Bool -> db.query().", library], DiagnosticCode.LOWER_CALL).
+
+@test
+pub a_local_arm_cannot_attach_an_inherent_method_to_a_foreign_type(): Bool ->
+    let library = "module lib.Store. pub struct Session {id: Int}.";
+    let head = "import lib.Store.{Session}. module app.Query. struct Local {id: Int}. ";
+    rejects([head + "(db: Local | Session) query(): Bool -> true.", library], DiagnosticCode.RECEIVER_OWNER)
+        and rejects([head + "(db: Session | Local) query(): Bool -> true.", library], DiagnosticCode.RECEIVER_OWNER).

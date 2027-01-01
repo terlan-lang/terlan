@@ -16,55 +16,57 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.CanvasDrawPath.
 
-pub opaque type CanvasDrawPath.
+pub opaque type CanvasDrawPath {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/beginPath)
+         */
+        @compiler.intrinsic
+        pub begin_path(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/beginPath)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) begin_path(): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/clip)
+         */
+        @compiler.intrinsic
+        pub clip(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/clip)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) clip(): Unit.
+        @compiler.intrinsic
+        pub clip_overload_2(path: Path2D): Unit.
 
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) clip_overload_2(path: Path2D): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fill)
+         */
+        @compiler.intrinsic
+        pub fill(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fill)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) fill(): Unit.
+        @compiler.intrinsic
+        pub fill_overload_2(path: Path2D): Unit.
 
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) fill_overload_2(path: Path2D): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isPointInPath)
+         */
+        @compiler.intrinsic
+        pub is_point_in_path(x: JsNumber, y: JsNumber): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isPointInPath)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) is_point_in_path(x: JsNumber, y: JsNumber): Bool.
+        @compiler.intrinsic
+        pub is_point_in_path_overload_2(path: Path2D, x: JsNumber, y: JsNumber): Bool.
 
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) is_point_in_path_overload_2(path: Path2D, x: JsNumber, y: JsNumber): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isPointInStroke)
+         */
+        @compiler.intrinsic
+        pub is_point_in_stroke(x: JsNumber, y: JsNumber): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isPointInStroke)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) is_point_in_stroke(x: JsNumber, y: JsNumber): Bool.
+        @compiler.intrinsic
+        pub is_point_in_stroke_overload_2(path: Path2D, x: JsNumber, y: JsNumber): Bool.
 
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) is_point_in_stroke_overload_2(path: Path2D, x: JsNumber, y: JsNumber): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/stroke)
+         */
+        @compiler.intrinsic
+        pub stroke(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/stroke)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) stroke(): Unit.
-
-@compiler.intrinsic
-pub (receiver: CanvasDrawPath) stroke_overload_2(path: Path2D): Unit.
+        @compiler.intrinsic
+        pub stroke_overload_2(path: Path2D): Unit.
+    }
+}.

@@ -16,36 +16,38 @@ module frontend.typing.ChannelDemand.
 pub struct ChannelDemand {
     fixed: Int = 0,
     slots: List[{Int, Int}] = [],
+
+    impl {
+        parts(context: Context, items: List[Shape]): Option[ChannelDemand] ->
+            case items {
+                [] -> Some(ChannelDemand {fixed, slots});
+                [item | more] -> when {
+                    Some(next) <- append(context, item)
+                } else { _ -> None };
+                next.parts(context, more)
+            }.
+
+        append(context: Context, item: Shape): Option[ChannelDemand] ->
+            when { true <- (fixed + slots.length()) * 3 < channel_limit() } else { _ -> None };
+            case item.variable {
+                Some(key) -> Some(ChannelDemand {fixed, slots: [key | slots]});
+                None where item.descriptor_leaf() -> Some(ChannelDemand {slots, fixed: fixed + 1});
+                None -> when {
+                    Some({origin, _, children}) <- node(context, item);
+                    true <- origin >= 0
+                } else { _ -> None };
+                let next = ChannelDemand {slots, fixed: fixed + 1};
+                next.parts(context, children)
+            }.
+
+        /**
+         * A call substitutes all siblings together. Checking each argument
+         * independently would lose the enclosing record and its other children.
+         */
+        pub specialize(context: Context, bindings: Map[Int, ValueType]): Option[ChannelDemand] ->
+            expand(context, bindings, slots, ChannelDemand {fixed: fixed}).
+    }
 }.
-
-(demand: ChannelDemand) append(context: Context, item: Shape): Option[ChannelDemand] ->
-    when { true <- (demand.fixed + demand.slots.length()) * 3 < channel_limit() } else { _ -> None };
-    case item.variable {
-        Some(key) -> Some(demand {slots: [key | demand.slots]});
-        None where item.descriptor_leaf() -> Some(demand {fixed: demand.fixed + 1});
-        None -> when {
-            Some({origin, _, children}) <- node(context, item);
-            true <- origin >= 0
-        } else { _ -> None };
-        let next = demand {fixed: demand.fixed + 1};
-        next.parts(context, children)
-    }.
-
-(demand: ChannelDemand) parts(context: Context, items: List[Shape]): Option[ChannelDemand] ->
-    case items {
-        [] -> Some(demand);
-        [item | more] -> when {
-            Some(next) <- demand.append(context, item)
-        } else { _ -> None };
-        next.parts(context, more)
-    }.
-
-/**
- * A call substitutes all siblings together. Checking each argument
- * independently would lose the enclosing record and its other children.
- */
-pub (demand: ChannelDemand) specialize(context: Context, bindings: Map[Int, ValueType]): Option[ChannelDemand] ->
-    expand(context, bindings, demand.slots, ChannelDemand {fixed: demand.fixed}).
 
 expand(context: Context, bindings: Map[Int, ValueType], slots: List[{Int, Int}], demand: ChannelDemand): Option[ChannelDemand] ->
     case slots {

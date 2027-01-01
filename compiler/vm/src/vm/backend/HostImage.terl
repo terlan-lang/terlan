@@ -1,13 +1,15 @@
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.io.File.
-import std.io.File.{BytesWritePlan, FileError}.
 import std.vm.Bytes.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.Unsupported.
 import vm.backend.amd64.Emitter.
+import vm.executable.Program.
 import vm.image.ImageDecoder.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 
 /**
  * Materialize a trusted host tool from a portable image. This operation
@@ -21,8 +23,8 @@ module vm.backend.HostImage.
  * access at the exact destination. Never chmod a pre-existing path after
  * a refused create.
  */
-pub publish(target: OutputTarget, path: String, data: Bytes): Result[Unit, FileError] ->
-    case File.write_bytes_many([BytesWritePlan(path, data)]) {
+pub publish(target: OutputTarget, path: String, data: Bytes): Result[Unit, File.FileError] ->
+    case File.write_bytes_many([File.BytesWritePlan(path, data)]) {
         Err(problem) -> Err(problem);
         Ok(done) -> case target {
             OutputTarget.VM -> Ok(done);
@@ -30,16 +32,27 @@ pub publish(target: OutputTarget, path: String, data: Bytes): Result[Unit, FileE
         }
     }.
 
-pub materialize(data: Bytes, path: String, target: OutputTarget): Result[Unit, String] ->
+/** Keep invalid image and target errors separate from native operation errors. */
+pub encoding_error(program: Program, target: OutputTarget, fallback: String,
+    render: Option[(Unsupported) -> String] = None, linked: Bool = false): String ->
     when {
-        Some({program, tests}) <- ImageDecoder.decode(data);
+        false <- target == OutputTarget.VM;
+        Some(reason) <- Emitter.unsupported(program, target, linked)
+    } else { fallback };
+    case render { Some(show) -> show(reason); None -> reason.describe() }.
+
+pub materialize(data: Bytes, path: String, target: OutputTarget, limits: Option[EntryLimits] = None): Result[Unit, String] ->
+    when {
+        Some({program, tests, plan}) <- ImageDecoder.decode_with_plan(data);
         true <- if {
             tests -> target == OutputTarget.LINUX_X86_64_TESTS;
             _ -> target == OutputTarget.LINUX_X86_64_HOST
-        };
-        Some(code) <- Emitter.encode(program, target)
+        }
     } else {
         _ -> Err("Expected a supported executable host image")
+    };
+    when { Some(code) <- Emitter.encode_with(program, target, plan, limits) } else {
+        _ -> Err(encoding_error(program, target, "Expected a supported executable host image"))
     };
     case publish(target, path, code) {
         Ok(done) -> Ok(done);

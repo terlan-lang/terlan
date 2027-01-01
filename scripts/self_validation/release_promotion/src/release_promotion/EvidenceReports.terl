@@ -1,4 +1,5 @@
-import release_reports.ReportContract.
+import release_promotion.SealedReports.
+import release_reports.{MulticoreInputs, ReportContract}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
@@ -13,29 +14,23 @@ module release_promotion.EvidenceReports.
 @pure
 pub readiness_reports(): List[{String, String}] ->
     [
-        {"target/quality/tvm-aot-platform-matrix-report.json", ReportContract.platform_matrix()},
-        {"target/quality/tvm-aot-thread-sanitizer-report.json", ReportContract.aot_sanitizer()},
+        {SealedReports.Matrix, ReportContract.platform_matrix()},
+        {SealedReports.Sanitizer, ReportContract.aot_sanitizer()},
         {
-            "target/quality/vm-multicore-thread-sanitizer-report.json",
+            MulticoreInputs.SanitizerPath,
             ReportContract.multicore_sanitizer(),
         },
-        {"target/quality/vm-multicore-memory-model-tsan.json", ReportContract.memory_model()},
-        {"target/quality/vm-multicore-memory-model.json", ReportContract.memory_model()},
-        {"target/quality/vm-multicore-release-closeout.json", ReportContract.multicore_closeout()},
+        {MulticoreInputs.StressPath, ReportContract.memory_model()},
+        {MulticoreInputs.MemoryPath, ReportContract.memory_model()},
+        {MulticoreInputs.CloseoutPath, ReportContract.multicore_closeout()},
     ].
 
 @pure
-pub preflight_reports(): List[{String, String}] ->
-    List.concat(
-        readiness_reports(),
-        [
-            {"target/quality/release-readiness-attestation-report.json", ReportContract.readiness()},
-            {
-                "target/quality/release-staged-distribution-verification-report.json",
-                ReportContract.staged_distribution(),
-            },
-        ],
-    ).
+pub derived_reports(): List[{String, String}] ->
+    [
+        {"target/quality/release-readiness-attestation-report.json", ReportContract.readiness()},
+        {"target/quality/release-staged-distribution-verification-report.json", ReportContract.staged_distribution()},
+    ].
 
 pub string_field(document: Json, key: String): Option[String] ->
     ReportContract.text(document, key).

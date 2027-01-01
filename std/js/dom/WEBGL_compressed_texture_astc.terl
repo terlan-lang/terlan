@@ -20,15 +20,17 @@ module std.js.Dom.WEBGL_compressed_texture_astc.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_compressed_texture_astc)
  */
-pub opaque type WEBGL_compressed_texture_astc.
-
-/**
- * The **`WEBGL_compressed_texture_astc.getSupportedProfiles()`** method returns an array of strings containing the names of the ASTC profiles supported by the implementation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_compressed_texture_astc/getSupportedProfiles)
- */
-@compiler.intrinsic
-pub (receiver: WEBGL_compressed_texture_astc) get_supported_profiles(): Array[JsString].
+pub opaque type WEBGL_compressed_texture_astc {
+    impl {
+        /**
+         * The **`WEBGL_compressed_texture_astc.getSupportedProfiles()`** method returns an array of strings containing the names of the ASTC profiles supported by the implementation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_compressed_texture_astc/getSupportedProfiles)
+         */
+        @compiler.intrinsic
+        pub get_supported_profiles(): Array[JsString].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

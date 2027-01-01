@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ClientQueryOptions.
 
-pub opaque type ClientQueryOptions.
-
-@compiler.intrinsic
-pub (receiver: ClientQueryOptions) include_uncontrolled(): std.core.Option[Bool].
+pub opaque type ClientQueryOptions {
+    impl {
+        @compiler.intrinsic
+        pub include_uncontrolled(): std.core.Option[Bool].
+    }
+}.

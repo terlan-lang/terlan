@@ -15,7 +15,9 @@ module std.js.ArrayBufferTypes.
 /**
  * Allowed ArrayBuffer types for the buffer of an ArrayBufferView and related Typed Arrays.
  */
-pub opaque type ArrayBufferTypes.
-
-@compiler.intrinsic
-pub (receiver: ArrayBufferTypes) array_buffer(): std.js.ArrayBuffer.
+pub opaque type ArrayBufferTypes {
+    impl {
+        @compiler.intrinsic
+        pub array_buffer(): std.js.ArrayBuffer.
+    }
+}.

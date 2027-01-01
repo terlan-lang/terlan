@@ -19,76 +19,78 @@ module std.js.Dom.PerformanceNavigationTiming.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming)
  */
-pub opaque type PerformanceNavigationTiming.
+pub opaque type PerformanceNavigationTiming {
+    impl {
+        /**
+         * The **`domComplete`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the user agent sets the document's `readyState` to `'complete'`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domComplete)
+         */
+        @compiler.intrinsic
+        pub dom_complete(): DOMHighResTimeStamp.
 
-/**
- * The **`domComplete`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the user agent sets the document's `readyState` to `'complete'`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domComplete)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) dom_complete(): DOMHighResTimeStamp.
+        /**
+         * The **`domContentLoadedEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `DOMContentLoaded` event handler completes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domContentLoadedEventEnd)
+         */
+        @compiler.intrinsic
+        pub dom_content_loaded_event_end(): DOMHighResTimeStamp.
 
-/**
- * The **`domContentLoadedEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `DOMContentLoaded` event handler completes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domContentLoadedEventEnd)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) dom_content_loaded_event_end(): DOMHighResTimeStamp.
+        /**
+         * The **`domContentLoadedEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `DOMContentLoaded` event handler starts.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domContentLoadedEventStart)
+         */
+        @compiler.intrinsic
+        pub dom_content_loaded_event_start(): DOMHighResTimeStamp.
 
-/**
- * The **`domContentLoadedEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `DOMContentLoaded` event handler starts.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domContentLoadedEventStart)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) dom_content_loaded_event_start(): DOMHighResTimeStamp.
+        /**
+         * The **`domInteractive`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the user agent sets the document's `readyState` to `'interactive'`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domInteractive)
+         */
+        @compiler.intrinsic
+        pub dom_interactive(): DOMHighResTimeStamp.
 
-/**
- * The **`domInteractive`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the user agent sets the document's `readyState` to `'interactive'`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/domInteractive)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) dom_interactive(): DOMHighResTimeStamp.
+        /**
+         * The **`loadEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `load` event handler completes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/loadEventEnd)
+         */
+        @compiler.intrinsic
+        pub load_event_end(): DOMHighResTimeStamp.
 
-/**
- * The **`loadEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `load` event handler completes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/loadEventEnd)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) load_event_end(): DOMHighResTimeStamp.
+        /**
+         * The **`loadEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `load` event handler starts.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/loadEventStart)
+         */
+        @compiler.intrinsic
+        pub load_event_start(): DOMHighResTimeStamp.
 
-/**
- * The **`loadEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `load` event handler starts.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/loadEventStart)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) load_event_start(): DOMHighResTimeStamp.
+        /**
+         * The **`redirectCount`** read-only property returns a number representing the number of redirects since the last non-redirect navigation in the current browsing context.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/redirectCount)
+         */
+        @compiler.intrinsic
+        pub redirect_count(): std.js.Number.JsNumber.
 
-/**
- * The **`redirectCount`** read-only property returns a number representing the number of redirects since the last non-redirect navigation in the current browsing context.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/redirectCount)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) redirect_count(): std.js.Number.JsNumber.
+        /**
+         * The **`unloadEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `unload` event handler completes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/unloadEventEnd)
+         */
+        @compiler.intrinsic
+        pub unload_event_end(): DOMHighResTimeStamp.
 
-/**
- * The **`unloadEventEnd`** read-only property returns a DOMHighResTimeStamp representing the time immediately after the current document's `unload` event handler completes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/unloadEventEnd)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) unload_event_end(): DOMHighResTimeStamp.
-
-/**
- * The **`unloadEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `unload` event handler starts.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/unloadEventStart)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigationTiming) unload_event_start(): DOMHighResTimeStamp.
+        /**
+         * The **`unloadEventStart`** read-only property returns a DOMHighResTimeStamp representing the time immediately before the current document's `unload` event handler starts.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigationTiming/unloadEventStart)
+         */
+        @compiler.intrinsic
+        pub unload_event_start(): DOMHighResTimeStamp.
+    }
+}.

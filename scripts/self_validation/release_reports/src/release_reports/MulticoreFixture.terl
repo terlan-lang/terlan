@@ -1,0 +1,29 @@
+import release_reports.MulticoreInputs.
+import std.crypto.Hash.
+import std.vcs.Git.{SourceTreeIdentity}.
+
+/**
+ * Independent wire examples for contract tests in disposable checkouts.
+ * Distinct formatting makes swapping the two measurement files detectable.
+ */
+module release_reports.MulticoreFixture.
+
+pub memory(): String ->
+    "{\"schema\":\"terlan.vm-multicore-memory-model\",\"decision\":\"pass\",\"platform\":\"linux-x86_64\","
+        + "\"seeds\":[\"0x0000000000000001\",\"0x000000000000002a\",\"0x0123456789abcdef\",\"0x13579bdf2468ace0\","
+        + "\"0x5555aaaa5555aaaa\",\"0x8000000000000001\",\"0xdeadbeefcafebabe\",\"0xfffffffffffffffe\"],"
+        + "\"actors_per_seed\":8,\"producers_per_seed\":6,\"rounds_per_seed\":6,"
+        + "\"publications_per_producer\":32,\"watchdog_timeout_millis\":15000}".
+
+pub measurements(source: SourceTreeIdentity): MulticoreInputs ->
+    let model = memory();
+    let stress = model + "\n";
+    let clean = if { source.clean -> "true"; _ -> "false" };
+    let sanitizer = "{\"schema\":\"terlan.vm-multicore-thread-sanitizer\",\"decision\":\"pass\","
+        + "\"host\":\"linux-x86_64\",\"toolchain\":\"1.96.0\",\"rustc\":\"rustc 1.96.0 (fixture)\","
+        + "\"instrumented_target\":\"x86_64-unknown-linux-gnutsan\",\"seed_count\":8,"
+        + "\"test_name\":\"multicore_tsan_harness_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog\","
+        + "\"stress_report_sha256\":\"" + Hash.sha256(stress) + "\","
+        + "\"source_revision\":\"" + source.revision + "\",\"source_tree_sha256\":\"" + source.sha256
+        + "\",\"source_tree_clean\":" + clean + "}";
+    MulticoreInputs(model, stress, sanitizer).

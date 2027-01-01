@@ -1,8 +1,14 @@
-import std.collections.{Map, Set}.
+import std.collections.{List, Map, Set}.
+import std.core.Effect.{Failed}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, Task, Unit}.
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_uint_be}.
-import std.vm.DistributedState.
 import std.vm.DistributedState.{Conflict, Entry, Outcome, Policy, Scope, Snapshot, Store, Version}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.StateError.{StateError}.
+import std.vm.{DistributedState, Message, Payload, Process}.
 
 module std.vm.DistributedStateTest.
 
@@ -138,9 +144,12 @@ pub last_writer_wins_uses_sequence_then_writer_identity(): Bool ->
     let policy = DistributedState.policy("last_writer_wins");
     let first = store.write(scope, "node-a", 10, DistributedState.version(5, "node-a"), policy);
     let winner = store.write(scope, "node-b", 20, DistributedState.version(5, "node-b"), policy);
+    let loser = store.write(scope, "node-z", 30, DistributedState.version(5, "node-a"), policy);
     let stale = store.write(scope, "node-c", 30, DistributedState.version(4, "node-c"), policy);
     assert_equal("applied", DistributedState.kind(first))
         and assert_equal("applied", DistributedState.kind(winner))
+        and loser.kind() == "conflict"
+        and store.write(scope, "node-b", 20, DistributedState.version(5, "node-b"), policy).kind() == "replayed"
         and assert_equal("conflict", DistributedState.kind(stale))
         and assert_equal("node-b", DistributedState.entry_owner(store.get(scope))).
 
@@ -167,6 +176,182 @@ pub winner_takes_all_and_merge_do_not_silently_overwrite_conflicts(): Bool ->
             );
     assert_equal("applied", DistributedState.kind(first))
         and assert_equal("conflict", DistributedState.kind(second))
+        and second.conflict().conflict_local_sequence() == 1
+        and second.conflict().conflict_incoming_sequence() == 2
+        and store.write(scope, "node-a", [1, 2], DistributedState.version(1, "node-a"), policy).kind() == "replayed"
         and assert_equal("applied", DistributedState.kind(merge_first))
         and assert_equal("conflict", DistributedState.kind(merge_second))
         and assert_equal("node-a", DistributedState.entry_owner(store.get(merge_scope))).
+
+struct Position {x: Int, y: Int}.
+struct Size {x: Int, y: Int}.
+
+round_trip[T](value: T): Bool ->
+    let store = DistributedState.store();
+    let scope = cart_scope();
+    let version = DistributedState.version(1, "writer");
+    let first = store.write(scope, "owner", value, version, explicit_policy());
+    let copy = store.export_snapshot().encode().restore();
+    let again = copy.write(scope, "owner", value, version, explicit_policy());
+    first.kind() == "applied" and again.kind() == "replayed".
+
+@test
+pub scalar_and_record_payloads_survive_replay(): Bool ->
+    round_trip(42) and round_trip(-1.25) and round_trip(true) and round_trip("row")
+        and round_trip(Unit) and round_trip(Position(4, 1)) and round_trip(Policy.MERGE)
+        and round_trip({1, true}) and round_trip({"v", {2, true}}).
+
+@test
+pub collection_payloads_survive_replay(): Bool ->
+    round_trip([1, 2]) and round_trip([true]) and round_trip(["a"]) and round_trip([[1, 2]])
+        and round_trip([Position(1, 2)]) and round_trip(Map({1, true})) and round_trip(Set(3, 1)).
+
+@test
+pub variant_payloads_survive_replay(): Bool ->
+    round_trip[Option[Bool]](Some(true)) and round_trip[Option[Int]](None)
+        and round_trip[Result[Bool, Int]](Ok(false)) and round_trip[Result[Int, String]](Err("bad"))
+        and round_trip[Option[Position]](Some(Position(9, 4))).
+
+@test
+pub equal_storage_does_not_erase_declared_types(): Bool ->
+    let store = DistributedState.store();
+    let key = cart_scope();
+    let stamp = DistributedState.version(1, "writer");
+    let first = store.write[List[Int]](key, "a", [], stamp, explicit_policy());
+    let restored = store.export_snapshot().encode().restore();
+    let second = restored.write[List[String]](key, "a", [], stamp, explicit_policy());
+    first.kind() == "applied" and second.kind() == "conflict"
+        and Payload.capture(Task.done(1)) == Payload.capture(Task.done(1))
+        and Payload.capture(Position(4, 2)) != Payload.capture(Size(4, 2)).
+
+@test
+pub aliases_share_writes_but_each_restore_is_independent(): Bool ->
+    let store = DistributedState.store();
+    let alias = store;
+    let key = cart_scope();
+    let second = DistributedState.scope("order", "alice");
+    let stamp = DistributedState.version(1, "writer");
+    let policy = DistributedState.policy("last_writer_wins");
+    _ <- alias.write(key, "a", [true], stamp, policy);
+    _ <- store.write(second, "b", "second", stamp, policy);
+    let snapshot = alias.export_snapshot();
+    let branch = snapshot.restore();
+    _ <- branch.write(key, "c", 1, DistributedState.version(2, "writer"), policy);
+    _ <- store.write(second, "d", true, DistributedState.version(3, "writer"), policy);
+    let original = snapshot.restore();
+    alias.get(second).entry_owner() == "d" and store.get(key).entry_owner() == "a"
+        and branch.get(key).entry_owner() == "c" and branch.get(second).entry_owner() == "b"
+        and original.get(key).entry_owner() == "a" and original.get(second).entry_owner() == "b".
+
+@test
+pub a_policy_change_precedes_replay_and_a_new_owner_is_a_conflict(): Bool ->
+    let store = DistributedState.store();
+    let key = cart_scope();
+    let stamp = DistributedState.version(1, "writer");
+    _ <- store.write(key, "a", 1, stamp, explicit_policy());
+    let other = store.write(key, "a", 1, stamp, DistributedState.policy("merge"));
+    let moved = store.write(key, "b", 1, stamp, explicit_policy());
+    other.kind() == "policy_mismatch" and moved.kind() == "conflict"
+        and store.get(key).entry_owner() == "a".
+
+struct Attempt implements ActorMessage {scenario: Int, store: Store, snapshot: Snapshot}.
+
+pub spawn_9648(): Unit ->
+    let attempt = Process.receive[Attempt]().unwrap();
+    let key = cart_scope();
+    let version = DistributedState.version(1, "node");
+    case attempt.scenario {
+        1 -> (_ <- DistributedState.scope("", "key"); Unit);
+        2 -> (_ <- DistributedState.scope("table", ""); Unit);
+        3 -> (_ <- DistributedState.version(0, "a"); Unit);
+        4 -> (_ <- DistributedState.version(1, ""); Unit);
+        5 -> (_ <- DistributedState.policy("unknown"); Unit);
+        6 -> (_ <- DistributedState.store().write(key, "", 1, version, explicit_policy()); Unit);
+        7 -> (_ <- attempt.store.get(key); Unit);
+        8 -> (_ <- attempt.snapshot.restore(); Unit);
+        9 -> (_ <- DistributedState.store().get(key); Unit);
+        _ ->
+            let applied = DistributedState.store().write(key, "a", 1, version, explicit_policy());
+            _ <- applied.conflict();
+            Unit
+    }.
+
+rejected(scenario: Int, expected: StateError): Bool ->
+    let store = DistributedState.store();
+    let child = Process.entry[Attempt](9648).spawn();
+    let watch = child.monitor();
+    let done = child.monitor();
+    _ <- child.send(Message.wrap(Attempt(scenario, store, store.export_snapshot())));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](64, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[StateError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor().
+
+@test
+pub validation_preserves_the_specific_failure(): Bool ->
+    rejected(1, StateError.SCOPE) and rejected(2, StateError.SCOPE)
+        and rejected(3, StateError.VERSION) and rejected(4, StateError.VERSION)
+        and rejected(5, StateError.POLICY) and rejected(6, StateError.OWNER).
+
+@test
+pub a_foreign_actor_cannot_use_the_store_or_restore_its_snapshot(): Bool ->
+    rejected(7, StateError.FOREIGN) and rejected(8, StateError.FOREIGN).
+
+@test
+pub missing_entries_and_invalid_outcomes_fail_the_caller(): Bool ->
+    rejected(9, StateError.MISSING) and rejected(10, StateError.OUTCOME).
+
+@test
+pub sibling_tasks_receive_their_own_answers_and_preserve_unrelated_mail(): Bool ->
+    let store = DistributedState.store();
+    let left = DistributedState.scope("order", "a");
+    let right = DistributedState.scope("order", "b");
+    let stamp = DistributedState.version(1, "writer");
+    _ <- store.write(left, "alice", [1], stamp, explicit_policy());
+    _ <- store.write(right, "bob", true, stamp, explicit_policy());
+    _ <- Process.current[Int]().send(Message.wrap(42));
+    let first = Task.spawn(() -> store.get(left).entry_owner());
+    let second = Task.spawn(() -> store.get(right).entry_owner());
+    _ <- Process.yield_now();
+    second.result() == Ok("bob") and first.result() == Ok("alice") and Process.receive[Int]().unwrap() == 42.
+
+@test
+pub snapshot_order_is_independent_of_write_order(): Bool ->
+    let left = DistributedState.store();
+    let right = DistributedState.store();
+    let first = DistributedState.scope("a", "z");
+    let second = DistributedState.scope("b", "a");
+    let third = DistributedState.scope("b", "z");
+    let stamp = DistributedState.version(1, "writer");
+    let policy = explicit_policy();
+    _ <- left.write(first, "owner", 1, stamp, policy);
+    _ <- left.write(second, "owner", true, stamp, policy);
+    _ <- left.write(third, "owner", "end", stamp, policy);
+    _ <- right.write(third, "owner", "end", stamp, policy);
+    _ <- right.write(second, "owner", true, stamp, policy);
+    _ <- right.write(first, "owner", 1, stamp, policy);
+    let snapshot = left.export_snapshot();
+    snapshot.scopes() == [first, second, third] and snapshot == right.export_snapshot()
+        and snapshot == snapshot.restore().export_snapshot()
+        and DistributedState.store().export_snapshot().restore().export_snapshot() == DistributedState.store().export_snapshot().
+
+@test
+pub logical_checkpoints_sort_scopes_and_preserve_full_width_sequences(): Bool ->
+    let left = DistributedState.store();
+    let right = DistributedState.store();
+    let a = DistributedState.scope("λ", "a");
+    let b = DistributedState.scope("λ", "b");
+    let stamp = DistributedState.version(9223372036854775807, "writer");
+    let winner = DistributedState.policy("winner_takes_all");
+    let merge = DistributedState.policy("merge");
+    _ <- left.write(a, "a", -1, stamp, winner);
+    _ <- left.write(b, "b", {true, "item"}, stamp, merge);
+    _ <- right.write(b, "b", {true, "item"}, stamp, merge);
+    _ <- right.write(a, "a", -1, stamp, winner);
+    let sealed = left.export_snapshot().encode();
+    let restored = sealed.restore();
+    sealed.bytes() == right.export_snapshot().encode().bytes()
+        and restored.get(a).entry_sequence() == 9223372036854775807
+        and restored.write(a, "a", -1, stamp, winner).kind() == "replayed"
+        and restored.write(b, "b", {true, "item"}, stamp, merge).kind() == "replayed".

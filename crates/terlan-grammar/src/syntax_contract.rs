@@ -1,7 +1,6 @@
 use crate::{OwnedRule, Rule};
 use std::{collections::BTreeSet, sync::OnceLock};
 
-use super::ebnf_lexer::{EbnfLexer, EbnfTokenKind};
 use crate::{
     ebnf::{
         compile_ebnf, EbnfCompileError, EbnfCompileResult, EbnfGrammarContract, EbnfGrammarExpr,
@@ -63,22 +62,6 @@ pub fn ensure_canonical_syntax_contract_valid() -> Result<(), SyntaxContractErro
     cached_canonical_terlan_syntax_contract().map(|_| ())
 }
 
-/// Builds the cached canonical syntax contract artifact.
-///
-/// Inputs: none. Output: syntax contract artifact or error. Transformation:
-/// combines the cached contract with its identity/fingerprint metadata.
-pub fn cached_canonical_terlan_syntax_contract_artifact(
-) -> Result<SyntaxContractArtifact, SyntaxContractError> {
-    let contract = cached_canonical_terlan_syntax_contract()?;
-    let identity = cached_canonical_terlan_syntax_contract_identity()?;
-    Ok(SyntaxContractArtifact {
-        schema: identity.schema,
-        fingerprint_algorithm: identity.fingerprint_algorithm,
-        fingerprint: identity.fingerprint,
-        contract: contract.clone(),
-    })
-}
-
 /// Builds the cached canonical syntax contract identity.
 ///
 /// Inputs: none. Output: syntax contract identity or error. Transformation:
@@ -94,30 +77,6 @@ pub fn cached_canonical_terlan_syntax_contract_identity(
         Ok(identity) => Ok(identity.clone()),
         Err(error) => Err(error.clone()),
     }
-}
-
-/// Serializes the cached canonical syntax contract identity as JSON.
-///
-/// Inputs: none. Output: JSON string or serialization error. Transformation:
-/// builds the cached identity and encodes it with `serde_json`.
-pub fn cached_canonical_terlan_syntax_contract_identity_json() -> Result<String, SyntaxContractError>
-{
-    let identity = cached_canonical_terlan_syntax_contract_identity()?;
-    serde_json::to_string(&identity).map_err(|error| {
-        SyntaxContractError::Compile(EbnfCompileError::Serialize(error.to_string()))
-    })
-}
-
-/// Serializes the cached canonical syntax contract artifact as pretty JSON.
-///
-/// Inputs: none. Output: JSON string or serialization error. Transformation:
-/// builds the cached artifact and encodes it with pretty `serde_json` output.
-pub fn cached_canonical_terlan_syntax_contract_artifact_json() -> Result<String, SyntaxContractError>
-{
-    let artifact = cached_canonical_terlan_syntax_contract_artifact()?;
-    serde_json::to_string_pretty(&artifact).map_err(|error| {
-        SyntaxContractError::Compile(EbnfCompileError::Serialize(error.to_string()))
-    })
 }
 
 /// Computes a stable fingerprint for a syntax contract.
@@ -175,89 +134,6 @@ pub fn syntax_contract_identity_matches_current(
     Ok(identity == &cached_canonical_terlan_syntax_contract_identity()?)
 }
 
-/// Checks whether an artifact or raw fingerprint matches the current contract.
-///
-/// Inputs: artifact JSON or raw fingerprint. Output: match flag or error.
-/// Transformation: delegates to the detailed artifact check and collapses the
-/// result to a boolean.
-pub fn syntax_contract_artifact_matches_current(
-    artifact_or_fingerprint: &str,
-) -> Result<bool, SyntaxContractError> {
-    Ok(matches!(
-        check_syntax_contract_artifact_against_current(artifact_or_fingerprint)?,
-        SyntaxContractArtifactCheck::Match { .. }
-    ))
-}
-
-/// Compares an artifact or raw fingerprint with the current contract.
-///
-/// Inputs: artifact JSON or raw fingerprint. Output: match/mismatch/invalid
-/// check result. Transformation: extracts the fingerprint and compares it with
-/// the cached current artifact fingerprint.
-pub fn check_syntax_contract_artifact_against_current(
-    artifact_or_fingerprint: &str,
-) -> Result<SyntaxContractArtifactCheck, SyntaxContractError> {
-    let current = cached_canonical_terlan_syntax_contract_artifact()?.fingerprint;
-    let Some(found) = extract_syntax_contract_artifact_fingerprint(artifact_or_fingerprint) else {
-        return Ok(SyntaxContractArtifactCheck::InvalidArtifact);
-    };
-    if found == current {
-        Ok(SyntaxContractArtifactCheck::Match { fingerprint: found })
-    } else {
-        Ok(SyntaxContractArtifactCheck::Mismatch {
-            expected: current,
-            found,
-        })
-    }
-}
-
-/// Extracts a syntax contract fingerprint from JSON or raw text.
-///
-/// Inputs: artifact JSON or raw fingerprint text. Output: fingerprint when the
-/// schema and algorithm are valid. Transformation: accepts raw `fnv1a64:...`
-/// strings or minimal JSON fields without fully deserializing the artifact.
-pub fn extract_syntax_contract_artifact_fingerprint(contents: &str) -> Option<String> {
-    let trimmed = contents.trim();
-    if trimmed.starts_with("fnv1a64:") && !trimmed.contains(char::is_whitespace) {
-        return Some(trimmed.to_string());
-    }
-
-    let schema = extract_json_string_field(trimmed, "schema")?;
-    if schema != SYNTAX_CONTRACT_ARTIFACT_SCHEMA {
-        return None;
-    }
-    let fingerprint_algorithm = extract_json_string_field(trimmed, "fingerprint_algorithm")?;
-    if fingerprint_algorithm != SYNTAX_CONTRACT_FINGERPRINT_ALGORITHM {
-        return None;
-    }
-
-    let fingerprint = extract_json_string_field(trimmed, "fingerprint")?;
-    if fingerprint.starts_with("fnv1a64:") && !fingerprint.contains(char::is_whitespace) {
-        Some(fingerprint)
-    } else {
-        None
-    }
-}
-
-/// Extracts a simple unescaped string field from JSON-like text.
-///
-/// Inputs: JSON text and field name. Output: unescaped field value or `None`.
-/// Transformation: performs a small field scan for artifact preflight without
-/// accepting escaped values.
-fn extract_json_string_field(contents: &str, field: &str) -> Option<String> {
-    let needle = format!("\"{field}\"");
-    let after_field = contents.get(contents.find(&needle)? + needle.len()..)?;
-    let after_colon = after_field.get(after_field.find(':')? + 1..)?.trim_start();
-    let value = after_colon.strip_prefix('"')?;
-    let end = value.find('"')?;
-    let parsed = &value[..end];
-    if parsed.contains('\\') {
-        None
-    } else {
-        Some(parsed.to_string())
-    }
-}
-
 /// Hashes bytes with FNV-1a 64-bit and returns hex text.
 ///
 /// Inputs: byte slice. Output: 16-character lowercase hex hash. Transformation:
@@ -276,19 +152,6 @@ fn fnv1a64_hex(bytes: &[u8]) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-/// Serialized syntax contract artifact.
-///
-/// Inputs: validated grammar contract. Output: schema, fingerprint metadata,
-/// and contract payload. Transformation: packages the canonical EBNF contract
-/// for generated summaries and CI checks.
-pub struct SyntaxContractArtifact {
-    pub schema: String,
-    pub fingerprint_algorithm: String,
-    pub fingerprint: String,
-    pub contract: EbnfGrammarContract,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// Stable identity for a syntax contract artifact.
 ///
 /// Inputs: contract fingerprint. Output: schema, algorithm, and fingerprint.
@@ -298,18 +161,6 @@ pub struct SyntaxContractIdentity {
     pub schema: String,
     pub fingerprint_algorithm: String,
     pub fingerprint: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// Result of comparing a syntax contract artifact against the current contract.
-///
-/// Inputs: parsed fingerprint and current fingerprint. Output: match,
-/// mismatch, or invalid-artifact tag. Transformation: preserves mismatch
-/// details for diagnostics.
-pub enum SyntaxContractArtifactCheck {
-    Match { fingerprint: String },
-    Mismatch { expected: String, found: String },
-    InvalidArtifact,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -353,165 +204,6 @@ impl std::fmt::Debug for SyntaxContractError {
 pub struct SyntaxContractDiagnostic {
     pub span: Span,
     pub message: String,
-}
-
-/// Machine-readable finding emitted by generic EBNF validation.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct EbnfValidationFinding {
-    pub line: usize,
-    pub kind: String,
-    pub message: String,
-}
-
-/// Generic EBNF validation result consumed by typed repository tooling.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct EbnfValidationReport {
-    pub schema: String,
-    pub definitions: usize,
-    pub undefined_symbols: Vec<EbnfValidationFinding>,
-    pub unreachable_symbols: Vec<EbnfValidationFinding>,
-    pub strict_findings: Vec<EbnfValidationFinding>,
-}
-
-impl EbnfValidationReport {
-    /// Returns whether every enabled EBNF validation class passed.
-    pub fn is_valid(&self) -> bool {
-        self.undefined_symbols.is_empty()
-            && self.unreachable_symbols.is_empty()
-            && self.strict_findings.is_empty()
-    }
-}
-
-/// Compiles and generically validates one EBNF source document.
-pub fn validate_ebnf_source(source: &str, strict: bool) -> EbnfCompileResult<EbnfValidationReport> {
-    let contract = compile_ebnf(source)?;
-    let names = contract
-        .rules
-        .iter()
-        .map(|rule| rule.name.clone())
-        .collect::<BTreeSet<_>>();
-    let mut undefined_symbols = Vec::new();
-    let mut references = std::collections::BTreeMap::<OwnedRule, BTreeSet<OwnedRule>>::new();
-    for rule in &contract.rules {
-        let mut rule_references = BTreeSet::new();
-        collect_generic_references(
-            source,
-            &rule.expr,
-            &names,
-            &mut rule_references,
-            &mut undefined_symbols,
-        );
-        references.insert(rule.name.clone(), rule_references);
-    }
-    undefined_symbols
-        .sort_by(|left, right| (left.line, &left.message).cmp(&(right.line, &right.message)));
-    undefined_symbols.dedup();
-
-    let mut reachable = BTreeSet::new();
-    let mut pending = contract.entry_rule.iter().cloned().collect::<Vec<_>>();
-    while let Some(name) = pending.pop() {
-        if !reachable.insert(name.clone()) {
-            continue;
-        }
-        if let Some(referenced) = references.get(&name) {
-            pending.extend(referenced.iter().cloned());
-        }
-    }
-    let entry = contract
-        .entry_rule
-        .as_ref()
-        .map(OwnedRule::as_str)
-        .unwrap_or("<missing>");
-    let mut unreachable_symbols = contract
-        .rules
-        .iter()
-        .filter(|rule| !reachable.contains(&rule.name))
-        .map(|rule| EbnfValidationFinding {
-            line: source_line(source, rule.name_span.start),
-            kind: "unreachable-symbol".to_string(),
-            message: format!("production '{}' is unreachable from '{}'", rule.name, entry),
-        })
-        .collect::<Vec<_>>();
-    unreachable_symbols
-        .sort_by(|left, right| (&left.message, left.line).cmp(&(&right.message, right.line)));
-
-    let mut strict_findings = Vec::new();
-    if strict {
-        for token in EbnfLexer::new(source)
-            .lex()
-            .map_err(|error| EbnfCompileError::Parse(error.message, error.span))?
-        {
-            let message = match token.kind {
-                EbnfTokenKind::CharacterClass(_) => {
-                    Some("regex-style character class is not strict EBNF")
-                }
-                EbnfTokenKind::Star => Some("'*' repetition shorthand is not strict EBNF"),
-                EbnfTokenKind::Plus => Some("'+' repetition shorthand is not strict EBNF"),
-                _ => None,
-            };
-            if let Some(message) = message {
-                strict_findings.push(EbnfValidationFinding {
-                    line: source_line(source, token.span.start),
-                    kind: "strict-ebnf".to_string(),
-                    message: message.to_string(),
-                });
-            }
-        }
-    }
-
-    Ok(EbnfValidationReport {
-        schema: "terlan.ebnf-validation.v1".to_string(),
-        definitions: contract.rules.len(),
-        undefined_symbols,
-        unreachable_symbols,
-        strict_findings,
-    })
-}
-
-fn collect_generic_references(
-    source: &str,
-    expr: &EbnfGrammarExpr,
-    names: &BTreeSet<OwnedRule>,
-    references: &mut BTreeSet<OwnedRule>,
-    findings: &mut Vec<EbnfValidationFinding>,
-) {
-    match &expr.kind {
-        EbnfGrammarExprKind::Nonterminal { name } => {
-            if names.contains(name) {
-                references.insert(name.clone());
-            } else {
-                findings.push(EbnfValidationFinding {
-                    line: source_line(source, expr.span.start),
-                    kind: "undefined-symbol".to_string(),
-                    message: format!("reference to '{name}' is not defined"),
-                });
-            }
-        }
-        EbnfGrammarExprKind::Sequence { items } | EbnfGrammarExprKind::Alternation { items } => {
-            for item in items {
-                collect_generic_references(source, item, names, references, findings);
-            }
-        }
-        EbnfGrammarExprKind::Optional { expr }
-        | EbnfGrammarExprKind::Repetition { expr }
-        | EbnfGrammarExprKind::Group { expr }
-        | EbnfGrammarExprKind::OneOrMore { expr } => {
-            collect_generic_references(source, expr, names, references, findings);
-        }
-        EbnfGrammarExprKind::Terminal { .. }
-        | EbnfGrammarExprKind::CharacterClass { .. }
-        | EbnfGrammarExprKind::Special { .. } => {}
-    }
-}
-
-fn source_line(source: &str, byte: usize) -> usize {
-    source
-        .as_bytes()
-        .iter()
-        .take(byte.min(source.len()))
-        .filter(|value| **value == b'\n')
-        .count()
-        + 1
 }
 
 /// Validates the required shape of the Terlan syntax contract.

@@ -1,9 +1,6 @@
 import std.core.Option.{Option}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Utf8.
+import vm.backend.amd64.{BufferKind, Buffers, Storage, StoreGrant, Utf8}.
 import vm.executable.Variants.
 
 /**
@@ -20,7 +17,7 @@ pub capture(out: Assembler): Assembler ->
     stored.emit([0x49, 0x89, 0x44, 0x24, 0xe8]).
 
 pub count(out: Assembler): Assembler ->
-    out.emit([0x49, 0x8b, 0x44, 0x24, 0xe0, 0x31, 0xd2]).
+    StoreGrant.application(out).emit([0x48, 0x89, 0xc8, 0x31, 0xd2]).
 
 /**
  * Linux supplies a NUL-terminated argument. Bound the scan by arena
@@ -38,8 +35,9 @@ pub get(out: Assembler, tags: Variants): Option[Assembler] ->
     let missing = {-27, out.position};
     let integer = out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
     // Unsigned comparison also rejects negative indices.
-    let present = integer.emit([0x49, 0x3b, 0x44, 0x24, 0xe0]).branch([0x0f, 0x83], missing);
-    let data = present.emit([0x49, 0x8b, 0x74, 0x24, 0xe8, 0x48, 0x8b, 0x34, 0xc6]);
+    let args = StoreGrant.application(integer.emit([0x50]));
+    let present = args.emit([0x58, 0x48, 0x39, 0xc8]).branch([0x0f, 0x83], missing);
+    let data = present.emit([0x48, 0x8b, 0x34, 0xc6]);
     Storage.optional(data, tags, missing, text).
 
 /**
@@ -71,7 +69,7 @@ pub environment(out: Assembler, tags: Variants): Option[Assembler] ->
 
 copy_validated(out: Assembler): Assembler ->
     let kind = BufferKind.TEXT;
-    Buffers.copy_bytes(out.emit([0x4c, 0x89, 0xc1])).emit([0xba, kind.code(), 0, 0, 0]).
+    Buffers.copy_bytes(out.emit([0x4c, 0x89, 0xc1])).emit([0xba, BufferKind.code(kind), 0, 0, 0]).
 
 /**
  * Linux getcwd includes the terminator in its byte count. Never trust

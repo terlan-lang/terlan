@@ -18,3 +18,24 @@ pub type Choice[T] = First[T] | Second[T].
 pub struct Envelope[T] {
     choice: Choice[T],
 }.
+
+pub type Settings = {zone: String, active: Bool, alias: String}.
+
+pub accepts(settings: Settings, zone: String): Bool ->
+    settings.active and settings.zone == zone and settings.alias == "central".
+
+/**
+ * Updating a case changes its payload, leaving its tag and prior
+ * snapshots intact. The implementation uses only named fields.
+ */
+pub type Marked[T](entry: T, active: Bool) {
+    impl {
+        pub replace(next: T): T -> swap(next).
+
+        swap(next: T): T ->
+            let prior = entry;
+            entry = next;
+            active = true;
+            prior.
+    }
+}.

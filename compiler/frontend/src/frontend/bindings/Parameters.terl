@@ -1,0 +1,70 @@
+import frontend.bindings.Declarations.{member, text}.
+import frontend.formatting.ImportSet.{ImportSet}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonText}.
+import std.data.json.Parser.
+import vm.executable.NativeImport.{element_type, identifier_name}.
+
+module frontend.bindings.Parameters.
+
+// Keep an entire overloaded family on one calling convention, including
+// the variants whose arity alone would otherwise permit a method.
+pub overloaded(items: List[JsonNode], seen: Set[{String, Int}], names: Set[String]): Option[Set[String]] ->
+    case items {
+        [] -> Some(names);
+        [node | more] -> when {
+            Some(name) <- text(node, "name");
+            Some(JsonArray(args)) <- member(node, "args")
+        } else { _ -> None };
+        let key = {name, args.length()};
+        let _entry = if { seen.contains(key) -> names.add(name); _ -> seen.add(key) };
+        overloaded(more, seen, names)
+    }.
+
+literal(ty: String, value: JsonNode): Bool ->
+    case value {
+        JsonBool(_) -> ty == "Bool";
+        JsonInt(_) -> ty == "Int";
+        JsonFloat(_) -> ty == "Float";
+        JsonArray(items) -> case element_type(ty) {
+            Some(part) -> items.fold(true, (ok, item) -> ok and literal(part, item));
+            None -> false
+        };
+        _ -> false
+    }.
+
+/** Never splice arbitrary executable source from an argument default. */
+pub suffix(node: JsonNode, ty: String): Option[String] ->
+    case member(node, "default") {
+        None -> Some("");
+        Some(JsonText(value)) -> when {
+            true <- value.byte_size() <= 4096;
+            Ok(parsed) <- Parser(65536, 4096).parse(value);
+            Some(item) <- parsed.value;
+            true <- literal(ty, item)
+        } else { _ -> None };
+        Some(" = " + value);
+        _ -> None
+    }.
+
+add_names(owner: String, items: List[JsonNode], imports: ImportSet): Option[ImportSet] ->
+    case items {
+        [] -> Some(imports);
+        [JsonText(name) | more] where identifier_name(name) ->
+            add_names(owner, more, imports.add(owner, name, ""));
+        _ -> None
+    }.
+
+pub declared(items: List[JsonNode], imports: ImportSet): Option[ImportSet] ->
+    case items {
+        [] -> Some(imports);
+        [item | more] -> when {
+            Some(owner) <- text(item, "module");
+            true <- owner.split(".").fold(true, (ok, part) -> ok and identifier_name(part));
+            Some(JsonArray(names)) <- member(item, "names");
+            Some(next) <- add_names(owner, names, imports)
+        } else { _ -> None };
+        declared(more, next)
+    }.

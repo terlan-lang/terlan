@@ -1,0 +1,124 @@
+import std.collections.List.
+import std.crypto.Entropy.
+import std.random.Word64.
+import std.vm.Bytes.
+
+/**
+ * ChaCha12 with a 64-bit block counter and stream number zero, matching
+ * the seeded StdRng stream used by Terlan. Keep unused words so mixed
+ * 32-bit and 64-bit draws consume the same stream across block boundaries.
+ */
+module std.random.Stream.
+
+const Mask = 0xffffffff.
+
+pub struct Stream {
+    #key: List[Int],
+    #counter: Word64 = Word64(0, 0),
+    #block: List[Int] = [],
+
+    impl {
+        refill(): Stream ->
+            let counter = #counter;
+            let prefix = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
+            let input = prefix.concat(#key).concat([counter.low, counter.high, 0, 0]);
+            let output = rounds(input, 6);
+            let block = [(input[i] + output[i]) & Mask | i <- [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]];
+            Stream {#key, #counter: counter.plus(Word64(1, 0)), #block: block}.
+
+        pub word(): {Stream, Int} ->
+            case #block {
+                [first | rest] -> {Stream {#key, #counter, #block: rest}, first};
+                [] -> refill().word()
+            }.
+
+        pub wide(): {Stream, Word64} ->
+            let {second, low} = word();
+            let {next, high} = second.word();
+            {next, Word64(low, high)}.
+
+        /**
+         * Scale a full unsigned word to a half-open signed range. Canon's
+         * correction consumes a second word only in the upper remainder zone.
+         * Width and addition stay unsigned until the final signed conversion.
+         */
+        pub between(min: Int, max: Int): {Stream, Int} ->
+            let lower = Word64.bits(min);
+            let width = Word64.bits(max).plus(lower.negative());
+            let {next, draw} = wide();
+            let {low, high} = draw.product(width);
+            let value = lower.plus(high);
+            when { true <- low.greater(width.negative()) } else { _ -> {next, value.signed()} };
+            let {after, extra} = next.wide();
+            let {_, correction} = extra.product(width);
+            let result = if {
+                low.greater(low.plus(correction)) -> value.plus(Word64(1, 0));
+                _ -> value
+            };
+            {after, result.signed()}.
+
+        /**
+         * Collection indices use a single 32-bit draw for lengths through
+         * 2^32 - 1. This also applies when the collection has only one item.
+         */
+        pub index(size: Int): {Stream, Int} ->
+            when { true <- size <= Mask } else { _ -> between(0, size) };
+            let {next, draw} = word();
+            let product = Word64.multiply(draw, size);
+            when { true <- product.low > 4294967296 - size } else { _ -> {next, product.high} };
+            let {after, extra} = next.word();
+            let add = Word64.multiply(extra, size).high;
+            if {
+                product.low + add > Mask -> {after, product.high + 1};
+                _ -> {after, product.high}
+            }.
+    }
+}.
+
+/**
+ * Expand a nonnegative seed using the PCG32 sequence from rand_core 0.9.
+ */
+expand(state: Word64, words: List[Int]): List[Int] ->
+    when { true <- words.length() < 8 } else { words };
+    let {scaled, _} = state.product(Word64(0x4c957f2d, 0x5851f42d));
+    let next = scaled.plus(Word64(0x6fbe17f3, 0xa17654e4));
+    let shift = next.high >> 27;
+    let mixed = ((next.low >> 27) | ((next.high << 5) & Mask)) ^ (next.high >> 13);
+    let rotated = if {
+        shift == 0 -> mixed;
+        _ -> (mixed >> shift) | ((mixed << (32 - shift)) & Mask)
+    };
+    words.push(rotated);
+    expand(next, words).
+
+pub seeded(seed: Int): Stream ->
+    Stream {#key: expand(Word64.bits(seed), [])}.
+
+pub entropy(): Stream ->
+    let bytes = Entropy.bytes(32);
+    Stream {#key: [bytes.read_uint_le(offset, 32) | offset <- [0, 32, 64, 96, 128, 160, 192, 224]]}.
+
+rotate(value: Int, shift: Int): Int ->
+    ((value << shift) & Mask) | (value >> (32 - shift)).
+
+quarter(a: Int, b: Int, c: Int, d: Int): {Int, Int, Int, Int} ->
+    let x = (a + b) & Mask;
+    let w = rotate(d ^ x, 16);
+    let z = (c + w) & Mask;
+    let y = rotate(b ^ z, 12);
+    let first = (x + y) & Mask;
+    let fourth = rotate(w ^ first, 8);
+    let third = (z + fourth) & Mask;
+    {first, rotate(y ^ third, 7), third, fourth}.
+
+rounds(words: List[Int], remaining: Int): List[Int] ->
+    when { true <- remaining > 0 } else { words };
+    let {a0, b0, c0, d0} = quarter(words[0], words[4], words[8], words[12]);
+    let {a1, b1, c1, d1} = quarter(words[1], words[5], words[9], words[13]);
+    let {a2, b2, c2, d2} = quarter(words[2], words[6], words[10], words[14]);
+    let {a3, b3, c3, d3} = quarter(words[3], words[7], words[11], words[15]);
+    let {x0, y1, z2, w3} = quarter(a0, b1, c2, d3);
+    let {x1, y2, z3, w0} = quarter(a1, b2, c3, d0);
+    let {x2, y3, z0, w1} = quarter(a2, b3, c0, d1);
+    let {x3, y0, z1, w2} = quarter(a3, b0, c1, d2);
+    rounds([x0, x1, x2, x3, y0, y1, y2, y3, z0, z1, z2, z3, w0, w1, w2, w3], remaining - 1).

@@ -21,74 +21,76 @@ module std.js.Dom.ShadowRoot.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot)
  */
-pub opaque type ShadowRoot.
+pub opaque type ShadowRoot {
+    impl {
+        /**
+         * The **`clonable`** read-only property of the ShadowRoot interface returns `true` if the shadow root is clonable, and `false` otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/clonable)
+         */
+        @compiler.intrinsic
+        pub clonable(): Bool.
 
-/**
- * The **`clonable`** read-only property of the ShadowRoot interface returns `true` if the shadow root is clonable, and `false` otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/clonable)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) clonable(): Bool.
+        /**
+         * The **`delegatesFocus`** read-only property of the ShadowRoot interface returns `true` if the shadow root delegates focus, and `false` otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/delegatesFocus)
+         */
+        @compiler.intrinsic
+        pub delegates_focus(): Bool.
 
-/**
- * The **`delegatesFocus`** read-only property of the ShadowRoot interface returns `true` if the shadow root delegates focus, and `false` otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/delegatesFocus)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) delegates_focus(): Bool.
+        /**
+         * The **`host`** read-only property of the ShadowRoot returns a reference to the DOM element the `ShadowRoot` is attached to.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/host)
+         */
+        @compiler.intrinsic
+        pub host(): std.js.Dom.Element.
 
-/**
- * The **`host`** read-only property of the ShadowRoot returns a reference to the DOM element the `ShadowRoot` is attached to.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/host)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) host(): std.js.Dom.Element.
+        /**
+         * The **`innerHTML`** property of the ShadowRoot interface sets gets or sets the HTML markup to the DOM tree inside the `ShadowRoot`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/innerHTML)
+         */
+        @compiler.intrinsic
+        pub inner_html(): JsString.
 
-/**
- * The **`innerHTML`** property of the ShadowRoot interface sets gets or sets the HTML markup to the DOM tree inside the `ShadowRoot`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/innerHTML)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) inner_html(): JsString.
+        /**
+         * The **`serializable`** read-only property of the ShadowRoot interface returns `true` if the shadow root is serializable.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/serializable)
+         */
+        @compiler.intrinsic
+        pub serializable(): Bool.
 
-/**
- * The **`serializable`** read-only property of the ShadowRoot interface returns `true` if the shadow root is serializable.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/serializable)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) serializable(): Bool.
+        /**
+         * The **`getHTML()`** method of the ShadowRoot interface is used to serialize a shadow root's DOM to an HTML string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/getHTML)
+         */
+        @compiler.intrinsic
+        pub get_html(options: Option[std.js.Dom.GetHTMLOptions]): JsString.
 
-/**
- * The **`getHTML()`** method of the ShadowRoot interface is used to serialize a shadow root's DOM to an HTML string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/getHTML)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) get_html(options: Option[std.js.Dom.GetHTMLOptions]): JsString.
+        /**
+         * The **`setHTMLUnsafe()`** method of the ShadowRoot interface can be used to parse a string of HTML into a DocumentFragment, optionally filtering out unwanted elements and attributes, and then use it to replace the existing tree in the Shadow DOM.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/setHTMLUnsafe)
+         */
+        @compiler.intrinsic
+        pub set_html_unsafe(html_: JsString): Unit.
 
-/**
- * The **`setHTMLUnsafe()`** method of the ShadowRoot interface can be used to parse a string of HTML into a DocumentFragment, optionally filtering out unwanted elements and attributes, and then use it to replace the existing tree in the Shadow DOM.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ShadowRoot/setHTMLUnsafe)
- */
-@compiler.intrinsic
-pub (receiver: ShadowRoot) set_html_unsafe(html_: JsString): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: ShadowRoot) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: ShadowRoot) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

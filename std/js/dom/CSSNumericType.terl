@@ -15,25 +15,27 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.CSSNumericType.
 
-pub opaque type CSSNumericType.
+pub opaque type CSSNumericType {
+    impl {
+        @compiler.intrinsic
+        pub angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub flex(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) flex(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frequency(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) frequency(): Option[JsNumber].
+        @compiler.intrinsic
+        pub length(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) length(): Option[JsNumber].
+        @compiler.intrinsic
+        pub percent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) percent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub resolution(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CSSNumericType) resolution(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: CSSNumericType) time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub time(): Option[JsNumber].
+    }
+}.

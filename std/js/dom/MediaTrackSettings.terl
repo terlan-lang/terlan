@@ -16,58 +16,60 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MediaTrackSettings.
 
-pub opaque type MediaTrackSettings.
+pub opaque type MediaTrackSettings {
+    impl {
+        @compiler.intrinsic
+        pub aspect_ratio(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) aspect_ratio(): Option[JsNumber].
+        @compiler.intrinsic
+        pub auto_gain_control(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) auto_gain_control(): Option[Bool].
+        @compiler.intrinsic
+        pub background_blur(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) background_blur(): Option[Bool].
+        @compiler.intrinsic
+        pub channel_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) channel_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub device_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) device_id(): Option[JsString].
+        @compiler.intrinsic
+        pub display_surface(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) display_surface(): Option[JsString].
+        @compiler.intrinsic
+        pub echo_cancellation(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) echo_cancellation(): Option[Bool].
+        @compiler.intrinsic
+        pub facing_mode(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) facing_mode(): Option[JsString].
+        @compiler.intrinsic
+        pub frame_rate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) frame_rate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub group_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) group_id(): Option[JsString].
+        @compiler.intrinsic
+        pub height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub noise_suppression(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) noise_suppression(): Option[Bool].
+        @compiler.intrinsic
+        pub sample_rate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) sample_rate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub sample_size(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) sample_size(): Option[JsNumber].
+        @compiler.intrinsic
+        pub torch(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) torch(): Option[Bool].
+        @compiler.intrinsic
+        pub white_balance_mode(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) white_balance_mode(): Option[JsString].
+        @compiler.intrinsic
+        pub width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) width(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: MediaTrackSettings) zoom(): Option[JsNumber].
+        @compiler.intrinsic
+        pub zoom(): Option[JsNumber].
+    }
+}.

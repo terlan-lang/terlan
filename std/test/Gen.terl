@@ -23,7 +23,244 @@ module std.test.Gen.
  * Output: a tagged tuple carrying generated sample values.
  * Transformation: keeps the initial generator model explicit and replayable.
  */
-pub type Gen[T](values: List[T]).
+pub type Gen[T](values: List[T]) {
+    impl {
+        /**
+         * Combines two deterministic generators.
+         *
+         * Input: two generators of the same output type.
+         * Output: generator containing all left samples followed by all right samples.
+         * Transformation: preserves deterministic order without random selection.
+         */
+        pub one_of(right: Gen[T]): Gen[T] ->
+            Gen(append(values, right.sample())).
+
+        /**
+         * Keeps generated samples accepted by a predicate.
+         *
+         * Input: one generator and one predicate callback.
+         * Output: generator containing only samples where the predicate returns
+         * `true`.
+         * Transformation: filters deterministic samples in source order without
+         * hidden randomness.
+         */
+        pub filter(predicate: (T) -> Assertion): Gen[T] ->
+            Gen(filter_values(values, predicate)).
+
+        /**
+         * Reports whether discarded generated samples stay within a limit.
+         *
+         * Input: generator, maximum discarded sample count, and predicate callback.
+         * Output: stable discard report with pass/fail, discard count, and message.
+         * Transformation: counts samples rejected by the predicate and fails when the
+         * count exceeds the explicit limit.
+         */
+        pub discard_report(max_discards: Int, predicate: (T) -> Assertion): DiscardReport ->
+            let discarded = discard_count(values, predicate);
+            if {
+                discarded <= max_discards -> {true, discarded, "ok"};
+                _ -> {false, discarded, "discard limit exceeded"}
+            }.
+
+        /**
+         * Reports whether discarded generated samples stay within a percentage ratio.
+         *
+         * Input: generator, maximum discarded sample percent, and predicate callback.
+         * Output: stable discard report with pass/fail, discard count, and message.
+         * Transformation: compares `discarded * 100` with `total * max_percent` so
+         * ratio limits remain integer-only and deterministic.
+         */
+        pub discard_ratio_report(max_discard_percent: Int, predicate: (T) -> Assertion): DiscardReport ->
+            let discarded = discard_count(values, predicate);
+            let total = count_values(values);
+            if {
+                total <= 0 -> {true, discarded, "ok"};
+                max_discard_percent < 0 -> {false, discarded, "discard ratio exceeded"};
+                discarded * 100 <= total * max_discard_percent -> {true, discarded, "ok"};
+                _ -> {false, discarded, "discard ratio exceeded"}
+            }.
+
+        /**
+         * Maps generated samples through a callback.
+         *
+         * Input: source generator and mapper callback.
+         * Output: generator containing mapped sample values in source order.
+         * Transformation: lets tests build domain-specific generators from simpler
+         * primitive generators.
+         */
+        pub map[B](mapper: (T) -> B): Gen[B] ->
+            Gen(map_values(values, mapper)).
+
+        /**
+         * Replays a generator with deterministic seed-based sample order.
+         *
+         * Input: seed value and generator.
+         * Output: generator containing the same samples rotated by the seed.
+         * Transformation: makes seed replay observable while keeping generator values
+         * finite and deterministic.
+         */
+        pub replay(seed: Int): Gen[T] ->
+            Gen(replay_values(seed, values)).
+
+        /**
+         * Builds an optional-value generator from one payload generator.
+         *
+         * Input: one payload generator.
+         * Output: generator containing `None` followed by `Some(value)` for every
+         * payload sample.
+         * Transformation: provides deterministic option generation without hidden
+         * randomness.
+         */
+        pub option_of(): Gen[Option[T]] ->
+            Gen([none_value() | some_values(values)]).
+
+        /**
+         * Builds a result-value generator from success and error generators.
+         *
+         * Input: one success generator and one error generator.
+         * Output: generator containing `Ok(value)` samples followed by `Err(reason)`
+         * samples.
+         * Transformation: provides deterministic Result generation without hidden
+         * randomness.
+         */
+        pub result_of[E](err_generator: Gen[E]): Gen[Result[T, E]] ->
+            Gen(result_values[T, E](values, err_generator.sample())).
+
+        /**
+         * Builds a list generator from one element generator.
+         *
+         * Input: one element generator.
+         * Output: generator containing an empty list and one list with all element
+         * samples in deterministic source order.
+         * Transformation: establishes the first bounded list-generation rule before
+         * later sized/recursive generator slices add more list shapes.
+         */
+        pub list_of(): Gen[List[T]] ->
+            Gen([List[T](), values]).
+
+        /**
+         * Builds a pair generator from two generators.
+         *
+         * Input: left and right generators.
+         * Output: generator containing every `{left, right}` pair in deterministic
+         * left-major order.
+         * Transformation: establishes tuple generation through a bounded Cartesian
+         * product of finite sample lists.
+         */
+        pub pair_of[B](right: Gen[B]): Gen[{T, B}] ->
+            Gen(pair_values(values, right.sample())).
+
+        /**
+         * Returns all generated samples.
+         *
+         * Input: one deterministic generator.
+         * Output: generated sample list.
+         * Transformation: unwraps the explicit generator tuple.
+         */
+        pub sample(): List[T] -> values.
+
+        /**
+         * Verifies a property for every generated sample.
+         *
+         * Input: one generator and one property callback.
+         * Output: `true` when every sample satisfies the property; otherwise `false`.
+         * Transformation: delegates to `std.test.Test.each` so property checks share
+         * table-helper assertion semantics.
+         */
+        pub for_all(property: (T) -> Assertion): Assertion ->
+            each(values, property).
+
+        /**
+         * Counts generated samples.
+         *
+         * Input: one deterministic generator.
+         * Output: number of generated samples.
+         * Transformation: records the case count explicitly for property reports and
+         * max-success limits without depending on runner internals.
+         */
+        pub case_count(): Int ->
+            count_values(values).
+
+        /**
+         * Verifies a property for at most `max_success` generated samples.
+         *
+         * Input: generator, maximum successful case count, and property callback.
+         * Output: `true` when every selected sample satisfies the property; otherwise
+         * `false`.
+         * Transformation: evaluates a deterministic prefix of generated samples so
+         * maximum-success behavior is explicit and replayable.
+         */
+        pub for_all_limit(max_success: Int, property: (T) -> Assertion): Assertion ->
+            each(take_values(max_success, values), property).
+
+        /**
+         * Runs a property with a deterministic step limit.
+         *
+         * Input: generator, maximum step count, and property callback.
+         * Output: stable step report with pass/fail, executed count, and message.
+         * Transformation: evaluates only the selected prefix, reports property
+         * failures before limit exhaustion, and never depends on wall-clock time.
+         */
+        pub step_report(max_steps: Int, property: (T) -> Assertion): StepReport ->
+            let selected = take_values(max_steps, values);
+            let executed = count_values(selected);
+            let passed = each(selected, property);
+            let total = count_values(values);
+            if {
+                passed == false -> {false, executed, "property failed"};
+                max_steps < 0 -> {false, executed, "step limit exceeded"};
+                total <= max_steps -> {true, executed, "ok"};
+                _ -> {false, executed, "step limit exceeded"}
+            }.
+
+        /**
+         * Shrinks the first generated failure.
+         *
+         * Input: generator, property callback, and shrinker callback.
+         * Output: shrink candidates for the first failing sample that still fail the
+         * property.
+         * Transformation: makes shrink paths observable before richer property
+         * reports are introduced.
+         */
+        pub shrink_failure(property: (T) -> Assertion, shrinker: (T) -> List[T]): List[T] ->
+            shrink_failure_values(values, property, shrinker).
+
+        /**
+         * Runs a property and returns deterministic shrink diagnostics.
+         *
+         * Input: generator, property callback, and shrinker callback.
+         * Output: shrink report with pass/fail, minimal failing input, and shrink
+         * path.
+         * Transformation: finds the first failing sample and records the last failing
+         * shrink candidate as the minimal failing input for this deterministic path.
+         */
+        pub shrink_report(property: (T) -> Assertion, shrinker: (T) -> List[T]): PropertyShrinkReport[T] ->
+            shrink_report_values(values, property, shrinker).
+
+        /**
+         * Runs a property and returns a stable report.
+         *
+         * Input: replay seed, generator, and property callback.
+         * Output: report containing pass/fail, seed, and reproduction command.
+         * Transformation: applies deterministic replay before evaluating the property.
+         */
+        pub report(seed: Int, property: (T) -> Assertion): PropertyReport ->
+            {replay(seed).for_all(property), seed, reproduction_command(seed)}.
+
+        /**
+         * Runs a property and returns a stable report with case count.
+         *
+         * Input: replay seed, generator, and property callback.
+         * Output: report containing pass/fail, seed, case count, and reproduction
+         * command.
+         * Transformation: applies deterministic replay once, evaluates the property,
+         * and records the replayed sample count used by the run.
+         */
+        pub run_report(seed: Int, property: (T) -> Assertion): PropertyRunReport ->
+            let replayed = replay(seed);
+            {replayed.for_all(property), seed, replayed.case_count(), reproduction_command(seed)}.
+    }
+}.
 
 /**
  * PropertyReport records a stable property execution summary.
@@ -174,16 +411,6 @@ pub type SampleCode = SuccessCode | FailureCode.
 pub atoms(): Gen[SampleCode] -> Gen([SuccessCode, FailureCode]).
 
 /**
- * Combines two deterministic generators.
- *
- * Input: two generators of the same output type.
- * Output: generator containing all left samples followed by all right samples.
- * Transformation: preserves deterministic order without random selection.
- */
-pub (left: Gen[T]) one_of(right: Gen[T]): Gen[T] ->
-    Gen(append(left.sample(), right.sample())).
-
-/**
  * Combines weighted deterministic generators.
  *
  * Input: list of `{weight, generator}` pairs.
@@ -193,63 +420,6 @@ pub (left: Gen[T]) one_of(right: Gen[T]): Gen[T] ->
  */
 pub frequency[T](weighted: List[{Int, Gen[T]}]): Gen[T] ->
     Gen(frequency_values(weighted)).
-
-/**
- * Keeps generated samples accepted by a predicate.
- *
- * Input: one generator and one predicate callback.
- * Output: generator containing only samples where the predicate returns
- * `true`.
- * Transformation: filters deterministic samples in source order without
- * hidden randomness.
- */
-pub (generator: Gen[T]) filter(predicate: (T) -> Assertion): Gen[T] ->
-    Gen(filter_values(generator.sample(), predicate)).
-
-/**
- * Reports whether discarded generated samples stay within a limit.
- *
- * Input: generator, maximum discarded sample count, and predicate callback.
- * Output: stable discard report with pass/fail, discard count, and message.
- * Transformation: counts samples rejected by the predicate and fails when the
- * count exceeds the explicit limit.
- */
-pub (generator: Gen[T]) discard_report(max_discards: Int, predicate: (T) -> Assertion): DiscardReport ->
-    let discarded = discard_count(generator.sample(), predicate);
-    if {
-        discarded <= max_discards -> {true, discarded, "ok"};
-        _ -> {false, discarded, "discard limit exceeded"}
-    }.
-
-/**
- * Reports whether discarded generated samples stay within a percentage ratio.
- *
- * Input: generator, maximum discarded sample percent, and predicate callback.
- * Output: stable discard report with pass/fail, discard count, and message.
- * Transformation: compares `discarded * 100` with `total * max_percent` so
- * ratio limits remain integer-only and deterministic.
- */
-pub (generator: Gen[T]) discard_ratio_report(max_discard_percent: Int, predicate: (T) -> Assertion): DiscardReport ->
-    let values = generator.sample();
-    let discarded = discard_count(values, predicate);
-    let total = count_values(values);
-    if {
-        total <= 0 -> {true, discarded, "ok"};
-        max_discard_percent < 0 -> {false, discarded, "discard ratio exceeded"};
-        discarded * 100 <= total * max_discard_percent -> {true, discarded, "ok"};
-        _ -> {false, discarded, "discard ratio exceeded"}
-    }.
-
-/**
- * Maps generated samples through a callback.
- *
- * Input: source generator and mapper callback.
- * Output: generator containing mapped sample values in source order.
- * Transformation: lets tests build domain-specific generators from simpler
- * primitive generators.
- */
-pub (generator: Gen[A]) map[B](mapper: (A) -> B): Gen[B] ->
-    Gen(map_values(generator.sample(), mapper)).
 
 /**
  * Builds a generator from an explicit size.
@@ -278,41 +448,6 @@ pub (base: Gen[T]) recursive(depth: Int, step: (Gen[T]) -> Gen[T]): Gen[T] ->
     }.
 
 /**
- * Replays a generator with deterministic seed-based sample order.
- *
- * Input: seed value and generator.
- * Output: generator containing the same samples rotated by the seed.
- * Transformation: makes seed replay observable while keeping generator values
- * finite and deterministic.
- */
-pub (generator: Gen[T]) replay(seed: Int): Gen[T] ->
-    Gen(replay_values(seed, generator.sample())).
-
-/**
- * Builds an optional-value generator from one payload generator.
- *
- * Input: one payload generator.
- * Output: generator containing `None` followed by `Some(value)` for every
- * payload sample.
- * Transformation: provides deterministic option generation without hidden
- * randomness.
- */
-pub (generator: Gen[T]) option_of(): Gen[Option[T]] ->
-    Gen([none_value() | some_values(generator.sample())]).
-
-/**
- * Builds a result-value generator from success and error generators.
- *
- * Input: one success generator and one error generator.
- * Output: generator containing `Ok(value)` samples followed by `Err(reason)`
- * samples.
- * Transformation: provides deterministic Result generation without hidden
- * randomness.
- */
-pub (ok_generator: Gen[T]) result_of[E](err_generator: Gen[E]): Gen[Result[T, E]] ->
-    Gen(result_values[T, E](ok_generator.sample(), err_generator.sample())).
-
-/**
  * Wraps success and error samples as one result list.
  *
  * Input: success payloads and error payloads.
@@ -330,30 +465,6 @@ pub result_values[T, E](ok_payloads: List[T], err_payloads: List[E]): List[Resul
                 [] -> []
             }
     }.
-
-/**
- * Builds a list generator from one element generator.
- *
- * Input: one element generator.
- * Output: generator containing an empty list and one list with all element
- * samples in deterministic source order.
- * Transformation: establishes the first bounded list-generation rule before
- * later sized/recursive generator slices add more list shapes.
- */
-pub (generator: Gen[T]) list_of(): Gen[List[T]] ->
-    Gen([List[T](), generator.sample()]).
-
-/**
- * Builds a pair generator from two generators.
- *
- * Input: left and right generators.
- * Output: generator containing every `{left, right}` pair in deterministic
- * left-major order.
- * Transformation: establishes tuple generation through a bounded Cartesian
- * product of finite sample lists.
- */
-pub (left: Gen[A]) pair_of[B](right: Gen[B]): Gen[{A, B}] ->
-    Gen(pair_values(left.sample(), right.sample())).
 
 /**
  * Builds a map generator from key and value generators.
@@ -378,120 +489,6 @@ pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[Map[K, V]] ->
  */
 pub (keys: Gen[String]) object_of[V](values: Gen[V]): Gen[Object[V]] ->
     Gen([Object[V](), pair_values(keys.sample(), values.sample()).to_object()]).
-
-/**
- * Returns all generated samples.
- *
- * Input: one deterministic generator.
- * Output: generated sample list.
- * Transformation: unwraps the explicit generator tuple.
- */
-pub (generator: Gen[T]) sample(): List[T] ->
-    case generator {
-        Gen(values) -> values
-    }.
-
-/**
- * Verifies a property for every generated sample.
- *
- * Input: one generator and one property callback.
- * Output: `true` when every sample satisfies the property; otherwise `false`.
- * Transformation: delegates to `std.test.Test.each` so property checks share
- * table-helper assertion semantics.
- */
-pub (generator: Gen[T]) for_all(property: (T) -> Assertion): Assertion ->
-    each(generator.sample(), property).
-
-/**
- * Counts generated samples.
- *
- * Input: one deterministic generator.
- * Output: number of generated samples.
- * Transformation: records the case count explicitly for property reports and
- * max-success limits without depending on runner internals.
- */
-pub (generator: Gen[T]) case_count(): Int ->
-    count_values(generator.sample()).
-
-/**
- * Verifies a property for at most `max_success` generated samples.
- *
- * Input: generator, maximum successful case count, and property callback.
- * Output: `true` when every selected sample satisfies the property; otherwise
- * `false`.
- * Transformation: evaluates a deterministic prefix of generated samples so
- * maximum-success behavior is explicit and replayable.
- */
-pub (generator: Gen[T]) for_all_limit(max_success: Int, property: (T) -> Assertion): Assertion ->
-    each(take_values(max_success, generator.sample()), property).
-
-/**
- * Runs a property with a deterministic step limit.
- *
- * Input: generator, maximum step count, and property callback.
- * Output: stable step report with pass/fail, executed count, and message.
- * Transformation: evaluates only the selected prefix, reports property
- * failures before limit exhaustion, and never depends on wall-clock time.
- */
-pub (generator: Gen[T]) step_report(max_steps: Int, property: (T) -> Assertion): StepReport ->
-    let values = generator.sample();
-    let selected = take_values(max_steps, values);
-    let executed = count_values(selected);
-    let passed = each(selected, property);
-    let total = count_values(values);
-    if {
-        passed == false -> {false, executed, "property failed"};
-        max_steps < 0 -> {false, executed, "step limit exceeded"};
-        total <= max_steps -> {true, executed, "ok"};
-        _ -> {false, executed, "step limit exceeded"}
-    }.
-
-/**
- * Shrinks the first generated failure.
- *
- * Input: generator, property callback, and shrinker callback.
- * Output: shrink candidates for the first failing sample that still fail the
- * property.
- * Transformation: makes shrink paths observable before richer property
- * reports are introduced.
- */
-pub (generator: Gen[T]) shrink_failure(property: (T) -> Assertion, shrinker: (T) -> List[T]): List[T] ->
-    shrink_failure_values(generator.sample(), property, shrinker).
-
-/**
- * Runs a property and returns deterministic shrink diagnostics.
- *
- * Input: generator, property callback, and shrinker callback.
- * Output: shrink report with pass/fail, minimal failing input, and shrink
- * path.
- * Transformation: finds the first failing sample and records the last failing
- * shrink candidate as the minimal failing input for this deterministic path.
- */
-pub (generator: Gen[T]) shrink_report(property: (T) -> Assertion, shrinker: (T) -> List[T]): PropertyShrinkReport[T] ->
-    shrink_report_values(generator.sample(), property, shrinker).
-
-/**
- * Runs a property and returns a stable report.
- *
- * Input: replay seed, generator, and property callback.
- * Output: report containing pass/fail, seed, and reproduction command.
- * Transformation: applies deterministic replay before evaluating the property.
- */
-pub (generator: Gen[T]) report(seed: Int, property: (T) -> Assertion): PropertyReport ->
-    {generator.replay(seed).for_all(property), seed, reproduction_command(seed)}.
-
-/**
- * Runs a property and returns a stable report with case count.
- *
- * Input: replay seed, generator, and property callback.
- * Output: report containing pass/fail, seed, case count, and reproduction
- * command.
- * Transformation: applies deterministic replay once, evaluates the property,
- * and records the replayed sample count used by the run.
- */
-pub (generator: Gen[T]) run_report(seed: Int, property: (T) -> Assertion): PropertyRunReport ->
-    let replayed = generator.replay(seed);
-    {replayed.for_all(property), seed, replayed.case_count(), reproduction_command(seed)}.
 
 /**
  * Attaches one stable label to a property result.

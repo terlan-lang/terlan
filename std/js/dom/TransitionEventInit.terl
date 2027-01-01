@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.TransitionEventInit.
 
-pub opaque type TransitionEventInit.
+pub opaque type TransitionEventInit {
+    impl {
+        @compiler.intrinsic
+        pub elapsed_time(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TransitionEventInit) elapsed_time(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub property_name(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: TransitionEventInit) property_name(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: TransitionEventInit) pseudo_element(): Option[JsString].
+        @compiler.intrinsic
+        pub pseudo_element(): Option[JsString].
+    }
+}.

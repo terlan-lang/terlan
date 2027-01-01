@@ -15,37 +15,39 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DOMMatrixInit.
 
-pub opaque type DOMMatrixInit.
+pub opaque type DOMMatrixInit {
+    impl {
+        @compiler.intrinsic
+        pub is2_d(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) is2_d(): Option[Bool].
+        @compiler.intrinsic
+        pub m13(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m13(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m14(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m14(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m23(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m23(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m24(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m24(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m31(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m31(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m32(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m32(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m33(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m33(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m34(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m34(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m43(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m43(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DOMMatrixInit) m44(): Option[JsNumber].
+        @compiler.intrinsic
+        pub m44(): Option[JsNumber].
+    }
+}.

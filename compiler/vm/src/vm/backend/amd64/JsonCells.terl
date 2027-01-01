@@ -1,8 +1,6 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.{Floating, Storage, Value}.
+import vm.backend.amd64.{Assembler, Floating, IndexKind, Regions, Storage, Value}.
 import vm.executable.JsonOperand.{JsonOperand, ordered}.
 import vm.executable.TestKind.{TestKind}.
 
@@ -32,7 +30,7 @@ discriminator(kind: JsonOperand): Int ->
         JsonOperand.STRING -> 5;
         JsonOperand.FLOAT -> Floating.discriminator();
         JsonOperand.ARRAY -> 4;
-        JsonOperand.OBJECT -> IndexKind.MAP.code();
+        JsonOperand.OBJECT -> IndexKind.code(IndexKind.MAP);
         JsonOperand.DOCUMENT -> Storage.cell_tag()
     }.
 
@@ -63,4 +61,4 @@ pub publish(out: Assembler): Option[Assembler] ->
     when { Some(node) <- Storage.project(Storage.restore(target), 1, true) } else { _ -> None };
     // R8 is the cell offset. Its only slot follows the header.
     let saved = node.emit([0x4b, 0x89, 0x44, 0x04, 16, 0x4b, 0x89, 0x54, 0x04, 24]);
-    Some(saved.emit([0x4c, 0x89, 0xc0, 0xba, Storage.cell_tag(), 0, 0, 0])).
+    Some(Regions.remember_cell(saved).emit([0x4c, 0x89, 0xc0, 0xba, Storage.cell_tag(), 0, 0, 0])).

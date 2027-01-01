@@ -20,50 +20,52 @@ module std.js.Dom.LargestContentfulPaint.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint)
  */
-pub opaque type LargestContentfulPaint.
+pub opaque type LargestContentfulPaint {
+    impl {
+        /**
+         * The **`element`** read-only property of the LargestContentfulPaint interface returns an object representing the Element that is the largest contentful paint.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/element)
+         */
+        @compiler.intrinsic
+        pub element(): std.core.Option[std.js.Dom.Element].
 
-/**
- * The **`element`** read-only property of the LargestContentfulPaint interface returns an object representing the Element that is the largest contentful paint.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/element)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) element(): std.core.Option[std.js.Dom.Element].
+        /**
+         * The **`id`** read-only property of the LargestContentfulPaint interface returns the ID of the element that is the largest contentful paint.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/id)
+         */
+        @compiler.intrinsic
+        pub id(): JsString.
 
-/**
- * The **`id`** read-only property of the LargestContentfulPaint interface returns the ID of the element that is the largest contentful paint.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/id)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) id(): JsString.
+        /**
+         * The **`loadTime`** read-only property of the LargestContentfulPaint interface returns the time that the element was loaded.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/loadTime)
+         */
+        @compiler.intrinsic
+        pub load_time(): DOMHighResTimeStamp.
 
-/**
- * The **`loadTime`** read-only property of the LargestContentfulPaint interface returns the time that the element was loaded.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/loadTime)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) load_time(): DOMHighResTimeStamp.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/renderTime)
+         */
+        @compiler.intrinsic
+        pub render_time(): DOMHighResTimeStamp.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/renderTime)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) render_time(): DOMHighResTimeStamp.
+        /**
+         * The **`size`** read-only property of the LargestContentfulPaint interface returns the intrinsic size of the element that is the largest contentful paint.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/size)
+         */
+        @compiler.intrinsic
+        pub size(): std.js.Number.JsNumber.
 
-/**
- * The **`size`** read-only property of the LargestContentfulPaint interface returns the intrinsic size of the element that is the largest contentful paint.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/size)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) size(): std.js.Number.JsNumber.
-
-/**
- * The **`url`** read-only property of the LargestContentfulPaint interface returns the request URL of the element, if the element is an image.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/url)
- */
-@compiler.intrinsic
-pub (receiver: LargestContentfulPaint) url(): JsString.
+        /**
+         * The **`url`** read-only property of the LargestContentfulPaint interface returns the request URL of the element, if the element is an image.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LargestContentfulPaint/url)
+         */
+        @compiler.intrinsic
+        pub url(): JsString.
+    }
+}.

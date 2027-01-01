@@ -1,11 +1,9 @@
 import std.core.Result.{Err, Ok}.
-import std.io.File.{InvalidPath, NotFound}.
 import std.io.{Directory, File}.
 
 /**
- * A sorted tree rooted at ./tree contains immediate text, UTF-8 below
- * a subdirectory, a symlink, and invalid bytes in the excluded subtree.
- * Paging and suffix filtering must take place before reading contents.
+ * The tree includes a symlink and invalid UTF-8. Apply paging and
+ * suffix filters before reading any selected file.
  */
 module io.FileTree.
 
@@ -28,11 +26,12 @@ names(): Bool ->
         and all == files and absent == missing
         and pruned == ["tree/a/b.txt", "tree/a/x.bin", "tree/b.txt", "tree/δ.txt"]
         and partial == ["tree/b.txt", "tree/skip/bad.txt", "tree/δ.txt"]
-        and empty == [] and missing.code == NotFound and missing.path == "missing".
+        and empty == [] and missing.code == File.NotFound and missing.path == "missing".
 
 contents(): Bool ->
     when {
         Ok([b, d]) <- File.read_text_directory("./tree");
+        Ok([]) <- File.read_text_tree_excluding("empty", []);
         Ok([first, raw, other, last]) <- File.read_text_tree_excluding("./tree", ["skip"]);
         Ok([]) <- File.read_text_tree_matching("tree", [], [], [], 0, 1)
     } else {
@@ -51,7 +50,7 @@ page(): Bool ->
         _ -> false
     };
     first.path == "tree/a/b.txt" and first.contents == "one" and b.path == "tree/b.txt"
-        and d.path == "tree/δ.txt" and bad.code == InvalidPath and bad.path == "tree/skip/bad.txt".
+        and d.path == "tree/δ.txt" and bad.code == File.InvalidPath and bad.path == "tree/skip/bad.txt".
 
 /**
  * A regular root is a tree of one file. Directory pruning uses whole
@@ -68,5 +67,22 @@ roots(): Bool ->
     };
     file.path == "tree/a/b.txt" and file.contents == "one" and last.path == "tree/δ.txt".
 
+/**
+ * Preserve order, duplicates and the first error.
+ */
+requested(): Bool ->
+    when {
+        Ok([]) <- File.read_text_many([]);
+        Ok([last, first, again]) <- File.read_text_many(["tree/δ.txt", "tree/a/b.txt", "tree/δ.txt"]);
+        Err(missing) <- File.read_text_many(["tree/b.txt", "absent", "tree/skip/bad.txt"]);
+        Err(bad) <- File.read_text_many(["tree/skip/bad.txt", "absent"])
+    } else {
+        _ -> false
+    };
+    last.path == "tree/δ.txt" and last.contents == "δ" and last == again
+        and first.path == "tree/a/b.txt" and first.contents == "one"
+        and missing.code == File.NotFound and missing.path == "absent"
+        and bad.code == File.InvalidPath and bad.path == "tree/skip/bad.txt".
+
 pub main(): Bool ->
-    names() and contents() and page() and roots().
+    names() and contents() and page() and roots() and requested().

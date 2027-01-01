@@ -1,4 +1,11 @@
-import std.core.{Error, Result}.
+import std.collections.{List, Set}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, String, Unit}.
+import std.io.archive.Entry.{MAX_BYTES, MAX_ENTRIES}.
+import std.io.archive.{Entry, Fault, Gzip, Tar, Zip}.
+import std.io.{Directory, File, PathOrder}.
+import std.vm.{ByteBuilder, Bytes}.
 
 /**
  * Safe deterministic creation and extraction of release-owned archives.
@@ -30,21 +37,182 @@ pub struct ArchiveError includes Error {
     destination: String,
 }.
 
-/**
- * Creates a deterministic `.tar.gz` or `.zip` from a directory tree.
- * Entries are sorted, timestamps and ownership are normalized, executable
- * files retain executable mode, and links or special files are rejected.
- * The archive output must not already exist.
- *
- * On creation errors, `ArchiveError.archive` names the output archive and
- * `ArchiveError.destination` names the input source directory.
- */
-@compiler.intrinsic
-pub create(source: String, archive: String): Result[Unit, ArchiveError].
+struct Job {
+    archive: String,
+    destination: String,
+
+    impl {
+        /**
+         * Visit every directory entry, including links. A file-only walk would
+         * silently omit unsupported members. Keep sibling order independent of
+         * the order in which the host visits directories.
+         */
+        inventory(stack: List[Children], names: List[String], remaining: Int): Result[List[String], ArchiveError] ->
+            case stack {
+                [] -> Ok(PathOrder.sorted(names));
+                [batch | more] -> case batch.names {
+                    [] -> inventory(more, names, remaining);
+                    [path | siblings] ->
+                        let name = batch.prefix + filename(path, path.byte_size());
+                        when {
+                            true <- Entry.safe(name);
+                            true <- names.length() < MAX_ENTRIES;
+                            Ok(info) <- Directory.entry_info(path)
+                        } else {
+                            false -> Err(failure(UnsafeEntry, "Unsafe archive name or too many members"));
+                            _ -> Err(failure(IoFailure, "Cannot inspect source entry"))
+                        };
+                        let _add = names.push(name);
+                        let rest = [Children(siblings, batch.prefix) | more];
+                        if {
+                            info.directory ->
+                                when { Ok(children) <- Directory.entries(path) } else {
+                                    _ -> Err(failure(IoFailure, "Cannot list source directory"))
+                                };
+                                inventory([Children(children, name + "/") | rest], names, remaining);
+                            not info.regular -> Err(failure(UnsafeEntry, "Links and special files are not allowed"));
+                            info.size > remaining -> Err(failure(UnsafeEntry, "Archive size limit exceeded"));
+                            _ -> inventory(rest, names, remaining - info.size)
+                        }
+                }
+            }.
+
+        load(names: List[String], remaining: Int, entries: List[Entry]): Result[List[Entry], ArchiveError] ->
+            case names {
+                [] -> Ok(entries);
+                [name | more] ->
+                    let path = destination + "/" + name;
+                    when { Ok(info) <- Directory.entry_info(path) } else {
+                        _ -> Err(failure(IoFailure, "Cannot inspect archive member"))
+                    };
+                    if {
+                        info.directory ->
+                            let _add = entries.push(Entry(name, true, false, Bytes.from_list([])));
+                            load(more, remaining, entries);
+                        not info.regular -> Err(failure(UnsafeEntry, "Expected a regular file"));
+                        _ ->
+                            when {
+                                Ok(data) <- File.read_regular_bytes_bounded(path, remaining);
+                                Ok(executable) <- File.is_executable(path)
+                            } else { _ -> Err(failure(IoFailure, "Cannot read archive member")) };
+                            let _add = entries.push(Entry(name, false, executable, data));
+                            load(more, remaining - data.length(), entries)
+                    }
+            }.
+
+        publish(entries: List[Entry]): Bool ->
+            case entries {
+                [] -> true;
+                [entry | more] ->
+                    let path = destination + "/" + entry.name;
+                    when {
+                        true <- if {
+                            entry.directory -> Directory.create_all(path) == Ok(Unit);
+                            _ -> File.write_bytes_many([File.BytesWritePlan(path, entry.data)]) == Ok(Unit)
+                                and (not entry.executable or File.set_executable(path, true) == Ok(Unit))
+                        }
+                    } else { _ -> false };
+                    publish(more)
+            }.
+
+        failure(code: ArchiveErrorCode, message: String): ArchiveError ->
+            ArchiveError {code, message, archive: archive, destination: destination}.
+
+        check(): Result[Unit, ArchiveError] ->
+            if {
+                not archive.ends_with(".tar.gz") and not archive.ends_with(".zip") ->
+                    Err(failure(UnsupportedFormat, "Expected .tar.gz or .zip"));
+                _ -> Ok(Unit)
+            }.
+    }
+}.
+
+struct Children {
+    names: List[String],
+    prefix: String,
+}.
+
+filename(path: String, end: Int): String ->
+    if {
+        end == 0 or path.utf8_byte_at(end - 1) == 47 -> path.utf8_slice(end, path.byte_size() - end);
+        _ -> filename(path, end - 1)
+    }.
 
 /**
- * Extracts `.tar.gz` or `.zip` into a destination that must not yet exist.
- * Absolute paths, parent traversal, links, and special entries are rejected.
+ * Create a deterministic .tar.gz or .zip with sorted UTF-8 paths, fixed
+ * timestamps and executable permissions. Reject links and special files.
+ * The exclusive write protects any pre-existing archive. On failure,
+ * ArchiveError.archive names the output and destination names the source.
+ * Both the encoded and expanded contents are bounded to 256 MiB.
  */
-@compiler.intrinsic
-pub extract(archive: String, destination: String): Result[Unit, ArchiveError].
+pub create(source: String, archive: String): Result[Unit, ArchiveError] ->
+    let job = Job(archive, source);
+    when { Ok(_) <- job.check() } else { Err(issue) -> Err(issue) };
+    when {
+        Err(_) <- Directory.entry_info(archive);
+        Ok(root) <- Directory.entry_info(source);
+        true <- root.directory;
+        Ok(children) <- Directory.entries(source)
+    } else {
+        Ok(_) -> Err(job.failure(DestinationExists, "Archive already exists"));
+        false -> Err(job.failure(UnsafeEntry, "Expected a real directory"));
+        _ -> Err(job.failure(IoFailure, "Cannot read archive source"))
+    };
+    when {
+        Ok(names) <- job.inventory([Children(children, "")], [], MAX_BYTES);
+        Ok(entries) <- job.load(names, MAX_BYTES, [])
+    } else { Err(issue) -> Err(issue) };
+    let data = if {
+        archive.ends_with(".zip") -> Zip.encode(entries);
+        _ -> Gzip.encode(Tar.encode(entries, ByteBuilder()))
+    };
+    if {
+        data.length() > MAX_BYTES -> Err(job.failure(UnsafeEntry, "Archive size limit exceeded"));
+        _ -> case File.write_bytes_many([File.BytesWritePlan(archive, data)]) {
+            Ok(_) -> Ok(Unit);
+            Err(_) -> Err(job.failure(IoFailure, "Cannot publish archive"))
+        }
+    }.
+
+decode(data: Bytes, zip: Bool): Result[List[Entry], Fault] ->
+    when { false <- zip } else { _ -> Zip.decode(data) };
+    case Gzip.decode(data) { Some(raw) -> Tar.decode(raw); _ -> Err(Fault.INVALID) }.
+
+unique(entries: List[Entry], seen: Set[String]): Bool ->
+    case entries {
+        [] -> true;
+        [entry | more] ->
+            when { false <- seen.contains(entry.name) } else { _ -> false };
+            let _add = seen.add(entry.name);
+            unique(more, seen)
+    }.
+
+/**
+ * Validate the entire archive before claiming a fresh directory. Reject
+ * absolute names, traversal, links, duplicate paths and special files.
+ * Roll back only a directory successfully claimed by this operation.
+ */
+pub extract(archive: String, destination: String): Result[Unit, ArchiveError] ->
+    let job = Job(archive, destination);
+    when { Ok(_) <- job.check() } else { Err(issue) -> Err(issue) };
+    when { Err(_) <- Directory.entry_info(destination) } else {
+        _ -> Err(job.failure(DestinationExists, "Destination already exists"))
+    };
+    when { Ok(data) <- File.read_regular_bytes_bounded(archive, MAX_BYTES) } else {
+        _ -> Err(job.failure(IoFailure, "Cannot read archive"))
+    };
+    when {
+        Ok(entries) <- decode(data, archive.ends_with(".zip"));
+        true <- unique(entries, Set[String]())
+    } else {
+        Err(Fault.INVALID) -> Err(job.failure(InvalidArchive, "Invalid archive structure or checksum"));
+        _ -> Err(job.failure(UnsafeEntry, "Unsafe or duplicate archive entry"))
+    };
+    when { Ok(_) <- Directory.create_new(destination) } else {
+        _ -> Err(job.failure(IoFailure, "Cannot claim extraction directory"))
+    };
+    if {
+        job.publish(entries) -> Ok(Unit);
+        Directory.remove_all(destination) != Ok(Unit) -> Err(job.failure(IoFailure, "Cannot remove incomplete extraction"));
+        _ -> Err(job.failure(IoFailure, "Cannot publish archive member"))
+    }.

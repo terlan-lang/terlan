@@ -1,7 +1,6 @@
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.io.File.
-import std.io.File.{NotFound}.
 
 /**
  * Start with a nested tree, a link inside it to the retained directory
@@ -18,5 +17,5 @@ pub main(): Bool ->
     } else {
         _ -> false
     };
-    missing.code == NotFound and missing.path == "tree" and kept == "safe"
+    missing.code == File.NotFound and missing.path == "tree" and kept == "safe"
         and not File.exists("tree") and not File.exists("alias").

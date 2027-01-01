@@ -11,28 +11,42 @@ module frontend.lowering.BodyCache.
 
 pub struct BodyCache {
     #modules: Map[Int, Map[Int, LoweredBody]] = Map[Int, Map[Int, LoweredBody]](),
+    #reusable: Bool = true,
     count: Int = 0,
+
+    impl {
+        /**
+         * A changed calling convention invalidates every cached binding.
+         * The old instructions remain candidates for structural sharing once
+         * the replacement body has independently passed all checks.
+         */
+        pub storage_only(): BodyCache ->
+            BodyCache {#modules, count, #reusable: false}.
+
+        /**
+         * Assembly visits each address once. Only top-level bodies count
+         * toward replay statistics. Their nested callbacks travel with them.
+         */
+        pub add(address: {Int, Int}, body: LoweredBody): BodyCache ->
+            let {index, id} = address;
+            let modules = #modules;
+            let entries = case modules.get(index) {
+                Some(found) -> found;
+                None -> Map[Int, LoweredBody]()
+            };
+            let before = entries.size();
+            let _body = entries.put(id, body);
+            let _module = modules.put(index, entries);
+            BodyCache {#reusable, #modules: modules, count: count + (entries.size() - before)}.
+
+        pub get(address: {Int, Int}): Option[LoweredBody] ->
+            if { #reusable -> previous(address); _ -> None }.
+
+        pub previous(address: {Int, Int}): Option[LoweredBody] ->
+            let {index, id} = address;
+            case #modules.get(index) {
+                Some(entries) -> entries.get(id);
+                None -> None
+            }.
+    }
 }.
-
-pub (cache: BodyCache) get(address: {Int, Int}): Option[LoweredBody] ->
-    let {index, id} = address;
-    case cache.#modules.get(index) {
-        Some(entries) -> entries.get(id);
-        None -> None
-    }.
-
-/**
- * Assembly visits each address once. Only top-level bodies count
- * toward replay statistics. Their nested callbacks travel with them.
- */
-pub (cache: BodyCache) add(address: {Int, Int}, body: LoweredBody): BodyCache ->
-    let {index, id} = address;
-    let modules = cache.#modules;
-    let entries = case modules.get(index) {
-        Some(found) -> found;
-        None -> Map[Int, LoweredBody]()
-    };
-    let before = entries.size();
-    let _body = entries.put(id, body);
-    let _module = modules.put(index, entries);
-    cache {#modules: modules, count: cache.count + (entries.size() - before)}.

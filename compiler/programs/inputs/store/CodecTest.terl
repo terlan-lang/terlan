@@ -1,0 +1,67 @@
+import std.core.Option.{None, Some}.
+import std.vm.ActorStore.{ActorStore, Journal}.
+import std.vm.Bytes.
+import std.vm.binary.{Encoding, Reader}.
+
+module store.CodecTest.
+
+@test
+pub shared_binary_fields_consume_exactly_their_input(): Bool ->
+    let ids = Bytes.from_list([3, 251]).concat(Encoding.number(252)).concat(Encoding.number(65_536));
+    let bytes = ids.concat(Encoding.text("π")).concat(Bytes.from_list([1, 2, 4, 1])).concat(Encoding.number(-1));
+    when {
+        Some({[251, 252, 65_536], names}) <- Reader(bytes).ids();
+        Some({"π", addresses}) <- names.text();
+        Some({Some({2, 4}), slots}) <- addresses.address();
+        Some({Some(value), end}) <- slots.slot()
+    } else { _ -> false };
+    value == -1 and end.remaining() == 0 and end.number() == None.
+
+@test
+pub reject_overlong_numbers_truncation_and_invalid_text(): Bool ->
+    Reader(Bytes.from_list([252, 0, 251])).number() == None
+        and Reader(Bytes.from_list([253, 0, 0, 255, 255])).number() == None
+        and Reader(Bytes.from_list([254, 0, 0, 0, 0, 255, 255, 255, 255])).number() == None
+        and Reader(Bytes.from_list([254, 0])).number() == None
+        and Reader(Bytes.from_list([1, 255])).text() == None
+        and Reader(Bytes.from_list([1])).ids() == None.
+
+@test
+pub sealed_journal_retries_and_compaction_preserve_order(): Bool ->
+    let store = ActorStore("test", 42, 7, "Inventory", 1, local = true);
+    let initial = Bytes.from_utf8("state");
+    let addition = Bytes.from_utf8("add");
+    when {
+        true <- store.valid();
+        {Some(empty), 0} <- store.open(1);
+        Some(first) <- store.commit(empty, false, 252, initial, 1).snapshot;
+        {Some(base), 1} <- store.open(1, Some(first));
+        Some(next) <- store.commit(base, true, 65_536, addition, 1).snapshot;
+        {Some(log), 1} <- store.open(1, Some(next));
+        [{65_536, payload}] <- log.events;
+        true <- payload == addition and log.state == initial;
+        retry <- store.commit(log, true, 65_536, addition, 1);
+        true <- retry.accepted and retry.snapshot == None;
+        false <- store.commit(log, true, 65_536, initial, 1).accepted;
+        false <- store.commit(log, false, 65_535, initial, 1).accepted;
+        Some(compact) <- store.commit(log, false, 65_536, addition, 1).snapshot;
+        {Some(final_log), 1} <- store.open(1, Some(compact))
+    } else { _ -> false };
+    final_log.generation == 2 and final_log.sequence == 65_536 and final_log.events == [] and final_log.state == addition.
+
+@test
+pub identity_and_limits_fail_closed(): Bool ->
+    let store = ActorStore("test", 42, 7, "Item", 1, identity = Some("schema"), local = true);
+    let payload = Bytes.from_list([0, 255]);
+    when {
+        false <- store.commit(Journal(), true, 1, payload, 1).accepted;
+        false <- store.commit(Journal(), false, 1, payload, 0).accepted;
+        Some(snapshot) <- store.commit(Journal(), false, 1, payload, 1).snapshot;
+        {Some(_), 1} <- store.open(1, Some(snapshot));
+        {None, 0} <- store.open(0, Some(snapshot));
+        {None, 1} <- (store {child: 8}).open(1, Some(snapshot));
+        {None, 1} <- (store {identity: None}).open(1, Some(snapshot));
+        {None, 1} <- (store {version: 2}).open(1, Some(snapshot));
+        {None, 1} <- store.open(1, Some(snapshot.concat(payload)))
+    } else { _ -> false };
+    true.

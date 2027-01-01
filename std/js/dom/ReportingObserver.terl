@@ -20,31 +20,33 @@ module std.js.Dom.ReportingObserver.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver)
  */
-pub opaque type ReportingObserver.
+pub opaque type ReportingObserver {
+    impl {
+        /**
+         * The **`disconnect()`** method of the previously started observing from collecting reports.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/disconnect)
+         */
+        @compiler.intrinsic
+        pub disconnect(): Unit.
 
-/**
- * The **`disconnect()`** method of the previously started observing from collecting reports.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/disconnect)
- */
-@compiler.intrinsic
-pub (receiver: ReportingObserver) disconnect(): Unit.
+        /**
+         * The **`observe()`** method of the collecting reports in its report queue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/observe)
+         */
+        @compiler.intrinsic
+        pub observe(): Unit.
 
-/**
- * The **`observe()`** method of the collecting reports in its report queue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/observe)
- */
-@compiler.intrinsic
-pub (receiver: ReportingObserver) observe(): Unit.
-
-/**
- * The **`takeRecords()`** method of the in the observer's report queue, and empties the queue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/takeRecords)
- */
-@compiler.intrinsic
-pub (receiver: ReportingObserver) take_records(): ReportList.
+        /**
+         * The **`takeRecords()`** method of the in the observer's report queue, and empties the queue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReportingObserver/takeRecords)
+         */
+        @compiler.intrinsic
+        pub take_records(): ReportList.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

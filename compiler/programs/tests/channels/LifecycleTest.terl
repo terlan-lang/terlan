@@ -1,0 +1,246 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Task, Unit}.
+import std.http.WebSocket.{CloseFrame, Notification, TextFrame, Writable}.
+import std.http.{Sse, WebSocket}.
+import std.service.Context.
+import std.service.Context.{Deadline, RequestContext, Source}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Message, Process}.
+
+/**
+ * Observe the service callback through its public API. A final message
+ * after the owner resumes detects duplicate or out-of-order cleanup.
+ */
+module channels.LifecycleTest.
+
+admitted(): RequestContext ->
+    RequestContext("id", "wire", "/", "feed", "test", Some("forged"),
+        Source("channel", "feed", "test", 1), None, Some(Deadline(0))).
+
+struct Report {
+    recipient: Process[String],
+
+    impl {
+        record(label: String): Unit ->
+            let stage = if { Context.cancelled() -> "terminal"; _ -> "active" };
+            let value = case Context.current() {
+                Some(current) where current.request_id == "id" and current.actor_id != Some("forged")
+                    and current.deadline == Some(Deadline(0)) -> stage + "-" + label;
+                _ -> "missing"
+            };
+            recipient.send(Message.wrap[String](value)).
+
+        finished(expected: List[String]): Bool ->
+            _ <- recipient.send(Message.wrap[String]("resume"));
+            expect(expected.concat(["resume"])) and Context.current() == None and not Context.cancelled().
+
+        launch_child(): Process[Process[String]] ->
+            let child = Process.entry[Process[String]](9621).spawn();
+            _ <- child.send(Message.wrap[Process[String]](Process.current[String]()));
+            _ <- recipient.send(Process.receive[String]());
+            child.
+    }
+}.
+
+expect(events: List[String]): Bool ->
+    case events {
+        [] -> true;
+        [head | more] ->
+            let actual = Process.receive[String]().unwrap();
+            if { actual == head -> expect(more); _ -> false }
+    }.
+
+@test
+pub expired_admission_stays_live_until_drain(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = Sse.endpoint().producer(() ->
+        _ <- Process.timer(2).sleep();
+        _ <- report.record("pull");
+        None).callbacks(
+            () -> report.record("open"), (data: String) -> report.record(data), () -> report.record("tick"),
+            () ->
+                _ <- Process.timer(3).sleep();
+                report.record("drain"),
+            (reason: String) -> report.record(reason));
+    let result = endpoint.run_producer(admitted(), (_frame: String) -> Err("unexpected frame"));
+    result == Ok(Unit) and Deadline(0).expired() and Deadline(9223372036854775807).remaining_ns() > 0
+        and report.finished(["active-open", "active-pull", "terminal-drain"]).
+
+@test
+pub rejected_write_stops_demand_before_cleanup(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = Sse.endpoint().producer(() ->
+        _ <- report.record("pull");
+        Some(Sse.data("one"))).callbacks(
+            () -> Unit, (data: String) -> report.record(data), () -> Unit,
+            () -> report.record("drain"), (reason: String) -> report.record(reason));
+    let result = endpoint.run_producer(admitted(), (frame: String) ->
+        _ <- report.record(frame);
+        Err("reset"));
+    result == Err("reset") and report.finished(["active-pull", "active-one", "active-data: one\n\n", "terminal-reset"]).
+
+@test
+pub encoded_bytes_are_bounded_before_delivery(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = Sse.endpoint(1, 9).producer(() -> Some(Sse.data("π"))).callbacks(
+        () -> Unit, (data: String) -> report.record(data), () -> Unit,
+        () -> report.record("drain"), (_reason: String) -> report.record("cancel"));
+    let result = endpoint.run_producer(admitted(), (_frame: String) -> Err("late"));
+    result == Err("error[serve.sse.queue]: EventTooLarge") and report.finished(["terminal-cancel"]).
+
+@test
+pub no_callbacks_run_on_rejected_admission(): Bool ->
+    let report = Report(Process.current[String]());
+    let unready = Sse.endpoint().callbacks(() -> report.record("early"), (_data: String) -> Unit, () -> Unit,
+        () -> report.record("drain"), (_reason: String) -> report.record("cancel"));
+    let one = unready.producer(() -> None);
+    let two = one.producer(() -> None);
+    let write = (_data: String) -> Ok(Unit);
+    unready.run_producer(admitted(), write).is_err() and two.run_producer(admitted(), write).is_err()
+        and report.finished([]).
+
+read_notification(): Result[Notification, String] ->
+    case Process.receive[Int]().unwrap() {
+        1 -> Ok(TextFrame("text"));
+        2 -> Ok(Writable);
+        3 -> Ok(CloseFrame);
+        _ -> Err("transport")
+    }.
+
+@test
+pub writable_waits_for_inbound_and_close_owns_a_new_scope(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = WebSocket.endpoint().callbacks(
+        () ->
+            let me = Process.current[Int]();
+            _ <- me.send(Message.wrap[Int](1));
+            _ <- me.send(Message.wrap[Int](2));
+            me.send(Message.wrap[Int](3)),
+        (text: String) ->
+            _ <- Process.timer(2).sleep();
+            report.record(text),
+        () -> report.record("ready"),
+        () -> report.record("close"),
+        (reason: String) -> report.record(reason));
+    let result = endpoint.run_callbacks(admitted(), read_notification);
+    result == Ok(Unit) and report.finished(["active-text", "active-ready", "terminal-close"]).
+
+@test
+pub terminal_failure_never_reenters_cleanup(): Bool ->
+    let report = Report(Process.current[String]());
+    let result = admitted().run_channel[Int](() -> Ok(8),
+        () ->
+            _ <- report.record("drain");
+            Process.exit_reason(83).fail(),
+        (_reason: String) -> report.record("second"));
+    result == Err("channel cleanup failed") and report.finished(["terminal-drain"]).
+
+@test
+pub cancelled_flag_belongs_to_the_scope_not_the_snapshot(): Bool ->
+    let report = Report(Process.current[String]());
+    let result = admitted().run_channel[Bool](() -> Ok(not Context.cancelled()),
+        () ->
+            when { Some(context) <- Context.current() } else { _ -> report.record("missing") };
+            let inner = Context.run[Bool](context, () -> Context.cancelled());
+            let task = Task.spawn(() ->
+                _ <- Process.timer(1).sleep();
+                Context.cancelled());
+            if {
+                inner == Some(false) and task.result() == Ok(true) -> report.record("restored");
+                _ -> report.record("wrong")
+            },
+        (reason: String) -> report.record(reason));
+    result == Ok(true) and report.finished(["terminal-restored"]).
+
+struct Client implements ActorMessage {
+    parent: Process[Process[Int]],
+    events: Process[String],
+}.
+
+pub spawn_9620(): Unit ->
+    let client = Process.receive[Client]().unwrap();
+    let report = Report(client.events);
+    let endpoint = WebSocket.endpoint().callbacks(
+        () -> client.parent.send(Message.wrap[Process[Int]](Process.current[Int]())),
+        (data: String) -> report.record(data),
+        () -> report.record("late"),
+        () -> report.record("close"),
+        (_reason: String) -> report.record("cancel"));
+    let result = endpoint.run_callbacks(admitted(), read_notification);
+    if {
+        result == Err("channel actor stopped") -> client.events.send(Message.wrap[String]("returned"));
+        _ -> client.events.send(Message.wrap[String]("wrong"))
+    }.
+
+@test
+pub cancelling_a_suspended_channel_discards_late_frames(): Bool ->
+    let owner = Process.entry[Client](9620).spawn();
+    let report = Report(Process.current[String]());
+    _ <- owner.send(Message.wrap[Client](Client(Process.current[Process[Int]](), report.recipient)));
+    let channel = Process.receive[Process[Int]]().unwrap();
+    let watch = channel.monitor();
+    _ <- channel.cancel();
+    _ <- channel.cancel();
+    _ <- channel.send(Message.wrap[Int](1));
+    when { Err(PeerDown) <- watch.receive_reply[Int](3, (n: Int) -> true) } else { _ -> false };
+    expect(["terminal-cancel", "returned"]) and report.finished([]).
+
+pub spawn_9621(): Unit ->
+    let owner = Process.receive[Process[String]]().unwrap();
+    _ <- Report(owner).record("child");
+    let _waiting = Process.receive[Process[String]]();
+    Unit.
+
+retired(peer: Process[Process[String]]): Bool ->
+    let watch = peer.monitor();
+    case watch.receive_reply[Int](3, (v: Int) -> true) {
+        Err(PeerDown) -> true;
+        _ -> false
+    }.
+
+@test
+pub both_channel_trees_retire_their_blocked_children(): Bool ->
+    let caller = Process.current[Process[Process[String]]]();
+    let report = Report(Process.current[String]());
+    let result = admitted().run_channel[Process[Process[String]]](() -> Ok(report.launch_child()),
+        () -> caller.send(Message.wrap[Process[Process[String]]](report.launch_child())),
+        (reason: String) -> report.record(reason));
+    when { Ok(active) <- result } else { _ -> false };
+    when { true <- expect(["active-child", "terminal-child"]) } else { _ -> false };
+    let cleanup = Process.receive[Process[Process[String]]]().unwrap();
+    retired(active) and retired(cleanup) and report.finished([]).
+
+@test
+pub only_acknowledged_writes_grant_more_demand(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = Sse.endpoint(1, 10).producer(() ->
+        _ <- report.record("pull");
+        case Process.receive[Int]().unwrap() {
+            1 -> Some(Sse.data("π"));
+            _ -> None
+        }).callbacks(
+            () ->
+                let me = Process.current[Int]();
+                _ <- me.send(Message.wrap[Int](1));
+                me.send(Message.wrap[Int](0)),
+            (data: String) -> report.record(data), () -> report.record("tick"),
+            () -> report.record("drain"), (reason: String) -> report.record(reason));
+    let result = endpoint.run_producer(admitted(), (frame: String) ->
+        _ <- Process.timer(2).sleep();
+        _ <- report.record(frame);
+        Ok(Unit));
+    result == Ok(Unit) and report.finished(["active-pull", "active-π", "active-data: π\n\n",
+        "active-pull", "terminal-drain"]).
+
+@test
+pub rejected_or_oversized_input_never_reaches_inbound(): Bool ->
+    let report = Report(Process.current[String]());
+    let endpoint = WebSocket.endpoint(1, 1).callbacks(() -> Unit,
+        (data: String) -> report.record(data), () -> report.record("ready"),
+        () -> report.record("close"), (reason: String) -> report.record(reason));
+    let oversized = endpoint.run_callbacks(admitted(), () -> Ok(TextFrame("π")));
+    let reset = endpoint.run_callbacks(admitted(), () -> Err("reset"));
+    oversized == Err("WebSocket frame too large") and reset == Err("reset")
+        and report.finished(["terminal-WebSocket frame too large", "terminal-reset"]).

@@ -1,11 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{Failure}.
-import frontend.packages.Manifest.
-import frontend.packages.Paths.
-import frontend.packages.SourceRoot.
+import frontend.packages.Checkout.{Checkout, resolve}.
+import frontend.packages.Dependency.{Dependency, Local, Pinned}.
+import frontend.packages.{GitPin, Manifest, Paths, ServiceSettings, SourceRoot}.
 import frontend.syntax.Syntax.{Limits}.
 import std.collections.{List, Set}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.{Directory, File}.
 
@@ -18,7 +18,51 @@ module frontend.packages.Discovery.
 pub struct Plan {
     libraries: List[SourceRoot],
     application: List[SourceRoot],
+    service: ServiceSettings = ServiceSettings(),
+
+    impl {
+        /**
+         * Resolve the exact pin only when the driver enabled SQL. A verifier
+         * from a dependency cannot override the application's service policy.
+         */
+        pub for_sql(enabled: Bool): Plan ->
+            if {
+                enabled -> Plan(authorize(libraries, libraries, []), authorize(application, libraries, []), service);
+                _ -> Plan(libraries, application, service)
+            }.
+
+        /**
+         * Runtime sources are libraries and cannot add application entries.
+         */
+        pub with_runtime(runtime: Option[String]): Plan ->
+            let selected_roots = case runtime {
+                None -> libraries;
+                Some(root) -> [SourceRoot(root, Some("vm")) | libraries]
+            };
+            Plan(selected_roots, application, service).
+    }
 }.
+
+selected(libraries: List[SourceRoot], pin: GitPin): Option[Checkout] ->
+    case libraries {
+        [] -> None;
+        [root | more] -> case root.checkout {
+            Some(cache) where cache.locked.pin == pin -> Some(cache);
+            _ -> selected(more, pin)
+        }
+    }.
+
+authorize(items: List[SourceRoot], libraries: List[SourceRoot], output: List[SourceRoot]): List[SourceRoot] ->
+    case items {
+        [] -> output;
+        [root | more] ->
+            let checkout = case root.sql_verifier {
+                Some(pin) -> selected(libraries, pin);
+                None -> None
+            };
+            let _root = output.push(root {sql_checkout: checkout});
+            authorize(more, libraries, output)
+    }.
 
 struct Graph {
     visited: Set[String],
@@ -26,79 +70,112 @@ struct Graph {
     // providers after all packages have been read.
     identities: Set[{String, String}],
     libraries: List[SourceRoot],
+
+    impl {
+        visit(dir: String, active: Set[String], limits: Limits, checkout: Option[Checkout]): Result[Graph, Failure] ->
+            let path = Paths.join(dir, "terlan.toml");
+            if {
+                active.contains(path) -> Err(Failure(path, DiagnosticCode.PACKAGE_CYCLE));
+                visited.contains(path) -> Ok(Graph {visited, identities, libraries});
+                path.byte_size() > 4096 or active.size() >= 32 or identities.size() >= 128 ->
+                    Err(Failure(path, DiagnosticCode.PACKAGE_LIMIT));
+                _ -> when {
+                    Ok(manifest) <- read(path, limits, checkout);
+                    true <- case checkout {
+                        None -> true;
+                        Some(cache) -> manifest.name == cache.locked.name and manifest.dependencies.is_empty()
+                    };
+                    false <- identities.contains({manifest.namespace, manifest.name})
+                } else {
+                    Err(issue) -> Err(issue);
+                    _ -> Err(Failure(path, DiagnosticCode.PACKAGE_CONFLICT))
+                };
+                let names = identities;
+                let _claim = names.add({manifest.namespace, manifest.name});
+                let _parent = active.add(path);
+                let next = Graph {visited, identities: names, libraries};
+                when {
+                    Ok(linked) <- next.dependencies(dir, manifest.dependencies, active, limits)
+                } else { Err(issue) };
+                let seen = linked.visited;
+                let _visit = seen.add(path);
+                Ok(Graph {visited: seen, identities: linked.identities,
+                    libraries: roots(dir, manifest.namespace, manifest.roots, linked.libraries, manifest.sql_verifier, checkout)})
+            }.
+
+        dependencies(dir: String, edges: List[Dependency], active: Set[String], limits: Limits): Result[Graph, Failure] ->
+            case edges {
+                [] -> Ok(Graph {visited, identities, libraries});
+                [edge | more] ->
+                    let result = case edge {
+                        Local(_, path) -> visit(Paths.normalize(Paths.join(dir, path)), active, limits, None);
+                        Pinned(pin) -> case resolve(dir, pin) {
+                            Ok(cache) -> visit(cache.path, active, limits, Some(cache));
+                            Err(issue) -> Err(issue)
+                        }
+                    };
+                    case result {
+                        Err(issue) -> Err(issue);
+                        Ok(next) -> next.dependencies(dir, more, active, limits)
+                    }
+            }.
+    }
 }.
 
-roots(dir: String, namespace: String, paths: List[String], output: List[SourceRoot]): List[SourceRoot] ->
+roots(dir: String, namespace: String, paths: List[String], output: List[SourceRoot], verifier: Option[GitPin], checkout: Option[Checkout] = None): List[SourceRoot] ->
     case paths {
         [] -> output;
         [path | more] ->
-            let _root = output.push(SourceRoot(Paths.normalize(Paths.join(dir, path)), Some(namespace)));
-            roots(dir, namespace, more, output)
+            let _root = output.push(SourceRoot(Paths.normalize(Paths.join(dir, path)), Some(namespace), checkout = checkout, sql_verifier = verifier));
+            roots(dir, namespace, more, output, verifier, checkout)
     }.
 
-tests(files: List[String], application: List[SourceRoot]): List[SourceRoot] ->
+tests(files: List[String], application: List[SourceRoot], verifier: Option[GitPin]): List[SourceRoot] ->
     case files {
         [] -> application;
         [file | more] -> if {
             file == "tests" or file.ends_with("/tests") ->
-                let _tests = application.push(SourceRoot(file, None));
+                let _tests = application.push(SourceRoot(file, None, sql_verifier = verifier));
                 application;
-            _ -> tests(more, application)
+            _ -> tests(more, application, verifier)
         }
     }.
 
-read(path: String, limits: Limits): Result[Manifest, Failure] ->
+read(path: String, limits: Limits, checkout: Option[Checkout] = None): Result[Manifest, Failure] ->
     let size = if { limits.bytes < 65536 -> limits.bytes; _ -> 65536 };
     case File.read_text_bounded(path, size) {
         Err(_) -> Err(Failure(path, DiagnosticCode.PACKAGE_READ));
-        Ok(text) -> Manifest.parse(path, text)
+        Ok(text) ->
+            let verified = case checkout { Some(cache) -> cache.matches(path, text); None -> true };
+            when { true <- verified } else { _ -> Err(Failure(path, DiagnosticCode.PACKAGE_CHECKOUT)) };
+            Manifest.parse(path, text)
     }.
 
-(graph: Graph) visit(dir: String, active: Set[String], limits: Limits): Result[Graph, Failure] ->
-    let path = Paths.join(dir, "terlan.toml");
-    if {
-        active.contains(path) -> Err(Failure(path, DiagnosticCode.PACKAGE_CYCLE));
-        graph.visited.contains(path) -> Ok(graph);
-        path.byte_size() > 4096 or active.size() >= 32 or graph.identities.size() >= 128 ->
-            Err(Failure(path, DiagnosticCode.PACKAGE_LIMIT));
-        _ -> when {
-            Ok(manifest) <- read(path, limits);
-            false <- graph.identities.contains({manifest.namespace, manifest.name})
-        } else {
-            Err(issue) -> Err(issue);
-            _ -> Err(Failure(path, DiagnosticCode.PACKAGE_CONFLICT))
-        };
-        let names = graph.identities;
-        let _claim = names.add({manifest.namespace, manifest.name});
-        let _parent = active.add(path);
-        let next = Graph {visited: graph.visited, identities: names, libraries: graph.libraries};
-        when {
-            Ok(linked) <- next.dependencies(dir, manifest.dependencies, active, limits)
-        } else {
-            Err(issue) -> Err(issue)
-        };
-        let seen = linked.visited;
-        let _visit = seen.add(path);
-        Ok(Graph {visited: seen, identities: linked.identities,
-            libraries: roots(dir, manifest.namespace, manifest.roots, linked.libraries)})
+/**
+ * Resolve explicit test files relative to the owning manifest. Never mix
+ * a second package, a directory walk or an arbitrary source root into a
+ * filtered suite. Keep the same SQL verifier as the full test directory.
+ */
+selected_tests(dir: String, files: List[String], verifier: Option[GitPin], seen: Set[String],
+    application: List[SourceRoot]): Result[List[SourceRoot], Failure] ->
+    case files {
+        [] -> Ok(application);
+        [path | more] ->
+            when {
+                true <- path.starts_with("tests/") and path.ends_with(".terl");
+                true <- Paths.local(path) and Paths.normalize(path) == path;
+                false <- seen.contains(path)
+            } else { _ -> Err(Failure(path, DiagnosticCode.MANIFEST_UNSUPPORTED)) };
+            let _seen = seen.add(path);
+            let _root = application.push(SourceRoot(Paths.join(dir, path), None, sql_verifier = verifier));
+            selected_tests(dir, more, verifier, seen, application)
     }.
 
-(graph: Graph) dependencies(dir: String, edges: List[String], active: Set[String], limits: Limits): Result[Graph, Failure] ->
-    case edges {
-        [] -> Ok(graph);
-        [path | more] -> case graph.visit(Paths.normalize(Paths.join(dir, path)), active, limits) {
-            Err(issue) -> Err(issue);
-            Ok(next) -> next.dependencies(dir, more, active, limits)
-        }
-    }.
-
-project(dir: String, testing: Bool, limits: Limits): Result[Plan, Failure] ->
+project(dir: String, testing: Bool, limits: Limits, files: List[String]): Result[Plan, Failure] ->
     let path = Paths.join(dir, "terlan.toml");
     when {
         Ok(manifest) <- read(path, limits)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     let active = Set[String]();
     let _root = active.add(path);
     let names = Set[{String, String}]();
@@ -106,15 +183,19 @@ project(dir: String, testing: Bool, limits: Limits): Result[Plan, Failure] ->
     let graph = Graph {visited: Set[String](), identities: names, libraries: []};
     when {
         Ok(linked) <- graph.dependencies(dir, manifest.dependencies, active, limits)
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    let application = roots(dir, manifest.namespace, manifest.roots, []);
+    } else { Err(issue) };
+    let application = roots(dir, manifest.namespace, manifest.roots, [], manifest.sql_verifier);
     if {
-        not testing -> Ok(Plan {libraries: linked.libraries, application: application});
+        not testing -> Ok(Plan {service: manifest.service, libraries: linked.libraries, application: application});
+        // The package is visible to the selected files. Tests declared
+        // alongside its implementation are outside this selection.
+        not files.is_empty() -> case selected_tests(dir, files, manifest.sql_verifier, Set[String](), []) {
+            Err(issue) -> Err(issue);
+            Ok(selected) -> Ok(Plan {service: manifest.service, libraries: linked.libraries.concat(application), application: selected})
+        };
         _ -> case Directory.entries(dir) {
             Err(_) -> Err(Failure(dir, DiagnosticCode.PACKAGE_ROOT));
-            Ok(files) -> Ok(Plan {libraries: linked.libraries, application: tests(files, application)})
+            Ok(files) -> Ok(Plan {service: manifest.service, libraries: linked.libraries, application: tests(files, application, manifest.sql_verifier)})
         }
     }.
 
@@ -136,8 +217,10 @@ raw(paths: List[String], application: List[SourceRoot]): Result[Plan, Failure] -
 pub plan(paths: List[String], testing: Bool, limits: Limits): Result[Plan, Failure] ->
     case paths {
         [path] -> if {
-            manifest(path) -> project(Paths.directory(path), testing, limits);
+            manifest(path) -> project(Paths.directory(path), testing, limits, []);
             _ -> Ok(Plan {libraries: [], application: [SourceRoot(path, None)]})
         };
+        [path | files] where testing and (path == "terlan.toml" or path.ends_with("/terlan.toml")) ->
+            project(Paths.directory(path), true, limits, files);
         _ -> raw(paths, [])
     }.

@@ -17,20 +17,22 @@ module std.js.Dom.FileSystem.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystem)
  */
-pub opaque type FileSystem.
+pub opaque type FileSystem {
+    impl {
+        /**
+         * The read-only **`name`** property of the string is unique among all file systems currently exposed by the File and Directory Entries API.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystem/name)
+         */
+        @compiler.intrinsic
+        pub name(): std.js.String.JsString.
 
-/**
- * The read-only **`name`** property of the string is unique among all file systems currently exposed by the File and Directory Entries API.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystem/name)
- */
-@compiler.intrinsic
-pub (receiver: FileSystem) name(): std.js.String.JsString.
-
-/**
- * The read-only **`root`** property of the object representing the root directory of the file system, for use with the File and Directory Entries API.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystem/root)
- */
-@compiler.intrinsic
-pub (receiver: FileSystem) root(): std.js.Dom.FileSystemDirectoryEntry.
+        /**
+         * The read-only **`root`** property of the object representing the root directory of the file system, for use with the File and Directory Entries API.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystem/root)
+         */
+        @compiler.intrinsic
+        pub root(): std.js.Dom.FileSystemDirectoryEntry.
+    }
+}.

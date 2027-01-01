@@ -1,12 +1,13 @@
-import frontend.lexing.Lexer.
-import frontend.linking.Declarations.{Data, Definition, Layout, Signature, Slot, binder, constructor_slots, inline_union, outer_name}.
+import frontend.lexing.{Lexer, TextLiteral}.
+import frontend.linking.Declarations.{ConstructorInput, Data, Definition, Field, Layout, Signature, Slot, binder, constructor_slots, inline_union, outer_name, parameter_arity}.
 import frontend.linking.Modules.{Source, lookup}.
+import frontend.linking.Owner.{Owner as LinkedOwner}.
 import frontend.linking.Scopes.{Scope, member}.
 import frontend.parsing.Forms.
 import frontend.syntax.Document.{Document, integer}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Syntax.{Token, primitive}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.Syntax.{Node, Token, primitive}.
+import frontend.syntax.Tag.
 import frontend.typing.FieldOrder.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -21,6 +22,9 @@ import vm.executable.Provider.{Provider}.
  */
 module frontend.typing.ValueTypes.
 
+/** Expose the linker's declaration identity to consumers of typed values. */
+pub type Owner = LinkedOwner.
+
 pub struct Context {
     sources: List[Source],
     current: Int,
@@ -28,18 +32,102 @@ pub struct Context {
     layouts: Map[{Int, Int}, Layout],
     variables: Map[Int, ValueType] = Map[Int, ValueType](),
     expanding: List[Owner] = [],
-}.
+    layout_bounds: Bool = true, // Conservative until every imported scope is linked.,
 
-pub (context: Context) with_variables(bindings: Map[Int, ValueType]): Context ->
-    context {variables: bindings}.
+    impl {
+        pub can_construct_fields(target: Owner): Bool ->
+            let source = sources[target.module_id];
+            target.module_id == current or case source.definitions.get(target.symbol) {
+                Some(entries) -> derived_group(entries, source.doc.tree.nodes[source.doc.tree.nodes[target.declaration].first].anchor,
+                    target.declaration, false);
+                None -> false
+            }.
+
+        pub layout(target: Owner): Option[Layout] ->
+            let key = {target.module_id, target.declaration};
+            layouts.get(key).
+
+        pub inline_type(item: ValueType): Bool ->
+            case item.owner {
+                Some(target) where target.symbol == 0 ->
+                    not target.projected.is_empty() or sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION;
+                _ -> false
+            }.
+
+        pub union_data(target: Owner): Option[Data] ->
+            let source = sources[target.module_id];
+            case source.data.get(target.declaration) {
+                None where not target.projected.is_empty() or source.doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION ->
+                    Some(inline_union(source.doc, target.declaration, target.projected));
+                found -> found
+            }.
+
+        /**
+         * A concrete variant owns its payload slots. An update keeps the
+         * tag from the source value and cannot construct a different case.
+         * A union has no single owner layout, even with common field names.
+         */
+        pub record_size(item: ValueType, update: Bool = false): Option[Int] ->
+            if {
+                not item.labels().is_empty() -> Some(item.labels().length());
+                _ -> when {
+                    Some(target) <- item.owner;
+                    source <- sources[target.module_id];
+                    Some(data) <- source.data.get(target.declaration);
+                    true <- if {
+                        update -> data.tagged or source.doc.tree.nodes[target.declaration].kind == Kind.STRUCTURE;
+                        _ -> not data.tagged
+                    }
+                } else {
+                    _ -> None
+                };
+                case layout(target) {
+                    _ where data.tagged -> Some(data.members.length());
+                    Some(layout) -> Some(layout.slots.size());
+                    None -> Some(data.fields.size())
+                }
+            }.
+
+        pub hidden_field(item: ValueType, name: Token): Option[String] ->
+            when {
+                Some(origin) <- private_origin(item, name);
+                true <- origin != current
+            } else { _ -> None };
+            Some(sources[current].doc.text.utf8_slice(name.start, name.stop - name.start)).
+
+        /** Use the declaring slot even when storage is inherited by a local type. */
+        pub private_origin(subject: ValueType, name: Token): Option[Int] ->
+            when {
+                Some(target) <- subject.owner;
+                source <- sources[target.module_id];
+                Some(data) <- source.data.get(target.declaration)
+            } else { _ -> None };
+            let text = sources[current].doc.text;
+            case layout(target) {
+                Some(layout) -> when {
+                    Some(slot) <- layout_field(layout, text, name);
+                    true <- slot.field.private
+                } else { _ -> None };
+                let {origin, _} = slot.origin;
+                Some(origin);
+                None -> when {
+                    Some(field) <- direct_field(source, data, text, name);
+                    true <- field.private
+                } else { _ -> None };
+                Some(target.module_id)
+            }.
+
+        pub with_variables(bindings: Map[Int, ValueType]): Context ->
+            Context {sources, current, scopes, layouts, variables: bindings, expanding, layout_bounds}.
+    }
+}.
 
 /**
  * A union arm can be a bare name. Parameter and argument annotations
  * wrap the same name in one more node. Qualified paths and applications
  * must never capture a type variable by their first segment.
  */
-simple_name(doc: Document, id: Int): Bool ->
-    let node = doc.tree.nodes[id];
+simple_name(doc: Document, id: Int, node: Node): Bool ->
     node.kind == Kind.TYPE_NAME or (node.first == id - 1 and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME).
 
 /**
@@ -54,14 +142,14 @@ pub variable(context: Context, item: ValueType): Option[{Int, Int}] ->
                     Some({item.module_id, item.node});
             _ -> None
         };
-        item.receiver_parameter or context.sources[item.module_id].doc.tree.nodes[item.node].kind == Kind.GENERIC ->
+        item.receiver_parameter() or context.sources[item.module_id].doc.tree.nodes[item.node].kind == Kind.GENERIC ->
             Some({item.module_id, item.node});
         item.module_id != context.current or context.variables.is_empty() -> None;
         _ ->
             let doc = context.sources[item.module_id].doc;
             let node = doc.tree.nodes[item.node];
             let slot = if {
-                simple_name(doc, item.node) -> context.variables.get(node.anchor.symbol);
+                simple_name(doc, item.node, node) -> context.variables.get(node.anchor.symbol);
                 _ -> None
             };
             case slot {
@@ -70,36 +158,17 @@ pub variable(context: Context, item: ValueType): Option[{Int, Int}] ->
             }
     }.
 
-pub struct Owner {
-    declaration: Int,
-    module_id: Int,
-    symbol: Int,
-    projected: List[Int] = [], // Member annotations selected from sibling record alternatives.
-}.
-
 /**
- * Derived constructors reuse the struct's name token. A written constructor
- * has its own declaration token, even with the same spelling and arity.
- * Importers may only construct the public layout in the former case.
+ * An impl constructor borrows the struct's name token, just as a derived
+ * constructor does. Only the derived group exposes the public layout.
+ * Keep the token check for unrelated declarations with the same name.
  */
 derived_group(entries: List[Definition], name: Token, declaration: Int, visible: Bool): Bool ->
     case entries {
         [] -> visible;
-        [entry | more] -> entry.name == name and derived_group(more, name, declaration,
-            visible or (entry.node == declaration and entry.exported))
+        [entry | more] -> not entry.explicit_constructor and entry.name == name
+            and derived_group(more, name, declaration, visible or (entry.node == declaration and entry.exported))
     }.
-
-pub (context: Context) can_construct_fields(target: Owner): Bool ->
-    let source = context.sources[target.module_id];
-    target.module_id == context.current or case source.definitions.get(target.symbol) {
-        Some(entries) -> derived_group(entries, source.doc.tree.nodes[source.doc.tree.nodes[target.declaration].first].anchor,
-            target.declaration, false);
-        None -> false
-    }.
-
-pub (context: Context) layout(target: Owner): Option[Layout] ->
-    let key = {target.module_id, target.declaration};
-    context.layouts.get(key).
 
 /** Keep each symbolic size in its declaring arena, even across imports. */
 pub type KnownWidth(length: Int).
@@ -110,18 +179,65 @@ pub type FixedArray(width: Width, element: ValueType).
 pub type WidthArgument(width: Width).
 pub type ArrayInfo = FixedArray | WidthArgument.
 
+/**
+ * Most facts need only their origin and nominal bindings. Store the
+ * payload of a structural, callable or array type only on that form.
+ * A receiver binder can travel with any of these through substitution.
+ */
+pub type Plain. // A named type or a bound variable.
+pub type Absent. // A generic slot omitted by this union arm.
+pub type Product(labels: List[Int], components: List[Option[ValueType]]).
+pub type Callable(signature: List[ValueType], effects: List[ValueType]).
+// Only a directly bound method retains the source of its receiver.
+// Passing it through a structural function parameter erases this evidence.
+pub type BoundMethod(signature: List[ValueType], receiver: ValueType, origin: Int, selector: Int).
+pub type Indexed(info: ArrayInfo).
+// Only a receiver binder needs to retain its lexical identity outside the method.
+pub type ReceiverParameter(underlying: TypeForm).
+pub type TypeForm = Plain | Absent | Product | Callable | BoundMethod | Indexed | ReceiverParameter.
+
 pub struct ValueType {
     module_id: Int,
     node: Int,
     owner: Option[Owner] = None,
     bindings: Map[Int, ValueType] = Map[Int, ValueType](),
-    labels: List[Int] = [],
-    components: List[Option[ValueType]] = [],
-    signature: List[ValueType] = [],
-    effects: List[ValueType] = [], // Linked effects of a callable, separate from positional parameters.
-    absent: Bool = false,
-    receiver_parameter: Bool = false, // Retain a method binder after leaving its lexical scope.
-    fixed: Option[ArrayInfo] = None, // Keep a width argument distinct from a type.
+    form: TypeForm = Plain,
+
+    impl {
+        pub receiver_parameter(): Bool ->
+            case form { ReceiverParameter(_) -> true; _ -> false }.
+
+        pub representation(): TypeForm ->
+            case form { ReceiverParameter(inner) -> inner; _ -> form }.
+
+        pub as_receiver_parameter(): ValueType ->
+            ValueType(module_id, node, owner, bindings, ReceiverParameter(representation())).
+
+        pub with_form(next: TypeForm): ValueType ->
+            ValueType(module_id, node, owner, bindings, if { receiver_parameter() -> ReceiverParameter(next); _ -> next }).
+
+        pub absent(): Bool -> representation() == Absent.
+
+        pub components(): List[Option[ValueType]] ->
+            case representation() { Product(_, parts) -> parts; _ -> [] }.
+
+        pub labels(): List[Int] ->
+            case representation() { Product(names, _) -> names; _ -> [] }.
+
+        pub signature(): List[ValueType] ->
+            case representation() { Callable(parts, _) -> parts; BoundMethod(parts, _, _, _) -> parts; _ -> [] }.
+
+        pub effects(): List[ValueType] ->
+            case representation() { Callable(_, row) -> row; _ -> [] }.
+
+        pub fixed(): Option[ArrayInfo] ->
+            case representation() { Indexed(info) -> Some(info); _ -> None }.
+
+        pub open_collection(context: Context): Bool ->
+            let syntax = context.sources[module_id].doc.tree.nodes[node];
+            owner != None and bindings.is_empty() and
+                (syntax.kind == Kind.APPLY or (syntax.kind == Kind.LIST and syntax.first == node)).
+    }
 }.
 
 /**
@@ -129,26 +245,14 @@ pub struct ValueType {
  * until an argument or a contextual result constrains the receiver.
  */
 pub absent_parameter(origin: Int, id: Int): ValueType ->
-    ValueType(origin, id, absent = true).
-
-data_owner(source: Source, group: List[Definition], origin: Int, index: Int, symbol: Int): Option[Owner] ->
-    case group {
-        [] -> None;
-        [item | more] ->
-            let kind = source.doc.tree.nodes[item.node].kind;
-            if {
-                (item.exported or index == origin) and (kind == Kind.STRUCTURE or kind == Kind.ALIAS or kind == Kind.TRAIT_DECL) ->
-                    Some(Owner {declaration: item.node, module_id: index, symbol, projected: []});
-                _ -> data_owner(source, more, origin, index, symbol)
-            }
-    }.
+    ValueType(origin, id, form = Absent).
 
 declared(context: Context, origin: Int, index: Int, symbol: Int): Option[Owner] ->
     resolve_alias(context, origin, index, symbol, 0).
 
 resolve_alias(context: Context, origin: Int, index: Int, symbol: Int, depth: Int): Option[Owner] ->
     let source = context.sources[index];
-    let resolved = definition_owner(source, origin, index, symbol);
+    let resolved = source.definition_owner(origin, index, symbol);
     case resolved {
         None -> None;
         Some(_) where depth > source.doc.tree.limits.depth -> None;
@@ -160,9 +264,9 @@ resolve_alias(context: Context, origin: Int, index: Int, symbol: Int, depth: Int
             None ->
                 let doc = source.doc;
                 let node = doc.tree.nodes[target.declaration];
+                when { true <- node.has_named_target(doc.tree.nodes, target.declaration) } else { resolved };
                 if {
-                    node.kind == Kind.ALIAS and node.start == node.anchor.start and node.first + 2 == target.declaration
-                        and doc.tree.nodes[target.declaration - 1].kind == Kind.TYPE_NAME ->
+                    node.first + 2 == target.declaration ->
                         let name = doc.tree.nodes[target.declaration - 1].anchor;
                         case lookup_owner(context, index, name.symbol, depth + 1) {
                             None where not source.definitions.contains_key(name.symbol)
@@ -171,20 +275,19 @@ resolve_alias(context: Context, origin: Int, index: Int, symbol: Int, depth: Int
                                 resolved;
                             other -> other
                         };
+                    // A two-part alias uses an imported module name.
+                    // Longer paths were linked as dependencies above.
+                    doc.tree.nodes[target.declaration - 2].kind == Kind.TYPE_NAME ->
+                        let qualifier = doc.tree.nodes[target.declaration - 2].anchor;
+                        let name = doc.tree.nodes[target.declaration - 1].anchor;
+                        when {
+                            Some(binding) <- context.scopes[index].names.get(qualifier.symbol);
+                            true <- binding.qualified;
+                            Ok(key) <- member(doc.text, name, context.sources[binding.target])
+                        } else { _ -> None };
+                        resolve_alias(context, index, binding.target, key, depth + 1);
                     _ -> resolved
                 }
-        }
-    }.
-
-definition_owner(source: Source, origin: Int, index: Int, symbol: Int): Option[Owner] ->
-    if {
-        source.provider != Provider.ORDINARY and source.provider != Provider.NUMBER
-            and source.provider != Provider.LIST and source.provider != Provider.UNIT and source.provider != Provider.RANGE
-            and source.doc.tree.nodes[source.declaration - 1].anchor.symbol == symbol ->
-            Some(Owner {declaration: source.declaration, module_id: index, symbol, projected: []});
-        _ -> case source.definitions.get(symbol) {
-            Some(group) -> data_owner(source, group, origin, index, symbol);
-            None -> None
         }
     }.
 
@@ -193,7 +296,10 @@ definition_owner(source: Source, origin: Int, index: Int, symbol: Int): Option[O
  * refers to a same-named type by its original spelling in the target.
  */
 pub owner(context: Context, index: Int, token: Token): Option[Owner] ->
-    lookup_owner(context, index, token.symbol, 0).
+    case context.scopes[index].direct.get(token.symbol) {
+        Some(target) -> Some(target);
+        None -> lookup_owner(context, index, token.symbol, 0)
+    }.
 
 lookup_owner(context: Context, index: Int, symbol: Int, depth: Int): Option[Owner] ->
     let local = resolve_alias(context, index, index, symbol, depth);
@@ -224,19 +330,34 @@ atom_members(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, V
         }
     }.
 
-pub (context: Context) inline_type(item: ValueType): Bool ->
-    case item.owner {
-        Some(target) where target.symbol == 0 ->
-            not target.projected.is_empty() or context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION;
-        _ -> false
+/**
+ * A declaration must own every arm of an anonymous receiver union.
+ * Lookup selects one of those direct arms by its linked owner. A named
+ * union keeps its own namespace, including when it wraps foreign types.
+ */
+pub owns_receiver(context: Context, origin: Int, value: ValueType, expected: Option[Int] = None): Bool ->
+    case value.owner {
+        Some(owner) where owner.module_id != origin -> false;
+        Some(owner) where owner.symbol != 0 -> expected == None or expected == Some(owner.symbol);
+        Some(owner) -> case context.union_data(owner) {
+            Some(data) -> receiver_members(context, origin, data.alternatives, expected);
+            None -> expected == None
+        };
+        None ->
+            let scalar = provider(context, value);
+            expected == None and (scalar == Provider.ORDINARY or scalar == context.sources[origin].provider)
     }.
 
-pub (context: Context) union_data(target: Owner): Option[Data] ->
-    let source = context.sources[target.module_id];
-    case source.data.get(target.declaration) {
-        None where not target.projected.is_empty() or source.doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION ->
-            Some(inline_union(source.doc, target.declaration, target.projected));
-        found -> found
+receiver_members(context: Context, origin: Int, ids: List[Int], expected: Option[Int]): Bool ->
+    case ids {
+        [] -> expected == None;
+        [id | more] ->
+            let matches = owns_receiver(context, origin, type_at(context, origin, id), expected);
+            if {
+                expected == None and not matches -> false;
+                expected != None and matches -> true;
+                _ -> receiver_members(context, origin, more, expected)
+            }
     }.
 
 pub atom_value(context: Context, item: ValueType): Bool ->
@@ -284,30 +405,38 @@ pub type_value(context: Context, token: Token): Option[ValueType] ->
     Some(ValueType(index, source.declaration, owner = Some(target))).
 
 /**
- * Only a singleton alias with a linked spelling is
- * a value by name. An opaque declaration, record or generic type still
- * needs a constructor. Follow the actual import even when renamed.
+ * A singleton has the same nominal identity through a selective import,
+ * an alias or a module qualifier. Records and payloads need constructors.
  */
-pub singleton(context: Context, token: Token): Option[ValueType] ->
-    when {
-        true <- Forms.upper(token.tag);
-        Some(target) <- owner(context, context.current, token)
-    } else {
-        _ -> None
-    };
+singleton_value(context: Context, target: Owner): Option[ValueType] ->
     if {
         atom_name(context, target) != None ->
             Some(ValueType(target.module_id, target.declaration, owner = Some(target)));
         _ -> None
     }.
 
+pub singleton(context: Context, token: Token): Option[ValueType] ->
+    when {
+        true <- Forms.upper(token.tag);
+        Some(target) <- owner(context, context.current, token)
+    } else { _ -> None };
+    singleton_value(context, target).
+
+pub selected(context: Context, name: Token, field: Token): Option[ValueType] ->
+    when { None <- valued_member(context, owner(context, context.current, name), field) } else { Some(value) -> Some(value) };
+    when {
+        true <- Forms.upper(field.tag);
+        Some(target) <- module_member(context, context.current, name, field, [])
+    } else { _ -> None };
+    singleton_value(context, target).
+
 /**
  * A valued type member belongs to its defining module even when the
  * type is renamed on import. Keep its literal node for lowering.
  */
-pub selected(context: Context, name: Token, member: Token): Option[ValueType] ->
+pub valued_member(context: Context, subject: Option[Owner], member: Token): Option[ValueType] ->
     when {
-        Some(target) <- owner(context, context.current, name);
+        Some(target) <- subject;
         Some(data) <- context.sources[target.module_id].data.get(target.declaration);
         false <- data.constants.is_empty()
     } else {
@@ -351,15 +480,30 @@ matches_path(doc: Document, ids: List[Int], other: Document, path: List[Int], sy
  * module's local name. Resolve the member in the remote symbol table.
  * Full paths must still match every component of the declaration.
  */
-module_member(context: Context, origin: Int, doc: Document, all: List[Int], qualifier: Int, id: Int): Option[Owner] ->
+module_member(context: Context, origin: Int, qualifier: Token, field: Token, path: List[Int]): Option[Owner] ->
     when {
-        Some(binding) <- context.scopes[origin].names.get(doc.tree.nodes[qualifier].anchor.symbol);
+        Some(binding) <- context.scopes[origin].names.get(qualifier.symbol);
         true <- binding.qualified;
         source <- context.sources[binding.target];
-        Ok(key) <- member(doc.text, doc.tree.nodes[id].anchor, source);
-        true <- qualifier == all[0] or matches_path(doc, all, source.doc, source.doc.children(source.declaration), key)
+        doc <- context.sources[origin].doc;
+        Ok(key) <- member(doc.text, field, source);
+        true <- path.is_empty() or matches_path(doc, path, source.doc, source.doc.children(source.declaration), key)
     } else { _ -> None };
     declared(context, origin, binding.target, key).
+
+/**
+ * Variant patterns retain the qualifier before the payload group.
+ * Never fall back to a local declaration when a module was specified.
+ */
+pub pattern_owner(context: Context, id: Int): Option[Owner] ->
+    let origin = context.current;
+    let doc = context.sources[origin].doc;
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.VARIANT and node.first < id and doc.tree.nodes[id - 1].first > node.first ->
+            module_member(context, origin, doc.tree.nodes[node.first].anchor, node.anchor, []);
+        _ -> owner(context, origin, node.anchor)
+    }.
 
 path_owner(context: Context, origin: Int, doc: Document, all: List[Int], ids: List[Int], qualifier: Int): Option[Owner] ->
     case ids {
@@ -369,7 +513,8 @@ path_owner(context: Context, origin: Int, doc: Document, all: List[Int], ids: Li
                     path_owner(context, origin, doc, all, more, id);
                 not more.is_empty() and doc.tree.nodes[more[0]].kind != Kind.TYPE_ARGUMENT -> None;
                 _ -> when {
-                    None <- if { qualifier == 0 -> None; _ -> module_member(context, origin, doc, all, qualifier, id) }
+                    None <- if { qualifier == 0 -> None; _ -> module_member(context, origin, doc.tree.nodes[qualifier].anchor,
+                        doc.tree.nodes[id].anchor, if { qualifier == all[0] -> []; _ -> all }) }
                 } else { Some(found) -> Some(found) };
                 when {
                     Some(target) <- owner(context, origin, doc.tree.nodes[id].anchor);
@@ -394,6 +539,78 @@ annotation_owner(context: Context, origin: Int, doc: Document, id: Int): Option[
 pub substitute(context: Context, module_id: Int, id: Int, bindings: Map[Int, ValueType]): ValueType ->
     resolve_type(context, module_id, id, bindings, 0).
 
+pub type ExactArity(count: Int). // A builtin form with a fixed number of value arguments.
+pub type ParameterArity(count: Int). // An abstract constructor fixes the count but leaves its argument roles open.
+pub type DeclaredArity(count: Int, inputs: List[ConstructorInput]).
+pub type OpenArity. // A lexical constructor whose arity is inferred at use.
+pub type UnresolvedName. // No type or lexical binder is visible.
+pub type TypeArity = ExactArity | ParameterArity | DeclaredArity | OpenArity | UnresolvedName.
+
+/**
+ * Only unshadowed names may denote a builtin. Literal arguments and
+ * placeholders have separate checks at their use sites.
+ */
+pub builtin_arity(doc: Document, token: Token): TypeArity ->
+    let name = doc.text.utf8_slice(token.start, token.stop - token.start);
+    case name {
+        "Array" -> ExactArity(2);
+        "List" -> ExactArity(1);
+        "Callable" -> ExactArity(3);
+        "Effects" -> OpenArity;
+        "EmptyEffects" -> ExactArity(0);
+        _ where primitive(name) != Provider.ORDINARY -> ExactArity(0);
+        _ where token.tag == Tag.WILD or Forms.literal(token.tag) -> OpenArity;
+        _ -> UnresolvedName
+    }.
+
+/**
+ * Only an explicitly slotted binder imposes an arity. Most lexical
+ * variables have no children beyond their name.
+ */
+pub bound_slots(context: Context, bound: ValueType): Int ->
+    let doc = context.sources[bound.module_id].doc;
+    let node = doc.tree.nodes[bound.node];
+    if {
+        node.kind == Kind.GENERIC and node.first < bound.node - 1 -> parameter_arity(doc, bound.node);
+        _ -> 0
+    }.
+
+/**
+ * Check the declaration named at the application site. Expanding an
+ * alias first can erase the owner or change its parameter count.
+ * A lexical parameter shadows a declaration. Explicit slots fix its
+ * arity, while an unslotted alias parameter can infer it from the RHS.
+ */
+pub application_arity(context: Context, origin: Int, id: Int, bindings: Map[Int, ValueType], last: Int): TypeArity ->
+    let source = context.sources[origin];
+    let doc = source.doc;
+    let first = doc.tree.nodes[id].first;
+    let token = doc.tree.nodes[last].anchor;
+    when { None <- if { first == last -> bindings.get(token.symbol); _ -> None } } else {
+        Some(bound) ->
+            let slots = bound_slots(context, bound);
+            if { slots == 0 -> OpenArity; _ -> ParameterArity(slots) }
+    };
+    let target = if {
+        first == last -> owner(context, origin, token);
+        _ -> annotation_owner(context, origin, doc, id)
+    };
+    case target {
+        Some(found) ->
+            let defining = context.sources[found.module_id];
+            case defining.data.get(found.declaration) {
+                Some(data) where data.contract == None -> DeclaredArity(data.variables.length(), data.constructors);
+                None where found.declaration == defining.declaration and defining.provider != Provider.ORDINARY -> ExactArity(0);
+                _ -> OpenArity
+            };
+        None where first == last and not source.definitions.contains_key(token.symbol)
+            and not context.scopes[origin].names.contains_key(token.symbol) -> builtin_arity(doc, token);
+        None where builtin_path(context, origin, doc, first, last, "Callable")
+            or builtin_path(context, origin, doc, first, last, "Effects")
+            or builtin_path(context, origin, doc, first, last, "EmptyEffects") -> builtin_arity(doc, token);
+        None -> UnresolvedName
+    }.
+
 expanding(owners: List[Owner], target: Owner): Bool ->
     case owners {
         [] -> false;
@@ -408,25 +625,20 @@ expanding(owners: List[Owner], target: Owner): Bool ->
  */
 expand(context: Context, item: ValueType, target: Owner, depth: Int): ValueType ->
     let source = context.sources[target.module_id];
-    let doc = source.doc;
-    let node = doc.tree.nodes[target.declaration];
     when {
-        Kind.ALIAS <- node.kind;
-        true <- node.start == node.anchor.start;
-        form <- doc.tree.nodes[target.declaration - 1].kind;
-        true <- form == Kind.TYPE_APPLY or form == Kind.FUNCTION_TYPE or (form == Kind.TYPE_NAME and node.first + 2 == target.declaration);
         Some(data) <- source.data.get(target.declaration);
-        None <- data.atom
-    } else {
-        _ -> item
-    };
-    let args = parts(context.sources[item.module_id].doc, item.node);
+        Some(form) <- data.expansion
+    } else { item };
+    let doc = source.doc;
+    let args = context.sources[item.module_id].doc.type_arguments(item.node);
     if {
         depth >= doc.tree.limits.depth or args.length() != data.variables.length() ->
             ValueType(item.module_id, item.node, bindings = item.bindings);
         _ ->
             let actual = bind(context, doc, data.variables, item, args, Map[Int, ValueType](), depth + 1);
             if {
+                form == Kind.TYPE_APPLY and not data.constructors.is_empty() ->
+                    alias_application(context, target, data.constructors, actual, depth + 1);
                 form != Kind.FUNCTION_TYPE -> resolve_type(context, target.module_id, target.declaration - 1, actual, depth + 1);
                 expanding(context.expanding, target) or context.expanding.length() >= doc.tree.limits.depth ->
                     absent_parameter(target.module_id, target.declaration);
@@ -434,16 +646,46 @@ expand(context: Context, item: ValueType, target: Owner, depth: Int): ValueType 
                     let nested = context {expanding: [target | context.expanding]};
                     let alias = applied(target, actual);
                     let pieces = callback_parts(nested, alias, doc.children(target.declaration - 1), []);
-                    ValueType(target.module_id, target.declaration, bindings = actual, signature = pieces)
+                    ValueType(target.module_id, target.declaration, bindings = actual, form = Callable(pieces, []))
             }
     }.
+
+/** A bare application on an alias RHS has no enclosing annotation.
+ * Resolve a constructor parameter in the alias's own lexical environment.
+ * Qualified names and ordinary applications keep their normal lookup. */
+alias_application(context: Context, target: Owner, inputs: List[ConstructorInput],
+    bindings: Map[Int, ValueType], depth: Int): ValueType ->
+    let id = target.declaration - 1;
+    case inputs {
+        [] -> resolve_type(context, target.module_id, id, bindings, depth);
+        [input | more] where not input.direct -> alias_application(context, target, more, bindings, depth);
+        [input | _] -> when {
+            Some(bound) <- bindings.get(input.symbol);
+            Some(owner) <- alias_constructor(context, bound, input.inferred);
+            Some(params) <- type_parameters(context, owner);
+            true <- params.length() == input.arity
+        } else { _ -> ValueType(target.module_id, id, bindings = bindings) };
+        expand(context, ValueType(target.module_id, id, owner = Some(owner), bindings = bindings), owner, depth)
+    }.
+
+/** A bare transparent alias can lose its owner before the inferred
+ * application is known. Recover only an unapplied name from its own scope. */
+alias_constructor(context: Context, bound: ValueType, inferred: Bool): Option[Owner] ->
+    let doc = context.sources[bound.module_id].doc;
+    when {
+        true <- inferred and bound.owner == None and bound.node > 0;
+        Kind.TYPE_ARGUMENT <- doc.tree.nodes[bound.node].kind;
+        Kind.TYPE_NAME <- doc.tree.nodes[bound.node - 1].kind;
+        None <- variable(context, bound)
+    } else { _ -> constructor_owner(context, bound) };
+    annotation_owner(context, bound.module_id, doc, bound.node).
 
 /**
  * Keep a declared structural type in the same canonical slot order as a
  * record expression. Resolve each member in its original generic scope
  * before passing the enclosing type across a call or variant boundary.
  */
-pub (context: Context) member_types(item: ValueType, ids: List[Int], depth: Int,
+pub member_types(context: Context, item: ValueType, ids: List[Int], depth: Int,
     result: List[Option[ValueType]]): List[Option[ValueType]] ->
     case ids {
         [] -> result;
@@ -456,7 +698,7 @@ pub (context: Context) member_types(item: ValueType, ids: List[Int], depth: Int,
                     let field = resolve_type(context, item.module_id, member, item.bindings, depth);
                     let part = Some(field);
                     let _slot = result.push(part);
-                    context.member_types(item, more, depth, result)
+                    member_types(context, item, more, depth, result)
             }
     }.
 
@@ -473,10 +715,8 @@ declared_record(context: Context, doc: Document, item: ValueType, depth: Int): V
         true <- depth < doc.tree.limits.depth and body.first < group;
         true <- doc.tree.nodes[group - 1].kind == Kind.FIELD;
         Some(labels) <- FieldOrder.slots(doc, doc.children(group))
-    } else {
-        _ -> item
-    };
-    structural_value(item.module_id, item.node, labels, context.member_types(item, labels, depth + 1, [])).
+    } else { item };
+    structural_value(item.module_id, item.node, labels, member_types(context, item, labels, depth + 1, [])).
 
 /**
  * Abstract constructors are identified by their declaration address.
@@ -493,18 +733,21 @@ pub type_parameters(context: Context, target: Owner): Option[List[Int]] ->
 
 pub constructor_owner(context: Context, item: ValueType): Option[Owner] ->
     let doc = context.sources[item.module_id].doc;
+    let node = doc.tree.nodes[item.node];
     if {
-        doc.tree.nodes[item.node].kind == Kind.GENERIC ->
-            Some(Owner {module_id: item.module_id, declaration: item.node, symbol: binder(doc, item.node)});
-        simple_name(doc, item.node) and item.owner == None -> case variable(context, item) {
-            Some({origin, id}) where context.sources[origin].doc.tree.nodes[id].kind == Kind.GENERIC ->
-                Some(Owner {module_id: origin, declaration: id, symbol: binder(context.sources[origin].doc, id)});
-            _ -> None
+        node.kind == Kind.GENERIC ->
+            Some(LinkedOwner {module_id: item.module_id, declaration: item.node, symbol: binder(doc, item.node)});
+        simple_name(doc, item.node, node) -> case item.owner {
+            Some(_) -> item.owner;
+            None -> case variable(context, item) {
+                Some({origin, id}) where context.sources[origin].doc.tree.nodes[id].kind == Kind.GENERIC ->
+                    Some(LinkedOwner {module_id: origin, declaration: id, symbol: binder(context.sources[origin].doc, id)});
+                _ -> None
+            }
         };
         // Qualified paths have already passed path_owner's module check.
         // An applied type ends in TYPE_APPLY and cannot stand for its constructor.
-        simple_name(doc, item.node) -> item.owner;
-        doc.tree.nodes[item.node].kind == Kind.TYPE_ARGUMENT and item.node > 0
+        node.kind == Kind.TYPE_ARGUMENT and item.node > 0
             and doc.tree.nodes[item.node - 1].kind == Kind.TYPE_NAME -> item.owner;
         _ -> None
     }.
@@ -522,19 +765,21 @@ pub constructor_arity(context: Context, value: ValueType, arity: Int): Bool ->
  * A constructor binding supplies only the owner. Its arguments still
  * belong to this annotation, including any references to local binders.
  */
-applied_owner(context: Context, origin: Int, doc: Document, id: Int, bindings: Map[Int, ValueType]): Option[Owner] ->
+applied_owner(context: Context, origin: Int, doc: Document, id: Int, bindings: Map[Int, ValueType], last: Node): Option[Owner] ->
     when {
-        true <- id > 0 and doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY;
-        Some(name) <- outer_name(doc, id);
+        Kind.TYPE_APPLY <- last.kind;
+        Some(name) <- outer_name(doc, id)
+    } else { _ -> annotation_owner(context, origin, doc, id) };
+    when {
         Some(bound) <- case bindings.get(name.symbol) {
             None where origin == context.current -> context.variables.get(name.symbol);
             found -> found
         };
         Some(target) <- constructor_owner(context, bound);
         Some(ids) <- type_parameters(context, target);
-        true <- not ids.is_empty() and ids.length() == parts(doc, id).length()
+        true <- not ids.is_empty() and ids.length() == doc.type_arguments(id).length()
     } else {
-        _ -> annotation_owner(context, origin, doc, id)
+        _ -> owner(context, origin, name)
     };
     Some(target).
 
@@ -563,13 +808,13 @@ pub width_argument(context: Context, id: Int): Option[ValueType] ->
     let token = doc.tree.nodes[node.first].anchor;
     let value = ValueType(context.current, id);
     if {
-        width_binder(doc, id) -> Some(value {fixed: Some(WidthArgument(WidthParameter(context.current, id)))});
+        width_binder(doc, id) -> Some(value.with_form(Indexed(WidthArgument(WidthParameter(context.current, id)))));
         node.first != id - 1 or doc.tree.nodes[node.first].kind != Kind.TYPE_NAME -> None;
         token.tag == Tag.INTEGER -> when { Some(n) <- integer(doc.text, token) } else { _ -> None };
-            Some(value {fixed: Some(WidthArgument(KnownWidth(n)))});
+            Some(value.with_form(Indexed(WidthArgument(KnownWidth(n)))));
         _ -> when {
             Some(bound) <- context.variables.get(token.symbol);
-            Some(WidthArgument(_)) <- bound.fixed
+            Some(WidthArgument(_)) <- bound.fixed()
         } else { _ -> None };
         Some(bound)
     }.
@@ -580,7 +825,7 @@ width(doc: Document, item: ValueType, id: Int): Option[Width] ->
         token.tag == Tag.INTEGER -> when { Some(n) <- integer(doc.text, token) } else { _ -> None };
             Some(KnownWidth(n));
         _ -> case item.bindings.get(token.symbol) {
-            Some(bound) -> case bound.fixed {
+            Some(bound) -> case bound.fixed() {
                 Some(WidthArgument(size)) -> Some(size);
                 _ -> None
             };
@@ -594,26 +839,19 @@ width(doc: Document, item: ValueType, id: Int): Option[Width] ->
  * Only an unqualified, otherwise unresolved Array can denote the built-in
  * type. Preserve the element's original owner and generic substitutions.
  */
-fixed_array(context: Context, doc: Document, item: ValueType, depth: Int): ValueType ->
-    let node = doc.tree.nodes[item.node];
-    let app = if { node.kind == Kind.TYPE_APPLY -> item.node; _ -> item.node - 1 };
+fixed_array(context: Context, doc: Document, item: ValueType, length: Int, part: Int, depth: Int): ValueType ->
+    let name = doc.tree.nodes[item.node].first;
+    let literal = doc.tree.nodes[length].first;
     when {
-        true <- app >= 0 and doc.tree.nodes[app].kind == Kind.TYPE_APPLY and doc.tree.nodes[app].first == node.first;
-        true <- depth < doc.tree.limits.depth;
-        [name, length, part] <- doc.children(app);
+        true <- literal == name + 1 and literal == length - 1;
         Kind.TYPE_NAME <- doc.tree.nodes[name].kind;
         token <- doc.tree.nodes[name].anchor;
-        true <- doc.text.utf8_slice(token.start, token.stop - token.start) == "Array";
-        Kind.TYPE_ARGUMENT <- doc.tree.nodes[length].kind;
-        Kind.TYPE_ARGUMENT <- doc.tree.nodes[part].kind;
-        [literal] <- doc.children(length);
+        true <- token.stop - token.start == 5 and Lexer.same_bytes(doc.text, token.start, "Array", 0, 5);
         Kind.TYPE_NAME <- doc.tree.nodes[literal].kind;
         Some(size) <- width(doc, item, literal)
-    } else {
-        _ -> item
-    };
+    } else { item };
     let element = resolve_type(context, item.module_id, part, item.bindings, depth + 1);
-    item {fixed: Some(FixedArray(size, element))}.
+    item.with_form(Indexed(FixedArray(size, element))).
 
 /**
  * Only unshadowed builtins and their complete standard paths denote
@@ -676,7 +914,7 @@ callable_effects(context: Context, doc: Document, item: ValueType, row: Int, dep
         builtin_path(context, item.module_id, doc, first, row - 1, "EmptyEffects") -> Some([]);
         doc.tree.nodes[row - 1].kind != Kind.TYPE_APPLY -> None;
         _ -> when {
-            ids <- parts(doc, row);
+            ids <- doc.type_arguments(row);
             [arg | _] <- ids;
             true <- builtin_path(context, item.module_id, doc, first, doc.tree.nodes[arg].first - 1, "Effects")
         } else { _ -> None };
@@ -684,57 +922,82 @@ callable_effects(context: Context, doc: Document, item: ValueType, row: Int, dep
     }.
 
 builtin_application(context: Context, doc: Document, item: ValueType, depth: Int): ValueType ->
-    let first = doc.tree.nodes[item.node].first;
+    when { true <- depth < doc.tree.limits.depth } else { item };
+    case doc.type_arguments(item.node) {
+        [length, part] -> fixed_array(context, doc, item, length, part, depth);
+        [domain, result, row] ->
+            let first = doc.tree.nodes[item.node].first;
+            when {
+                true <- builtin_path(context, item.module_id, doc, first, doc.tree.nodes[domain].first - 1, "Callable");
+                Some(params) <- callable_domain(context, doc, item, domain, depth + 1);
+                Some(effects) <- callable_effects(context, doc, item, row, depth + 1)
+            } else { item };
+            let output = resolve_type(context, item.module_id, result, item.bindings, depth + 1);
+            item.with_form(Callable([output | params], effects));
+        _ -> item
+    }.
+
+pub html_owner(context: Context, index: Int): Option[Owner] ->
+    template_owner(context, index, "Html").
+
+pub template_owner(context: Context, index: Int, name: String): Option[Owner] ->
     when {
-        true <- depth < doc.tree.limits.depth;
-        [domain, result, row] <- parts(doc, item.node);
-        true <- builtin_path(context, item.module_id, doc, first, doc.tree.nodes[domain].first - 1, "Callable")
-    } else { _ -> fixed_array(context, doc, item, depth) };
-    when {
-        Some(params) <- callable_domain(context, doc, item, domain, depth + 1);
-        Some(effects) <- callable_effects(context, doc, item, row, depth + 1)
-    } else { _ -> item };
-    let output = resolve_type(context, item.module_id, result, item.bindings, depth + 1);
-    item {signature: [output | params], effects}.
+        Some(renderer) <- context.scopes[index].renderer;
+        doc <- context.sources[renderer].doc;
+        Some(key) <- Lexer.lookup(name, Token(Tag.UPPER, 0, name.byte_size(), 0), doc.text, doc.scan.symbols)
+    } else { _ -> None };
+    lookup_owner(context, renderer, key.id, 0).
 
 resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, ValueType], depth: Int): ValueType ->
     let doc = context.sources[module_id].doc;
     let node = doc.tree.nodes[id];
-    let bare = node.first == id - 1 and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME;
-    let bound = if {
-        node.kind == Kind.TYPE_NAME or bare -> bindings.get(node.anchor.symbol);
-        _ -> None
-    };
-    case bound {
-        Some(item) -> item;
+    // A bare name owns its token. A wrapper ends at its last child.
+    let last = if { node.first < id -> doc.tree.nodes[id - 1]; _ -> node };
+    case last.kind {
+        Kind.TYPE_NAME where node.first == id - 1 or node.kind == Kind.TYPE_NAME ->
+            case bindings.get(node.anchor.symbol) {
+                Some(item) -> item;
+                None ->
+                    let resolved = owner(context, module_id, last.anchor);
+                    let item = ValueType {module_id, node: id, owner: resolved, bindings};
+                    case resolved { Some(target) -> expand(context, item, target, depth); None -> item }
+            };
+        // An implementation argument binds a type and carries its evidence
+        // in a GENERIC subtree. Keep that identity until a caller binds it.
+        Kind.GENERIC where node.kind == Kind.TYPE_ARGUMENT ->
+            case bindings.get(node.anchor.symbol) {
+                Some(item) -> item;
+                None -> ValueType(module_id, id - 1)
+            };
         // An inferred scalar records the originating literal, with no singleton constraint.
-        None where node.first == id - 1 and doc.tree.nodes[node.first].kind == Kind.LITERAL
+        Kind.LITERAL where node.first == id - 1
             and (node.kind == Kind.PARAM_TYPE or node.kind == Kind.RETURN_TYPE or node.kind == Kind.MEMBER_TYPE
                 or node.kind == Kind.TYPE_ARGUMENT) ->
             ValueType(module_id, node.first);
-        None ->
-            let resolved = if {
-                node.kind == Kind.TYPE_NAME or node.kind == Kind.RECORD -> owner(context, module_id, node.anchor);
-                node.kind == Kind.ALIAS or node.kind == Kind.STRUCTURE -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
-                node.kind == Kind.TYPE_APPLY or node.kind == Kind.RETURN_TYPE or node.kind == Kind.PARAM_TYPE
-                    or node.kind == Kind.PROPERTY_TYPE or node.kind == Kind.MEMBER_TYPE or node.kind == Kind.CONSTRAINT or node.kind == Kind.TYPE_ARGUMENT ->
-                    if {
-                        bare -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
-                        _ -> applied_owner(context, module_id, doc, id, bindings)
-                    };
+        _ ->
+            let resolved = case node.kind {
+                Kind.TYPE_ARGUMENT -> applied_owner(context, module_id, doc, id, bindings, last);
+                Kind.TYPE_APPLY -> annotation_owner(context, module_id, doc, id);
+                Kind.MEMBER_TYPE -> applied_owner(context, module_id, doc, id, bindings, last);
+                Kind.CONSTRAINT -> applied_owner(context, module_id, doc, id, bindings, last);
+                Kind.RECORD -> owner(context, module_id, node.anchor);
+                Kind.ALIAS -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
+                Kind.STRUCTURE -> owner(context, module_id, doc.tree.nodes[node.first].anchor);
+                _ where node.anchor.tag == Tag.HTML and (node.kind == Kind.RETURN_TYPE or node.kind == Kind.PARAM_TYPE) and node.first == id - 1
+                    and last.kind == Kind.TEMPLATE_FORMAT -> html_owner(context, module_id);
+                Kind.PARAM_TYPE -> applied_owner(context, module_id, doc, id, bindings, last);
+                Kind.RETURN_TYPE -> applied_owner(context, module_id, doc, id, bindings, last);
                 _ -> None
             };
-            let item = ValueType {module_id, node: id, owner: resolved, bindings, labels: [], components: [],
-                signature: [], effects: [], absent: false, fixed: None};
+            let item = ValueType {module_id, node: id, owner: resolved, bindings};
             case resolved {
                 Some(target) -> expand(context, item, target, depth);
-                None where bare or node.kind == Kind.TYPE_NAME -> item;
-                None where node.first < id and (node.kind == Kind.TYPE_APPLY or doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY) ->
+                None where node.first < id and (node.kind == Kind.TYPE_APPLY or last.kind == Kind.TYPE_APPLY) ->
                     builtin_application(context, doc, item, depth);
                 None where node.kind == Kind.TYPE_UNION ->
-                    applied(Owner {module_id, declaration: id, symbol: 0}, bindings);
-                None where node.first < id and doc.tree.nodes[id - 1].kind == Kind.TYPE_UNION and doc.tree.nodes[id - 1].first == node.first ->
-                    applied(Owner {module_id, declaration: id - 1, symbol: 0}, bindings);
+                    applied(LinkedOwner {module_id, declaration: id, symbol: 0}, bindings);
+                None where node.first < id and last.kind == Kind.TYPE_UNION and last.first == node.first ->
+                    applied(LinkedOwner {module_id, declaration: id - 1, symbol: 0}, bindings);
                 None -> declared_record(context, doc, item, depth)
             }
     }.
@@ -770,7 +1033,7 @@ pub function_type(context: Context, origin: Int, id: Int, head: Signature): Opti
     } else {
         _ -> None
     };
-    Some(ValueType(origin, id, signature = parts)).
+    Some(ValueType(origin, id, form = Callable(parts, []))).
 
 parameter_types(context: Context, origin: Int, ids: List[Int], parts: List[ValueType]): Option[List[ValueType]] ->
     case ids {
@@ -786,7 +1049,7 @@ parameter_types(context: Context, origin: Int, ids: List[Int], parts: List[Value
 pub callback(context: Context, item: ValueType): List[ValueType] ->
     let doc = context.sources[item.module_id].doc;
     if {
-        not item.signature.is_empty() -> item.signature;
+        not item.signature().is_empty() -> item.signature();
         item.node <= 0 or doc.tree.nodes[item.node].first == item.node
             or doc.tree.nodes[item.node - 1].kind != Kind.FUNCTION_TYPE -> [];
         _ -> case doc.children(item.node) {
@@ -797,7 +1060,7 @@ pub callback(context: Context, item: ValueType): List[ValueType] ->
 
 pub literal(context: Context, id: Int): Option[ValueType] ->
     let node = context.sources[context.current].doc.tree.nodes[id];
-    primitive_value(context, id, node.anchor.tag.literal_provider()).
+    primitive_value(context, id, Tag.literal_provider(node.anchor.tag)).
 
 pub primitive_value(context: Context, id: Int, helper: Provider): Option[ValueType] ->
     primitive_at(context, context.current, id, helper).
@@ -833,21 +1096,17 @@ pub scoped_type(context: Context, id: Int): ValueType ->
 pub type_at(context: Context, module_id: Int, id: Int): ValueType ->
     substitute(context, module_id, id, Map[Int, ValueType]()).
 
-type_arguments(doc: Document, ids: List[Int]): List[Int] ->
-    case ids {
-        [name | more] where doc.tree.nodes[name].kind == Kind.TYPE_NAME -> type_arguments(doc, more);
-        [arg | _] where doc.tree.nodes[arg].kind == Kind.TYPE_ARGUMENT -> ids;
-        _ -> []
-    }.
-
-pub parts(doc: Document, id: Int): List[Int] ->
-    let node = doc.tree.nodes[id];
-    if {
-        node.kind == Kind.TYPE_APPLY -> type_arguments(doc, doc.children(id));
-        node.first < id and doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY
-            and node.first == doc.tree.nodes[id - 1].first -> type_arguments(doc, doc.children(id - 1));
-        _ -> []
-    }.
+/** A bare alias passed to a constructor parameter has no arguments yet.
+ * Keep its declaration for both explicit calls and nested type applications. */
+pub parameter_value(context: Context, doc: Document, id: Int, origin: Int, arg: Int, value: ValueType): ValueType ->
+    when {
+        None <- value.owner;
+        true <- value.module_id == origin and value.node == arg and arg > 0;
+        source <- context.sources[origin].doc;
+        Kind.TYPE_NAME <- source.tree.nodes[arg - 1].kind;
+        true <- parameter_arity(doc, id) > 0
+    } else { value };
+    value {owner: annotation_owner(context, origin, source, arg)}.
 
 /**
  * A type application binds the declaration's symbols to arguments in the
@@ -856,8 +1115,8 @@ pub parts(doc: Document, id: Int): List[Int] ->
 bind(context: Context, doc: Document, ids: List[Int], actual: ValueType, args: List[Int], bindings: Map[Int, ValueType], depth: Int): Map[Int, ValueType] ->
     case {ids, args} {
         {[id | more], [arg | rest]} -> (
-            let item = resolve_type(context, actual.module_id, arg, actual.bindings, depth);
-            bindings.put(binder(doc, id), item);
+            let value = resolve_type(context, actual.module_id, arg, actual.bindings, depth);
+            bindings.put(binder(doc, id), parameter_value(context, doc, id, actual.module_id, arg, value));
             bind(context, doc, more, actual, rest, bindings, depth));
         {[], []} -> bindings;
         _ -> Map[Int, ValueType]()
@@ -875,7 +1134,83 @@ pub arguments(context: Context, actual: ValueType, nominal_type: Owner, variable
         actual.module_id == nominal_type.module_id and actual.node == nominal_type.declaration -> actual.bindings;
         variables.is_empty() -> Map[Int, ValueType]();
         _ -> bind(context, context.sources[nominal_type.module_id].doc, variables, actual,
-            parts(context.sources[actual.module_id].doc, actual.node), Map[Int, ValueType](), 0)
+            context.sources[actual.module_id].doc.type_arguments(actual.node), Map[Int, ValueType](), 0)
+    }.
+
+/** Only the defining module can inspect the representation. Resolve
+ * its parameters against the applied type at this use site. */
+pub visible_representation(context: Context, item: ValueType): Option[ValueType] ->
+    when {
+        Some(target) <- item.owner;
+        true <- target.module_id == context.current;
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        Some(head) <- data.representation;
+        [id] <- head.parameters
+    } else { _ -> None };
+    let bindings = arguments(context, item, target, data.variables);
+    Some(substitute(context, target.module_id, id, bindings)).
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+pub standard(context: Context, target: Owner, space: String): Option[{String, String}] ->
+    let source = context.sources[target.module_id];
+    let doc = source.doc;
+    when {
+        [root, namespace, name] <- doc.children(source.declaration);
+        Tag.STD <- doc.tree.nodes[root].anchor.tag;
+        true <- named(doc, namespace) == space
+    } else { _ -> None };
+    Some({named(doc, name), named(doc, doc.tree.nodes[target.declaration].first)}).
+
+/** Only the standard argument group expands. Check the physical slots
+ * as well as the owner before projecting either value. */
+pub argument_pair(context: Context, item: ValueType): Option[{ValueType, ValueType}] ->
+    when {
+        Some(owner) <- item.owner;
+        Some({"Functional", "Arguments"}) <- standard(context, owner, "core");
+        Some(2) <- context.record_size(item);
+        Some({0, left}) <- public_field(context, item, "left");
+        Some({1, right}) <- public_field(context, item, "right")
+    } else { _ -> None };
+    Some({left, right}).
+
+/** Match only the standard wrapper. The label has no runtime slot. */
+pub named_input(context: Context, item: ValueType): Bool ->
+    when {
+        Some(target) <- item.owner;
+        Some({"Functional", "NamedArgument"}) <- standard(context, target, "core")
+    } else { _ -> false };
+    true.
+
+pub argument_value(context: Context, item: ValueType): Option[{String, ValueType}] ->
+    when {
+        true <- named_input(context, item);
+        Some(target) <- item.owner;
+        source <- context.sources[target.module_id];
+        Some(data) <- source.data.get(target.declaration);
+        [name, _] <- data.variables;
+        Some(label) <- arguments(context, item, target, data.variables).get(binder(source.doc, name));
+        doc <- context.sources[label.module_id].doc;
+        token <- doc.tree.nodes[label.node].anchor;
+        Tag.TEXT <- token.tag;
+        Some(key) <- TextLiteral.literal(doc.text, token);
+        Some(1) <- context.record_size(item);
+        Some({0, value}) <- public_field(context, item, "value")
+    } else { _ -> None };
+    Some({key, value}).
+
+/** Traverse only explicit argument groups. Bound expansion even when
+ * the same generic argument occurs on both sides of a nested group. */
+pub expanded_arguments(context: Context, inputs: List[ValueType], result: List[ValueType], fuel: Int): Option[List[ValueType]] ->
+    case inputs {
+        [] -> Some(result);
+        _ where fuel <= 0 -> None;
+        [item | more] -> case argument_pair(context, item) {
+            Some({left, right}) -> expanded_arguments(context, [left, right | more], result, fuel - 1);
+            None -> (result.push(item); expanded_arguments(context, more, result, fuel - 1))
+        }
     }.
 
 /**
@@ -883,7 +1218,7 @@ pub arguments(context: Context, actual: ValueType, nominal_type: Owner, variable
  * named List and a single-parameter container cannot acquire this rule.
  */
 pub indexed_element(context: Context, item: ValueType): Option[ValueType] ->
-    case item.fixed {
+    case item.fixed() {
         Some(FixedArray(_, part)) -> Some(part);
         Some(WidthArgument(_)) -> None;
         None -> element(context, item)
@@ -918,7 +1253,7 @@ pub slot_type(context: Context, actual: ValueType, slot: Slot, path: List[Int], 
  * A default writes its own slot with the declaring record's visibility.
  * Only caller-supplied values pass through the public projection check.
  */
-pub declared_slot(context: Context, actual: ValueType, slot: Slot, path: List[Int]): Option[{Int, ValueType}] ->
+pub slot_bindings(context: Context, actual: ValueType, slot: Slot, path: List[Int]): Option[Map[Int, ValueType]] ->
     when {
         Some(target) <- actual.owner;
         Some(data) <- context.sources[target.module_id].data.get(target.declaration)
@@ -927,57 +1262,126 @@ pub declared_slot(context: Context, actual: ValueType, slot: Slot, path: List[In
     };
     let bindings = arguments(context, actual, target, data.variables);
     case path {
-        [id | more] -> declared_slot(context, substitute(context, target.module_id, id, bindings), slot, more);
+        [id | more] -> slot_bindings(context, substitute(context, target.module_id, id, bindings), slot, more);
         [] -> if {
             slot.origin != {target.module_id, target.declaration} -> None;
-            _ -> Some({slot.position, substitute(context, target.module_id, slot.field.annotation, bindings)})
+            _ -> Some(bindings)
         }
     }.
 
+pub declared_slot(context: Context, actual: ValueType, slot: Slot, path: List[Int]): Option[{Int, ValueType}] ->
+    when { Some(bindings) <- slot_bindings(context, actual, slot, path) } else { _ -> None };
+    let {origin, _} = slot.origin;
+    Some({slot.position, substitute(context, origin, slot.field.annotation, bindings)}).
+
 /**
- * Only includes need an expanded layout. Ordinary records keep slots in
- * their declaration and structural values carry their own labels.
+ * Reapply a checked field position after refining its receiver's type.
+ * The original selection has already resolved the name and visibility.
  */
-pub (context: Context) record_size(item: ValueType): Option[Int] ->
-    if {
-        not item.labels.is_empty() -> Some(item.labels.length());
+pub projected_type(item: ValueType, context: Context, position: Int): Option[ValueType] ->
+    when { true <- position >= 0 } else { _ -> None };
+    when { Some(owner) <- item.owner } else {
+        _ where position < item.components().length() -> item.components()[position];
+        _ -> None
+    };
+    when { Some(layout) <- context.layout(owner) } else {
         _ -> when {
-            Some(target) <- item.owner;
-            Some(data) <- context.sources[target.module_id].data.get(target.declaration);
-            false <- data.tagged
-        } else {
-            _ -> None
-        };
-        case context.layout(target) {
-            Some(layout) -> Some(layout.slots.size());
-            None -> Some(data.fields.size())
-        }
-    }.
+            Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+            true <- position < data.members.length()
+        } else { _ -> None };
+        let bindings = arguments(context, item, owner, data.variables);
+        Some(substitute(context, owner.module_id, data.members[position], bindings))
+    };
+    when {
+        true <- position < layout.ordered.length();
+        slot <- layout.ordered[position];
+        Some({_, value}) <- declared_slot(context, item, slot, slot.path)
+    } else { _ -> None };
+    Some(value).
 
 /**
  * Host bindings supply their own field spelling. Resolve it against
  * the same declaration, visibility and substitutions as a source access.
  */
-pub (context: Context) public_field(actual: ValueType, name: String): Option[{Int, ValueType}] ->
+pub public_field(context: Context, actual: ValueType, name: String): Option[{Int, ValueType}] ->
     declared_projection(context, actual, name, Token(Tag.NAME, 0, name.byte_size(), 0), false).
+
+/**
+ * Align an alias with the caller's canonical field order. Projecting
+ * by spelling preserves the defining scope of each substituted member
+ * even when the caller and declaration have different symbol tables.
+ */
+pub alias_members(context: Context, expected: ValueType, doc: Document, labels: List[Int]): Option[List[ValueType]] ->
+    when {
+        false <- labels.is_empty();
+        Some(owner) <- expected.owner;
+        Kind.ALIAS <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind;
+        Some(width) <- context.record_size(expected);
+        true <- width == labels.length()
+    } else { _ -> None };
+    let fields = [part | pair <- labels, Some(name) <- [FieldOrder.spelling(doc, pair)],
+        Some({_, part}) <- [public_field(context, expected, name)]];
+    if { fields.length() == width -> Some(fields); _ -> None }.
 
 pub projection(context: Context, actual: ValueType, name: Token, private: Bool): Option[{Int, ValueType}] ->
     project_field(context, actual, context.sources[context.current].doc.text, name, private).
 
 pub project_field(context: Context, actual: ValueType, text: String, name: Token, private: Bool): Option[{Int, ValueType}] ->
     if {
-        actual.labels.is_empty() -> declared_projection(context, actual, text, name, private);
+        actual.labels().is_empty() -> declared_projection(context, actual, text, name, private);
         private -> None;
         _ ->
             let doc = context.sources[actual.module_id].doc;
             when {
-                Some(slot) <- FieldOrder.position(doc, actual.labels, text, name, 0, actual.labels.length());
-                Some(part) <- actual.components[slot]
+                Some(slot) <- FieldOrder.position(doc, actual.labels(), text, name, 0, actual.labels().length());
+                Some(part) <- actual.components()[slot]
             } else {
                 _ -> None
             };
             Some({slot, part})
     }.
+
+pub layout_field(layout: Layout, text: String, name: Token): Option[Slot] ->
+    when { Some(key) <- lookup(layout.edges, 0, text, name.start, name.stop) } else { _ -> None };
+    layout.slots.get(key).
+
+direct_field(source: Source, data: Data, text: String, name: Token): Option[Field] ->
+    when { Some(key) <- Lexer.lookup(text, name, source.doc.text, source.doc.scan.symbols) } else { _ -> None };
+    data.fields.get(key.id).
+
+/** Resolve the declared owner separately from the reader's type arguments.
+ * A qualified owner always uses the imported module's symbol table. */
+pub reader_owner(context: Context, id: Int): Option[Owner] ->
+    let nodes = context.sources[context.current].doc.tree.nodes;
+    let node = nodes[id];
+    case node.kind {
+        Kind.REF -> owner(context, context.current, node.anchor);
+        Kind.SELECT where node.first == id - 1 and nodes[id - 1].kind == Kind.REF ->
+            module_member(context, context.current, nodes[id - 1].anchor, node.anchor, []);
+        _ -> None
+    }.
+
+/** Resolve a closed alias before selecting a field. The reader must retain
+ * the declared arguments even when the owner has a generic layout. */
+pub reader_subject(context: Context, id: Int): Option[ValueType] ->
+    when {
+        Some(target) <- reader_owner(context, id);
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        true <- data.variables.is_empty()
+    } else { _ -> None };
+    Some(expand(context, empty_instance(context.current, id, target), target, 0)).
+
+/**
+ * Explain a failed type-qualified private selection without admitting a
+ * projection. A local child may include storage owned by another module.
+ */
+pub inaccessible_reader(context: Context, id: Int, name: Token): Bool ->
+    when {
+        Some(subject) <- reader_subject(context, id);
+        Some(target) <- subject.owner;
+        Some(origin) <- context.private_origin(subject, name)
+    } else { _ -> false };
+    target.module_id != context.current or origin != context.current.
 
 declared_projection(context: Context, actual: ValueType, text: String, name: Token, private: Bool): Option[{Int, ValueType}] ->
     when {
@@ -988,19 +1392,9 @@ declared_projection(context: Context, actual: ValueType, text: String, name: Tok
         _ -> None
     };
     case context.layout(target) {
-        Some(layout) -> when {
-            Some(key) <- lookup(layout.edges, 0, text, name.start, name.stop);
-            Some(slot) <- layout.slots.get(key)
-        } else {
-            _ -> None
-        };
+        Some(layout) -> when { Some(slot) <- layout_field(layout, text, name) } else { _ -> None };
         slot_type(context, actual, slot, slot.path, private);
-        None -> when {
-            Some(key) <- Lexer.lookup(text, name, source.doc.text, source.doc.scan.symbols);
-            Some(field) <- data.fields.get(key.id)
-        } else {
-            _ -> None
-        };
+        None -> when { Some(field) <- direct_field(source, data, text, name) } else { _ -> None };
         let position = field.position;
         if {
             private != field.private or (private and target.module_id != context.current) -> None;
@@ -1022,7 +1416,7 @@ pub field_projection(context: Context, item: ValueType, pair: Int, position: Int
         Kind.PAIR -> when {
             [name | _] <- doc.children(pair);
             key <- doc.tree.nodes[name];
-            true <- key.kind == Kind.REF or (key.kind == Kind.LITERAL and key.anchor.tag == Tag.TEXT and not item.labels.is_empty())
+            true <- key.kind == Kind.REF or (key.kind == Kind.LITERAL and key.anchor.tag == Tag.TEXT and not item.labels().is_empty())
         } else {
             _ -> None
         };
@@ -1035,7 +1429,9 @@ pub field_projection(context: Context, item: ValueType, pair: Int, position: Int
         } else {
             _ -> None
         };
-        slot_type(context, item, slot, slot.path, false)
+        // Positional inputs have no name to mark private. The slot's
+        // declaring module still owns access, even through includes.
+        slot_type(context, item, slot, slot.path, slot.field.private and target.module_id == context.current)
     }.
 
 /**
@@ -1070,10 +1466,10 @@ pub operator_result(kind: Provider, operation: Tag, unary: Bool): Provider ->
             kind == Provider.BOOL and (operation == Tag.NOT or operation == Tag.BANG) -> kind;
             _ -> Provider.ORDINARY
         };
-        operation.equality() -> Provider.BOOL;
+        Tag.equality(operation) -> Provider.BOOL;
         kind == Provider.STRING and operation == Tag.ADD -> kind;
         kind == Provider.BOOL and (operation == Tag.AND or operation == Tag.OR) -> kind;
-        (numeric(kind) or kind == Provider.STRING) and operation.comparison() -> Provider.BOOL;
+        (numeric(kind) or kind == Provider.STRING) and Tag.comparison(operation) -> Provider.BOOL;
         numeric(kind) -> case operation {
             Tag.ADD -> kind;
             Tag.SUB -> kind;
@@ -1111,13 +1507,15 @@ pub provider(context: Context, item: ValueType): Provider ->
             let doc = source.doc;
             let node = doc.tree.nodes[item.node];
             if {
-                node.kind == Kind.BINARY and node.anchor.tag.comparison() -> Provider.BOOL;
+                node.kind == Kind.RETURN_TYPE and node.anchor.tag != Tag.HTML and node.first == item.node - 1
+                    and doc.tree.nodes[node.first].kind == Kind.TEMPLATE_FORMAT -> Provider.STRING;
+                node.kind == Kind.BINARY and Tag.comparison(node.anchor.tag) -> Provider.BOOL;
                 node.kind == Kind.LITERAL or node.kind == Kind.INTERPOLATION ->
-                    node.anchor.tag.literal_provider();
-                simple_name(doc, item.node) ->
+                    Tag.literal_provider(node.anchor.tag);
+                simple_name(doc, item.node, node) ->
                     let token = doc.tree.nodes[node.first].anchor;
                     if {
-                        Forms.literal(token.tag) -> token.tag.literal_provider();
+                        Forms.literal(token.tag) -> Tag.literal_provider(token.tag);
                         source.definitions.contains_key(token.symbol) or context.scopes[item.module_id].names.contains_key(token.symbol) -> Provider.ORDINARY;
                         _ -> primitive(doc.text.utf8_slice(token.start, token.stop - token.start))
                     };
@@ -1159,20 +1557,20 @@ pub operation_type(context: Context, id: Int, ids: List[Int], values: Map[Int, V
             Some(right) <- values.get(other);
             second <- provider(context, right);
             operands <- arithmetic_kind(kind, second);
-            true <- operation.equality() or second == kind or operands != Provider.ORDINARY
+            true <- Tag.equality(operation) or second == kind or operands != Provider.ORDINARY
         } else {
             _ -> None
         };
         let result = operator_result(operands, operation, false);
         if {
             result == Provider.ORDINARY -> None;
-            operation.comparison() -> primitive_value(context, id, result);
+            Tag.comparison(operation) -> primitive_value(context, id, result);
             kind != result and second == result -> Some(right);
             _ -> Some(item)
         }
     }.
 
-pub (context: Context) list_owner(): Option[Owner] ->
+pub list_owner(context: Context): Option[Owner] ->
     when {
         Some(index) <- context.scopes[context.current].core.get(Provider.LIST)
     } else { _ -> None };
@@ -1181,7 +1579,7 @@ pub (context: Context) list_owner(): Option[Owner] ->
 
 pub collection(context: Context, id: Int, part: Option[ValueType]): Option[ValueType] ->
     when {
-        Some(target) <- context.list_owner();
+        Some(target) <- list_owner(context);
         index <- target.module_id;
         Some(data) <- context.sources[index].data.get(target.declaration);
         [variable] <- data.variables
@@ -1207,13 +1605,8 @@ pub collection(context: Context, id: Int, part: Option[ValueType]): Option[Value
 pub empty_instance(module_id: Int, id: Int, owner: Owner): ValueType ->
     ValueType(module_id, id, owner = Some(owner)).
 
-pub (item: ValueType) open_collection(context: Context): Bool ->
-    let node = context.sources[item.module_id].doc.tree.nodes[item.node];
-    item.owner != None and item.bindings.is_empty() and
-        (node.kind == Kind.APPLY or (node.kind == Kind.LIST and node.first == item.node)).
-
 pub tuple_value(module_id: Int, id: Int, components: List[Option[ValueType]]): ValueType ->
-    ValueType(module_id, id, components = components).
+    ValueType(module_id, id, form = Product([], components)).
 
 pub structural_value(module_id: Int, id: Int, labels: List[Int], components: List[Option[ValueType]]): ValueType ->
-    ValueType(module_id, id, labels = labels, components = components).
+    ValueType(module_id, id, form = Product(labels, components)).

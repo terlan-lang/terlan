@@ -42,7 +42,7 @@ pub ordered(p: Package, program: Program): Option[Site] ->
         true <- selected == site.id;
         [subject, a, b, c] <- doc.children(selected);
         true <- site.item.inputs == [subject] and read(p, body, subject, input);
-        [first, second, last] <- site.item.arms;
+        [first, second, last] <- site.item.arms();
         [ok, where_id, hit] <- doc.children(a);
         [other, miss] <- doc.children(b);
         [err, error] <- doc.children(c);
@@ -80,7 +80,7 @@ pub propagation(p: Package, program: Program): Option[Site] ->
         Some(sequence) <- body.code.get(body.result);
         true <- sequence.op == Op.SEQUENCE and sequence.inputs == [binding, success];
         [pattern, rhs] <- doc.children(binding);
-        [clause] <- site.item.clauses;
+        [clause] <- site.item.clauses();
         true <- clause.predicate == None and clause.expression == rhs and read(p, body, rhs, input);
         true <- variant(p, pattern, clause.pattern);
         [value] <- clause.pattern.fields;
@@ -90,7 +90,7 @@ pub propagation(p: Package, program: Program): Option[Site] ->
         [comparison] <- pack.inputs;
         Some(test) <- body.code.get(comparison);
         true <- test.op == Op.LOCAL_LITERAL and test.inputs == [value.slot];
-        [fallback] <- site.item.arms;
+        [fallback] <- site.item.arms();
         true <- fallback.predicate == None and fallback.pattern.kind == TestKind.CAPTURE;
         true <- fallback.pattern.slot == binding and spare != binding;
         Some(load) <- body.code.get(fallback.expression);

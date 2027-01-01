@@ -22,27 +22,29 @@ module std.js.Dom.LockManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager)
  */
-pub opaque type LockManager.
+pub opaque type LockManager {
+    impl {
+        /**
+         * The **`query()`** method of the LockManager interface returns a Promise that resolves with an object containing information about held and pending locks.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/query)
+         */
+        @compiler.intrinsic
+        pub query(): Promise[std.js.Dom.LockManagerSnapshot].
 
-/**
- * The **`query()`** method of the LockManager interface returns a Promise that resolves with an object containing information about held and pending locks.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/query)
- */
-@compiler.intrinsic
-pub (receiver: LockManager) query(): Promise[std.js.Dom.LockManagerSnapshot].
+        /**
+         * The **`request()`** method of the LockManager interface requests a Lock object with parameters specifying its name and characteristics.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/request)
+         */
+        @compiler.intrinsic
+        pub request[T](name: JsString, callback: LockGrantedCallback[T]): Promise[T].
 
-/**
- * The **`request()`** method of the LockManager interface requests a Lock object with parameters specifying its name and characteristics.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/request)
- */
-@compiler.intrinsic
-pub (receiver: LockManager) request[T](name: JsString, callback: LockGrantedCallback[T]): Promise[T].
-
-@compiler.intrinsic
-pub (receiver: LockManager) request_overload_2[T](
-    name: JsString,
-    options: std.js.Dom.LockOptions,
-    callback: LockGrantedCallback[T],
-): Promise[T].
+        @compiler.intrinsic
+        pub request_overload_2[T](
+            name: JsString,
+            options: std.js.Dom.LockOptions,
+            callback: LockGrantedCallback[T],
+        ): Promise[T].
+    }
+}.

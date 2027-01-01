@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.StaticRangeInit.
 
-pub opaque type StaticRangeInit.
+pub opaque type StaticRangeInit {
+    impl {
+        @compiler.intrinsic
+        pub end_container(): Node.
 
-@compiler.intrinsic
-pub (receiver: StaticRangeInit) end_container(): Node.
+        @compiler.intrinsic
+        pub end_offset(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: StaticRangeInit) end_offset(): JsNumber.
+        @compiler.intrinsic
+        pub start_container(): Node.
 
-@compiler.intrinsic
-pub (receiver: StaticRangeInit) start_container(): Node.
-
-@compiler.intrinsic
-pub (receiver: StaticRangeInit) start_offset(): JsNumber.
+        @compiler.intrinsic
+        pub start_offset(): JsNumber.
+    }
+}.

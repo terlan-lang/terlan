@@ -1,6 +1,7 @@
 import std.collections.{List, Map, Set}.
-import std.core.Option.{Option}.
+import std.core.Option.{None, Option, Some}.
 import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
 
 module vm.executable.Function.
 
@@ -11,4 +12,63 @@ pub struct Function {
     parameters: List[Int],
     code: Map[Int, Instruction],
     result: Int,
+
+    impl {
+        /**
+         * A validated callback always runs in its owner's instruction map.
+         * Store just the owner link so a suspended walk carries the map once.
+         */
+        pub stored(): Function ->
+            if { owner == None -> Function {owner, tails, writeback, parameters, code, result}; _ -> Function {
+                owner, tails, writeback, parameters, result,
+                code: Map[Int, Instruction]()} }.
+
+        /**
+         * Native arguments are the source parameters in declaration order.
+         * Trait witnesses occupy trailing negative slots and stay in Terlan.
+         * Never pass a witness or a computed local to the worker.
+         */
+        pub native_parameters(inputs: List[Int]): Bool ->
+            owner == None and writeback == None and native_prefix(inputs, parameters).
+
+        pub captures(key: {Int, Int}): Option[List[Int]] ->
+            case owner {
+                None -> Some([]);
+                Some(_) ->
+                    let {_, id} = key;
+                    when {
+                        Some(item) <- code.get(id);
+                        Op.CLOSURE <- item.op;
+                        true <- item.target == Some(key) and item.inputs == [result | parameters]
+                    } else {
+                        _ -> None
+                    };
+                    Some(item.layout)
+            }.
+
+        /**
+         * A bound method adapter reads one saved subject and forwards its own
+         * parameters unchanged. Never expose a general callback environment.
+         */
+        pub receiver_slot(key: {Int, Int}): Option[Int] ->
+            when {
+                Some([slot]) <- captures(key);
+                Some(call) <- code.get(result);
+                Op.CALL <- call.op;
+                [first | rest] <- call.inputs;
+                true <- rest == parameters;
+                Some(read) <- code.get(first);
+                Op.LOCAL <- read.op;
+                true <- read.inputs == [slot]
+            } else { _ -> None };
+            Some(slot).
+    }
 }.
+
+native_prefix(inputs: List[Int], slots: List[Int]): Bool ->
+    case {inputs, slots} {
+        {[], []} -> true;
+        {[], [slot | more]} -> slot < 0 and native_prefix([], more);
+        {[arg | rest], [slot | more]} -> arg >= 0 and arg == slot and native_prefix(rest, more);
+        _ -> false
+    }.

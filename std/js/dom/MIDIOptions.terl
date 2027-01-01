@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.MIDIOptions.
 
-pub opaque type MIDIOptions.
+pub opaque type MIDIOptions {
+    impl {
+        @compiler.intrinsic
+        pub software(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MIDIOptions) software(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: MIDIOptions) sysex(): Option[Bool].
+        @compiler.intrinsic
+        pub sysex(): Option[Bool].
+    }
+}.

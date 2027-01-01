@@ -14,25 +14,27 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.DocumentEventMap.
 
-pub opaque type DocumentEventMap.
+pub opaque type DocumentEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dom_content_loaded(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) dom_content_loaded(): Event.
+        @compiler.intrinsic
+        pub fullscreenchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) fullscreenchange(): Event.
+        @compiler.intrinsic
+        pub fullscreenerror(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) fullscreenerror(): Event.
+        @compiler.intrinsic
+        pub pointerlockchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) pointerlockchange(): Event.
+        @compiler.intrinsic
+        pub pointerlockerror(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) pointerlockerror(): Event.
+        @compiler.intrinsic
+        pub readystatechange(): Event.
 
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) readystatechange(): Event.
-
-@compiler.intrinsic
-pub (receiver: DocumentEventMap) visibilitychange(): Event.
+        @compiler.intrinsic
+        pub visibilitychange(): Event.
+    }
+}.

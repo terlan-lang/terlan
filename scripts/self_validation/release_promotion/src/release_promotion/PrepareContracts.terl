@@ -1,4 +1,4 @@
-import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationContext.{Context}.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationOwner}.
 import release_reports.ReportContract.
@@ -35,16 +35,14 @@ pub declare(
 ): Result[Owner, String] ->
     let expected = marker(command);
     when {
-        true <-
-            expected != ""
-                and PreparationContext.tool_path(vm)
-                and PreparationContext.tool_path(image)
+        Ok(_paths) <- PreparationContext.tool_paths(vm, image);
+        true <- expected != ""
     } else {
-        _ -> Err("invalid owned platform contract command or tool path")
+        Err(reason) -> Err(reason);
+        _ -> Err("invalid owned platform contract command")
     };
     let name = String.append("platform-contract-", command);
-    Ok(
-        PreparationOwner.owner(
+    let owner = PreparationOwner.owner(
             name,
             context.revision,
             "x86_64-unknown-linux-gnu",
@@ -53,15 +51,22 @@ pub declare(
             context.sources,
             [vm, image],
             OwnerStorage.child(root, vm),
-            ["run", OwnerStorage.child(root, image), "--script-eval", "--", command],
+            [],
             context.environment,
             String.concat(["target/quality/", context.revision, "-", name, ".receipt.json"]),
             "TERLAN_TVM_CONTRACT_OUTPUT",
             ReportContract.receipt(),
             expected,
             300_000,
-        ),
-    ).
+        );
+    let arguments = [
+        OwnerStorage.child(root, image),
+        "--allow-git", root,
+        "--allow-environment", owner.output_variable,
+        "--allow-write", owner.staging_path(root, 0),
+        "--", command,
+    ];
+    Ok(owner {arguments}).
 
 pub prepare(root: String, vm: String, image: String, command: String): Result[Decision, String] ->
     when {

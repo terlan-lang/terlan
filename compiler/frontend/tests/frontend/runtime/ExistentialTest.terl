@@ -1,0 +1,131 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{compare, replay}.
+import frontend.linking.Modules.{Source, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{begin_lowering, lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RecordValue, RuntimeValue}.
+
+module frontend.runtime.ExistentialTest.
+
+type Packed(value: RuntimeValue).
+type Rejected(site: String).
+type Outcome = Packed | Rejected.
+
+/**
+ * Require a type diagnostic at the precise expression before execution, or inspect
+ * the actual record returned by both the linked and decoded programs.
+ */
+check(text: String, expected: Outcome, imports: List[Source] = []): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults())
+    } else { _ -> false };
+    let compiled = case assemble([source | imports]) {
+        Err(issue) -> Err(issue);
+        Ok(package) -> lower_package(package, Mode.RUN)
+    };
+    case {compiled, expected} {
+        {Err(failure), Rejected(site)} ->
+            let issue = failure.issue;
+            issue.code == DiagnosticCode.LOWER_TYPE and failure.path == "app/Main.terl"
+                and failure.text.utf8_slice(issue.start, issue.stop - issue.start) == site;
+        {Ok(program), Packed(value)} -> when {
+            Some(done) <- replay(program);
+            RecordValue(_, fields) <- done.value
+        } else { _ -> false };
+        fields.fields == [value];
+        _ -> false
+    }.
+
+box(): String -> "module app.Main. struct Box[T] {value: T}. ".
+
+hidden(): String -> box() + "type Hidden = exists T. Box[T]. ".
+
+@test
+pub hide_a_concrete_record_at_the_result_boundary(): Bool ->
+    let hide = "hide(a: Box[Int]): Hidden -> a. ";
+    check(hidden() + "pub main(): Hidden -> Box(17).", Packed(IntValue(17)))
+        and check(hidden() + hide + "pub main(): Hidden -> hide(Box(23)).", Packed(IntValue(23))).
+
+@test
+pub carry_the_hidden_value_and_project_an_independent_field(): Bool ->
+    let carrier = "struct Carrier {label: Int, payload: Hidden}. ";
+    let pack = "hide(b: Bool): Hidden -> Box(b). keep(a: Hidden): Hidden -> a. ";
+    let use = "pub main(): Hidden -> let c = Carrier(8, hide(true)); if { c.label == 8 -> keep(c.payload); _ -> hide(false) }.";
+    check(hidden() + carrier + pack + use, Packed(BoolValue(true))).
+
+@test
+pub resolve_the_family_in_the_alias_module(): Bool ->
+    let model = "module app.Model. pub struct Box[V] {value: V}. pub type Hidden = exists U. Box[U]. ";
+    when {
+        Ok(owner) <- read("app/Model.terl", model + "pub make(): Box[Int] -> Box(19).", defaults())
+    } else { _ -> false };
+    let app = "import app.Model.{Hidden, make}. " + box() + "pub main(): Hidden -> ";
+    check(app + "make().", Packed(IntValue(19)), [owner]) and check(app + "Box(19).", Rejected("Box(19)"), [owner]).
+
+@test
+pub an_existential_requires_its_bound_argument(): Bool ->
+    let head = box() + "type Hidden = exists ";
+    let body = ". pub main(): Hidden -> Box(7).";
+    check(head + "T. Box[Int]" + body, Rejected("Box(7)"))
+        and check(head + "T, U. Box[U]" + body, Rejected("Box(7)"))
+        and check(hidden() + "pub main(): Hidden -> 7.", Rejected("7")).
+
+@test
+pub packing_does_not_convert_arguments_or_fields(): Bool ->
+    let call = "keep(a: Hidden): Hidden -> a. pub main(): Hidden -> keep(Box(7)).";
+    let field = "struct Carrier {value: Hidden}. pub main(): Carrier -> Carrier(Box(7)).";
+    check(hidden() + call, Rejected("Box(7)")) and check(hidden() + field, Rejected("Box(7)")).
+
+@test
+pub the_concrete_witness_cannot_escape(): Bool ->
+    let start = hidden() + "hide(): Hidden -> Box(7). ";
+    let project = "read(a: Hidden): Int -> a.value. pub main(): Int -> read(hide()).";
+    let recover = "get(a: Hidden): Box[Int] -> a. pub main(): Box[Int] -> get(hide()).";
+    check(start + project, Rejected("a.value")) and check(start + recover, Rejected("a")).
+
+@test
+pub require_one_well_typed_family_before_packing(): Bool ->
+    let wrong = "pub main(): Hidden -> if { true -> Box(17); _ -> Box(false) }.";
+    let claimed = "pub main(): Hidden -> Box[Int](false).";
+    check(hidden() + wrong, Rejected("Box(false)")) and check(hidden() + claimed, Rejected("false")).
+
+@test
+pub restrict_the_rule_to_the_named_result_boundary(): Bool ->
+    let nested = "struct Carrier[T] {v: T}. pub main(): Carrier[Hidden] -> Carrier(Box(17)).";
+    let generic = "type Hidden[K] = exists T. Box[T]. pub main(): Hidden[Int] -> Box(1).";
+    let opaque = "opaque type Hidden = exists T. Box[T]. pub main(): Hidden -> Box(1).";
+    check(hidden() + nested, Rejected("Box(17)"))
+        and check(box() + generic, Rejected("Box(1)"))
+        and check(box() + opaque, Rejected("Box(1)")).
+
+@test
+pub pack_only_after_the_branches_agree(): Bool ->
+    let choose = "if { true -> Box(11); _ -> Box(19) }";
+    let main = hidden() + "pub main(): Hidden -> ";
+    check(main + choose + ".", Packed(IntValue(11)))
+        and check(main + "let a = " + choose + "; a.", Packed(IntValue(11))).
+
+@test
+pub keep_the_result_family_when_lowering_resumes(): Bool ->
+    let head = hidden() + "pub main(): Hidden -> let n = 17; if { ";
+    let choices = "n == 1 -> Box(1); n == 2 -> Box(2); n == 3 -> Box(3); "
+        + "n == 4 -> Box(4); n == 5 -> Box(5); n == 6 -> Box(6); n == 7 -> Box(7); ";
+    when {
+        Ok(source) <- read("app/Main.terl", head + choices + "_ -> Box(n) }.", defaults());
+        Ok(package) <- assemble([source]);
+        Ok(cold) <- lower_package(package, Mode.RUN);
+        Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        true <- start.starting_nodes() > 48;
+        Ok(mid) <- start.advance(1);
+        false <- mid.complete();
+        true <- mid.starting_nodes() == 0;
+        Ok({_, resumed}) <- mid.finish();
+        Some(done) <- compare(cold, resumed);
+        RecordValue(_, fields) <- done.value
+    } else { _ -> false };
+    fields.fields == [IntValue(17)].

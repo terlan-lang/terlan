@@ -7,11 +7,12 @@ import frontend.syntax.Syntax.{Limits, Node, Scan, Symbol, Token}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.transfer.SyntaxCodes.
 import frontend.transfer.SyntaxWriter.{page_size}.
-import std.collections.{Iterator, List, Map}.
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.executable.Provider.{Provider}.
-import vm.image.Reader.
 
 /**
  * Decode a successful parse from an isolated worker of this build.
@@ -23,79 +24,155 @@ module frontend.transfer.SyntaxReader.
 pub struct SyntaxReader {
     limits: Limits,
     codes: SyntaxCodes = SyntaxCodes(),
+    kind: SourceKind = SourceKind.MODULE,
+
+    impl {
+        read_symbols(input: Reader, size: Int, remaining: Int, names: Map[Int, Symbol]): Option[{Map[Int, Symbol], Reader}] ->
+            if {
+                remaining == 0 -> Some({names, input});
+                _ ->
+                    when {
+                        Some({tag, head}) <- codes.tags.read(input);
+                        Some({id, body}) <- head.number();
+                        true <- id > 0 and not names.contains_key(id - 1);
+                        Some({{start, stop}, next}) <- body.pair();
+                        true <- start >= 0 and start < stop and stop <= size
+                    } else {
+                        _ -> None
+                    };
+                    let _slot = names.put(id - 1, Symbol(id, start, stop, tag));
+                    read_symbols(next, size, remaining - 1, names)
+            }.
+
+        read_providers(input: Reader, remaining: Int, names: Map[Int, Symbol], values: Map[Provider, Int]): Option[{Map[Provider, Int], Reader}] ->
+            if {
+                remaining == 0 -> Some({values, input});
+                _ ->
+                    when {
+                        Some({key, head}) <- codes.providers.read(input);
+                        false <- values.contains_key(key);
+                        Some({id, next}) <- head.number();
+                        true <- id == 0 or (id > 0 and names.contains_key(id - 1))
+                    } else {
+                        _ -> None
+                    };
+                    let _slot = values.put(key, id);
+                    read_providers(next, remaining - 1, names, values)
+            }.
+
+        read_nodes(input: Reader, count: Int, scan: LexicalIndex, items: List[Node], base: Int, floor: Int, ids: Map[Int, Int]): Option[List[Node]] ->
+            let index = items.length() - base;
+            if {
+                index == count -> if { input.remaining() == 0 -> Some(items); _ -> None };
+                _ ->
+                    when {
+                        Some({offset, body}) <- if {
+                            index rem page_size() == 0 -> input.number();
+                            _ -> Some({index + 1, input})
+                        };
+                        true <- offset == index + 1 and body.remaining() >= 25;
+                        bits <- body.at * 8;
+                        data <- body.data;
+                        node_kind <- data.read_uint_be(bits, 8);
+                        tag <- data.read_uint_be(bits + 8, 8);
+                        true <- node_kind < codes.nodes.items.length() and tag < codes.tags.items.length();
+                        first <- data.read_uint_be(bits + 16, 24);
+                        start <- data.read_uint_be(bits + 40, 24);
+                        stop <- data.read_uint_be(bits + 64, 24);
+                        left <- data.read_uint_be(bits + 88, 24);
+                        right <- data.read_uint_be(bits + 112, 24);
+                        word <- (data.read_uint_be(bits + 136, 32) << 32) | data.read_uint_be(bits + 168, 32);
+                        true <- first <= index and floor <= start and start <= stop and stop <= scan.scanned
+                            and floor <= left and left <= right and right <= scan.scanned;
+                        true <- word == 0 or (word > 0 and scan.symbols.contains_key(word - 1))
+                    } else {
+                        _ -> None
+                    };
+                    let canonical = case ids.get(word) { Some(id) -> id; None -> word };
+                    let token = Token(codes.tags.items[tag], left, right, canonical);
+                    let _slot = items.push(Node(codes.nodes.items[node_kind], base + first, start, stop, token));
+                    read_nodes(Reader(data, body.at + 25), count, scan, items, base, floor, ids)
+            }.
+
+        pub decode(data: Bytes): Option[Document] ->
+            append_window(data, None).
+
+        pub append_window(data: Bytes, prior: Option[Document]): Option[Document] ->
+            when {
+                prefix <- case prior { None -> ""; Some(doc) -> doc.text };
+                start <- prefix.byte_size();
+                Some({source_kind, content}) <- codes.sources.read(Reader(data));
+                true <- source_kind == kind and (source_kind == SourceKind.MODULE or prior == None);
+                Some({length_bytes, _}) <- content.count();
+                size <- start + length_bytes;
+                true <- size <= limits.bytes;
+                Some({suffix, stats}) <- content.text();
+                text <- prefix + suffix;
+                Some({{tokens, collisions}, meta}) <- stats.pair();
+                available <- case prior { None -> limits.tokens; Some(doc) -> limits.tokens - doc.scan.count };
+                true <- tokens >= 0 and tokens <= available and collisions >= 0 and collisions <= tokens * tokens;
+                Some({order, header}) <- case prior {
+                    None -> Some({[], meta});
+                    Some(_) -> when { Some({n, _}) <- meta.count(); true <- n <= tokens } else { _ -> None };
+                        meta.ids()
+                };
+                Some({total, table}) <- header.count();
+                true <- total <= tokens;
+                Some({names, helpers}) <- read_symbols(table, size, total, Map[Int, Symbol]());
+                Some({n, keys}) <- helpers.count();
+                true <- n <= codes.providers.items.length();
+                Some({providers, flags}) <- read_providers(keys, n, names, Map[Provider, Int]());
+                Some({dispatch, sites}) <- flags.number();
+                true <- dispatch == 0 or dispatch == 1;
+                Some({length, _}) <- sites.count();
+                true <- length <= limits.nodes;
+                Some({checks, methods}) <- sites.ids();
+                Some({writers, _}) <- methods.count();
+                true <- writers <= limits.nodes and writers <= tokens;
+                Some({offsets, tail}) <- methods.ids();
+                inherited <- case prior { None -> Set[Int](); Some(old) -> old.tree.updates };
+                Some(updates) <- method_updates(offsets, start, size, inherited);
+                Some({count, body}) <- tail.count();
+                true <- count <= limits.nodes and valid_checks(checks, count);
+                scan <- LexicalIndex(Scan([], names, tokens, 0, 0, collisions, [], size, providers));
+                base <- case prior { None -> 0; Some(doc) -> doc.tree.parsed_nodes };
+                before <- case prior { None -> []; Some(doc) -> doc.tree.nodes };
+                true <- count <= limits.nodes - base and base == before.length();
+                Some({symbols, ids, probes}) <- case prior {
+                    None -> Some({names, Map[Int, Int](), collisions});
+                    Some(old) ->
+                        when {
+                            true <- old.kind == SourceKind.MODULE and old.scan.scanned == start and old.tree.limits == limits
+                                and old.tree.errors.is_empty() and not (old.tree.dispatch and dispatch == 0) and length_bytes > 0;
+                            Some({exact, long_count}) <- merge_names(text, old.scan.symbols, names.iterator(), start, 0);
+                            Some({table_names, remap, visits}) <- reconcile(text, names, order, exact, Map[Int, Int](), old.scan.collisions);
+                            true <- remap.size() == long_count
+                        } else {
+                            _ -> None
+                        };
+                        Some({table_names, remap, visits})
+                };
+                Some(nodes) <- read_nodes(body, count, scan, before, base, start, ids)
+            } else {
+                _ -> None
+            };
+            let cursor = Cursor(Token(Tag.END, size, size, 0), [], size, nodes, [], 0, 0, checks,
+                Map[Int, Tag](), limits, providers, dispatch == 1, updates = updates);
+            case prior {
+                None -> Some(from_cursor(text, kind, scan, cursor, 0, 0, 0));
+                Some(old) ->
+                    let index = scan {symbols, count: old.scan.count + tokens, collisions: probes};
+                    let joined = cursor {checks: relocate(checks.reverse(), base, old.tree.checks),
+                        providers: merge_providers(old.tree.providers, providers.iterator())};
+                    Some(from_cursor(text, kind, index, joined, 0, 0, 0))
+            }.
+    }
 }.
-
-(frame: SyntaxReader) symbols(input: Reader, size: Int, remaining: Int, names: Map[Int, Symbol]): Option[{Map[Int, Symbol], Reader}] ->
-    if {
-        remaining == 0 -> Some({names, input});
-        _ ->
-            when {
-                Some({tag, head}) <- frame.codes.tags.read(input);
-                Some({id, body}) <- head.number();
-                true <- id > 0 and not names.contains_key(id - 1);
-                Some({{start, stop}, next}) <- body.pair();
-                true <- start >= 0 and start < stop and stop <= size
-            } else {
-                _ -> None
-            };
-            let _slot = names.put(id - 1, Symbol(id, start, stop, tag));
-            frame.symbols(next, size, remaining - 1, names)
-    }.
-
-(frame: SyntaxReader) providers(input: Reader, remaining: Int, names: Map[Int, Symbol], values: Map[Provider, Int]): Option[{Map[Provider, Int], Reader}] ->
-    if {
-        remaining == 0 -> Some({values, input});
-        _ ->
-            when {
-                Some({key, head}) <- frame.codes.providers.read(input);
-                false <- values.contains_key(key);
-                Some({id, next}) <- head.number();
-                true <- id == 0 or (id > 0 and names.contains_key(id - 1))
-            } else {
-                _ -> None
-            };
-            let _slot = values.put(key, id);
-            frame.providers(next, remaining - 1, names, values)
-    }.
 
 valid_checks(ids: List[Int], stop: Int): Bool ->
     case ids {
         [] -> true;
         [id | more] -> id >= 0 and id < stop and valid_checks(more, id)
-    }.
-
-(frame: SyntaxReader) nodes(input: Reader, count: Int, scan: LexicalIndex, items: List[Node], base: Int, floor: Int, ids: Map[Int, Int]): Option[List[Node]] ->
-    let index = items.length() - base;
-    if {
-        index == count -> if { input.remaining() == 0 -> Some(items); _ -> None };
-        _ ->
-            when {
-                Some({offset, body}) <- if {
-                    index rem page_size() == 0 -> input.number();
-                    _ -> Some({index + 1, input})
-                };
-                true <- offset == index + 1 and body.remaining() >= 25;
-                bits <- body.at * 8;
-                data <- body.data;
-                kind <- data.read_uint_be(bits, 8);
-                tag <- data.read_uint_be(bits + 8, 8);
-                true <- kind < frame.codes.nodes.items.length() and tag < frame.codes.tags.items.length();
-                first <- data.read_uint_be(bits + 16, 24);
-                start <- data.read_uint_be(bits + 40, 24);
-                stop <- data.read_uint_be(bits + 64, 24);
-                left <- data.read_uint_be(bits + 88, 24);
-                right <- data.read_uint_be(bits + 112, 24);
-                word <- (data.read_uint_be(bits + 136, 32) << 32) | data.read_uint_be(bits + 168, 32);
-                true <- first <= index and floor <= start and start <= stop and stop <= scan.scanned
-                    and floor <= left and left <= right and right <= scan.scanned;
-                true <- word == 0 or (word > 0 and scan.symbols.contains_key(word - 1))
-            } else {
-                _ -> None
-            };
-            let canonical = case ids.get(word) { Some(id) -> id; None -> word };
-            let token = Token(frame.codes.tags.items[tag], left, right, canonical);
-            let _slot = items.push(Node(frame.codes.nodes.items[kind], base + first, start, stop, token));
-            frame.nodes(Reader(data, body.at + 25), count, scan, items, base, floor, ids)
     }.
 
 /**
@@ -105,7 +182,7 @@ valid_checks(ids: List[Int], stop: Int): Bool ->
 merge_names(text: String, names: Map[Int, Symbol], rest: Iterator[{Int, Symbol}], start: Int, long_count: Int): Option[{Map[Int, Symbol], Int}] ->
     case rest.next() {
         None -> Some({names, long_count});
-        Some({value: {slot, word}, next}) ->
+        Some(Step({slot, word}, next)) ->
             if {
                 word.start < start -> None;
                 word.stop - word.start > 8 -> merge_names(text, names, next, start, long_count + 1);
@@ -139,7 +216,7 @@ reconcile(text: String, local: Map[Int, Symbol], order: List[Int], names: Map[In
 merge_providers(values: Map[Provider, Int], rest: Iterator[{Provider, Int}]): Map[Provider, Int] ->
     case rest.next() {
         None -> values;
-        Some({value: {key, id}, next}) ->
+        Some(Step({key, id}, next)) ->
             let _record = if { id != 0 or not values.contains_key(key) -> values.put(key, id); _ -> Unit };
             merge_providers(values, next)
     }.
@@ -150,69 +227,12 @@ relocate(ids: List[Int], base: Int, result: List[Int]): List[Int] ->
         [id | rest] -> relocate(rest, base, [base + id | result])
     }.
 
-pub (frame: SyntaxReader) decode(data: Bytes): Option[Document] ->
-    frame.append_window(data, None).
-
-pub (frame: SyntaxReader) append_window(data: Bytes, prior: Option[Document]): Option[Document] ->
-    let limits = frame.limits;
-    when {
-        prefix <- case prior { None -> ""; Some(doc) -> doc.text };
-        start <- prefix.byte_size();
-        Some({length_bytes, _}) <- Reader(data).count();
-        size <- start + length_bytes;
-        true <- size <= limits.bytes;
-        Some({suffix, stats}) <- Reader(data).text();
-        text <- prefix + suffix;
-        Some({{tokens, collisions}, meta}) <- stats.pair();
-        available <- case prior { None -> limits.tokens; Some(doc) -> limits.tokens - doc.scan.count };
-        true <- tokens >= 0 and tokens <= available and collisions >= 0 and collisions <= tokens * tokens;
-        Some({order, header}) <- case prior {
-            None -> Some({[], meta});
-            Some(_) -> when { Some({n, _}) <- meta.count(); true <- n <= tokens } else { _ -> None };
-                meta.ids()
-        };
-        Some({total, table}) <- header.count();
-        true <- total <= tokens;
-        Some({names, helpers}) <- frame.symbols(table, size, total, Map[Int, Symbol]());
-        Some({n, keys}) <- helpers.count();
-        true <- n <= frame.codes.providers.items.length();
-        Some({providers, flags}) <- frame.providers(keys, n, names, Map[Provider, Int]());
-        Some({dispatch, sites}) <- flags.number();
-        true <- dispatch == 0 or dispatch == 1;
-        Some({length, _}) <- sites.count();
-        true <- length <= limits.nodes;
-        Some({checks, tail}) <- sites.ids();
-        Some({count, body}) <- tail.count();
-        true <- count <= limits.nodes and valid_checks(checks, count);
-        scan <- LexicalIndex(Scan([], names, tokens, 0, 0, collisions, [], size, providers));
-        base <- case prior { None -> 0; Some(doc) -> doc.tree.parsed_nodes };
-        before <- case prior { None -> []; Some(doc) -> doc.tree.nodes };
-        true <- count <= limits.nodes - base and base == before.length();
-        Some({symbols, ids, probes}) <- case prior {
-            None -> Some({names, Map[Int, Int](), collisions});
-            Some(old) ->
-                when {
-                    true <- old.kind == SourceKind.MODULE and old.scan.scanned == start and old.tree.limits == limits
-                        and old.tree.errors.is_empty() and not (old.tree.dispatch and dispatch == 0) and length_bytes > 0;
-                    Some({exact, long_count}) <- merge_names(text, old.scan.symbols, names.iterator(), start, 0);
-                    Some({table_names, remap, visits}) <- reconcile(text, names, order, exact, Map[Int, Int](), old.scan.collisions);
-                    true <- remap.size() == long_count
-                } else {
-                    _ -> None
-                };
-                Some({table_names, remap, visits})
-        };
-        Some(nodes) <- frame.nodes(body, count, scan, before, base, start, ids)
-    } else {
+/** Offsets already refer to the full input, even in a later window. */
+method_updates(offsets: List[Int], start: Int, stop: Int, updates: Set[Int]): Option[Set[Int]] ->
+    case offsets {
+        [] -> Some(updates);
+        [offset | more] where offset >= start and offset < stop and not updates.contains(offset) ->
+            let _method = updates.add(offset);
+            method_updates(more, start, stop, updates);
         _ -> None
-    };
-    let cursor = Cursor(Token(Tag.END, size, size, 0), [], size, nodes, [], 0, 0, checks,
-        Map[Int, Tag](), limits, providers, dispatch == 1);
-    case prior {
-        None -> Some(from_cursor(text, SourceKind.MODULE, scan, cursor, 0, 0, 0));
-        Some(old) ->
-            let index = scan {symbols, count: old.scan.count + tokens, collisions: probes};
-            let joined = cursor {checks: relocate(checks.reverse(), base, old.tree.checks),
-                providers: merge_providers(old.tree.providers, providers.iterator())};
-            Some(from_cursor(text, SourceKind.MODULE, index, joined, 0, 0, 0))
     }.

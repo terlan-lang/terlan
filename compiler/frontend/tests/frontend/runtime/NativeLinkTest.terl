@@ -1,0 +1,172 @@
+import frontend.backend.Artifact.
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{begin_lowering, finish_host}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.{Console, File}.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.CoveragePlan.
+
+/**
+ * Compile against a small independent runtime using the same host linker
+ * and entry stubs as the package tests. The echo executable is also run by
+ * the adapter suite. No test grants a worker to the emitted program.
+ */
+module frontend.runtime.NativeLinkTest.
+
+const ROOT: String = "../programs/inputs/bindings/echo".
+const RUNTIME: String = ROOT + "/bridge".
+const HOST: String = RUNTIME + "/vm/runtime/NativeHost.terl".
+const VALUES: String = RUNTIME + "/vm/runtime/RuntimeValue.terl".
+
+/** Only the ABI surface is needed from the standard library. */
+compile(api: String, bridge: String, types: String, catalog: String): Result[Bytes, String] ->
+    let options = "module std.core.Option. pub type None. pub type Some[T](value:T). pub type Option[T] = None | Some[T].";
+    let results = "module std.core.Result. pub type Ok[T](value:T). pub type Err[E](reason:E). pub type Result[T,E] = Ok[T] | Err[E].";
+    let tasks = "import std.core.Error. import std.core.Result.{Ok,Result}. module std.core.Task. "
+        + "pub opaque type Task[T] = Result[T,Error]. @compiler.intrinsic schedule[T](work:()->Result[T,Error]):Task[T]. "
+        + "pub spawn[T](work:()->T):Task[T] -> schedule[T](() -> Ok(work())).";
+    let buffer = "import std.collections.List. module std.vm.Bytes. pub opaque type Bytes. "
+        + "@compiler.intrinsic pub from_list(values:List[Int]):Bytes.";
+    when {
+        Ok(entry) <- read("demo/Api.terl", api, defaults());
+        Ok(host) <- read(HOST, bridge, defaults());
+        Ok(values) <- read(VALUES, types, defaults());
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(bytes) <- read("std/vm/Bytes.terl", buffer, defaults());
+        Ok(option) <- read("std/core/Option.terl", options, defaults());
+        Ok(result) <- read("std/core/Result.terl", results, defaults());
+        Ok(error) <- read("std/core/Error.terl", "module std.core.Error. pub struct Error {code:Atom,message:String}.", defaults());
+        Ok(task) <- read("std/core/Task.terl", tasks, defaults());
+        inputs <- [entry, host, values, list, bytes, option, result, error, task];
+        Ok(package) <- link_project(ProjectFiles(inputs, 0, Some(3), inputs.length()), None);
+        Ok(session) <- begin_lowering(package, Mode.RUN, false)
+    } else { Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text)) };
+    when {
+        Ok({_, program, Some(link)}) <- session.finish_host(RUNTIME, [{ROOT + "/" + catalog, "/unopened"}]);
+        Some(image) <- Artifact.encode_with(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST, CoveragePlan(), None, Some(link))
+    } else {
+        Err(message) -> Err(message);
+        _ -> Err("Expected a complete native link")
+    };
+    Ok(image).
+
+emits(source: String): Bool ->
+    when {
+        Ok(bridge) <- File.read_text(HOST);
+        Ok(types) <- File.read_text(VALUES)
+    } else { _ -> false };
+    case compile(source, bridge, types, "shapes.catalog") {
+        Ok(image) -> image.length() > 0;
+        Err(message) -> (Console.eprintln(message); false)
+    }.
+
+rejects(change: (String) -> String, values: Bool, diagnostic: String): Bool ->
+    when {
+        Ok(api) <- File.read_text(ROOT + "/demo/Api.terl");
+        Ok(bridge) <- File.read_text(HOST);
+        Ok(types) <- File.read_text(VALUES);
+        text <- if { values -> types; _ -> bridge };
+        changed <- change(text);
+        true <- changed != text;
+        Err(reason) <- if {
+            values -> compile(api, bridge, changed, "demo.catalog");
+            _ -> compile(api, changed, types, "demo.catalog")
+        }
+    } else { _ -> false };
+    reason.contains("[native.runtime]") and reason.contains(diagnostic)
+        and reason.contains(if { values -> VALUES; _ -> HOST }).
+
+@test
+pub reordered_native_answers_fail_before_field_loads_are_emitted(): Bool ->
+    rejects((text) -> text.replace("code: Int = 0,", "message: String = \"\",")
+        .replace("message: String = \"\",\n}.", "code: Int = 0,\n}."), false, "NativeHost.Answer").
+
+@test
+pub native_helpers_keep_exact_option_and_pair_payloads(): Bool ->
+    rejects((text) -> text.replace("Option[{String, String}]", "Option[{Int, String}]"), false, "unpack_column").
+
+@test
+pub an_unrelated_value_declaration_cannot_supply_a_native_tag(): Bool ->
+    rejects((text) -> text.replace(" | BoolValue |", " |"), true, "runtime value variants").
+
+@test
+pub native_value_constructors_require_the_checked_payload(): Bool ->
+    rejects((text) -> text.replace("FloatValue(value: Float)", "FloatValue(value: String)"), true, "runtime value variants").
+
+@test
+pub native_handle_owner_and_slot_cannot_be_transposed(): Bool ->
+    rejects((text) -> text.replace("owner: Int, slot: Int", "slot: Int, owner: Int"), true, "runtime value variants").
+
+@test
+pub native_host_links_fallible_scalars_and_record_fields(): Bool ->
+    emits("import std.core.{Result, Error}. module demo.Api. struct Sample {n:Int,x:Float,ok:Bool}. "
+        + "@compiler.native {demo.snap} pub snap(s:Sample):Result[Sample,Error]. "
+        + "pub main():Bool -> case snap(Sample(2,1.5,true)) { _ -> true } .").
+
+@test
+pub native_host_links_heterogeneous_scalar_and_enum_inputs(): Bool ->
+    emits("module demo.Api. pub type Mode:Int = A=0 | B=2. "
+        + "@compiler.native {demo.pick} pub pick[T](v:T, mode:Mode):Int. "
+        + "pub main():Bool -> pick(\"row\",Mode.B)==2.").
+
+@test
+pub native_host_links_choices_and_opaque_text(): Bool ->
+    emits("module demo.Api. pub const On = \"on\". pub opaque type Label = String. "
+        + "pub trait Flag[T] { (v:T) same():T -> v. }. pub impl Flag for On {}. pub impl Flag for Label {}. "
+        + "@compiler.native {demo.kind} pub kind[T:Flag](v:T):Int. pub main():Int -> kind(On).").
+
+@test
+pub native_host_links_optional_lists_and_owned_handles(): Bool ->
+    emits("import std.collections.List. import std.core.Option.{Option,Some}. module demo.Api. pub opaque type Frame. "
+        + "@compiler.native {demo.maybe} pub maybe(xs:List[Option[Int]]):Option[Frame]. "
+        + "pub main():Bool -> case maybe([Some(1)]) { _ -> true } .").
+
+@test
+pub native_host_links_owned_pairs_and_disposal(): Bool ->
+    emits("module demo.Api. pub opaque type Frame. @compiler.native {demo.pair} pub pair():{Frame,Frame}. "
+        + "@compiler.native {demo.dispose} pub (f:Frame) dispose():Unit. "
+        + "pub main():Unit -> let {a,b}=pair(); let _one=a.dispose(); b.dispose().").
+
+@test
+pub scheduled_services_link_with_a_launch_root_and_a_poll_boundary(): Bool ->
+    let source = "import std.core.Task. module demo.Api. @compiler.native {demo.echo} pub echo(value:Int):Int. "
+        + "pub main():Bool -> let _started = Task.spawn(() -> echo(1)); echo(2)==2.";
+    when {
+        Ok(bridge) <- File.read_text(HOST);
+        Ok(types) <- File.read_text(VALUES);
+        Ok(image) <- compile(source, bridge, types, "service.catalog")
+    } else { _ -> false };
+    image.length() > 0.
+
+@test
+pub scheduled_calls_use_actor_owned_native_sessions(): Bool ->
+    emits("import std.core.Task. module demo.Api. @compiler.native {demo.echo} pub echo(value:Int):Int. "
+        + "pub main():Bool -> let _started = Task.spawn(() -> echo(1)); echo(2)==2.").
+
+@test
+pub native_host_checks_wire_types_before_linking_the_helper(): Bool ->
+    when {
+        Ok(bridge) <- File.read_text(HOST);
+        Ok(types) <- File.read_text(VALUES);
+        Ok(source) <- File.read_text(ROOT + "/demo/Api.terl");
+        changed <- source.replace("n: Int", "n: Float").replace("echo(37)", "echo(1.5)").replace("echo(42)", "echo(2.0)");
+        Err(reason) <- compile(changed, bridge, types, "demo.catalog")
+    } else { _ -> false };
+    reason.contains("[native.signature]") and reason.contains("demo.echo value Int Float").
+
+@test
+pub scalar_and_binary_calls_link_the_corresponding_value_constructors(): Bool ->
+    when {
+        Ok(api) <- File.read_text(ROOT + "/demo/Api.terl");
+        Ok(bridge) <- File.read_text(HOST);
+        Ok(types) <- File.read_text(VALUES);
+        Ok(image) <- compile(api, bridge, types, "demo.catalog")
+    } else { _ -> false };
+    image.length() > 0.

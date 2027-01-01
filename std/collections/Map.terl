@@ -18,14 +18,108 @@ module std.collections.Map.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.Map` API.
  */
-pub opaque type Map[K, V] implements Iterable[{K, V}], KeyedEnumerable.
+pub opaque type Map[K, V] implements Iterable[{K, V}], KeyedEnumerable {
+    impl {
+        /**
+         * Constructs a map from positional `{key, value}` pairs. Later duplicate keys replace earlier values.
+         */
+        pub constructor {
+            (...entries: {K, V}): Map[K, V] ->
+                from_entries(entries)
+        }.
 
-/**
- * Constructs a map from positional `{key, value}` pairs. Later duplicate keys replace earlier values.
- */
-pub constructor Map[K, V] {
-    (...entries: {K, V}): Map[K, V] ->
-        from_entries(entries)
+        /**
+         * Returns true when the map has no entries.
+         */
+        @pure
+        pub is_empty(): Bool -> size() == 0.
+
+        /**
+         * Count distinct keys using the stored length of this snapshot's order index.
+         */
+        @pure
+        pub size(): Int -> ordered_items().length().
+
+        /**
+         * Look up a key using the storage backend's typed key equality.
+         */
+        @pure
+        @compiler.intrinsic
+        pub get(key: K): Option[V].
+
+        /**
+         * A present key counts even when its value is itself None.
+         */
+        @pure
+        pub contains_key(key: K): Bool ->
+            case get(key) { None -> false; Some(_) -> true }.
+
+        /**
+         * Return the old value and remaining map from one indexed operation.
+         * A missing key retains the original root.
+         */
+        @pure
+        @compiler.intrinsic
+        pub take(key: K): {Option[V], Map[K, V]}.
+
+        /**
+         * Read the persistent insertion-order index of the current root.
+         */
+        @pure
+        @compiler.intrinsic
+        ordered_items(): List[{K, V}].
+
+        /**
+         * Visit the entries in insertion order, even if a callback updates a copy.
+         */
+        pub each(cb: ({K, V}) -> Unit): Unit ->
+            entries().each(cb).
+
+        /**
+         * Keep matching entries in the order they were visited.
+         */
+        pub filter(predicate: ({K, V}) -> Bool): Map[K, V] ->
+            from_entries(entries().filter(predicate)).
+
+        /**
+         * Reduce entries in insertion order, passing the accumulator first.
+         */
+        pub fold[U](initial: U, reducer: (U, {K, V}) -> U): U ->
+            entries().fold(initial, reducer).
+
+        /**
+         * Return an immutable snapshot of the key-value pairs in insertion order.
+         */
+        @pure
+        pub entries(): List[{K, V}] -> ordered_items().
+
+        /**
+         * Supply key-value pairs to comprehensions in insertion order.
+         */
+        @pure
+        pub to_list(): List[{K, V}] -> ordered_items().
+
+        /**
+         * Start at the first surviving insertion in this snapshot.
+         */
+        pub iterator(): Iterator[{K, V}] ->
+            Iterator[{K, V}](ordered_items()).
+
+        /**
+         * Transform each value once, preserving its key and position.
+         */
+        pub map[U](cb: (V) -> U): Map[K, U] ->
+            from_entries(entries().map((entry: {K, V}) ->
+                let {key, value} = entry;
+                {key, cb(value)})).
+
+        /**
+         * Add a new key or replace its value without changing its insertion position.
+         */
+        @pure
+        @compiler.intrinsic
+        pub put(key: K, value: V): Unit.
+    }
 }.
 
 /**
@@ -34,92 +128,6 @@ pub constructor Map[K, V] {
 @pure
 @compiler.intrinsic
 from_entries[K, V](entries: List[{K, V}]): Map[K, V].
-
-/**
- * Returns true when the map has no entries.
- */
-@pure
-pub (map: Map[K, V]) is_empty(): Bool -> map.size() == 0.
-
-/**
- * Count distinct keys using the stored length of this snapshot's order index.
- */
-@pure
-pub (map: Map[K, V]) size(): Int -> map.ordered_items().length().
-
-/**
- * Look up a key using the storage backend's typed key equality.
- */
-@pure
-@compiler.intrinsic
-pub (map: Map[K, V]) get(key: K): Option[V].
-
-/**
- * A present key counts even when its value is itself None.
- */
-@pure
-pub (map: Map[K, V]) contains_key(key: K): Bool ->
-    case map.get(key) { None -> false; Some(_) -> true }.
-
-/**
- * Return the old value and remaining map from one indexed operation.
- * A missing key retains the original root.
- */
-@pure
-@compiler.intrinsic
-pub (map: Map[K, V]) take(key: K): {Option[V], Map[K, V]}.
-
-/**
- * Read the persistent insertion-order index of the current root.
- */
-@pure
-@compiler.intrinsic
-(map: Map[K, V]) ordered_items(): List[{K, V}].
-
-/**
- * Visit the entries in insertion order, even if a callback updates a copy.
- */
-pub (map: Map[K, V]) each(cb: ({K, V}) -> Unit): Unit ->
-    map.entries().each(cb).
-
-/**
- * Transform each value once, preserving its key and position.
- */
-pub (map: Map[K, V]) map[U](cb: (V) -> U): Map[K, U] ->
-    from_entries(map.entries().map((entry: {K, V}) ->
-        let {key, value} = entry;
-        {key, cb(value)})).
-
-/**
- * Keep matching entries in the order they were visited.
- */
-pub (map: Map[K, V]) filter(predicate: ({K, V}) -> Bool): Map[K, V] ->
-    from_entries(map.entries().filter(predicate)).
-
-/**
- * Reduce entries in insertion order, passing the accumulator first.
- */
-pub (map: Map[K, V]) fold[U](initial: U, reducer: (U, {K, V}) -> U): U ->
-    map.entries().fold(initial, reducer).
-
-/**
- * Return an immutable snapshot of the key-value pairs in insertion order.
- */
-@pure
-pub (map: Map[K, V]) entries(): List[{K, V}] -> map.ordered_items().
-
-/**
- * Start at the first surviving insertion in this snapshot.
- */
-pub (map: Map[K, V]) iterator(): Iterator[{K, V}] ->
-    Iterator[{K, V}](map.ordered_items()).
-
-/**
- * Add a new key or replace its value without changing its insertion position.
- */
-@pure
-@compiler.intrinsic
-pub (mut map: Map[K, V]) put(key: K, value: V): Unit.
 
 /**
  * Rebind the receiver to the remainder, preserving the previous snapshot.

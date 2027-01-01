@@ -1,6 +1,5 @@
 import frontend.lexing.Lexer.
-import frontend.parsing.Cursor.
-import frontend.parsing.Parser.
+import frontend.parsing.{Cursor, Parser}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node, defaults}.
 import std.collections.List.

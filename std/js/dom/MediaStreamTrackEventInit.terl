@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaStreamTrackEventInit.
 
-pub opaque type MediaStreamTrackEventInit.
-
-@compiler.intrinsic
-pub (receiver: MediaStreamTrackEventInit) track(): std.js.Dom.MediaStreamTrack.
+pub opaque type MediaStreamTrackEventInit {
+    impl {
+        @compiler.intrinsic
+        pub track(): std.js.Dom.MediaStreamTrack.
+    }
+}.

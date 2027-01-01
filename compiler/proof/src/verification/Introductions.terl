@@ -4,6 +4,7 @@ import frontend.syntax.Kind.{Kind}.
 import frontend.typing.Calls.{Table}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.ValueTypes.{Context, provider, type_at}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -163,8 +164,7 @@ declarations(p: Package, s: Subject, roots: List[Int], found: Roots): Option[Lis
     }.
 
 plain(ins: Instruction): Bool ->
-    ins.intrinsic == None and ins.binary == None and ins.unit == None and ins.operator == Operator.NONE
-        and ins.arms.is_empty() and ins.clauses.is_empty() and ins.dispatch == None and ins.constant == None.
+    ins.metadata == None and ins.binary == None and ins.operator == Operator.NONE and ins.constant == None.
 
 forward_code(p: Package, s: Subject, f: Forward, body: Function): Bool ->
     let {m, _} = s.address;
@@ -200,7 +200,7 @@ check_forwards(p: Package, program: Program, s: Subject, forwards: List[Forward]
 owner_size(it: Iterator[{{Int, Int}, Function}], m: Int, count: Int): Int ->
     case it.next() {
         None -> count;
-        Some({value: {{id, _}, _}, next}) ->
+        Some(Step({{id, _}, _}, next)) ->
             owner_size(next, m, if { id == m -> count + 1; _ -> count })
     }.
 

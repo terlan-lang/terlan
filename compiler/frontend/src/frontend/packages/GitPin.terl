@@ -1,0 +1,25 @@
+/**
+ * The alias belongs to the importing package. A revision is a full
+ * object name, never a branch, abbreviation or path component.
+ */
+module frontend.packages.GitPin.
+
+pub struct GitPin {
+    alias: String,
+    url: String,
+    revision: String,
+
+    impl {
+        pub valid(): Bool ->
+            alias != "" and url != "" and url == url.trim()
+                and url.byte_size() <= 4096 and object_id(revision).
+    }
+}.
+
+hex(text: String, at: Int): Bool ->
+    when { true <- at < 40 } else { _ -> true };
+    let c = text.utf8_byte_at(at);
+    ((c >= 48 and c <= 57) or (c >= 97 and c <= 102)) and hex(text, at + 1).
+
+pub object_id(text: String): Bool ->
+    text.byte_size() == 40 and hex(text, 0).

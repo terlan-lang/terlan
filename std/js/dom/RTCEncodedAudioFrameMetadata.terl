@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCEncodedAudioFrameMetadata.
 
-pub opaque type RTCEncodedAudioFrameMetadata.
-
-@compiler.intrinsic
-pub (receiver: RTCEncodedAudioFrameMetadata) sequence_number(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type RTCEncodedAudioFrameMetadata {
+    impl {
+        @compiler.intrinsic
+        pub sequence_number(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

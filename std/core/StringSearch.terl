@@ -100,6 +100,14 @@ match_end(value: String, stop: Int, pattern: String, size: Int, prefixes: List[I
     if {
         matched == size -> index;
         stop - index < size - matched -> -1;
+        // Only skip ahead when the prefix is empty. The last possible
+        // start is stop - size and find_single takes an exclusive end.
+        matched == 0 ->
+            let hit = find_single(value, index, stop - size + 1, pattern.utf8_byte_at(0));
+            if {
+                hit < 0 -> -1;
+                _ -> match_end(value, stop, pattern, size, prefixes, hit + 1, 1)
+            };
         _ ->
             let next = extend_match(pattern, prefixes, matched, value.utf8_byte_at(index));
             match_end(value, stop, pattern, size, prefixes, index + 1, next)
@@ -147,12 +155,31 @@ pub byte_index(text: String, start: Int, byte: Int): Int ->
     let stop = text.byte_size();
     if { start < 0 or start >= stop -> -1; _ -> find_single(text, start, stop, byte) }.
 
+/**
+ * Check a whole block in offset order under one bounds check.
+ * Only the final partial block needs a stop check for each byte.
+ */
 @pure
 find_single(text: String, start: Int, stop: Int, byte: Int): Int ->
     if {
+        stop - start < 8 -> tail_byte(text, start, stop, byte);
+        text.utf8_byte_at(start) == byte -> start;
+        text.utf8_byte_at(start + 1) == byte -> start + 1;
+        text.utf8_byte_at(start + 2) == byte -> start + 2;
+        text.utf8_byte_at(start + 3) == byte -> start + 3;
+        text.utf8_byte_at(start + 4) == byte -> start + 4;
+        text.utf8_byte_at(start + 5) == byte -> start + 5;
+        text.utf8_byte_at(start + 6) == byte -> start + 6;
+        text.utf8_byte_at(start + 7) == byte -> start + 7;
+        _ -> find_single(text, start + 8, stop, byte)
+    }.
+
+@pure
+tail_byte(text: String, start: Int, stop: Int, byte: Int): Int ->
+    if {
         start == stop -> -1;
         text.utf8_byte_at(start) == byte -> start;
-        _ -> find_single(text, start + 1, stop, byte)
+        _ -> tail_byte(text, start + 1, stop, byte)
     }.
 
 /**

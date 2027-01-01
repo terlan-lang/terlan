@@ -12,10 +12,12 @@
  */
 module std.js.Dom.NavigatorConcurrentHardware.
 
-pub opaque type NavigatorConcurrentHardware.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/hardwareConcurrency)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorConcurrentHardware) hardware_concurrency(): std.js.Number.JsNumber.
+pub opaque type NavigatorConcurrentHardware {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/hardwareConcurrency)
+         */
+        @compiler.intrinsic
+        pub hardware_concurrency(): std.js.Number.JsNumber.
+    }
+}.

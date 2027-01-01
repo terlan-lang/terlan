@@ -22,74 +22,76 @@ module std.js.Dom.HTMLMeterElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement)
  */
-pub opaque type HTMLMeterElement.
+pub opaque type HTMLMeterElement {
+    impl {
+        /**
+         * The **`high`** property of the HTMLMeterElement interface represents the high boundary of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/high)
+         */
+        @compiler.intrinsic
+        pub high(): JsNumber.
 
-/**
- * The **`high`** property of the HTMLMeterElement interface represents the high boundary of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/high)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) high(): JsNumber.
+        /**
+         * The **`HTMLMeterElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<meter>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
 
-/**
- * The **`HTMLMeterElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<meter>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/labels)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
+        /**
+         * The **`low`** property of the HTMLMeterElement interface represents the low boundary of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/low)
+         */
+        @compiler.intrinsic
+        pub low(): JsNumber.
 
-/**
- * The **`low`** property of the HTMLMeterElement interface represents the low boundary of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/low)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) low(): JsNumber.
+        /**
+         * The **`max`** property of the HTMLMeterElement interface represents the maximum value of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/max)
+         */
+        @compiler.intrinsic
+        pub max(): JsNumber.
 
-/**
- * The **`max`** property of the HTMLMeterElement interface represents the maximum value of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/max)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) max(): JsNumber.
+        /**
+         * The **`min`** property of the HTMLMeterElement interface represents the minimum value of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/min)
+         */
+        @compiler.intrinsic
+        pub min(): JsNumber.
 
-/**
- * The **`min`** property of the HTMLMeterElement interface represents the minimum value of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/min)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) min(): JsNumber.
+        /**
+         * The **`optimum`** property of the HTMLMeterElement interface represents the optimum boundary of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/optimum)
+         */
+        @compiler.intrinsic
+        pub optimum(): JsNumber.
 
-/**
- * The **`optimum`** property of the HTMLMeterElement interface represents the optimum boundary of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/optimum)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) optimum(): JsNumber.
+        /**
+         * The **`value`** property of the HTMLMeterElement interface represents the current value of the meter element as a floating-point number.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsNumber.
 
-/**
- * The **`value`** property of the HTMLMeterElement interface represents the current value of the meter element as a floating-point number.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLMeterElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) value(): JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLMeterElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

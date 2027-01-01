@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.ToggleEventInit.
 
-pub opaque type ToggleEventInit.
+pub opaque type ToggleEventInit {
+    impl {
+        @compiler.intrinsic
+        pub new_state(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ToggleEventInit) new_state(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: ToggleEventInit) old_state(): Option[JsString].
+        @compiler.intrinsic
+        pub old_state(): Option[JsString].
+    }
+}.

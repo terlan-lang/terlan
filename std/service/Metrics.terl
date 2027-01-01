@@ -15,6 +15,14 @@ pub struct Instrument {
     kind: MetricsKind,
     label_keys: List[String],
     cardinality_limit: Int,
+
+    impl {
+        /**
+         * Records a value. Hosts reject undeclared names or a mismatched label shape.
+         */
+        pub record(value: Float, labels: List[String]): Unit ->
+            Unit.
+    }
 }.
 
 pub declared_counter(name: String, label_keys: List[String], cardinality_limit: Int): Instrument ->
@@ -40,9 +48,3 @@ pub declared_histogram(name: String, label_keys: List[String], cardinality_limit
         label_keys = label_keys,
         cardinality_limit = cardinality_limit,
     ).
-
-/**
- * Records a value. Hosts reject undeclared names or a mismatched label shape.
- */
-pub (instrument: Instrument) record(value: Float, labels: List[String]): Unit ->
-    Unit.

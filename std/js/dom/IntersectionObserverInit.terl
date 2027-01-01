@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.IntersectionObserverInit.
 
-pub opaque type IntersectionObserverInit.
+pub opaque type IntersectionObserverInit {
+    impl {
+        @compiler.intrinsic
+        pub root(): Option[std.js.Dom.Document | std.js.Dom.Element].
 
-@compiler.intrinsic
-pub (receiver: IntersectionObserverInit) root(): Option[std.js.Dom.Document | std.js.Dom.Element].
+        @compiler.intrinsic
+        pub root_margin(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: IntersectionObserverInit) root_margin(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: IntersectionObserverInit) threshold(): Option[std.js.Array[JsNumber] | JsNumber].
+        @compiler.intrinsic
+        pub threshold(): Option[std.js.Array[JsNumber] | JsNumber].
+    }
+}.

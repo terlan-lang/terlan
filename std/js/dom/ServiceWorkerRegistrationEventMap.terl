@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ServiceWorkerRegistrationEventMap.
 
-pub opaque type ServiceWorkerRegistrationEventMap.
-
-@compiler.intrinsic
-pub (receiver: ServiceWorkerRegistrationEventMap) updatefound(): std.js.Dom.Event.
+pub opaque type ServiceWorkerRegistrationEventMap {
+    impl {
+        @compiler.intrinsic
+        pub updatefound(): std.js.Dom.Event.
+    }
+}.

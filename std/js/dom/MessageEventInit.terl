@@ -15,19 +15,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MessageEventInit.
 
-pub opaque type MessageEventInit[T].
+pub opaque type MessageEventInit[T] {
+    impl {
+        @compiler.intrinsic
+        pub data(): Option[T].
 
-@compiler.intrinsic
-pub (receiver: MessageEventInit[T]) data(): Option[T].
+        @compiler.intrinsic
+        pub last_event_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MessageEventInit[T]) last_event_id(): Option[JsString].
+        @compiler.intrinsic
+        pub origin(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MessageEventInit[T]) origin(): Option[JsString].
+        @compiler.intrinsic
+        pub ports(): Option[std.js.Array[std.js.Dom.MessagePort]].
 
-@compiler.intrinsic
-pub (receiver: MessageEventInit[T]) ports(): Option[std.js.Array[std.js.Dom.MessagePort]].
-
-@compiler.intrinsic
-pub (receiver: MessageEventInit[T]) source(): Option[std.js.Dom.MessageEventSource].
+        @compiler.intrinsic
+        pub source(): Option[std.js.Dom.MessageEventSource].
+    }
+}.

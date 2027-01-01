@@ -22,74 +22,76 @@ module std.js.Dom.VisualViewport.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport)
  */
-pub opaque type VisualViewport.
+pub opaque type VisualViewport {
+    impl {
+        /**
+         * The **`height`** read-only property of the VisualViewport interface returns the height of the visual viewport, in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The **`height`** read-only property of the VisualViewport interface returns the height of the visual viewport, in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/height)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) height(): JsNumber.
+        /**
+         * The **`offsetLeft`** read-only property of the VisualViewport interface returns the offset of the left edge of the visual viewport from the left edge of the layout viewport in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/offsetLeft)
+         */
+        @compiler.intrinsic
+        pub offset_left(): JsNumber.
 
-/**
- * The **`offsetLeft`** read-only property of the VisualViewport interface returns the offset of the left edge of the visual viewport from the left edge of the layout viewport in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/offsetLeft)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) offset_left(): JsNumber.
+        /**
+         * The **`offsetTop`** read-only property of the VisualViewport interface returns the offset of the top edge of the visual viewport from the top edge of the layout viewport in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/offsetTop)
+         */
+        @compiler.intrinsic
+        pub offset_top(): JsNumber.
 
-/**
- * The **`offsetTop`** read-only property of the VisualViewport interface returns the offset of the top edge of the visual viewport from the top edge of the layout viewport in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/offsetTop)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) offset_top(): JsNumber.
+        /**
+         * The **`pageLeft`** read-only property of the VisualViewport interface returns the x coordinate of the left edge of the visual viewport relative to the initial containing block origin, in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/pageLeft)
+         */
+        @compiler.intrinsic
+        pub page_left(): JsNumber.
 
-/**
- * The **`pageLeft`** read-only property of the VisualViewport interface returns the x coordinate of the left edge of the visual viewport relative to the initial containing block origin, in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/pageLeft)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) page_left(): JsNumber.
+        /**
+         * The **`pageTop`** read-only property of the VisualViewport interface returns the y coordinate of the top edge of the visual viewport relative to the initial containing block origin, in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/pageTop)
+         */
+        @compiler.intrinsic
+        pub page_top(): JsNumber.
 
-/**
- * The **`pageTop`** read-only property of the VisualViewport interface returns the y coordinate of the top edge of the visual viewport relative to the initial containing block origin, in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/pageTop)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) page_top(): JsNumber.
+        /**
+         * The **`scale`** read-only property of the VisualViewport interface returns the pinch-zoom scaling factor applied to the visual viewport, or `0` if current document is not fully active, or `1` if there is no output device.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/scale)
+         */
+        @compiler.intrinsic
+        pub scale(): JsNumber.
 
-/**
- * The **`scale`** read-only property of the VisualViewport interface returns the pinch-zoom scaling factor applied to the visual viewport, or `0` if current document is not fully active, or `1` if there is no output device.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/scale)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) scale(): JsNumber.
+        /**
+         * The **`width`** read-only property of the VisualViewport interface returns the width of the visual viewport, in CSS pixels, or `0` if current document is not fully active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
 
-/**
- * The **`width`** read-only property of the VisualViewport interface returns the width of the visual viewport, in CSS pixels, or `0` if current document is not fully active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VisualViewport/width)
- */
-@compiler.intrinsic
-pub (receiver: VisualViewport) width(): JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: VisualViewport) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: VisualViewport) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

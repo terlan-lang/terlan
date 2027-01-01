@@ -20,60 +20,62 @@ module std.js.Dom.StyleSheet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet)
  */
-pub opaque type StyleSheet.
+pub opaque type StyleSheet {
+    impl {
+        /**
+         * The **`disabled`** property of the applying to the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/disabled)
+         */
+        @compiler.intrinsic
+        pub disabled(): Bool.
 
-/**
- * The **`disabled`** property of the applying to the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/disabled)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) disabled(): Bool.
+        /**
+         * The **`href`** property of the StyleSheet interface returns the location of the style sheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/href)
+         */
+        @compiler.intrinsic
+        pub href(): Option[JsString].
 
-/**
- * The **`href`** property of the StyleSheet interface returns the location of the style sheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/href)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) href(): Option[JsString].
+        /**
+         * The **`media`** property of the StyleSheet interface specifies the intended destination media for style information.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/media)
+         */
+        @compiler.intrinsic
+        pub media(): std.js.Dom.MediaList.
 
-/**
- * The **`media`** property of the StyleSheet interface specifies the intended destination media for style information.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/media)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) media(): std.js.Dom.MediaList.
+        /**
+         * The **`ownerNode`** property of the with the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/ownerNode)
+         */
+        @compiler.intrinsic
+        pub owner_node(): Option[std.js.Dom.Element | std.js.Dom.ProcessingInstruction].
 
-/**
- * The **`ownerNode`** property of the with the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/ownerNode)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) owner_node(): Option[std.js.Dom.Element | std.js.Dom.ProcessingInstruction].
+        /**
+         * The **`parentStyleSheet`** property of the the given style sheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/parentStyleSheet)
+         */
+        @compiler.intrinsic
+        pub parent_style_sheet(): Option[std.js.Dom.CSSStyleSheet].
 
-/**
- * The **`parentStyleSheet`** property of the the given style sheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/parentStyleSheet)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) parent_style_sheet(): Option[std.js.Dom.CSSStyleSheet].
+        /**
+         * The **`title`** property of the StyleSheet interface returns the advisory title of the current style sheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/title)
+         */
+        @compiler.intrinsic
+        pub title(): Option[JsString].
 
-/**
- * The **`title`** property of the StyleSheet interface returns the advisory title of the current style sheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/title)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) title(): Option[JsString].
-
-/**
- * The **`type`** property of the StyleSheet interface specifies the style sheet language for the given style sheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/type)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheet) type_(): JsString.
+        /**
+         * The **`type`** property of the StyleSheet interface specifies the style sheet language for the given style sheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheet/type)
+         */
+        @compiler.intrinsic
+        pub type_(): JsString.
+    }
+}.

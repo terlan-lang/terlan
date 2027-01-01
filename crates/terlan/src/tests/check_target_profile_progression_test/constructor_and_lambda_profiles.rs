@@ -754,44 +754,6 @@ module core_v0_rejects_method_call.\n\npub display(user: Dynamic): Dynamic ->\n 
     assert_ne!(exit, ExitCode::SUCCESS);
 }
 
-/// Verifies the `check` command rejects backend-specific remote function
-/// references under the named A0.21 VM diagnostic target profile.
-///
-/// Inputs:
-/// - Temporary source file with backend-specific `fun module:function/arity`
-///   expression.
-///
-/// Output:
-/// - Test assertion only; the temporary source file is deleted by the OS
-///   temp directory lifecycle.
-///
-/// Transformation:
-/// - Runs the command-level `check` path with `TargetProfile::A021Vm`
-///   and asserts backend-specific reference syntax is rejected by target
-///   validation instead of being allowed into backend emission.
-#[test]
-pub(super) fn run_check_single_file_rejects_remote_fun_ref_for_a0_21_vm_target_profile() {
-    let dir = make_temp_dir("check_single_file_a0_21_vm_rejects_remote_fun_ref");
-    let path = fixture(
-        &dir,
-        "\
-module a0_21_vm_rejects_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun external:abs/1.\n",
-    );
-
-    let exit = commands::check::run(
-        CliCommand {
-            verb: Some("check".into()),
-            args: vec![path],
-        },
-        CliState {
-            target_profile: TargetProfile::A021Vm,
-            ..Default::default()
-        },
-    );
-
-    assert_ne!(exit, ExitCode::SUCCESS);
-}
-
 /// Verifies the frozen A0 profile does not silently widen when A0.1 is
 /// introduced.
 ///

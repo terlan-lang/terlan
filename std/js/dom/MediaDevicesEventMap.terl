@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaDevicesEventMap.
 
-pub opaque type MediaDevicesEventMap.
-
-@compiler.intrinsic
-pub (receiver: MediaDevicesEventMap) devicechange(): std.js.Dom.Event.
+pub opaque type MediaDevicesEventMap {
+    impl {
+        @compiler.intrinsic
+        pub devicechange(): std.js.Dom.Event.
+    }
+}.

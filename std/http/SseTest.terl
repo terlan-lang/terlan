@@ -146,3 +146,9 @@ pub subscribe_records_topic_and_limits(): Bool ->
     let original = Sse.endpoint(3, 512);
     let joined = original.subscribe("news", 8);
     joined != original and joined.max_pending_events == 3 and joined.max_event_bytes == 512.
+
+@test
+pub empty_metadata_and_maximum_retry_have_exact_wire_bytes(): Bool ->
+    let event = Sse.data("").with_id("").with_name("").with_retry_ms(9223372036854775807);
+    Sse.response([event]) == Response.stream(["id: \nevent: \nretry: 9223372036854775807\n\n"],
+        200, "text/event-stream; charset=utf-8", 16_384, 128).

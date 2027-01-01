@@ -202,7 +202,6 @@ fn top_level_usage_hides_internal_scratch_commands() {
         "emit-native-metadata",
         "hover",
         "lsp",
-        "syntax-contract",
         "native-policy",
         "--target-profile",
         "core-v0",
@@ -433,7 +432,6 @@ fn run_cli_accepts_command_local_help_for_known_commands() {
         "hover",
         "lsp",
         "version",
-        "syntax-contract",
     ] {
         assert_eq!(
             run_cli(vec![command.to_string(), "--help".to_string()]),

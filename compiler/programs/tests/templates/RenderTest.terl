@@ -1,0 +1,16 @@
+import std.template.Template.{Html}.
+import templates.Components.
+
+module templates.RenderTest.
+
+template Panel {body: Html} -> html {<div>${body}</div>}.
+template Escaped {} -> text {\${literal}}.
+
+@test
+pub module_templates_preserve_private_defaults_and_argument_order(): Bool ->
+    Components.Word("Ada") == "Ada!" and Components.Entry(count = 4, title = "A") == "A4"
+        and Components.Entry(title = "B") == "B3" and Escaped() == "$" + "{literal}".
+
+@test
+pub module_templates_keep_the_html_owner_across_calls(): Bool ->
+    Panel(Components.Badge(title = "A&B")).to_string() == "<div><i>A&amp;B</i></div>".

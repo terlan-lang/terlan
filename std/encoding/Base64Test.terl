@@ -223,3 +223,16 @@ pub multiple_blocks_preserve_every_octet(): Bool ->
     prefix.byte_size() == 344 and prefix.starts_with("AAECAwQFBgcICQoL")
         and prefix.ends_with("9vf4+fr7/P3+/w==")
         and encoded.byte_size() == 5464 and decoded == bytes.
+
+// 8,192 triplets fill a 32,768-digit block. Compare every digit with
+// a known quartet, including the last byte in a separate padded block.
+double_blocks(raw: Bytes, encoded: String, n: Int): {Bytes, String} ->
+    if {
+        n == 0 -> {raw, encoded};
+        _ -> double_blocks(raw.concat(raw), encoded + encoded, n - 1)
+    }.
+
+@test
+pub full_quartets_do_not_pad_the_block_before_the_tail(): Bool ->
+    let {block, expected} = double_blocks(from_list([251, 255, 239]), "+//v", 13);
+    Base64.encode_bytes(block.concat(from_list([0]))) == expected + "AA==".

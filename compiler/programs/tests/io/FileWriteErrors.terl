@@ -1,6 +1,7 @@
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{InvalidPath, NotFound}.
+import std.system.Arguments.
 import std.vm.Bytes.
 
 /**
@@ -23,10 +24,16 @@ rejected(count: Int): Bool ->
             } else {
                 _ -> false
             };
-            mode.code == InvalidPath and time.code == InvalidPath and rejected(count - 1)
+            mode.code == File.InvalidPath and time.code == File.InvalidPath and rejected(count - 1)
     }.
 
 pub main(): Bool ->
+    // Exact grants cannot name a path containing NUL. The VM must deny
+    // it before host validation. A native call validates the entire path.
+    let malformed = if {
+        Arguments.get(0) == Some("exact-grants") -> File.PermissionDenied;
+        _ -> File.InvalidPath
+    };
     when {
         Ok(nul) <- Bytes.from_list([0]).to_utf8();
         Err(invalid) <- File.write_text("sentinel" + nul + "rest", "bad");
@@ -39,7 +46,8 @@ pub main(): Bool ->
     } else {
         _ -> false
     };
-    invalid.code == InvalidPath and invalid.path == "sentinel" + nul + "rest"
-        and truncated.code == InvalidPath and link.code == InvalidPath
-        and dir.code == InvalidPath and absent.code == NotFound
-        and parent.code == NotFound and kept == "original" and rejected(128).
+    invalid.code == malformed and invalid.path == "sentinel" + nul + "rest"
+        and truncated.code == malformed and truncated.path == "sentinel" + nul
+        and link.code == File.InvalidPath
+        and dir.code == File.InvalidPath and absent.code == File.NotFound
+        and parent.code == File.NotFound and kept == "original" and rejected(128).

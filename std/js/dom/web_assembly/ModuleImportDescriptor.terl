@@ -14,10 +14,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.WebAssembly.ModuleImportDescriptor.
 
-pub opaque type ModuleImportDescriptor.
+pub opaque type ModuleImportDescriptor {
+    impl {
+        @compiler.intrinsic
+        pub module_(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ModuleImportDescriptor) module_(): JsString.
-
-@compiler.intrinsic
-pub (receiver: ModuleImportDescriptor) name(): JsString.
+        @compiler.intrinsic
+        pub name(): JsString.
+    }
+}.

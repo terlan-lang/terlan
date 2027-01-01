@@ -1,253 +1,411 @@
+import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Effect, Unit}.
+import std.vm.OwnedServer.{ForeignOwner, OwnedServer, Request}.
+import std.vm.StateError.{StateError}.
+import std.vm.{BitString, ByteBuilder, Bytes, OwnedServer, Payload, Process}.
+
 /**
- * Terlan VM distributed state contract.
- *
- * `std.vm.DistributedState` exposes typed descriptors for VM-owned state
- * scopes, monotonic versions, conflict policies, write outcomes, and
- * checkpoint snapshots. The VM owns deterministic conflict handling and
- * checkpoint replay within the execution shard. Stores are actor-owned and
- * mutable; snapshots and entry/outcome descriptors are immutable views.
- * This module does not replicate data to peers or persist checkpoints to disk.
- * Only last-writer-wins replaces a conflicting entry automatically; other
- * policies return a conflict for explicit resolution, including `merge`.
+ * A store belongs to its creating actor. All aliases address one worker.
+ * Snapshots use namespace and key order. Each restore starts a fresh worker.
+ * Replication and durable storage are separate operations.
  */
 module std.vm.DistributedState.
 
-/**
- * Scope represents one namespaced distributed state key.
- *
- * Input: namespace and key text.
- * Output: an opaque state scope descriptor.
- * Transformation: keeps namespace/key validation inside the VM distributed
- * state lane.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Scope.
+pub struct Scope {
+    #namespace: String,
+    #key: String,
+
+    impl {
+        key(): {String, String} -> {#namespace, #key}.
+    }
+}.
+
+pub struct Version {
+    #sequence: Int,
+    #writer: String,
+
+    impl {
+        newer(local: Version): Bool ->
+            #sequence > local.#sequence
+                or (#sequence == local.#sequence and #writer > local.#writer).
+    }
+}.
+
+pub type Policy: Int =
+    WINNER_TAKES_ALL = 1 // Keep the first write.
+    | LAST_WRITER_WINS = 2 // Order by sequence and then writer.
+    | MERGE = 3 // Ask the caller to merge competing values.
+    | EXPLICIT_USER_RESOLUTION = 4. // Let the caller choose a resolution.
+
+pub struct Entry {
+    #owner: String,
+    #value: Bytes,
+    #version: Version,
+    #policy: Policy,
+
+    impl {
+        pub entry_owner(): String -> #owner.
+
+        pub entry_sequence(): Int -> #version.#sequence.
+    }
+}.
+
+pub struct Conflict {
+    #scope: Scope,
+    #local: Version,
+    #incoming: Version,
+    #policy: Policy,
+
+    impl {
+        pub conflict_local_sequence(): Int -> #local.#sequence.
+
+        pub conflict_incoming_sequence(): Int -> #incoming.#sequence.
+    }
+}.
+
+type Applied(scope: Scope, item: Entry).
+type Replayed(scope: Scope, item: Entry).
+type Rejected(detail: Conflict).
+type Mismatch(scope: Scope, existing: Policy, incoming: Policy).
+type Decision = Applied | Replayed | Rejected | Mismatch.
+
+pub struct Outcome {
+    #decision: Decision,
+
+    impl {
+        pub conflict(): Conflict ->
+            when { Rejected(detail) <- #decision } else { _ -> reject[Conflict](StateError.OUTCOME) };
+            detail.
+
+        pub kind(): String ->
+            case #decision {
+                Applied(_, _) -> "applied";
+                Replayed(_, _) -> "replayed";
+                Rejected(_) -> "conflict";
+                Mismatch(_, _, _) -> "policy_mismatch"
+            }.
+    }
+}.
+
+type Table = Map[{String, String}, Entry].
+type Row = {{String, String}, Entry}.
+
+pub struct Snapshot {
+    #owner: Process[Unit],
+    #entries: List[Row],
+
+    impl {
+        pub scopes(): List[Scope] ->
+            when { true <- Process.current[Unit]() == #owner } else { _ -> reject[List[Scope]](StateError.FOREIGN) };
+            #entries.map((row: Row) ->
+                let {{namespace, key}, _} = row;
+                Scope(namespace, key)).
+
+        pub restore(): Store ->
+            when { true <- Process.current[Unit]() == #owner } else { _ -> reject[Store](StateError.FOREIGN) };
+            open(#entries.to_map()).
+
+        pub encode(): Checkpoint ->
+            when { true <- Process.current[Unit]() == #owner } else { _ -> reject[Checkpoint](StateError.FOREIGN) };
+            let count = #entries.length();
+            let header = Bytes.from_list([84, 69, 84, 70, 1, 3]).concat(word(count));
+            when {
+                true <- count <= 16384;
+                Some(data) <- encode_rows(#entries, ByteBuilder().append(header), 65536)
+            } else { _ -> reject[Checkpoint](StateError.CHECKPOINT) };
+            Checkpoint(#owner, data).
+    }
+}.
+
+type Save(scope: Scope, item: Entry).
+type Lookup(scope: Scope).
+type Export.
+type Operation = Save | Lookup | Export.
+
+type Saved(result: Outcome).
+type Read(entry: Option[Entry]).
+type Exported(entries: Table).
+type Response = Saved | Read | Exported.
+
+pub struct Store {
+    #server: OwnedServer[Table, Operation, Response],
+
+    impl {
+        request(operation: Operation): Response ->
+            case #server.call(operation) {
+                Ok(answer) -> answer;
+                Err(ForeignOwner) -> reject[Response](StateError.FOREIGN);
+                Err(_) -> reject[Response](StateError.UNAVAILABLE)
+            }.
+
+        pub write[Value](
+            scope: Scope,
+            owner_node_id: String,
+            value: Value,
+            version: Version,
+            policy: Policy,
+        ): Outcome ->
+            when { true <- owner_node_id != "" } else { _ -> reject[Outcome](StateError.OWNER) };
+            let body = Payload.encode_typed(value, 16777216);
+            when { true <- body.length() > 0 } else { _ -> reject[Outcome](StateError.CHECKPOINT) };
+            let item = Entry {#owner: owner_node_id, #value: body, #version: version, #policy: policy};
+            when { Saved(result) <- request(Save(scope, item)) } else { _ -> reject[Outcome](StateError.UNAVAILABLE) };
+            result.
+
+        pub get(scope: Scope): Entry ->
+            when { Read(Some(item)) <- request(Lookup(scope)) } else { _ -> reject[Entry](StateError.MISSING) };
+            item.
+
+        pub export_snapshot(): Snapshot ->
+            when { Exported(entries) <- request(Export) } else { _ -> reject[Snapshot](StateError.UNAVAILABLE) };
+            Snapshot {#owner: Process.current[Unit](), #entries: entries.entries().sorted_by(before)}.
+    }
+}.
+
+reject[T](reason: StateError): T -> Effect.fail[StateError, T](reason).run().
+
+pub scope(namespace: String, key: String): Scope ->
+    if {
+        namespace == "" or key == "" -> reject[Scope](StateError.SCOPE);
+        _ -> Scope {#namespace: namespace, #key: key}
+    }.
+
+pub version(sequence: Int, node_id: String): Version ->
+    if {
+        sequence <= 0 or node_id == "" -> reject[Version](StateError.VERSION);
+        _ -> Version {#sequence: sequence, #writer: node_id}
+    }.
+
+pub policy(name: String): Policy ->
+    case name {
+        "winner_takes_all" -> Policy.WINNER_TAKES_ALL;
+        "last_writer_wins" -> Policy.LAST_WRITER_WINS;
+        "merge" -> Policy.MERGE;
+        "explicit_user_resolution" -> Policy.EXPLICIT_USER_RESOLUTION;
+        _ -> reject[Policy](StateError.POLICY)
+    }.
+
+(item: Entry) decide(scope: Scope, prior: Option[Entry]): Decision ->
+    case prior {
+        None -> Applied(scope, item);
+        Some(local) where local.#policy != item.#policy -> Mismatch(scope, local.#policy, item.#policy);
+        Some(local) where local == item -> Replayed(scope, local);
+        Some(local) where item.#policy == Policy.LAST_WRITER_WINS and item.#version.newer(local.#version) -> Applied(scope, item);
+        Some(local) -> Rejected(Conflict {
+            #scope: scope,
+            #local: local.#version,
+            #incoming: item.#version,
+            #policy: local.#policy,
+        })
+    }.
+
+(operation: Operation) execute(entries: Table): {Table, Response} ->
+    case operation {
+        Save(scope, item) ->
+            let key = scope.key();
+            let decision = item.decide(scope, entries.get(key));
+            let result = Saved(Outcome {#decision: decision});
+            case decision {
+                Applied(_, _) ->
+                    let _saved = entries.put(key, item);
+                    {entries, result};
+                _ -> {entries, result}
+            };
+        Lookup(scope) -> {entries, Read(entries.get(scope.key()))};
+        Export -> {entries, Exported(entries)}
+    }.
+
+pub spawn_9647(): Unit ->
+    OwnedServer.serve[Table, Operation, Response](
+        (entries: Table, command: Operation) -> command.execute(entries)).
+
+open(entries: Table): Store ->
+    Store {#server: OwnedServer.start(Process.entry[Request[Table, Operation, Response]](9647), entries)}.
+
+pub store(): Store -> open(Map[{String, String}, Entry]()).
+
+before(left: Row, right: Row): Bool ->
+    let {{a, key}, _} = left;
+    let {{b, other}, _} = right;
+    a < b or (a == b and key < other).
 
 /**
- * Version represents one monotonic write version.
- *
- * Input: sequence number and writer node id.
- * Output: an opaque state version descriptor.
- * Transformation: keeps version monotonicity and writer identity validation in
- * the VM runtime.
+ * A logical TETF checkpoint is sealed in its originating image. Only
+ * compiler-encoded values can enter it. There is no raw bytes constructor.
+ * Reading a value keeps its typed encoding intact and never interns a name.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Version.
+pub struct Checkpoint {
+    #owner: Process[Unit],
+    #data: Bytes,
 
-/**
- * Policy represents one distributed conflict strategy.
- *
- * Input: policy tag such as `winner_takes_all`, `last_writer_wins`, `merge`,
- * or `explicit_user_resolution`.
- * Output: an opaque policy descriptor.
- * Transformation: keeps strategy validation and unsupported behavior explicit.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Policy.
+    impl {
+        pub bytes(): Bytes ->
+            when { true <- Process.current[Unit]() == #owner } else { _ -> reject[Bytes](StateError.FOREIGN) };
+            #data.
 
-/**
- * Store represents one VM-owned distributed state table.
- *
- * Input: write operations and checkpoint restore descriptors.
- * Output: an opaque state store descriptor.
- * Transformation: owns state entries, conflict metadata, and checkpoint replay
- * ordering inside the VM.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Store.
+        pub restore(): Store ->
+            let data = bytes();
+            when {
+                true <- data.length() >= 10 and data.length() <= 16777216;
+                true <- data.slice(0, 6) == Bytes.from_list([84, 69, 84, 70, 1, 3]);
+                count <- data.read_uint_be(48, 32);
+                true <- count <= 16384;
+                Some(entries) <- Cursor(data, 10, 65536).table(count, Map[{String, String}, Entry](), None)
+            } else { _ -> reject[Store](StateError.CHECKPOINT) };
+            open(entries).
+    }
+}.
 
-/**
- * Entry represents one stored distributed state value.
- *
- * Input: scope, owner, value, version, and policy.
- * Output: an opaque state entry descriptor.
- * Transformation: gives source and tooling a typed entry handle without
- * exposing the runtime table representation.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Entry.
+struct Cursor {data: Bytes, at: Int, remaining: Int,
 
-/**
- * Outcome represents one distributed write result.
- *
- * Input: store write operation.
- * Output: applied, replayed, conflict, or policy-mismatch descriptor.
- * Transformation: avoids undefined behavior by making every write result
- * explicit at the Terlan boundary.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Outcome.
+    impl {
+        advance(n: Int): Option[Cursor] ->
+            if {
+                n < 0 or n > data.length() - at -> None;
+                _ -> Some(Cursor {data, remaining, at: at + n})
+            }.
 
-/**
- * Conflict represents a deterministic write conflict.
- *
- * Input: local and incoming versions plus policy metadata.
- * Output: an opaque conflict descriptor.
- * Transformation: preserves enough typed metadata for callers to resolve the
- * conflict without parsing diagnostics.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Conflict.
+        number(width: Int): Option[{Int, Cursor}] ->
+            when { Some(next) <- advance(width) } else { _ -> None };
+            Some({data.read_uint_be(at * 8, width * 8), next}).
 
-/**
- * Snapshot represents one deterministic checkpoint.
- *
- * Input: a VM-owned distributed state store.
- * Output: an opaque checkpoint descriptor.
- * Transformation: keeps checkpoint ordering and replay validation in the VM.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Snapshot.
+        chunk(): Option[{Bytes, Cursor}] ->
+            when {
+                Some({size, start}) <- number(4);
+                Some(next) <- start.advance(size)
+            } else { _ -> None };
+            Some({data.slice(start.at, size), next}).
 
-/**
- * Builds a state scope descriptor.
- *
- * Input: namespace and key.
- * Output: scope descriptor.
- * Transformation: validates non-empty namespace and key through the VM state
- * contract.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub scope(namespace: String, key: String): Scope.
+        identity(): Option[{String, Cursor}] ->
+            when {
+                Some({bytes, next}) <- chunk();
+                Ok(name) <- bytes.to_utf8();
+                true <- name != ""
+            } else { _ -> None };
+            Some({name, next}).
 
-/**
- * Builds a state version descriptor.
- *
- * Input: non-zero sequence and writer node id.
- * Output: version descriptor.
- * Transformation: validates monotonic write metadata through the VM state
- * contract.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub version(sequence: Int, node_id: String): Version.
+        payload(): Option[Cursor] ->
+            when {
+                Some(end) <- advance(74);
+                true <- data.slice(at, 10) == Bytes.from_list([9, 0, 0, 0, 2, 6, 0, 0, 0, 64]);
+                true <- end.remaining >= 3
+            } else { _ -> None };
+            let value = end {remaining: end.remaining - 2};
+            value.term(127).
 
-/**
- * Builds a conflict policy descriptor.
- *
- * Input: policy tag.
- * Output: policy descriptor.
- * Transformation: normalizes source policy names to VM-owned conflict
- * strategies.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub policy(name: String): Policy.
+        table(count: Int, entries: Table, previous: Option[Row]): Option[Table] ->
+            if {
+                count == 0 -> if { at == data.length() -> Some(entries); _ -> None };
+                _ -> when {
+                    Some({namespace, a}) <- identity();
+                    Some({key, b}) <- a.identity();
+                    Some({owner, c}) <- b.identity();
+                    Some(d) <- c.advance(8);
+                    0 <- c.data.read_uint_be(c.at * 8, 1);
+                    sequence <- c.data.read_uint_be(c.at * 8 + 1, 63);
+                    true <- sequence > 0;
+                    Some({writer, e}) <- d.identity();
+                    Some({code, start}) <- e.number(1);
+                    Some(policy) <- decode_policy(code);
+                    Some(next) <- start.payload()
+                } else { _ -> None };
+                let value = start.data.slice(start.at, next.at - start.at);
+                let item = Entry(owner, value, Version(sequence, writer), policy);
+                let pair = {namespace, key};
+                let row = {pair, item};
+                when { true <- case previous { None -> true; Some(prior) -> before(prior, row) } } else { _ -> None };
+                let _saved = entries.put(pair, item);
+                next.table(count - 1, entries, Some(row))
+            }.
+    }
+}.
 
-/**
- * Creates an empty distributed state store.
- *
- * Input: no runtime input.
- * Output: store descriptor.
- * Transformation: creates a VM-owned table with no implicit backend or
- * replication strategy.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub store(): Store.
+word(n: Int): Bytes -> BitString.from_uint_be(n, 32).to_bytes().
 
-/**
- * Writes one distributed state value.
- *
- * Input: store receiver, scope, owner node, checked value, version, and policy.
- * Output: write outcome descriptor.
- * Transformation: delegates apply/replay/conflict/policy-mismatch behavior to
- * the VM distributed state lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (store: Store) write[Value](
-    scope: Scope,
-    owner_node_id: String,
-    value: Value,
-    version: Version,
-    policy: Policy,
-): Outcome.
+text(value: String): Bytes -> word(value.byte_size()).concat(Bytes.from_utf8(value)).
 
-/**
- * Reads one distributed state entry.
- *
- * Input: store receiver and scope descriptor.
- * Output: entry descriptor.
- * Transformation: keeps the lookup result typed without exposing runtime map
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (store: Store) get(scope: Scope): Entry.
+(cursor: Cursor) children(count: Int, labels: Bool, depth: Int): Option[Cursor] ->
+    if {
+        count == 0 -> Some(cursor);
+        count > cursor.remaining -> None;
+        _ -> when {
+            Some(start) <- if {
+                labels -> case cursor.identity() { Some({_, tail}) -> Some(tail); _ -> None };
+                _ -> Some(cursor)
+            };
+            Some(done) <- start.term(depth)
+        } else { _ -> None };
+        done.children(count - 1, labels, depth)
+    }.
 
-/**
- * Extracts conflict metadata from a write outcome.
- *
- * Input: outcome descriptor.
- * Output: conflict descriptor.
- * Transformation: exposes local/incoming version metadata for explicit caller
- * resolution.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) conflict(): Conflict.
+/** Walk only admitted TETF values. Check count and depth before descending. */
+(cursor: Cursor) term(depth: Int): Option[Cursor] ->
+    when {
+        true <- depth > 0 and cursor.remaining > 0;
+        Some({tag, head}) <- cursor.number(1)
+    } else { _ -> None };
+    let body = head {remaining: cursor.remaining - 1};
+    case tag {
+        1 -> Some(body);
+        2 -> Some(body);
+        3 -> Some(body);
+        4 -> body.advance(8);
+        15 -> when {
+            Some({bits, size}) <- body.number(4);
+            Some({bytes, data}) <- size.number(4);
+            true <- bytes == (bits + 7) >> 3
+        } else { _ -> None };
+        data.advance(bytes);
+        13 -> when {
+            Some({_, fields}) <- body.identity();
+            Some({count, items}) <- fields.number(4)
+        } else { _ -> None };
+        items.children(count, true, depth - 1);
+        _ where tag >= 9 and tag <= 12 -> when {
+            Some({count, items}) <- body.number(4)
+        } else { _ -> None };
+        items.children(if { tag == 11 -> count * 2; _ -> count }, false, depth - 1);
+        _ where tag == 5 or tag == 6 or tag == 7 or tag == 14 -> when {
+            Some({length, data}) <- body.number(4)
+        } else { _ -> None };
+        data.advance(length);
+        _ -> None
+    }.
 
-/**
- * Exports a deterministic checkpoint snapshot.
- *
- * Input: store receiver.
- * Output: snapshot descriptor.
- * Transformation: delegates stable ordering to the VM checkpoint lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (store: Store) export_snapshot(): Snapshot.
+(policy: Policy) code(): Int ->
+    case policy {
+        Policy.WINNER_TAKES_ALL -> 1;
+        Policy.LAST_WRITER_WINS -> 2;
+        Policy.MERGE -> 3;
+        Policy.EXPLICIT_USER_RESOLUTION -> 4
+    }.
 
-/**
- * Restores a store from a checkpoint snapshot.
- *
- * Input: snapshot descriptor.
- * Output: restored store descriptor.
- * Transformation: validates duplicate scopes and version metadata during VM
- * checkpoint replay.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (snapshot: Snapshot) restore(): Store.
+decode_policy(code: Int): Option[Policy] ->
+    case code {
+        1 -> Some(Policy.WINNER_TAKES_ALL);
+        2 -> Some(Policy.LAST_WRITER_WINS);
+        3 -> Some(Policy.MERGE);
+        4 -> Some(Policy.EXPLICIT_USER_RESOLUTION);
+        _ -> None
+    }.
 
-/**
- * Returns the textual write outcome kind.
- *
- * Input: outcome descriptor.
- * Output: `applied`, `replayed`, `conflict`, or `policy_mismatch`.
- * Transformation: exposes stable result classification for tests, logs, and
- * tooling without parsing diagnostics.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) kind(): String.
-
-/**
- * Returns the owner node recorded in an immutable entry view.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (entry: Entry) entry_owner(): String.
-
-/**
- * Returns the write sequence recorded in an immutable entry view.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (entry: Entry) entry_sequence(): Int.
-
-/**
- * Returns the existing write sequence captured when a conflict occurred.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (conflict: Conflict) conflict_local_sequence(): Int.
-
-/**
- * Returns the rejected write sequence captured when a conflict occurred.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (conflict: Conflict) conflict_incoming_sequence(): Int.
+encode_rows(rows: List[Row], out: ByteBuilder, remaining: Int): Option[Bytes] ->
+    case rows {
+        [] -> Some(out.finish());
+        [{{namespace, key}, entry} | rest] ->
+            let version = entry.#version;
+            let size = 25 + namespace.byte_size() + key.byte_size() + entry.#owner.byte_size()
+                + version.#writer.byte_size() + entry.#value.length();
+            when {
+                true <- size <= 16777216 - out.length();
+                Some(done) <- Cursor(entry.#value, 0, remaining).payload();
+                true <- done.at == entry.#value.length()
+            } else { _ -> None };
+            let scope = out.append(text(namespace)).append(text(key)).append(text(entry.#owner));
+            let header = scope.append(Bytes.from_int64_be(version.#sequence)).append(text(version.#writer));
+            let next = header.append(Bytes.from_list([entry.#policy.code()])).append(entry.#value);
+            encode_rows(rest, next, done.remaining)
+    }.

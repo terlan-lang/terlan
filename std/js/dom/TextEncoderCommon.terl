@@ -12,12 +12,14 @@
  */
 module std.js.Dom.TextEncoderCommon.
 
-pub opaque type TextEncoderCommon.
-
-/**
- * Returns "utf-8".
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder/encoding)
- */
-@compiler.intrinsic
-pub (receiver: TextEncoderCommon) encoding(): std.js.String.JsString.
+pub opaque type TextEncoderCommon {
+    impl {
+        /**
+         * Returns "utf-8".
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder/encoding)
+         */
+        @compiler.intrinsic
+        pub encoding(): std.js.String.JsString.
+    }
+}.

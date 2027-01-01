@@ -14,10 +14,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CSSViewTransitionRule.
 
-pub opaque type CSSViewTransitionRule.
+pub opaque type CSSViewTransitionRule {
+    impl {
+        @compiler.intrinsic
+        pub navigation(): JsString.
 
-@compiler.intrinsic
-pub (receiver: CSSViewTransitionRule) navigation(): JsString.
-
-@compiler.intrinsic
-pub (receiver: CSSViewTransitionRule) types(): std.js.Array[JsString].
+        @compiler.intrinsic
+        pub types(): std.js.Array[JsString].
+    }
+}.

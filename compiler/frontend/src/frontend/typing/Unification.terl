@@ -1,11 +1,12 @@
-import frontend.linking.Declarations.{binder}.
+import frontend.linking.Declarations.{binder, parameter_arity}.
+import frontend.linking.Owner.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.FieldOrder.
 import frontend.typing.MergeMode.{MergeMode}.
-import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, WidthArgument, applied, arguments, atom_name, atom_value, callback, element, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
-import std.collections.{List, Map}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Indexed, ValueType, WidthArgument, applied, arguments, atom_name, atom_value, callback, constructor_arity, constructor_owner, element, list_owner, member_types, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
 
@@ -15,26 +16,64 @@ import vm.executable.Provider.{Provider}.
  */
 module frontend.typing.Unification.
 
-alternative(context: Context, target: Owner, origin: Int, choices: List[Int], bindings: Map[Int, ValueType], found: Option[ValueType]): Option[ValueType] ->
-    case choices {
-        [] -> found;
-        [id | rest] ->
-            let item = substitute(context, origin, id, bindings);
-            if {
-                item.owner != Some(target) -> alternative(context, target, origin, rest, bindings, found);
-                found != None -> None;
-                _ -> alternative(context, target, origin, rest, bindings, Some(item))
-            }
+/**
+ * Walk only union edges, never payloads of tagged constructors. Apply
+ * each declaring module's own substitutions before traversing another
+ * union. A named subunion remains a valid injection target in its own
+ * right. Pattern coverage asks for leaves by passing no target.
+ */
+expand_members(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, ValueType],
+    target: Option[Owner], path: Set[Owner], items: List[ValueType]): Option[List[ValueType]] ->
+    case ids {
+        [] -> Some(items);
+        [id | more] ->
+            let member = substitute(context, origin, id, bindings);
+            when {
+                Some(child) <- member.owner;
+                false <- target == Some(child);
+                Some(data) <- context.union_data(child);
+                false <- data.alternatives.is_empty()
+            } else {
+                _ -> let _entry = items.push(member);
+                expand_members(context, origin, more, bindings, target, path, items)
+            };
+            when { false <- path.contains(child) } else { _ -> None };
+            let nested = path;
+            let _enter = nested.add(child);
+            let args = arguments(context, member, child, data.variables);
+            when { Some(done) <- expand_members(context, child.module_id, data.alternatives, args, target, nested, items) }
+            else { _ -> None };
+            expand_members(context, origin, more, bindings, target, path, done)
     }.
+
+pub union_members(context: Context, item: ValueType, target: Option[Owner] = None): Option[List[ValueType]] ->
+    when {
+        Some(outer) <- item.owner;
+        Some(data) <- context.union_data(outer);
+        false <- data.alternatives.is_empty()
+    } else { _ -> None };
+    let bindings = arguments(context, item, outer, data.variables);
+    expand_members(context, outer.module_id, data.alternatives, bindings, target, Set[Owner](outer), []).
 
 pub variant(context: Context, item: ValueType, target: Owner): Option[ValueType] ->
     case item.owner {
         Some(outer) -> if {
             item.owner == Some(target) -> Some(item);
-            _ -> case context.union_data(outer) {
-                Some(data) -> alternative(context, target, outer.module_id, data.alternatives,
-                    arguments(context, item, outer, data.variables), None);
-                None -> None
+            _ -> case context.scopes[outer.module_id].variants.get(outer.declaration) {
+                // A synthetic application may carry extra substitutions
+                // for a bare arm. Resolve that case in the full context.
+                Some(arms) where item.bindings.is_empty() or item.module_id != outer.module_id or item.node != outer.declaration ->
+                    when {
+                        Some(id) <- arms.get(target);
+                        Some(data) <- context.sources[outer.module_id].data.get(outer.declaration)
+                    } else { _ -> None };
+                    let bindings = arguments(context, item, outer, data.variables);
+                    Some(ValueType(outer.module_id, id, owner = Some(target), bindings = bindings));
+                _ -> when {
+                    Some(members) <- union_members(context, item, Some(target));
+                    [unique] <- [member | member <- members, member.owner == Some(target)]
+                } else { _ -> None };
+                Some(unique)
             }
         };
         None -> None
@@ -51,8 +90,8 @@ record_alternative(context: Context, origin: Int, ids: List[Int], bindings: Map[
         [id | more] ->
             let row = substitute(context, origin, id, bindings);
             if {
-                row.labels.is_empty() or not FieldOrder.same(context.sources[row.module_id].doc, row.labels,
-                    context.sources[actual.module_id].doc, actual.labels) ->
+                row.labels().is_empty() or not FieldOrder.same(context.sources[row.module_id].doc, row.labels(),
+                    context.sources[actual.module_id].doc, actual.labels()) ->
                     record_alternative(context, origin, more, bindings, actual, found);
                 found != None -> None;
                 _ -> record_alternative(context, origin, more, bindings, actual, Some(row))
@@ -61,7 +100,7 @@ record_alternative(context: Context, origin: Int, ids: List[Int], bindings: Map[
 
 pub record_branch(context: Context, expected: ValueType, actual: ValueType): Option[ValueType] ->
     when {
-        false <- actual.labels.is_empty();
+        false <- actual.labels().is_empty();
         Some(target) <- expected.owner;
         Some(data) <- context.union_data(target);
         false <- data.alternatives.is_empty()
@@ -77,7 +116,7 @@ pub list_branch(context: Context, item: ValueType): Option[{ValueType, ValueType
     case element(context, item) {
         Some(part) -> Some({item, part});
         None -> when {
-            Some(target) <- context.list_owner();
+            Some(target) <- list_owner(context);
             Some(member) <- variant(context, item, target);
             Some(part) <- element(context, member)
         } else { _ -> None };
@@ -134,9 +173,16 @@ merged_arguments(context: Context, doc: Document, ids: List[Int], left: Map[Int,
             when {
                 Some(a) <- left.get(key);
                 Some(b) <- right.get(key);
+                arity <- parameter_arity(doc, id);
                 Some(part) <- if {
-                    mode != MergeMode.EXACT and b.absent -> Some(a);
-                    mode == MergeMode.ARGUMENTS and a.absent -> Some(b);
+                    mode != MergeMode.EXACT and b.absent() -> Some(a);
+                    mode == MergeMode.ARGUMENTS and a.absent() -> Some(b);
+                    // F[_] compares constructor declarations. Distinct use sites
+                    // have no applied arguments to merge until F is instantiated.
+                    arity > 0 -> if {
+                        constructor_arity(context, a, arity) and constructor_owner(context, a) == constructor_owner(context, b) -> Some(a);
+                        _ -> None
+                    };
                     _ -> unify(context, a, b, depth, MergeMode.EXACT)
                 }
             } else {
@@ -162,21 +208,21 @@ alias_parts(context: Context, item: ValueType): List[Option[ValueType]] ->
         _ -> []
     };
     let bound = applied(target, arguments(context, item, target, data.variables));
-    context.member_types(bound, data.members, 0, []).
+    member_types(context, bound, data.members, 0, []).
 
 pub tuple_parts(context: Context, item: ValueType): List[Option[ValueType]] ->
     let doc = context.sources[item.module_id].doc;
     let node = doc.tree.nodes[item.node];
     if {
-        not item.labels.is_empty() -> [];
-        not item.components.is_empty() -> item.components;
+        not item.labels().is_empty() -> [];
+        not item.components().is_empty() -> item.components();
         item.owner != None -> alias_parts(context, item);
         node.kind == Kind.TYPE_GROUP and node.anchor.tag == Tag.LC ->
-            context.member_types(item, doc.children(item.node), 0, []);
+            member_types(context, item, doc.children(item.node), 0, []);
         _ -> case doc.children(item.node) {
             [id] where doc.tree.nodes[id].kind == Kind.TYPE_GROUP and doc.tree.nodes[id].anchor.tag == Tag.LC ->
-                context.member_types(item, doc.children(id), 0, []);
-            _ -> item.components
+                member_types(context, item, doc.children(id), 0, []);
+            _ -> item.components()
         }
     }.
 
@@ -225,9 +271,7 @@ pub matching_parts(context: Context, expected: ValueType, actual: List[Option[Va
         true <- parts.is_empty() and expected.owner != None;
         [Some(first) | _] <- actual;
         Some(tag) <- first.owner
-    } else {
-        _ -> parts
-    };
+    } else { parts };
     tagged_parts(context, expected, tag).
 
 /**
@@ -253,9 +297,10 @@ pub empty_list(context: Context, value: ValueType): Bool ->
     let node = context.sources[value.module_id].doc.tree.nodes[value.node];
     node.kind == Kind.LIST and node.first == value.node.
 
-/** A parameter in an inline union may itself be bound to a named union.
- * Inspect only the substituted arm. Keep nominal payload arguments invariant. */
-bound_variant(context: Context, expected: ValueType, target: Owner): Option[ValueType] ->
+/** A substituted arm may be a whole inferred union, as in D | Default
+ * with D bound to A | B. Accept a named equivalent only when every
+ * substituted alternative matches in both directions. */
+bound_variant(context: Context, expected: ValueType, target: Owner, actual: ValueType, depth: Int): Option[ValueType] ->
     when {
         true <- context.inline_type(expected) and not expected.bindings.is_empty();
         Some(outer) <- expected.owner;
@@ -265,7 +310,10 @@ bound_variant(context: Context, expected: ValueType, target: Owner): Option[Valu
             name <- [doc.tree.nodes[id]], name.kind == Kind.TYPE_NAME,
             Some(bound) <- [expected.bindings.get(name.anchor.symbol)],
             bound.owner != Some(target),
-            Some(value) <- [variant(context, bound, target)]]
+            Some(value) <- [case variant(context, bound, target) {
+                None where context.inline_type(bound) -> union_match(context, bound, actual, depth, MergeMode.EXACT);
+                found -> found
+            }]]
     } else { _ -> None };
     Some(member).
 
@@ -277,7 +325,7 @@ admits_variant(context: Context, expected: ValueType, actual: ValueType, depth: 
     when {
         Some(target) <- actual.owner;
         Some(member) <- case variant(context, expected, target) {
-            None -> bound_variant(context, expected, target);
+            None -> bound_variant(context, expected, target, actual, depth);
             found -> found
         }
     } else {
@@ -379,26 +427,25 @@ nominal(context: Context, target: Owner, a: ValueType, b: ValueType, depth: Int,
 unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth -> None;
-        a.fixed != None or b.fixed != None -> case {a.fixed, b.fixed} {
+        a.fixed() != None or b.fixed() != None -> case {a.fixed(), b.fixed()} {
             {Some(WidthArgument(x)), Some(WidthArgument(y))} where x == y -> Some(a);
             {Some(FixedArray(x, left)), Some(FixedArray(y, right))} where x == y ->
                 when { Some(part) <- unify(context, left, right, depth + 1, mode) } else { _ -> None };
-                Some(a {fixed: Some(FixedArray(x, part))});
+                Some(a.with_form(Indexed(FixedArray(x, part))));
             _ -> None
         };
-        a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components
-            and a.signature == b.signature and a.effects == b.effects -> Some(a);
+        a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.bindings == b.bindings and a.representation() == b.representation() -> Some(a);
         // A shared nominal owner excludes scalar widening and union lookup.
         // Generic arguments still merge recursively in the requested mode.
-        a.owner != None and a.owner == b.owner and a.labels.is_empty() and b.labels.is_empty() ->
+        a.owner != None and a.owner == b.owner and a.labels().is_empty() and b.labels().is_empty() ->
             case a.owner {
                 Some(target) -> nominal(context, target, a, b, depth, mode);
                 None -> None
             };
-        a.owner == None and b.owner == None and (not a.signature.is_empty() or not b.signature.is_empty()
+        a.owner == None and b.owner == None and (not a.signature().is_empty() or not b.signature().is_empty()
             or not callback(context, a).is_empty()) ->
             if {
-                (mode == MergeMode.EXPECTED and b.effects.is_empty() or same_signature(context, a.effects, b.effects, depth + 1))
+                (mode == MergeMode.EXPECTED and b.effects().is_empty() or same_signature(context, a.effects(), b.effects(), depth + 1))
                     and same_signature(context, callback(context, a), callback(context, b), depth + 1) -> Some(a);
                 _ -> None
             };
@@ -416,19 +463,19 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
             and admits_scalar(context, b, provider(context, a)) -> Some(b);
         a.owner == None and provider(context, a) != Provider.ORDINARY ->
             if { provider(context, a) == provider(context, b) -> Some(a); _ -> None };
-        not a.labels.is_empty() or not b.labels.is_empty() -> if {
+        not a.labels().is_empty() or not b.labels().is_empty() -> if {
             a.owner != None and mode != MergeMode.EXACT -> when {
                 Some(row) <- record_branch(context, a, b);
-                Some(_) <- merged_parts(context, row.components, b.components, depth + 1, MergeMode.EXPECTED, [])
+                Some(_) <- merged_parts(context, row.components(), b.components(), depth + 1, MergeMode.EXPECTED, [])
             } else { _ -> None };
             Some(a);
             b.owner != None and mode == MergeMode.ARGUMENTS ->
                 unify(context, b, a, depth + 1, MergeMode.EXPECTED);
             _ -> when {
-                true <- FieldOrder.same(context.sources[a.module_id].doc, a.labels, context.sources[b.module_id].doc, b.labels);
-                Some(parts) <- merged_parts(context, a.components, b.components, depth + 1, mode, [])
+                true <- FieldOrder.same(context.sources[a.module_id].doc, a.labels(), context.sources[b.module_id].doc, b.labels());
+                Some(parts) <- merged_parts(context, a.components(), b.components(), depth + 1, mode, [])
             } else { _ -> None };
-            Some(structural_value(a.module_id, a.node, a.labels, parts))
+            Some(structural_value(a.module_id, a.node, a.labels(), parts))
         };
         a.owner != b.owner and (a.owner == None or b.owner == None) ->
             positional(context, a, b, depth + 1, mode);

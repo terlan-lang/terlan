@@ -1,7 +1,48 @@
+import generics.Projection.
 import std.collections.List.
-import std.core.Option.{Option, Some}.
+import std.core.Option.{None, Option, Some}.
 
 module generics.Batch.
+
+pub struct Entry[M, K] implements Projection[M] {
+    item: M,
+    key: K,
+
+    impl {
+        pub current_item(): M -> item.
+    }
+}.
+
+pub type Window[Element] = {data: List[Element], more: Bool}.
+
+/**
+ * The owner parameter deliberately shares a name with the generic alias.
+ * The declaration supplies its identity across the module boundary.
+ */
+pub struct Saved[Window] {
+    item: Window,
+
+    impl {
+        pub read(): Window -> item.
+    }
+}.
+
+pub struct Reader {
+    impl {
+        pub read[T](window: Window[T]): T -> window.data[0].
+    }
+}.
+
+pub struct Pick[T] {
+    value: T,
+    present: Bool,
+
+    impl {
+        pub constructor(item: Option[T], fallback: T).
+        Pick(Some(value), _) -> Pick {value, present: true};
+        Pick(None, other) -> Pick {value: other, present: false}.
+    }
+}.
 
 struct Rows[Element] {
     items: List[Element],
@@ -9,17 +50,62 @@ struct Rows[Element] {
 
 pub struct Batch[T] includes Rows[T] {
     tag: String = "start",
+
+    impl {
+        pub include(other: Batch[T]): Option[Batch[T]] ->
+            Some(Batch {
+                tag,
+                items: case other.items {
+                    [] -> items;
+                    [value | _] -> [value | items]
+                },
+            }).
+
+        /**
+         * Return an independent batch containing the previous field values.
+         */
+        pub replace(next: List[T]): Batch[T] ->
+            let previous = Batch {items, tag};
+            items = next;
+            previous.
+
+        /**
+         * Return the previous inherited field while rebinding only this batch.
+         */
+        pub exchange(next: List[T]): List[T] ->
+            let previous = items;
+            items = next;
+            previous.
+    }
 }.
 
 pub make[T](item: T): Batch[T] ->
     let batch = Batch {tag: "start", items: [item]};
     batch.
 
-pub (a: Batch[Item]) include(b: Batch[Item]): Option[Batch[Item]] ->
-    Some(Batch {
-        tag: a.tag,
-        items: case b.items {
-            [] -> a.items;
-            [value | _] -> [value | a.items]
-        },
-    }).
+pub type Pixel.
+pub type Second.
+
+pub struct Measure[Scale, Payload] {
+    #scale: Scale,
+    data: Payload,
+
+    impl {
+        pub constructor {
+            (unit: Scale, data: Payload): Measure[Scale, Payload] -> Measure {#scale: unit, data};
+            (data: Payload): Measure[Pixel, Payload] -> Measure(Pixel, data)
+        }.
+
+        pub constructor Pixels {
+            (data: Payload): Option[Measure[Pixel, Payload]] -> Some(Measure(Pixel, data))
+        }.
+
+        pub constructor Seconds {
+            (n: Int = 1): Option[Measure[Second, Int]] -> Some(Measure(Second, n))
+        }.
+    }
+}.
+
+pub local_scale(): Bool ->
+    when { Some(size) <- Seconds() } else { _ -> false };
+    size.data == 1.

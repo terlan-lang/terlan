@@ -30,7 +30,7 @@ pub type Operator: Int =
     | EQUAL = 20            // Value equality.
     | UNEQUAL = 21.         // Value inequality.
 
-pub (operator: Operator) accepts(op: Op): Bool ->
+pub accepts(operator: Operator, op: Op): Bool ->
     case op {
         Op.UNARY -> operator == Operator.SUB or operator == Operator.NOT or operator == Operator.COMPLEMENT;
         Op.LOCAL_LITERAL -> operator != Operator.NONE and operator != Operator.NOT and operator != Operator.COMPLEMENT

@@ -1,85 +1,96 @@
-import frontend.linking.Declarations.Constraint.
-import frontend.lowering.Emission.{Build, Frame, instruction, output, record_slot, synthetic}.
-import frontend.lowering.JsonResults.
+import frontend.linking.Declarations.{Constraint}.
+import frontend.lowering.Emission.{Build, Frame, available, instruction, output, record_slot, synthetic}.
 import frontend.lowering.RuntimeTypes.{Shape, callback_shape, scalar, shape}.
-import frontend.syntax.Syntax.Node.
-import frontend.typing.CallTargets.implied_method.
-import frontend.typing.JsonCalls.
+import frontend.syntax.Syntax.{Node}.
+import frontend.typing.CallTargets.{implied_method, platform_helper}.
 import frontend.typing.ValueTypes.{Context, ValueType, type_at}.
+import frontend.typing.{JsonCalls, RecordFields}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Binding.
-import vm.executable.Op.Op.
-import vm.executable.Primitive.Primitive.
-import vm.executable.Provider.Provider.
+import vm.executable.Op.{Op}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
 import vm.runtime.RuntimeValue.{RuntimeValue, StringValue}.
 
 /** Materialize structural JSON keys while the declaring source is still available. */
 module frontend.lowering.JsonFields.
 
-struct Encoder { frame: Frame, site: Int, node: Node, json: Shape, origin: Int }.
+struct Encoder { frame: Frame, site: Int, node: Node, json: Shape, origin: Int,
 
-(e: Encoder) step(build: Build, op: Op, kind: Shape, inputs: List[Int], value: Option[RuntimeValue]): {Build, Int} ->
-    let id = synthetic(e.frame, build);
-    let item = instruction(e.frame, e.node, op, kind, inputs, value, None, [], [], [], None);
-    {record_slot(build, id, item, kind, build.lambdas, build.dependencies), id}.
+    impl {
+        fields(build: Build, slot: Int, object: Int, index: Int,
+            fields: List[{String, ValueType}]): Option[{Build, Int}] ->
+            case fields {
+                [] -> Some({build, object});
+                [{name, field} | rest] -> when {
+                    {first, key} <- step(build, Op.CONSTANT, scalar(Provider.STRING), [], Some(StringValue(name)));
+                    {second, read} <- step(first, Op.FIELD_READ, shape(frame.context, field), [slot, index], None);
+                    Some({third, value}) <- encode(second, read, field);
+                    Some({done, next}) <- operation(third, Primitive.JSON_PUT, [object, key, value])
+                } else { _ -> None };
+                fields(done, slot, next, index + 1, rest)
+            }.
 
-/**
- * Generated record construction has no source call. Link exactly the
- * same bodies as explicit Json.object and Json.put at the contract owner.
- */
-(e: Encoder) operation(build: Build, op: Primitive, inputs: List[Int]): Option[{Build, Int}] ->
-    let name = if { op == Primitive.JSON_OBJECT -> "image_object"; _ -> "image_put" };
-    when {
-        Some(target) <- JsonResults.helper(e.frame.context, e.origin, name, inputs.length())
-    } else { _ -> None };
-    let id = synthetic(e.frame, build);
-    let binding = Binding(op, None, None, None, None);
-    let item = instruction(e.frame, e.node, Op.INTRINSIC, e.json, inputs, None,
-        Some({target.module_id, target.function}), [], [], [], Some(binding));
-    Some({record_slot(build, id, item, e.json, build.lambdas, [target | build.dependencies]), id}).
+        project(build: Build, input: Int, collection: ValueType, part: ValueType): Option[{Build, Int}] ->
+            let param = shape(frame.context, part);
+            let slot = synthetic(frame, build);
+            let {ready, read} = step(build, Op.LOCAL, param, [slot], None);
+            when {
+                Some({next, body}) <- encode(ready, read, part);
+                Some(target) <- implied_method(frame.context, Some(collection), "map", 1).target;
+                Some(owner) <- collection.owner;
+                true <- target.module_id == owner.module_id
+            } else { _ -> None };
+            let size = frame.source.doc.tree.nodes.length();
+            let address = available(next, site + size, size);
+            let signature = callback_shape([output(next, body), param]);
+            let closure = instruction(frame, node, Op.CLOSURE, signature, [body, slot], None,
+                Some({frame.module_id, address}), [], [], [], None);
+            let captured = record_slot(next, address, closure, signature, [address | next.lambdas], next.dependencies);
+            let result = synthetic(frame, captured);
+            let kind = scalar(output(build, input).primitive);
+            let call = instruction(frame, node, Op.CALL, kind, [input, address], None,
+                Some({target.module_id, target.function}), [], [], [], None);
+            Some({record_slot(captured, result, call, kind, captured.lambdas, [target | captured.dependencies]), result}).
 
-(e: Encoder) fields(build: Build, slot: Int, object: Int, index: Int,
-    fields: List[{String, ValueType}]): Option[{Build, Int}] ->
-    case fields {
-        [] -> Some({build, object});
-        [{name, field} | rest] -> when {
-            {first, key} <- e.step(build, Op.CONSTANT, scalar(Provider.STRING), [], Some(StringValue(name)));
-            {second, read} <- e.step(first, Op.FIELD_READ, shape(e.frame.context, field), [slot, index], None);
-            Some({third, value}) <- e.encode(second, read, field);
-            Some({done, next}) <- e.operation(third, Primitive.JSON_PUT, [object, key, value])
-        } else { _ -> None };
-        e.fields(done, slot, next, index + 1, rest)
-    }.
+        /** Save the expression once, then read its slots in layout order. */
+        encode(build: Build, input: Int, item: ValueType): Option[{Build, Int}] ->
+            case RecordFields.fields(frame.context, item) {
+                None -> case JsonCalls.collection_value(frame.context, item) {
+                    Some(part) where has_fields(frame.context, part, 0) -> project(build, input, item, part);
+                    _ -> Some({build, input})
+                };
+                Some(fields) ->
+                    let {saved, slot} = step(build, Op.STORE, output(build, input), [input], None);
+                    when {
+                        Some({ready, object}) <- operation(saved, Primitive.JSON_OBJECT, []);
+                        Some({done, result}) <- fields(ready, slot, object, 0, fields)
+                    } else { _ -> None };
+                    Some(step(done, Op.SEQUENCE, json, [slot, result], None))
+            }.
 
-/**
- * Give collection projections distinct closure addresses at this call site.
- * Witness adapters for the same call start after these projections.
- */
-pub available(build: Build, slot: Int, size: Int): Int ->
-    if { build.code.contains_key(slot) -> available(build, slot + size, size); _ -> slot }.
+        step(build: Build, op: Op, kind: Shape, inputs: List[Int], value: Option[RuntimeValue]): {Build, Int} ->
+            let id = synthetic(frame, build);
+            let item = instruction(frame, node, op, kind, inputs, value, None, [], [], [], None);
+            {record_slot(build, id, item, kind, build.lambdas, build.dependencies), id}.
 
-(e: Encoder) project(build: Build, input: Int, collection: ValueType, part: ValueType): Option[{Build, Int}] ->
-    let param = shape(e.frame.context, part);
-    let slot = synthetic(e.frame, build);
-    let {ready, read} = e.step(build, Op.LOCAL, param, [slot], None);
-    when {
-        Some({next, body}) <- e.encode(ready, read, part);
-        Some(target) <- implied_method(e.frame.context, Some(collection), "map", 1).target;
-        Some(owner) <- collection.owner;
-        true <- target.module_id == owner.module_id
-    } else { _ -> None };
-    let size = e.frame.source.doc.tree.nodes.length();
-    let address = available(next, e.site + size, size);
-    let signature = callback_shape([output(next, body), param]);
-    let closure = instruction(e.frame, e.node, Op.CLOSURE, signature, [body, slot], None,
-        Some({e.frame.module_id, address}), [], [], [], None);
-    let captured = record_slot(next, address, closure, signature, [address | next.lambdas], next.dependencies);
-    let result = synthetic(e.frame, captured);
-    let kind = scalar(output(build, input).primitive);
-    let call = instruction(e.frame, e.node, Op.CALL, kind, [input, address], None,
-        Some({target.module_id, target.function}), [], [], [], None);
-    Some({record_slot(captured, result, call, kind, captured.lambdas, [target | captured.dependencies]), result}).
+        /**
+         * Generated record construction has no source call. Link exactly the
+         * same bodies as explicit Json.object and Json.put at the contract owner.
+         */
+        operation(build: Build, op: Primitive, inputs: List[Int]): Option[{Build, Int}] ->
+            let name = if { op == Primitive.JSON_OBJECT -> "image_object"; _ -> "image_put" };
+            when {
+                Some(target) <- platform_helper(frame.context, origin, name, inputs.length())
+            } else { _ -> None };
+            let id = synthetic(frame, build);
+            let binding = Binding(op, None, None, None, None);
+            let item = instruction(frame, node, Op.INTRINSIC, json, inputs, None,
+                Some({target.module_id, target.function}), [], [], [], Some(binding));
+            Some({record_slot(build, id, item, json, build.lambdas, [target | build.dependencies]), id}).
+    }
+}.
 
 /**
  * Only values containing records need a callback to preserve field labels.
@@ -90,24 +101,8 @@ has_fields(context: Context, item: ValueType, depth: Int): Bool ->
         depth > 128 -> false;
         _ -> case JsonCalls.collection_value(context, item) {
             Some(part) -> has_fields(context, part, depth + 1);
-            None -> JsonCalls.fields(context, item) != None
+            None -> RecordFields.fields(context, item) != None
         }
-    }.
-
-/** Save the expression once, then read its slots in layout order. */
-(e: Encoder) encode(build: Build, input: Int, item: ValueType): Option[{Build, Int}] ->
-    case JsonCalls.fields(e.frame.context, item) {
-        None -> case JsonCalls.collection_value(e.frame.context, item) {
-            Some(part) where has_fields(e.frame.context, part, 0) -> e.project(build, input, item, part);
-            _ -> Some({build, input})
-        };
-        Some(fields) ->
-            let {saved, slot} = e.step(build, Op.STORE, output(build, input), [input], None);
-            when {
-                Some({ready, object}) <- e.operation(saved, Primitive.JSON_OBJECT, []);
-                Some({done, result}) <- e.fields(ready, slot, object, 0, fields)
-            } else { _ -> None };
-            Some(e.step(done, Op.SEQUENCE, e.json, [slot, result], None))
     }.
 
 /** Only the last operand of an encoder or mutation carries the input value. */

@@ -1,0 +1,88 @@
+import std.collections.List.
+import std.core.Option.{None, Option}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.net.uri.Authority.
+import std.net.uri.Component.{Component}.
+import std.net.uri.ParseIssue.{ParseIssue}.
+import std.net.uri.Syntax.{encode, letter, special, suffix}.
+
+/**
+ * Resolve paths on encoded segments. A percent-encoded dot can shorten
+ * the path, while an encoded slash must stay inside its original segment.
+ */
+module std.net.uri.Path.
+
+pub struct Path {
+    prefix: String,
+    host: Option[String],
+    value: String,
+}.
+
+drive(text: String): Bool ->
+    text.byte_size() == 2 and letter(text.utf8_byte_at(0))
+        and (text.utf8_byte_at(1) == 58 or text.utf8_byte_at(1) == 124).
+
+shorten(stack: List[String], file: Bool): List[String] ->
+    case stack {
+        [first] where file and drive(first) and first.ends_with(":") -> stack;
+        [_ | rest] -> rest;
+        [] -> []
+    }.
+
+segments(parts: List[String], stack: List[String], file: Bool, normalize_drive: Bool): String ->
+    when { [part | rest] <- parts } else { _ -> "/" + String.join(stack.reverse(), "/") };
+    let key = if { part.byte_size() <= 6 -> part.lowercase(); _ -> part };
+    let parent = key == ".." or key == ".%2e" or key == "%2e." or key == "%2e%2e";
+    if {
+        parent or key == "." or key == "%2e" ->
+            let next = if { parent -> shorten(stack, file); _ -> stack };
+            let result = if { rest.is_empty() -> ["" | next]; _ -> next };
+            segments(rest, result, file, normalize_drive);
+        file and normalize_drive and stack.is_empty() and drive(part) ->
+            segments(rest, [part.utf8_slice(0, 1) + ":"], file, normalize_drive);
+        _ -> segments(rest, [encode(part, Component.PATH) | stack], file, normalize_drive)
+    }.
+
+hierarchy(text: String, file: Bool, normalize_drive: Bool = true): String ->
+    let path = segments(text.split("/"), [], file, normalize_drive);
+    if { file -> "/" + suffix(path, skip_slashes(path, 0)); _ -> path }.
+
+skip_slashes(text: String, i: Int): Int ->
+    if {
+        i < text.byte_size() and text.utf8_byte_at(i) == 47 -> skip_slashes(text, i + 1);
+        _ -> i
+    }.
+
+authority_path(protocol: String, text: String, start: Int): Result[Path, ParseIssue] ->
+    let i = text.utf8_find_any_byte(start, "/");
+    let stop = if { i < 0 -> text.byte_size(); _ -> i };
+    let name = text.utf8_slice(start, stop - start);
+    let file = protocol == "file";
+    when { false <- file and drive(name) } else {
+        _ -> Ok(Path("//", None, hierarchy(suffix(text, start), true)))
+    };
+    when { Ok(auth) <- Authority.parse(protocol, name) } else { Err(issue) -> Err(issue) };
+    let path = if {
+        // An explicitly empty file authority preserves a literal drive
+        // separator. A drive parsed in the authority itself uses a colon.
+        i >= 0 -> hierarchy(suffix(text, i + 1), file, auth.host.is_some());
+        special(protocol) -> "/";
+        _ -> ""
+    };
+    Ok(Path(auth.text, auth.host, path)).
+
+pub parse(protocol: String, input: String): Result[Path, ParseIssue] ->
+    let text = if { special(protocol) and input.contains("\\") -> input.replace("\\", "/"); _ -> input };
+    if {
+        protocol == "file" and not text.starts_with("//") ->
+            let rest = if { text.starts_with("/") -> suffix(text, 1); _ -> text };
+            Ok(Path("//", None, hierarchy(rest, true)));
+        protocol != "file" and special(protocol) -> authority_path(protocol, text, skip_slashes(text, 0));
+        text.starts_with("//") -> authority_path(protocol, text, 2);
+        text.starts_with("/") ->
+            let value = hierarchy(suffix(text, 1), false);
+            let prefix = if { value.starts_with("//") -> "/."; _ -> "" };
+            Ok(Path(prefix, None, value));
+        _ -> Ok(Path("", None, encode(text, Component.OPAQUE)))
+    }.

@@ -1,0 +1,84 @@
+import std.collections.Iterator.{Iterator, Step}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.vm.Bytes.
+import vm.executable.{Function, Instruction}.
+import vm.image.{ImageDecoder, NativeCodec}.
+import vm.runtime.Launch.
+import vm.runtime.NativeSession.{NativeSession, close, step}.
+import vm.runtime.RuntimeValue.{IntValue, NativeHandle, RuntimeValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Exercise the host runtime using call sites from the compiled test
+ * application. The worker deliberately delays release acknowledgements.
+ */
+site(code: Iterator[{Int, Instruction}], member: String): Option[Bytes] ->
+    when { Some(Step({_, item}, more)) <- code.next() } else { _ -> None };
+    when {
+        Some(binding) <- item.intrinsic();
+        Some(call) <- binding.external;
+        true <- call.declaration.member == member
+    } else { _ -> site(more, member) };
+    NativeCodec.literal(call).
+
+find(records: Iterator[{{Int, Int}, Function}], member: String): Option[Bytes] ->
+    when { Some(Step({_, body}, more)) <- records.next() } else { _ -> None };
+    case site(body.code.iterator(), member) {
+        None -> find(more, member);
+        found -> found
+    }.
+
+poll(session: NativeSession, site: Bytes, args: List[RuntimeValue], left: Int = 100000): Option[{NativeSession, RuntimeValue}] ->
+    when {
+        true <- left > 0;
+        Ok(response) <- session.step(3, 7, site, args);
+        true <- response.fuel == 1 + response.bytes div 64
+    } else { _ -> None };
+    case response.value {
+        Some(value) -> Some({response.session, value});
+        None -> poll(response.session, site, args, left - 1)
+    }.
+
+check(): Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Some(catalog) <- Arguments.get(1);
+        Some(helper) <- Arguments.get(2);
+        Ok(bytes) <- File.read_bytes_bounded(path, 1048576);
+        Some({program, false}) <- ImageDecoder.decode(bytes);
+        Some(make) <- find(program.functions.records(), "make");
+        Some(height) <- find(program.functions.records(), "height");
+        Some(dispose) <- find(program.functions.records(), "dispose");
+        Err(TrapCode.NATIVE_ACCESS) <- NativeSession(Launch([])).step(3, 7, make, [IntValue(1)]);
+        Ok(launch) <- Launch([]).with_native_packages([{catalog, helper}]);
+        Some({loaded, first}) <- poll(NativeSession(launch), make, [IntValue(1)]);
+        Some({both, second}) <- poll(loaded, make, [IntValue(2)]);
+        NativeHandle(3, a) <- first;
+        NativeHandle(3, b) <- second;
+        true <- a != b;
+        Err(TrapCode.NATIVE_ARGUMENT) <- both.step(4, 7, height, [first]);
+        Ok(started) <- both.step(3, 7, dispose, [first]);
+        None <- started.value;
+        Ok(parked) <- started.session.step(3, 8, height, [second]);
+        true <- parked.value == None and parked.bytes == 0;
+        Err(TrapCode.NATIVE_ARGUMENT) <- parked.session.step(3, 7, height, [second]);
+        Ok(_) <- File.write_text(helper + ".release", "ready");
+        Some({released, _}) <- poll(parked.session, dispose, [second]);
+        Err(TrapCode.NATIVE_ARGUMENT) <- released.step(3, 7, height, [first]);
+        Some({checked, IntValue(2)}) <- poll(released, height, [second]);
+        Some({done, _}) <- poll(checked, dispose, [second]);
+        Err(TrapCode.NATIVE_ARGUMENT) <- done.step(3, 7, dispose, [second]);
+        Some({alive, third}) <- poll(done, make, [IntValue(3)]);
+        Ok(pending) <- alive.step(3, 7, dispose, [third]);
+        None <- pending.value;
+        retired <- pending.session.close(Some(3));
+        Err(TrapCode.NATIVE_ARGUMENT) <- retired.step(3, 7, height, [third])
+    } else { _ -> false };
+    let _closed = retired.close(None);
+    true.
+
+assert(check()).

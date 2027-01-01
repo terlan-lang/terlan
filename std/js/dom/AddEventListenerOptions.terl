@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.AddEventListenerOptions.
 
-pub opaque type AddEventListenerOptions.
+pub opaque type AddEventListenerOptions {
+    impl {
+        @compiler.intrinsic
+        pub once(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AddEventListenerOptions) once(): Option[Bool].
+        @compiler.intrinsic
+        pub passive(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AddEventListenerOptions) passive(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: AddEventListenerOptions) signal(): Option[std.js.Dom.AbortSignal].
+        @compiler.intrinsic
+        pub signal(): Option[std.js.Dom.AbortSignal].
+    }
+}.

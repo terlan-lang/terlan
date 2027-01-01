@@ -14,10 +14,10 @@ pub type Action: Int =
     | FORMAT = 8        // Organize imports and shorten unambiguous type paths.
     | FORMAT_CHECK = 9. // Report files that would change without editing them.
 
-pub (action: Action) formatting(): Bool ->
+pub formatting(action: Action): Bool ->
     action == Action.FORMAT or action == Action.FORMAT_CHECK.
 
-pub (action: Action) mode(): Option[Mode] ->
+pub mode(action: Action): Option[Mode] ->
     case action {
         Action.PACKAGE -> None;
         Action.FORMAT -> None;

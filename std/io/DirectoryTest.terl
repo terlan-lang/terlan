@@ -1,7 +1,7 @@
 import std.core.Result.{Err, Ok}.
 import std.core.Unit.
-import std.io.Directory.{InvalidPath, NotFound, copy_tree_excluding, create_all, create_symbolic_link, create_temporary, entries, files_recursive, files_recursive_excluding, find_named_recursive_excluding, remove_all, tree_usage}.
-import std.io.File.{read_text, write_text}.
+import std.io.Directory.{copy_tree_excluding, create_all, create_symbolic_link, create_temporary, entries, files_recursive, files_recursive_excluding, find_named_recursive_excluding, remove_all, tree_usage}.
+import std.io.File.
 import std.test.Test.{assert_equal}.
 
 module std.io.DirectoryTest.
@@ -11,8 +11,8 @@ pub entries_returns_sorted_children(): Bool ->
     let root = "target/terlan-directory-entries-success";
     let _old = remove_all(root);
     let create = create_all(root);
-    let second = write_text("target/terlan-directory-entries-success/b.txt", "second");
-    let first = write_text("target/terlan-directory-entries-success/a.txt", "first");
+    let second = File.write_text("target/terlan-directory-entries-success/b.txt", "second");
+    let first = File.write_text("target/terlan-directory-entries-success/a.txt", "first");
     let entries_result = entries(root);
     let removed = remove_all(root);
     case {create, first, second, entries_result, removed} {
@@ -27,10 +27,20 @@ pub entries_returns_sorted_children(): Bool ->
         _ -> false
     }.
 
+invalid_path(code: File.FileErrorCode): Bool ->
+    case code {
+        File.InvalidPath -> true;
+        _ -> false
+    }.
+
+@test
+pub file_module_members_share_the_declared_error_identity(): Bool ->
+    invalid_path(File.InvalidPath) and not invalid_path(File.NotFound).
+
 @test
 pub missing_directory_is_typed_error(): Bool ->
     case entries("target/terlan-missing-directory") {
-        Err(reason) -> assert_equal(NotFound, reason.code);
+        Err(reason) -> assert_equal(File.NotFound, reason.code);
         _ -> false
     }.
 
@@ -39,8 +49,8 @@ pub traversal_is_sorted_and_recursive(): Bool ->
     let root = "target/terlan-directory-test";
     let _old = remove_all(root);
     let create = create_all("target/terlan-directory-test/nested");
-    let second = write_text("target/terlan-directory-test/z.txt", "z");
-    let first = write_text("target/terlan-directory-test/nested/a.txt", "a");
+    let second = File.write_text("target/terlan-directory-test/z.txt", "z");
+    let first = File.write_text("target/terlan-directory-test/nested/a.txt", "a");
     let files = files_recursive(root);
     let removed = remove_all(root);
     case {create, second, first, files, removed} {
@@ -56,8 +66,8 @@ pub traversal_is_sorted_and_recursive(): Bool ->
 pub traversal_prunes_exact_directory_names(): Bool ->
     let create_kept = create_all("target/terlan-directory-exclusion/kept");
     let create_pruned = create_all("target/terlan-directory-exclusion/cache");
-    let kept = write_text("target/terlan-directory-exclusion/kept/a.txt", "a");
-    let pruned = write_text("target/terlan-directory-exclusion/cache/b.txt", "b");
+    let kept = File.write_text("target/terlan-directory-exclusion/kept/a.txt", "a");
+    let pruned = File.write_text("target/terlan-directory-exclusion/cache/b.txt", "b");
     let files = files_recursive_excluding("target/terlan-directory-exclusion", ["cache"]);
     let removed = remove_all("target/terlan-directory-exclusion");
     case {create_kept, create_pruned, kept, pruned, files, removed} {
@@ -95,8 +105,8 @@ pub tree_usage_reports_logical_bytes_and_entry_counts(): Bool ->
     let root = "target/terlan-directory-tree-usage";
     let _old = remove_all(root);
     let created = create_all("target/terlan-directory-tree-usage/nested");
-    let first = write_text("target/terlan-directory-tree-usage/first.txt", "abc");
-    let second = write_text("target/terlan-directory-tree-usage/nested/second.txt", "de");
+    let first = File.write_text("target/terlan-directory-tree-usage/first.txt", "abc");
+    let second = File.write_text("target/terlan-directory-tree-usage/nested/second.txt", "de");
     let measured = tree_usage(root);
     let removed = remove_all(root);
     case {created, first, second, measured, removed} {
@@ -116,8 +126,8 @@ pub tree_copy_preserves_files_and_prunes_exact_entry_names(): Bool ->
     let _old_destination = remove_all(destination);
     let kept_directory = create_all("target/terlan-directory-copy-source/kept");
     let ignored_directory = create_all("target/terlan-directory-copy-source/cache");
-    let kept = write_text("target/terlan-directory-copy-source/kept/a.txt", "kept");
-    let ignored = write_text("target/terlan-directory-copy-source/cache/b.txt", "ignored");
+    let kept = File.write_text("target/terlan-directory-copy-source/kept/a.txt", "kept");
+    let ignored = File.write_text("target/terlan-directory-copy-source/cache/b.txt", "ignored");
     case {kept_directory, ignored_directory, kept, ignored} {
         {Ok(Unit), Ok(Unit), Ok(Unit), Ok(Unit)} -> copied_tree_holds(source, destination);
         _ -> false
@@ -127,7 +137,7 @@ copied_tree_holds(source: String, destination: String): Bool ->
     case copy_tree_excluding(source, destination, ["cache"]) {
         Ok(Unit) ->
             let paths = files_recursive(destination);
-            let contents = read_text("target/terlan-directory-copy-destination/kept/a.txt");
+            let contents = File.read_text("target/terlan-directory-copy-destination/kept/a.txt");
             let removed_source = remove_all(source);
             let removed_destination = remove_all(destination);
             case {paths, contents, removed_source, removed_destination} {
@@ -152,7 +162,7 @@ pub tree_copy_rejects_an_existing_destination(): Bool ->
             let source_removed = remove_all(source);
             let destination_removed = remove_all(destination);
             case {copied, source_removed, destination_removed} {
-                {Err(reason), Ok(Unit), Ok(Unit)} -> assert_equal(InvalidPath, reason.code);
+                {Err(reason), Ok(Unit), Ok(Unit)} -> assert_equal(File.InvalidPath, reason.code);
                 _ -> false
             };
         _ -> false
@@ -165,9 +175,9 @@ pub directory_symbolic_link_exposes_target_contents_without_copying(): Bool ->
     let link = "target/terlan-directory-symbolic-link/linked";
     let _old = remove_all(root);
     let created = create_all(target);
-    let written = write_text("target/terlan-directory-symbolic-link/source/value.txt", "linked");
+    let written = File.write_text("target/terlan-directory-symbolic-link/source/value.txt", "linked");
     let linked = create_symbolic_link(target, link);
-    let contents = read_text("target/terlan-directory-symbolic-link/linked/value.txt");
+    let contents = File.read_text("target/terlan-directory-symbolic-link/linked/value.txt");
     let removed = remove_all(root);
     case {created, written, linked, contents, removed} {
         {Ok(Unit), Ok(Unit), Ok(Unit), Ok("linked"), Ok(Unit)} -> true;
@@ -212,6 +222,48 @@ remove_succeeds(path: String): Bool ->
 @test
 pub temporary_directory_rejects_path_components(): Bool ->
     case create_temporary("invalid/prefix") {
-        Err(reason) -> assert_equal(InvalidPath, reason.code);
+        Err(reason) -> assert_equal(File.InvalidPath, reason.code);
         _ -> false
     }.
+
+@test
+pub tree_search_rejects_components_before_traversal(): Bool ->
+    case find_named_recursive_excluding("missing", "a/b", []) {
+        Err(issue) -> issue.code == File.InvalidPath and issue.path == "missing";
+        _ -> false
+    }.
+
+@test
+pub tree_operations_respect_links_empty_directories_and_physical_ancestry(): Bool ->
+    let root = "target/terlan-directory-boundary";
+    let dest = "target/terlan-directory-boundary-copy";
+    let _old = remove_all(root);
+    let _previous = remove_all(dest);
+    let result = tree_boundaries(root, dest);
+    let removed = remove_succeeds(root);
+    let cleared = remove_succeeds(dest);
+    result and removed and cleared.
+
+tree_boundaries(root: String, dest: String): Bool ->
+    let link = root + "/link";
+    when {
+        Ok(_) <- create_all(root + "/a/target");
+        Ok(_) <- create_all(root + "/a-z/target");
+        Ok(_) <- File.write_text(root + "/ignored", "ignore");
+        Ok(_) <- create_symbolic_link(root + "/a", link);
+        Ok(paths) <- find_named_recursive_excluding(root, "target", []);
+        Ok(usage) <- tree_usage(root);
+        Err(bad) <- tree_usage(link + "/");
+        Err(nested) <- copy_tree_excluding(root, root + "/a/../nested", []);
+        Ok(_) <- copy_tree_excluding(root, dest, ["ignored"]);
+        Ok(copied) <- tree_usage(dest);
+        Ok(children) <- entries(dest)
+    } else {
+        _ -> false
+    };
+    paths == ["a-z/target", "a/target"] and usage.symbolic_link_count == 1
+        and usage.directory_count == 5 and usage.regular_file_count == 1
+        and bad.code == File.InvalidPath and nested.code == File.InvalidPath
+        and copied.directory_count == 5 and copied.symbolic_link_count == 0
+        and copied.regular_file_count == 0 and children == [dest + "/a", dest + "/a-z"]
+        and not File.exists(root + "/nested").

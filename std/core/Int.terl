@@ -114,13 +114,11 @@ pub (value: Int) abs(): Int ->
  */
 @pure
 pub (left: Int) checked_add(right: Int): Option[Int] ->
-    when {
-        false <- right > 0 and left > maximum_value() - right;
-        false <- right < 0 and left < minimum_value() - right
-    } else {
-        _ -> None
-    };
-    Some(left + right).
+    if {
+        right > 0 and left > maximum_value() - right -> None;
+        right < 0 and left < minimum_value() - right -> None;
+        _ -> Some(left + right)
+    }.
 
 /**
  * Subtracts an integer when the exact result fits in `Int`.
@@ -130,13 +128,11 @@ pub (left: Int) checked_add(right: Int): Option[Int] ->
  */
 @pure
 pub (left: Int) checked_sub(right: Int): Option[Int] ->
-    when {
-        false <- right > 0 and left < minimum_value() + right;
-        false <- right < 0 and left > maximum_value() + right
-    } else {
-        _ -> None
-    };
-    Some(left - right).
+    if {
+        right > 0 and left < minimum_value() + right -> None;
+        right < 0 and left > maximum_value() + right -> None;
+        _ -> Some(left - right)
+    }.
 
 /**
  * Multiplies two integers when the exact result fits in `Int`.
@@ -256,6 +252,30 @@ wide_parts(part: {Int, Int}, count: Int, divisor: Int, total: {Int, Int}): Optio
         }
     }.
 
+/**
+ * A fitting product can be divided directly. A nonzero remainder means
+ * the divisor has magnitude at least two, so adjusting the quotient by
+ * one is safe. Use the operand signs even when the quotient is zero.
+ */
+@pure
+scale_product(product: Int, divisor: Int, nearest: Bool): Option[Int] ->
+    when {
+        false <- divisor == -1 and product == minimum_value()
+    } else {
+        _ -> None
+    };
+    let whole = product div divisor;
+    if {
+        not nearest -> Some(whole);
+        _ ->
+            let rest = negative_magnitude(product rem divisor);
+            if {
+                rest > negative_magnitude(divisor) - rest -> Some(whole);
+                (product < 0) != (divisor < 0) -> Some(whole - 1);
+                _ -> Some(whole + 1)
+            }
+    }.
+
 @pure
 scale(value: Int, factor: Int, divisor: Int, nearest: Bool): Option[Int] ->
     when {
@@ -263,16 +283,17 @@ scale(value: Int, factor: Int, divisor: Int, nearest: Bool): Option[Int] ->
     } else {
         _ -> None
     };
+    when {
+        None <- value.checked_mul(factor)
+    } else {
+        Some(product) -> scale_product(product, divisor, nearest)
+    };
     let d = negative_magnitude(divisor);
-    let parts = case value.checked_mul(factor) {
-        Some(product) -> Some(divide_magnitude(negative_magnitude(product), d));
-        None ->
-            let a = negative_magnitude(value);
-            let b = negative_magnitude(factor);
-            if {
-                a < b -> wide_parts(divide_magnitude(a, d), b, d, {0, 0});
-                _ -> wide_parts(divide_magnitude(b, d), a, d, {0, 0})
-            }
+    let a = negative_magnitude(value);
+    let b = negative_magnitude(factor);
+    let parts = if {
+        a < b -> wide_parts(divide_magnitude(a, d), b, d, {0, 0});
+        _ -> wide_parts(divide_magnitude(b, d), a, d, {0, 0})
     };
     when {
         Some({whole, rest}) <- parts;
@@ -296,13 +317,11 @@ scale(value: Int, factor: Int, divisor: Int, nearest: Bool): Option[Int] ->
  */
 @pure
 pub (left: Int) checked_div(right: Int): Option[Int] ->
-    when {
-        false <- right == 0;
-        false <- left == minimum_value() and right == -1
-    } else {
-        _ -> None
-    };
-    Some(left div right).
+    if {
+        right == 0 -> None;
+        right == -1 and left == minimum_value() -> None;
+        _ -> Some(left div right)
+    }.
 
 /**
  * Returns the absolute value when its magnitude fits in `Int`.
@@ -354,7 +373,26 @@ pub (left: Int) compare(right: Int): Comparison ->
  * Render a signed decimal integer without leading zeros.
  */
 pub (value: Int) to_string(): String ->
-    render_integer(value, 10).
+    if {
+        value < 0 -> "-" + decimal_digits(value);
+        _ -> decimal_digits(0 - value)
+    }.
+
+/**
+ * Keep the magnitude nonpositive so the minimum Int needs no special
+ * case. Each division removes two digits. Only the leading group may
+ * have width one. The quotient times 100 lies between n and zero,
+ * so the last two digits index the pairs 00 through 99 without overflow.
+ */
+decimal_digits(n: Int): String ->
+    if {
+        n > -10 -> "0123456789".utf8_slice(0 - n, 1);
+        _ ->
+            let high = n div 100;
+            let pair = high * 100 - n;
+            let tail = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899".utf8_slice(2 * pair, 2);
+            if { high == 0 -> tail; _ -> decimal_digits(high) + tail }
+    }.
 
 /**
  * Render a signed integer with uppercase digits in base 2 through 36.
@@ -363,6 +401,7 @@ pub (value: Int) to_string(): String ->
 pub (value: Int) to_string_base(base: Int): Option[String] ->
     if {
         base < 2 or base > 36 -> None;
+        base == 10 -> Some(value.to_string());
         _ -> Some(render_integer(value, base))
     }.
 
@@ -418,13 +457,31 @@ pub from_string_base(value: String, base: Int): Option[Int] ->
             let first = value.utf8_byte_at(0);
             let negative = first == 45;
             let start = if { negative or first == 43 -> 1; _ -> 0 };
-            let limit = if { negative -> minimum_value(); _ -> 0 - maximum_value() };
-            if {
+            let parsed = if {
                 start == size -> None;
-                _ -> case parse_digits(value, start, size, base, limit, limit div base, 0) {
-                    Some(n) where not negative -> Some(0 - n);
-                    parsed -> parsed
-                }
+                base == 10 and size - start <= 18 -> decimal_value(value, start, size, 0);
+                _ ->
+                    let limit = if { negative -> minimum_value(); _ -> 0 - maximum_value() };
+                    parse_digits(value, start, size, base, limit, limit div base, 0)
+            };
+            case parsed {
+                Some(n) where not negative -> Some(0 - n);
+                _ -> parsed
+            }
+    }.
+
+/**
+ * A decimal magnitude of at most 18 digits always fits a signed Int.
+ * Keep accumulating below zero, as in the checked path for longer text.
+ */
+decimal_value(text: String, index: Int, stop: Int, n: Int): Option[Int] ->
+    if {
+        index == stop -> Some(n);
+        _ ->
+            let digit = text.utf8_byte_at(index) - 48;
+            if {
+                digit < 0 or digit > 9 -> None;
+                _ -> decimal_value(text, index + 1, stop, n * 10 - digit)
             }
     }.
 

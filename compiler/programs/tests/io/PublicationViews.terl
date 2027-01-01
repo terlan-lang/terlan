@@ -1,7 +1,6 @@
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{BytesWritePlan, InvalidPath, TextWritePlan}.
 import std.vm.Bytes.
 
 /**
@@ -10,7 +9,7 @@ import std.vm.Bytes.
  */
 module io.PublicationViews.
 
-suffix(items: List[TextWritePlan]): Bool ->
+suffix(items: List[File.TextWritePlan]): Bool ->
     when {
         [_ | tail] <- items;
         Ok(_) <- File.write_text_many(tail);
@@ -22,17 +21,17 @@ suffix(items: List[TextWritePlan]): Bool ->
 
 pub main(): Bool ->
     let view = Bytes.from_list([17, 0, 255, 18]).slice(1, 2);
-    let plans = [BytesWritePlan("view", view)];
+    let plans = [File.BytesWritePlan("view", view)];
     let saved = plans;
-    let _append = plans.push(BytesWritePlan("hidden", view));
+    let _append = plans.push(File.BytesWritePlan("hidden", view));
     when {
         Ok(_) <- File.write_bytes_many(saved);
         Ok(actual) <- File.read_bytes("view");
         Ok(nul) <- Bytes.from_list([0]).to_utf8();
-        Err(invalid) <- File.write_text_many([TextWritePlan("before", "1"), TextWritePlan("after" + nul, "2")])
+        Err(invalid) <- File.write_text_many([File.TextWritePlan("before", "1"), File.TextWritePlan("after" + nul, "2")])
     } else {
         _ -> false
     };
-    actual == view and not File.exists("hidden") and invalid.code == InvalidPath
+    actual == view and not File.exists("hidden") and invalid.code == File.InvalidPath
         and not File.exists("before") and not File.exists("after")
-        and suffix([TextWritePlan("prefix", "bad"), TextWritePlan("tail", "ok")]).
+        and suffix([File.TextWritePlan("prefix", "bad"), File.TextWritePlan("tail", "ok")]).

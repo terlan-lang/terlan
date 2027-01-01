@@ -19,20 +19,22 @@ module std.js.Dom.CSSNamespaceRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNamespaceRule)
  */
-pub opaque type CSSNamespaceRule.
+pub opaque type CSSNamespaceRule {
+    impl {
+        /**
+         * The read-only **`namespaceURI`** property of the CSSNamespaceRule returns a string containing the text of the URI of the given namespace.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNamespaceRule/namespaceURI)
+         */
+        @compiler.intrinsic
+        pub namespace_uri(): JsString.
 
-/**
- * The read-only **`namespaceURI`** property of the CSSNamespaceRule returns a string containing the text of the URI of the given namespace.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNamespaceRule/namespaceURI)
- */
-@compiler.intrinsic
-pub (receiver: CSSNamespaceRule) namespace_uri(): JsString.
-
-/**
- * The read-only **`prefix`** property of the CSSNamespaceRule returns a string with the name of the prefix associated to this namespace.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNamespaceRule/prefix)
- */
-@compiler.intrinsic
-pub (receiver: CSSNamespaceRule) prefix(): JsString.
+        /**
+         * The read-only **`prefix`** property of the CSSNamespaceRule returns a string with the name of the prefix associated to this namespace.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNamespaceRule/prefix)
+         */
+        @compiler.intrinsic
+        pub prefix(): JsString.
+    }
+}.

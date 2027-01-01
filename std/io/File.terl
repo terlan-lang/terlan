@@ -1,3 +1,5 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result, Unit}.
 import std.vm.Bytes.
 
@@ -73,15 +75,17 @@ pub struct FileError includes Error {
      * Path associated with a file error.
      */
     path: String,
-}.
 
-/**
- * Creates a portable file error from a file error code, message and path.
- * Providers can report a failure without performing a filesystem operation.
- */
-pub constructor FileError {
-    (code: FileErrorCode, message: String, path: String): FileError ->
-        FileError {code: code, message: message, path: path}
+    impl {
+        /**
+         * Creates a portable file error from a file error code, message and path.
+         * Providers can report a failure without performing a filesystem operation.
+         */
+        pub constructor {
+            (code: FileErrorCode, message: String, path: String): FileError ->
+                FileError {code: code, message: message, path: path}
+        }.
+    }
 }.
 
 /**
@@ -291,17 +295,22 @@ pub copy(source: String, destination: String): Result[Unit, FileError].
 pub copy_many(plans: List[CopyPlan]): Result[Unit, FileError].
 
 /**
- * Reads an ordered set of UTF-8 text files in one filesystem capability call.
- *
- * Input: requested UTF-8 paths in deterministic caller order.
- * Output: `Result[List[TextFile], FileError]` in the same order.
- * Transformation: lowers through the compiler-owned
- * `runtime.file.read_text_many` capability. The runtime stops at the first
- * failure and reports that path through `FileError`. This batch surface lets
- * validators discover paths purely and cross the effect boundary once.
+ * Reads UTF-8 files in caller order, including repeated paths.
+ * Stops at the first failure and returns its error without partial results.
  */
-@compiler.intrinsic
-pub read_text_many(paths: List[String]): Result[List[TextFile], FileError].
+pub read_text_many(paths: List[String]): Result[List[TextFile], FileError] ->
+    read_requested(paths, []).
+
+read_requested(paths: List[String], files: List[TextFile]): Result[List[TextFile], FileError] ->
+    case paths {
+        [] -> Ok(files);
+        [path | rest] -> case read_text(path) {
+            Err(reason) -> Err(reason);
+            Ok(contents) ->
+                let _added = files.push(TextFile {path, contents});
+                read_requested(rest, files)
+        }
+    }.
 
 /**
  * Reads every immediate regular UTF-8 file in one directory.
@@ -388,7 +397,19 @@ pub write_text_many(plans: List[TextWritePlan]): Result[Unit, FileError].
 pub append_text(path: String, content: String): Result[Unit, FileError].
 
 /**
+ * Append or create one regular file under the specified parent identity.
+ * Use the device and inode returned by Directory.entry_info. The host
+ * rejects symbolic links and multiply linked files. An identity check
+ * never grants access to a path on its own.
+ */
+@compiler.intrinsic
+pub append_text_checked(path: String, device: Int, inode: Int, content: String): Result[Unit, FileError].
+
+/**
  * Deletes a file.
+ *
+ * The self-hosted Linux backend pins the parent without following
+ * symbolic links. Deleting a final symbolic link removes only that link.
  *
  * Input: one UTF-8 path string interpreted by the selected target runtime.
  * Output: `Result[Unit, FileError]`.

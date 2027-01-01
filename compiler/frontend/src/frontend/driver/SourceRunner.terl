@@ -5,15 +5,15 @@ import frontend.linking.Package.{Package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{Token}.
 import std.collections.{List, Map}.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Result}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import vm.executable.{CoveragePlan, Program}.
-import vm.runtime.Launch.
-import vm.runtime.Runner.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.RuntimeValue.{RecordValue, RuntimeValue, VariantValue, describe}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
+import vm.runtime.{Launch, Runner}.
 
 /**
  * Run one linked program against its original source snapshot. Source
@@ -63,10 +63,10 @@ display(files: List[Location], value: RuntimeValue): String ->
     } else { _ -> describe(value) };
     file.text.utf8_slice(name.start, name.stop - name.start).
 
-diagnostic(files: List[Location], trap: Trap): String ->
+diagnostic(files: List[Location], trap: Trap, tests: Bool): String ->
     let {origin, _} = trap.address;
     let source = files[origin];
-    Diagnostics.render_at(source.path, source.text, trap.issue.start, trap.issue.stop, trap.issue.message()).
+    Diagnostics.render_at(source.path, source.text, trap.issue.start, trap.issue.stop, trap.issue.message(tests)).
 
 /**
  * Hand off only the execution inputs. A test returns a pass or failure,
@@ -78,26 +78,29 @@ pub struct SourceRunner {
     #launch: Launch,
     #tests: Bool,
     #files: List[Location],
-    #coverage: Coverage,
     #selection: Result[CoveragePlan, String],
-}.
 
-pub constructor SourceRunner {
-    (package: Package, program: Program, context: Launch, mode: Mode, loaded_ns: Int, elapsed: Int, extra: String, coverage: Coverage): SourceRunner ->
-        let instructions = program.instructions;
-        let functions = program.functions.size();
-        let summary = "package_ns=${nanoseconds(loaded_ns)} lower_ns=${nanoseconds(elapsed)} functions=${functions} instructions=${instructions}${extra}";
-        let _print = if { context.profile -> Console.eprintln(summary); _ -> Console.println(summary) };
-        let launch = context {coverage: coverage.enabled};
-        let tests = mode == Mode.TEST;
-        SourceRunner {#program: program, #launch: launch, #tests: tests, #files: locations(package.sources, tests, []),
-            #coverage: coverage, #selection: coverage.plan(package)}
-}.
+    impl {
+        pub constructor(package: Package, program: Program, context: Launch, mode: Mode,
+            loaded_ns: Int, elapsed: Int, extra: String, coverage: Coverage) ->
+            let instructions = program.instructions;
+            let functions = program.functions.size();
+            let summary = "package_ns=${nanoseconds(loaded_ns)} lower_ns=${nanoseconds(elapsed)} functions=${functions} instructions=${instructions}${extra}";
+            let _print = if { context.profile -> Console.eprintln(summary); _ -> Console.println(summary) };
+            let launch = context {coverage: coverage.enabled};
+            let tests = mode == Mode.TEST;
+            SourceRunner {#program: program, #launch: launch, #tests: tests, #files: locations(package.sources, tests, []),
+                #selection: coverage.plan(package)}.
 
-pub (runner: SourceRunner) run(): Bool ->
-    let files = runner.#files;
-    let total = Runner.run(runner.#program, runner.#launch, runner.#tests, (index: Int) -> Some(files[index].path),
-        (value: RuntimeValue) -> display(files, value), (trap: Trap) -> diagnostic(files, trap));
-    let coverage = runner.#coverage;
-    let measured = coverage {entered: total.entered};
-    measured.report(runner.#selection) and total.failed == 0.
+        pub status(limits: Option[EntryLimits] = None): Option[Int] ->
+            let files = #files;
+            let tests = #tests;
+            let total = Runner.run(#program, #launch, tests, (index: Int) -> Some(files[index].path),
+                (value: RuntimeValue) -> display(files, value), (trap: Trap) -> diagnostic(files, trap, tests), limits);
+            when { Ok(plan) <- #selection } else { Err(message) -> (Console.eprintln(message); None) };
+            if { total.entered.report(plan) and total.failed == 0 -> Some(total.exit_code); _ -> None }.
+
+        pub run(limits: Option[EntryLimits] = None): Bool ->
+            status(limits) == Some(0).
+    }
+}.

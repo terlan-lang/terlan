@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AnalyserOptions.
 
-pub opaque type AnalyserOptions.
+pub opaque type AnalyserOptions {
+    impl {
+        @compiler.intrinsic
+        pub fft_size(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AnalyserOptions) fft_size(): Option[JsNumber].
+        @compiler.intrinsic
+        pub max_decibels(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AnalyserOptions) max_decibels(): Option[JsNumber].
+        @compiler.intrinsic
+        pub min_decibels(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AnalyserOptions) min_decibels(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AnalyserOptions) smoothing_time_constant(): Option[JsNumber].
+        @compiler.intrinsic
+        pub smoothing_time_constant(): Option[JsNumber].
+    }
+}.

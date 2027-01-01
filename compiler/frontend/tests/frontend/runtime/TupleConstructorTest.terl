@@ -7,8 +7,7 @@ import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -19,9 +18,9 @@ module frontend.runtime.TupleConstructorTest.
 
 compile(implementation: String, pattern: String): Result[Program, Failure] ->
     let api = "module lib.Samples. type MissingTag. type ReadingTag. pub struct Rate[T] {unit:T, ratio:Float}. "
-        + "pub type Sample[T] = {MissingTag,T} | {ReadingTag,Rate[T]}. "
-        + "pub constructor Missing[T] { (unit:T):Sample[T] -> {MissingTag,unit} }. "
-        + "pub constructor Reading[T] { (rate:Rate[T]):Sample[T] -> " + implementation + " }.";
+        + "pub type Sample[T] = {MissingTag,T} | {ReadingTag,Rate[T]} { impl { "
+        + "pub constructor Missing { (unit:T):Sample[T] -> {MissingTag,unit} }. "
+        + "pub constructor Reading { (rate:Rate[T]):Sample[T] -> " + implementation + " }. } }.";
     let text = "import lib.Samples.{Rate,Sample,Missing,Reading as Found}. module app.Main. type UnitTag. "
         + "score(value:Sample[UnitTag]):Float -> case value { Missing(_) -> -1.0; " + pattern + " -> rate.ratio * 2.0 }. "
         + "pub main():Bool -> score(Missing(UnitTag)) == -1.0 and score(Found(Rate(UnitTag,0.0))) == 0.0 "
@@ -57,7 +56,7 @@ pub transformed_or_incomplete_patterns_cannot_supply_payload_types(): Bool ->
     } else {
         _ -> false
     };
-    transformed.issue.code == DiagnosticCode.LOWER_TYPE and extra.issue.code == DiagnosticCode.LOWER_TYPE.
+    transformed.issue.code == DiagnosticCode.LOWER_PATTERN and extra.issue.code == DiagnosticCode.LOWER_PATTERN.
 
 compile_tag(pattern: String, body: String): Result[Program, Failure] ->
     let api = "module lib.Money. pub struct Amount {value:Int}. pub (v:Amount) doubled():Int -> v.value * 2.";
@@ -119,8 +118,47 @@ pub imported_named_tuples_keep_their_declared_layout_and_visibility(): Bool ->
         Err(hidden) <- scoped_key("pub opaque " + fields, value);
         Err(wrong) <- scoped_key("pub " + fields, "{project:7, code:\"east\"}");
         Err(unknown) <- scoped_key("pub " + fields, "{project:\"east\", other:7}");
-        Err(bypass) <- scoped_key("pub " + fields + " pub constructor Key { ():Key -> " + value + " }.", value)
+        Err(bypass) <- scoped_key("pub " + "type Key = {project:String, code:Int} { impl { pub constructor { ():Key -> " + value + " }. } }.", value)
     } else { _ -> false };
     direct == saved and saved.value == BoolValue(true) and hidden.issue.code == DiagnosticCode.LOWER_TYPE
         and wrong.issue.code == DiagnosticCode.LOWER_TYPE and unknown.issue.code == DiagnosticCode.LOWER_TYPE
         and bypass.issue.code == DiagnosticCode.LOWER_TYPE.
+
+/** A name imported from a constructor denotes its owner's tag only if
+ * the body returns it directly with the matching result and arity. */
+singleton(declaration: String, pattern: String, outside: String = ""): Result[Program, Failure] ->
+    let api = "module lib.Actions. const StopTag = \"stop\". const RunTag = \"run\". "
+        + "pub type Other = StopTag | {RunTag,Bool}. pub type Action = StopTag | {RunTag,Int} { impl { "
+        + "pub constructor Run { (step:Int):Action -> {RunTag,step} }. " + declaration + " } }. pub stop():Action -> StopTag. " + outside;
+    let text = "import lib.Actions.{Action, Run, stop, Halt as Pause}. module app.Main. "
+        + "score(a:Action):Int -> case a { " + pattern + " -> 0; Run(v) -> v }. "
+        + "pub main():Bool -> score(stop()) == 0 and score(Run(7)) == 7.";
+    when {
+        Ok(source) <- read("lib/Actions.terl", api, defaults());
+        Ok(caller) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([caller, source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub renamed_nullary_patterns_match_private_tags_only(): Bool ->
+    when {
+        Ok(program) <- singleton("pub constructor Halt { ():Action -> StopTag }.", "Pause()");
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 500, 32, 32768);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 500, 32, 32768)
+    } else { _ -> false };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub singleton_patterns_require_a_transparent_constructor_of_the_subject(): Bool ->
+    when {
+        Err(computed) <- singleton("pub constructor Halt { ():Action -> if { true -> StopTag; _ -> Run(1) } }.", "Pause()");
+        Err(function) <- singleton("", "Pause()", "pub Halt():Action -> StopTag.");
+        Err(extra) <- singleton("pub constructor Halt { ():Action -> StopTag }.", "Pause(_)");
+        Err(foreign) <- singleton("pub constructor Halt { ():Other -> StopTag }.", "Pause()")
+    } else { _ -> false };
+    computed.issue.code == DiagnosticCode.LOWER_PATTERN and function.issue.code == DiagnosticCode.LOWER_PATTERN
+        and extra.issue.code == DiagnosticCode.LOWER_PATTERN and foreign.issue.code == DiagnosticCode.LOWER_PATTERN.

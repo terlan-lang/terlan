@@ -12,7 +12,9 @@
  */
 module std.js.URIErrorConstructor.
 
-pub opaque type URIErrorConstructor.
-
-@compiler.intrinsic
-pub (receiver: URIErrorConstructor) prototype(): std.js.URIError.
+pub opaque type URIErrorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.URIError.
+    }
+}.

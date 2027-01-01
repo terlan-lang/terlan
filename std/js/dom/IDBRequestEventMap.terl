@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.IDBRequestEventMap.
 
-pub opaque type IDBRequestEventMap.
+pub opaque type IDBRequestEventMap {
+    impl {
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: IDBRequestEventMap) error(): Event.
-
-@compiler.intrinsic
-pub (receiver: IDBRequestEventMap) success(): Event.
+        @compiler.intrinsic
+        pub success(): Event.
+    }
+}.

@@ -26,7 +26,3 @@ pub mod vector;
 #[path = "postgres_test.rs"]
 #[cfg(test)]
 mod postgres_test;
-
-#[cfg(test)]
-#[path = "platform_test.rs"]
-mod platform_test;

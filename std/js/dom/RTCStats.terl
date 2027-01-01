@@ -12,10 +12,12 @@
  */
 module std.js.Dom.RTCStats.
 
-pub opaque type RTCStats.
+pub opaque type RTCStats {
+    impl {
+        @compiler.intrinsic
+        pub id(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCStats) id(): std.js.String.JsString.
-
-@compiler.intrinsic
-pub (receiver: RTCStats) timestamp(): std.js.Dom.DOMHighResTimeStamp.
+        @compiler.intrinsic
+        pub timestamp(): std.js.Dom.DOMHighResTimeStamp.
+    }
+}.

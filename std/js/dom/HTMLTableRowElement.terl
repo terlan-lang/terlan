@@ -22,103 +22,105 @@ module std.js.Dom.HTMLTableRowElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement)
  */
-pub opaque type HTMLTableRowElement.
+pub opaque type HTMLTableRowElement {
+    impl {
+        /**
+         * The **`align`** property of the HTMLTableRowElement interface is a string indicating how to horizontally align text in the tr table row.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/align)
+         */
+        @compiler.intrinsic
+        pub align(): JsString.
 
-/**
- * The **`align`** property of the HTMLTableRowElement interface is a string indicating how to horizontally align text in the tr table row.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/align)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) align(): JsString.
+        /**
+         * The **`HTMLTableRowElement.bgColor`** property is used to set the background color of a row or retrieve the value of the obsolete `bgColor` attribute, if present.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/bgColor)
+         */
+        @compiler.intrinsic
+        pub bg_color(): JsString.
 
-/**
- * The **`HTMLTableRowElement.bgColor`** property is used to set the background color of a row or retrieve the value of the obsolete `bgColor` attribute, if present.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/bgColor)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) bg_color(): JsString.
+        /**
+         * The **`cells`** read-only property of the HTMLTableRowElement interface returns a live HTMLCollection containing the cells in the row.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/cells)
+         */
+        @compiler.intrinsic
+        pub cells(): std.js.Dom.HTMLCollectionOf[HTMLTableCellElement].
 
-/**
- * The **`cells`** read-only property of the HTMLTableRowElement interface returns a live HTMLCollection containing the cells in the row.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/cells)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) cells(): std.js.Dom.HTMLCollectionOf[HTMLTableCellElement].
+        /**
+         * The **`ch`** property of the HTMLTableRowElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/ch)
+         */
+        @compiler.intrinsic
+        pub ch(): JsString.
 
-/**
- * The **`ch`** property of the HTMLTableRowElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/ch)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) ch(): JsString.
+        /**
+         * The **`chOff`** property of the HTMLTableRowElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/chOff)
+         */
+        @compiler.intrinsic
+        pub ch_off(): JsString.
 
-/**
- * The **`chOff`** property of the HTMLTableRowElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/chOff)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) ch_off(): JsString.
+        /**
+         * The **`rowIndex`** read-only property of the HTMLTableRowElement interface represents the position of a row within the whole table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/rowIndex)
+         */
+        @compiler.intrinsic
+        pub row_index(): JsNumber.
 
-/**
- * The **`rowIndex`** read-only property of the HTMLTableRowElement interface represents the position of a row within the whole table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/rowIndex)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) row_index(): JsNumber.
+        /**
+         * The **`sectionRowIndex`** read-only property of the HTMLTableRowElement interface represents the position of a row within the current section (thead, tbody, or tfoot).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/sectionRowIndex)
+         */
+        @compiler.intrinsic
+        pub section_row_index(): JsNumber.
 
-/**
- * The **`sectionRowIndex`** read-only property of the HTMLTableRowElement interface represents the position of a row within the current section (thead, tbody, or tfoot).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/sectionRowIndex)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) section_row_index(): JsNumber.
+        /**
+         * The **`vAlign`** property of the HTMLTableRowElement interface is a string indicating how to vertically align text in a tr table row.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/vAlign)
+         */
+        @compiler.intrinsic
+        pub v_align(): JsString.
 
-/**
- * The **`vAlign`** property of the HTMLTableRowElement interface is a string indicating how to vertically align text in a tr table row.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/vAlign)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) v_align(): JsString.
+        /**
+         * The **`deleteCell()`** method of the HTMLTableRowElement interface removes a specific row cell from a given tr.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/deleteCell)
+         */
+        @compiler.intrinsic
+        pub delete_cell(index: JsNumber): Unit.
 
-/**
- * The **`deleteCell()`** method of the HTMLTableRowElement interface removes a specific row cell from a given tr.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/deleteCell)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) delete_cell(index: JsNumber): Unit.
+        /**
+         * The **`insertCell()`** method of the HTMLTableRowElement interface inserts a new cell (td) into a table row (tr) and returns a reference to the cell.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/insertCell)
+         */
+        @compiler.intrinsic
+        pub insert_cell(index: Option[JsNumber]): HTMLTableCellElement.
 
-/**
- * The **`insertCell()`** method of the HTMLTableRowElement interface inserts a new cell (td) into a table row (tr) and returns a reference to the cell.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableRowElement/insertCell)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) insert_cell(index: Option[JsNumber]): HTMLTableCellElement.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLTableRowElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

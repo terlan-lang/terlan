@@ -1,0 +1,123 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Int, String}.
+import std.encoding.Base64.
+
+/**
+ * Version 1 helper frames. A channel read can split a line anywhere or
+ * include the next line. Accumulate bounded fragments until a complete
+ * reply for this request arrives. Never join two logical replies.
+ */
+module vm.runtime.NativeFrames.
+
+pub frame_limit(): Int -> 1048576.
+
+pub transfer_limit(): Int -> 16777216.
+
+/** Reserve one physical frame for the header and other arguments. */
+pub message_limit(): Int -> transfer_limit() * 4 div 3 + frame_limit().
+
+/** Chunked replies encode the logical message a second time, plus frame headers. */
+pub wire_limit(): Int -> 2 * transfer_limit().
+
+// Only the physical frame terminator may separate lines on the wire.
+single_line(text: String): Bool -> not text.contains("\n") and not text.contains("\r").
+
+pieces(tag: String, serial: String, text: String, start: Int, room: Int, out: List[String]): List[String] ->
+    let left = text.byte_size() - start;
+    let last = left <= room;
+    let payload = text.utf8_slice(start, if { last -> left; _ -> room });
+    let line = String.concat([tag, " ", serial, " ", out.length().to_string(),
+        if { last -> " 1 "; _ -> " 0 " }, Base64.encode(payload), "\n"]);
+    let _part = out.push(line);
+    if { last -> out; _ -> pieces(tag, serial, text, start + room, room, out) }.
+
+/**
+ * The request encoder supplies ASCII with exactly one terminating LF.
+ * A transport may accept smaller writes. Reserve room for the longest
+ * header and keep whole Base64 quartets within the physical frame.
+ */
+pub frames(serial: Int, text: String, limit: Int = frame_limit()): Option[List[String]] ->
+    encode(serial, text, limit, "call ", "chunk").
+
+pub replies(serial: Int, text: String, limit: Int = frame_limit()): Option[List[String]] ->
+    encode(serial, text, limit, "reply ", "reply_chunk").
+
+encode(serial: Int, text: String, limit: Int, start: String, tag: String): Option[List[String]] ->
+    when {
+        true <- limit >= 132 and limit <= frame_limit();
+        true <- serial > 0 and text.byte_size() <= message_limit() + 1;
+        true <- text.starts_with(start + serial.to_string() + " ") and text.ends_with("\n")
+    } else { _ -> None };
+    let body = text.utf8_slice(0, text.byte_size() - 1);
+    let room = (limit - 128) div 4 * 3;
+    if {
+        not single_line(body) -> None;
+        text.byte_size() <= limit -> Some([text]);
+        body.byte_size() > room * 32 -> None;
+        _ -> Some(pieces(tag, serial.to_string(), body, 0, room, []))
+    }.
+
+pub struct Fragments {
+    #prefix: List[String] = [],
+    #size: Int = 0,
+    #parts: List[String] = [],
+    #total: Int = 0,
+
+    impl {
+        /**
+         * A final frame clears both the current line and all decoded pieces.
+         */
+        pub incomplete(): Bool -> #size > 0 or #total > 0.
+
+        /**
+         * None signals a bad frame. A valid prefix without a final LF stays pending.
+         */
+        pub accept(serial: Int, text: String): Option[{Fragments, Option[String]}] ->
+            receive_frame(serial, text, "reply_chunk", "reply " + serial.to_string() + " 1 ").
+
+        pub accept_call(serial: Int, text: String): Option[{Fragments, Option[String]}] ->
+            receive_frame(serial, text, "chunk", "call " + serial.to_string() + " ").
+
+        receive_frame(serial: Int, text: String, tag: String, expected: String): Option[{Fragments, Option[String]}] ->
+            when { Some({head, rest}) <- text.split_once("\n") } else {
+                _ ->
+                    let size = #size + text.byte_size();
+                    when { true <- size < frame_limit() } else { _ -> None };
+                    let prefix = if { text == "" -> #prefix; _ -> [text | #prefix] };
+                    Some({Fragments {#prefix: prefix, #size: size, #parts, #total}, None})
+            };
+            when { true <- #size + head.byte_size() < frame_limit() } else { _ -> None };
+            let line = if {
+                #size == 0 -> head;
+                _ -> String.join([head | #prefix].reverse(), "")
+            };
+            when { true <- line.starts_with(tag + " ") } else {
+                _ where #parts.is_empty() -> complete(expected, line, rest);
+                _ -> None
+            };
+            when {
+                [kind, id, index, flag, encoded] <- line.split(" ");
+                true <- kind == tag;
+                true <- id == serial.to_string() and index == #parts.length().to_string();
+                true <- #parts.length() < 32 and (flag == "0" or flag == "1");
+                Ok(piece) <- Base64.decode(encoded);
+                true <- piece != "" and single_line(piece);
+                total <- #total + piece.byte_size();
+                true <- total <= message_limit()
+            } else { _ -> None };
+            let parts = [piece | #parts];
+            if {
+                flag == "1" -> complete(expected, String.join(parts.reverse(), ""), rest);
+                rest == "" -> Some({Fragments {#parts: parts, #total: total}, None});
+                _ -> Fragments {#parts: parts, #total: total}.receive_frame(serial, rest, tag, expected)
+            }.
+    }
+}.
+
+complete(expected: String, body: String, rest: String): Option[{Fragments, Option[String]}] ->
+    if {
+        rest != "" or not single_line(body) or not body.starts_with(expected) -> None;
+        _ -> Some({Fragments(), Some(body)})
+    }.

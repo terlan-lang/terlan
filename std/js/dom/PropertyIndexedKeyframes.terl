@@ -17,10 +17,12 @@ import std.js.{Array}.
  */
 module std.js.Dom.PropertyIndexedKeyframes.
 
-pub opaque type PropertyIndexedKeyframes.
+pub opaque type PropertyIndexedKeyframes {
+    impl {
+        @compiler.intrinsic
+        pub easing(): Option[Array[JsString] | JsString].
 
-@compiler.intrinsic
-pub (receiver: PropertyIndexedKeyframes) easing(): Option[Array[JsString] | JsString].
-
-@compiler.intrinsic
-pub (receiver: PropertyIndexedKeyframes) offset(): Option[Array[Option[JsNumber]] | JsNumber].
+        @compiler.intrinsic
+        pub offset(): Option[Array[Option[JsNumber]] | JsNumber].
+    }
+}.

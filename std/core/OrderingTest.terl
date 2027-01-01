@@ -33,6 +33,10 @@ pub compare_orders_lt_before_eq(): Bool ->
     assert_equal(Lt, Lt.compare(Eq)).
 
 @test
+pub compare_orders_both_extremes(): Bool ->
+    assert(Lt.compare(Gt) == Lt and Gt.compare(Lt) == Gt).
+
+@test
 pub compare_orders_eq_before_gt(): Bool ->
     assert_equal(Lt, Eq.compare(Gt)).
 

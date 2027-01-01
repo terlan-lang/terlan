@@ -70,10 +70,7 @@ impl AotHandlerGeneration {
                 TvmTransitionOperation::Capability => {
                     let wait = shard.begin_capability_call(owner, &suspension)?;
                     if !super::protocol_capability::trusted_host_capability(&wait)
-                        || !matches!(
-                            wait.request().capability.as_str(),
-                            "filesystem" | "system.environment"
-                        )
+                        || wait.request().capability != "filesystem"
                     {
                         let reason = "router hook requires a trusted synchronous host capability";
                         shard.cancel_call(owner, reason)?;

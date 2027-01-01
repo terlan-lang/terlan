@@ -10,10 +10,15 @@ struct Pair[T] includes First[T], Second {flag: Bool}.
 
 struct Nested[T] includes Pair[T] {total: Int}.
 
-struct Gauge {n: Int}.
+struct Gauge {
+    n: Int,
 
-(mut g: Gauge) advance(delta: Int): Gauge ->
-    Gauge(g.n + delta).
+    impl {
+        advance(delta: Int): Gauge ->
+            n = n + delta;
+            Gauge {n}.
+    }
+}.
 
 @test
 pub multiple_parents_keep_the_declared_order(): Bool ->

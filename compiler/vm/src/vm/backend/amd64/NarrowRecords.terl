@@ -1,0 +1,86 @@
+import vm.backend.amd64.{Assembler, Floating}.
+
+/**
+ * Bit 62 selects a frozen layout with four-byte immediate payloads.
+ * The descriptors are the actual Int, Bool and symbol tags. Code 3
+ * keeps the same eight-byte offset and tag pair as a wide record.
+ * Only integers require sign extension. References never lose bits.
+ */
+module vm.backend.amd64.NarrowRecords.
+
+/**
+ * Called only after validating every field for the wide layout. Save
+ * that descriptor until every integer round-trips through signed Int32
+ * and every float has been ruled out. R11 is the original header.
+ */
+pub select(out: Assembler): Assembler ->
+    let probe = {-513, 0};
+    let accept = {-513, 1};
+    let other = {-513, 2};
+    let done = {-513, 3};
+    let start = out.emit([0x52, 0x89, 0xc8, 0xc1, 0xe0, 4, 0x31, 0xff]);
+    let tag = start.label(probe).emit([0x41, 0x8b, 0x54, 3, 8, 0x83, 0xfa, 2]).branch([0x0f, 0x87], other);
+    let integer = tag.emit([0x85, 0xd2]).branch([0x0f, 0x85], accept);
+    let fits = integer.emit([0x49, 0x63, 0x14, 3, 0x49, 0x3b, 0x14, 3]).branch([0x0f, 0x85], done);
+    let zero = fits.emit([0x31, 0xd2]).branch([0xe9], accept);
+    let number = zero.label(other).emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x84], done);
+    let managed = number.emit([0xba, 3, 0, 0, 0]);
+    let step = managed.label(accept).emit([0xc1, 0xe7, 2, 9, 0xd7, 0x83, 0xe8, 16]).branch([0x0f, 0x85], probe);
+    step.emit([0x81, 0xcf, 0, 0, 0, 0xc0, 0x89, 0x3c, 0x24]).label(done).emit([0x5a]).
+
+/**
+ * EAX receives header plus four bytes per field and another four for
+ * each reference. Clear one set bit per reference without requiring
+ * POPCNT support on the target. Exclude both layout marker bits.
+ */
+pub extent(out: Assembler): Assembler ->
+    let full = {-513, 4};
+    let more = {-513, 5};
+    let done = {-513, 6};
+    let width = out.emit([0x0f, 0xba, 0xe2, 30]).branch([0x0f, 0x83], full);
+    let size = width.emit([0x8d, 4, 0x8d, 16, 0, 0, 0]);
+    let pairs = size.emit([0x89, 0xd7, 0xd1, 0xef, 0x21, 0xd7, 0x81, 0xe7, 0x55, 0x55, 0x55, 0x15]);
+    let saved = pairs.branch([0x0f, 0x84], done).emit([0x52]);
+    let count = saved.label(more).emit([0x8d, 0x57, 0xff, 0x83, 0xc0, 4, 0x21, 0xd7]).branch([0x0f, 0x85], more);
+    let ready = count.emit([0x5a]).branch([0xe9], done);
+    ready.label(full).emit([0x48, 0x8d, 4, 0xcd, 16, 0, 0, 0]).label(done).
+
+/** RSI points at the first normal slot. RDI follows the new header. */
+pub copy(out: Assembler, moved: {Int, Int}, wide: {Int, Int}): Assembler ->
+    let slot = {-513, 7};
+    let width = out.emit([0xf6, 0x47, 0xff, 0x40]).branch([0x0f, 0x84], wide);
+    let payload = width.label(slot).emit([0xa5, 0x8b, 0x56, 4, 0x83, 0xfa, 2, 0x76, 6]);
+    let managed = payload.emit([0x89, 0x17, 0x48, 0x83, 0xc7, 4]);
+    let next = managed.emit([0x48, 0x83, 0xc6, 12, 0xff, 0xc9]).branch([0x0f, 0x85], slot);
+    next.branch([0xe9], moved).
+
+/**
+ * Restore ordinary value pairs for updates, comparison, measurement
+ * and transfer. The common entry saved RAX and RDX on the stack.
+ */
+pub expand(out: Assembler, wide: {Int, Int}): Assembler ->
+    let slot = {-513, 8};
+    let width = out.emit([0x0f, 0xba, 0xe2, 30]).branch([0x0f, 0x83], wide);
+    let tag = width.label(slot).emit([0x89, 0xd0, 0x83, 0xe0, 3, 0x83, 0xf8, 3, 0x74, 13]);
+    let scalar = tag.emit([0x85, 0xc0, 0x50, 0xad, 0x75, 2, 0x48, 0x98, 0x48, 0xab, 0x58, 0xeb, 4]);
+    let managed = scalar.emit([0xad, 0x48, 0xab, 0xad, 0x48, 0xab]);
+    let next = managed.emit([0xc1, 0xea, 2, 0xff, 0xc9]).branch([0x0f, 0x85], slot);
+    next.emit([0x5a, 0x58, 0xc3]).
+
+/**
+ * Find the requested field by inspecting just the preceding two-bit
+ * codes, at most fourteen. Never read a full word from a final scalar.
+ */
+pub project(out: Assembler): Assembler ->
+    let wide = {-513, 9};
+    let seek = {-513, 10};
+    let found = {-513, 11};
+    let width = out.emit([0x48, 0x0f, 0xba, 0xe1, 62]).branch([0x0f, 0x83], wide);
+    let base = width.emit([0x56, 0x51, 0x49, 0x8d, 0x44, 4, 16, 0x48, 0xc1, 0xe9, 32]);
+    let first = base.emit([0x85, 0xd2]).branch([0x0f, 0x84], found);
+    let tag = first.label(seek).emit([0x0f, 0xb6, 0xf1, 0x83, 0xe6, 3, 0x83, 0xfe, 3]);
+    let advance = tag.emit([0x48, 0x8d, 0x40, 4, 0x75, 4, 0x48, 0x83, 0xc0, 4]);
+    let next = advance.emit([0xc1, 0xe9, 2, 0xff, 0xca]).branch([0x0f, 0x85], seek);
+    let code = next.label(found).emit([0x89, 0xca, 0x59, 0x5e, 0x83, 0xe2, 3, 0x83, 0xfa, 3, 0x75, 10]);
+    let managed = code.emit([0x48, 0x8b, 0x10, 0x89, 0xd0, 0x48, 0xc1, 0xea, 32, 0xc3]);
+    managed.emit([0x85, 0xd2, 0x8b, 0, 0x75, 2, 0x48, 0x98, 0xc3]).label(wide).

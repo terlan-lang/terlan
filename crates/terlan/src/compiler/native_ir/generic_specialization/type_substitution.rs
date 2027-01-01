@@ -48,8 +48,6 @@ fn substitute_expr_types(
                 | CoreIntrinsicId::VmProcessUnlink(ty)
                 | CoreIntrinsicId::VmProcessMonitor(ty)
                 | CoreIntrinsicId::VmProcessDemonitor(ty)
-                | CoreIntrinsicId::VmProcessAcquireResource(ty)
-                | CoreIntrinsicId::VmProcessReleaseResource(ty)
                 | CoreIntrinsicId::VmProcessCancel(ty) => {
                     *ty = substitute(ty, parameters, values);
                 }
@@ -61,7 +59,6 @@ fn substitute_expr_types(
                     }
                 }
                 CoreIntrinsicId::Primitive(_)
-                | CoreIntrinsicId::Runtime(_)
                 | CoreIntrinsicId::VmEffectFail => {}
             }
             substitute_many(&mut call.args, parameters, values);

@@ -22,138 +22,140 @@ module std.js.Dom.HTMLTableCellElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement)
  */
-pub opaque type HTMLTableCellElement.
+pub opaque type HTMLTableCellElement {
+    impl {
+        /**
+         * The **`abbr`** property of the HTMLTableCellElement interface indicates an abbreviation associated with the cell.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/abbr)
+         */
+        @compiler.intrinsic
+        pub abbr(): JsString.
 
-/**
- * The **`abbr`** property of the HTMLTableCellElement interface indicates an abbreviation associated with the cell.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/abbr)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) abbr(): JsString.
+        /**
+         * The **`align`** property of the HTMLTableCellElement interface is a string indicating how to horizontally align text in the th or td table cell.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/align)
+         */
+        @compiler.intrinsic
+        pub align(): JsString.
 
-/**
- * The **`align`** property of the HTMLTableCellElement interface is a string indicating how to horizontally align text in the th or td table cell.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/align)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) align(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub axis(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) axis(): JsString.
+        /**
+         * The **`HTMLTableCellElement.bgColor`** property is used to set the background color of a cell or get the value of the obsolete `bgColor` attribute, if present.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/bgColor)
+         */
+        @compiler.intrinsic
+        pub bg_color(): JsString.
 
-/**
- * The **`HTMLTableCellElement.bgColor`** property is used to set the background color of a cell or get the value of the obsolete `bgColor` attribute, if present.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/bgColor)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) bg_color(): JsString.
+        /**
+         * The **`cellIndex`** read-only property of the HTMLTableCellElement interface represents the position of a cell within its row (tr).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/cellIndex)
+         */
+        @compiler.intrinsic
+        pub cell_index(): JsNumber.
 
-/**
- * The **`cellIndex`** read-only property of the HTMLTableCellElement interface represents the position of a cell within its row (tr).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/cellIndex)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) cell_index(): JsNumber.
+        /**
+         * The **`ch`** property of the HTMLTableCellElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/ch)
+         */
+        @compiler.intrinsic
+        pub ch(): JsString.
 
-/**
- * The **`ch`** property of the HTMLTableCellElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/ch)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) ch(): JsString.
+        /**
+         * The **`chOff`** property of the HTMLTableCellElement interface does nothing.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/chOff)
+         */
+        @compiler.intrinsic
+        pub ch_off(): JsString.
 
-/**
- * The **`chOff`** property of the HTMLTableCellElement interface does nothing.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/chOff)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) ch_off(): JsString.
+        /**
+         * The **`colSpan`** read-only property of the HTMLTableCellElement interface represents the number of columns this cell must span; this lets the cell occupy space across multiple columns of the table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/colSpan)
+         */
+        @compiler.intrinsic
+        pub col_span(): JsNumber.
 
-/**
- * The **`colSpan`** read-only property of the HTMLTableCellElement interface represents the number of columns this cell must span; this lets the cell occupy space across multiple columns of the table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/colSpan)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) col_span(): JsNumber.
+        /**
+         * The **`headers`** property of the HTMLTableCellElement interface contains a list of IDs of th elements that are _headers_ for this specific cell.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/headers)
+         */
+        @compiler.intrinsic
+        pub headers(): JsString.
 
-/**
- * The **`headers`** property of the HTMLTableCellElement interface contains a list of IDs of th elements that are _headers_ for this specific cell.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/headers)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) headers(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub height(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) height(): JsString.
+        /**
+         * The **`noWrap`** property of the HTMLTableCellElement interface returns a Boolean value indicating if the text of the cell may be wrapped on several lines or not.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/noWrap)
+         */
+        @compiler.intrinsic
+        pub no_wrap(): Bool.
 
-/**
- * The **`noWrap`** property of the HTMLTableCellElement interface returns a Boolean value indicating if the text of the cell may be wrapped on several lines or not.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/noWrap)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) no_wrap(): Bool.
+        /**
+         * The **`rowSpan`** read-only property of the HTMLTableCellElement interface represents the number of rows this cell must span; this lets the cell occupy space across multiple rows of the table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/rowSpan)
+         */
+        @compiler.intrinsic
+        pub row_span(): JsNumber.
 
-/**
- * The **`rowSpan`** read-only property of the HTMLTableCellElement interface represents the number of rows this cell must span; this lets the cell occupy space across multiple rows of the table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/rowSpan)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) row_span(): JsNumber.
+        /**
+         * The **`scope`** property of the HTMLTableCellElement interface indicates the scope of a th cell.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/scope)
+         */
+        @compiler.intrinsic
+        pub scope(): JsString.
 
-/**
- * The **`scope`** property of the HTMLTableCellElement interface indicates the scope of a th cell.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/scope)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) scope(): JsString.
+        /**
+         * The **`vAlign`** property of the HTMLTableCellElement interface is a string indicating how to vertically align text in a th or td table cell.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/vAlign)
+         */
+        @compiler.intrinsic
+        pub v_align(): JsString.
 
-/**
- * The **`vAlign`** property of the HTMLTableCellElement interface is a string indicating how to vertically align text in a th or td table cell.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableCellElement/vAlign)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) v_align(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub width(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) width(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLTableCellElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

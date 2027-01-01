@@ -1,17 +1,17 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import std.vm.ActorStore.{payload_limit}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.executable.AtomName.
-import vm.image.{Reader, Writer}.
+import vm.image.Writer.
 import vm.numeric.Binary64.
-import vm.runtime.ActorStore.{payload_limit}.
-import vm.runtime.Capture.
 import vm.runtime.CaptureKind.{CaptureKind}.
 import vm.runtime.Ownership.{payload_items}.
-import vm.runtime.PackedBits.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue, tagged, tuple}.
 import vm.runtime.StateKind.{StateKind}.
 import vm.runtime.StateSchema.{StateNode, StateSchema}.
+import vm.runtime.{Capture, PackedBits}.
 
 /**
  * Only the schema selects constructors and record addresses. The file
@@ -31,7 +31,7 @@ struct Source {
     remaining: Int,
 }.
 
-accepts(node: StateNode, item: RuntimeValue): Bool ->
+pub accepts(node: StateNode, item: RuntimeValue): Bool ->
     let kind = node.kind;
     case item {
         IntValue(_) -> kind == StateKind.INTEGER or kind == StateKind.NUMBER;
@@ -66,7 +66,7 @@ write_items(schema: StateSchema, sink: Sink, node: StateNode, values: List[Runti
         [] -> Some(sink);
         [item | more] -> when {
             Some(next) <- case {node.kind, node.fields, item} {
-                {StateKind.MAP, [_, _], TupleValue(pair)} -> write_fields(schema, sink, node.fields, pair.fields, depth);
+                {StateKind.MAP, [_, _], TupleValue(pair)} -> write_fields(schema, sink, node.fields, pair, depth);
                 {_, [child], _} -> write(schema, sink, child, item, depth);
                 _ -> None
             }
@@ -117,7 +117,7 @@ write(schema: StateSchema, sink: Sink, id: Int, item: RuntimeValue, depth: Int):
         not accepts(node, item) -> None;
         node.kind == StateKind.ENUMERATION -> when {
             VariantValue(_, payload) <- item;
-            [value] <- payload.fields;
+            [value] <- payload;
             Some(index) <- ordinal(node.constants, value, 0)
         } else { _ -> None };
         Some(next {out: out.number(index)});
@@ -194,8 +194,8 @@ aggregate(schema: StateSchema, source: Source, node: StateNode, depth: Int): Opt
         };
         Some(value) <- Capture.assemble(kind, node.link, values);
         true <- case value {
-            MapValue(data) -> data.entries.size() == size;
-            SetValue(data) -> data.entries.size() == size;
+            MapValue(data) -> data.size() == size;
+            SetValue(data) -> data.size() == size;
             _ -> true
         }
     } else { _ -> None };

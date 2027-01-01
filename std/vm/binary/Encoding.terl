@@ -1,0 +1,28 @@
+import std.collections.List.
+import std.vm.Bytes.
+
+/**
+ * Canonical integers shared by executable images and actor journals.
+ * Width markers 252, 253 and 254 select two, four or eight big-endian bytes.
+ */
+module std.vm.binary.Encoding.
+
+wide(data: List[Int], n: Int, shift: Int): List[Int] ->
+    let _byte = data.push((n >> shift) & 255);
+    if {
+        shift == 0 -> data;
+        _ -> wide(data, n, shift - 8)
+    }.
+
+pub append(data: List[Int], n: Int): List[Int] ->
+    if {
+        n >= 0 and n < 252 -> (data.push(n); data);
+        n >= 0 and n <= 65535 -> (data.push(252); data.push(n >> 8); data.push(n & 255); data);
+        n >= 0 and n <= 4294967295 -> (data.push(253); wide(data, n, 24));
+        _ -> (data.push(254); wide(data, n, 56))
+    }.
+
+pub number(value: Int): Bytes -> Bytes.from_list(append([], value)).
+
+pub text(value: String): Bytes ->
+    number(value.byte_size()).concat(Bytes.from_utf8(value)).

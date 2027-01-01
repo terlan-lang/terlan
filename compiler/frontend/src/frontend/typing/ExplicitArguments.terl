@@ -12,14 +12,16 @@ pub struct ExplicitArguments {
     node: Int,
     parameters: List[Int],
     selected: Option[List[Int]] = None,
-}.
 
-/**
- * A shortened method application supplies only parameters not already
- * fixed by the receiver. Keep their declaration IDs in source order.
- */
-pub (args: ExplicitArguments) binders(declared: List[Int]): List[Int] ->
-    case args.selected {
-        Some(ids) -> ids;
-        None -> declared
-    }.
+    impl {
+        /**
+         * A shortened method application supplies only parameters not already
+         * fixed by the receiver. Keep their declaration IDs in source order.
+         */
+        pub binders(declared: List[Int]): List[Int] ->
+            case selected {
+                Some(ids) -> ids;
+                None -> declared
+            }.
+    }
+}.

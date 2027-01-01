@@ -1,0 +1,11 @@
+import std.vm.Bytes.
+
+module vm.runtime.RuntimeValue.
+
+pub type IntValue(value: Int).
+pub type FloatValue(value: Float).
+pub type BoolValue(value: Bool).
+pub type StringValue(value: String).
+pub type BytesValue(value: Bytes).
+pub type NativeHandle(owner: Int, slot: Int).
+pub type RuntimeValue = IntValue | FloatValue | BoolValue | StringValue | BytesValue | NativeHandle.

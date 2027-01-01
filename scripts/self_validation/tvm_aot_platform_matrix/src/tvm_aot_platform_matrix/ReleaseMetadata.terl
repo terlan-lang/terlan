@@ -1,3 +1,4 @@
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -26,19 +27,20 @@ json_strings(values: List[String], result: Json): Json ->
             json_strings(rest, result)
     }.
 
-binary_descriptor(name: String, path: String, features: List[String]): Json ->
+binary_descriptor(name: String, path: String, builder: String, features: List[String]): Json ->
     Json.object()
         .put("name", Json.string(name))
         .put("path", Json.string(path))
+        .put("builder", Json.string(builder))
         .put("cargo_features", json_strings(features, Json.array())).
 
 binary_descriptors(platform: ReleasePlatform): Json ->
     let core = ReleasePlatform.core_features(platform.operating_system);
     let result = Json.array();
-    let _compiler = result.push(binary_descriptor("terlc", platform.compiler, core));
-    let _vm = result.push(binary_descriptor("terlan-vm", platform.vm, core));
-    let _worker = result.push(binary_descriptor("terlan-native-worker", platform.native_worker, core));
-    result.push(binary_descriptor("terlan-lsp", platform.lsp, ReleasePlatform.editor_features())).
+    let _compiler = result.push(binary_descriptor("terlc", platform.compiler, "terlan", []));
+    let _vm = result.push(binary_descriptor("terlan-vm", platform.vm, "terlan", []));
+    let _worker = result.push(binary_descriptor("terlan-native-worker", platform.native_worker, "cargo", core));
+    result.push(binary_descriptor("terlan-lsp", platform.lsp, "cargo", ReleasePlatform.editor_features())).
 
 binary_hashes(values: List[Payload], result: Json): Option[Json] ->
     case values {
@@ -55,22 +57,34 @@ binary_hashes(values: List[Payload], result: Json): Option[Json] ->
 candidate_id(version: String, revision: String, triple: String): String ->
     Hash.sha256_nul_separated([version, revision, triple]).
 
-payload_hashes(values: List[Payload]): Option[Json] ->
+/**
+ * Bind both archive and installation to the requested checkout and host.
+ * The expected identity must come from outside the supplied document.
+ */
+pub identity_valid(metadata: Json, platform: ReleasePlatform, version: String, revision: String): Bool ->
+    let triple = ReleasePlatform.default_triple(platform);
     when {
-        Some(stdlib) <- ReleasePayload.tree_hash(values, "share/terlan/std/");
-        Some(editor) <- ReleasePayload.tree_hash(values, "share/terlan/editors/");
-        Some(tree_sitter) <- ReleasePayload.tree_hash(values, "share/terlan/tree-sitter-terlan/");
-        Some(docs) <- ReleasePayload.tree_hash(values, "share/terlan/docs/")
-    } else {
-        _ -> None
-    };
-    Some(
-        Json.object()
-            .put("stdlib", Json.string(stdlib))
-            .put("editor", Json.string(editor))
-            .put("tree_sitter", Json.string(tree_sitter))
-            .put("docs", Json.string(docs)),
-    ).
+        true <- ReportContract.revision_valid(revision);
+        true <- version != "";
+        Ok(fields) <- metadata.string_fields([
+            "schema", "package", "version", "source_revision", "target_triple", "release_candidate_id",
+        ])
+    } else { _ -> false };
+    fields == [
+        Some("terlan.release-artifact.v1"), Some("terlan"), Some(version), Some(revision),
+        Some(triple), Some(candidate_id(version, revision, triple)),
+    ].
+
+/**
+ * Read the manifest at either the unpacked root or the installed share.
+ */
+pub read_verified(root: String, directory: String, platform: ReleasePlatform, version: String): Option[Json] ->
+    when {
+        Ok(source) <- File.read_text(ReleasePayload.child(directory, "terlan-release.json"));
+        Ok(metadata) <- Json.parse(source);
+        true <- identity_valid(metadata, platform, version, ReleasePlatform.source_revision(root))
+    } else { _ -> None };
+    Some(metadata).
 
 put_identity(metadata: Json, platform: ReleasePlatform, version: String, revision: String): Json ->
     let triple = ReleasePlatform.target_triple(platform);
@@ -121,15 +135,16 @@ base_value(
 ): Option[Json] ->
     when {
         Some(version) <- ReleasePlatform.cargo_version(root);
-        Some(hashes) <- payload_hashes(payloads);
+        Some(hashes) <- ReleasePayload.hashes(payloads);
         Some(binary_hash_values) <- binary_hashes(binaries, Json.object())
     } else {
         _ -> None
     };
     let revision = ReleasePlatform.source_revision(root);
+    when { true <- ReportContract.revision_valid(revision) } else { _ -> None };
     let identity = put_identity(Json.object(), platform, version, revision);
     let build = put_build_contract(identity, platform, version);
-    Some(put_payload_contract(build, payloads, hashes, binary_hash_values)).
+    Some(put_payload_contract(build, payloads, hashes.to_json(), binary_hash_values)).
 
 /**
  * Constructs exact release metadata without a compiled native self-test.

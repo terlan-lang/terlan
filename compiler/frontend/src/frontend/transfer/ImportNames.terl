@@ -1,0 +1,149 @@
+import frontend.linking.Imports.{Address, module_path}.
+import frontend.linking.Modules.{Source, lookup}.
+import frontend.syntax.Kind.{Kind}.
+import std.collections.{List, Map}.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
+import vm.image.Writer.
+
+/**
+ * Each pair addresses a parent and an original name segment. Zero
+ * selects the root, positive slots refer to earlier answers on this
+ * page, and negative slots carry a checked prefix from a prior page.
+ * Each reply pairs its prefix with a one-based owner, or zero for a
+ * namespace. A missing prefix has neither an owner nor a path to restart.
+ */
+module frontend.transfer.ImportNames.
+
+walk(edges: Map[Int, Int], owners: Map[Int, Int], words: List[String], answers: List[Int], output: Writer): Bytes ->
+    case words {
+        [] -> output.finish();
+        [slot, word | more] ->
+            when {
+                Some(at) <- Int.from_string(slot);
+                true <- word != "" and at <= answers.length() and at >= -edges.size() - 1
+            } else { _ -> Bytes.from_utf8("") };
+            let parent = if {
+                at > 0 -> answers[at - 1];
+                at < 0 -> -1 - at;
+                _ -> 0
+            };
+            let name = if {
+                parent == 0 and at != 0 -> 0;
+                _ -> case lookup(edges, parent, word, 0, word.byte_size()) {
+                    Some(id) -> id;
+                    None -> 0
+                }
+            };
+            let _entry = answers.push(name);
+            let owner = case owners.get(name) { Some(id) -> id + 1; None -> 0 };
+            walk(edges, owners, more, answers, output.number(name).number(owner));
+        _ -> Bytes.from_utf8("")
+    }.
+
+pub resolve(edges: Map[Int, Int], owners: Map[Int, Int], words: List[String]): Bytes ->
+    if {
+        words.length() > 1024 -> Bytes.from_utf8("");
+        _ -> walk(edges, owners, words, [], Writer())
+    }.
+
+struct Segment {
+    node: Int,
+    parent: Int,
+    word: String,
+}.
+
+/**
+ * Use the same path as direct linking, including qualified type aliases.
+ * Group members are siblings. Local aliases and wildcards are never
+ * module path components.
+ */
+path(source: Source, ids: List[Int], parent: Int, steps: List[Segment]): List[Segment] ->
+    case ids {
+        [] -> steps;
+        [id | more] ->
+            let node = source.doc.tree.nodes[id];
+            when { true <- node.kind == Kind.TYPE_NAME or node.kind == Kind.REF } else {
+                _ -> path(source, more, parent, steps)
+            };
+            let token = node.anchor;
+            let word = source.doc.text.utf8_slice(token.start, token.stop - token.start);
+            let _part = steps.push(Segment(id, parent, word));
+            path(source, more, if { node.kind == Kind.TYPE_NAME -> steps.length(); _ -> parent }, steps)
+    }.
+
+imports(source: Source, sites: List[Int], steps: List[Segment]): List[Segment] ->
+    case sites {
+        [] -> steps;
+        [id | more] -> imports(source, more, path(source, module_path(source, id), 0, steps))
+    }.
+
+struct Request {
+    steps: List[Segment],
+    query: (List[String]) -> Option[Bytes],
+    verify: (Int, String, Address) -> Bool,
+
+    impl {
+        accept(input: Reader, stop: Int, state: State): Option[State] ->
+            let answers = state.answers;
+            when { true <- answers.length() < stop } else {
+                _ -> if { input.remaining() == 0 -> Some(state); _ -> None }
+            };
+            let step = steps[answers.length()];
+            let parent = if { step.parent == 0 -> 0; _ -> answers[step.parent - 1] };
+            let local_verify = verify;
+            when {
+                Some({name, body}) <- input.number();
+                Some({owner, next}) <- body.number();
+                true <- owner >= 0;
+                address <- Address(name, if { owner == 0 -> None; _ -> Some(owner - 1) });
+                true <- if {
+                    step.parent > 0 and parent == 0 -> name == 0 and owner == 0;
+                    _ -> local_verify(parent, step.word, address)
+                }
+            } else { _ -> None };
+            let names = state.names;
+            let _keep = if { name > 0 -> names.put(step.node, address); _ -> Unit };
+            let _answer = answers.push(name);
+            accept(next, stop, State(names, answers)).
+
+        collect(state: State): Option[Map[Int, Address]] ->
+            let start = state.answers.length();
+            when { true <- start < steps.length() } else { _ -> Some(state.names) };
+            let {stop, words} = page(state, start, 8192, []);
+            let local_query = query;
+            when {
+                Some(data) <- local_query(words);
+                true <- data.length() <= reply_bytes();
+                Some(next) <- accept(Reader(data), stop, state)
+            } else { _ -> None };
+            collect(next).
+
+        page(state: State, at: Int, bytes: Int, words: List[String]): {Int, List[String]} ->
+            let start = state.answers.length();
+            when {
+                true <- at < steps.length() and at - start < 512;
+                step <- steps[at];
+                true <- at == start or step.word.byte_size() <= bytes
+            } else { _ -> {at, words} };
+            let slot = if {
+                step.parent == 0 -> 0;
+                step.parent <= start -> -1 - state.answers[step.parent - 1];
+                _ -> step.parent - start
+            };
+            let _parent = words.push(slot.to_string());
+            let _name = words.push(step.word);
+            page(state, at + 1, bytes - step.word.byte_size(), words).
+    }
+}.
+
+struct State {
+    names: Map[Int, Address] = Map[Int, Address](),
+    answers: List[Int] = [],
+}.
+
+pub read(source: Source, query: (List[String]) -> Option[Bytes], verify: (Int, String, Address) -> Bool): Option[Map[Int, Address]] ->
+    Request(imports(source, source.imports, []), query, verify).collect(State()).

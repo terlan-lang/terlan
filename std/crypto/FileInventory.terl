@@ -1,0 +1,128 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{String, Unit}.
+import std.io.Directory.
+import std.io.File.{FileError, InvalidPath, NotFound, PermissionDenied, Unknown}.
+
+/**
+ * Expand repository-relative exact names and literal suffix patterns.
+ * Reuse the sorted regular-file inventory across suffixes of equal depth.
+ */
+module std.crypto.FileInventory.
+
+pub struct FileInventory {
+    root: String,
+    #cache: Map[{String, Bool}, List[String]] = Map[{String, Bool}, List[String]](),
+}.
+
+pub directory_error(path: String, issue: Directory.DirectoryError): FileError ->
+    case issue.code {
+        NotFound -> FileError(NotFound, issue.message, path);
+        InvalidPath -> FileError(InvalidPath, issue.message, path);
+        PermissionDenied -> FileError(PermissionDenied, issue.message, path);
+        _ -> FileError(Unknown, issue.message, path)
+    }.
+
+invalid(path: String): FileError -> FileError(InvalidPath, "Invalid file inventory pattern", path).
+
+valid_id(id: String, at: Int): Bool ->
+    when { true <- at < id.byte_size() } else { _ -> at > 0 };
+    let b = id.utf8_byte_at(at);
+    if {
+        (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57)
+            or b == 45 or b == 46 or b == 95 -> valid_id(id, at + 1);
+        _ -> false
+    }.
+
+/**
+ * Normalize redundant separators and dot components before deduplication.
+ * Reject parent components even if their normalized path would be local.
+ */
+components(parts: List[String], names: List[String]): Result[String, FileError] ->
+    case parts {
+        [] -> Ok(String.join(names, "/"));
+        [".." | _] -> Err(invalid(".."));
+        [name | more] where name == "" or name == "." -> components(more, names);
+        [name | more] -> (names.push(name); components(more, names))
+    }.
+
+directory(path: String, parts: List[String]): Result[String, FileError] ->
+    case parts {
+        [] -> Ok(path);
+        [name | more] ->
+            let child = path + "/" + name;
+            when {
+                Ok(info) <- Directory.entry_info(child);
+                true <- info.directory and not info.symbolic_link
+            } else {
+                Err(issue) -> Err(directory_error(child, issue));
+                _ -> Err(invalid(child))
+            };
+            directory(child, more)
+    }.
+
+relative_files(paths: List[String], prefix: String, recursive: Bool, out: List[String]): Result[List[String], FileError] ->
+    when { [path | more] <- paths } else { _ -> Ok(out) };
+    when { true <- path.starts_with(prefix) and path.byte_size() > prefix.byte_size() } else {
+        _ -> Err(invalid(path))
+    };
+    when { Ok(regular) <- if {
+        recursive -> Ok(true);
+        _ -> case Directory.entry_info(path) {
+            Ok(info) -> Ok(info.regular);
+            Err(issue) -> Err(directory_error(path, issue))
+        }
+    } } else { Err(issue) -> Err(issue) };
+    let _append = if {
+        regular -> out.push(path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()));
+        _ -> Unit
+    };
+    relative_files(more, prefix, recursive, out).
+
+(inventory: FileInventory) listing(folder: String, recursive: Bool): Result[{FileInventory, List[String]}, FileError] ->
+    let key = {folder, recursive};
+    let cache = inventory.#cache;
+    when { None <- cache.get(key) } else { Some(paths) -> Ok({inventory, paths}) };
+    // The walker removes one leading "./". Supply that component
+    // explicitly for relative roots, including roots ending in a slash.
+    let base = inventory.root + "/.";
+    let walk = if { base.starts_with("/") -> base; _ -> "./" + base };
+    let parts = if { folder == "" -> []; _ -> folder.split("/") };
+    when { Ok(dir) <- directory(walk, parts) } else { Err(issue) -> Err(issue) };
+    let files = if { recursive -> Directory.files_recursive(dir); _ -> Directory.entries(dir) };
+    when { Ok(paths) <- files } else { Err(issue) -> Err(directory_error(dir, issue)) };
+    when { Ok(list) <- relative_files(paths, base + "/", recursive, []) } else { Err(issue) -> Err(issue) };
+    let _saved = cache.put(key, list);
+    Ok({inventory {#cache: cache}, list}).
+
+(inventory: FileInventory) suffix(pattern: String, folder: String, suffix: String, recursive: Bool): Result[{FileInventory, List[String]}, FileError] ->
+    when {
+        true <- folder != "" and not folder.contains("*") and suffix != ""
+            and not suffix.contains("*") and not suffix.contains("/") and not suffix.contains("\\");
+        Ok(name) <- components(folder.split("/"), [])
+    } else { _ -> Err(invalid(pattern)) };
+    when { Ok({next, paths}) <- inventory.listing(name, recursive) } else { Err(issue) -> Err(issue) };
+    let found = paths.filter((path: String) -> path.ends_with(suffix));
+    if {
+        found.is_empty() -> Err(FileError(NotFound, "No regular files matched", pattern));
+        _ -> Ok({next, found})
+    }.
+
+pub (inventory: FileInventory) expand(id: String, pattern: String): Result[{FileInventory, List[String]}, FileError] ->
+    when { true <- valid_id(id, 0) and pattern != "" and not pattern.starts_with("/") } else {
+        _ -> Err(invalid(pattern))
+    };
+    case pattern.split_once("/**/*") {
+        Some({folder, suffix}) -> inventory.suffix(pattern, folder, suffix, true);
+        None -> case pattern.split_once("/*") {
+            Some({folder, suffix}) -> inventory.suffix(pattern, folder, suffix, false);
+            None ->
+                when {
+                    false <- pattern.contains("*") or pattern.ends_with("/") or pattern.ends_with("/.");
+                    Ok(path) <- components(pattern.split("/"), []);
+                    true <- path != ""
+                } else { _ -> Err(invalid(pattern)) };
+                Ok({inventory, [path]})
+        }
+    }.

@@ -20,20 +20,22 @@ module std.js.Dom.SpeechRecognitionResultList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList)
  */
-pub opaque type SpeechRecognitionResultList.
+pub opaque type SpeechRecognitionResultList {
+    impl {
+        /**
+         * The **`length`** read-only property of the 'array' — the number of SpeechRecognitionResult objects in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** read-only property of the 'array' — the number of SpeechRecognitionResult objects in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/length)
- */
-@compiler.intrinsic
-pub (receiver: SpeechRecognitionResultList) length(): JsNumber.
-
-/**
- * The **`item`** getter of the syntax.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/item)
- */
-@compiler.intrinsic
-pub (receiver: SpeechRecognitionResultList) item(index: JsNumber): std.js.Dom.SpeechRecognitionResult.
+        /**
+         * The **`item`** getter of the syntax.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): std.js.Dom.SpeechRecognitionResult.
+    }
+}.

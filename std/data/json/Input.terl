@@ -15,109 +15,122 @@ module std.data.json.Input.
 pub struct Input {
     text: String,
     pos: Int,
-}.
 
-pub (input: Input) byte(): Int ->
-    if { input.pos >= input.text.byte_size() -> -1; _ -> input.text.utf8_byte_at(input.pos) }.
+    impl {
+        at(index: Int): Int ->
+            if { index >= text.byte_size() -> -1; _ -> text.utf8_byte_at(index) }.
 
-(input: Input) skip(count: Int): Input -> input {pos: input.pos + count}.
+        pub byte(): Int ->
+            at(pos).
 
-pub (input: Input) spaces(): Input ->
-    let c = input.byte();
-    if { c == 32 or c == 9 or c == 10 or c == 13 -> input.skip(1).spaces(); _ -> input }.
-
-pub (input: Input) advance(): Input -> input.skip(1).spaces().
-
-(input: Input) word(expected: String, value: JsonNode): Option[{Input, JsonNode}] ->
-    let n = expected.byte_size();
-    if {
-        input.pos + n > input.text.byte_size() -> None;
-        _ -> input.check_word(expected, value, 0)
-    }.
-
-(input: Input) check_word(expected: String, value: JsonNode, index: Int): Option[{Input, JsonNode}] ->
-    if {
-        index == expected.byte_size() -> Some({input.skip(index), value});
-        input.text.utf8_byte_at(input.pos + index) != expected.utf8_byte_at(index) -> None;
-        _ -> input.check_word(expected, value, index + 1)
-    }.
-
-(input: Input) quoted(start: Int, parts: List[String]): Option[{Input, String}] ->
-    let c = input.byte();
-    if {
-        c < 32 -> None;
-        c != 34 and c != 92 -> input.skip(1).quoted(start, parts);
-        _ ->
-            let chunk = input.text.utf8_slice(start, input.pos - start);
-            let next = input.skip(1);
+        /**
+         * Keep only an offset while scanning. Materialize a cursor when
+         * returning control to the container parser.
+         */
+        skip_spaces(index: Int): Input ->
+            let c = at(index);
             if {
-                c == 34 and parts.is_empty() -> Some({next, chunk});
-                c == 34 -> (parts.push(chunk); Some({next, String.concat(parts)}));
+                c == 32 or c == 9 or c == 10 or c == 13 -> skip_spaces(index + 1);
+                _ -> Input(text, index)
+            }.
+
+        pub spaces(): Input ->
+            skip_spaces(pos).
+
+        pub advance(): Input ->
+            skip_spaces(pos + 1).
+
+        word(expected: String, value: JsonNode): Option[{Input, JsonNode}] ->
+            let n = expected.byte_size();
+            if {
+                pos + n > text.byte_size() -> None;
+                _ -> check_word(expected, value, 0)
+            }.
+
+        check_word(expected: String, value: JsonNode, index: Int): Option[{Input, JsonNode}] ->
+            if {
+                index == expected.byte_size() -> Some({Input(text, pos + index), value});
+                text.utf8_byte_at(pos + index) != expected.utf8_byte_at(index) -> None;
+                _ -> check_word(expected, value, index + 1)
+            }.
+
+        quoted(start: Int, index: Int, parts: List[String]): Option[{Input, String}] ->
+            let c = at(index);
+            if {
+                c < 32 -> None;
+                c != 34 and c != 92 -> quoted(start, index + 1, parts);
                 _ ->
-                    when {
-                        Some({point, pos}) <- escaped_scalar(input.text, next.pos);
-                        Ok(text) <- BitString.utf8_scalar(point).to_bytes().to_utf8()
-                    } else { _ -> None };
-                    let end = input {pos};
-                    let _literal = parts.push(chunk);
-                    let _scalar = parts.push(text);
-                    end.quoted(end.pos, parts)
-            }
-    }.
+                    let chunk = text.utf8_slice(start, index - start);
+                    if {
+                        c == 34 and parts.is_empty() -> Some({Input(text, index + 1), chunk});
+                        c == 34 ->
+                            let _last = parts.push(chunk);
+                            Some({Input(text, index + 1), String.concat(parts)});
+                        _ ->
+                            when {
+                                Some({point, end}) <- escaped_scalar(text, index + 1);
+                                Ok(decoded) <- BitString.utf8_scalar(point).to_bytes().to_utf8()
+                            } else { _ -> None };
+                            let _literal = parts.push(chunk);
+                            let _scalar = parts.push(decoded);
+                            quoted(end, end, parts)
+                    }
+            }.
 
-pub (input: Input) string(): Option[{Input, String}] ->
-    if { input.byte() == 34 -> input.skip(1).quoted(input.pos + 1, []); _ -> None }.
+        pub string(): Option[{Input, String}] ->
+            if { byte() == 34 -> quoted(pos + 1, pos + 1, []); _ -> None }.
 
-(input: Input) digits(): Input ->
-    let c = input.byte();
-    if { c >= 48 and c <= 57 -> input.skip(1).digits(); _ -> input }.
+        digits(index: Int): Int ->
+            let c = at(index);
+            if { c >= 48 and c <= 57 -> digits(index + 1); _ -> index }.
 
-(input: Input) fraction(): Option[Input] ->
-    when { 46 <- input.byte() } else { _ -> Some(input) };
-    let end = input.skip(1).digits();
-    if { end.pos == input.pos + 1 -> None; _ -> Some(end) }.
+        fraction(index: Int): Option[Int] ->
+            when { 46 <- at(index) } else { _ -> Some(index) };
+            let end = digits(index + 1);
+            if { end == index + 1 -> None; _ -> Some(end) }.
 
-(input: Input) exponent(): Option[Input] ->
-    let c = input.byte();
-    when { true <- c == 69 or c == 101 } else { _ -> Some(input) };
-    let next = input.skip(1);
-    let sign = next.byte();
-    let start = if { sign == 43 or sign == 45 -> next.skip(1); _ -> next };
-    let end = start.digits();
-    if { end.pos == start.pos -> None; _ -> Some(end) }.
+        exponent(index: Int): Option[Int] ->
+            let c = at(index);
+            when { true <- c == 69 or c == 101 } else { _ -> Some(index) };
+            let sign = at(index + 1);
+            let start = if { sign == 43 or sign == 45 -> index + 2; _ -> index + 1 };
+            let end = digits(start);
+            if { end == start -> None; _ -> Some(end) }.
 
-/**
- * Check the JSON grammar before conversion. Integral tokens go directly
- * to signed integer conversion to preserve values above 2^53 exactly.
- */
-(input: Input) number(): Option[{Input, JsonNode}] ->
-    let start = if { input.byte() == 45 -> input.skip(1); _ -> input };
-    let whole = if { start.byte() == 48 -> start.skip(1); _ -> start.digits() };
-    when {
-        true <- whole.pos > start.pos;
-        Some(decimal) <- whole.fraction();
-        Some(end) <- decimal.exponent()
-    } else { _ -> None };
-    let token = input.text.utf8_slice(input.pos, end.pos - input.pos);
-    if {
-        end.pos == whole.pos and token != "-0" -> case Int.from_string(token) {
-            Some(n) -> Some({end, JsonInt(n)});
-            None -> None
-        };
-        _ -> case Float.from_string(token) {
-            Some(value) -> Some({end, JsonFloat(value)});
-            None -> None
-        }
-    }.
+        /**
+         * Check the JSON grammar before conversion. Integral tokens go directly
+         * to signed integer conversion to preserve values above 2^53 exactly.
+         */
+        number(): Option[{Input, JsonNode}] ->
+            let start = if { byte() == 45 -> pos + 1; _ -> pos };
+            let whole = if { at(start) == 48 -> start + 1; _ -> digits(start) };
+            when {
+                true <- whole > start;
+                Some(decimal) <- fraction(whole);
+                Some(end) <- exponent(decimal)
+            } else { _ -> None };
+            let token = text.utf8_slice(pos, end - pos);
+            if {
+                end == whole and token != "-0" -> case Int.from_string(token) {
+                    Some(n) -> Some({Input(text, end), JsonInt(n)});
+                    None -> None
+                };
+                _ -> case Float.from_string(token) {
+                    Some(value) -> Some({Input(text, end), JsonFloat(value)});
+                    None -> None
+                }
+            }.
 
-pub (input: Input) scalar(): Option[{Input, JsonNode}] ->
-    case input.byte() {
-        34 -> case input.string() {
-            Some({end, value}) -> Some({end, JsonText(value)});
-            None -> None
-        };
-        110 -> input.word("null", JsonNull);
-        116 -> input.word("true", JsonBool(true));
-        102 -> input.word("false", JsonBool(false));
-        _ -> input.number()
-    }.
+        pub scalar(): Option[{Input, JsonNode}] ->
+            case byte() {
+                34 -> case string() {
+                    Some({end, value}) -> Some({end, JsonText(value)});
+                    None -> None
+                };
+                110 -> word("null", JsonNull);
+                116 -> word("true", JsonBool(true));
+                102 -> word("false", JsonBool(false));
+                _ -> number()
+            }.
+    }
+}.

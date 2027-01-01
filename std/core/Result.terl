@@ -73,8 +73,8 @@ pub type Result[T, E] implements ResultFunctor, ResultMonad = Ok[T] | Err[E].
  */
 pub (value: Result[A, E]) is_ok(): Bool ->
     case value {
-        Ok(_x) -> true;
-        Err(_reason) -> false
+        Ok(_) -> true;
+        Err(_) -> false
     }.
 
 /**
@@ -87,8 +87,8 @@ pub (value: Result[A, E]) is_ok(): Bool ->
  */
 pub (value: Result[A, E]) is_err(): Bool ->
     case value {
-        Ok(_x) -> false;
-        Err(_reason) -> true
+        Ok(_) -> false;
+        Err(_) -> true
     }.
 
 /**
@@ -202,7 +202,7 @@ pub (value: Result[A, E]) flat_map[B](f: (A) -> Result[B, E]): Result[B, E] ->
  *        Ok(x) ->
  *            x;
  *
- *        Err(_reason) ->
+ *        Err(_) ->
  *            default
  *    }.
  *
@@ -213,5 +213,5 @@ pub (value: Result[A, E]) flat_map[B](f: (A) -> Result[B, E]): Result[B, E] ->
 pub (value: Result[A, E]) with_default(default: A): A ->
     case value {
         Ok(x) -> x;
-        Err(_reason) -> default
+        Err(_) -> default
     }.

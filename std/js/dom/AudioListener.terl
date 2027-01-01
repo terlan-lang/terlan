@@ -21,101 +21,103 @@ module std.js.Dom.AudioListener.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener)
  */
-pub opaque type AudioListener.
+pub opaque type AudioListener {
+    impl {
+        /**
+         * The `forwardX` read-only property of the AudioListener interface is an AudioParam representing the x value of the direction vector defining the forward direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardX)
+         */
+        @compiler.intrinsic
+        pub forward_x(): AudioParam.
 
-/**
- * The `forwardX` read-only property of the AudioListener interface is an AudioParam representing the x value of the direction vector defining the forward direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardX)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) forward_x(): AudioParam.
+        /**
+         * The `forwardY` read-only property of the AudioListener interface is an AudioParam representing the y value of the direction vector defining the forward direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardY)
+         */
+        @compiler.intrinsic
+        pub forward_y(): AudioParam.
 
-/**
- * The `forwardY` read-only property of the AudioListener interface is an AudioParam representing the y value of the direction vector defining the forward direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardY)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) forward_y(): AudioParam.
+        /**
+         * The `forwardZ` read-only property of the AudioListener interface is an AudioParam representing the z value of the direction vector defining the forward direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardZ)
+         */
+        @compiler.intrinsic
+        pub forward_z(): AudioParam.
 
-/**
- * The `forwardZ` read-only property of the AudioListener interface is an AudioParam representing the z value of the direction vector defining the forward direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/forwardZ)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) forward_z(): AudioParam.
+        /**
+         * The `positionX` read-only property of the AudioListener interface is an AudioParam representing the x position of the listener in 3D cartesian space.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionX)
+         */
+        @compiler.intrinsic
+        pub position_x(): AudioParam.
 
-/**
- * The `positionX` read-only property of the AudioListener interface is an AudioParam representing the x position of the listener in 3D cartesian space.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionX)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) position_x(): AudioParam.
+        /**
+         * The `positionY` read-only property of the AudioListener interface is an AudioParam representing the y position of the listener in 3D cartesian space.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionY)
+         */
+        @compiler.intrinsic
+        pub position_y(): AudioParam.
 
-/**
- * The `positionY` read-only property of the AudioListener interface is an AudioParam representing the y position of the listener in 3D cartesian space.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionY)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) position_y(): AudioParam.
+        /**
+         * The `positionZ` read-only property of the AudioListener interface is an AudioParam representing the z position of the listener in 3D cartesian space.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionZ)
+         */
+        @compiler.intrinsic
+        pub position_z(): AudioParam.
 
-/**
- * The `positionZ` read-only property of the AudioListener interface is an AudioParam representing the z position of the listener in 3D cartesian space.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/positionZ)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) position_z(): AudioParam.
+        /**
+         * The `upX` read-only property of the AudioListener interface is an AudioParam representing the x value of the direction vector defining the up direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upX)
+         */
+        @compiler.intrinsic
+        pub up_x(): AudioParam.
 
-/**
- * The `upX` read-only property of the AudioListener interface is an AudioParam representing the x value of the direction vector defining the up direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upX)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) up_x(): AudioParam.
+        /**
+         * The `upY` read-only property of the AudioListener interface is an AudioParam representing the y value of the direction vector defining the up direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upY)
+         */
+        @compiler.intrinsic
+        pub up_y(): AudioParam.
 
-/**
- * The `upY` read-only property of the AudioListener interface is an AudioParam representing the y value of the direction vector defining the up direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upY)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) up_y(): AudioParam.
+        /**
+         * The `upZ` read-only property of the AudioListener interface is an AudioParam representing the z value of the direction vector defining the up direction the listener is pointing in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upZ)
+         */
+        @compiler.intrinsic
+        pub up_z(): AudioParam.
 
-/**
- * The `upZ` read-only property of the AudioListener interface is an AudioParam representing the z value of the direction vector defining the up direction the listener is pointing in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/upZ)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) up_z(): AudioParam.
+        /**
+         * The `setOrientation()` method of the AudioListener interface defines the orientation of the listener.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/setOrientation)
+         */
+        @compiler.intrinsic
+        pub set_orientation(
+            x: JsNumber,
+            y: JsNumber,
+            z: JsNumber,
+            x_up: JsNumber,
+            y_up: JsNumber,
+            z_up: JsNumber,
+        ): Unit.
 
-/**
- * The `setOrientation()` method of the AudioListener interface defines the orientation of the listener.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/setOrientation)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) set_orientation(
-    x: JsNumber,
-    y: JsNumber,
-    z: JsNumber,
-    x_up: JsNumber,
-    y_up: JsNumber,
-    z_up: JsNumber,
-): Unit.
-
-/**
- * The `setPosition()` method of the AudioListener Interface defines the position of the listener.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/setPosition)
- */
-@compiler.intrinsic
-pub (receiver: AudioListener) set_position(x: JsNumber, y: JsNumber, z: JsNumber): Unit.
+        /**
+         * The `setPosition()` method of the AudioListener Interface defines the position of the listener.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioListener/setPosition)
+         */
+        @compiler.intrinsic
+        pub set_position(x: JsNumber, y: JsNumber, z: JsNumber): Unit.
+    }
+}.

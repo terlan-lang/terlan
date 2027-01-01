@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MIDIAccessEventMap.
 
-pub opaque type MIDIAccessEventMap.
-
-@compiler.intrinsic
-pub (receiver: MIDIAccessEventMap) statechange(): std.js.Dom.MIDIConnectionEvent.
+pub opaque type MIDIAccessEventMap {
+    impl {
+        @compiler.intrinsic
+        pub statechange(): std.js.Dom.MIDIConnectionEvent.
+    }
+}.

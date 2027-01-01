@@ -9,6 +9,9 @@ pub struct Packet[Item] {
     index: Int,
 }.
 
+forward(x) ->
+    identity(x).
+
 label(0) ->
     "zero";
 label(_) ->
@@ -19,6 +22,9 @@ identity(value) ->
 
 swap({left, right}) ->
     {right, left}.
+
+flip(a, b) ->
+    swap({forward(a), identity(b)}).
 
 first([value | _]) ->
     value.
@@ -40,6 +46,12 @@ recover(Ok(value), _) ->
     value;
 recover(Err(_), fallback) ->
     fallback.
+
+@test
+pub inferred_calls_freshen_each_use_before_unifying_inputs(): Bool ->
+    forward(42) == 42 and forward("value") == "value"
+        and flip(true, 3) == {3, true}
+        and flip("left", {false, 1}) == {{false, 1}, "left"}.
 
 @test
 pub pattern_contracts_reach_native_code(): Bool ->

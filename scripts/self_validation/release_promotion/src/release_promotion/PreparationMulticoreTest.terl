@@ -1,5 +1,6 @@
-import release_promotion.PreparationOwner.Decision.
+import release_promotion.PreparationOwner.{Decision}.
 import release_promotion.{OwnerStorage, PreparationFixture, PrepareMulticoreRelease}.
+import release_reports.{MulticoreFixture, MulticoreInputs}.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
@@ -25,39 +26,25 @@ stage(root: String, label: String): Result[Decision, String] ->
             Err(reason)
     }.
 
-evidence(root: String): Bool ->
+pub evidence(root: String): Bool ->
     when {
-        Ok(identity) <- Git.source_tree_identity(root)
-    } else {
-        _ -> false
-    };
+        Ok(identity) <- Git.source_tree_identity(root);
+        inputs <- MulticoreFixture.measurements(identity);
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.MemoryPath), inputs.memory);
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.StressPath), inputs.stress);
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.SanitizerPath), inputs.sanitizer)
+    } else { _ -> false };
     OwnerStorage.atomic_json(
         root,
         "target/quality/hosted-candidate-validation.json",
         Json.object().put("schema", Json.string("fixture.hosted.v1")),
-    )
-        and OwnerStorage.atomic_json(
-            root,
-            "target/quality/vm-multicore-memory-model.json",
-            Json.object()
-                .put("schema", Json.string("terlan.vm-multicore-memory-model"))
-                .put("decision", Json.string("pass")),
-        )
-        and OwnerStorage.atomic_json(
-            root,
-            "target/quality/vm-multicore-thread-sanitizer-report.json",
-            Json.object()
-                .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer"))
-                .put("decision", Json.string("pass"))
-                .put("source_revision", Json.string(identity.revision))
-                .put("source_tree_sha256", Json.string(identity.sha256)),
-        ).
+    ).
 
 pub fixture(root: String, origin: String, vm: String, image: String): Bool ->
     when {
         Ok(_quality) <- Directory.create_all(OwnerStorage.child(root, "target/quality"));
         Ok(_tools) <- Directory.create_all(OwnerStorage.child(root, "target/tools"));
-        Ok(_ignore) <- File.write_text(OwnerStorage.child(root, ".gitignore"), "/target/\n");
+        Ok(_ignore) <- File.write_text(OwnerStorage.child(root, ".gitignore"), "/target/\n/compiler/frontend/_build/\n");
         Ok(_source) <- File.write_text(OwnerStorage.child(root, "source.txt"), "fixture source\n");
         true <-
             OwnerStorage.command(
@@ -96,19 +83,17 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
             );
         Ok(attempt) <- stage(root, "[multicore rehearsal] changed hosted attempt");
         true <- attempt.valid and not attempt.reused;
-        true <-
-            OwnerStorage.atomic_json(
-                root,
-                "target/quality/vm-multicore-memory-model.json",
-                Json.object()
-                    .put("schema", Json.string("terlan.vm-multicore-memory-model"))
-                    .put("decision", Json.string("pass"))
-                    .put("generation", Json.int(2)),
-            );
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.MemoryPath), MulticoreFixture.memory() + " ");
         Ok(changed) <- stage(root, "[multicore rehearsal] changed evidence");
         true <- changed.valid and not changed.reused;
         Ok(second) <- File.read_text(OwnerStorage.child(root, output_path()));
         true <- first != second;
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.StressPath), MulticoreFixture.memory());
+        Ok(swapped) <- stage(root, "[multicore rehearsal] substituted instrumented run (expected rejection)");
+        false <- swapped.valid;
+        Ok(prior) <- File.read_text(OwnerStorage.child(root, output_path()));
+        true <- prior == second;
+        Ok(_) <- File.write_text(OwnerStorage.child(root, MulticoreInputs.StressPath), MulticoreFixture.memory() + "\n");
         true <-
             OwnerStorage.atomic_json(
                 root,

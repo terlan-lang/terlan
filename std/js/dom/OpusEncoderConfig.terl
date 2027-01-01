@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.OpusEncoderConfig.
 
-pub opaque type OpusEncoderConfig.
+pub opaque type OpusEncoderConfig {
+    impl {
+        @compiler.intrinsic
+        pub complexity(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OpusEncoderConfig) complexity(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OpusEncoderConfig) frame_duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packetlossperc(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OpusEncoderConfig) packetlossperc(): Option[JsNumber].
+        @compiler.intrinsic
+        pub usedtx(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: OpusEncoderConfig) usedtx(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: OpusEncoderConfig) useinbandfec(): Option[Bool].
+        @compiler.intrinsic
+        pub useinbandfec(): Option[Bool].
+    }
+}.

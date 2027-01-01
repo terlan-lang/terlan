@@ -1,0 +1,155 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.system.Process.{Cancelled, Command, InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
+import std.system.{Child, Process}.
+import std.vm.Bytes.
+
+module std.system.ProcessBatchTest.
+
+@test
+pub bounded_batch_preserves_input_order(): Bool ->
+    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 0.05; printf slow"]);
+    let fast = Process.command("/bin/sh").with_arguments(["-c", "printf fast"]);
+    when {
+        Ok(batch) <- Process.batch(List(slow, fast), 2).run_many();
+        [first, second] <- batch.completions;
+        {Some(first_output), Some(second_output), None, None} <- {first.output, second.output, first.error, second.error}
+    } else {
+        _ -> false
+    };
+    first_output.stdout == "slow" and second_output.stdout == "fast".
+
+@test
+pub bounded_batch_rejects_zero_concurrency(): Bool ->
+    case Process.batch(List[Command](), 0).run_many() {
+        Err(reason) -> reason.code == InvalidRequest;
+        _ -> false
+    }.
+
+@test
+pub bounded_batch_preserves_typed_command_failures(): Bool ->
+    let missing = Process.command("/terlan-process-test/nonexistent-program");
+    when {
+        Ok(batch) <- Process.batch([missing], 1).run_many();
+        [completion] <- batch.completions;
+        {None, Some(reason)} <- {completion.output, completion.error}
+    } else {
+        _ -> false
+    };
+    reason.code == SpawnFailed
+        and reason.message.contains("cannot spawn child")
+        and reason.program == "/terlan-process-test/nonexistent-program".
+
+@test
+pub fail_fast_batch_cancels_siblings_after_nonzero_status(): Bool ->
+    let failing = Process.command("/bin/sh").with_arguments(["-c", "exit 7"]);
+    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 4"]);
+    when {
+        Ok(batch) <- Process.batch_fail_fast(List(failing, slow), 2).run_many();
+        [failure, sibling] <- batch.completions;
+        {Some(failure_output), None, None, Some(sibling_error)} <- {failure.output, failure.error, sibling.output, sibling.error}
+    } else {
+        _ -> false
+    };
+    failure_output.status == 7 and sibling_error.code == Cancelled.
+
+@test
+pub empty_batches_allow_the_boundary_and_reject_excess_parallelism(): Bool ->
+    let maximum = Process.limits().maximum_batch_concurrency;
+    when {
+        Ok(empty) <- Process.batch([], maximum).run_many();
+        Err(issue) <- Process.batch([], maximum + 1).run_many()
+    } else { _ -> false };
+    empty.completions == [] and issue.code == InvalidRequest.
+
+@test
+pub failures_preserve_later_groups_and_each_commands_own_limits(): Bool ->
+    let success = Process.command("/bin/cat").with_stdin("ok").with_output_limit_bytes(2);
+    let invalid = success.with_timeout_ms(0);
+    let late = Process.command("/bin/sleep").with_arguments(["2"]).with_timeout_ms(30);
+    let excess = success.with_stdin("too long");
+    when {
+        Ok(batch) <- Process.batch([invalid, success, late, excess, success], 2).run_many();
+        [bad, first, expired, large, last] <- batch.completions;
+        Some(error) <- bad.error;
+        Some(timeout) <- expired.error;
+        Some(overflow) <- large.error;
+        Some(one) <- first.output;
+        Some(two) <- last.output
+    } else { _ -> false };
+    error.code == InvalidRequest and timeout.code == TimedOut and overflow.code == OutputLimitExceeded
+        and one == two and one.stdout == "ok" and one.status == 0.
+
+@test
+pub fail_fast_preserves_a_success_before_the_failing_group(): Bool ->
+    let success = Process.command("/bin/true");
+    let missing = Process.command("/terlan-process-test/nonexistent-program");
+    when {
+        Ok(batch) <- Process.batch_fail_fast([success, missing, success], 1).run_many();
+        [first, second, third] <- batch.completions;
+        Some(output) <- first.output;
+        Some(failure) <- second.error;
+        Some(skipped) <- third.error
+    } else { _ -> false };
+    output.status == 0 and failure.code == SpawnFailed and skipped.code == Cancelled and skipped.program == success.program.
+
+@test
+pub simultaneous_streams_and_environment_are_scoped_to_their_commands(): Bool ->
+    let child = Process.command("/bin/sh").with_arguments(["-c", "cat; printf %s \"$NAME\" >&2"]);
+    let one = child.with_stdin("one").with_environment([Process.environment_entry("NAME", "first")]);
+    let two = child.with_stdin("two").with_environment([Process.environment_entry("NAME", "second")]);
+    when {
+        Ok(batch) <- Process.batch([one, two], 2).run_many();
+        [first, second] <- batch.completions;
+        Some(a) <- first.output;
+        Some(b) <- second.output
+    } else { _ -> false };
+    a.stdout == "one" and a.stderr == "first" and b.stdout == "two" and b.stderr == "second".
+
+@test
+pub invalid_command_cancels_active_and_pending_slots(): Bool ->
+    let slow = Process.command("/bin/sleep").with_arguments(["3"]);
+    when {
+        Ok(batch) <- Process.batch_fail_fast([slow, Process.command(""), slow, slow], 3).run_many();
+        [running, bad, pending, later] <- batch.completions;
+        Some(failure) <- bad.error;
+        Some(a) <- running.error;
+        Some(b) <- pending.error;
+        Some(c) <- later.error
+    } else { _ -> false };
+    failure.code == InvalidRequest and a.code == Cancelled and a == b and a == c.
+
+repeated(command: Command, n: Int, entries: List[Command]): List[Command] ->
+    if {
+        n == 0 -> entries;
+        _ -> (entries.push(command); repeated(command, n - 1, entries))
+    }.
+
+@test
+pub reject_an_oversized_batch_before_opening_any_pipes(): Bool ->
+    let too_many = repeated(Process.command(""), Process.limits().maximum_batch_commands + 1, []);
+    case Process.batch(too_many, 1).run_many() {
+        Err(issue) -> issue.code == InvalidRequest;
+        _ -> false
+    }.
+
+@test
+pub every_slot_in_the_largest_group_can_return_a_typed_error(): Bool ->
+    let size = Process.limits().maximum_batch_concurrency;
+    let inputs = repeated(Process.command(""), size, []);
+    when {
+        Ok(batch) <- Process.batch(inputs, size).run_many();
+        Some(issue) <- batch.completions[size - 1].error
+    } else { _ -> false };
+    batch.completions.length() == size and issue.code == InvalidRequest.
+
+@test
+pub aggregate_output_exhaustion_releases_the_group_before_the_next_launch(): Bool ->
+    when { Ok(nul) <- Bytes.from_list([0]).to_utf8() } else { _ -> false };
+    let child = {2, 2000, "ok", "", "", "/bin/cat" + nul};
+    let short = Child.capture_group([child, child], false, 3);
+    let exact = Child.capture_group([child, child], false, 4);
+    when { [{0, first, _}, {0, second, _}] <- exact } else { _ -> false };
+    short.is_empty() and first.to_utf8() == Ok("ok") and second == first.

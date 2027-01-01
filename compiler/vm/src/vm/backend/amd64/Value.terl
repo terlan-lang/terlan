@@ -1,12 +1,11 @@
 import std.core.Option.{None, Option, Some}.
 import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.Equality.
-import vm.backend.amd64.Floating.
+import vm.backend.amd64.{BufferKind, Equality, Floating}.
 import vm.executable.MatchIndex.{indexable}.
 import vm.executable.Provider.{Provider}.
 import vm.numeric.Binary64.
-import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, FloatValue, IntValue, RuntimeValue, StringValue}.
 
 /**
  * A native value occupies two machine words. RAX carries the payload,
@@ -18,11 +17,39 @@ module vm.backend.amd64.Value.
 pub struct Value {
     #payload: Int,
     #kind: Int,
+
+    impl {
+        buffer(): Bool ->
+            #kind == BufferKind.code(BufferKind.TEXT) or #kind == BufferKind.code(BufferKind.RAW).
+
+        pub load(out: Assembler): Assembler ->
+            let data = if {
+                buffer() -> out.branch([0x48, 0x8d, 0x05], {-12, #payload}).emit([0x4c, 0x29, 0xe0]);
+                _ -> out.emit([0x48, 0xb8]).emit(little(#payload, 8))
+            };
+            data.emit([0xba, #kind, 0, 0, 0]).
+
+        pub compare(out: Assembler, miss: {Int, Int}): Assembler ->
+            let typed = out.emit([0x83, 0xfa, #kind]).branch([0x0f, 0x85], miss);
+            if {
+                #kind == Floating.discriminator() and (#payload & 0x7FFFFFFFFFFFFFFF) == 0 ->
+                    // Floating-point pattern equality accepts either sign of zero.
+                    typed.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9]).branch([0x0f, 0x85], miss);
+                buffer() ->
+                    // Compare contents and restore the subject even on a failed arm.
+                    let saved = push(typed).emit([0x49, 0x89, 0xd0]);
+                    let text = saved.branch([0x48, 0x8d, 0x0d], {-12, #payload}).emit([0x4c, 0x29, 0xe1]);
+                    Equality.compare(text, false).emit([0x85, 0xc0, 0x58, 0x5a]).branch([0x0f, 0x84], miss);
+                _ ->
+                    let operand = typed.emit([0x48, 0xb9]).emit(little(#payload, 8));
+                    operand.emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x85], miss)
+            }.
+    }
 }.
 
 pub width(): Int -> slot_bytes().
 
-pub literal(out: Assembler, raw: Option[RuntimeValue]): Option[{Assembler, Value}] ->
+pub literal(out: Assembler, raw: Option[RuntimeValue], layout: Bool = false): Option[{Assembler, Value}] ->
     case raw {
         Some(IntValue(n)) -> Some({out, Value {#payload: n, #kind: 0}});
         Some(BoolValue(b)) -> Some({out, Value {#payload: if { b -> 1; _ -> 0 }, #kind: 1}});
@@ -32,34 +59,15 @@ pub literal(out: Assembler, raw: Option[RuntimeValue]): Option[{Assembler, Value
         };
         Some(StringValue(text)) ->
             let {next, id} = out.intern(StringValue(text));
-            Some({next, Value {#payload: id, #kind: 5}});
+            Some({next, Value {#payload: id, #kind: BufferKind.code(BufferKind.TEXT)}});
+        Some(BytesValue(data)) ->
+            let {next, id} = out.intern(BytesValue(data));
+            let ready = if { layout -> next.register_layout(id, data); _ -> next };
+            Some({ready, Value {#payload: id, #kind: BufferKind.code(BufferKind.RAW)}});
         Some(key) where indexable(key) ->
             let {next, id} = out.intern(key);
             Some({next, Value {#payload: id, #kind: 2}});
         _ -> None
-    }.
-
-pub (value: Value) load(out: Assembler): Assembler ->
-    let data = if {
-        value.#kind == 5 -> out.branch([0x48, 0x8d, 0x05], {-12, value.#payload}).emit([0x4c, 0x29, 0xe0]);
-        _ -> out.emit([0x48, 0xb8]).emit(little(value.#payload, 8))
-    };
-    data.emit([0xba, value.#kind, 0, 0, 0]).
-
-pub (value: Value) compare(out: Assembler, miss: {Int, Int}): Assembler ->
-    let typed = out.emit([0x83, 0xfa, value.#kind]).branch([0x0f, 0x85], miss);
-    if {
-        value.#kind == Floating.discriminator() and (value.#payload & 0x7FFFFFFFFFFFFFFF) == 0 ->
-            // Floating-point pattern equality accepts either sign of zero.
-            typed.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9]).branch([0x0f, 0x85], miss);
-        value.#kind == 5 ->
-            // Compare contents and restore the subject even on a failed arm.
-            let saved = push(typed).emit([0x49, 0x89, 0xd0]);
-            let text = saved.branch([0x48, 0x8d, 0x0d], {-12, value.#payload}).emit([0x4c, 0x29, 0xe1]);
-            Equality.compare(text, false).emit([0x85, 0xc0, 0x58, 0x5a]).branch([0x0f, 0x84], miss);
-        _ ->
-            let operand = typed.emit([0x48, 0xb9]).emit(little(value.#payload, 8));
-            operand.emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x85], miss)
     }.
 
 pub read(out: Assembler, offset: Int): Assembler ->

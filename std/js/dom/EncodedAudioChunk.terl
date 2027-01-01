@@ -19,28 +19,30 @@ module std.js.Dom.EncodedAudioChunk.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk)
  */
-pub opaque type EncodedAudioChunk.
+pub opaque type EncodedAudioChunk {
+    impl {
+        /**
+         * The **`byteLength`** read-only property of the EncodedAudioChunk interface returns the length in bytes of the encoded audio data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/byteLength)
+         */
+        @compiler.intrinsic
+        pub byte_length(): JsNumber.
 
-/**
- * The **`byteLength`** read-only property of the EncodedAudioChunk interface returns the length in bytes of the encoded audio data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/byteLength)
- */
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunk) byte_length(): JsNumber.
+        /**
+         * The **`duration`** read-only property of the EncodedAudioChunk interface returns an integer indicating the duration of the audio in microseconds.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/duration)
+         */
+        @compiler.intrinsic
+        pub duration(): std.core.Option[JsNumber].
 
-/**
- * The **`duration`** read-only property of the EncodedAudioChunk interface returns an integer indicating the duration of the audio in microseconds.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/duration)
- */
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunk) duration(): std.core.Option[JsNumber].
-
-/**
- * The **`timestamp`** read-only property of the EncodedAudioChunk interface returns an integer indicating the timestamp of the audio in microseconds.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/timestamp)
- */
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunk) timestamp(): JsNumber.
+        /**
+         * The **`timestamp`** read-only property of the EncodedAudioChunk interface returns an integer indicating the timestamp of the audio in microseconds.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/timestamp)
+         */
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
+    }
+}.

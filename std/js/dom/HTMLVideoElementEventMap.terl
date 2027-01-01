@@ -14,10 +14,12 @@ import std.js.Dom.{PictureInPictureEvent}.
  */
 module std.js.Dom.HTMLVideoElementEventMap.
 
-pub opaque type HTMLVideoElementEventMap.
+pub opaque type HTMLVideoElementEventMap {
+    impl {
+        @compiler.intrinsic
+        pub enterpictureinpicture(): PictureInPictureEvent.
 
-@compiler.intrinsic
-pub (receiver: HTMLVideoElementEventMap) enterpictureinpicture(): PictureInPictureEvent.
-
-@compiler.intrinsic
-pub (receiver: HTMLVideoElementEventMap) leavepictureinpicture(): PictureInPictureEvent.
+        @compiler.intrinsic
+        pub leavepictureinpicture(): PictureInPictureEvent.
+    }
+}.

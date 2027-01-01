@@ -19,15 +19,17 @@ module std.js.Dom.ReadableStreamBYOBReader.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader)
  */
-pub opaque type ReadableStreamBYOBReader.
-
-/**
- * The **`releaseLock()`** method of the ReadableStreamBYOBReader interface releases the reader's lock on the stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader/releaseLock)
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamBYOBReader) release_lock(): Unit.
+pub opaque type ReadableStreamBYOBReader {
+    impl {
+        /**
+         * The **`releaseLock()`** method of the ReadableStreamBYOBReader interface releases the reader's lock on the stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader/releaseLock)
+         */
+        @compiler.intrinsic
+        pub release_lock(): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

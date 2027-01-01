@@ -21,26 +21,28 @@ module std.js.Dom.HTMLDataElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDataElement)
  */
-pub opaque type HTMLDataElement.
+pub opaque type HTMLDataElement {
+    impl {
+        /**
+         * The **`value`** property of the HTMLDataElement interface returns a string reflecting the `value` HTML attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDataElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsString.
 
-/**
- * The **`value`** property of the HTMLDataElement interface returns a string reflecting the `value` HTML attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDataElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLDataElement) value(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLDataElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLDataElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

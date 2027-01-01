@@ -15,16 +15,18 @@ module std.js.Function.
 /**
  * Creates a new function.
  */
-pub opaque type Function.
+pub opaque type Function {
+    impl {
+        /**
+         * Returns a string representation of a function.
+         */
+        @compiler.intrinsic
+        pub to_string(): std.js.String.JsString.
 
-/**
- * Returns a string representation of a function.
- */
-@compiler.intrinsic
-pub (receiver: Function) to_string(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: Function) length(): std.js.Number.JsNumber.
-
-@compiler.intrinsic
-pub (receiver: Function) caller(): Function.
+        @compiler.intrinsic
+        pub caller(): Function.
+    }
+}.

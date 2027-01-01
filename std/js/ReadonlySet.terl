@@ -12,10 +12,12 @@
  */
 module std.js.ReadonlySet.
 
-pub opaque type ReadonlySet[T].
+pub opaque type ReadonlySet[T] {
+    impl {
+        @compiler.intrinsic
+        pub has(value: T): Bool.
 
-@compiler.intrinsic
-pub (receiver: ReadonlySet[T]) has(value: T): Bool.
-
-@compiler.intrinsic
-pub (receiver: ReadonlySet[T]) size(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub size(): std.js.Number.JsNumber.
+    }
+}.

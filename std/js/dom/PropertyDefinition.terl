@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.PropertyDefinition.
 
-pub opaque type PropertyDefinition.
+pub opaque type PropertyDefinition {
+    impl {
+        @compiler.intrinsic
+        pub inherits(): Bool.
 
-@compiler.intrinsic
-pub (receiver: PropertyDefinition) inherits(): Bool.
+        @compiler.intrinsic
+        pub initial_value(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: PropertyDefinition) initial_value(): Option[JsString].
+        @compiler.intrinsic
+        pub name(): JsString.
 
-@compiler.intrinsic
-pub (receiver: PropertyDefinition) name(): JsString.
-
-@compiler.intrinsic
-pub (receiver: PropertyDefinition) syntax(): Option[JsString].
+        @compiler.intrinsic
+        pub syntax(): Option[JsString].
+    }
+}.

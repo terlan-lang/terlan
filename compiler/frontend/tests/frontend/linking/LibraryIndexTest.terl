@@ -1,8 +1,6 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.LibraryIndex.
 import frontend.linking.Modules.{read}.
-import frontend.linking.Platform.
-import frontend.linking.SourceSession.
+import frontend.linking.{LibraryIndex, Platform, SourceSession}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Result.{Err, Ok}.
 

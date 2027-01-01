@@ -1,0 +1,110 @@
+import session.Store.
+import std.collections.List.
+import std.core.Int.{from_string}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Int, String, Unit}.
+import std.encoding.Base64.
+import std.io.Console.
+import std.system.ExitStatus.
+import std.time.Clock.
+import vm.runtime.NativeFrames.{Fragments, frame_limit, replies, transfer_limit}.
+
+text(field: String): Option[String] ->
+    when {
+        Some({"s", encoded}) <- field.split_once(":");
+        Ok(value) <- Base64.decode(encoded);
+        true <- value.byte_size() <= transfer_limit() and Base64.encode(value) == encoded
+    } else { _ -> None };
+    Some(value).
+
+deadline(now: Int, field: String): Option[Int] ->
+    when {
+        Some({"i", raw}) <- field.split_once(":");
+        Some(seconds) <- from_string(raw);
+        true <- seconds > 0 and seconds.to_string() == raw
+    } else { _ -> None };
+    now.checked_add(seconds).
+
+optional(value: Option[String]): String ->
+    case value {
+        None -> "ok_none";
+        Some("") -> "ok_some_string";
+        Some(item) -> "ok_some_string " + Base64.encode(item)
+    }.
+
+flag(value: Bool): String ->
+    if { value -> "ok_bool true"; _ -> "ok_bool false" }.
+
+struct Service {
+    #store: Store = Store(),
+
+    impl {
+        invoke(operation: String, identity: String, args: List[String], now: Int): Option[String] ->
+            #store.maintain(now);
+            case {operation, args} {
+                {"std.http.session.lookup", []} ->
+                    Some(optional(if { #store.live(identity) -> Some(identity); _ -> None }));
+                {"std.http.session.is_live", []} -> Some(flag(#store.live(identity)));
+                {"std.http.session.try_create", [duration]} ->
+                    when { Some(end) <- deadline(now, duration) } else { _ -> None };
+                    Some(flag(#store.create(identity, end)));
+                {"std.http.session.get", [name]} ->
+                    when { Some(key) <- text(name); true <- #store.live(identity) } else { _ -> None };
+                    Some(optional(#store.get(identity, key)));
+                {"std.http.session.set", [name, data]} ->
+                    when {
+                        Some(key) <- text(name);
+                        Some(value) <- text(data);
+                        true <- #store.change(identity, key, Some(value))
+                    } else { _ -> None };
+                    Some("ok_unit");
+                {"std.http.session.delete", [name]} ->
+                    when { Some(key) <- text(name); true <- #store.change(identity, key, None) } else { _ -> None };
+                    Some("ok_unit");
+                {"std.http.session.try_rotate", [item, duration]} ->
+                    when {
+                        Some(replacement) <- text(item);
+                        Some(end) <- deadline(now, duration);
+                        Some(done) <- #store.rotate(identity, replacement, end)
+                    } else { _ -> None };
+                    Some(flag(done));
+                {"std.http.session.expire", []} ->
+                    when { true <- #store.expire(identity) } else { _ -> None };
+                    Some("ok_unit");
+                _ -> None
+            }.
+
+        pub handle(serial: Int, body: String): Bool ->
+            when {
+                ["call", id, name, first | args] <- body.split(" ");
+                true <- id == serial.to_string();
+                Ok(operation) <- Base64.decode(name);
+                Some(identity) <- text(first);
+                Some(reply) <- invoke(operation, identity, args, Clock.monotonic_time_ns() div 1_000_000_000);
+                Some(lines) <- replies(serial, "reply " + id + " 1 " + reply + "\n")
+            } else { _ -> false };
+            let _output = lines.each((line) -> Console.println(line.utf8_slice(0, line.byte_size() - 1)));
+            true.
+    }
+}.
+
+serve(service: Service, input: Fragments, pending: Option[Int]): Int ->
+    when {
+        Ok(Some(line)) <- Console.read_line(frame_limit() - 1);
+        Some({_, tail}) <- line.split_once(" ");
+        Some({id, _}) <- tail.split_once(" ");
+        Some(serial) <- from_string(id);
+        true <- serial > 0 and id == serial.to_string();
+        true <- pending == None or pending == Some(serial);
+        Some({next, ready}) <- input.accept_call(serial, line + "\n")
+    } else {
+        Ok(None) where not input.incomplete() -> 0;
+        _ -> 1
+    };
+    case ready {
+        Some(body) -> if { service.handle(serial, body) -> serve(service, next, None); _ -> 1 };
+        None -> serve(service, next, Some(serial))
+    }.
+
+ExitStatus(serve(Service(), Fragments(), None)).

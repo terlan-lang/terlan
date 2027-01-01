@@ -14,10 +14,12 @@ import std.js.{Array}.
  */
 module std.js.Dom.RTCRtpCapabilities.
 
-pub opaque type RTCRtpCapabilities.
+pub opaque type RTCRtpCapabilities {
+    impl {
+        @compiler.intrinsic
+        pub codecs(): Array[std.js.Dom.RTCRtpCodec].
 
-@compiler.intrinsic
-pub (receiver: RTCRtpCapabilities) codecs(): Array[std.js.Dom.RTCRtpCodec].
-
-@compiler.intrinsic
-pub (receiver: RTCRtpCapabilities) header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionCapability].
+        @compiler.intrinsic
+        pub header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionCapability].
+    }
+}.

@@ -29,9 +29,7 @@ pub position(origin: Json, value: Json): Json ->
     when {
         Ok(span) <- value.get("span");
         {Ok(start), Ok(end)} <- {span.get("start"), span.get("end")}
-    } else {
-        _ -> origin
-    };
+    } else { origin };
     Json.object()
         .put("path", Json.string(text(origin, "path")))
         .put("start_byte", start)

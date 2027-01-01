@@ -62,7 +62,11 @@ std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_int	at_int	2
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_float	at_float	2
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_bool	at_bool	2
 std.data.Toml	std/data/Toml.terl	toml	std.data.toml.parse	parse	1
-std.package.Registry	std/package/Registry.terl	terlan	std.package.registry.parse_publish_request	parse_publish_request	1
+std.package.registry.Standards	std/package/registry/Standards.terl	semver	std.package.standards.version	version	1
+std.package.registry.Standards	std/package/registry/Standards.terl	semver	std.package.standards.requirement	requirement	1
+std.package.registry.Standards	std/package/registry/Standards.terl	spdx	std.package.standards.license	license	1
+std.package.registry.Standards	std/package/registry/Standards.terl	url	std.package.standards.public_https	public_https	1
+std.package.registry.Standards	std/package/registry/Standards.terl	url	std.package.standards.registry_origin	registry_origin	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256	sha256	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256_bytes	sha256_bytes	1
 std.crypto.Hash	std/crypto/Hash.terl	ring	std.crypto.hash.hmac_sha256	hmac_sha256	2

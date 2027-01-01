@@ -20,28 +20,30 @@ module std.js.Dom.AuthenticatorAssertionResponse.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse)
  */
-pub opaque type AuthenticatorAssertionResponse.
+pub opaque type AuthenticatorAssertionResponse {
+    impl {
+        /**
+         * The **`authenticatorData`** property of the AuthenticatorAssertionResponse interface returns an ArrayBuffer containing information from the authenticator such as the Relying Party ID Hash (rpIdHash), a signature counter, test of user presence, user verification flags, and any extensions processed by the authenticator.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/authenticatorData)
+         */
+        @compiler.intrinsic
+        pub authenticator_data(): ArrayBuffer.
 
-/**
- * The **`authenticatorData`** property of the AuthenticatorAssertionResponse interface returns an ArrayBuffer containing information from the authenticator such as the Relying Party ID Hash (rpIdHash), a signature counter, test of user presence, user verification flags, and any extensions processed by the authenticator.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/authenticatorData)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAssertionResponse) authenticator_data(): ArrayBuffer.
+        /**
+         * The **`signature`** read-only property of the object which is the signature of the authenticator for both the client data (AuthenticatorResponse.clientDataJSON).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/signature)
+         */
+        @compiler.intrinsic
+        pub signature(): ArrayBuffer.
 
-/**
- * The **`signature`** read-only property of the object which is the signature of the authenticator for both the client data (AuthenticatorResponse.clientDataJSON).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/signature)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAssertionResponse) signature(): ArrayBuffer.
-
-/**
- * The **`userHandle`** read-only property of the AuthenticatorAssertionResponse interface is an ArrayBuffer object providing an opaque identifier for the given user.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/userHandle)
- */
-@compiler.intrinsic
-pub (receiver: AuthenticatorAssertionResponse) user_handle(): std.core.Option[ArrayBuffer].
+        /**
+         * The **`userHandle`** read-only property of the AuthenticatorAssertionResponse interface is an ArrayBuffer object providing an opaque identifier for the given user.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AuthenticatorAssertionResponse/userHandle)
+         */
+        @compiler.intrinsic
+        pub user_handle(): std.core.Option[ArrayBuffer].
+    }
+}.

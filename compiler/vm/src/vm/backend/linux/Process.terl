@@ -1,17 +1,17 @@
 import std.core.Option.{None, Option, Some}.
-import std.vm.ExecutionLimits.{entry_fuel}.
-import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
-import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Equality.
-import vm.backend.amd64.{ActorSwitch, Regions, Storage, Value}.
-import vm.backend.linux.Elf64.
-import vm.backend.linux.LaunchArguments.
-import vm.executable.AtomName.
+import std.vm.Bytes.
+import vm.backend.NativeLink.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.SourceMap.{Site}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{ActorSwitch, BufferKind, Buffers, Decimal, Equality, NativePolicy, Regions, Storage, Value}.
+import vm.backend.linux.{Elf64, LaunchArguments}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.ResultTags.
 import vm.executable.TestKind.{TestKind}.
+import vm.executable.{AtomName, ResultTags, Variants}.
+import vm.runtime.ExecutionPolicy.{EntryLimits, counter_capacity, host_bytes}.
 import vm.runtime.RuntimeValue.{symbol}.
+import vm.runtime.{ExecutionPolicy, TrapCode}.
 
 /**
  * Linux x86-64 process entry. R15 holds remaining work and R14 holds
@@ -21,27 +21,31 @@ import vm.runtime.RuntimeValue.{symbol}.
  */
 module vm.backend.linux.Process.
 
-pub terminate(out: Assembler, status: Int): Assembler ->
+cleanup(out: Assembler): Assembler ->
     // Release all actor-owned pipes before an ordinary exit or a trap.
     // cmp qword ptr [r12-296],0 | je exit | mov rdi,-1 | call [r12-296]
     let hook = out.emit([0x49, 0x83, 0xbc, 0x24, 0xd8, 0xfe, 0xff, 0xff, 0, 0x74, 15]);
-    let clean = hook.emit([0x48, 0xc7, 0xc7, 0xff, 0xff, 0xff, 0xff, 0x41, 0xff, 0x94, 0x24, 0xd8, 0xfe, 0xff, 0xff]);
-    // exit(status)
-    clean.emit([0xbf, status, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]).
+    hook.emit([0x48, 0xc7, 0xc7, 0xff, 0xff, 0xff, 0xff, 0x41, 0xff, 0x94, 0x24, 0xd8, 0xfe, 0xff, 0xff]).
 
-integer(out: Assembler): Assembler ->
-    // Save the sign in R8. Negating the minimum integer gives its
-    // unsigned magnitude for the unsigned division below.
-    let start = out.emit([0x49, 0x89, 0xc0, 0x48, 0x85, 0xc0, 0x79, 3, 0x48, 0xf7, 0xd8]);
-    // Reserve room for 19 digits, sign and newline. RSI walks backwards.
-    let buffer = start.emit([0x48, 0x83, 0xec, 32, 0x48, 0x8d, 0x74, 0x24, 31, 0xc6, 6, 10]);
-    let radix = buffer.emit([0xb9, 10, 0, 0, 0]);
-    let digits = {-2, 1};
-    let loop = radix.label(digits).emit([0x31, 0xd2, 0x48, 0xf7, 0xf1, 0x80, 0xc2, 48]);
-    let stored = loop.emit([0x48, 0xff, 0xce, 0x88, 0x16, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], digits);
-    let signed = stored.emit([0x4d, 0x85, 0xc0, 0x79, 6, 0x48, 0xff, 0xce, 0xc6, 6, 45]);
-    // RDX = end of buffer - RSI
-    signed.emit([0x48, 0x8d, 0x54, 0x24, 32, 0x48, 0x29, 0xf2]).
+pub terminate(out: Assembler, status: Int): Assembler ->
+    cleanup(out).emit([0xbf, status, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]).
+
+/** Unwrap only the linked ExitStatus variant and its single Int.
+ * The unsigned comparison also rejects negative values. Save the code
+ * across the pipe cleanup call without changing stack alignment. */
+exit_value(out: Assembler, owner: {Int, Int}): Option[Assembler] ->
+    when { Some({next, id}) <- Storage.identity(out, TestKind.VARIANT, Some(owner)) } else { _ -> None };
+    let matched = next.emit([0x81, 0xfa]).emit(little(id, 4)).branch([0x0f, 0x85], {-2, 73});
+    let integer = single(matched).emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let valid = integer.emit([0x48, 0x3d, 255, 0, 0, 0]).branch([0x0f, 0x87], {-2, 73});
+    let saved = valid.emit([0x48, 0x83, 0xec, 16, 0x48, 0x89, 0x04, 0x24]);
+    Some(cleanup(saved).emit([0x5f, 0xb8, 60, 0, 0, 0, 0x0f, 0x05])).
+
+pub application(address: {Int, Int}, owner: {Int, Int}, space: Int, target: OutputTarget,
+    limits: Option[EntryLimits], native_link: Option[NativeLink] = None): Option[Assembler] ->
+    let returned = prepare(space, target, limits, native_link).branch([0xe8], address);
+    when { Some(done) <- exit_value(returned, owner) } else { _ -> None };
+    Some(finish(done)).
 
 boolean(out: Assembler): Assembler ->
     let yes = {-2, 2};
@@ -52,19 +56,27 @@ boolean(out: Assembler): Assembler ->
     let result = other.emit([0x48, 0xb8, 116, 114, 117, 101, 10, 0, 0, 0, 0xba, 5, 0, 0, 0]);
     result.label(ready).emit([0x50, 0x48, 0x89, 0xe6]).
 
-write(out: Assembler): Assembler ->
+send(out: Assembler, fd: Int): Assembler ->
+    out.emit([0xbf, fd, 0, 0, 0, 0xb8, 1, 0, 0, 0, 0x0f, 0x05]).
+
+write(out: Assembler, diagnostic: Bool = false): Assembler ->
+    let fd = if { diagnostic -> 2; _ -> 1 };
     // A short write is a failed result, including one missing the newline.
-    let written = out.emit([0xbf, 1, 0, 0, 0, 0xb8, 1, 0, 0, 0, 0x0f, 0x05, 0x48, 0x39, 0xd0]);
+    let written = send(out, fd).emit([0x48, 0x39, 0xd0]);
     written.branch([0x0f, 0x85], {-2, 74}).
 
-/**
- * The prefix is a checked text literal. The caller supplies the unsigned
- * count in R13 after all child processes have exited.
- */
-pub count_line(out: Assembler): Assembler ->
+/** Write a checked text literal without a trailing newline. */
+pub prefix(out: Assembler, diagnostic: Bool): Assembler ->
     let data = out.emit([0x49, 0x8b, 0x14, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
-    let count = write(data).emit([0x4c, 0x89, 0xe8]);
-    write(integer(count)).emit([0x48, 0x83, 0xc4, 32]).
+    write(data, diagnostic).
+
+/** Print RAX followed by one byte (normally a newline), then restore the stack. */
+pub number_line(out: Assembler, diagnostic: Bool, suffix: Int = 10): Assembler ->
+    write(Decimal.integer_line(out, suffix), diagnostic).emit([0x48, 0x83, 0xc4, 32]).
+
+/** Coverage keeps the count in R13 after all children have exited. */
+pub count_line(out: Assembler): Assembler ->
+    number_line(prefix(out, false).emit([0x4c, 0x89, 0xe8]), false).
 
 /**
  * One writev covers the exact UTF-8 range and the trailing newline.
@@ -131,38 +143,110 @@ pub wait_ns(out: Assembler): Option[Assembler] ->
     let done = result.emit([0x48, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], retry);
     Value.result(done.emit([0x48, 0x83, 0xc4, 16, 0x48, 0x85, 0xc0, 0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0]), Provider.BOOL).
 
-pub prepare(space: Int, host: Bool): Assembler ->
-    let initial = if { host -> hosted(); _ -> Assembler() };
-    let fuel = if { host -> 1073741824; _ -> entry_fuel() };
-    let depth = 128;
+/**
+ * Linux getrandom fills the unpublished tail of the arena. Only an
+ * exact count advances the cursor. A short read or error returns None.
+ */
+pub entropy(out: Assembler, tags: Variants): Option[Assembler] ->
+    let missing = {-441, out.position};
+    let typed = out.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    // Unsigned (count - 1) <= 4095 rejects zero and all negative counts.
+    let range = typed.emit([0x48, 0x8d, 0x48, 0xff, 0x48, 0x81, 0xf9, 0xff, 0x0f, 0, 0]).branch([0x0f, 0x87], missing);
+    let charged = range.emit([0x49, 0x29, 0xc7]).branch([0x0f, 0x82], {-2, 71});
+    let dest = Buffers.destination(Storage.reserve(charged, 16));
+    let fits = dest.emit([0x49, 0x39, 0xc3]).branch([0x0f, 0x82], {-2, 75});
+    // RSI = count, RDI = destination, RDX = flags. SYS_getrandom = 318.
+    let read = fits.emit([0x48, 0x89, 0xc6, 0x31, 0xd2, 0xb8, 0x3e, 1, 0, 0, 0x0f, 0x05]);
+    let exact = read.emit([0x48, 0x39, 0xf0]).branch([0x0f, 0x85], missing);
+    let buffer = Buffers.publish(exact.emit([0x48, 0x01, 0xc7]), BufferKind.RAW);
+    Storage.optional(buffer.emit([0x49, 0x89, 0xc0]), tags, missing, bytes_payload).
+
+bytes_payload(out: Assembler): Assembler ->
+    out.emit([0x4c, 0x89, 0xc0, 0xba, BufferKind.code(BufferKind.RAW), 0, 0, 0]).
+
+/**
+ * Read only the current line. Linux read(0, cursor, 1) leaves the next
+ * line available to the next call even on a pipe. Publish the exact
+ * bytes consumed, including LF, or an empty buffer on immediate EOF.
+ * The standard library owns CRLF removal, UTF-8 and typed errors.
+ */
+pub input_line(out: Assembler, tags: Variants): Option[Assembler] ->
+    let missing = {-442, out.position};
+    let retry = {-443, out.position};
+    let done = {-444, out.position};
+    let typed = out.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    // Unsigned (limit - 1) < 1 MiB. R8 counts through the first excess byte.
+    let range = typed.emit([0x48, 0x8d, 0x48, 0xff, 0x48, 0x81, 0xf9, 0, 0, 16, 0]).branch([0x0f, 0x83], missing);
+    let dest = Buffers.destination(Storage.reserve(range, 16));
+    // RSI = cursor, R9 = available space. Syscall clobbers RCX and R11.
+    let cursor = dest.emit([0x4c, 0x8d, 0x40, 1, 0x48, 0x89, 0xfe, 0x4d, 0x89, 0xd9, 0x31, 0xff, 0xba, 1, 0, 0, 0]);
+    let room = cursor.label(retry).emit([0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], {-2, 75});
+    let read = room.emit([0x31, 0xc0, 0x0f, 0x05, 0x48, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], retry);
+    let byte = read.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], missing).branch([0x0f, 0x84], done);
+    let charged = byte.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let next = charged.emit([0x49, 0xff, 0xc9, 0x48, 0xff, 0xc6, 0x80, 0x7e, 0xff, 10]).branch([0x0f, 0x84], done);
+    // Only CR at limit + 1 can still be part of a valid terminator.
+    let excess = next.emit([0x49, 0xff, 0xc8]).branch([0x0f, 0x8f], retry).branch([0x0f, 0x8c], done);
+    let end = excess.emit([0x80, 0x7e, 0xff, 13]).branch([0x0f, 0x84], retry);
+    let buffer = Buffers.publish(end.label(done).emit([0x48, 0x89, 0xf7]), BufferKind.RAW);
+    Storage.optional(buffer.emit([0x49, 0x89, 0xc0]), tags, missing, bytes_payload).
+
+pub prepare(space: Int, target: OutputTarget, limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None): Assembler ->
+    let budget = ExecutionPolicy.budget(ExecutionPolicy.APPLICATION, limits);
+    let arena_bytes = case target {
+        OutputTarget.LINUX_X86_64_HOST -> host_bytes(limits);
+        OutputTarget.LINUX_X86_64_TESTS -> 256 * 1024 * 1024;
+        _ -> budget.bytes
+    };
+    let initial = Assembler {target, native_link, arena_bytes};
+    // The trusted supervisor counts its own interpretation overhead.
+    // Native tests share its arena layout but keep their per-case limit.
+    let fuel = case target {
+        OutputTarget.LINUX_X86_64_HOST -> counter_capacity();
+        OutputTarget.LINUX_X86_64_TESTS where limits == None -> 1_073_741_824;
+        _ -> budget.fuel
+    };
+    let depth = ExecutionPolicy.depth(ExecutionPolicy.APPLICATION, limits);
     let arena = initial.emit([0x4c, 0x8d, 0x25]).emit(little(Elf64.displacement(), 4));
     let ready = LaunchArguments.capture(arena);
     // Keep the host's immutable empty collection below every region floor.
-    let first = if { host -> ready.emit([0x41, 0xbd, Value.width(), 0, 0, 0]); _ -> ready.emit([0x45, 0x31, 0xed]) };
+    let first = if { ready.hosted() -> ready.emit([0x41, 0xbd, Value.width(), 0, 0, 0]); _ -> ready.emit([0x45, 0x31, 0xed]) };
     let cursor = first.emit([0x48, 0xbb]).emit(little(fuel, 8));
     let work = cursor.emit([0x49, 0xbf]).emit(little(fuel, 8));
     let limit = work.emit([0x49, 0xbe]).emit(little(depth, 8));
     let area = space + Regions.extra(limit);
     let reserved = ActorSwitch.prepare(limit).emit([0x48, 0x81, 0xec]).emit(little(area, 4));
-    Regions.enter(reserved, space).
+    let entered = Regions.enter(reserved, space);
+    when { Some(link) <- native_link } else { entered };
+    // The runtime returns the consumed argument count and a session.
+    // Move argv forward by exactly that many words, retaining envp.
+    let opened = NativePolicy.prepare(entered, link).branch([0xe8], link.start);
+    let skip = Storage.field(Value.push(opened), 0);
+    let checked = skip.emit([0x49, 0x39, 0x44, 0x24, 0xe0]).branch([0x0f, 0x82], {-2, 80});
+    let count = checked.emit([0x49, 0x29, 0x44, 0x24, 0xe0, 0x48, 0xc1, 0xe0, 3, 0x49, 0x01, 0x44, 0x24, 0xe8]);
+    let session = Storage.field(Storage.restore(count), 1);
+    let saved = session.emit([0x49, 0x89, 0x84, 0x24]).emit(little(Storage.session_slot(session), 4));
+    saved.emit([0x49, 0x89, 0x94, 0x24]).emit(little(Storage.session_slot(session) + 8, 4)).
 
-pub start(address: {Int, Int}, kind: Provider, space: Int, host: Bool): Assembler ->
-    let main = prepare(space, host).branch([0xe8], address);
+pub start(address: {Int, Int}, kind: Provider, space: Int, target: OutputTarget,
+    limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None): Assembler ->
+    let main = prepare(space, target, limits, native_link).branch([0xe8], address);
     let result = case kind {
         Provider.UNIT -> main;
         Provider.STRING -> line(main, false);
         Provider.BOOL -> write(boolean(main));
-        _ -> write(integer(main))
+        _ -> write(Decimal.integer_line(main))
     };
     finish(terminate(result, 0)).
 
 /**
- * A fallible host command exits silently on Ok(Unit) and reports the
+ * A fallible host command exits silently on Ok(Unit) or Ok(ExitStatus) and reports the
  * string in Err(message) exactly once. Check the linked variant, arity
  * and payload before interpreting the result of an indirect entry.
  */
-pub command(address: {Int, Int}, tags: ResultTags, space: Int): Option[Assembler] ->
-    let returned = prepare(space, true).branch([0xe8], address);
+pub command(address: {Int, Int}, tags: ResultTags, space: Int,
+    limits: Option[EntryLimits], status: Option[{Int, Int}], native_link: Option[NativeLink] = None): Option[Assembler] ->
+    let returned = prepare(space, OutputTarget.LINUX_X86_64_HOST, limits, native_link).branch([0xe8], address);
     when {
         true <- tags.success != tags.failure;
         Some({first, ok}) <- Storage.identity(returned, TestKind.VARIANT, Some(tags.success));
@@ -174,7 +258,12 @@ pub command(address: {Int, Int}, tags: ResultTags, space: Int): Option[Assembler
     let failed = {-116, 0};
     let success = ready.emit([0x81, 0xfa]).emit(little(ok, 4)).branch([0x0f, 0x85], failed);
     let payload = single(success);
-    let done = terminate(unit.compare(payload, {-2, 73}), 0);
+    when {
+        Some(done) <- case status {
+            None -> Some(terminate(unit.compare(payload, {-2, 73}), 0));
+            Some(owner) -> exit_value(payload, owner)
+        }
+    } else { _ -> None };
     let error = done.label(failed).emit([0x81, 0xfa]).emit(little(err, 4)).branch([0x0f, 0x85], {-2, 73});
     Some(finish(terminate(line(single(error), true), 80))).
 
@@ -182,19 +271,146 @@ single(out: Assembler): Assembler ->
     let one = out.emit([0x49, 0x83, 0x3c, 0x04, 1]).branch([0x0f, 0x85], {-2, 73});
     Storage.field(one, 0).
 
+/**
+ * A failed check calls the reporter. Its return address points to four
+ * source coordinates, normally a single word. Work underflow skips
+ * the depth check. Success skips the call and its inline data. An immediate
+ * byte in CMP is signed, so use the wide form for a clause at depth 128.
+ */
+pub charge(out: Assembler, depth: Int, address: {Int, Int}, start: Int, stop: Int): Assembler ->
+    let {origin, function} = address;
+    let fields = origin | function | start | stop;
+    if {
+        fields >= 0 and fields <= 65535 and depth < 128 ->
+            let site = origin | (function << 16) | (start << 32) | (stop << 48);
+            out.branch([0x49, 0x83, 0xef, 1, 0x72, 6, 0x49, 0x83, 0xfe, depth, 0x77, 13, 0xe8],
+                {-2, 88}).emit(little(site, 8));
+        _ ->
+            let call = out.branch([
+                0x49, 0x83, 0xef, 1, 0x72, 9,
+                0x49, 0x81, 0xfe, depth, 0, 0, 0, 0x77, 37, 0xe8
+            ], {-2, 89});
+            call.emit(little(origin, 8).concat(little(function, 8)).concat(little(start, 8)).concat(little(stop, 8)))
+    }.
+
+/**
+ * A mapped site holds a backwards displacement to the declaration label
+ * and the one-based line number. The eight bytes are skipped on success.
+ * Keep the ordinary work and depth checks, including unsigned underflow.
+ */
+mapped(out: Assembler, site: Site, offset: Int): Assembler ->
+    out.emit(little(out.position - site.prefix, 4)).emit(little(site.line(offset), 4)).
+
+pub mapped_charge(out: Assembler, depth: Int, site: Site, offset: Int): Assembler ->
+    let call = out.branch([
+        0x49, 0x83, 0xef, 1, 0x72, 9,
+        0x49, 0x81, 0xfe, depth, 0, 0, 0, 0x77, 13, 0xe8
+    ], {-2, 92});
+    mapped(call, site, offset).
+
+/**
+ * A non-tail call returns to a short jump over the TL marker and site.
+ * Tail transfers retain the last physical caller. Runtime entry points
+ * have no marker, so their return addresses never supply a source site.
+ */
+pub caller(out: Assembler, site: Site, offset: Int): Assembler ->
+    mapped(out.emit([0xeb, 10, 0x54, 0x4c]), site, offset).
+
+// RDX points at the site. Save the line before reusing EDX for write.
+mapped_line(out: Assembler, heading: String): Assembler ->
+    let saved = diagnostic(out.emit([0x52]), heading).emit([0x5a]);
+    let line = saved.emit([0x8b, 0x42, 4, 0x50, 0x8b, 2, 0x48, 0x29, 0xc2]);
+    let text = line.emit([0x48, 0x8d, 0x72, 4, 0x8b, 0x12]);
+    coordinate(send(text, 2), 10).
+
+pub mapped_reporter(out: Assembler): Assembler ->
+    let leaf = mapped_line(out.label({-2, 92}).emit([0x5a]), "native at ");
+    let depth = leaf.emit([0x4d, 0x85, 0xff]).branch([0x0f, 0x88], {-2, 71});
+    // RBP still belongs to the trapped function. Only a mapped Terlan
+    // caller returns to EB 0A 'T' 'L' followed by a site record.
+    let parent = depth.emit([0x48, 0x8b, 0x55, 8, 0x81, 0x3a, 0xeb, 10, 0x54, 0x4c])
+        .branch([0x0f, 0x85], {-2, 72});
+    mapped_line(parent.emit([0x48, 0x83, 0xc2, 4]), "caller at ").branch([0xe9], {-2, 72}).
+
+/**
+ * Pop the site pointer into RDX, then push stop, start, function and
+ * module for printing in reverse order. Only work underflow makes R15
+ * negative. Test parents still check the wait status.
+ */
+location(out: Assembler): Assembler ->
+    let short = out.label({-2, 88}).emit([
+        0x5a, 0x0f, 0xb7, 0x42, 6, 0x50, 0x0f, 0xb7, 0x42, 4, 0x50,
+        0x0f, 0xb7, 0x42, 2, 0x50, 0x0f, 0xb7, 0x02, 0x50
+    ]).branch([0xe9], {-2, 90});
+    let wide = short.label({-2, 89}).emit([0x5a, 0xff, 0x72, 24, 0xff, 0x72, 16, 0xff, 0x72, 8, 0xff, 0x32]);
+    let origin = coordinate(diagnostic(wide.label({-2, 90}), "native at "), 47);
+    let name = coordinate(origin, 32);
+    let begin = coordinate(diagnostic(name, "bytes "), 46);
+    let end = coordinate(diagnostic(begin, "."), 10);
+    let work = end.emit([0x4d, 0x85, 0xff]).branch([0x0f, 0x88], {-2, 71});
+    work.branch([0xe9], {-2, 72}).
+
+/**
+ * A trap cannot depend on the arena or on having any work left.
+ * Call over the inline text and pop its address into RSI. A closed
+ * stderr must leave the original exit status intact.
+ */
+diagnostic(out: Assembler, text: String): Assembler ->
+    let bytes = Bytes.from_utf8(text);
+    let size = little(bytes.length(), 4);
+    let address = out.emit([0xe8]).emit(size).emit(bytes.to_list());
+    send(address.emit([0x5e, 0xba]).emit(size), 2).
+
+coordinate(out: Assembler, suffix: Int): Assembler ->
+    let digits = Decimal.integer_line(out.emit([0x58]), suffix);
+    send(digits, 2).emit([0x48, 0x83, 0xc4, 32]).
+
+// Read the host's fixed counters even when the arena is full. Push one
+// word from [R12 + offset] and print it using only stack scratch space.
+storage_counter(out: Assembler, name: String, offset: Int, suffix: Int = 32): Assembler ->
+    let value = diagnostic(out, name).emit([0x41, 0xff, 0xb4, 0x24]).emit(little(offset, 4));
+    coordinate(value, suffix).
+
+storage_limit(out: Assembler): Assembler ->
+    let counters = Storage.statistics(out);
+    let snapshot = Storage.collection_snapshot(out);
+    let issue = diagnostic(out, "[exec.limit] Execution reached a native storage limit\n");
+    let arena = diagnostic(issue, "arena_bytes=${Storage.capacity(out)} ");
+    let count = storage_counter(arena, "collections=", counters);
+    let reclaimed = storage_counter(count, "reclaimed_bytes=", counters + 8);
+    let peak = storage_counter(reclaimed, "peak_pre_gc_bytes=", counters + 16);
+    let copied = storage_counter(peak, "copied_bytes=", counters + 24);
+    let floor = storage_counter(copied, "last_floor_bytes=", snapshot);
+    storage_counter(floor, "last_post_gc_bytes=", snapshot + 8, 10).
+
+/**
+ * The standalone host has no test parent to name its failed limit.
+ * Separate the RBX comparison counter from R15 instruction charges
+ * at the debit sites. Runtime helpers can reuse registers as scratch.
+ */
+limits(out: Assembler): Assembler ->
+    let checked = if { out.hosted() -> location(out); _ -> out };
+    when { true <- out.target == OutputTarget.LINUX_X86_64_HOST } else {
+        _ ->
+            let fuel = terminate(checked.label({-2, 91}).label({-2, 71}), 71);
+            let deep = terminate(fuel.label({-2, 72}), 72);
+            terminate(deep.label({-2, 75}), 75)
+    };
+    let work = terminate(diagnostic(checked.label({-2, 71}), TrapCode.message(TrapCode.FUEL) + "\n"), 71);
+    let compared = terminate(diagnostic(work.label({-2, 91}), "[exec.fuel] Execution exhausted the comparison budget\n"), 71);
+    let deep = terminate(diagnostic(compared.label({-2, 72}), TrapCode.message(TrapCode.DEPTH) + "\n"), 72);
+    terminate(storage_limit(deep.label({-2, 75})), 75).
+
 pub finish(done: Assembler): Assembler ->
-    let arithmetic = terminate(ActorSwitch.fault(done.label({-2, 70})), 70);
-    let exhausted = terminate(arithmetic.label({-2, 71}), 71);
-    let deep = terminate(exhausted.label({-2, 72}), 72);
-    let unmatched = terminate(deep.label({-2, 73}), 73);
-    let no_match = terminate(ActorSwitch.fault(unmatched.label({-2, 83})), 73);
+    let arithmetic = terminate(ActorSwitch.fault(done.label({-2, 70}), 70), 70);
+    let unmatched = terminate(limits(arithmetic).label({-2, 73}), 73);
+    let no_match = terminate(ActorSwitch.fault(unmatched.label({-2, 83}), 83), 73);
     let failed = terminate(no_match.label({-2, 74}), 74);
-    let full = terminate(failed.label({-2, 75}), 75);
-    let bounds = terminate(ActorSwitch.fault(full.label({-2, 76})), 76);
-    let utf8 = terminate(ActorSwitch.fault(bounds.label({-2, 77})), 77);
-    let invalid = terminate(ActorSwitch.fault(utf8.label({-2, 78})), 78);
+    let bounds = terminate(ActorSwitch.fault(failed.label({-2, 76}), 76), 76);
+    let utf8 = terminate(ActorSwitch.fault(bounds.label({-2, 77}), 77), 77);
+    let invalid = terminate(ActorSwitch.fault(utf8.label({-2, 78}), 78), 78);
     let clock_failure = terminate(invalid.label({-2, 79}), 79);
     let host = terminate(clock_failure.label({-2, 80}), 80);
     // Standalone executions have no parent continuation to resume.
-    let failed_plan = terminate(ActorSwitch.fault(host.label({-2, 81})), 81);
-    Regions.routine(Equality.routine(terminate(ActorSwitch.fault(failed_plan.label({-2, 82})), 82))).
+    let failed_plan = terminate(ActorSwitch.fault(host.label({-2, 81}), 81), 81);
+    Regions.routine(Equality.routine(terminate(ActorSwitch.fault(failed_plan.label({-2, 82}), 82), 82))).

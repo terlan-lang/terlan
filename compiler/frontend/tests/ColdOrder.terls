@@ -1,0 +1,38 @@
+import calculus.Replay.{Site, change, returns, slots}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.system.Arguments.
+import vm.executable.Op.{Op}.
+import vm.image.ImageDecoder.
+
+/**
+ * Mutate the image that actually came out of a cold build. Reverse the
+ * list elements or the two sends, keeping every other operand in place.
+ * A trap or a decoding failure cannot substitute for a false test result.
+ */
+reversed_order(): Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Some(name) <- Arguments.get(1);
+        Ok(bytes) <- File.read_regular_bytes_bounded(path, 1048576);
+        Some({program, true}) <- ImageDecoder.decode(bytes);
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        op <- if { name == "Data" -> Op.LIST; _ -> Op.SEQUENCE };
+        [id] <- slots(body, op);
+        Some(item) <- body.code.get(id);
+        inputs <- case item.inputs {
+            [a, b] where name == "Data" -> [b, a];
+            [handle, a, b, x, y, check] where name == "Mail" and id == body.result ->
+                [handle, b, a, x, y, check];
+            _ -> []
+        };
+        false <- inputs.is_empty();
+        Some(mutant) <- change(program, Site(entry.address, id, item {inputs}))
+    } else { _ -> false };
+    returns(program, [], true) and returns(mutant, [], false).
+
+assert(reversed_order());
+Unit.

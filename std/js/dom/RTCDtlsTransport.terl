@@ -21,29 +21,31 @@ module std.js.Dom.RTCDtlsTransport.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDtlsTransport)
  */
-pub opaque type RTCDtlsTransport.
+pub opaque type RTCDtlsTransport {
+    impl {
+        /**
+         * The **`iceTransport`** read-only property of the **RTCDtlsTransport** interface contains a reference to the underlying RTCIceTransport.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDtlsTransport/iceTransport)
+         */
+        @compiler.intrinsic
+        pub ice_transport(): std.js.Dom.RTCIceTransport.
 
-/**
- * The **`iceTransport`** read-only property of the **RTCDtlsTransport** interface contains a reference to the underlying RTCIceTransport.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCDtlsTransport/iceTransport)
- */
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransport) ice_transport(): std.js.Dom.RTCIceTransport.
+        @compiler.intrinsic
+        pub get_remote_certificates(): std.js.Array[std.js.ArrayBuffer].
 
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransport) get_remote_certificates(): std.js.Array[std.js.ArrayBuffer].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransport) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransport) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

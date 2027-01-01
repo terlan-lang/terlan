@@ -9,8 +9,7 @@ import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -19,8 +18,14 @@ import vm.runtime.RuntimeValue.{BoolValue}.
  */
 module frontend.runtime.QualifiedCallbackTest.
 
-compile(body: String): Result[Program, Failure] ->
+compile(body: String, extra: String = ""): Result[Program, Failure] ->
     let api = "module lib.Score. pub increment(n:Int):Int -> n+1. "
+        + "pub struct ScoreBox[T] { base:T }. pub (box:ScoreBox[T]) choose(n:T = box.base):T -> n. "
+        + "pub (box:ScoreBox[T]) read(n:T):T -> box.base. (box:ScoreBox[T]) hidden_read(n:T):T -> box.base. "
+        + "pub (box:ScoreBox[T]) combine(n:T):T -> n. pub (box:ScoreBox[T]) combine(n:T,k:T):T -> k. "
+        + "pub const box = ScoreBox(8). pub const pick = box.choose. pub const from_box = box.read. "
+        + "pub make(base:Int):ScoreBox[Int] -> ScoreBox(base). "
+        + extra
         + "pub identity[T](n:T):T -> n. hidden(n:Int):Int -> n+2. "
         + "pub wrong(n:Int):Bool -> n==7. "
         + "pub extract(n:Int):Int -> n+4. pub extract(n:Int,k:Int):Int -> n+k.";
@@ -33,6 +38,63 @@ compile(body: String): Result[Program, Failure] ->
         Err(problem) -> Err(problem)
     };
     lower_package(package, Mode.RUN).
+
+@test
+pub bound_constant_keeps_the_receiver(): Bool ->
+    let body = "let choose = Score.box.choose; let first = Score.box.read; "
+        + "choose(7)==7 and Score.pick()==8 and Score.pick(n=9)==9 and apply(Score.pick)==6 "
+        + "and first(3)==8 and apply(Score.box.read)==8 and apply(Score.from_box)==8";
+    round_trip(body).
+
+@test
+pub bound_constant_keeps_reordered_and_skipped_defaults(): Bool ->
+    let extra = "pub (box:ScoreBox[T]) total(n:Int,count:Int=1,start:Int=1):Int -> n+count*10+start. "
+        + "pub const batch = box.total. ";
+    round_trip("Score.batch(start=4,n=2,count=3)==36 and Score.batch(2,start=5)==17 "
+        + "and Score.batch(2,count=4)==43 and Score.batch(n=2,count=5)==53 and Score.batch(n=3)==14", extra).
+
+@test
+pub computed_method_arguments_retain_the_original_declaration(): Bool ->
+    let digits = "pub (box:ScoreBox[Int]) digits(tens:Int = box.base, units:Int = 1):Int -> tens * 10 + units. "
+        + "pub const number = make(8).digits. ";
+    round_trip("let choose = Score.make(3).choose; let alias = choose; "
+        + "let digits = Score.make(5).digits; let delayed = () -> digits(units=9); "
+        + "choose()==3 and alias(n=8)==8 and apply(choose)==6 and delayed()==59 "
+        + "and digits(4)==41 and digits(units=5,tens=1)==15 "
+        + "and Score.number()==81 and Score.number(units=4)==84 and (Score.make(7).choose)()==7", digits).
+
+round_trip(body: String, extra: String = ""): Bool ->
+    when {
+        Ok(program) <- compile(body, extra);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 1000, 100, 1048576);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else { _ -> false };
+    done == saved and done.value == BoolValue(true).
+
+@test
+pub captured_arguments_reject_wrong_types_hidden_methods_and_ambiguous_names(): Bool ->
+    when {
+        Err(bad) <- compile("let pick=Score.make(4).choose; pick(missing=2)==2");
+        Err(_) <- compile("let pick=Score.make(4).choose; pick(n=false)==4");
+        Err(_) <- compile("let f=Score.make(4).hidden_read; f(0)==4");
+        Err(_) <- compile("let f=Score.make(4).combine; f(0)==0");
+        Err(_) <- compile("let f=Score.make(4).choose; f(1,2)==2")
+    } else { _ -> false };
+    bad.issue.code == DiagnosticCode.ARGUMENT_LABEL.
+
+@test
+pub bound_constant_rejects_unknown_labels_and_wrong_types(): Bool ->
+    when {
+        Err(bad) <- compile("Score.pick(value=1)==1");
+        Err(_) <- compile("Score.pick(false)==1");
+        Err(_) <- compile("let f = Score.box.hidden_read; f(0)==8");
+        Err(_) <- compile("let f = Score.box.combine; f(0)==0")
+    } else { _ -> false };
+    bad.issue.code == DiagnosticCode.ARGUMENT_LABEL.
 
 @test
 pub function_values_keep_the_selected_module_and_arity(): Bool ->
@@ -59,5 +121,69 @@ pub private_and_incompatible_functions_are_rejected(): Bool ->
     } else {
         _ -> false
     };
-    private_member.issue.code == DiagnosticCode.LOWER_TYPE
+    private_member.issue.code == DiagnosticCode.IMPORT_PRIVATE
         and incompatible.issue.code == DiagnosticCode.LOWER_TYPE.
+
+missing_reference(expression: String, expected: DiagnosticCode): Bool ->
+    let api = "module lib.Score. pub struct Row {ok:Bool}. pub struct Slot[T] {value:T}. type Hidden. hidden(x:Bool):Bool -> x.";
+    let head = "import lib.Score as Data. module app.Main. unused():Bool -> let f = ";
+    let body = head + expression + "; true. ";
+    let issues = [problem.issue | tail <- ["pub main():Bool -> true.", "pub main():Bool -> unused()."],
+        Ok(model) <- [read("lib/Score.terl", api, defaults())],
+        Ok(app) <- [read("app/Main.terl", body + tail, defaults())],
+        Err(problem) <- [assemble([model, app])]];
+    case issues {
+        [a,b] -> a == b and a.code == expected and a.start == head.byte_size() and a.stop == a.start + expression.byte_size();
+        _ -> false
+    }.
+
+@test
+pub qualified_references_fail_at_the_original_member_before_selection(): Bool ->
+    missing_reference("Data.hidden", DiagnosticCode.IMPORT_PRIVATE)
+        and missing_reference("Data.Hidden", DiagnosticCode.IMPORT_PRIVATE)
+        and missing_reference("Data.missing", DiagnosticCode.IMPORT_MEMBER)
+        and missing_reference("Data.Missing", DiagnosticCode.IMPORT_MEMBER)
+        and missing_reference("Data.Row", DiagnosticCode.LOWER_TYPE)
+        and missing_reference("Data.Slot", DiagnosticCode.LOWER_TYPE)
+        and missing_reference("Data.Row.missing", DiagnosticCode.LOWER_TYPE)
+        and missing_reference("Data.Slot.missing", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub module_qualified_readers_and_methods_retain_the_declaring_type(): Bool ->
+    let extra = "pub struct Row {ok:Bool}. pub (r:Row) read():Bool -> r.ok. ";
+    let body = "let get = Score.Row.ok; let read = Score.Row.read; let r = Score.Row(true); get(r) and read(r)";
+    round_trip(body, extra).
+
+@test
+pub module_qualified_enums_keep_the_remote_owner(): Bool ->
+    let extra = "pub type Priority:Int = LOW = 1 | HIGH = 2. pub check(p:Priority):Bool -> p == Priority.HIGH.";
+    round_trip("Score.check(Score.Priority.HIGH) and not Score.check(Score.Priority.LOW)", extra).
+
+@test
+pub generic_bound_calls(): Bool ->
+    let extra = "pub (box:ScoreBox[T]) pair[U](value:U):{T,U} -> {box.base,value}. pub const make_pair=box.pair. ";
+    let body = "let {n,v}=Score.make_pair(3); let {a,b}=Score.make_pair(value=true); "
+        + "let {x,y}=Score.make_pair[Int](9); x==8 and y==9 and n==8 and v==3 and a==8 and b";
+    round_trip(body, extra).
+
+@test
+pub invalid_generic_bound_calls(): Bool ->
+    let extra = "pub (box:ScoreBox[T]) pair[U](value:U):{T,U} -> {box.base,value}. pub const make_pair=box.pair. ";
+    when {
+        Err(_) <- compile("let {n,v}=Score.make_pair[Int](false); n==8", extra);
+        Err(_) <- compile("let {n,v}=Score.make_pair(other=3); n==8", extra);
+        Err(_) <- compile("let {n,v}=Score.make_pair(true); v==3", extra)
+    } else { _ -> false };
+    true.
+
+@test
+pub overloaded_receiver_supplies_constructor_and_field_reader_types(): Bool ->
+    let extra = "pub type Pair = {base:Int, slot:Int}. "
+        + "pub (box:ScoreBox[Int]) pack[R](make:(Int,Int)->R, get:(R)->Int):Int -> get(make(box.base,4)). "
+        + "pub (box:ScoreBox[Bool]) pack[R](make:(Bool,Int)->R, get:(R)->Int):Int -> get(make(box.base,5)). ";
+    let start = extra + "pub run():Int -> box.pack(";
+    when {
+        Err(_) <- compile("Score.run()==4", start + "Pair,Pair.missing). ");
+        Err(_) <- compile("Score.run()==4", start + "ScoreBox,Pair.slot). ")
+    } else { _ -> false };
+    round_trip("Score.run()==4", start + "Pair,Pair.slot). ").

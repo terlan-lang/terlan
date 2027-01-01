@@ -1,0 +1,25 @@
+import std.collections.List.
+import std.core.Result.
+import std.io.File.{FileError}.
+
+/**
+ * One pass over an opened regular file. Literal fragments may span
+ * read boundaries. Only the digest, length and match flag escape.
+ */
+module std.crypto.FileScan.
+
+pub struct FileScan {
+    hex: String,
+    byte_count: Int,
+    matched: Bool,
+}.
+
+@compiler.intrinsic
+pub read(path: String, fragments: List[String], limit: Int): Result[FileScan, FileError].
+
+/**
+ * Inventory paths are relative to the pinned directory. No symbolic
+ * links are permitted in the path below that directory.
+ */
+@compiler.intrinsic
+pub read_beneath(root: String, relative: String, fragments: List[String], limit: Int): Result[FileScan, FileError].

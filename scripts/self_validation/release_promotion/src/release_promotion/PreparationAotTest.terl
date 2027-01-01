@@ -1,7 +1,10 @@
-import release_promotion.PreparationOwner.Decision.
+import release_promotion.PreparationOwner.{Decision}.
 import release_promotion.{OwnerStorage, PreparationMulticoreTest, PrepareAotRelease}.
+import release_reports.{AotInputs, ReportContract, Target}.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Result, String}.
+import std.core.{Option, Result, String}.
+import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
@@ -56,33 +59,68 @@ host_report(revision: String): Json ->
                 .push(Json.string("incompatible-image-rejection")),
         ).
 
-pub fixture(root: String, origin: String, vm: String, image: String): Bool ->
+/**
+ * Synthetic measurements for isolated rehearsals with either a small
+ * fixture plan or the candidate controller's full plan.
+ */
+pub measurements(root: String, revision: String): Bool ->
     when {
-        Ok(_toolchain) <-
-            File.write_text(
-                OwnerStorage.child(root, "rust-toolchain.toml"),
-                "[toolchain]\nchannel = \"1.96.0\"\n",
-            );
+        Ok(_platform) <- Directory.create_all(OwnerStorage.child(root, "target/quality/tvm-aot-platform"));
+        true <- OwnerStorage.atomic_json(root, platform(), host_report(revision))
+    } else { _ -> false };
+    case OwnerStorage.read_json(OwnerStorage.child(root, managed())) {
+        Ok(profile) -> ReportContract.valid_output(profile, ReportContract.managed_list());
+        _ -> false
+    }.
+
+tool(root: String, origin: String, path: String, name: String): Option[Json] ->
+    let source = OwnerStorage.child(origin, path);
+    let destination = OwnerStorage.child(root, path);
+    when {
+        Ok(digest) <- Hash.sha256_file(source);
+        true <- Hash.sha256_file(destination) == Ok(digest) or File.copy(source, destination) == Ok(Unit)
+    } else { _ -> None };
+    Some(Json.object().put("path", Json.string(name)).put("sha256", Json.string(digest))).
+
+/**
+ * Generate an isolated test plan from the original tool bytes. Keep its
+ * reference digest in memory so edits to the staged plan cannot authorize it.
+ */
+pub fixture(root: String, origin: String, vm: String, image: String): Option[String] ->
+    when {
+        Ok(_directory) <- Directory.create_all(OwnerStorage.child(root, "compiler/frontend/_build/native"));
+        Some(compiler) <- tool(root, origin, AotInputs.Compiler, "Compile");
+        Some(runtime) <- tool(root, origin, AotInputs.Vm, "RunImage");
+        Some(binary) <- tool(root, origin, AotInputs.Image, "compiler.bin");
+        Ok(_workspace) <- File.write_text(
+            OwnerStorage.child(root, "Cargo.toml"),
+            "[workspace.package]\nversion = \"0.0.0\"\n",
+        );
         true <- PreparationMulticoreTest.fixture(root, origin, vm, image);
         Ok(identity) <- Git.source_tree_identity(root);
-        Ok(_platform) <- Directory.create_all(OwnerStorage.child(root, "target/quality/tvm-aot-platform"));
-        true <- OwnerStorage.atomic_json(root, platform(), host_report(identity.revision));
-        true <-
-            OwnerStorage.atomic_json(
-                root,
-                managed(),
-                Json.object()
-                    .put("schema", Json.string("terlan.tvm.managed-list-profile"))
-                    .put("correctness_verified", Json.bool(true)),
-            )
+        Ok(_profile) <- File.copy(OwnerStorage.child(origin, managed()), OwnerStorage.child(root, managed()));
+        true <- measurements(root, identity.revision)
     } else {
-        _ -> false
+        _ -> None
     };
-    true.
+    let plan = Json.object()
+        .put("schema", Json.string(ReportContract.candidate_plan()))
+        .put("revision", Json.string(identity.revision))
+        .put("version", Json.string("0.0.0"))
+        .put("compiler_builder", Json.string("terlan"))
+        .put("compiler_target", Json.string(AotInputs.Target))
+        .put("publication_rebuilds", Json.bool(false))
+        .put("targets", Target.ids())
+        .put("toolchain", Json.array().push(compiler).push(runtime).push(binary));
+    when {
+        Ok(source) <- Json.stringify_pretty(plan);
+        Ok(_plan) <- File.write_text(OwnerStorage.child(root, AotInputs.Plan), source)
+    } else { _ -> None };
+    Some(Hash.sha256(source)).
 
-stage(root: String, label: String): Result[Decision, String] ->
+stage(root: String, digest: String, label: String): Result[Decision, String] ->
     let _printed = Console.println(label);
-    case PrepareAotRelease.prepare(root, "target/tools/terlan-vm", "target/tools/matrix.tvm") {
+    case PrepareAotRelease.prepare(root, "target/tools/terlan-vm", "target/tools/matrix.tvm", digest) {
         Ok(result) -> Ok(result);
         Err(reason) ->
             let _printed = Console.eprintln(reason);
@@ -93,26 +131,35 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
     let sanitizer = OwnerStorage.child(root, "target/quality/tvm-aot-thread-sanitizer-report.json");
     let report = OwnerStorage.child(root, output());
     when {
-        true <- fixture(root, origin, vm, image);
-        Err(_unsafe) <- PrepareAotRelease.prepare(root, "../outside-vm", "target/tools/matrix.tvm");
-        Ok(cold) <- stage(root, "[AOT rehearsal] cold composition");
+        Some(digest) <- fixture(root, origin, vm, image);
+        Err(_unsafe) <- PrepareAotRelease.prepare(root, "../outside-vm", "target/tools/matrix.tvm", digest);
+        Ok(cold) <- stage(root, digest, "[AOT rehearsal] cold composition");
         true <- cold.valid and not cold.reused;
         Ok(first) <- File.read_text(report);
-        Ok(warm) <- stage(root, "[AOT rehearsal] warm reuse without composer launch");
+        true <- AotInputs.verify(root, output(), digest);
+        false <- AotInputs.verify(root, output(), Hash.sha256("wrong digest"));
+        Ok(document) <- Json.parse(first);
+        Ok(evidence) <- document.get("thread_sanitizer");
+        true <- ReportContract.text(evidence, "mode") == Some("contract-only");
+        true <- OwnerStorage.atomic_json(root, output(), document.put("toolchain", Json.object()));
+        false <- AotInputs.verify(root, output(), digest);
+        Ok(_original) <- File.write_text(report, first);
+        Ok(warm) <- stage(root, digest, "[AOT rehearsal] warm reuse without composer launch");
         true <- warm.valid and warm.reused;
         Ok(_invalid_sanitizer) <- File.write_text(sanitizer, "{\"decision\":\"fail\"}");
-        Ok(failed) <- stage(root, "[AOT rehearsal] optional sanitizer appeared (expected rejection)");
+        Ok(failed) <- stage(root, digest, "[AOT rehearsal] optional sanitizer appeared (expected rejection)");
         true <- not failed.valid;
         Ok(retained) <- File.read_text(report);
         true <- retained == first;
         Ok(_removed_invalid) <- File.delete(sanitizer);
-        Ok(resumed) <- stage(root, "[AOT rehearsal] resume after sanitizer removal");
+        Ok(resumed) <- stage(root, digest, "[AOT rehearsal] resume after sanitizer removal");
         true <- resumed.valid and not resumed.reused;
         Ok(restored) <- File.read_text(report);
         true <- restored == first;
         Ok(valid_managed) <- File.read_text(OwnerStorage.child(root, managed()));
         Ok(_changed_managed) <- File.write_text(OwnerStorage.child(root, managed()), String.append(valid_managed, "\n"));
-        Ok(changed) <- stage(root, "[AOT rehearsal] changed upstream report bytes");
+        false <- AotInputs.verify(root, output(), digest);
+        Ok(changed) <- stage(root, digest, "[AOT rehearsal] changed upstream report bytes");
         true <- changed.valid and not changed.reused;
         Ok(second) <- File.read_text(report);
         true <- second != first;
@@ -123,13 +170,13 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
                 platform(),
                 host_report("0000000000000000000000000000000000000000"),
             );
-        Ok(stale) <- stage(root, "[AOT rehearsal] wrong platform revision (expected rejection)");
+        Ok(stale) <- stage(root, digest, "[AOT rehearsal] wrong platform revision (expected rejection)");
         true <- not stale.valid;
         Ok(preserved) <- File.read_text(report);
         true <- preserved == second;
         Ok(_restore_platform) <- File.write_text(OwnerStorage.child(root, platform()), valid_platform);
         Ok(_restore_managed) <- File.write_text(OwnerStorage.child(root, managed()), valid_managed);
-        Ok(recovered) <- stage(root, "[AOT rehearsal] recovered original reports");
+        Ok(recovered) <- stage(root, digest, "[AOT rehearsal] recovered original reports");
         true <- recovered.valid and not recovered.reused;
         Ok(final) <- File.read_text(report)
     } else {

@@ -1,0 +1,133 @@
+import std.core.Option.{None, Some}.
+import vm.executable.NativeImport.{NativeBinding, NativeResult, linked, parse_signature, signature}.
+import vm.executable.ResultTags.
+import vm.runtime.Launch.
+import vm.runtime.NativeGrant.{Ownership, admit, authorize, helper, namespace}.
+
+module vm.NativeGrantTest.
+
+header(): String -> "terlan.native.v1 demo\n".
+
+create(): String -> "demo.Data make function demo.data.make value demo.Data.Frame List[Float] List[Int]".
+
+dispose(): String -> "demo.Data dispose method demo.data.dispose value Unit demo.Data.Frame".
+
+catalog(): String -> header() + "own " + create() + "\nrelease " + dispose() + "\n".
+
+@test
+pub copied_fields_preserve_the_owner_order_and_scalar_types(): Bool ->
+    let point = "Record[demo.Types.Point:x=Float,y=Int,active=Bool]";
+    let row = "demo.Data rotate function demo.rotate value " + point + " " + point;
+    when {
+        Some(item) <- parse_signature(row);
+        Some(grant) <- admit("/tools/demo", header() + "value " + row)
+    } else { _ -> false };
+    grant.authorize(item) == Some(Ownership.VALUE)
+        and grant.authorize(item {output: point.replace("Point", "Vector")}) == None
+        and grant.authorize(item {inputs: [point.replace("x=Float,y=Int", "y=Int,x=Float")]}) == None
+        and parse_signature(row.replace("y=Int", "x=Int")) == None
+        and parse_signature(row.replace("demo.Types", "other.Types")) == None
+        and parse_signature(row.replace("active=Bool", "active=demo.Data.Frame")) == None
+        and admit("/tools/demo", header() + "own " + row) == None.
+
+@test
+pub complete_declarations_are_required_for_package_calls(): Bool ->
+    when {
+        Some(grant) <- admit("/tools/demo", catalog());
+        Some(construct) <- parse_signature(create());
+        Some(release) <- parse_signature(dispose())
+    } else { _ -> false };
+    grant.namespace() == "demo" and grant.helper() == "/tools/demo"
+        and grant.authorize(construct) == Some(Ownership.OWN)
+        and grant.authorize(release) == Some(Ownership.RELEASE)
+        and grant.authorize(release {member: "close"}) == None
+        and grant.authorize(release {method: false}) == None
+        and grant.authorize(release {operation: "demo.other.dispose"}) == None
+        and grant.authorize(release {inputs: ["demo.Other.Frame"]}) == None
+        and grant.authorize(construct {owner: "demo.Other"}) == None
+        and grant.authorize(construct {inputs: ["List[Int]", "List[Float]"]}) == None
+        and grant.authorize(construct {output: "Int"}) == None
+        and grant.authorize(construct {fallible: true}) == None.
+
+@test
+pub permissions_cannot_be_inferred_from_an_operation_name(): Bool ->
+    admit("relative", catalog()) == None
+        and admit("/tools/demo", "terlan.native.v2 demo\nrelease " + dispose()) == None
+        and admit("/tools/demo", header()) == None
+        and admit("/tools/demo", catalog() + "own " + create()) == None
+        and admit("/tools/demo", header() + "value " + create()) == None
+        and admit("/tools/demo", header() + "own " + dispose()) == None
+        and admit("/tools/demo", header() + "release " + create()) == None
+        and admit("/tools/demo", header() + "release " + dispose() + " Int") == None
+        and admit("/tools/demo", "terlan.native.v1 de\nrelease " + dispose()) == None.
+
+@test
+pub malformed_paths_and_types_are_rejected_before_registration(): Bool ->
+    parse_signature("demo.Data make function std.io.println value String") == None
+        and parse_signature("demo.Data run method demo.run value String") == None
+        and parse_signature("demo.Data run function demo..run value String") == None
+        and parse_signature("demo.Data run function demo.run value List[Unit]") == None
+        and parse_signature("demo.Data run function demo.run value String foreign.Api.Token") == None
+        and parse_signature("demo.Data run function demo.run value String Unit") == None
+        and parse_signature("demo.Data run  function demo.run value Float") == None
+        and parse_signature("demo.Data run function demo.run value String\n") == None.
+
+@test
+pub fallible_bindings_require_separate_success_failure_and_error_identities(): Bool ->
+    let text = "demo.Data get method demo.get result Int demo.Data.Frame";
+    when { Some(item) <- parse_signature(text) } else { _ -> false };
+    let info = NativeResult(ResultTags({1, 2}, {1, 3}), {2, 1});
+    item.signature() == text and NativeBinding(item, Some(info)).linked()
+        and not NativeBinding(item, None).linked()
+        and not NativeBinding(item {fallible: false}, Some(info)).linked()
+        and not NativeBinding(item, Some(info {error: {1, 2}})).linked().
+
+@test
+pub a_native_grant_is_local_to_one_launch_and_namespace(): Bool ->
+    let base = Launch([]);
+    when {
+        Some(grant) <- admit("/tools/demo", catalog());
+        Some(allowed) <- base.allow_native(grant)
+    } else { _ -> false };
+    base.read_only() and base.packages.is_empty() and Launch([]).packages.is_empty()
+        and not allowed.read_only() and not allowed.processes
+        and allowed.packages.get("demo") == Some(grant)
+        and allowed.allow_native(grant) == None.
+
+@test
+pub aliases_require_independent_entries_with_the_same_abi_and_ownership(): Bool ->
+    when {
+        Some(original) <- parse_signature(create());
+        alias <- original {owner: "demo.Factory", member: "construct"};
+        Some(ordinary) <- admit("/tools/demo", catalog());
+        Some(both) <- admit("/tools/demo", catalog() + "own " + alias.signature());
+        Some(close) <- parse_signature(dispose());
+        destroy <- close {member: "destroy"}
+    } else { _ -> false };
+    ordinary.authorize(alias) == None and both.authorize(alias) == Some(Ownership.OWN)
+        and both.authorize(original) == Some(Ownership.OWN)
+        and admit("/tools/demo", catalog() + "own " + alias.signature() + " Int") == None
+        and admit("/tools/demo", catalog() + "own " + (alias {method: true}).signature()) == None
+        and admit("/tools/demo", catalog() + "value " + destroy.signature()) == None.
+
+@test
+pub scope_overlap_and_foreign_handles_are_rejected_in_either_order(): Bool ->
+    let row = "demo.cache.Api row function demo.cache.row value Int Int";
+    let nested = "terlan.native.v1 demo.cache\nvalue " + row;
+    let shared = "terlan.service.v1 demo\n";
+    when {
+        Some(first) <- admit("/tools/cache", nested);
+        Some(other) <- admit("/tools/cache2", nested.replace("cache", "cache2"));
+        Some(parent) <- admit("/tools/whole", catalog());
+        Some(base) <- Launch([]).allow_native(first);
+        Some(both) <- base.allow_native(other);
+        Some(outer) <- Launch([]).allow_native(parent)
+    } else { _ -> false };
+    both.native_package("demo.cache.Api") == Some(first)
+        and both.native_package("demo.cache2.Api") == Some(other)
+        and both.native_package("demo.cached.Api") == None
+        and both.allow_native(parent) == None and outer.allow_native(first) == None
+        and admit("/tools/cache", nested.replace("demo.cache.row", "demo.other.row")) == None
+        and admit("/tools/cache", nested.replace("Int Int", "Int demo.other.Type")) == None
+        and admit("/tools/cache", shared + "own " + create()) == None
+        and admit("/tools/cache", shared + "value " + row.replace("Int Int", "Int demo.cache.Type")) == None.

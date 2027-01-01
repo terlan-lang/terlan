@@ -1,0 +1,53 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.binary.Reader.
+import vm.executable.CoveragePlan.
+import vm.image.Writer.
+
+/**
+ * Only test images requesting coverage carry this section. Addresses
+ * identify source declarations, including unreachable bodies that have
+ * no executable record. Preserve their order for native emission.
+ */
+module vm.image.CoverageCodec.
+
+pub const COVERED_TESTS = 2.
+
+valid(address: {Int, Int}, message: String): Bool ->
+    let {source, id} = address;
+    source >= 0 and id >= 0 and message.starts_with("uncovered=").
+
+declarations(out: Writer, items: List[{{Int, Int}, String}]): Option[Writer] ->
+    case items {
+        [] -> Some(out);
+        [{address, message} | more] where valid(address, message) ->
+            declarations(out.pair(address).text(message), more);
+        _ -> None
+    }.
+
+pub write(out: Writer, plan: CoveragePlan): Option[Writer] ->
+    when {
+        true <- plan.threshold >= 0 and plan.threshold <= 100;
+        false <- plan.declarations.is_empty()
+    } else { _ -> None };
+    declarations(out.number(plan.threshold).number(plan.declarations.length()), plan.declarations).
+
+read_items(input: Reader, left: Int, plan: CoveragePlan): Option[{CoveragePlan, Reader}] ->
+    when { true <- left > 0 } else { _ -> Some({plan, input}) };
+    when {
+        Some({address, start}) <- input.pair();
+        Some({message, next}) <- start.text();
+        true <- valid(address, message)
+    } else { _ -> None };
+    let items = plan.declarations;
+    let _item = items.push({address, message});
+    read_items(next, left - 1, plan {declarations: items}).
+
+pub read(input: Reader): Option[{CoveragePlan, Reader}] ->
+    when {
+        Some({threshold, start}) <- input.number();
+        true <- threshold >= 0 and threshold <= 100;
+        Some({count, next}) <- start.count();
+        true <- count > 0 and count <= next.remaining() div 3
+    } else { _ -> None };
+    read_items(next, count, CoveragePlan(threshold = threshold)).

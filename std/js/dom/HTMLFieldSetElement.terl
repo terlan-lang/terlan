@@ -21,106 +21,108 @@ module std.js.Dom.HTMLFieldSetElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement)
  */
-pub opaque type HTMLFieldSetElement.
+pub opaque type HTMLFieldSetElement {
+    impl {
+        /**
+         * The **`disabled`** property of the HTMLFieldSetElement interface is a boolean value that reflects the fieldset element's `disabled` attribute, which indicates whether the control is disabled.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/disabled)
+         */
+        @compiler.intrinsic
+        pub disabled(): Bool.
 
-/**
- * The **`disabled`** property of the HTMLFieldSetElement interface is a boolean value that reflects the fieldset element's `disabled` attribute, which indicates whether the control is disabled.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/disabled)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) disabled(): Bool.
+        /**
+         * The **`elements`** read-only property of the HTMLFieldSetElement interface returns an HTMLCollection object containing all form control elements (button, fieldset, input, object, output, select, and textarea) that are descendants of this field set.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/elements)
+         */
+        @compiler.intrinsic
+        pub elements(): std.js.Dom.HTMLCollection.
 
-/**
- * The **`elements`** read-only property of the HTMLFieldSetElement interface returns an HTMLCollection object containing all form control elements (button, fieldset, input, object, output, select, and textarea) that are descendants of this field set.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/elements)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) elements(): std.js.Dom.HTMLCollection.
+        /**
+         * The **`form`** read-only property of the HTMLFieldSetElement interface returns an HTMLFormElement object that owns this fieldset, or `null` if this fieldset is not owned by any form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the HTMLFieldSetElement interface returns an HTMLFormElement object that owns this fieldset, or `null` if this fieldset is not owned by any form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/form)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`name`** property of the HTMLFieldSetElement interface indicates the name of the fieldset element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the HTMLFieldSetElement interface indicates the name of the fieldset element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/name)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) name(): JsString.
+        /**
+         * The **`type`** read-only property of the HTMLFieldSetElement interface returns the string `'fieldset'`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/type)
+         */
+        @compiler.intrinsic
+        pub type_(): JsString.
 
-/**
- * The **`type`** read-only property of the HTMLFieldSetElement interface returns the string `'fieldset'`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/type)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) type_(): JsString.
+        /**
+         * The **`validationMessage`** read-only property of the HTMLFieldSetElement interface returns a string representing a localized message that describes the validation constraints that the fieldset control does not satisfy (if any).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/validationMessage)
+         */
+        @compiler.intrinsic
+        pub validation_message(): JsString.
 
-/**
- * The **`validationMessage`** read-only property of the HTMLFieldSetElement interface returns a string representing a localized message that describes the validation constraints that the fieldset control does not satisfy (if any).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/validationMessage)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) validation_message(): JsString.
+        /**
+         * The **`validity`** read-only property of the HTMLFieldSetElement interface returns a ValidityState object that represents the validity states this element is in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/validity)
+         */
+        @compiler.intrinsic
+        pub validity(): std.js.Dom.ValidityState.
 
-/**
- * The **`validity`** read-only property of the HTMLFieldSetElement interface returns a ValidityState object that represents the validity states this element is in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/validity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) validity(): std.js.Dom.ValidityState.
+        /**
+         * The **`willValidate`** read-only property of the HTMLFieldSetElement interface returns `false`, because fieldset elements are not candidates for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/willValidate)
+         */
+        @compiler.intrinsic
+        pub will_validate(): Bool.
 
-/**
- * The **`willValidate`** read-only property of the HTMLFieldSetElement interface returns `false`, because fieldset elements are not candidates for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/willValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) will_validate(): Bool.
+        /**
+         * The **`checkValidity()`** method of the HTMLFieldSetElement interface checks if the element is valid, but always returns true because fieldset elements are never candidates for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the HTMLFieldSetElement interface checks if the element is valid, but always returns true because fieldset elements are never candidates for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) check_validity(): Bool.
+        /**
+         * The **`reportValidity()`** method of the HTMLFieldSetElement interface performs the same validity checking steps as the HTMLFieldSetElement.checkValidity method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the HTMLFieldSetElement interface performs the same validity checking steps as the HTMLFieldSetElement.checkValidity method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) report_validity(): Bool.
+        /**
+         * The **`setCustomValidity()`** method of the HTMLFieldSetElement interface sets the custom validity message for the fieldset element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/setCustomValidity)
+         */
+        @compiler.intrinsic
+        pub set_custom_validity(error: JsString): Unit.
 
-/**
- * The **`setCustomValidity()`** method of the HTMLFieldSetElement interface sets the custom validity message for the fieldset element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFieldSetElement/setCustomValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) set_custom_validity(error: JsString): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLFieldSetElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

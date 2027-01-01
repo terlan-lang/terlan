@@ -1,0 +1,11 @@
+/**
+ * Rejected optimistic model plans leave the current version untouched.
+ */
+module std.vm.ModelSyncError.
+
+pub type ModelSyncError: Int =
+    IDENTITY = 1 // A required model, writer or adapter identity is empty.
+    | VERSION = 2 // The sequence must be positive.
+    | OVERFLOW = 3 // The next sequence would exceed Int.
+    | FOREIGN = 4 // A descriptor belongs to another actor.
+    | MODEL = 5. // The model name and key name disagree.

@@ -1,11 +1,13 @@
 import frontend.analysis.Checks.{Analysis, check}.
+import frontend.diagnostics.ArgumentCounts.{ArgumentCounts}.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.ByteClass.{scalar_width}.
 import frontend.lexing.Lexer.
-import frontend.linking.Marker.
-import frontend.linking.Declarations.{Data, Definition, Implementation, collect, declaration}.
+import frontend.linking.Declarations.{Data, Definition, Implementation, collect, collect_from, declaration, invalid_group}.
 import frontend.linking.DefaultMethods.{DefaultMethods, defaults_in}.
 import frontend.linking.Initializers.{elaborate}.
+import frontend.linking.{FileTemplates, InheritedFields, Marker, Owner}.
+import frontend.packages.{Checkout, GitPin}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.SourceKind.{SourceKind}.
@@ -55,20 +57,94 @@ pub struct Source {
     imports: List[Int],
     definitions: Map[Int, List[Definition]],
     data: Map[Int, Data],
+    sql_verifier: Option[GitPin] = None,
+    sql_checkout: Option[Checkout] = None,
+
+    impl {
+        /**
+         * Identical text can have a different verifier policy after a manifest
+         * change. Every source cache must include the selected checkout.
+         */
+        pub same_origin(other: Source): Bool ->
+            path == other.path and sql_verifier == other.sql_verifier and sql_checkout == other.sql_checkout.
+
+        /**
+         * A method belongs to its owner. Only a module declaration can
+         * shadow a bare import, even when both share one symbol bucket.
+         * Leave the full overload group intact for receiver resolution.
+         */
+        pub module_definitions(symbol: Int): Option[List[Definition]] ->
+            case definitions.get(symbol) {
+                Some(group) -> module_overloads(group);
+                None -> None
+            }.
+
+        pub definition_owner(origin: Int, index: Int, symbol: Int): Option[Owner] ->
+            if {
+                provider != Provider.ORDINARY and provider != Provider.NUMBER
+                    and provider != Provider.LIST and provider != Provider.UNIT and provider != Provider.RANGE
+                    and doc.tree.nodes[declaration - 1].anchor.symbol == symbol ->
+                    Some(Owner {declaration: declaration, module_id: index, symbol, projected: []});
+                _ -> case definitions.get(symbol) {
+                    Some(group) -> data_owner(doc, group, origin, index, symbol);
+                    None -> None
+                }
+            }.
+
+        pub diagnostic(issue: Diagnostic): Failure ->
+            let {origin, text, local} = FileTemplates.locate(path, doc, analysis.templates, issue);
+            Failure {path: origin, text, issue: local}.
+
+        pub failure(node: Int, code: DiagnosticCode): Failure ->
+            diagnostic(doc.issue(node, code)).
+
+        pub type_argument_error(id: Int, actual: Int, required: Int, code: DiagnosticCode = DiagnosticCode.TYPE_ARGUMENT_COUNT): Failure ->
+            let issue = doc.issue(id, code);
+            diagnostic(issue {counts: Some(ArgumentCounts(actual, [required], None))}).
+
+        @pure
+        pub needs(helper: Provider): Bool ->
+            doc.tree.providers.contains_key(helper).
+    }
 }.
+
+module_overloads(group: List[Definition]): Option[List[Definition]] ->
+    case group {
+        [] -> None;
+        [entry | more] -> case entry.signature {
+            Some(head) where head.receiver != None -> module_overloads(more);
+            _ -> Some(group)
+        }
+    }.
+
+data_owner(doc: Document, group: List[Definition], origin: Int, index: Int, symbol: Int): Option[Owner] ->
+    case group {
+        [] -> None;
+        [item | more] ->
+            let kind = doc.tree.nodes[item.node].kind;
+            if {
+                (item.exported or index == origin) and (kind == Kind.STRUCTURE or kind == Kind.ALIAS or kind == Kind.TRAIT_DECL) ->
+                    Some(Owner {declaration: item.node, module_id: index, symbol, projected: []});
+                _ -> data_owner(doc, more, origin, index, symbol)
+            }
+    }.
 
 pub struct Failure {
     path: String,
     text: String,
     issue: Diagnostic,
-}.
 
-pub constructor Failure {
-    (path: String, code: DiagnosticCode): Failure ->
-        Failure {path: path, text: "", issue: Diagnostic(code, 0, 0)};
-    (path: String, text: String, start: Int, code: DiagnosticCode): Failure ->
-        let width = if { start < text.byte_size() -> scalar_width(text.utf8_byte_at(start)); _ -> 0 };
-        Failure {path: path, text: text, issue: Diagnostic(code, start, start + width)}
+    impl {
+        pub constructor(path: String, text: String, issue: Diagnostic) ->
+            Failure {path, text, issue}.
+
+        pub constructor(path: String, code: DiagnosticCode) ->
+            Failure {path: path, text: "", issue: Diagnostic(code, 0, 0)}.
+
+        pub constructor(path: String, text: String, start: Int, code: DiagnosticCode) ->
+            let width = if { start < text.byte_size() -> scalar_width(text.utf8_byte_at(start)); _ -> 0 };
+            Failure {path: path, text: text, issue: Diagnostic(code, start, start + width)}.
+    }
 }.
 
 pub struct Catalog {
@@ -77,24 +153,64 @@ pub struct Catalog {
     edges: Map[Int, Int] = Map[Int, Int](),
     modules: Map[Int, Int] = Map[Int, Int](),
     children: Map[Int, List[Int]] = Map[Int, List[Int]](),
+
+    impl {
+        /**
+         * Both local and staged name indices publish in source order. A module
+         * conflict takes precedence over singleton conflicts at the same site.
+         */
+        pub claim(source: Source, index: Int, parent: Int, name: Int): Result[Catalog, Failure] ->
+            let local_modules = modules;
+            let local_children = children;
+            if {
+                local_modules.contains_key(name) -> Err(source.failure(source.declaration, DiagnosticCode.MODULE_CONFLICT));
+                _ ->
+                    local_modules.put(name, index);
+                    let siblings = case local_children.get(parent) { Some(items) -> items; None -> [] };
+                    siblings.push(index);
+                    local_children.put(parent, siblings);
+                    let local_providers = providers;
+                    let _core = if {
+                        source.provider == Provider.ORDINARY -> Unit;
+                        _ -> local_providers.put(source.provider, index)
+                    };
+                    case exported_atoms(source, source.doc.roots(), atoms) {
+                        Err(problem) -> Err(problem);
+                        Ok(names) -> Ok(Catalog {edges, atoms: names, modules: local_modules, children: local_children, providers: local_providers})
+                    }
+            }.
+
+        pub segment(parent: Int, text: String, token: Token): Option[Int] ->
+            lookup(edges, parent, text, token.start, token.stop).
+
+        pub insert(source: Source, index: Int): Result[Catalog, Failure] ->
+            when { SourceKind.MODULE <- source.doc.kind } else { _ -> Ok(Catalog {atoms, providers, edges, modules, children}) };
+            let path = source.doc.children(source.declaration);
+            let {parent, name, updated} = register(source, path, 0, 0, edges);
+            Catalog {atoms, providers, edges: updated, modules, children}.claim(source, index, parent, name).
+    }
 }.
 
-pub (source: Source) with_declarations(doc: Document): Source ->
+/**
+ * Named adapters and inherited defaults append whole functions. Neither
+ * changes the original records, traits, methods or exported imports.
+ * A redirected clause replaces an earlier root and needs a full walk.
+ */
+pub with_helpers(source: Source, doc: Document): Source ->
+    let first = source.doc.tree.nodes.length();
+    if {
+        first == doc.tree.nodes.length() -> source;
+        _ ->
+            let interface = collect_from(doc, first, source.definitions);
+            source {doc, definitions: interface.definitions}
+    }.
+
+pub with_declarations(source: Source, doc: Document): Source ->
     let interface = collect(doc);
-    Source {defaults: defaults_in(doc, interface.data), assertions: source.assertions, markers: source.markers, implementations: source.implementations,
-        unions: source.unions, provider: source.provider, path: source.path, doc: doc,
-        analysis: source.analysis, declaration: source.declaration, imports: source.imports,
-        definitions: interface.definitions, data: source.data}.
+    source {doc, defaults: defaults_in(doc, interface.data), definitions: interface.definitions}.
 
-pub (source: Source) diagnostic(issue: Diagnostic): Failure ->
-    Failure {path: source.path, text: source.doc.text, issue: issue}.
-
-@pure
-pub (source: Source) needs(helper: Provider): Bool ->
-    source.doc.tree.providers.contains_key(helper).
-
-pub (source: Source) failure(node: Int, code: DiagnosticCode): Failure ->
-    source.diagnostic(source.doc.issue(node, code)).
+pub assertion_helpers(): List[String] ->
+    ["assert", "assert_true", "assert_false", "assert_equal", "assert_not_equal", "fail"].
 
 /**
  * Use interned spellings from the script itself. An ordinary module
@@ -118,26 +234,37 @@ pub source_kind(path: String): SourceKind ->
 pub read(path: String, text: String, limits: Limits): Result[Source, Failure] ->
     analyze(path, Document(text, source_kind(path), limits)).
 
-pub analyze(path: String, parsed: Document): Result[Source, Failure] ->
+pub analyze(path: String, input: Document): Result[Source, Failure] ->
+    when { Ok(parsed) <- InheritedFields.expand(input) } else {
+        Err(issue) -> Err(Failure(path, input.text, issue))
+    };
     let kind = parsed.kind;
     let text = parsed.text;
-    let analysis = check(parsed);
-    case analysis.errors.reverse() {
+    let checked = check(parsed);
+    case checked.errors.reverse() {
         [first | _] -> Err(Failure {path: path, text: text, issue: first});
         [] ->
             when {
-                Ok(doc) <- elaborate(parsed)
+                Ok({attached, analysis}) <- FileTemplates.expand(path, parsed, checked)
+            } else {
+                Err({file, content, issue}) -> Err(Failure(file, content, issue))
+            };
+            when {
+                Ok(doc) <- elaborate(attached)
             } else {
                 Err(problem) -> Err(Failure {path: path, text: text, issue: problem})
             };
             let interface = collect(doc);
+            when { None <- invalid_group(doc, interface, doc.tree.checks) } else {
+                Some(entry) -> Err(Failure(path, text, doc.issue(entry, DiagnosticCode.ANNOTATION_METADATA)))
+            };
             case interface.declaration {
                 None where kind == SourceKind.SCRIPT ->
                     Err(Failure {path: path, text: text, issue: Diagnostic(DiagnosticCode.SCRIPT_BODY, doc.scan.scanned, doc.scan.scanned)});
                 None -> Err(Failure {path: path, text: text, issue: Diagnostic(DiagnosticCode.MODULE_MISSING, 0, 0)});
                 Some(id) ->
                     let names = if {
-                        kind == SourceKind.SCRIPT -> assertion_names(doc, ["assert", "assert_true", "assert_false", "assert_equal", "assert_not_equal", "fail"], []);
+                        kind == SourceKind.SCRIPT -> assertion_names(doc, assertion_helpers(), []);
                         _ -> []
                     };
                     let primitive_owner = if { kind == SourceKind.SCRIPT -> Provider.ORDINARY; _ -> provider(doc, id) };
@@ -200,30 +327,6 @@ exported_atoms(source: Source, ids: List[Int], names: Set[AtomName]): Result[Set
         }
     }.
 
-pub (catalog: Catalog) insert(source: Source, index: Int): Result[Catalog, Failure] ->
-    when { SourceKind.MODULE <- source.doc.kind } else { _ -> Ok(catalog) };
-    let path = source.doc.children(source.declaration);
-    let {parent, name, edges} = register(source, path, 0, 0, catalog.edges);
-    let modules = catalog.modules;
-    let children = catalog.children;
-    if {
-        modules.contains_key(name) -> Err(source.failure(source.declaration, DiagnosticCode.MODULE_CONFLICT));
-        _ ->
-            modules.put(name, index);
-            let siblings = case children.get(parent) { Some(items) -> items; None -> [] };
-            siblings.push(index);
-            children.put(parent, siblings);
-            let providers = catalog.providers;
-            let _core = if {
-                source.provider == Provider.ORDINARY -> Unit;
-                _ -> providers.put(source.provider, index)
-            };
-            case exported_atoms(source, source.doc.roots(), catalog.atoms) {
-                Err(problem) -> Err(problem);
-                Ok(names) -> Ok(Catalog {atoms: names, edges: edges, modules: modules, children: children, providers: providers})
-            }
-    }.
-
 pub lookup(edges: Map[Int, Int], prefix: Int, text: String, i: Int, stop: Int): Option[Int] ->
     if {
         i > stop -> Some(prefix);
@@ -234,9 +337,6 @@ pub lookup(edges: Map[Int, Int], prefix: Int, text: String, i: Int, stop: Int): 
                 Some(child) -> lookup(edges, child, text, i + 1, stop)
             }
     }.
-
-pub (catalog: Catalog) segment(parent: Int, text: String, token: Token): Option[Int] ->
-    lookup(catalog.edges, parent, text, token.start, token.stop).
 
 pub index_modules(sources: List[Source], index: Int, catalog: Catalog): Result[Catalog, Failure] ->
     case sources {

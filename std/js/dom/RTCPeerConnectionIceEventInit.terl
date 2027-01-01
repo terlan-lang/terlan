@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCPeerConnectionIceEventInit.
 
-pub opaque type RTCPeerConnectionIceEventInit.
-
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceEventInit) candidate(): std.core.Option[std.js.Dom.RTCIceCandidate].
+pub opaque type RTCPeerConnectionIceEventInit {
+    impl {
+        @compiler.intrinsic
+        pub candidate(): std.core.Option[std.js.Dom.RTCIceCandidate].
+    }
+}.

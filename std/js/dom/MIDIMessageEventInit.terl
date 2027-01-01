@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MIDIMessageEventInit.
 
-pub opaque type MIDIMessageEventInit.
-
-@compiler.intrinsic
-pub (receiver: MIDIMessageEventInit) data(): std.core.Option[std.js.Uint8Array[std.js.ArrayBuffer]].
+pub opaque type MIDIMessageEventInit {
+    impl {
+        @compiler.intrinsic
+        pub data(): std.core.Option[std.js.Uint8Array[std.js.ArrayBuffer]].
+    }
+}.

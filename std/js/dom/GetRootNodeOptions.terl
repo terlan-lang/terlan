@@ -12,7 +12,9 @@
  */
 module std.js.Dom.GetRootNodeOptions.
 
-pub opaque type GetRootNodeOptions.
-
-@compiler.intrinsic
-pub (receiver: GetRootNodeOptions) composed(): std.core.Option[Bool].
+pub opaque type GetRootNodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub composed(): std.core.Option[Bool].
+    }
+}.

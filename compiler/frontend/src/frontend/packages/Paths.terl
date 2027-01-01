@@ -39,5 +39,9 @@ pub directory(path: String): String ->
         _ -> normalize(path)
     }.
 
+pub local(path: String): Bool ->
+    let clean = normalize(path);
+    relative(path) and not path.contains("\\") and clean != ".." and not clean.starts_with("../").
+
 pub relative(path: String): Bool ->
     path != "" and not path.starts_with("/") and path.byte_size() <= 4096.

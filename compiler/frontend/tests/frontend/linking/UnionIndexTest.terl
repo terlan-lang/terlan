@@ -1,0 +1,103 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{Package, assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.Map.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.linking.UnionIndexTest.
+
+runs(package: Package): Bool ->
+    when {
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub imported_arms_with_the_same_spelling_keep_distinct_owners(): Bool ->
+    let text = "import lib.A.{Mark as First}. import lib.B.{Mark as Second}. module app.Main. "
+        + "type Choice = First | Second. "
+        + "read_mark(item:Choice):Int -> case item { First(n) -> n; Second(n) -> n + 1 }. "
+        + "pub main():Bool -> read_mark(First(7)) == 7 and read_mark(Second(7)) == 8.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(left) <- read("lib/A.terl", "module lib.A. pub type Mark(n:Int).", defaults());
+        Ok(right) <- read("lib/B.terl", "module lib.B. pub type Mark(n:Int).", defaults());
+        Ok(package) <- assemble([app, left, right]);
+        [{_, arms}] <- package.scopes[0].variants.entries();
+        [{a, x}, {b, y}] <- arms.entries()
+    } else { _ -> false };
+    a.module_id != b.module_id and a.symbol == b.symbol and x != y and runs(package).
+
+@test
+pub singleton_and_payload_arms_share_the_closed_owner_index(): Bool ->
+    let text = "module app.Main. type Item(n:Int). type Empty. type Choice = Item | Empty. "
+        + "read_choice(item:Choice):Int -> case item { Item(n) -> n; Empty -> 0 }. "
+        + "pub main():Bool -> read_choice(Item(7)) == 7 and read_choice(Empty) == 0.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([app]);
+        [{_, arms}] <- package.scopes[0].variants.entries()
+    } else { _ -> false };
+    arms.size() == 2 and runs(package).
+
+@test
+pub aliased_arms_keep_their_substitutions(): Bool ->
+    let text = "module app.Main. type Item(n:Int). type Alias = Item. type Empty. "
+        + "type Selected = Alias | Empty. type Full[T](value:T). type Applied[T] = Full[T]. type Maybe[T] = Applied[T] | Empty. "
+        + "get(value:Selected):Int -> case value { Item(n) -> n; Empty -> 0 }. "
+        + "take(value:Maybe[Int]):Int -> case value { Full(n) -> n; Empty -> 0 }. "
+        + "pub main():Bool -> get(Item(4)) == 4 and take(Full(6)) == 6.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([app])
+    } else { _ -> false };
+    package.scopes[0].variants.size() == 0 and runs(package).
+
+@test
+pub indexed_arms_bind_payloads_at_each_use(): Bool ->
+    let text = "module app.Main. type Full[T](value:T). type Empty. type Maybe[T] = Full[T] | Empty. "
+        + "take(value:Maybe[Int]):Int -> case value { Full(n) -> n; Empty -> 0 }. "
+        + "flag(value:Maybe[Bool]):Bool -> case value { Full(b) -> b; Empty -> false }. "
+        + "pub main():Bool -> take(Full(6)) == 6 and flag(Full(true)) and not flag(Empty).";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([app]);
+        [{_, arms}] <- package.scopes[0].variants.entries()
+    } else { _ -> false };
+    arms.size() == 2 and runs(package).
+
+@test
+pub shadowed_and_repeated_heads_need_the_actual_substitution(): Bool ->
+    let text = "module app.Main. type Item(n:Int). type Empty. type Choice[Item] = Item | Empty. "
+        + "type Full[T](value:T). type Mixed = Full[Int] | Full[Bool]. pub main():Bool -> true.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([app])
+    } else { _ -> false };
+    package.scopes[0].variants.is_empty() and runs(package).
+
+@test
+pub indexed_payload_mismatches_are_rejected_before_entry_selection(): Bool ->
+    let prefix = "module app.Main. type Full[T](value:T). type Empty. type Maybe[T] = Full[T] | Empty. "
+        + "unused():Maybe[Bool] -> ";
+    when {
+        Ok(app) <- read("app/Main.terl", prefix + "Full(7).", defaults());
+        Err(failure) <- assemble([app])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start >= prefix.byte_size().
+
+@test
+pub an_unrelated_payload_with_the_same_layout_is_rejected(): Bool ->
+    let prefix = "module app.Main. type A(n:Int). type B(n:Int). type C(n:Int). "
+        + "type Choice = A | B. unused():Choice -> ";
+    when {
+        Ok(app) <- read("app/Main.terl", prefix + "C(1).", defaults());
+        Err(failure) <- assemble([app])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size().

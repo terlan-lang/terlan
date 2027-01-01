@@ -1,6 +1,7 @@
+import frontend.linking.Owner.
 import frontend.lowering.RuntimeTypes.{Shape, payload, shape}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, atom_name, substitute}.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_name, public_field, substitute}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.Variants.
@@ -9,7 +10,7 @@ module frontend.lowering.Intrinsics.
 
 pub field(context: Context, item: ValueType, name: String, position: Int, kind: Provider): Bool ->
     when {
-        Some({index, actual}) <- context.public_field(item, name)
+        Some({index, actual}) <- public_field(context, item, name)
     } else {
         _ -> false
     };

@@ -1,8 +1,9 @@
 import release_promotion.{OwnerTools, PreparationEnvironment}.
+import release_reports.AotInputs.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains, split, starts_with}.
 import std.system.Platform.{current}.
-import std.system.Process.EnvironmentEntry.
+import std.system.Process.{EnvironmentEntry}.
 
 /**
  * One clean source and runtime-tool preflight shared by a preparation graph.
@@ -40,6 +41,16 @@ pub from_parts(
  */
 pub tool_path(path: String): Bool ->
     starts_with(path, "target/") and not contains(path, "..") and not contains(path, "\\").
+
+/**
+ * Only the admitted compiler VM can live outside the generated tool tree.
+ * Images always belong to target, even when running the workspace VM.
+ */
+pub tool_paths(vm: String, image: String): Result[Bool, String] ->
+    if {
+        (vm == AotInputs.Vm or tool_path(vm)) and tool_path(image) -> Ok(true);
+        _ -> Err("expected the self-hosted VM and a generated validator image")
+    }.
 
 /**
  * Requires clean Linux source and fingerprints the explicitly selected tools.

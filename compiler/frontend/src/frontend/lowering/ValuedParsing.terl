@@ -4,8 +4,10 @@ import frontend.lowering.Emission.{Build, Frame, emit, instruction, output, reco
 import frontend.lowering.LiteralDecoder.{decoded}.
 import frontend.lowering.RuntimeTypes.{Shape, shape}.
 import frontend.syntax.Document.{Document}.
+import frontend.syntax.Tag.
 import frontend.typing.Call.
 import frontend.typing.ValueTypes.{provider, type_at}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -25,9 +27,9 @@ members(frame: Frame, build: Build, site: Int, result: Shape, domain: Provider, 
     entries: Iterator[{Int, Int}], arms: List[Rule]): Option[{Build, List[Rule]}] ->
     case entries.next() {
         None -> Some({build, arms});
-        Some({value: {_, id}, next}) -> when {
+        Some(Step({_, id}, next)) -> when {
             Some(address) <- result.address();
-            true <- doc.tree.nodes[id].anchor.tag.literal_provider() == domain;
+            true <- Tag.literal_provider(doc.tree.nodes[id].anchor.tag) == domain;
             Some(raw) <- decoded(doc, id)
         } else { _ -> None };
         let slot = synthetic(frame, build);

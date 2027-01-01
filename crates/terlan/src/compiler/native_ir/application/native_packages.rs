@@ -143,10 +143,7 @@ fn is_compiler_owned_value_facade(canonical: &str) -> bool {
             | "std.vm.Process.Entry"
             | "std.vm.Process.Timer"
             | "std.vm.Process.Monitor"
-            | "std.vm.Process.ResourceKind"
-            | "std.vm.Process.Resource"
             | "std.vm.Process.ExitReason"
-            | "std.vm.Process.SchedulingClass"
     )
 }
 
@@ -443,8 +440,6 @@ fn canonicalize_native_package_expr(
                 | CoreIntrinsicId::VmProcessUnlink(ty)
                 | CoreIntrinsicId::VmProcessMonitor(ty)
                 | CoreIntrinsicId::VmProcessDemonitor(ty)
-                | CoreIntrinsicId::VmProcessAcquireResource(ty)
-                | CoreIntrinsicId::VmProcessReleaseResource(ty)
                 | CoreIntrinsicId::VmProcessCancel(ty)
                 | CoreIntrinsicId::MemoryLayoutOf(ty)
                 | CoreIntrinsicId::MemoryShallowSize(ty)
@@ -458,7 +453,6 @@ fn canonicalize_native_package_expr(
                     }
                 }
                 CoreIntrinsicId::Primitive(_)
-                | CoreIntrinsicId::Runtime(_)
                 | CoreIntrinsicId::VmEffectFail => {}
             }
         }

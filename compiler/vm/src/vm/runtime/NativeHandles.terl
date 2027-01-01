@@ -1,0 +1,72 @@
+import std.collections.Map.
+import std.core.Int.{from_string, to_string}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.encoding.Base64.
+import vm.runtime.RuntimeValue.{NativeHandle, RuntimeValue}.
+
+/**
+ * Handles are local to one actor and one helper instance. Only the VM sees
+ * the wire identity. A successful disposal revokes every copy of a slot.
+ */
+module vm.runtime.NativeHandles.
+
+struct Resource {
+    number: Int,
+    kind: String,
+    encoded: String,
+}.
+
+pub struct NativeHandles {
+    #owner: Option[String] = None,
+    #resources: Map[Int, Resource] = Map[Int, Resource](),
+    #epochs: Map[Int, Int] = Map[Int, Int](),
+
+    impl {
+        /** Reject a duplicate live identity, even when the supplied epoch changes. */
+        pub acquire(actor: Int, slot: Int, kind: String, fields: List[String])
+            : Option[{NativeHandles, RuntimeValue}] ->
+            when {
+                [owner, id, epoch, actual] <- fields;
+                true <- slot > 0 and not #resources.contains_key(slot);
+                true <- actual == Base64.encode(kind) and owner.byte_size() <= 1024;
+                Ok(name) <- Base64.decode(owner);
+                true <- name != "" and Base64.encode(name) == owner;
+                true <- #owner == None or #owner == Some(owner);
+                Some(number) <- from_string(id);
+                Some(generation) <- from_string(epoch);
+                true <- number > 0 and generation > 0 and number.to_string() == id and generation.to_string() == epoch;
+                true <- case #epochs.get(number) {
+                    None -> true;
+                    Some(released) -> released < 0 and generation > -released
+                }
+            } else { _ -> None };
+            let resources = #resources;
+            let epochs = #epochs;
+            let _issued = resources.put(slot, Resource(number, kind, String.join(fields, ":")));
+            let _live = epochs.put(number, generation);
+            Some({NativeHandles {#owner: Some(owner), #resources: resources, #epochs: epochs}, NativeHandle(actor, slot)}).
+
+        pub release(actor: Int, value: RuntimeValue): Option[NativeHandles] ->
+            when {
+                NativeHandle(owner, slot) <- value;
+                true <- actor == owner;
+                {Some(item), rest} <- #resources.take(slot);
+                Some(generation) <- #epochs.get(item.number);
+                true <- generation > 0
+            } else { _ -> None };
+            let epochs = #epochs;
+            let _released = epochs.put(item.number, -generation);
+            Some(NativeHandles {#owner, #resources: rest, #epochs: epochs}).
+
+        pub lookup(actor: Int, value: RuntimeValue, expected: String): Option[String] ->
+            when {
+                NativeHandle(owner, slot) <- value;
+                true <- actor == owner;
+                Some(item) <- #resources.get(slot);
+                true <- item.kind == expected
+            } else { _ -> None };
+            Some(item.encoded).
+    }
+}.

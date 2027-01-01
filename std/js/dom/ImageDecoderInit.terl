@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ImageDecoderInit.
 
-pub opaque type ImageDecoderInit.
+pub opaque type ImageDecoderInit {
+    impl {
+        @compiler.intrinsic
+        pub desired_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ImageDecoderInit) desired_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub desired_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ImageDecoderInit) desired_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub prefer_animation(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ImageDecoderInit) prefer_animation(): Option[Bool].
+        @compiler.intrinsic
+        pub transfer(): Option[std.js.Array[std.js.ArrayBuffer]].
 
-@compiler.intrinsic
-pub (receiver: ImageDecoderInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]].
-
-@compiler.intrinsic
-pub (receiver: ImageDecoderInit) type_(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub type_(): std.js.String.JsString.
+    }
+}.

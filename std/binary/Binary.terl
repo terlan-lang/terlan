@@ -187,6 +187,166 @@ pub struct ProtocolShape {
      * Whether the protocol shape ends with a terminal rest field.
      */
     terminal_rest: Bool,
+
+    impl {
+        /**
+         * Validates one protocol shape.
+         *
+         * Input: one shape descriptor.
+         * Output: `Ok(shape)` when every field has a valid descriptor, names are unique,
+         * terminal rest appears at most once at the end, and each count source names
+         * a preceding integer field.
+         * Transformation: scans fields in declaration order with explicit iterator
+         * state so the metadata contract stays backend-neutral.
+         */
+        pub validate_protocol_shape(): Result[ProtocolShape, BinaryDecodeError] ->
+            let bound_fields = fields;
+            if {
+                name.is_empty() -> Err(UnknownDescriptor);
+                List.is_empty(bound_fields) -> Err(UnknownDescriptor);
+                _ -> case validate_protocol_fields(bound_fields, Map[String, Bool](), false) {
+                    Ok(has_rest) ->
+                        if {
+                            terminal_rest == has_rest -> Ok(ProtocolShape {
+                                name, endian, fields, terminal_rest,
+                            });
+                            terminal_rest -> Err(UnknownDescriptor);
+                            _ -> Err(RestNotTerminal)
+                        };
+                    Err(reason) -> Err(reason)
+                }
+            }.
+
+        /**
+         * Composes validated header and body protocol shapes.
+         *
+         * Input: one fixed header shape and one body shape using the same endian policy.
+         * Output: a validated shape whose fields preserve header-then-body order.
+         * Transformation: copies inert descriptor metadata only; no payload is decoded
+         * or constructed at runtime.
+         */
+        pub compose_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
+            case validate_protocol_shape() {
+                Err(reason) -> Err(reason.binary_construct_error());
+                Ok(_header) -> compose_valid_header_body(body)
+            }.
+
+        /**
+         * Splits the fixed prefix described by a protocol shape from its body.
+         *
+         * Input: one validated protocol shape and one VM-owned byte frame.
+         * Output: `Ok({header, body})` at the descriptor-derived byte boundary, or a
+         * typed shape, alignment, or truncation error.
+         * Transformation: totals ordered fixed segments in bits, stops before a
+         * counted or terminal rest segment, requires byte alignment, and delegates
+         * slicing to the canonical checked byte splitter.
+         */
+        pub split_protocol_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
+            case validate_protocol_shape() {
+                Err(reason) -> Err(reason);
+                Ok(validated) -> split_protocol_header_fields(validated.fields, 0, payload)
+            }.
+
+        /**
+         * Decodes the fixed byte boundary of a protocol frame.
+         *
+         * Input: one validated protocol shape and one VM-owned byte frame.
+         * Output: the descriptor-selected fixed header bytes and remaining body bytes.
+         * Transformation: delegates to the canonical protocol-header splitter when
+         * callers need the original encoded header rather than decoded field values.
+         */
+        pub decode_fixed_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
+            split_protocol_header(payload).
+
+        /**
+         * Decodes descriptor-directed scalar fields and returns the remaining body.
+         *
+         * Input: one validated protocol shape and one VM-owned byte payload.
+         * Output: ordered named integer, bitstring, and byte field values plus the
+         * immutable terminal body.
+         * Transformation: walks fields in declaration order, applies the shape's
+         * endian policy to integer descriptors, resolves explicit count dependencies,
+         * slices byte and bit descriptors, and preserves a byte-aligned suffix.
+         */
+        pub decode_prefixed_body(payload: VmBytes): Result[DecodedProtocol, BinaryDecodeError] ->
+            case validate_protocol_shape() {
+                Err(reason) -> Err(reason);
+                Ok(validated) ->
+                    decode_protocol_fields(
+                        validated.fields,
+                        validated.endian,
+                        payload,
+                        0,
+                        List[DecodedField](),
+                    )
+            }.
+
+        /**
+         * Encodes every fixed or counted protocol field and the declared terminal body.
+         *
+         * Input: one protocol shape and its typed decoded values.
+         * Output: an immutable VM-owned byte frame or a typed construction error.
+         * Transformation: validates the complete shape and field set, packs integer
+         * segments under the shape endian policy, preserves fixed bytes, and appends
+         * the body only when the shape declares terminal `Rest`. Counted segments must
+         * match their explicitly supplied integer length and maximum bound.
+         */
+        pub encode_exact(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
+            encode_protocol(value, true).
+
+        /**
+         * Encodes only the fixed prefix of a protocol shape.
+         *
+         * Input: one protocol shape and its typed decoded values.
+         * Output: the immutable header before the first counted or terminal Rest field.
+         * Transformation: applies the same checked field packing as `encode_exact`
+         * while deliberately omitting the decoded protocol body.
+         */
+        pub encode_prefix(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
+            encode_protocol(value, false).
+
+        /**
+         * Validates one shape and starts its owner-local bitstring accumulator.
+         */
+        pub encode_protocol(
+            value: DecodedProtocol,
+            include_rest: Bool,
+        ): Result[VmBytes, BinaryConstructError] ->
+            case validate_protocol_shape() {
+                Err(reason) -> Err(reason.binary_construct_error());
+                Ok(validated) ->
+                    let empty = BitString.from_bytes(Bytes.from_list([]), 0);
+                    encode_protocol_fields(validated.fields, validated.endian, value, empty, include_rest)
+            }.
+
+        /**
+         * Validates the body and enforces shape-composition invariants.
+         */
+        pub compose_valid_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
+            case body.validate_protocol_shape() {
+                Err(reason) -> Err(reason.binary_construct_error());
+                Ok(_body) ->
+                    if {
+                        terminal_rest -> Err(RestNotTerminal);
+                        endian != body.endian -> Err(UnknownDescriptor);
+                        _ -> Ok(composed_protocol_shape(body))
+                    }
+            }.
+
+        /**
+         * Builds one composed descriptor after both input shapes are validated.
+         */
+        pub composed_protocol_shape(body: ProtocolShape): ProtocolShape ->
+            let local_fields = List[ProtocolField]();
+            compose_protocol_header_fields(
+                fields,
+                body.fields,
+                local_fields,
+                name + "_" + body.name,
+                endian,
+                body.terminal_rest,
+            ).
+    }
 }.
 
 /**
@@ -230,6 +390,26 @@ pub struct ProtocolShapeSet {
      * Protocol aliases in declaration order.
      */
     aliases: List[ProtocolShapeAlias],
+
+    impl {
+        /**
+         * Validates a protocol shape set and all exact aliases.
+         */
+        pub validate_protocol_shape_set(): Result[ProtocolShapeSet, BinaryDecodeError] ->
+            let local_shapes = shapes;
+            if {
+                name.is_empty() -> Err(InvalidShapeSet);
+                List.is_empty(local_shapes) -> Err(InvalidShapeSet);
+                _ -> case validate_protocol_shapes(local_shapes, Map[String, Bool]()) {
+                    Err(reason) -> Err(reason);
+                    Ok(shape_names) ->
+                        case validate_protocol_shape_aliases(aliases, shape_names, Map[String, Bool]()) {
+                            Err(reason) -> Err(reason);
+                            Ok(_alias_names) -> Ok(ProtocolShapeSet {name, shapes, aliases})
+                        }
+                }
+            }.
+    }
 }.
 
 /**
@@ -571,24 +751,6 @@ pub protocol_shape_set(
     ProtocolShapeSet(name, shapes, aliases).validate_protocol_shape_set().
 
 /**
- * Validates a protocol shape set and all exact aliases.
- */
-pub (set: ProtocolShapeSet) validate_protocol_shape_set(): Result[ProtocolShapeSet, BinaryDecodeError] ->
-    let shapes = set.shapes;
-    if {
-        set.name.is_empty() -> Err(InvalidShapeSet);
-        List.is_empty(shapes) -> Err(InvalidShapeSet);
-        _ -> case validate_protocol_shapes(shapes, Map[String, Bool]()) {
-            Err(reason) -> Err(reason);
-            Ok(shape_names) ->
-                case validate_protocol_shape_aliases(set.aliases, shape_names, Map[String, Bool]()) {
-                    Err(reason) -> Err(reason);
-                    Ok(_alias_names) -> Ok(set)
-                }
-        }
-    }.
-
-/**
  * Validates direct shapes and records their exact names.
  */
 pub validate_protocol_shapes(
@@ -786,32 +948,6 @@ validate_fixed_descriptor(
     }.
 
 /**
- * Validates one protocol shape.
- *
- * Input: one shape descriptor.
- * Output: `Ok(shape)` when every field has a valid descriptor, names are unique,
- * terminal rest appears at most once at the end, and each count source names
- * a preceding integer field.
- * Transformation: scans fields in declaration order with explicit iterator
- * state so the metadata contract stays backend-neutral.
- */
-pub (shape: ProtocolShape) validate_protocol_shape(): Result[ProtocolShape, BinaryDecodeError] ->
-    let fields = shape.fields;
-    if {
-        shape.name.is_empty() -> Err(UnknownDescriptor);
-        List.is_empty(fields) -> Err(UnknownDescriptor);
-        _ -> case validate_protocol_fields(fields, Map[String, Bool](), false) {
-            Ok(has_rest) ->
-                if {
-                    shape.terminal_rest == has_rest -> Ok(shape);
-                    shape.terminal_rest -> Err(UnknownDescriptor);
-                    _ -> Err(RestNotTerminal)
-                };
-            Err(reason) -> Err(reason)
-        }
-    }.
-
-/**
  * Validates protocol fields in declaration order.
  */
 pub validate_protocol_fields(
@@ -980,34 +1116,144 @@ pub struct BinaryCodec[T] {
      * Encoder for this value type.
      */
     encoder: (T) -> Result[BitString, BinaryConstructError],
-}.
 
-/**
- * Decodes one value and rejects any unconsumed logical bits.
- */
-pub (codec: BinaryCodec[T]) decode_exact(payload: BitString): Result[T, BinaryDecodeError] ->
-    case codec.decode_prefix(payload) {
-        Err(reason) -> Err(reason);
-        Ok({value, remaining}) ->
+    impl {
+        /**
+         * Decodes one value and rejects any unconsumed logical bits.
+         */
+        pub decode_exact(payload: BitString): Result[T, BinaryDecodeError] ->
+            case decode_prefix(payload) {
+                Err(reason) -> Err(reason);
+                Ok({value, remaining}) ->
+                    if {
+                        remaining.bit_length() != 0 -> Err(TrailingPayload);
+                        _ -> Ok(value)
+                    }
+            }.
+
+        /**
+         * Decodes one value and returns its exact unconsumed bit suffix.
+         */
+        pub decode_prefix(payload: BitString): Result[{T, BitString}, BinaryDecodeError] ->
+            decoder(payload).
+
+        /**
+         * Constructs exact logical bits from a value accepted by the explicit codec.
+         */
+        pub construct(value: T): Result[BitString, BinaryConstructError] ->
+            encoder(value).
+
+        /**
+         * Maps an explicit wire codec to a user type with checked operations both ways.
+         */
+        pub mapped_codec[B](
+            decode: (T) -> Result[B, BinaryDecodeError],
+            encode: (B) -> Result[T, BinaryConstructError],
+        ): BinaryCodec[B] ->
+            BinaryCodec(
+                (payload: BitString) ->
+                    case decode_prefix(payload) {
+                        Err(reason) -> Err(reason);
+                        Ok({value, remaining}) ->
+                            case decode(value) {
+                                Err(reason) -> Err(reason);
+                                Ok(mapped) -> Ok({mapped, remaining})
+                            }
+                    },
+                (value: B) ->
+                    case encode(value) {
+                        Err(reason) -> Err(reason);
+                        Ok(mapped) -> construct(mapped)
+                    },
+            ).
+
+        /**
+         * Composes two explicitly typed codecs in wire order without padding.
+         */
+        pub pair_codec[B](second: BinaryCodec[B]): BinaryCodec[{T, B}] ->
+            dependent_codec((_value: T) -> second).
+
+        /**
+         * Selects the second codec explicitly from the first value, in both directions.
+         */
+        pub dependent_codec[B](next: (T) -> BinaryCodec[B]): BinaryCodec[{T, B}] ->
+            BinaryCodec(
+                (payload: BitString) ->
+                    case decode_prefix(payload) {
+                        Err(reason) -> Err(reason);
+                        Ok({left, remaining}) ->
+                            case next(left).decode_prefix(remaining) {
+                                Err(reason) -> Err(reason);
+                                Ok({right, suffix}) -> Ok({{left, right}, suffix})
+                            }
+                    },
+                (value: {T, B}) ->
+                    case value {
+                        {left, right} ->
+                            case construct(left) {
+                                Err(reason) -> Err(reason);
+                                Ok(prefix) ->
+                                    case next(left).construct(right) {
+                                        Err(reason) -> Err(reason);
+                                        Ok(suffix) -> Ok(prefix.concat(suffix))
+                                    }
+                            }
+                    },
+            ).
+
+        /**
+         * Repeats a typed record codec with an explicit count and resource bound.
+         */
+        pub repeated_codec(count: Int, maximum: Int): BinaryCodec[List[T]] ->
+            BinaryCodec(
+                (payload: BitString) ->
+                    if {
+                        count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
+                        _ -> decode_repeated_values(count, payload, List[T]())
+                    },
+                (values: List[T]) ->
+                    if {
+                        count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
+                        values.length() != count -> Err(InvalidWidth);
+                        _ -> encode_repeated_values(values, empty_codec_bits())
+                    },
+            ).
+
+        /**
+         * Decodes a bounded sequence into an owner-local list accumulator.
+         */
+        decode_repeated_values(
+            count: Int,
+            payload: BitString,
+            values: List[T],
+        ): Result[{List[T], BitString}, BinaryDecodeError] ->
             if {
-                remaining.bit_length() != 0 -> Err(TrailingPayload);
-                _ -> Ok(value)
-            }
-    }.
+                count == 0 -> Ok({values, payload});
+                _ -> case decode_prefix(payload) {
+                    Err(reason) -> Err(reason);
+                    Ok({value, remaining}) ->
+                        let _pushed = values.push(value);
+                        decode_repeated_values(count - 1, remaining, values)
+                }
+            }.
 
-/**
- * Decodes one value and returns its exact unconsumed bit suffix.
- */
-pub (codec: BinaryCodec[T]) decode_prefix(payload: BitString): Result[{T, BitString}, BinaryDecodeError] ->
-    let decoder = codec.decoder;
-    decoder(payload).
-
-/**
- * Constructs exact logical bits from a value accepted by the explicit codec.
- */
-pub (codec: BinaryCodec[T]) construct(value: T): Result[BitString, BinaryConstructError] ->
-    let encoder = codec.encoder;
-    encoder(value).
+        /**
+         * Encodes repeated values without discarding element failures.
+         */
+        encode_repeated_values(
+            values: List[T],
+            encoded: BitString,
+        ): Result[BitString, BinaryConstructError] ->
+            case values {
+                [] -> Ok(encoded);
+                [value | rest] ->
+                    case construct(value) {
+                        Err(reason) -> Err(reason);
+                        Ok(bits) -> encode_repeated_values(rest, encoded.concat(bits))
+                    }
+            }.
+    }
+}.
 
 /**
  * Creates a checked unsigned integer codec with explicit width and endian.
@@ -1086,82 +1332,6 @@ pub rest_codec(): BinaryCodec[VmBytes] ->
     ).
 
 /**
- * Maps an explicit wire codec to a user type with checked operations both ways.
- */
-pub (wire: BinaryCodec[A]) mapped_codec[B](
-    decode: (A) -> Result[B, BinaryDecodeError],
-    encode: (B) -> Result[A, BinaryConstructError],
-): BinaryCodec[B] ->
-    BinaryCodec(
-        (payload: BitString) ->
-            case wire.decode_prefix(payload) {
-                Err(reason) -> Err(reason);
-                Ok({value, remaining}) ->
-                    case decode(value) {
-                        Err(reason) -> Err(reason);
-                        Ok(mapped) -> Ok({mapped, remaining})
-                    }
-            },
-        (value: B) ->
-            case encode(value) {
-                Err(reason) -> Err(reason);
-                Ok(mapped) -> wire.construct(mapped)
-            },
-    ).
-
-/**
- * Composes two explicitly typed codecs in wire order without padding.
- */
-pub (first: BinaryCodec[A]) pair_codec[B](second: BinaryCodec[B]): BinaryCodec[{A, B}] ->
-    first.dependent_codec((_value: A) -> second).
-
-/**
- * Selects the second codec explicitly from the first value, in both directions.
- */
-pub (first: BinaryCodec[A]) dependent_codec[B](next: (A) -> BinaryCodec[B]): BinaryCodec[{A, B}] ->
-    BinaryCodec(
-        (payload: BitString) ->
-            case first.decode_prefix(payload) {
-                Err(reason) -> Err(reason);
-                Ok({left, remaining}) ->
-                    case next(left).decode_prefix(remaining) {
-                        Err(reason) -> Err(reason);
-                        Ok({right, suffix}) -> Ok({{left, right}, suffix})
-                    }
-            },
-        (value: {A, B}) ->
-            case value {
-                {left, right} ->
-                    case first.construct(left) {
-                        Err(reason) -> Err(reason);
-                        Ok(prefix) ->
-                            case next(left).construct(right) {
-                                Err(reason) -> Err(reason);
-                                Ok(suffix) -> Ok(prefix.concat(suffix))
-                            }
-                    }
-            },
-    ).
-
-/**
- * Repeats a typed record codec with an explicit count and resource bound.
- */
-pub (item: BinaryCodec[T]) repeated_codec(count: Int, maximum: Int): BinaryCodec[List[T]] ->
-    BinaryCodec(
-        (payload: BitString) ->
-            if {
-                count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
-                _ -> decode_repeated_values(item, count, payload, List[T]())
-            },
-        (values: List[T]) ->
-            if {
-                count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
-                List.length(values) != count -> Err(InvalidWidth);
-                _ -> encode_repeated_values(item, values, empty_codec_bits())
-            },
-    ).
-
-/**
  * Wraps an explicit protocol shape for composition and checked user-type mapping.
  */
 pub (shape: ProtocolShape) protocol_codec(): BinaryCodec[DecodedProtocol] ->
@@ -1222,42 +1392,6 @@ empty_codec_bits(): BitString ->
     BitString.from_bytes(Bytes.from_list([]), 0).
 
 /**
- * Decodes a bounded sequence into an owner-local list accumulator.
- */
-decode_repeated_values[T](
-    item: BinaryCodec[T],
-    count: Int,
-    payload: BitString,
-    values: List[T],
-): Result[{List[T], BitString}, BinaryDecodeError] ->
-    if {
-        count == 0 -> Ok({values, payload});
-        _ -> case item.decode_prefix(payload) {
-            Err(reason) -> Err(reason);
-            Ok({value, remaining}) ->
-                let _pushed = values.push(value);
-                decode_repeated_values(item, count - 1, remaining, values)
-        }
-    }.
-
-/**
- * Encodes repeated values without discarding element failures.
- */
-encode_repeated_values[T](
-    item: BinaryCodec[T],
-    values: List[T],
-    encoded: BitString,
-): Result[BitString, BinaryConstructError] ->
-    case values {
-        [] -> Ok(encoded);
-        [value | rest] ->
-            case item.construct(value) {
-                Err(reason) -> Err(reason);
-                Ok(bits) -> encode_repeated_values(item, rest, encoded.concat(bits))
-            }
-    }.
-
-/**
  * Checks integer range before calling the VM's bit constructors.
  */
 encode_integer_bits(
@@ -1312,20 +1446,6 @@ decode_integer_bits(
     }.
 
 /**
- * Composes validated header and body protocol shapes.
- *
- * Input: one fixed header shape and one body shape using the same endian policy.
- * Output: a validated shape whose fields preserve header-then-body order.
- * Transformation: copies inert descriptor metadata only; no payload is decoded
- * or constructed at runtime.
- */
-pub (header: ProtocolShape) compose_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
-    case header.validate_protocol_shape() {
-        Err(reason) -> Err(reason.binary_construct_error());
-        Ok(_header) -> header.compose_valid_header_body(body)
-    }.
-
-/**
  * Splits a VM byte frame into a fixed header and remaining body.
  *
  * Input: one VM-owned byte frame and the required header length in bytes.
@@ -1348,22 +1468,6 @@ pub split_header_body(
                 payload.slice(header_length, payload_length - header_length),
             },
         )
-    }.
-
-/**
- * Splits the fixed prefix described by a protocol shape from its body.
- *
- * Input: one validated protocol shape and one VM-owned byte frame.
- * Output: `Ok({header, body})` at the descriptor-derived byte boundary, or a
- * typed shape, alignment, or truncation error.
- * Transformation: totals ordered fixed segments in bits, stops before a
- * counted or terminal rest segment, requires byte alignment, and delegates
- * slicing to the canonical checked byte splitter.
- */
-pub (shape: ProtocolShape) split_protocol_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
-    case shape.validate_protocol_shape() {
-        Err(reason) -> Err(reason);
-        Ok(validated) -> split_protocol_header_fields(validated.fields, 0, payload)
     }.
 
 /**
@@ -1425,34 +1529,6 @@ pub protocol_shape_fixed_bits(fields: List[ProtocolField], total: Int): Int ->
                     }
             }
     }.
-
-/**
- * Validates the body and enforces shape-composition invariants.
- */
-pub (header: ProtocolShape) compose_valid_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
-    case body.validate_protocol_shape() {
-        Err(reason) -> Err(reason.binary_construct_error());
-        Ok(_body) ->
-            if {
-                header.terminal_rest -> Err(RestNotTerminal);
-                header.endian != body.endian -> Err(UnknownDescriptor);
-                _ -> Ok(header.composed_protocol_shape(body))
-            }
-    }.
-
-/**
- * Builds one composed descriptor after both input shapes are validated.
- */
-pub (header: ProtocolShape) composed_protocol_shape(body: ProtocolShape): ProtocolShape ->
-    let fields = List[ProtocolField]();
-    compose_protocol_header_fields(
-        header.fields,
-        body.fields,
-        fields,
-        header.name + "_" + body.name,
-        header.endian,
-        body.terminal_rest,
-    ).
 
 /**
  * Copies header fields before tail-calling the body-field continuation.
@@ -1524,40 +1600,6 @@ pub (reason: BinaryDecodeError) binary_construct_error(): BinaryConstructError -
         UnknownShape -> UnknownShape;
         UnsupportedTarget -> UnsupportedTarget;
         UnsupportedRuntime -> UnsupportedRuntime
-    }.
-
-/**
- * Decodes the fixed byte boundary of a protocol frame.
- *
- * Input: one validated protocol shape and one VM-owned byte frame.
- * Output: the descriptor-selected fixed header bytes and remaining body bytes.
- * Transformation: delegates to the canonical protocol-header splitter when
- * callers need the original encoded header rather than decoded field values.
- */
-pub (shape: ProtocolShape) decode_fixed_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
-    shape.split_protocol_header(payload).
-
-/**
- * Decodes descriptor-directed scalar fields and returns the remaining body.
- *
- * Input: one validated protocol shape and one VM-owned byte payload.
- * Output: ordered named integer, bitstring, and byte field values plus the
- * immutable terminal body.
- * Transformation: walks fields in declaration order, applies the shape's
- * endian policy to integer descriptors, resolves explicit count dependencies,
- * slices byte and bit descriptors, and preserves a byte-aligned suffix.
- */
-pub (shape: ProtocolShape) decode_prefixed_body(payload: VmBytes): Result[DecodedProtocol, BinaryDecodeError] ->
-    case shape.validate_protocol_shape() {
-        Err(reason) -> Err(reason);
-        Ok(validated) ->
-            decode_protocol_fields(
-                validated.fields,
-                validated.endian,
-                payload,
-                0,
-                List[DecodedField](),
-            )
     }.
 
 /**
@@ -1734,44 +1776,6 @@ pub decode_protocol_tail(
         byte_offset * 8 != bit_offset -> Err(InvalidAlignment);
         byte_offset > payload.length() -> Err(TruncatedPayload);
         _ -> Ok(decoded_protocol(decoded, payload.slice(byte_offset, payload.length() - byte_offset)))
-    }.
-
-/**
- * Encodes every fixed or counted protocol field and the declared terminal body.
- *
- * Input: one protocol shape and its typed decoded values.
- * Output: an immutable VM-owned byte frame or a typed construction error.
- * Transformation: validates the complete shape and field set, packs integer
- * segments under the shape endian policy, preserves fixed bytes, and appends
- * the body only when the shape declares terminal `Rest`. Counted segments must
- * match their explicitly supplied integer length and maximum bound.
- */
-pub (shape: ProtocolShape) encode_exact(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
-    shape.encode_protocol(value, true).
-
-/**
- * Encodes only the fixed prefix of a protocol shape.
- *
- * Input: one protocol shape and its typed decoded values.
- * Output: the immutable header before the first counted or terminal Rest field.
- * Transformation: applies the same checked field packing as `encode_exact`
- * while deliberately omitting the decoded protocol body.
- */
-pub (shape: ProtocolShape) encode_prefix(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
-    shape.encode_protocol(value, false).
-
-/**
- * Validates one shape and starts its owner-local bitstring accumulator.
- */
-pub (shape: ProtocolShape) encode_protocol(
-    value: DecodedProtocol,
-    include_rest: Bool,
-): Result[VmBytes, BinaryConstructError] ->
-    case shape.validate_protocol_shape() {
-        Err(reason) -> Err(reason.binary_construct_error());
-        Ok(validated) ->
-            let empty = BitString.from_bytes(Bytes.from_list([]), 0);
-            encode_protocol_fields(validated.fields, validated.endian, value, empty, include_rest)
     }.
 
 /**

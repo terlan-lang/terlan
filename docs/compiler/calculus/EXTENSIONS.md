@@ -93,6 +93,43 @@ parameters and the result, then redirects the result's local read.
 identity. It establishes no general rule for packing an inhabited
 existential or opening a witness.
 
+**T-ExistsReturn.** At the result of an function with no receiver and
+an explicit return annotation, allow the following introduction.
+
+```text
+Δ(H) = exists α. F[α]        Δ(F) = struct F[β : *] { … }
+Κ ⊢ τ : *                    Γ ; Δ ; Κ ; C ⊢ e : F[τ]
+────────────────────────────────────────────────────────────
+Γ ; Δ ; Κ ; C ⊢ return e ⇐ H
+```
+
+Here `return` names the result boundary of the body. H is a non-opaque
+alias with no parameters. Its body binds one variable, used directly
+as the single argument of a simple struct name. Resolve F in the alias's module
+and compare the defining module and declaration with those of the
+checked expression. Require a complete type argument, even when the
+runtime record carries no type tags for it. A missing argument, a
+constant in place of α or a second struct of the same name fails this
+rule. Ordinary result compatibility still admits H itself.
+
+Evaluate e once and keep the record and its fields unchanged. The
+caller sees H. It can pass the value on, store it in an H field and
+read independent fields of the enclosing record. There is no operation
+here to project a field of F through H or recover F[Int], even in the
+alias's module. Packing does not extend argument compatibility, field
+initialization, branch unification or conversion inside another type.
+This is a rule for static typing. It makes no claim about hiding the
+runtime representation from the VM.
+
+[Lowering](../../../compiler/frontend/src/frontend/lowering/Lowering.terl)
+keeps the result family across a suspended body. It lets the arms infer
+one type before [checking the witness](../../../compiler/frontend/src/frontend/lowering/RuntimeTypes.terl).
+[ExistentialTest](../../../compiler/frontend/tests/frontend/runtime/ExistentialTest.terl)
+checks the resulting payload after execution and image replay, distinguishes
+same-named declarations in different modules and checks the failing
+expressions for witness escape. These tests cover reachable bodies. They
+do not establish a general representation-independence theorem.
+
 ## Arrays and widths
 
 **K-ConstWidth and T-Array.** Apply the [built-in array rules](../TERLAN_CORE_TYPING_SPEC.md#arrays-and-width-parameters-k-constwidth-t-array-t-arrayread)

@@ -1,8 +1,30 @@
-import std.collections.Set.
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.io.{Directory, File}.
+import std.vm.Execution.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.Launch.
+import vm.runtime.TemporaryRoot.{TemporaryRoot, release}.
 
 module vm.FilePermissionTest.
+
+@test
+pub cleanup_requires_the_original_directory_identity(): Bool ->
+    when { true <- Execution.supports_isolation() } else { _ -> true };
+    when { Ok(path) <- Directory.create_temporary("lease-") } else { _ -> false };
+    let intact = case Directory.entry_info(path) {
+        Ok(info) ->
+            let roots = Map[String, TemporaryRoot]();
+            let _wrong_inode = roots.put(path, TemporaryRoot("lease-", info.device, -1));
+            let _first = release(roots.iterator());
+            let _wrong_device = roots.put(path, TemporaryRoot("lease-", -1, info.inode));
+            let _second = release(roots.iterator());
+            File.exists(path);
+        _ -> false
+    };
+    let removed = Directory.remove_all(path);
+    intact and removed == Ok(Unit).
 
 @test
 pub arguments_and_profiling_do_not_grant_access(): Bool ->
@@ -28,3 +50,97 @@ pub permissions_are_exact_and_immutable_across_launches(): Bool ->
         and not second.allows(FilePermission.METADATA, "workspace/input")
         and not second.allows(FilePermission.REMOVE_TREE, "workspace")
         and not second.allows(FilePermission.CREATE, "workspace/input").
+
+@test
+pub temporary_deletion_requires_the_original_live_root_and_exact_leaf(): Bool ->
+    let roots = Map[String, TemporaryRoot]();
+    let _root = roots.put("work/a", TemporaryRoot("logs-", 1, 2));
+    let _other = roots.put("work/b", TemporaryRoot("logs-", 1, 2));
+    let bound = Map[String, String]();
+    let grants = Set[{FilePermission, String}]();
+    let _grant = grants.add({FilePermission.TEMPORARY_DELETE, "logs-/δ"});
+    let launch = Launch([], grants);
+    let path = "work/a/δ";
+    when {
+        true <- launch.bind_deletion(bound, "logs-") and not launch.bind_deletion(bound, "log");
+        false <- launch.temporary_delete(roots, bound, path);
+        false <- launch.temporary("logs-") or launch.publish(roots, path) or launch.store(roots, path)
+    } else { _ -> false };
+    let _claim = bound.put("logs-", "work/a");
+    let matched = launch.temporary_delete(roots, bound, path);
+    let _removed = roots.remove("work/a");
+    matched and not launch.bind_deletion(bound, "logs-")
+        and not launch.temporary_delete(roots, bound, path)
+        and not launch.temporary_delete(roots, bound, "work/b/δ").
+
+@test
+pub malformed_deletion_grants_never_name_a_file(): Bool ->
+    let grants = Set[{FilePermission, String}]();
+    let _traversal = grants.add({FilePermission.TEMPORARY_DELETE, "log-/../other"});
+    let _nested = grants.add({FilePermission.TEMPORARY_DELETE, "log-/nested/old"});
+    let _dot = grants.add({FilePermission.TEMPORARY_DELETE, "log-/."});
+    let _empty = grants.add({FilePermission.TEMPORARY_DELETE, "log-/"});
+    let launch = Launch([], grants);
+    let roots = Map[String, TemporaryRoot]();
+    let _root = roots.put("work", TemporaryRoot("log-", 1, 2));
+    let bound = Map[String, String]();
+    let _claim = bound.put("log-", "work");
+    not launch.temporary_delete(roots, bound, "work/../other")
+        and not launch.temporary_delete(roots, bound, "work/nested/old")
+        and not launch.temporary_delete(roots, bound, "work/.")
+        and not launch.temporary_delete(roots, bound, "work/").
+
+@test
+pub a_store_grant_remains_distinct_from_deletion_and_publication(): Bool ->
+    let roots = Map[String, TemporaryRoot]();
+    let _root = roots.put("private", TemporaryRoot("journal-", 1, 2));
+    let grants = Set[{FilePermission, String}]();
+    let _store = grants.add({FilePermission.TEMPORARY_STORE, "journal-/active"});
+    let launch = Launch([], grants);
+    launch.store(roots, "private/active") and not launch.store(roots, "private/other")
+        and not launch.store(roots, "private/../active") and not launch.publish(roots, "private/active")
+        and not launch.bind_deletion(Map[String, String](), "journal-").
+
+@test
+pub temporary_append_requires_an_exact_leaf_and_retains_the_original_identity(): Bool ->
+    let roots = Map[String, TemporaryRoot]();
+    let owner = TemporaryRoot("logs-", 13, 17);
+    let _root = roots.put("work/a", owner);
+    let grants = Set[{FilePermission, String}]();
+    let _leaf = grants.add({FilePermission.TEMPORARY_APPEND, "logs-/δ"});
+    let _dot = grants.add({FilePermission.TEMPORARY_APPEND, "logs-/."});
+    let _nested = grants.add({FilePermission.TEMPORARY_APPEND, "logs-/child/δ"});
+    let launch = Launch([], grants);
+    let path = "work/a/δ";
+    when {
+        true <- launch.append_parent(roots, path) == Some(owner);
+        None <- launch.append_parent(roots, "work/a/child/δ");
+        None <- launch.append_parent(roots, "work/a/.");
+        None <- launch.append_parent(roots, "work/ab/δ");
+        false <- launch.temporary("logs-") or launch.publish(roots, path) or launch.store(roots, path)
+            or launch.allows(FilePermission.WRITE, path) or launch.bind_deletion(Map[String, String](), "logs-")
+    } else { _ -> false };
+    let _removed = roots.remove("work/a");
+    launch.append_parent(roots, path) == None.
+
+@test
+pub a_directory_grant_only_resolves_a_direct_child_of_a_live_root(): Bool ->
+    let roots = Map[String, TemporaryRoot]();
+    let _root = roots.put("work/a", TemporaryRoot("logs-", 1, 2));
+    let _other = roots.put("work/ab", TemporaryRoot("other-", 1, 2));
+    let grants = Set[{FilePermission, String}]();
+    let _child = grants.add({FilePermission.TEMPORARY_DIRECTORY, "logs-/δ"});
+    let _nested = grants.add({FilePermission.TEMPORARY_DIRECTORY, "logs-/δ/nested"});
+    let _up = grants.add({FilePermission.TEMPORARY_DIRECTORY, "logs-/.."});
+    let launch = Launch([], grants);
+    let path = "work/a/δ";
+    when {
+        Some("work/a") <- launch.directory_parent(roots, path);
+        None <- launch.directory_parent(roots, "work/ab/δ");
+        None <- launch.directory_parent(roots, "work/a/..");
+        None <- launch.directory_parent(roots, "work/a/δ/nested");
+        None <- launch.directory_parent(roots, "work/a/other");
+        false <- launch.temporary("logs-") or launch.publish(roots, path) or launch.store(roots, path)
+    } else { _ -> false };
+    let _done = roots.remove("work/a");
+    launch.directory_parent(roots, path) == None.

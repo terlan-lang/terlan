@@ -15,49 +15,51 @@ import std.js.{PropertyKey}.
  */
 module std.js.Object.
 
-pub opaque type Object.
+pub opaque type Object {
+    impl {
+        /**
+         * The initial value of Object.prototype.constructor is the standard built-in Object constructor.
+         */
+        @compiler.intrinsic
+        pub constructor_(): std.js.Function.
 
-/**
- * The initial value of Object.prototype.constructor is the standard built-in Object constructor.
- */
-@compiler.intrinsic
-pub (receiver: Object) constructor_(): std.js.Function.
+        /**
+         * Returns a string representation of an object.
+         */
+        @compiler.intrinsic
+        pub to_string(): JsString.
 
-/**
- * Returns a string representation of an object.
- */
-@compiler.intrinsic
-pub (receiver: Object) to_string(): JsString.
+        /**
+         * Returns a date converted to a string using the current locale.
+         */
+        @compiler.intrinsic
+        pub to_locale_string(): JsString.
 
-/**
- * Returns a date converted to a string using the current locale.
- */
-@compiler.intrinsic
-pub (receiver: Object) to_locale_string(): JsString.
+        /**
+         * Returns the primitive value of the specified object.
+         */
+        @compiler.intrinsic
+        pub value_of(): Object.
 
-/**
- * Returns the primitive value of the specified object.
- */
-@compiler.intrinsic
-pub (receiver: Object) value_of(): Object.
+        /**
+         * Determines whether an object has a property with the specified name.
+         * @param v A property name.
+         */
+        @compiler.intrinsic
+        pub has_own_property(v: PropertyKey): Bool.
 
-/**
- * Determines whether an object has a property with the specified name.
- * @param v A property name.
- */
-@compiler.intrinsic
-pub (receiver: Object) has_own_property(v: PropertyKey): Bool.
+        /**
+         * Determines whether an object exists in another object's prototype chain.
+         * @param v Another object whose prototype chain is to be checked.
+         */
+        @compiler.intrinsic
+        pub is_prototype_of(v: Object): Bool.
 
-/**
- * Determines whether an object exists in another object's prototype chain.
- * @param v Another object whose prototype chain is to be checked.
- */
-@compiler.intrinsic
-pub (receiver: Object) is_prototype_of(v: Object): Bool.
-
-/**
- * Determines whether a specified property is enumerable.
- * @param v A property name.
- */
-@compiler.intrinsic
-pub (receiver: Object) property_is_enumerable(v: PropertyKey): Bool.
+        /**
+         * Determines whether a specified property is enumerable.
+         * @param v A property name.
+         */
+        @compiler.intrinsic
+        pub property_is_enumerable(v: PropertyKey): Bool.
+    }
+}.

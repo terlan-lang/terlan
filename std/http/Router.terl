@@ -1,9 +1,11 @@
 import std.collections.List.
-import std.core.String.
+import std.core.Option.{None, Some}.
+import std.core.{Option, String}.
 import std.http.Error.{HttpError}.
+import std.http.RoutePattern.{Match}.
 import std.http.Sse.{Endpoint as SseChannel, Handler as SseHandler}.
 import std.http.WebSocket.{Endpoint as WebSocketChannel, Handler as WebSocketHandler}.
-import std.http.{Error, Request, Response}.
+import std.http.{Error, Request, Response, RoutePattern}.
 
 /**
  * Portable HTTP router contract.
@@ -52,6 +54,293 @@ pub type RouterExecutionFailed.
  */
 pub struct Router {
     #entries: List[Entry] = [],
+
+    impl {
+        /**
+         * Lists mounted endpoints in registration order without executing their callbacks.
+         */
+        pub routes(): List[RouteInfo] ->
+            route_info(#entries).
+
+        /**
+         * Adds middleware to a router scope.
+         *
+         * Input: one `Router` and one middleware callback.
+         * Output: the updated `Router`.
+         * Transformation: retains a callback in declaration order for serving-boundary
+         * admission.
+         */
+        pub use(middleware: Middleware): Router ->
+            let offset = group_middleware(#entries, 0).length();
+            let entries = [scope_entry(entry, [middleware], [], offset, 0) | entry <- #entries];
+            Router {#entries: entries.concat([MiddlewareEntry(middleware)])}.
+
+        /**
+         * Adds response middleware to a router scope.
+         *
+         * Input: one `Router` and one response middleware callback.
+         * Output: the updated `Router`.
+         * Transformation: records post-processing that unwinds in reverse declaration
+         * order after a handler or short-circuit response is produced.
+         */
+        pub map_response(middleware: ResponseMiddleware): Router ->
+            let offset = group_response_middleware(#entries, 0).length();
+            let entries = [scope_entry(entry, [], [middleware], 0, offset) | entry <- #entries];
+            Router {#entries: entries.concat([ResponseMiddlewareEntry(middleware)])}.
+
+        /**
+         * An explicit HEAD route wins even when a GET pattern is more specific.
+         */
+        pub resolve(method: String, path: String): Option[Dispatch] ->
+            when { true <- RoutePattern.valid(path) } else { _ -> None };
+            let parts = RoutePattern.segments(path);
+            let selected = case select(#entries, method, parts, None) {
+                None where method == "HEAD" -> select(#entries, "GET", parts, None);
+                result -> result
+            };
+            case selected {
+                Some(route) -> case route.entry {
+                    RouteEntry(_, _, handler, before, after) ->
+                        Some(Dispatch(route.score.params, handler, before.#execute, after.#execute))
+                };
+                None -> default_route(#entries.reverse())
+            }.
+
+        pub recovery(): Option[(String) -> Response] ->
+            error_callback(#entries.reverse()).
+
+        append_entry(entry: Entry): Router ->
+            Router {#entries: #entries.concat([entry])}.
+
+        append_target(entry: Entry): Router ->
+            append_entry(
+                scope_entry(
+                    entry,
+                    group_middleware(#entries, 0),
+                    group_response_middleware(#entries, 0),
+                    0,
+                    0,
+                ),
+            ).
+
+        /**
+         * Builds a fresh endpoint for each admitted request; callbacks may capture it.
+         */
+        pub sse_with(pattern: String, handler: SseHandler): Router ->
+            append_target(
+                SseFactoryEntry(
+                    pattern,
+                    (request: Request) -> handler.endpoint(request),
+                    request_pipeline([]),
+                    response_pipeline([]),
+                ),
+            ).
+
+        /**
+         * Builds a fresh endpoint for each admitted WebSocket upgrade request.
+         */
+        pub websocket_with(pattern: String, handler: WebSocketHandler): Router ->
+            append_target(
+                WebSocketFactoryEntry(
+                    pattern,
+                    (request: Request) -> handler.endpoint(request),
+                    request_pipeline([]),
+                    response_pipeline([]),
+                ),
+            ).
+
+        route(method: String, pattern: String, handler: Handler): Router ->
+            append_target(RouteEntry(method, pattern, handler, request_pipeline([]), response_pipeline([]))).
+
+        /**
+         * Adds a `GET` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub get(pattern: String, handler: Handler): Router ->
+            route("GET", pattern, handler).
+
+        /**
+         * Adds a `POST` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub post(pattern: String, handler: Handler): Router ->
+            route("POST", pattern, handler).
+
+        /**
+         * Adds a `PUT` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub put(pattern: String, handler: Handler): Router ->
+            route("PUT", pattern, handler).
+
+        /**
+         * Adds a `PATCH` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub patch(pattern: String, handler: Handler): Router ->
+            route("PATCH", pattern, handler).
+
+        /**
+         * Adds a `DELETE` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub delete(pattern: String, handler: Handler): Router ->
+            route("DELETE", pattern, handler).
+
+        /**
+         * Adds a `HEAD` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub head(pattern: String, handler: Handler): Router ->
+            route("HEAD", pattern, handler).
+
+        /**
+         * Adds an `OPTIONS` route.
+         *
+         * Input: one `Router`, one route pattern, and one handler.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed route declaration without mutating the earlier
+         * router value.
+         */
+        pub options(pattern: String, handler: Handler): Router ->
+            route("OPTIONS", pattern, handler).
+
+        /**
+         * Adds a WebSocket channel route.
+         *
+         * Input: one `Router`, one route pattern, and one bounded channel endpoint
+         * plan.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed channel declaration while the serving runtime
+         * owns upgrade, frame, and session state.
+         */
+        pub websocket(pattern: String, endpoint: WebSocketEndpoint): Router ->
+            append_target(
+                WebSocketEntry(pattern, endpoint, request_pipeline([]), response_pipeline([])),
+            ).
+
+        /**
+         * Adds a server-sent event channel route.
+         *
+         * Input: one `Router`, one route pattern, and one bounded SSE endpoint plan.
+         * Output: the updated `Router`.
+         * Transformation: appends a typed channel declaration while the serving runtime
+         * owns event-stream state and scheduling.
+         */
+        pub sse(pattern: String, endpoint: SseEndpoint): Router ->
+            append_target(SseEntry(pattern, endpoint, request_pipeline([]), response_pipeline([]))).
+
+        /**
+         * Adds a fallback route.
+         *
+         * Input: one `Router` and one handler.
+         * Output: the updated `Router`.
+         * Transformation: records the catch-all handler used when no method-specific
+         * route matches the request.
+         */
+        pub fallback(handler: Handler): Router ->
+            append_target(FallbackEntry(handler, request_pipeline([]), response_pipeline([]))).
+
+        /**
+         * Adds a router-level error handler.
+         *
+         * Input: one `Router` and one error handler.
+         * Output: the updated `Router`.
+         * Transformation: adapts host failure messages into the public HttpError in
+         * source, then invokes the user's recovery callback.
+         */
+        pub error(handler: ErrorHandler): Router ->
+            append_entry(
+                ErrorEntry(
+                    (message: String) -> handler(HttpError(RouterExecutionFailed, message, 500)),
+                ),
+            ).
+
+        /**
+         * Configures bounded pending HTTP work for this router.
+         *
+         * Input: one `Router`, a closed overload policy, and a positive pending-work
+         * limit.
+         * Output: the updated `Router`.
+         * The served root router admits up to max_pending simultaneous requests.
+         * Reject returns 503 at capacity. Queue allows up to max_pending additional
+         * requests to wait in arrival order under their original deadline, then
+         * returns 503. Spill requires an overflow destination and is unsupported
+         * by source servers. A slot covers body ingestion through response handoff.
+         * Accepted streams use their own endpoint limits after handoff.
+         */
+        pub overload(policy: OverloadPolicy, max_pending: Int): Router ->
+            append_entry(OverloadEntry(policy, max_pending)).
+
+        /**
+         * Installs source lifecycle middleware for a root router.
+         *
+         * Input: one `Router` and one typed lifecycle callback.
+         * Output: the updated `Router`.
+         * Transformation: records a single callback that the VM invokes before
+         * policy-sensitive transitions and after non-vetoable cleanup transitions.
+         */
+        pub lifecycle(middleware: LifecycleMiddleware): Router ->
+            append_entry(LifecycleEntry(middleware)).
+
+        /**
+         * Install one root callback for a served generation. The host invokes it once
+         * after the last generation lease is released on reload or termination.
+         * Offline route inspection never invokes it. Use finite synchronous cleanup.
+         * Timer and mailbox waits are unsupported. Host I/O requires the trusted profile.
+         */
+        pub on_shutdown(callback: () -> Unit): Router ->
+            append_entry(ShutdownEntry(callback)).
+
+        /**
+         * Adds a nested route group.
+         *
+         * Input: one `Router`, one path prefix, and one group builder function.
+         * Output: the updated `Router`.
+         * Transformation: invokes the ordinary group-builder function once on an empty
+         * router and retains its declarations under the supplied path prefix.
+         */
+        pub group(prefix: String, configure: GroupBuilder): Router ->
+            let child = configure(Router());
+            let opened = append_entry(GroupStartEntry);
+            let entries = prefix_entries(prefix, child.#entries);
+            let fallbacks = group_fallbacks(prefix, child.#entries, 0);
+            let middleware = group_middleware(#entries, 0);
+            let response_middleware = group_response_middleware(#entries, 0);
+            let scoped = [scope_entry(entry, middleware, response_middleware, 0, 0) | entry <- entries.concat(fallbacks)];
+            let grouped = Router {#entries: opened.#entries.concat(scoped)};
+            let closed = grouped.append_entry(GroupEndEntry);
+            let inherited =
+                case scope_error(#entries, 0) {
+                    [] -> scope_error(child.#entries, 0);
+                    _ -> []
+                };
+            Router {#entries: closed.#entries.concat(inherited)}.
+    }
 }.
 
 /**
@@ -146,12 +435,6 @@ type Entry =
     | GroupStartEntry
     | GroupEndEntry.
 
-/**
- * Lists mounted endpoints in registration order without executing their callbacks.
- */
-pub (router: Router) routes(): List[RouteInfo] ->
-    route_info(router.#entries).
-
 route_info(entries: List[Entry]): List[RouteInfo] ->
     case entries {
         [] -> [];
@@ -167,21 +450,6 @@ route_info(entries: List[Entry]): List[RouteInfo] ->
             [RouteInfo(method = "WS", path = path) | route_info(rest)];
         [_ | rest] -> route_info(rest)
     }.
-
-append_entry(router: Router, entry: Entry): Router ->
-    Router {#entries: router.#entries.concat([entry])}.
-
-append_target(router: Router, entry: Entry): Router ->
-    append_entry(
-        router,
-        scope_entry(
-            entry,
-            group_middleware(router.#entries, 0),
-            group_response_middleware(router.#entries, 0),
-            0,
-            0,
-        ),
-    ).
 
 /**
  * OverloadPolicy selects the VM action when a router's pending-work bound is
@@ -375,34 +643,6 @@ pub type WebSocketEndpoint = WebSocketChannel.
 pub type SseEndpoint = SseChannel.
 
 /**
- * Builds a fresh endpoint for each admitted request; callbacks may capture it.
- */
-pub (router: Router) sse_with(pattern: String, handler: SseHandler): Router ->
-    append_target(
-        router,
-        SseFactoryEntry(
-            pattern,
-            (request: Request) -> handler.endpoint(request),
-            request_pipeline([]),
-            response_pipeline([]),
-        ),
-    ).
-
-/**
- * Builds a fresh endpoint for each admitted WebSocket upgrade request.
- */
-pub (router: Router) websocket_with(pattern: String, handler: WebSocketHandler): Router ->
-    append_target(
-        router,
-        WebSocketFactoryEntry(
-            pattern,
-            (request: Request) -> handler.endpoint(request),
-            request_pipeline([]),
-            response_pipeline([]),
-        ),
-    ).
-
-/**
  * ChannelEndpoint represents any VM-owned long-lived HTTP channel endpoint.
  *
  * Input: a route endpoint plan from a channel module such as
@@ -412,244 +652,6 @@ pub (router: Router) websocket_with(pattern: String, handler: WebSocketHandler):
  * stricter `websocket` and `sse` function signatures.
  */
 pub type ChannelEndpoint = WebSocketEndpoint | SseEndpoint.
-
-/**
- * Adds a `GET` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) get(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("GET", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a `POST` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) post(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("POST", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a `PUT` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) put(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("PUT", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a `PATCH` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) patch(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("PATCH", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a `DELETE` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) delete(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("DELETE", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a `HEAD` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) head(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("HEAD", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds an `OPTIONS` route.
- *
- * Input: one `Router`, one route pattern, and one handler.
- * Output: the updated `Router`.
- * Transformation: appends a typed route declaration without mutating the earlier
- * router value.
- */
-pub (router: Router) options(pattern: String, handler: Handler): Router ->
-    append_target(
-        router,
-        RouteEntry("OPTIONS", pattern, handler, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a WebSocket channel route.
- *
- * Input: one `Router`, one route pattern, and one bounded channel endpoint
- * plan.
- * Output: the updated `Router`.
- * Transformation: appends a typed channel declaration while the serving runtime
- * owns upgrade, frame, and session state.
- */
-pub (router: Router) websocket(pattern: String, endpoint: WebSocketEndpoint): Router ->
-    append_target(
-        router,
-        WebSocketEntry(pattern, endpoint, request_pipeline([]), response_pipeline([])),
-    ).
-
-/**
- * Adds a server-sent event channel route.
- *
- * Input: one `Router`, one route pattern, and one bounded SSE endpoint plan.
- * Output: the updated `Router`.
- * Transformation: appends a typed channel declaration while the serving runtime
- * owns event-stream state and scheduling.
- */
-pub (router: Router) sse(pattern: String, endpoint: SseEndpoint): Router ->
-    append_target(router, SseEntry(pattern, endpoint, request_pipeline([]), response_pipeline([]))).
-
-/**
- * Adds middleware to a router scope.
- *
- * Input: one `Router` and one middleware callback.
- * Output: the updated `Router`.
- * Transformation: retains a callback in declaration order for serving-boundary
- * admission.
- */
-pub (router: Router) use(middleware: Middleware): Router ->
-    let offset = group_middleware(router.#entries, 0).length();
-    let entries = [scope_entry(entry, [middleware], [], offset, 0) | entry <- router.#entries];
-    append_entry(Router {#entries: entries}, MiddlewareEntry(middleware)).
-
-/**
- * Adds response middleware to a router scope.
- *
- * Input: one `Router` and one response middleware callback.
- * Output: the updated `Router`.
- * Transformation: records post-processing that unwinds in reverse declaration
- * order after a handler or short-circuit response is produced.
- */
-pub (router: Router) map_response(middleware: ResponseMiddleware): Router ->
-    let offset = group_response_middleware(router.#entries, 0).length();
-    let entries = [scope_entry(entry, [], [middleware], 0, offset) | entry <- router.#entries];
-    append_entry(Router {#entries: entries}, ResponseMiddlewareEntry(middleware)).
-
-/**
- * Adds a fallback route.
- *
- * Input: one `Router` and one handler.
- * Output: the updated `Router`.
- * Transformation: records the catch-all handler used when no method-specific
- * route matches the request.
- */
-pub (router: Router) fallback(handler: Handler): Router ->
-    append_target(router, FallbackEntry(handler, request_pipeline([]), response_pipeline([]))).
-
-/**
- * Adds a router-level error handler.
- *
- * Input: one `Router` and one error handler.
- * Output: the updated `Router`.
- * Transformation: adapts host failure messages into the public HttpError in
- * source, then invokes the user's recovery callback.
- */
-pub (router: Router) error(handler: ErrorHandler): Router ->
-    append_entry(
-        router,
-        ErrorEntry(
-            (message: String) -> handler(HttpError(RouterExecutionFailed, message, 500)),
-        ),
-    ).
-
-/**
- * Configures bounded pending HTTP work for this router.
- *
- * Input: one `Router`, a closed overload policy, and a positive pending-work
- * limit.
- * Output: the updated `Router`.
- * The served root router admits up to max_pending simultaneous requests.
- * Reject returns 503 at capacity. Queue allows up to max_pending additional
- * requests to wait in arrival order under their original deadline, then
- * returns 503. Spill requires an overflow destination and is unsupported
- * by source servers. A slot covers body ingestion through response handoff.
- * Accepted streams use their own endpoint limits after handoff.
- */
-pub (router: Router) overload(policy: OverloadPolicy, max_pending: Int): Router ->
-    append_entry(router, OverloadEntry(policy, max_pending)).
-
-/**
- * Installs source lifecycle middleware for a root router.
- *
- * Input: one `Router` and one typed lifecycle callback.
- * Output: the updated `Router`.
- * Transformation: records a single callback that the VM invokes before
- * policy-sensitive transitions and after non-vetoable cleanup transitions.
- */
-pub (router: Router) lifecycle(middleware: LifecycleMiddleware): Router ->
-    append_entry(router, LifecycleEntry(middleware)).
-
-/**
- * Install one root callback for a served generation. The host invokes it once
- * after the last generation lease is released on reload or termination.
- * Offline route inspection never invokes it. Use finite synchronous cleanup.
- * Timer and mailbox waits are unsupported. Host I/O requires the trusted profile.
- */
-pub (router: Router) on_shutdown(callback: () -> Unit): Router ->
-    append_entry(router, ShutdownEntry(callback)).
-
-/**
- * Adds a nested route group.
- *
- * Input: one `Router`, one path prefix, and one group builder function.
- * Output: the updated `Router`.
- * Transformation: invokes the ordinary group-builder function once on an empty
- * router and retains its declarations under the supplied path prefix.
- */
-pub (router: Router) group(prefix: String, configure: GroupBuilder): Router ->
-    let child = configure(Router());
-    let opened = append_entry(router, GroupStartEntry);
-    let entries = prefix_entries(prefix, child.#entries);
-    let fallbacks = group_fallbacks(prefix, child.#entries, 0);
-    let middleware = group_middleware(router.#entries, 0);
-    let response_middleware = group_response_middleware(router.#entries, 0);
-    let scoped = [scope_entry(entry, middleware, response_middleware, 0, 0) | entry <- entries.concat(fallbacks)];
-    let grouped = Router {#entries: opened.#entries.concat(scoped)};
-    let closed = append_entry(grouped, GroupEndEntry);
-    let inherited =
-        case scope_error(router.#entries, 0) {
-            [] -> scope_error(child.#entries, 0);
-            _ -> []
-        };
-    Router {#entries: closed.#entries.concat(inherited)}.
 
 scope_error(entries: List[Entry], depth: Int): List[Entry] ->
     case entries {
@@ -892,4 +894,48 @@ trim_group_start(value: String): String ->
     case value.starts_with("/") {
         true -> trim_group_start(value.utf8_slice(1, value.byte_size() - 1));
         false -> value
+    }.
+
+/**
+ * One selected HTTP target with the middleware composed by its groups.
+ */
+pub struct Dispatch {
+    params: List[{String, String}],
+    handler: Handler,
+    before: List[Middleware],
+    after: List[ResponseMiddleware],
+}.
+
+struct Selection {
+    score: Match,
+    entry: RouteEntry,
+}.
+
+select(entries: List[Entry], method: String, parts: List[String], best: Option[Selection]): Option[Selection] ->
+    case entries {
+        [] -> best;
+        [RouteEntry(verb, pattern, handler, before, after) | rest] where verb == method ->
+            let selected = case RoutePattern.resolve(pattern, parts) {
+                Some(score) -> case best {
+                    Some(previous) where not score.replaces(previous.score) -> best;
+                    _ -> Some(Selection(score, RouteEntry(verb, pattern, handler, before, after)))
+                };
+                None -> best
+            };
+            select(rest, method, parts, selected);
+        [_ | rest] -> select(rest, method, parts, best)
+    }.
+
+default_route(entries: List[Entry]): Option[Dispatch] ->
+    case entries {
+        [] -> None;
+        [FallbackEntry(handler, before, after) | _] -> Some(Dispatch([], handler, before.#execute, after.#execute));
+        [_ | rest] -> default_route(rest)
+    }.
+
+error_callback(entries: List[Entry]): Option[(String) -> Response] ->
+    case entries {
+        [] -> None;
+        [ErrorEntry(callback) | _] -> Some(callback);
+        [_ | rest] -> error_callback(rest)
     }.

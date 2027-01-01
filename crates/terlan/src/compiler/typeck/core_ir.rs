@@ -14,7 +14,6 @@ pub(crate) use visit::{visit_core_expr_children_mut, visit_core_expr_mut};
 pub use function_source::CoreFunctionSource;
 pub use intrinsics::{
     CoreEffectSet, CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic,
-    CoreRuntimeCapability,
 };
 pub use module::{
     CoreModule, CoreModuleMetadata, CoreSelectedFunctionImport, CoreTraitType,

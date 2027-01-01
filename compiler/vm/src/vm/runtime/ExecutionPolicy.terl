@@ -1,0 +1,122 @@
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{entry_bytes}.
+import vm.executable.Program.{entry_budget}.
+import vm.runtime.Remaining.
+
+/**
+ * Chosen by the host at entry. Images, launch arguments, continuations
+ * and nested programs cannot carry this decision to another invocation.
+ */
+module vm.runtime.ExecutionPolicy.
+
+pub type ExecutionPolicy: Int =
+    APPLICATION = 1  // Ordinary programs and each individual test.
+    | COMPILER = 2.  // One explicitly trusted compiler invocation.
+
+/**
+ * Use the full signed counter range for measurement during self-assembly.
+ * Only counter overflow can exhaust work or cumulative allocation. Live
+ * storage remains bounded by the host arena and its collector.
+ */
+pub counter_capacity(): Int -> 9_223_372_036_854_775_807.
+
+/**
+ * A host choice for one entry. Keep it separate from Launch so
+ * arguments, prepared fixtures and nested executions cannot inherit it.
+ */
+pub struct EntryLimits {
+    #steps: Int = 0,
+    #bytes: Int = 0,
+    #depth: Int = 0,
+}.
+
+application_limit(): Int -> 4_294_967_296.
+
+/**
+ * All supplied limits are positive, so zero denotes an omitted option.
+ * Parse each resource once, independently of option order. Only the host
+ * command parsers can set limits. Values never enter a portable image.
+ */
+pub parse_entry_limit(flag: String, text: String, previous: Option[EntryLimits] = None,
+    native_tests: Bool = false, vm_tests: Bool = false): Option[EntryLimits] ->
+    when {
+        false <- native_tests and vm_tests;
+        true <- text.byte_size() <= 11;
+        Some(n) <- Int.from_string(text);
+        true <- n > 0 and n.to_string() == text
+    } else { _ -> None };
+    let limits = case previous { Some(value) -> value; None -> EntryLimits {} };
+    // A long replay must opt in per resource. VM allocation is cumulative,
+    // independent of the live arena used by a native test process.
+    let work = if { native_tests or vm_tests -> 8_589_934_592; _ -> application_limit() };
+    let bytes = if { vm_tests -> 17_179_869_184; _ -> application_limit() };
+    case flag {
+        "--entry-fuel" where limits.#steps == 0 and n <= work -> Some(limits {#steps: n});
+        "--entry-bytes" where limits.#bytes == 0 and n <= bytes -> Some(limits {#bytes: n});
+        "--entry-depth" where limits.#depth == 0 and n <= 1024 -> Some(limits {#depth: n});
+        _ -> None
+    }.
+
+/** The saved runner parses options before it knows the entry kind.
+ * Check the decoded image before running even a single entry. */
+pub image_limits(limits: Option[EntryLimits], tests: Bool): Bool ->
+    case limits {
+        None -> true;
+        Some(entry) -> tests or (entry.#steps <= application_limit() and entry.#bytes <= application_limit())
+    }.
+
+/** The trusted compiler may lower its live arena for replay. This has
+ * no effect on work counters, cumulative VM charges or child launches. */
+pub host_bytes(limits: Option[EntryLimits]): Int ->
+    case limits {
+        Some(entry) where entry.#bytes > 0 -> entry.#bytes;
+        _ -> 768 * 1024 * 1024
+    }.
+
+/**
+ * Both host copying regions and the map index must fit signed offsets.
+ * Keep the boundary of the scratch region aligned to a complete slot.
+ * Ordinary applications have a separate work allowance and fixed arena.
+ */
+pub native_application_limits(limits: Option[EntryLimits], hosted: Bool): Bool ->
+    case limits {
+        None -> true;
+        Some(entry) where hosted -> entry.#steps == 0 and (entry.#depth > 0 or entry.#bytes > 0)
+            and host_bytes(limits) >= 268_435_456 and host_bytes(limits) <= host_bytes(None)
+            and host_bytes(limits) rem 16 == 0;
+        Some(entry) -> entry.#steps <= application_limit()
+            and (entry.#depth > 0 or entry.#steps > 0 or entry.#bytes > 0)
+            and (entry.#bytes == 0 or (entry.#bytes >= entry_bytes() and entry.#bytes <= 268_435_456))
+    }.
+
+/** Native test binaries only have per-case work counters. */
+pub native_test_limits(limits: Option[EntryLimits]): Bool ->
+    case limits {
+        None -> true;
+        Some(entry) -> entry.#steps > 0 and entry.#depth == 0 and entry.#bytes == 0
+    }.
+
+pub budget(policy: ExecutionPolicy, limits: Option[EntryLimits] = None): Remaining ->
+    case policy {
+        ExecutionPolicy.APPLICATION ->
+            let base = entry_budget();
+            when { Some(entry) <- limits } else { base };
+            let steps = if { entry.#steps > 0 -> entry.#steps; _ -> base.fuel };
+            let bytes = if { entry.#bytes > 0 -> entry.#bytes; _ -> base.bytes };
+            Remaining(steps, bytes);
+        ExecutionPolicy.COMPILER -> Remaining(counter_capacity(), counter_capacity())
+    }.
+
+/**
+ * Interpreter depth includes intermediate expressions. The compiler
+ * parses nested input using explicit VM continuations on the heap.
+ */
+pub depth(policy: ExecutionPolicy, limits: Option[EntryLimits] = None): Int ->
+    case policy {
+        ExecutionPolicy.APPLICATION -> case limits {
+            Some(entry) where entry.#depth > 0 -> entry.#depth;
+            _ -> 128
+        };
+        ExecutionPolicy.COMPILER -> 1024
+    }.

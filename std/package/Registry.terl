@@ -1,12 +1,17 @@
-import std.core.{Error, Result}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, String}.
+import std.data.json.Parser.{Parser}.
+import std.package.registry.Decode.
+import std.package.registry.Publication.{Publication, admissible}.
+import std.vm.ExecutionLimits.{entry_bytes, entry_fuel, slot_bytes}.
 
 /**
  * Strict public Terlan Registry protocol boundary.
  *
  * This module owns the exact signed publication-request decoder shared by
- * Terlan tooling and Terlan Registry services. Parsing and admission happen in
- * one native operation so services do not need to reconstruct security policy
- * with partial JSON projections.
+ * Terlan tooling and Terlan Registry services. Only admitted metadata
+ * reaches the projection exposed to a service.
  */
 module std.package.Registry.
 
@@ -99,6 +104,12 @@ pub struct PublishRequestProjection {
      * SHA-256 digest of the package provenance object.
      */
     provenance_sha256: String,
+
+    /**
+     * Relative object paths covered by the signed request.
+     */
+    archive_upload: String,
+    documentation_upload: String,
 }.
 
 /**
@@ -112,13 +123,43 @@ pub struct RegistryProtocolError includes Error {
     offset: Int,
 }.
 
+const InvalidJson = "registry.publish_json".
+const InvalidMetadata = "registry.publish_admission".
+
+projection(p: Publication): PublishRequestProjection ->
+    let {docs_digest, docs_size} = case p.documentation {
+        Some(archive) -> {archive.digest.value, archive.compressed};
+        None -> {"", 0}
+    };
+    let docs_upload = case p.docs_upload { Some(upload) -> upload; None -> "" };
+    PublishRequestProjection(p.publisher, p.request, p.name, p.version, p.repository, p.description, p.license,
+        p.archive.digest.value, p.archive.compressed, docs_digest, docs_size, p.compiler, p.requirement,
+        p.source.kind, p.source.value, p.source.verification, p.provenance.value, p.upload, docs_upload).
+
+column(text: String, offset: Int, count: Int): Int ->
+    if {
+        offset <= 0 or text.utf8_byte_at(offset - 1) == 10 -> count;
+        _ -> column(text, offset - 1, count + 1)
+    }.
+
+invalid(offset: Int): Result[PublishRequestProjection, RegistryProtocolError] ->
+    Err(RegistryProtocolError(InvalidJson, "Invalid version-one publication JSON.", offset)).
+
 /**
- * Strictly decodes and admits an exact version-one publication request.
- *
- * Unknown and duplicate fields are rejected by the compiler-owned public
- * protocol model. The shared Registry admission policy validates immutable
- * dependency identities, archive limits, artifact provenance, source
- * identity, compiler compatibility, and documentation-object consistency.
+ * Decode the exact signed payload before projecting it. Signature verification
+ * and checking the uploaded bytes against the inventory are separate steps.
  */
-@compiler.native
-pub parse_publish_request(text: String): Result[PublishRequestProjection, RegistryProtocolError].
+pub parse_publish_request(text: String): Result[PublishRequestProjection, RegistryProtocolError] ->
+    let size = text.byte_size();
+    when {
+        true <- size <= entry_fuel();
+        Ok(parsed) <- Parser(entry_fuel() - size, (entry_bytes() - size) div slot_bytes(), reject_duplicates = true).parse(text)
+    } else { _ -> invalid(0) };
+    when {
+        Some(node) <- parsed.value;
+        Some(publication) <- Decode.publication(node)
+    } else { _ -> invalid(column(text, parsed.offset, if { parsed.offset < size -> 1; _ -> 0 })) };
+    if {
+        publication.admissible() -> Ok(projection(publication));
+        _ -> Err(RegistryProtocolError(InvalidMetadata, "Publication metadata violates registry admission policy.", 0))
+    }.

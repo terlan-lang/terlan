@@ -1,5 +1,6 @@
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
+import std.system.Socket.
 import std.vm.Process.{Process}.
 import std.vm.Tcp.{TcpEndOfStream, TcpIoFailed, accept, close, close_listener, connect, listen, local_port, receive, send}.
 import std.vm.{Bytes, Message, Process, Timeout}.
@@ -94,3 +95,31 @@ pub cancellation_releases_a_listener_without_pending_io(): Bool ->
             _ <- replacement.close_listener();
             occupied and port > 0
     }.
+
+/**
+ * Possession of another actor's serial grants no access. An old serial
+ * must also stay invalid when the host reuses a descriptor.
+ */
+pub spawn_890(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    let serial = Socket.listen(0x7f000001, 0, 4);
+    _ <- parent.send(Message.wrap[Int](serial));
+    _ <- Process.receive[Process[Int]]();
+    _ <- Socket.close(serial);
+    Unit.
+
+@test
+pub socket_serials_cannot_cross_actors_or_be_closed_twice(): Bool ->
+    let child = Process.entry[Process[Int]](890).spawn();
+    _ <- child.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    let foreign = Process.receive[Int]().unwrap();
+    let denied = foreign > 0 and Socket.local_port(foreign) == -2 and Socket.close(foreign) == -2;
+    _ <- child.cancel();
+    _ <- Process.yield_now();
+    let first = Socket.listen(0x7f000001, 0, 4);
+    let closed = Socket.close(first);
+    let next = Socket.listen(0x7f000001, 0, 4);
+    let stale = Socket.close(first);
+    let port = Socket.local_port(next);
+    let finish = Socket.close(next);
+    denied and first > 0 and closed == 0 and stale == -2 and port > 0 and finish == 0.

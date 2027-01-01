@@ -19,7 +19,7 @@ checked=()
 check_image() {
     local label=$1 root=$2 diagnostic=${3:-} image=$tmp/$1.bin status=0
     local log=$tmp/$1-compiler
-    timeout 90s "$tools/RunImage" "$tools/compiler.bin" --allow-create "$image" -- \
+    timeout 90s "$tools/RunImage" --compiler-host "$tools/compiler.bin" --allow-create "$image" -- \
         --build-tests --std std "$image" "$root" >"$log" 2>&1 || status=$?
     if [[ -n $diagnostic ]]; then
         [[ $status == 80 && ! -e $image ]] || { cat "$log" >&2; exit 1; }

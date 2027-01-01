@@ -1,0 +1,73 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, Unit}.
+import std.data.Json.
+import std.db.Postgres.{Config, Connection, Pool, connect}.
+import std.system.Environment.
+
+module postgresprobe.Typed.
+
+struct Item {
+    id: Int,
+    title: String,
+    active: Bool,
+    note: Option[String],
+    doc: Json,
+}.
+
+const Stop = "rollback".
+const ColumnType = "postgres.column_type".
+const Title: String = "O'Neil; -- λ".
+
+items(pool: Pool, active: Bool): Result[List[Item], Error] ->
+    pool.sql[Item] {
+        SELECT doc, note, active, title, id FROM checklist WHERE active = ${active} ORDER BY id
+    }.
+
+lookup(pool: Pool, key: Int): Result[Option[{String, Int}], Error] ->
+    pool.sql[{String, Int}] {
+        SELECT title, id FROM checklist WHERE id = ${key} LIMIT 1
+    }.
+
+rename(tx: Connection, key: Int, title: String): Result[Int, Error] ->
+    tx.sql[Int] {
+        UPDATE checklist SET title = ${title} WHERE id = ${key}
+    }.
+
+locked(tx: Connection, key: Int): Result[List[{Int, String}], Error] ->
+    tx.sql[{Int, String}] {
+        SELECT id, title FROM checklist WHERE id = ${key} FOR UPDATE
+    }.
+
+edit(tx: Connection): Result[Unit, Error] ->
+    when {
+        Ok(1) <- rename(tx, 1, Title);
+        Ok([{1, value}]) <- locked(tx, 1);
+        true <- value == Title
+    } else { _ -> Err(Error(Stop, "Edit failed")) };
+    Ok(Unit).
+
+undo(tx: Connection): Result[Unit, Error] ->
+    when { Ok(1) <- rename(tx, 1, "changed") } else { _ -> Ok(Unit) };
+    Err(Error(Stop, "Cancel update")).
+
+pub main(): Bool ->
+    when {
+        Some(url) <- Environment.get("TEST_URL");
+        Ok(pool) <- connect(Config(url));
+        Ok(_) <- pool.batch_execute("CREATE TABLE checklist(id bigint NOT NULL, title text NOT NULL, active boolean NOT NULL, note text, doc jsonb NOT NULL); INSERT INTO checklist VALUES(1,'first',true,NULL,'1'),(2,'second',true,'memo','2')");
+        Ok(_) <- pool.transaction(edit);
+        Err(issue) <- pool.transaction(undo);
+        true <- issue.code == Stop;
+        Ok([first, second]) <- items(pool, true);
+        Ok([]) <- items(pool, false);
+        Ok(Some({name, 1})) <- lookup(pool, 1);
+        Ok(None) <- lookup(pool, 9);
+        Ok(_) <- pool.batch_execute("ALTER TABLE checklist ALTER COLUMN note TYPE bigint USING NULL::bigint");
+        Err(wrong) <- items(pool, true);
+        true <- wrong.code == ColumnType;
+        Ok(_) <- pool.execute("DROP TABLE checklist", [])
+    } else { _ -> false };
+    first.id == 1 and first.title == Title and first.active and first.note == None
+        and first.doc.as_int() == Ok(1) and second.note == Some("memo") and name == Title.

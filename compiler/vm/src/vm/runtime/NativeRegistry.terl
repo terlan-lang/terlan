@@ -1,0 +1,225 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Int, String}.
+import std.vm.Bytes.
+import vm.executable.NativeImport.{NativeBinding, NativeResult, linked}.
+import vm.runtime.NativeFrames.{Fragments, accept, frame_limit, frames, incomplete, wire_limit}.
+import vm.runtime.NativeGrant.{NativeGrant, Ownership, authorize, helper, namespace, shared}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{ChannelHost, Launch, NativeHandles, NativeReply, NativeRequest, NativeTransport}.
+
+/**
+ * A scheduler owns the live channels. Calls from the same actor share a
+ * worker for each package. A suspended task polls its own request without
+ * repeating effects, and other tasks wait for their turn on that channel.
+ */
+module vm.runtime.NativeRegistry.
+
+struct Pending {
+    task: Int,
+    request: Request,
+    serial: Int,
+    remaining: List[String],
+    input: Fragments = Fragments(),
+    cancelled: Bool = false,
+}.
+
+struct Worker {
+    channel: Int,
+    handles: NativeHandles = NativeHandles(),
+    pending: Option[Pending] = None,
+}.
+
+pub struct NativeRegistry {
+    #workers: Map[{Option[Int], String}, Worker] = Map[{Option[Int], String}, Worker](),
+    #next: Int = 1,
+    #host: ChannelHost = ChannelHost(),
+
+    impl {
+        /** Release workers at actor exit, cancellation and all terminal launch paths. */
+        pub retire(actor: Option[Int]): NativeRegistry ->
+            let workers = #workers;
+            when { false <- workers.is_empty() } else { _ -> NativeRegistry {#workers, #next, #host} };
+            let keep = workers.fold(workers, (live, entry) ->
+                let {key, worker} = entry;
+                let {owner, _} = key;
+                // Shared services outlive individual actors. Complete an in-flight
+                // exchange before the next caller can use the channel.
+                when { true <- actor == None or actor == owner } else {
+                    _ ->
+                        when {
+                            None <- owner;
+                            Some(pending) <- worker.pending;
+                            true <- Some(pending.request.actor) == actor
+                        } else { _ -> live };
+                        let dropped = pending {cancelled: true};
+                        let _changed = live.put(key, worker {pending: Some(dropped)});
+                        live
+                };
+                let _closed = #host.close(worker.channel);
+                let _removed = live.remove(key);
+                live);
+            NativeRegistry {#next, #host, #workers: keep}.
+
+        update(key: {Option[Int], String}, worker: Worker, serial: Int): NativeRegistry ->
+            let workers = #workers;
+            let _saved = workers.put(key, worker);
+            NativeRegistry {#host, #workers: workers, #next: serial}.
+
+        pub constructor(transport: Option[NativeTransport] = None) ->
+            NativeRegistry {#host: ChannelHost(transport)}.
+
+        /** Do not pass guest arguments, stdin or environment to the executable. */
+        open(grant: NativeGrant): Option[Worker] ->
+            let command = {wire_limit(), 60000, "", "", "", grant.helper().append("\u0000")};
+            let channel = #host.service(command, 65536, true);
+            if { channel > 0 -> Some(Worker(channel)); _ -> None }.
+
+        receive(worker: Worker, pending: Pending, sent: Int, result: {Int, Bytes})
+            : Result[Event, TrapCode] ->
+            let {event, bytes} = result;
+            let key = pending.request.key;
+            // Libraries may emit warnings while producing a perfectly valid reply.
+            // Charge stderr against the same exchange, but only stdout carries frames.
+            when { false <- event == 257 } else {
+                _ -> let next = update(key, worker {pending: Some(pending)}, #next);
+                Ok(Event(next, None, sent + bytes.length()))
+            };
+            when {
+                true <- event == 256 or (event == 258 and bytes.length() == 0)
+            } else {
+                _ where pending.input.incomplete() and (event == 259 or (event >= -1 and event <= 255)) ->
+                    Err(TrapCode.NATIVE_REPLY);
+                _ -> Err(TrapCode.NATIVE_WORKER)
+            };
+            when {
+                true <- pending.remaining.is_empty() or bytes.length() == 0;
+                Ok(chunk) <- bytes.to_utf8();
+                Some({input, reply}) <- pending.input.accept(pending.serial, chunk)
+            } else { _ -> Err(TrapCode.NATIVE_REPLY) };
+            let charged = sent + bytes.length();
+            when { Some(line) <- reply } else {
+                _ ->
+                    let waiting = worker {pending: Some(pending {input})};
+                    let next = update(key, waiting, #next);
+                    Ok(Event(next, None, charged))
+            };
+            let original = pending.request;
+            let binding = original.binding;
+            when {
+                Some(reply) <- NativeReply.decode(binding.#grant, binding.#call, worker.handles, original.actor, pending.serial,
+                    binding.#mode, original.args, line, #next)
+            } else { _ -> Err(TrapCode.NATIVE_REPLY) };
+            let ready = worker {pending: None, handles: reply.handles};
+            let next = update(key, ready, #next + reply.issued);
+            Ok(Event(next, Some(reply.value), charged, reply.slots)).
+
+        // A service refuses a frame before copying it if the previous staged
+        // write or buffered diagnostics have not drained. Poll once in that
+        // case and retain only the unsent frames. Never repeat an accepted send.
+        resume(worker: Worker, pending: Pending): Result[Event, TrapCode] ->
+            case pending.remaining {
+                [] -> receive(worker, pending, 0, #host.step(worker.channel, 0, false));
+                [head | more] ->
+                    let result = #host.send(worker.channel, head, false);
+                    case result {
+                        {-5, _} -> receive(worker, pending, 0, #host.step(worker.channel, 0, false));
+                        _ -> receive(worker, pending {remaining: more}, head.byte_size(), result)
+                    }
+            }.
+
+        pub request(actor: Int, task: Int, launch: Launch, call: NativeBinding, args: List[RuntimeValue])
+            : Result[Event, TrapCode] ->
+            when { Some(binding) <- admit(launch, call) } else { _ -> Err(TrapCode.NATIVE_ACCESS) };
+            invoke(actor, task, binding, args).
+
+        /**
+         * Poll the original invocation. Only its arguments may authorize a
+         * release, even if the resumed caller presents a different handle.
+         */
+        pub invoke(actor: Int, task: Int, binding: Admitted, args: List[RuntimeValue])
+            : Result[Event, TrapCode] ->
+            let owner = if { binding.#grant.shared() -> None; _ -> Some(actor) };
+            let key = {owner, binding.#grant.namespace()};
+            let current = #workers.get(key);
+            when { None <- current_pending(current) } else {
+                Some({worker, waiting}) -> if {
+                    waiting.cancelled -> case resume(worker, waiting) {
+                        Ok(event) -> Ok(event {value: None});
+                        Err(code) -> Err(code)
+                    };
+                    waiting.request.actor != actor or waiting.task != task -> Ok(Event(NativeRegistry {#workers, #next, #host}, None, 0));
+                    waiting.request.binding.#call != binding.#call -> Err(TrapCode.NATIVE_ARGUMENT);
+                    _ -> resume(worker, waiting)
+                }
+            };
+            let request = Request(actor, key, binding, args);
+            let handles = case current { Some(found) -> found.handles; None -> NativeHandles() };
+            let serial = #next;
+            when {
+                true <- serial < 9223372036854775807;
+                Some(message) <- NativeRequest.encode(binding.#call, actor, serial, handles, args);
+                limit <- case #host.transport { None -> frame_limit(); Some(service) -> service.max_write };
+                Some(lines) <- frames(serial, message, limit);
+                false <- lines.is_empty()
+            } else { _ -> Err(TrapCode.NATIVE_ARGUMENT) };
+            when { Some(worker) <- case current { Some(ready) -> Some(ready); None -> open(binding.#grant) } }
+            else { _ -> Err(TrapCode.NATIVE_WORKER) };
+            let pending = Pending(task, request, serial, lines);
+            let next = NativeRegistry {#workers, #host, #next: serial + 1};
+            case next.resume(worker, pending) {
+                Err(code) where current == None ->
+                    let _retired = #host.close(worker.channel);
+                    Err(code);
+                accepted -> accepted
+            }.
+    }
+}.
+
+pub struct Event {
+    registry: NativeRegistry,
+    value: Option[RuntimeValue],
+    bytes: Int,
+    slots: Int = 0,
+
+    impl {
+        /** Charge each worker exchange once, including polls without a response. */
+        pub fuel(): Int -> 1 + bytes div 64.
+    }
+}.
+
+/**
+ * A launch admits a full declaration once. Keep the capability and
+ * ownership policy together so a caller cannot change a release into
+ * an ordinary value operation between admission and dispatch.
+ */
+pub struct Admitted {
+    #grant: NativeGrant,
+    #call: NativeBinding,
+    #mode: Ownership,
+
+    impl {
+        pub result_tags(): Option[NativeResult] -> #call.result.
+    }
+}.
+
+pub admit(launch: Launch, call: NativeBinding): Option[Admitted] ->
+    when {
+        true <- call.linked();
+        Some(grant) <- launch.native_package(call.declaration.owner);
+        Some(mode) <- grant.authorize(call.declaration)
+    } else { _ -> None };
+    Some(Admitted(grant, call, mode)).
+
+struct Request {
+    actor: Int,
+    key: {Option[Int], String},
+    binding: Admitted,
+    args: List[RuntimeValue],
+}.
+
+current_pending(worker: Option[Worker]): Option[{Worker, Pending}] ->
+    when { Some(current) <- worker; Some(pending) <- current.pending } else { _ -> None };
+    Some({current, pending}).

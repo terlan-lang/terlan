@@ -14,13 +14,15 @@ import std.js.Dom.{CanvasRenderingContext2DSettings}.
  */
 module std.js.Dom.CanvasSettings.
 
-pub opaque type CanvasSettings.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getContextAttributes)
- */
-@compiler.intrinsic
-pub (receiver: CanvasSettings) get_context_attributes(): CanvasRenderingContext2DSettings.
+pub opaque type CanvasSettings {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getContextAttributes)
+         */
+        @compiler.intrinsic
+        pub get_context_attributes(): CanvasRenderingContext2DSettings.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

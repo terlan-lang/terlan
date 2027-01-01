@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AbstractWorkerEventMap.
 
-pub opaque type AbstractWorkerEventMap.
-
-@compiler.intrinsic
-pub (receiver: AbstractWorkerEventMap) error(): std.js.Dom.ErrorEvent.
+pub opaque type AbstractWorkerEventMap {
+    impl {
+        @compiler.intrinsic
+        pub error(): std.js.Dom.ErrorEvent.
+    }
+}.

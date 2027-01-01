@@ -1,0 +1,29 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{replay}.
+import frontend.fixtures.Library.{list_memory}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+module frontend.backend.MeasurementTest.
+
+/**
+ * A shared string occurs both directly and through the captured list.
+ * Also emit a standalone application whose arena has no collector.
+ */
+@test
+pub emitted_measurement_preserves_shared_closure_captures(): Bool ->
+    verify(list_memory(), (input) ->
+        let head = "import std.core.Memory. module app.Main. pub main(): Int -> ";
+        let fields = "let text = \"λ\"; let items = [text, text]; let read = () -> items; ";
+        let body = "Memory.retained_size({text, read}) - Memory.shallow_size(read).";
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(head + fields + body);
+            Some(result) <- replay(program);
+            Some(image) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64)
+        } else { _ -> false };
+        result.value == IntValue(66) and image.length() > 0).

@@ -12,13 +12,15 @@
  */
 module std.js.Dom.Pbkdf2Params.
 
-pub opaque type Pbkdf2Params.
+pub opaque type Pbkdf2Params {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-@compiler.intrinsic
-pub (receiver: Pbkdf2Params) hash(): std.js.Dom.HashAlgorithmIdentifier.
+        @compiler.intrinsic
+        pub iterations(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: Pbkdf2Params) iterations(): std.js.Number.JsNumber.
-
-@compiler.intrinsic
-pub (receiver: Pbkdf2Params) salt(): std.js.Dom.BufferSource.
+        @compiler.intrinsic
+        pub salt(): std.js.Dom.BufferSource.
+    }
+}.

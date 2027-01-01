@@ -3,21 +3,55 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.json.CodecIssue.{CodecIssue}.
-import std.data.json.JsonNode.{JsonInt, JsonNode}.
+import std.data.json.JsonNode.{JsonFloat, JsonInt, JsonNode, JsonText}.
 import std.data.json.{ObjectFields, Parser, Rendering}.
-import vm.executable.JsonOperand.
-import vm.executable.JsonRead.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{JsonOperand, JsonRead}.
 
 module vm.JsonParserTest.
+
+repeat_chunk(chunk: String, n: Int): String ->
+    if { n == 0 -> chunk; _ -> repeat_chunk(chunk + chunk, n - 1) }.
+
+/**
+ * Exercise the codec as guest source, including raw UTF-8 bytes and a
+ * surrogate pair next to a second escape. Offsets count bytes throughout.
+ */
+@test
+pub long_strings_decode_across_scalar_boundaries(): Bool ->
+    let spaces = repeat_chunk(" \r\n\t", 6);
+    let body = repeat_chunk("aé🐈", 6);
+    let source = spaces + "\"" + body + "\\uD83D\\uDC08\\n" + body + "\"" + spaces;
+    when {
+        Ok(parsed) <- Parser(0, 0).parse(source);
+        Some(JsonText(value)) <- parsed.value;
+        Ok(rendered) <- Rendering(4096, 4096).render(JsonText(value))
+    } else { _ -> false };
+    parsed.offset == source.byte_size() and parsed.remaining == Parser(0, 0)
+        and value == body + "🐈\n" + body
+        and rendered.text() == "\"" + body + "🐈\\n" + body + "\"".
+
+@test
+pub numeric_scanning_keeps_integral_precision_and_rejects_empty_components(): Bool ->
+    when {
+        Ok(exact) <- Parser(0, 0).parse("9007199254740993");
+        Some(JsonInt(n)) <- exact.value;
+        Ok(decimal) <- Parser(0, 0).parse("-12.50e+2");
+        Some(JsonFloat(x)) <- decimal.value;
+        Ok(fraction) <- Parser(0, 0).parse("1.");
+        Ok(exponent) <- Parser(0, 0).parse("1.0e-");
+        Ok(leading) <- Parser(0, 0).parse("01")
+    } else { _ -> false };
+    n == 9007199254740993 and x == -1250.0 and fraction.value == None
+        and exponent.value == None and leading.value == None and leading.offset == 1.
 
 @test
 pub projection_requires_a_json_owner(): Bool ->
     let read = JsonRead(Provider.ORDINARY, {1, 2});
     read.valid(Primitive.JSON_PARSE) and not (read {provider: Provider.INTEGER}).valid(Primitive.JSON_PARSE)
         and not (read {error: {1, 0}}).valid(Primitive.JSON_PARSE)
-        and Primitive.JSON_PARSE.json_arity() == Some(1).
+        and Primitive.json_arity(Primitive.JSON_PARSE) == Some(1).
 
 @test
 pub sorting_and_members_have_independent_limits(): Bool ->
@@ -34,6 +68,19 @@ pub sorting_and_members_have_independent_limits(): Bool ->
 
 nested(depth: Int, text: String): String ->
     if { depth == 0 -> text; _ -> nested(depth - 1, "[" + text + "]") }.
+
+@test
+pub strict_and_ordinary_json_charge_the_same_duplicate_sort(): Bool ->
+    let text = "{\"x\":1,\"\\u0078\":2}";
+    when {
+        Ok(ordinary) <- Parser(4, 4).parse(text);
+        Some(_) <- ordinary.value;
+        Ok(strict) <- Parser(4, 4, reject_duplicates = true).parse(text);
+        None <- strict.value;
+        Err(CodecIssue.FUEL) <- Parser(3, 4, reject_duplicates = true).parse(text)
+    } else { _ -> false };
+    strict.remaining == Parser(0, 0, reject_duplicates = true) and ordinary.remaining == Parser(0, 0)
+        and strict.offset == text.byte_size() - 1.
 
 @test
 pub nesting_has_a_fixed_boundary(): Bool ->

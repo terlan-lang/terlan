@@ -19,7 +19,6 @@ pub type Primitive: Int =
     | SET_CONTAINS = 17  // Check membership by value.
     | SET_ADD = 18       // Insert an element into the receiver.
     | SET_REMOVE = 19    // Remove an element from the receiver.
-    | SET_CLEAR = 20     // Reset the receiver to the empty set.
     | STRING_SIZE = 21   // Read the UTF-8 byte length.
     | STRING_BYTE = 22   // Read one checked byte, including continuation bytes.
     | STRING_SLICE = 23  // Copy a byte range between scalar boundaries.
@@ -77,7 +76,7 @@ pub type Primitive: Int =
     | SET_EXECUTABLE = 75 // Change a granted executable marker.
     | COPY_MANY = 76 // Copy files into granted destinations atomically.
     | REMOVE_TREE = 77 // Remove one explicitly granted subtree.
-    | TEXT_MANY = 78 // Read text records in caller order.
+    | RESERVED_78 = 78 // Keep the retired batch read slot unavailable for reuse.
     | TEXT_DIRECTORY = 79 // Read immediate text files in sorted order.
     | TEXT_TREE = 80 // Read text files with directory pruning.
     | TEXT_PAGE = 81 // Filter and page a tree before decoding text.
@@ -178,7 +177,7 @@ pub type Primitive: Int =
     | PROCESS_DEMONITOR = 176 // Consume an owned monitor.
     | MONITOR_ID = 177 // Read an owned correlation number.
     | PROCESS_CANCEL = 178 // Terminate a peer and discard its suspended work.
-    | EXIT_REASON = 179 // Validate a positive application exit code.
+    | POSITIVE_DESCRIPTOR = 179 // Validate an application exit code or resource kind.
     | MESSAGE_POLL = 180 // Reserve a reply from the monitored peer only.
     | MESSAGE_RELEASE = 181 // Release a rejected reply without reordering it.
     | CHILD_START = 182 // Register and start one supervised actor.
@@ -197,52 +196,117 @@ pub type Primitive: Int =
     | BYTES_DIGEST = 195 // Produce the SHA-256 of one byte view.
     | JSON_INPUT = 196 // Open one checked native operand into its typed variant.
     | JSON_CELL = 197 // Give a native root a stable execution-local identity.
+    | ENTRY_INFO = 198 // Read metadata without following the final symbolic link.
+    | CREATE_NEW_DIRECTORY = 199 // Create exactly one new directory without replacing an entry.
+    | REQUEST_RUN = 200 // Run a closure in an owned actor and await its terminal value.
+    | REQUEST_IDENTITY = 201 // Read the active request snapshot and current actor ID.
+    | ENTROPY = 202 // Request one bounded byte buffer from the operating system.
+    | MONITOR_FAILURE = 203 // Read a typed exit cause from an owned monitor.
+    | DIGEST_BENEATH = 204 // Hash a file opened below a pinned directory.
+    | APPEND_BENEATH = 205 // Extend a checkpoint with raw file bytes below a pinned directory.
+    | SCAN_FILE = 206 // Hash and match literal byte fragments in a single pass.
+    | SCAN_BENEATH = 207 // Scan a relative inventory entry without following links.
+    | CHILD_BATCH = 208 // Supervise a bounded set of concurrent child processes.
     | PIPE_OPEN = 209 // Start a process pipe owned by the invoking actor.
-    | PIPE_STEP = 210. // Release input, take one bounded event or close the pipe.
+    | PIPE_STEP = 210 // Release input, take one bounded event or close the pipe.
+    | PIPE_SEND = 211 // Append the next request and take one bounded event.
+    | INPUT_LINE = 212 // Read a bounded byte line from application stdin.
+    | PIPE_WAIT = 213 // Release input once and wait through idle pipe polls.
+    | PIPE_SERVICE = 214 // Open the configured provider with per-request bounds.
+    | PROCESS_TRY_SEND = 215 // Admit a message only below a typed mailbox limit.
+    | PROCESS_CAPACITY = 216 // Set the current actor's typed mailbox limit.
+    | REFERENCE_OPEN = 217 // Issue an actor-owned reference on a typed channel.
+    | ALIAS_SEND = 218 // Check a reply address and deliver in the same scheduler turn.
+    | REFERENCE_REVOKE = 219 // Revoke a live reference on behalf of its owner.
+    | NATIVE_CALL = 220 // Invoke a package declaration using an exact launch grant.
+    | SCALAR_TRAP = 221 // Reject an invalid Unicode scalar or encoding.
+    | PROCESS_SPAWN_DETACHED = 222 // Start a child outside the caller's request lifetime.
+    | PROCESS_SCHEDULE = 223 // Reclassify the current actor and yield its turn.
+    | PORT_OPEN = 224 // Start a binary child stream owned by this actor.
+    | PORT_READ = 225 // Poll stdout for one bounded chunk.
+    | PORT_WRITE = 226 // Send a byte prefix without blocking the actor.
+    | CHILD_OBSERVE = 227 // Capture with measured supervisor ownership and timing.
+    | PROCESS_SPAWN_OWNED = 228 // Retire the child with its immediate parent.
+    | SEAL_VALUE = 229 // Preserve immutable data without exporting a live capability.
+    | ENCODE_TERM = 230 // Encode an admitted payload under its concrete layout and byte limit.
+    | TCP_LISTEN = 231 // Bind an IPv4 listener with a bounded backlog.
+    | TCP_PORT = 232 // Read the port assigned to a listener.
+    | TCP_ACCEPT = 233 // Poll one listener for an incoming stream.
+    | TCP_CONNECT = 234 // Begin one nonblocking IPv4 connection.
+    | TCP_CONNECTED = 235 // Check completion without retrying connect.
+    | TCP_WRITE = 236 // Send a byte prefix from the supplied offset.
+    | TCP_READ = 237 // Poll for a bounded chunk or EOF.
+    | TCP_CLOSE = 238 // Retire one owned socket or listener.
+    | PROCESS_FORK = 239 // Start a local actor with a checked closure and a typed reply address.
+    | APPEND_TEXT_CHECKED = 240. // Append below a directory of known device and inode.
+
+pub socket_arity(op: Primitive): Int ->
+    case op {
+        Primitive.TCP_LISTEN -> 3;
+        Primitive.TCP_WRITE -> 3;
+        Primitive.TCP_CONNECT -> 2;
+        Primitive.TCP_READ -> 2;
+        Primitive.TCP_PORT -> 1;
+        Primitive.TCP_ACCEPT -> 1;
+        Primitive.TCP_CONNECTED -> 1;
+        Primitive.TCP_CLOSE -> 1;
+        _ -> 0
+    }.
+
+pub spawns_actor(op: Primitive): Bool ->
+    op == Primitive.PROCESS_SPAWN or op == Primitive.PROCESS_SPAWN_DETACHED
+        or op == Primitive.PROCESS_SPAWN_OWNED or op == Primitive.PROCESS_FORK.
+
+pub delivery_status(op: Primitive): Bool ->
+    op == Primitive.PROCESS_TRY_SEND or op == Primitive.PROCESS_CAPACITY
+        or op == Primitive.ALIAS_SEND or op == Primitive.REFERENCE_REVOKE.
 
 /**
  * The compiler can fold a complete variadic constructor into its allocator.
  * Its target then names the source declaration for coverage only.
  */
-pub (op: Primitive) fused_constructor(): Bool ->
+pub fused_constructor(op: Primitive): Bool ->
     op == Primitive.MAP_ENTRIES or op == Primitive.SET_ITEMS.
 
-pub (op: Primitive) git_query(): Bool ->
+pub git_query(op: Primitive): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
 
-pub (op: Primitive) binary_input(): Bool ->
-    op == Primitive.READ_BYTES or op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or op == Primitive.EXTEND_DIGEST or op.git_query().
+pub extends_digest(op: Primitive): Bool ->
+    op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED or op == Primitive.APPEND_BENEATH.
 
-pub (op: Primitive) launch_lookup(): Bool ->
+pub binary_input(op: Primitive): Bool ->
+    op == Primitive.READ_BYTES or op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or extends_digest(op) or git_query(op).
+
+pub launch_lookup(op: Primitive): Bool ->
     op == Primitive.ENVIRONMENT_GET or op == Primitive.ARG_GET.
 
-pub (op: Primitive) host_text(): Bool ->
+pub host_text(op: Primitive): Bool ->
     op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE or op == Primitive.CURRENT_DIRECTORY.
 
-pub (op: Primitive) mailbox(): Bool ->
+pub mailbox(op: Primitive): Bool ->
     op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
 
-pub (op: Primitive) task(): Bool ->
+pub task(op: Primitive): Bool ->
     op == Primitive.TASK_DEFER or op == Primitive.TASK_SPAWN or op == Primitive.TASK_OBSERVE.
 
-pub (op: Primitive) measures_value(): Bool ->
+pub measures_value(op: Primitive): Bool ->
     op == Primitive.SHALLOW_SIZE or op == Primitive.RETAINED_SIZE.
 
 /**
  * The native codec returns None only when the operation exceeds a budget.
  * A syntax failure is a completed operation carrying the typed Err.
  */
-pub (op: Primitive) json_codec(): Bool ->
+pub json_codec(op: Primitive): Bool ->
     op == Primitive.JSON_ENCODE or op == Primitive.JSON_PARSE or op == Primitive.JSON_TEXT
         or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY.
 
-pub (op: Primitive) json_body(): Bool -> op.json_arity() != None.
+pub json_body(op: Primitive): Bool -> json_arity(op) != None.
 
-pub (op: Primitive) json_update(): Bool ->
+pub json_update(op: Primitive): Bool ->
     op == Primitive.JSON_SET or op == Primitive.JSON_EXTEND or op == Primitive.JSON_PUSH
         or op == Primitive.JSON_PUT or op == Primitive.JSON_REMOVE.
 
-pub (op: Primitive) json_arity(): Option[Int] ->
+pub json_arity(op: Primitive): Option[Int] ->
     case op {
         Primitive.JSON_NULL -> Some(0);
         Primitive.JSON_ENCODE -> Some(1);
@@ -272,85 +336,117 @@ pub (op: Primitive) json_arity(): Option[Int] ->
         _ -> None
     }.
 
-pub (op: Primitive) json_read(): Bool ->
+pub json_read(op: Primitive): Bool ->
     op == Primitive.JSON_GET or op == Primitive.JSON_AT or op == Primitive.JSON_SCALAR
         or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_PARSE
         or op == Primitive.JSON_FIELD_LENGTH or op == Primitive.JSON_KEYS.
 
-pub (op: Primitive) result_tags(): Bool ->
-    op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY
+pub result_tags(op: Primitive): Bool ->
+    json_read(op) or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY
         or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
 
-pub (op: Primitive) option_result(): Bool ->
+pub option_result(op: Primitive): Bool ->
     op == Primitive.CHILD_START or op == Primitive.CHILD_LOOKUP or op == Primitive.CHILD_SNAPSHOT or op == Primitive.CHILD_LOAD
         or op == Primitive.CHILD_BIND or op == Primitive.CHILD_READ_STATE
-        or op == Primitive.MAP_GET or op.launch_lookup() or op == Primitive.ISOLATE
+        or op == Primitive.REQUEST_RUN or op == Primitive.REQUEST_IDENTITY or op == Primitive.MONITOR_FAILURE
+        or op == Primitive.MAP_GET or launch_lookup(op) or op == Primitive.ISOLATE
+        or op == Primitive.ENTROPY or op == Primitive.INPUT_LINE
         or op == Primitive.FLOAT_PARSE or op == Primitive.FLOAT_TO_INT_EXACT.
 
-pub (op: Primitive) file_unit(): Bool ->
+pub file_unit(op: Primitive): Bool ->
     op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY
-        or op == Primitive.WRITE_BYTES or op == Primitive.REPLACE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT
+        or op == Primitive.WRITE_BYTES or op == Primitive.REPLACE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT or op == Primitive.APPEND_TEXT_CHECKED
         or op == Primitive.DELETE_FILE or op == Primitive.COPY_FILE or op == Primitive.COPY_MANY
-        or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK
+        or op == Primitive.CREATE_DIRECTORY or op == Primitive.CREATE_NEW_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK
         or op == Primitive.SET_TIMESTAMPS or op == Primitive.SET_EXECUTABLE.
 
 /**
  * Unit-returning filesystem operations carry a linked FileError binding.
  * Validate the same argument counts before encoding or replaying an image.
  */
-pub (op: Primitive) publication_arity(): Int ->
+pub publication_arity(op: Primitive): Int ->
     if {
+        op == Primitive.APPEND_TEXT_CHECKED -> 4;
         op == Primitive.SET_TIMESTAMPS -> 3;
         op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY or op == Primitive.COPY_MANY
-            or op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE -> 1;
+            or op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.CREATE_NEW_DIRECTORY or op == Primitive.REMOVE_TREE -> 1;
         _ -> 2
     }.
 
-pub (op: Primitive) file_record(): Bool ->
-    op == Primitive.FILE_DIGEST or op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
+pub scans_file(op: Primitive): Bool ->
+    op == Primitive.SCAN_FILE or op == Primitive.SCAN_BENEATH.
+
+pub file_digest(op: Primitive): Bool ->
+    op == Primitive.FILE_DIGEST or op == Primitive.DIGEST_BENEATH or scans_file(op).
+
+pub file_record(op: Primitive): Bool ->
+    op == Primitive.ENTRY_INFO or file_digest(op) or op == Primitive.TIMESTAMPS or op == Primitive.TEXT_DIRECTORY
         or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE.
 
-pub (op: Primitive) directory_listing(): Bool ->
+pub directory_listing(op: Primitive): Bool ->
     op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.FILES_EXCLUDING.
 
-pub (op: Primitive) file_result(): Bool ->
-    op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op.binary_input()
-        or op == Primitive.TEMPORARY_DIRECTORY or op.directory_listing()
+pub file_result(op: Primitive): Bool ->
+    file_unit(op) or file_record(op) or op == Primitive.READ_TEXT or binary_input(op)
+        or op == Primitive.TEMPORARY_DIRECTORY or directory_listing(op)
         or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
 
-pub (op: Primitive) console(): Bool ->
+pub console(op: Primitive): Bool ->
     op == Primitive.PRINT_LINE or op == Primitive.ERROR_LINE.
 
-pub (op: Primitive) writes(): Bool ->
+pub opens_pipe(op: Primitive): Bool ->
+    op == Primitive.PIPE_OPEN or op == Primitive.PIPE_SERVICE or op == Primitive.PORT_OPEN.
+
+pub pipe(op: Primitive): Bool ->
+    opens_pipe(op) or op == Primitive.PIPE_STEP or op == Primitive.PIPE_SEND or op == Primitive.PIPE_WAIT
+        or op == Primitive.PORT_READ or op == Primitive.PORT_WRITE.
+
+pub captures_child(op: Primitive): Bool ->
+    op == Primitive.CHILD_CAPTURE or op == Primitive.CHILD_OBSERVE.
+
+pub writes(op: Primitive): Bool ->
     op == Primitive.MAP_PUT
-        or op == Primitive.SET_ADD or op == Primitive.SET_REMOVE or op == Primitive.SET_CLEAR.
+        or op == Primitive.SET_ADD or op == Primitive.SET_REMOVE.
+
+/**
+ * JSON projections inspect an existing snapshot. A subtree read produces
+ * an independent value. Parsing also uses the JSON read instruction format
+ * but creates a new document and has no pure contract.
+ */
+json_projection(op: Primitive): Bool ->
+    op == Primitive.JSON_IS_NULL or (json_read(op) and op != Primitive.JSON_PARSE).
 
 /**
  * Persistent collection updates only replace a local value. File operations
  * and clocks observe the world outside the caller's input snapshot.
  */
-pub (op: Primitive) observes_host(): Bool ->
-    op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS or op == Primitive.WAIT_NS
-        or op.host_text() or op.launch_lookup() or op == Primitive.CHILD_CAPTURE
-        or op == Primitive.PIPE_OPEN or op == Primitive.PIPE_STEP
+pub observes_host(op: Primitive): Bool ->
+    op == Primitive.ENTROPY or op == Primitive.INPUT_LINE or (json_body(op) and not json_projection(op))
+        or file_result(op) or console(op)
+        or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS or op == Primitive.WAIT_NS
+        or host_text(op) or launch_lookup(op) or captures_child(op) or op == Primitive.CHILD_BATCH
+        or pipe(op) or socket_arity(op) > 0
         or op == Primitive.ARG_COUNT or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
-        or op.supervised() or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SPAWN
-        or op == Primitive.PROCESS_SLEEP or op.selective() or op.lifecycle() or op == Primitive.MESSAGE_POLL
+        or op == Primitive.REQUEST_RUN or op == Primitive.REQUEST_IDENTITY
+        or supervised(op) or task(op) or mailbox(op) or op == Primitive.PROCESS_SEND or delivery_status(op)
+        or op == Primitive.REFERENCE_OPEN or spawns_actor(op)
+        or op == Primitive.PROCESS_SLEEP or op == Primitive.PROCESS_SCHEDULE or selective(op) or lifecycle(op) or op == Primitive.MESSAGE_POLL
         or op == Primitive.EXIT_FAILURE or op == Primitive.EXIT_CANCELLED or op == Primitive.YIELD_NOW.
 
-pub (op: Primitive) supervised(): Bool ->
+pub supervised(op: Primitive): Bool ->
     op == Primitive.CHILD_START or op == Primitive.CHILD_LOOKUP or op == Primitive.CHILD_STOP or op == Primitive.CHILD_SNAPSHOT
         or op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_LOAD
         or op == Primitive.CHILD_BIND or op == Primitive.CHILD_SAVE_STATE or op == Primitive.CHILD_READ_STATE.
 
-pub (op: Primitive) lifecycle(): Bool ->
+pub lifecycle(op: Primitive): Bool ->
     op == Primitive.PROCESS_LINK or op == Primitive.PROCESS_UNLINK or op == Primitive.PROCESS_CANCEL
-        or op == Primitive.PROCESS_MONITOR or op == Primitive.PROCESS_DEMONITOR or op == Primitive.MONITOR_ID.
+        or op == Primitive.PROCESS_MONITOR or op == Primitive.PROCESS_DEMONITOR or op == Primitive.MONITOR_ID
+        or op == Primitive.MONITOR_FAILURE.
 
-pub (op: Primitive) selective(): Bool ->
+pub selective(op: Primitive): Bool ->
     op == Primitive.MESSAGE_NEXT or op == Primitive.MESSAGE_INSPECT or op == Primitive.MESSAGE_ACCEPT or op == Primitive.MESSAGE_RELEASE.
 
-pub (op: Primitive) process_command(): Bool ->
-    op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SLEEP or op == Primitive.YIELD_NOW
+pub process_command(op: Primitive): Bool ->
+    op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_SLEEP or op == Primitive.PROCESS_SCHEDULE or op == Primitive.YIELD_NOW
         or op == Primitive.PROCESS_LINK or op == Primitive.PROCESS_CANCEL or op == Primitive.MESSAGE_RELEASE.

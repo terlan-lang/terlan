@@ -21,6 +21,20 @@ pub struct FileDigest {
 pub read(path: String, maximum_bytes: Int): Result[FileDigest, FileError].
 
 /**
+ * Resolve a relative path under an opened directory. The kernel enforces
+ * containment while opening the same descriptor that supplies the data.
+ */
+@compiler.intrinsic
+pub read_beneath(root: String, relative: String, maximum_bytes: Int): Result[FileDigest, FileError].
+
+/**
+ * Append only the bytes of a confined regular file to a checkpoint.
+ * The caller supplies any path or record framing.
+ */
+@compiler.intrinsic
+pub append_beneath(root: String, relative: String, checkpoint: Bytes, limit: Int): Result[Bytes, FileError].
+
+/**
  * Extend a SHA-256 checkpoint with a big-endian length and the bytes
  * of one regular file. Reject symbolic links and changes in file size.
  */

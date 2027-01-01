@@ -20,38 +20,40 @@ module std.js.Dom.KeyframeEffect.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect)
  */
-pub opaque type KeyframeEffect.
+pub opaque type KeyframeEffect {
+    impl {
+        /**
+         * The **`pseudoElement`** property of a KeyframeEffect interface is a string representing the pseudo-element being animated.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/pseudoElement)
+         */
+        @compiler.intrinsic
+        pub pseudo_element(): Option[std.js.String.JsString].
 
-/**
- * The **`pseudoElement`** property of a KeyframeEffect interface is a string representing the pseudo-element being animated.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/pseudoElement)
- */
-@compiler.intrinsic
-pub (receiver: KeyframeEffect) pseudo_element(): Option[std.js.String.JsString].
+        /**
+         * The **`target`** property of a KeyframeEffect interface represents the element or pseudo-element being animated.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/target)
+         */
+        @compiler.intrinsic
+        pub target_(): Option[std.js.Dom.Element].
 
-/**
- * The **`target`** property of a KeyframeEffect interface represents the element or pseudo-element being animated.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/target)
- */
-@compiler.intrinsic
-pub (receiver: KeyframeEffect) target_(): Option[std.js.Dom.Element].
+        /**
+         * The **`getKeyframes()`** method of a KeyframeEffect returns an Array of the computed keyframes that make up this animation along with their computed offsets.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/getKeyframes)
+         */
+        @compiler.intrinsic
+        pub get_keyframes(): Array[std.js.Dom.ComputedKeyframe].
 
-/**
- * The **`getKeyframes()`** method of a KeyframeEffect returns an Array of the computed keyframes that make up this animation along with their computed offsets.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/getKeyframes)
- */
-@compiler.intrinsic
-pub (receiver: KeyframeEffect) get_keyframes(): Array[std.js.Dom.ComputedKeyframe].
-
-/**
- * The **`setKeyframes()`** method of the KeyframeEffect interface replaces the keyframes that make up the affected `KeyframeEffect` with a new set of keyframes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/setKeyframes)
- */
-@compiler.intrinsic
-pub (receiver: KeyframeEffect) set_keyframes(
-    keyframes: Option[std.js.Dom.PropertyIndexedKeyframes | Array[std.js.Dom.Keyframe]],
-): std.core.Unit.
+        /**
+         * The **`setKeyframes()`** method of the KeyframeEffect interface replaces the keyframes that make up the affected `KeyframeEffect` with a new set of keyframes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/setKeyframes)
+         */
+        @compiler.intrinsic
+        pub set_keyframes(
+            keyframes: Option[std.js.Dom.PropertyIndexedKeyframes | Array[std.js.Dom.Keyframe]],
+        ): std.core.Unit.
+    }
+}.

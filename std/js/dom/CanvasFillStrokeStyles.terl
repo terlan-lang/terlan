@@ -17,50 +17,52 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CanvasFillStrokeStyles.
 
-pub opaque type CanvasFillStrokeStyles.
+pub opaque type CanvasFillStrokeStyles {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fillStyle)
+         */
+        @compiler.intrinsic
+        pub fill_style(): CanvasGradient | CanvasPattern | JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fillStyle)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) fill_style(): CanvasGradient | CanvasPattern | JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/strokeStyle)
+         */
+        @compiler.intrinsic
+        pub stroke_style(): CanvasGradient | CanvasPattern | JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/strokeStyle)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) stroke_style(): CanvasGradient | CanvasPattern | JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createConicGradient)
+         */
+        @compiler.intrinsic
+        pub create_conic_gradient(start_angle: JsNumber, x: JsNumber, y: JsNumber): CanvasGradient.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createConicGradient)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) create_conic_gradient(start_angle: JsNumber, x: JsNumber, y: JsNumber): CanvasGradient.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createLinearGradient)
+         */
+        @compiler.intrinsic
+        pub create_linear_gradient(x0: JsNumber, y0: JsNumber, x1: JsNumber, y1: JsNumber): CanvasGradient.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createLinearGradient)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) create_linear_gradient(x0: JsNumber, y0: JsNumber, x1: JsNumber, y1: JsNumber): CanvasGradient.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createPattern)
+         */
+        @compiler.intrinsic
+        pub create_pattern(
+            image: std.js.Dom.CanvasImageSource,
+            repetition: Option[JsString],
+        ): Option[CanvasPattern].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createPattern)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) create_pattern(
-    image: std.js.Dom.CanvasImageSource,
-    repetition: Option[JsString],
-): Option[CanvasPattern].
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createRadialGradient)
- */
-@compiler.intrinsic
-pub (receiver: CanvasFillStrokeStyles) create_radial_gradient(
-    x0: JsNumber,
-    y0: JsNumber,
-    r0: JsNumber,
-    x1: JsNumber,
-    y1: JsNumber,
-    r1: JsNumber,
-): CanvasGradient.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createRadialGradient)
+         */
+        @compiler.intrinsic
+        pub create_radial_gradient(
+            x0: JsNumber,
+            y0: JsNumber,
+            r0: JsNumber,
+            x1: JsNumber,
+            y1: JsNumber,
+            r1: JsNumber,
+        ): CanvasGradient.
+    }
+}.

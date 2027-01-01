@@ -1,8 +1,9 @@
 import frontend.linking.Declarations.{binder}.
+import frontend.linking.Owner.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Unification.{list_branch, merge, tagged_parts, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, owner, projection, substitute, tuple_value}.
+import frontend.typing.ValueTypes.{Context, ValueType, applied, arguments, owner, pattern_owner, projection, substitute, tuple_value, visible_representation}.
 import frontend.typing.{PatternBindings, Primitives, TupleConstructors}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -13,6 +14,28 @@ import std.core.Option.{None, Option, Some}.
  * payload shape alone cannot identify a union alternative.
  */
 module frontend.typing.PatternTypes.
+
+/**
+ * The failure of a flat constructor pattern excludes its entire tag.
+ * A nested test can still fail after the outer constructor matched.
+ * Compare resolved owners so unrelated constructors never narrow a path.
+ */
+pub consumed(context: Context, success: Int, fallback: Int): Bool ->
+    let doc = context.sources[context.current].doc;
+    let nodes = doc.tree.nodes;
+    when {
+        Kind.VARIANT <- nodes[success].kind;
+        Kind.VARIANT <- nodes[fallback].kind;
+        Some(left) <- pattern_owner(context, success);
+        Some(right) <- pattern_owner(context, fallback);
+        true <- left.module_id == right.module_id and left.declaration == right.declaration
+    } else { _ -> false };
+    if {
+        nodes[success].first == success -> true;
+        nodes[success - 1].anchor.tag != Tag.LP -> false;
+        _ -> [field | field <- doc.children(success - 1),
+            nodes[field].kind != Kind.BINDING and nodes[field].kind != Kind.WILDCARD].is_empty()
+    }.
 
 members(context: Context, patterns: List[Int], origin: Int, ids: List[Int], bindings: Map[Int, ValueType], values: PatternBindings): PatternBindings ->
     case {patterns, ids} {
@@ -25,30 +48,36 @@ members(context: Context, patterns: List[Int], origin: Int, ids: List[Int], bind
 
 payload(context: Context, id: Int, item: ValueType, values: PatternBindings): PatternBindings ->
     let doc = context.sources[context.current].doc;
-    when { [group] <- doc.children(id) } else { _ -> values };
+    when { true <- doc.tree.nodes[id].first < id } else { values };
+    let group = id - 1;
     let patterns = doc.children(group);
-    let label = owner(context, context.current, doc.tree.nodes[id].anchor);
+    let label = pattern_owner(context, id);
     when {
         Some(target) <- label;
         Some(actual) <- variant(context, item, target)
     } else {
         _ -> when {
-            Some(arm) <- TupleConstructors.resolve(context, id, item, label);
-            [_ | payloads] <- arm.components
-        } else {
-            _ -> values
-        };
+            Some(arm) <- TupleConstructors.resolve(context, id, item, label)
+        } else { values };
         let types = values.values;
         let _arm = types.put(id, arm);
-        components(context, patterns, payloads, PatternBindings(types, values.projections))
+        let selected = PatternBindings(types, values.projections);
+        case arm.components() {
+            [] -> selected;
+            [_ | payloads] -> components(context, patterns, payloads, selected)
+        }
     };
     when {
         Some(data) <- context.sources[target.module_id].data.get(target.declaration)
-    } else {
-        _ -> values
-    };
+    } else { values };
     if {
-        not data.tagged or doc.tree.nodes[group].anchor.tag != Tag.LP or patterns.length() != data.members.length() -> values;
+        doc.tree.nodes[group].anchor.tag != Tag.LP -> values;
+        data.representation != None -> when {
+            [capture] <- patterns;
+            Some(backing) <- visible_representation(context, actual)
+        } else { values };
+        assign(context, capture, backing, values);
+        not data.tagged or patterns.length() != data.members.length() -> values;
         _ -> members(context, patterns, target.module_id, data.members,
             arguments(context, actual, target, data.variables), values)
     }.
@@ -63,7 +92,7 @@ pub map_types(context: Context, item: ValueType): Option[{ValueType, ValueType}]
         true <- context.scopes[target.module_id].platform;
         source <- context.sources[target.module_id];
         node <- source.doc.tree.nodes[target.declaration];
-        true <- node.kind == Kind.ALIAS and node.start < node.anchor.start;
+        true <- node.is_opaque();
         Some(data) <- source.data.get(target.declaration);
         [key, value] <- data.variables;
         Some({"collections", "Map"}) <- Primitives.platform_type(source, target.symbol);
@@ -95,12 +124,12 @@ column(context: Context, row: ValueType, rows: List[ValueType], id: Int, positio
             let target = Owner {module_id: row.module_id, declaration: annotations[0], symbol: 0, projected: annotations};
             Some({position, applied(target, bindings)});
         [other | more] -> when {
-            true <- row.module_id == other.module_id and row.labels.length() == other.labels.length();
+            true <- row.module_id == other.module_id and row.labels().length() == other.labels().length();
             field <- context.sources[context.current].doc.tree.nodes[id];
             Some({slot, part}) <- projection(context, other, field.anchor, false);
             true <- slot == position
         } else { _ -> None };
-        (annotations.push(other.labels[slot] - 1);
+        (annotations.push(other.labels()[slot] - 1);
         column(context, row, more, id, position, first, same and merge(context, first, part) != None, annotations, bindings))
     }.
 
@@ -110,8 +139,8 @@ shared_field(context: Context, row: ValueType, rows: List[ValueType], id: Int, b
     when {
         false <- rows.is_empty();
         Some({position, part}) <- selected
-    } else { _ -> selected };
-    column(context, row, rows, id, position, part, true, [row.labels[position] - 1], bindings).
+    } else { selected };
+    column(context, row, rows, id, position, part, true, [row.labels()[position] - 1], bindings).
 
 /**
  * A bare label also binds its value. An explicit label delegates binding
@@ -176,8 +205,8 @@ rows(context: Context, origin: Int, choices: List[Int], bindings: Map[Int, Value
         [id | more] ->
             let item = substitute(context, origin, id, bindings);
             if {
-                item.labels.is_empty() and map_types(context, item) == None -> rows(context, origin, more, bindings, found);
-                not found.is_empty() and (item.labels.is_empty() or found[0].labels.is_empty()) -> [];
+                item.labels().is_empty() and map_types(context, item) == None -> rows(context, origin, more, bindings, found);
+                not found.is_empty() and (item.labels().is_empty() or found[0].labels().is_empty()) -> [];
                 _ -> (found.push(item); rows(context, origin, more, bindings, found))
             }
     }.
@@ -211,29 +240,31 @@ pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings):
             Some(target) <- owner(context, context.current, node.anchor);
             Kind.STRUCTURE <- context.sources[target.module_id].doc.tree.nodes[target.declaration].kind;
             Some(member) <- variant(context, item, target)
-        } else {
-            _ -> values
-        };
+        } else { values };
         record(context, id, context.sources[context.current].doc.children(id), member, [], member.bindings, values);
         node.kind == Kind.VARIANT -> payload(context, id, item, values);
         node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC ->
             let doc = context.sources[context.current].doc;
             let ids = doc.children(id);
-            let parts = tuple_parts(context, item);
+            // Bare braces need a field to identify a layout. Otherwise
+            // the first record in a union would dictate the match width.
+            when { false <- ids.is_empty() } else { values };
+            let parts = case visible_representation(context, item) {
+                Some(backing) -> tuple_parts(context, backing);
+                None -> tuple_parts(context, item)
+            };
             // Braces alone cannot distinguish field shorthand from a positional tuple.
             if {
                 not parts.is_empty() and ids.length() == parts.length() -> components(context, ids, parts, values);
-                parts.is_empty() and not ids.is_empty() and doc.tree.nodes[ids[0]].kind == Kind.VARIANT -> when {
+                parts.is_empty() and doc.tree.nodes[ids[0]].kind == Kind.VARIANT -> when {
                     Some(tag) <- owner(context, context.current, doc.tree.nodes[ids[0]].anchor);
                     fields <- tagged_parts(context, item, tag);
                     true <- fields.length() == ids.length()
-                } else {
-                    _ -> values
-                };
+                } else { values };
                 let types = values.values;
                 let _arm = types.put(id, tuple_value(context.current, id, fields));
                 components(context, ids, fields, PatternBindings(types, values.projections));
-                parts.is_empty() and (item.owner != None or not item.labels.is_empty()) ->
+                parts.is_empty() and (item.owner != None or not item.labels().is_empty()) ->
                     record_pattern(context, id, ids, item, values);
                 _ -> values
             };

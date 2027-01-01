@@ -14,19 +14,21 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.SourceBufferEventMap.
 
-pub opaque type SourceBufferEventMap.
+pub opaque type SourceBufferEventMap {
+    impl {
+        @compiler.intrinsic
+        pub abort(): Event.
 
-@compiler.intrinsic
-pub (receiver: SourceBufferEventMap) abort(): Event.
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: SourceBufferEventMap) error(): Event.
+        @compiler.intrinsic
+        pub update(): Event.
 
-@compiler.intrinsic
-pub (receiver: SourceBufferEventMap) update(): Event.
+        @compiler.intrinsic
+        pub updateend(): Event.
 
-@compiler.intrinsic
-pub (receiver: SourceBufferEventMap) updateend(): Event.
-
-@compiler.intrinsic
-pub (receiver: SourceBufferEventMap) updatestart(): Event.
+        @compiler.intrinsic
+        pub updatestart(): Event.
+    }
+}.

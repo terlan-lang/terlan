@@ -1,6 +1,5 @@
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
-import std.io.File.{CopyPlan, PermissionDenied}.
 
 module io.DirectorySnapshot.
 
@@ -15,9 +14,9 @@ pub names_and_texts_agree_without_a_write_grant(): Bool ->
         Ok([]) <- File.read_text_tree_matching(dir, [], [".terl"], [".terl"], 0, 1);
         Ok(text) <- File.read_text(path);
         Ok(_) <- File.copy_many([]);
-        Err(issue) <- File.copy_many([CopyPlan(path, dest)])
+        Err(issue) <- File.copy_many([File.CopyPlan(path, dest)])
     } else {
         _ -> false
     };
-    matching == file and path == file.path and text == file.contents and issue.code == PermissionDenied
+    matching == file and path == file.path and text == file.contents and issue.code == File.PermissionDenied
         and issue.path == dest and not File.exists(dest).

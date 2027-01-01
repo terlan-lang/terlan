@@ -15,13 +15,15 @@ import std.js.{Array}.
  */
 module std.js.Dom.PaymentDetailsBase.
 
-pub opaque type PaymentDetailsBase.
+pub opaque type PaymentDetailsBase {
+    impl {
+        @compiler.intrinsic
+        pub display_items(): Option[Array[std.js.Dom.PaymentItem]].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsBase) display_items(): Option[Array[std.js.Dom.PaymentItem]].
+        @compiler.intrinsic
+        pub modifiers(): Option[Array[std.js.Dom.PaymentDetailsModifier]].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsBase) modifiers(): Option[Array[std.js.Dom.PaymentDetailsModifier]].
-
-@compiler.intrinsic
-pub (receiver: PaymentDetailsBase) shipping_options(): Option[Array[std.js.Dom.PaymentShippingOption]].
+        @compiler.intrinsic
+        pub shipping_options(): Option[Array[std.js.Dom.PaymentShippingOption]].
+    }
+}.

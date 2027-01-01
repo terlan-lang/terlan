@@ -23,706 +23,708 @@ module std.js.Dom.Document.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document)
  */
-pub opaque type Document.
-
-/**
- * The **`URL`** read-only property of the Document interface returns the document location as a string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/URL)
- */
-@compiler.intrinsic
-pub (receiver: Document) url(): JsString.
-
-/**
- * Returns or sets the color of an active link in the document body.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/alinkColor)
- */
-@compiler.intrinsic
-pub (receiver: Document) alink_color(): JsString.
-
-/**
- * The Document interface's read-only **`all`** property returns an HTMLAllCollection rooted at the document node.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/all)
- */
-@compiler.intrinsic
-pub (receiver: Document) all(): std.js.Dom.HTMLAllCollection.
-
-/**
- * The **`anchors`** read-only property of the An HTMLCollection.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/anchors)
- */
-@compiler.intrinsic
-pub (receiver: Document) anchors(): HTMLCollectionOf[HTMLAnchorElement].
-
-/**
- * The **`applets`** property of the Document returns an empty HTMLCollection.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/applets)
- */
-@compiler.intrinsic
-pub (receiver: Document) applets(): std.js.Dom.HTMLCollection.
-
-/**
- * The deprecated `bgColor` property gets or sets the background color of the current document.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/bgColor)
- */
-@compiler.intrinsic
-pub (receiver: Document) bg_color(): JsString.
-
-/**
- * The **`Document.body`** property represents the `null` if no such element exists.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/body)
- */
-@compiler.intrinsic
-pub (receiver: Document) body(): HTMLElement.
-
-/**
- * The **`Document.characterSet`** read-only property returns the character encoding of the document that it's currently rendered with.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
- */
-@compiler.intrinsic
-pub (receiver: Document) character_set(): JsString.
-
-/**
- * @deprecated This is a legacy alias of `characterSet`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
- */
-@compiler.intrinsic
-pub (receiver: Document) charset(): JsString.
-
-/**
- * The **`Document.compatMode`** read-only property indicates whether the document is rendered in Quirks mode or Standards mode.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/compatMode)
- */
-@compiler.intrinsic
-pub (receiver: Document) compat_mode(): JsString.
-
-/**
- * The **`Document.contentType`** read-only property returns the MIME type that the document is being rendered as.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/contentType)
- */
-@compiler.intrinsic
-pub (receiver: Document) content_type(): JsString.
-
-/**
- * The Document property `cookie` lets you read and write cookies associated with the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/cookie)
- */
-@compiler.intrinsic
-pub (receiver: Document) cookie(): JsString.
-
-/**
- * The **`Document.currentScript`** property returns the script element whose script is currently being processed and isn't a JavaScript module.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/currentScript)
- */
-@compiler.intrinsic
-pub (receiver: Document) current_script(): Option[std.js.Dom.HTMLOrSVGScriptElement].
-
-/**
- * **`document.designMode`** controls whether the entire document is editable.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/designMode)
- */
-@compiler.intrinsic
-pub (receiver: Document) design_mode(): JsString.
-
-/**
- * The **`Document.dir`** property is a string representing the directionality of the text of the document, whether left to right (default) or right to left.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/dir)
- */
-@compiler.intrinsic
-pub (receiver: Document) dir(): JsString.
-
-/**
- * The **`doctype`** read-only property of the Document interface is a DocumentType object representing the Doctype associated with the current document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/doctype)
- */
-@compiler.intrinsic
-pub (receiver: Document) doctype(): Option[std.js.Dom.DocumentType].
-
-/**
- * The **`documentElement`** read-only property of the Document interface returns the example, the html element for HTML documents).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/documentElement)
- */
-@compiler.intrinsic
-pub (receiver: Document) document_element(): HTMLElement.
-
-/**
- * The **`documentURI`** read-only property of the A string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/documentURI)
- */
-@compiler.intrinsic
-pub (receiver: Document) document_uri(): JsString.
-
-/**
- * The **`domain`** property of the Document interface gets/sets the domain portion of the origin of the current document, as used by the same-origin policy.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/domain)
- */
-@compiler.intrinsic
-pub (receiver: Document) domain(): JsString.
-
-/**
- * The **`embeds`** read-only property of the An HTMLCollection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/embeds)
- */
-@compiler.intrinsic
-pub (receiver: Document) embeds(): HTMLCollectionOf[HTMLEmbedElement].
-
-/**
- * **`fgColor`** gets/sets the foreground color, or text color, of the current document.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fgColor)
- */
-@compiler.intrinsic
-pub (receiver: Document) fg_color(): JsString.
-
-/**
- * The **`forms`** read-only property of the Document interface returns an HTMLCollection listing all the form elements contained in the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/forms)
- */
-@compiler.intrinsic
-pub (receiver: Document) forms(): HTMLCollectionOf[std.js.Dom.HTMLFormElement].
-
-/**
- * The **`fragmentDirective`** read-only property of the Document interface returns the FragmentDirective for the current document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fragmentDirective)
- */
-@compiler.intrinsic
-pub (receiver: Document) fragment_directive(): std.js.Dom.FragmentDirective.
-
-/**
- * The obsolete Document interface's **`fullscreen`** read-only property reports whether or not the document is currently displaying content in fullscreen mode.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fullscreen)
- */
-@compiler.intrinsic
-pub (receiver: Document) fullscreen(): Bool.
-
-/**
- * The read-only **`fullscreenEnabled`** property on the Document interface indicates whether or not fullscreen mode is available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fullscreenEnabled)
- */
-@compiler.intrinsic
-pub (receiver: Document) fullscreen_enabled(): Bool.
-
-/**
- * The **`head`** read-only property of the Document interface returns the head element of the current document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/head)
- */
-@compiler.intrinsic
-pub (receiver: Document) head(): std.js.Dom.HTMLHeadElement.
-
-/**
- * The **`Document.hidden`** read-only property returns a Boolean value indicating if the page is considered hidden or not.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hidden)
- */
-@compiler.intrinsic
-pub (receiver: Document) hidden(): Bool.
-
-/**
- * The **`images`** read-only property of the Document interface returns a collection of the images in the current HTML document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/images)
- */
-@compiler.intrinsic
-pub (receiver: Document) images(): HTMLCollectionOf[std.js.Dom.HTMLImageElement].
-
-/**
- * The **`Document.implementation`** property returns a A DOMImplementation object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/implementation)
- */
-@compiler.intrinsic
-pub (receiver: Document) implementation(): std.js.Dom.DOMImplementation.
-
-/**
- * @deprecated This is a legacy alias of `characterSet`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
- */
-@compiler.intrinsic
-pub (receiver: Document) input_encoding(): JsString.
-
-/**
- * The **`lastModified`** property of the Document interface returns a string containing the date and local time on which the current document was last modified.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/lastModified)
- */
-@compiler.intrinsic
-pub (receiver: Document) last_modified(): JsString.
-
-/**
- * The **`Document.linkColor`** property gets/sets the color of links within the document.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/linkColor)
- */
-@compiler.intrinsic
-pub (receiver: Document) link_color(): JsString.
-
-/**
- * The **`links`** read-only property of the Document interface returns a collection of all area elements and a elements in a document with a value for the href attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/links)
- */
-@compiler.intrinsic
-pub (receiver: Document) links(): HTMLCollectionOf[HTMLAnchorElement | std.js.Dom.HTMLAreaElement].
-
-/**
- * The **`Document.location`** read-only property returns a and provides methods for changing that URL and loading another URL.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/location)
- */
-@compiler.intrinsic
-pub (receiver: Document) location(): std.js.Dom.Location.
-
-@compiler.intrinsic
-pub (receiver: Document) owner_document(): Null.
-
-/**
- * The read-only **`pictureInPictureEnabled`** property of the available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/pictureInPictureEnabled)
- */
-@compiler.intrinsic
-pub (receiver: Document) picture_in_picture_enabled(): Bool.
-
-/**
- * The **`plugins`** read-only property of the containing one or more HTMLEmbedElements representing the An HTMLCollection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/plugins)
- */
-@compiler.intrinsic
-pub (receiver: Document) plugins(): HTMLCollectionOf[HTMLEmbedElement].
-
-/**
- * The **`Document.referrer`** property returns the URI of the page that linked to this page.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/referrer)
- */
-@compiler.intrinsic
-pub (receiver: Document) referrer(): JsString.
-
-/**
- * **`Document.rootElement`** returns the Element that is the root element of the document if it is an documents.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/rootElement)
- */
-@compiler.intrinsic
-pub (receiver: Document) root_element(): Option[std.js.Dom.SVGSVGElement].
-
-/**
- * The **`scripts`** property of the Document interface returns a list of the script elements in the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/scripts)
- */
-@compiler.intrinsic
-pub (receiver: Document) scripts(): HTMLCollectionOf[std.js.Dom.HTMLScriptElement].
-
-/**
- * The **`scrollingElement`** read-only property of the scrolls the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/scrollingElement)
- */
-@compiler.intrinsic
-pub (receiver: Document) scrolling_element(): Option[Element].
-
-/**
- * The `timeline` readonly property of the Document interface represents the default timeline of the current document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/timeline)
- */
-@compiler.intrinsic
-pub (receiver: Document) timeline(): std.js.Dom.DocumentTimeline.
-
-/**
- * The **`document.title`** property gets or sets the current title of the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/title)
- */
-@compiler.intrinsic
-pub (receiver: Document) title(): JsString.
-
-/**
- * The **`Document.vlinkColor`** property gets/sets the color of links that the user has visited in the document.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/vlinkColor)
- */
-@compiler.intrinsic
-pub (receiver: Document) vlink_color(): JsString.
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Document) capture_events(): Unit.
-
-/**
- * The **`caretPositionFromPoint()`** method of the Document interface returns a CaretPosition object, containing the DOM node, along with the caret and caret's character offset within that node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/caretPositionFromPoint)
- */
-@compiler.intrinsic
-pub (receiver: Document) caret_position_from_point(
-    x: JsNumber,
-    y: JsNumber,
-    options: Option[std.js.Dom.CaretPositionFromPointOptions],
-): Option[std.js.Dom.CaretPosition].
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Document) caret_range_from_point(x: JsNumber, y: JsNumber): Option[Range].
-
-/**
- * The **`Document.clear()`** method does nothing, but doesn't raise any error.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/clear)
- */
-@compiler.intrinsic
-pub (receiver: Document) clear(): Unit.
-
-/**
- * The **`Document.close()`** method finishes writing to a document, opened with Document.open().
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/close)
- */
-@compiler.intrinsic
-pub (receiver: Document) close(): Unit.
-
-/**
- * The **`Document.createAttribute()`** method creates a new attribute node, and returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createAttribute)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_attribute(local_name: JsString): Attr.
-
-/**
- * The **`Document.createAttributeNS()`** method creates a new attribute node with the specified namespace URI and qualified name, and returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createAttributeNS)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_attribute_ns(namespace: Option[JsString], qualified_name: JsString): Attr.
-
-/**
- * **`createCDATASection()`** creates a new CDATA section node, and returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createCDATASection)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_cdata_section(data: JsString): std.js.Dom.CDATASection.
-
-/**
- * **`createComment()`** creates a new comment node, and returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createComment)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_comment(data: JsString): std.js.Dom.Comment.
-
-/**
- * Creates a new empty DocumentFragment into which DOM nodes can be added to build an offscreen DOM tree.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createDocumentFragment)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_document_fragment(): std.js.Dom.DocumentFragment.
-
-@compiler.intrinsic
-pub (receiver: Document) create_element(tag_name: JsString, options: Option[ElementCreationOptions]): HTMLElement.
-
-@compiler.intrinsic
-pub (receiver: Document) create_element_ns(
-    namespace_uri: Option[JsString],
-    qualified_name: JsString,
-    options: Option[ElementCreationOptions],
-): Element.
-
-@compiler.intrinsic
-pub (receiver: Document) create_element_ns_overload_2(
-    namespace: Option[JsString],
-    qualified_name: JsString,
-    options: Option[ElementCreationOptions | JsString],
-): Element.
-
-@compiler.intrinsic
-pub (receiver: Document) create_event(event_interface: JsString): std.js.Dom.Event.
-
-/**
- * The **`Document.createNodeIterator()`** method returns a new `NodeIterator` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createNodeIterator)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_node_iterator(root: Node, what_to_show: Option[JsNumber]): std.js.Dom.NodeIterator.
-
-/**
- * `createProcessingInstruction()` generates a new processing instruction node and returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createProcessingInstruction)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_processing_instruction(
-    target_: JsString,
-    data: JsString,
-): std.js.Dom.ProcessingInstruction.
-
-/**
- * The **`Document.createRange()`** method returns a new ```js-nolint createRange() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createRange)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_range(): Range.
-
-/**
- * Creates a new Text node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createTextNode)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_text_node(data: JsString): std.js.Dom.Text.
-
-/**
- * The **`Document.createTreeWalker()`** creator method returns a newly created TreeWalker object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createTreeWalker)
- */
-@compiler.intrinsic
-pub (receiver: Document) create_tree_walker(root: Node, what_to_show: Option[JsNumber]): std.js.Dom.TreeWalker.
-
-/**
- * The **`execCommand`** method implements multiple different commands.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/execCommand)
- */
-@compiler.intrinsic
-pub (receiver: Document) exec_command(command_id: JsString, show_ui: Option[Bool], value: Option[JsString]): Bool.
-
-/**
- * The Document method **`exitFullscreen()`** requests that the element on this document which is currently being presented in fullscreen mode be taken out of fullscreen mode, restoring the previous state of the screen.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitFullscreen)
- */
-@compiler.intrinsic
-pub (receiver: Document) exit_fullscreen(): Promise[Unit].
-
-/**
- * The **`exitPictureInPicture()`** method of the Document interface requests that a video contained in this document, which is currently floating, be taken out of picture-in-picture mode, restoring the previous state of the screen.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitPictureInPicture)
- */
-@compiler.intrinsic
-pub (receiver: Document) exit_picture_in_picture(): Promise[Unit].
-
-/**
- * The **`exitPointerLock()`** method of the Document interface asynchronously releases a pointer lock previously requested through Element.requestPointerLock.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitPointerLock)
- */
-@compiler.intrinsic
-pub (receiver: Document) exit_pointer_lock(): Unit.
-
-@compiler.intrinsic
-pub (receiver: Document) get_element_by_id(element_id: JsString): Option[HTMLElement].
-
-/**
- * The **`getElementsByClassName`** method of of all child elements which have all of the given class name(s).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementsByClassName)
- */
-@compiler.intrinsic
-pub (receiver: Document) get_elements_by_class_name(class_names: JsString): HTMLCollectionOf[Element].
-
-/**
- * The **`getElementsByName()`** method of the Document object returns a NodeList Collection of elements with a given `name` attribute in the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementsByName)
- */
-@compiler.intrinsic
-pub (receiver: Document) get_elements_by_name(element_name: JsString): std.js.Dom.NodeListOf[HTMLElement].
-
-@compiler.intrinsic
-pub (receiver: Document) get_elements_by_tag_name(qualified_name: JsString): HTMLCollectionOf[Element].
-
-@compiler.intrinsic
-pub (receiver: Document) get_elements_by_tag_name_ns(
-    namespace: Option[JsString],
-    local_name: JsString,
-): HTMLCollectionOf[Element].
-
-/**
- * The **`getSelection()`** method of the Document interface returns the Selection object associated with this document, representing the range of text selected by the user, or the current position of the caret.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getSelection)
- */
-@compiler.intrinsic
-pub (receiver: Document) get_selection(): Option[std.js.Dom.Selection].
-
-/**
- * The **`hasFocus()`** method of the Document interface returns a boolean value indicating whether the document or any element inside the document has focus.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hasFocus)
- */
-@compiler.intrinsic
-pub (receiver: Document) has_focus(): Bool.
-
-/**
- * The **`hasStorageAccess()`** method of the Document interface returns a Promise that resolves with a boolean value indicating whether the document has access to third-party, unpartitioned cookies.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hasStorageAccess)
- */
-@compiler.intrinsic
-pub (receiver: Document) has_storage_access(): Promise[Bool].
-
-/**
- * The **`Document.open()`** method opens a document for This does come with some side effects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/open)
- */
-@compiler.intrinsic
-pub (receiver: Document) open(unused1: Option[JsString], unused2: Option[JsString]): Document.
-
-@compiler.intrinsic
-pub (receiver: Document) open_overload_2(
-    url: std.js.Dom.URL | JsString,
-    name: JsString,
-    features: JsString,
-): Option[std.js.Dom.WindowProxy].
-
-/**
- * The **`Document.queryCommandEnabled()`** method reports whether or not the specified editor command is enabled by the browser.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandEnabled)
- */
-@compiler.intrinsic
-pub (receiver: Document) query_command_enabled(command_id: JsString): Bool.
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Document) query_command_indeterm(command_id: JsString): Bool.
-
-/**
- * The **`queryCommandState()`** method will tell you if the current selection has a certain Document.execCommand() command applied.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandState)
- */
-@compiler.intrinsic
-pub (receiver: Document) query_command_state(command_id: JsString): Bool.
-
-/**
- * The **`Document.queryCommandSupported()`** method reports whether or not the specified editor command is supported by the browser.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandSupported)
- */
-@compiler.intrinsic
-pub (receiver: Document) query_command_supported(command_id: JsString): Bool.
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Document) query_command_value(command_id: JsString): JsString.
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: Document) release_events(): Unit.
-
-/**
- * The **`requestStorageAccess()`** method of the Document interface allows content loaded in a third-party context (i.e., embedded in an iframe) to request access to third-party cookies and unpartitioned state.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/requestStorageAccess)
- */
-@compiler.intrinsic
-pub (receiver: Document) request_storage_access(): Promise[Unit].
-
-/**
- * The **`startViewTransition()`** method of the Document interface starts a new same-document (SPA) view transition and returns a ViewTransition object to represent it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/startViewTransition)
- */
-@compiler.intrinsic
-pub (receiver: Document) start_view_transition(
-    callback_options: Option[std.js.Dom.StartViewTransitionOptions | std.js.Dom.ViewTransitionUpdateCallback],
-): std.js.Dom.ViewTransition.
-
-/**
- * The **`write()`** method of the Document interface writes text in one or more TrustedHTML or string parameters to a document stream opened by document.open().
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/write)
- */
-@compiler.intrinsic
-pub (receiver: Document) write(text: Array[JsString]): Unit.
-
-/**
- * The **`writeln()`** method of the Document interface writes text in one or more TrustedHTML or string parameters to a document stream opened by document.open(), followed by a newline character.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/writeln)
- */
-@compiler.intrinsic
-pub (receiver: Document) writeln(text: Array[JsString]): Unit.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
- */
-@compiler.intrinsic
-pub (receiver: Document) text_content(): Null.
-
-@compiler.intrinsic
-pub (receiver: Document) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: Document) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+pub opaque type Document {
+    impl {
+        /**
+         * The **`URL`** read-only property of the Document interface returns the document location as a string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/URL)
+         */
+        @compiler.intrinsic
+        pub url(): JsString.
+
+        /**
+         * Returns or sets the color of an active link in the document body.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/alinkColor)
+         */
+        @compiler.intrinsic
+        pub alink_color(): JsString.
+
+        /**
+         * The Document interface's read-only **`all`** property returns an HTMLAllCollection rooted at the document node.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/all)
+         */
+        @compiler.intrinsic
+        pub all(): std.js.Dom.HTMLAllCollection.
+
+        /**
+         * The **`anchors`** read-only property of the An HTMLCollection.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/anchors)
+         */
+        @compiler.intrinsic
+        pub anchors(): HTMLCollectionOf[HTMLAnchorElement].
+
+        /**
+         * The **`applets`** property of the Document returns an empty HTMLCollection.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/applets)
+         */
+        @compiler.intrinsic
+        pub applets(): std.js.Dom.HTMLCollection.
+
+        /**
+         * The deprecated `bgColor` property gets or sets the background color of the current document.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/bgColor)
+         */
+        @compiler.intrinsic
+        pub bg_color(): JsString.
+
+        /**
+         * The **`Document.body`** property represents the `null` if no such element exists.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/body)
+         */
+        @compiler.intrinsic
+        pub body(): HTMLElement.
+
+        /**
+         * The **`Document.characterSet`** read-only property returns the character encoding of the document that it's currently rendered with.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
+         */
+        @compiler.intrinsic
+        pub character_set(): JsString.
+
+        /**
+         * @deprecated This is a legacy alias of `characterSet`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
+         */
+        @compiler.intrinsic
+        pub charset(): JsString.
+
+        /**
+         * The **`Document.compatMode`** read-only property indicates whether the document is rendered in Quirks mode or Standards mode.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/compatMode)
+         */
+        @compiler.intrinsic
+        pub compat_mode(): JsString.
+
+        /**
+         * The **`Document.contentType`** read-only property returns the MIME type that the document is being rendered as.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/contentType)
+         */
+        @compiler.intrinsic
+        pub content_type(): JsString.
+
+        /**
+         * The Document property `cookie` lets you read and write cookies associated with the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/cookie)
+         */
+        @compiler.intrinsic
+        pub cookie(): JsString.
+
+        /**
+         * The **`Document.currentScript`** property returns the script element whose script is currently being processed and isn't a JavaScript module.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/currentScript)
+         */
+        @compiler.intrinsic
+        pub current_script(): Option[std.js.Dom.HTMLOrSVGScriptElement].
+
+        /**
+         * **`document.designMode`** controls whether the entire document is editable.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/designMode)
+         */
+        @compiler.intrinsic
+        pub design_mode(): JsString.
+
+        /**
+         * The **`Document.dir`** property is a string representing the directionality of the text of the document, whether left to right (default) or right to left.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/dir)
+         */
+        @compiler.intrinsic
+        pub dir(): JsString.
+
+        /**
+         * The **`doctype`** read-only property of the Document interface is a DocumentType object representing the Doctype associated with the current document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/doctype)
+         */
+        @compiler.intrinsic
+        pub doctype(): Option[std.js.Dom.DocumentType].
+
+        /**
+         * The **`documentElement`** read-only property of the Document interface returns the example, the html element for HTML documents).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/documentElement)
+         */
+        @compiler.intrinsic
+        pub document_element(): HTMLElement.
+
+        /**
+         * The **`documentURI`** read-only property of the A string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/documentURI)
+         */
+        @compiler.intrinsic
+        pub document_uri(): JsString.
+
+        /**
+         * The **`domain`** property of the Document interface gets/sets the domain portion of the origin of the current document, as used by the same-origin policy.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/domain)
+         */
+        @compiler.intrinsic
+        pub domain(): JsString.
+
+        /**
+         * The **`embeds`** read-only property of the An HTMLCollection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/embeds)
+         */
+        @compiler.intrinsic
+        pub embeds(): HTMLCollectionOf[HTMLEmbedElement].
+
+        /**
+         * **`fgColor`** gets/sets the foreground color, or text color, of the current document.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fgColor)
+         */
+        @compiler.intrinsic
+        pub fg_color(): JsString.
+
+        /**
+         * The **`forms`** read-only property of the Document interface returns an HTMLCollection listing all the form elements contained in the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/forms)
+         */
+        @compiler.intrinsic
+        pub forms(): HTMLCollectionOf[std.js.Dom.HTMLFormElement].
+
+        /**
+         * The **`fragmentDirective`** read-only property of the Document interface returns the FragmentDirective for the current document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fragmentDirective)
+         */
+        @compiler.intrinsic
+        pub fragment_directive(): std.js.Dom.FragmentDirective.
+
+        /**
+         * The obsolete Document interface's **`fullscreen`** read-only property reports whether or not the document is currently displaying content in fullscreen mode.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fullscreen)
+         */
+        @compiler.intrinsic
+        pub fullscreen(): Bool.
+
+        /**
+         * The read-only **`fullscreenEnabled`** property on the Document interface indicates whether or not fullscreen mode is available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fullscreenEnabled)
+         */
+        @compiler.intrinsic
+        pub fullscreen_enabled(): Bool.
+
+        /**
+         * The **`head`** read-only property of the Document interface returns the head element of the current document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/head)
+         */
+        @compiler.intrinsic
+        pub head(): std.js.Dom.HTMLHeadElement.
+
+        /**
+         * The **`Document.hidden`** read-only property returns a Boolean value indicating if the page is considered hidden or not.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hidden)
+         */
+        @compiler.intrinsic
+        pub hidden(): Bool.
+
+        /**
+         * The **`images`** read-only property of the Document interface returns a collection of the images in the current HTML document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/images)
+         */
+        @compiler.intrinsic
+        pub images(): HTMLCollectionOf[std.js.Dom.HTMLImageElement].
+
+        /**
+         * The **`Document.implementation`** property returns a A DOMImplementation object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/implementation)
+         */
+        @compiler.intrinsic
+        pub implementation(): std.js.Dom.DOMImplementation.
+
+        /**
+         * @deprecated This is a legacy alias of `characterSet`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/characterSet)
+         */
+        @compiler.intrinsic
+        pub input_encoding(): JsString.
+
+        /**
+         * The **`lastModified`** property of the Document interface returns a string containing the date and local time on which the current document was last modified.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/lastModified)
+         */
+        @compiler.intrinsic
+        pub last_modified(): JsString.
+
+        /**
+         * The **`Document.linkColor`** property gets/sets the color of links within the document.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/linkColor)
+         */
+        @compiler.intrinsic
+        pub link_color(): JsString.
+
+        /**
+         * The **`links`** read-only property of the Document interface returns a collection of all area elements and a elements in a document with a value for the href attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/links)
+         */
+        @compiler.intrinsic
+        pub links(): HTMLCollectionOf[HTMLAnchorElement | std.js.Dom.HTMLAreaElement].
+
+        /**
+         * The **`Document.location`** read-only property returns a and provides methods for changing that URL and loading another URL.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/location)
+         */
+        @compiler.intrinsic
+        pub location(): std.js.Dom.Location.
+
+        @compiler.intrinsic
+        pub owner_document(): Null.
+
+        /**
+         * The read-only **`pictureInPictureEnabled`** property of the available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/pictureInPictureEnabled)
+         */
+        @compiler.intrinsic
+        pub picture_in_picture_enabled(): Bool.
+
+        /**
+         * The **`plugins`** read-only property of the containing one or more HTMLEmbedElements representing the An HTMLCollection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/plugins)
+         */
+        @compiler.intrinsic
+        pub plugins(): HTMLCollectionOf[HTMLEmbedElement].
+
+        /**
+         * The **`Document.referrer`** property returns the URI of the page that linked to this page.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/referrer)
+         */
+        @compiler.intrinsic
+        pub referrer(): JsString.
+
+        /**
+         * **`Document.rootElement`** returns the Element that is the root element of the document if it is an documents.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/rootElement)
+         */
+        @compiler.intrinsic
+        pub root_element(): Option[std.js.Dom.SVGSVGElement].
+
+        /**
+         * The **`scripts`** property of the Document interface returns a list of the script elements in the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/scripts)
+         */
+        @compiler.intrinsic
+        pub scripts(): HTMLCollectionOf[std.js.Dom.HTMLScriptElement].
+
+        /**
+         * The **`scrollingElement`** read-only property of the scrolls the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/scrollingElement)
+         */
+        @compiler.intrinsic
+        pub scrolling_element(): Option[Element].
+
+        /**
+         * The `timeline` readonly property of the Document interface represents the default timeline of the current document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/timeline)
+         */
+        @compiler.intrinsic
+        pub timeline(): std.js.Dom.DocumentTimeline.
+
+        /**
+         * The **`document.title`** property gets or sets the current title of the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/title)
+         */
+        @compiler.intrinsic
+        pub title(): JsString.
+
+        /**
+         * The **`Document.vlinkColor`** property gets/sets the color of links that the user has visited in the document.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/vlinkColor)
+         */
+        @compiler.intrinsic
+        pub vlink_color(): JsString.
+
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub capture_events(): Unit.
+
+        /**
+         * The **`caretPositionFromPoint()`** method of the Document interface returns a CaretPosition object, containing the DOM node, along with the caret and caret's character offset within that node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/caretPositionFromPoint)
+         */
+        @compiler.intrinsic
+        pub caret_position_from_point(
+            x: JsNumber,
+            y: JsNumber,
+            options: Option[std.js.Dom.CaretPositionFromPointOptions],
+        ): Option[std.js.Dom.CaretPosition].
+
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub caret_range_from_point(x: JsNumber, y: JsNumber): Option[Range].
+
+        /**
+         * The **`Document.clear()`** method does nothing, but doesn't raise any error.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): Unit.
+
+        /**
+         * The **`Document.close()`** method finishes writing to a document, opened with Document.open().
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/close)
+         */
+        @compiler.intrinsic
+        pub close(): Unit.
+
+        /**
+         * The **`Document.createAttribute()`** method creates a new attribute node, and returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createAttribute)
+         */
+        @compiler.intrinsic
+        pub create_attribute(local_name: JsString): Attr.
+
+        /**
+         * The **`Document.createAttributeNS()`** method creates a new attribute node with the specified namespace URI and qualified name, and returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createAttributeNS)
+         */
+        @compiler.intrinsic
+        pub create_attribute_ns(namespace: Option[JsString], qualified_name: JsString): Attr.
+
+        /**
+         * **`createCDATASection()`** creates a new CDATA section node, and returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createCDATASection)
+         */
+        @compiler.intrinsic
+        pub create_cdata_section(data: JsString): std.js.Dom.CDATASection.
+
+        /**
+         * **`createComment()`** creates a new comment node, and returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createComment)
+         */
+        @compiler.intrinsic
+        pub create_comment(data: JsString): std.js.Dom.Comment.
+
+        /**
+         * Creates a new empty DocumentFragment into which DOM nodes can be added to build an offscreen DOM tree.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createDocumentFragment)
+         */
+        @compiler.intrinsic
+        pub create_document_fragment(): std.js.Dom.DocumentFragment.
+
+        @compiler.intrinsic
+        pub create_element(tag_name: JsString, options: Option[ElementCreationOptions]): HTMLElement.
+
+        @compiler.intrinsic
+        pub create_element_ns(
+            namespace_uri: Option[JsString],
+            qualified_name: JsString,
+            options: Option[ElementCreationOptions],
+        ): Element.
+
+        @compiler.intrinsic
+        pub create_element_ns_overload_2(
+            namespace: Option[JsString],
+            qualified_name: JsString,
+            options: Option[ElementCreationOptions | JsString],
+        ): Element.
+
+        @compiler.intrinsic
+        pub create_event(event_interface: JsString): std.js.Dom.Event.
+
+        /**
+         * The **`Document.createNodeIterator()`** method returns a new `NodeIterator` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createNodeIterator)
+         */
+        @compiler.intrinsic
+        pub create_node_iterator(root: Node, what_to_show: Option[JsNumber]): std.js.Dom.NodeIterator.
+
+        /**
+         * `createProcessingInstruction()` generates a new processing instruction node and returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createProcessingInstruction)
+         */
+        @compiler.intrinsic
+        pub create_processing_instruction(
+            target_: JsString,
+            data: JsString,
+        ): std.js.Dom.ProcessingInstruction.
+
+        /**
+         * The **`Document.createRange()`** method returns a new ```js-nolint createRange() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createRange)
+         */
+        @compiler.intrinsic
+        pub create_range(): Range.
+
+        /**
+         * Creates a new Text node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createTextNode)
+         */
+        @compiler.intrinsic
+        pub create_text_node(data: JsString): std.js.Dom.Text.
+
+        /**
+         * The **`Document.createTreeWalker()`** creator method returns a newly created TreeWalker object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createTreeWalker)
+         */
+        @compiler.intrinsic
+        pub create_tree_walker(root: Node, what_to_show: Option[JsNumber]): std.js.Dom.TreeWalker.
+
+        /**
+         * The **`execCommand`** method implements multiple different commands.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/execCommand)
+         */
+        @compiler.intrinsic
+        pub exec_command(command_id: JsString, show_ui: Option[Bool], value: Option[JsString]): Bool.
+
+        /**
+         * The Document method **`exitFullscreen()`** requests that the element on this document which is currently being presented in fullscreen mode be taken out of fullscreen mode, restoring the previous state of the screen.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitFullscreen)
+         */
+        @compiler.intrinsic
+        pub exit_fullscreen(): Promise[Unit].
+
+        /**
+         * The **`exitPictureInPicture()`** method of the Document interface requests that a video contained in this document, which is currently floating, be taken out of picture-in-picture mode, restoring the previous state of the screen.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitPictureInPicture)
+         */
+        @compiler.intrinsic
+        pub exit_picture_in_picture(): Promise[Unit].
+
+        /**
+         * The **`exitPointerLock()`** method of the Document interface asynchronously releases a pointer lock previously requested through Element.requestPointerLock.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/exitPointerLock)
+         */
+        @compiler.intrinsic
+        pub exit_pointer_lock(): Unit.
+
+        @compiler.intrinsic
+        pub get_element_by_id(element_id: JsString): Option[HTMLElement].
+
+        /**
+         * The **`getElementsByClassName`** method of of all child elements which have all of the given class name(s).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementsByClassName)
+         */
+        @compiler.intrinsic
+        pub get_elements_by_class_name(class_names: JsString): HTMLCollectionOf[Element].
+
+        /**
+         * The **`getElementsByName()`** method of the Document object returns a NodeList Collection of elements with a given `name` attribute in the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementsByName)
+         */
+        @compiler.intrinsic
+        pub get_elements_by_name(element_name: JsString): std.js.Dom.NodeListOf[HTMLElement].
+
+        @compiler.intrinsic
+        pub get_elements_by_tag_name(qualified_name: JsString): HTMLCollectionOf[Element].
+
+        @compiler.intrinsic
+        pub get_elements_by_tag_name_ns(
+            namespace: Option[JsString],
+            local_name: JsString,
+        ): HTMLCollectionOf[Element].
+
+        /**
+         * The **`getSelection()`** method of the Document interface returns the Selection object associated with this document, representing the range of text selected by the user, or the current position of the caret.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getSelection)
+         */
+        @compiler.intrinsic
+        pub get_selection(): Option[std.js.Dom.Selection].
+
+        /**
+         * The **`hasFocus()`** method of the Document interface returns a boolean value indicating whether the document or any element inside the document has focus.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hasFocus)
+         */
+        @compiler.intrinsic
+        pub has_focus(): Bool.
+
+        /**
+         * The **`hasStorageAccess()`** method of the Document interface returns a Promise that resolves with a boolean value indicating whether the document has access to third-party, unpartitioned cookies.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/hasStorageAccess)
+         */
+        @compiler.intrinsic
+        pub has_storage_access(): Promise[Bool].
+
+        /**
+         * The **`Document.open()`** method opens a document for This does come with some side effects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/open)
+         */
+        @compiler.intrinsic
+        pub open(unused1: Option[JsString], unused2: Option[JsString]): Document.
+
+        @compiler.intrinsic
+        pub open_overload_2(
+            url: std.js.Dom.URL | JsString,
+            name: JsString,
+            features: JsString,
+        ): Option[std.js.Dom.WindowProxy].
+
+        /**
+         * The **`Document.queryCommandEnabled()`** method reports whether or not the specified editor command is enabled by the browser.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandEnabled)
+         */
+        @compiler.intrinsic
+        pub query_command_enabled(command_id: JsString): Bool.
+
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub query_command_indeterm(command_id: JsString): Bool.
+
+        /**
+         * The **`queryCommandState()`** method will tell you if the current selection has a certain Document.execCommand() command applied.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandState)
+         */
+        @compiler.intrinsic
+        pub query_command_state(command_id: JsString): Bool.
+
+        /**
+         * The **`Document.queryCommandSupported()`** method reports whether or not the specified editor command is supported by the browser.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/queryCommandSupported)
+         */
+        @compiler.intrinsic
+        pub query_command_supported(command_id: JsString): Bool.
+
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub query_command_value(command_id: JsString): JsString.
+
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub release_events(): Unit.
+
+        /**
+         * The **`requestStorageAccess()`** method of the Document interface allows content loaded in a third-party context (i.e., embedded in an iframe) to request access to third-party cookies and unpartitioned state.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/requestStorageAccess)
+         */
+        @compiler.intrinsic
+        pub request_storage_access(): Promise[Unit].
+
+        /**
+         * The **`startViewTransition()`** method of the Document interface starts a new same-document (SPA) view transition and returns a ViewTransition object to represent it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/startViewTransition)
+         */
+        @compiler.intrinsic
+        pub start_view_transition(
+            callback_options: Option[std.js.Dom.StartViewTransitionOptions | std.js.Dom.ViewTransitionUpdateCallback],
+        ): std.js.Dom.ViewTransition.
+
+        /**
+         * The **`write()`** method of the Document interface writes text in one or more TrustedHTML or string parameters to a document stream opened by document.open().
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/write)
+         */
+        @compiler.intrinsic
+        pub write(text: Array[JsString]): Unit.
+
+        /**
+         * The **`writeln()`** method of the Document interface writes text in one or more TrustedHTML or string parameters to a document stream opened by document.open(), followed by a newline character.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/writeln)
+         */
+        @compiler.intrinsic
+        pub writeln(text: Array[JsString]): Unit.
+
+        /**
+         * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+         */
+        @compiler.intrinsic
+        pub text_content(): Null.
+
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
+
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

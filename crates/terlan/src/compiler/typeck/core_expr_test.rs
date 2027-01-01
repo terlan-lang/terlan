@@ -95,22 +95,6 @@ pub call_remote(): Int ->\n\
 }
 
 #[test]
-fn syntax_output_lowering_to_core_rejects_remote_fun_ref_source_syntax() {
-    let parsed = parse_module_as_syntax_output(
-        "\
-module core_remote_fun_ref_boundary.\n\
-\n\
-pub reference(): Dynamic ->\n\
-    fun external:abs/1.\n",
-    );
-
-    assert!(
-        parsed.is_err(),
-        "remote fun references are backend output syntax, not canonical Terlan source"
-    );
-}
-
-#[test]
 fn syntax_output_lowering_to_core_float_literal() {
     let module = parse_module_as_syntax_output(
         "\

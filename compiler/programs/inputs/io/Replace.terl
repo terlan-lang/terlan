@@ -2,7 +2,6 @@ import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.crypto.Hash.
 import std.io.File.
-import std.io.File.{PermissionDenied}.
 import std.system.Arguments.
 import std.vm.Bytes.
 
@@ -19,7 +18,7 @@ pub main(): Bool ->
     let contents = if { choice == Some("empty") -> Bytes.from_list([]); _ -> view };
     case File.replace_bytes(path, contents) {
         Err(issue) -> issue.path == path and (choice == Some("error")
-            or (choice == Some("denied") and issue.code == PermissionDenied));
+            or (choice == Some("denied") and issue.code == File.PermissionDenied));
         Ok(_) -> when {
             Ok(snapshot) <- File.read_regular_bytes_bounded(path, contents.length())
         } else { _ -> false };

@@ -219,44 +219,6 @@ pub(super) fn target_profile_rejects_unresolved_constructor_candidates_for_js_pr
 }
 
 #[test]
-pub(super) fn target_profile_rejects_remote_fun_ref_source_syntax_before_profile_validation() {
-    let parsed = parse_module_as_syntax_output(
-        "\
-module profile_test_remote_fun_ref_expr.\n\npub f(): Dynamic ->\n    fun external:abs/1.\n",
-    );
-
-    assert!(
-        parsed.is_err(),
-        "remote fun references are backend output syntax, not canonical Terlan source"
-    );
-}
-
-/// Verifies CoreV0 rejects remote function references.
-///
-/// Inputs:
-/// - Source containing a typed remote function reference expression.
-///
-/// Output:
-/// - Test passes when target-profile validation reports the expression as
-///   unsupported for `core-v0`.
-///
-/// Transformation:
-/// - Lowers source through the formal syntax-output/CoreIR path and checks
-///   target-subset validation without mutating compiler artifacts.
-#[test]
-pub(super) fn target_profile_rejects_remote_fun_ref_expr_for_core_v0_profile() {
-    let parsed = parse_module_as_syntax_output(
-        "\
-module profile_test_remote_fun_ref_expr_core_v0.\n\npub f(): Dynamic ->\n    fun external:abs/1.\n",
-    );
-
-    assert!(
-        parsed.is_err(),
-        "remote fun references are backend output syntax, not canonical Terlan source"
-    );
-}
-
-#[test]
 pub(super) fn target_profile_allows_remote_call_expr_for_vm_profile() {
     let module = lower(
         "\
@@ -407,55 +369,6 @@ module profile_test_if_expr.\n\npub f(flag: Bool): Int ->\n    if { flag -> 1; t
     assert!(
         vm.is_empty(),
         "VM profile should allow typed if-expression core terms"
-    );
-}
-
-#[test]
-pub(super) fn target_profile_allows_try_expr_for_vm_profile() {
-    let module = lower(
-        "\
-module profile_test_try_expr.\n\npub f(): Dynamic ->\n    try 1 {\n        value -> value\n    catch\n        reason -> reason\n    after\n        0 -> Atom[\"done\"]\n    }.\n",
-        "src/profile_test_try_expr.terl",
-    );
-
-    let vm = target_profile_checks(&module, TargetProfile::Vm);
-
-    assert!(
-        vm.is_empty(),
-        "VM profile should allow typed try-expression core terms"
-    );
-}
-
-/// Verifies CoreV0 rejects try expressions.
-///
-/// Inputs:
-/// - Source containing a typed try expression with `of`, `catch`, and
-///   `after` branches.
-///
-/// Output:
-/// - Test passes when target-profile validation reports the expression as
-///   unsupported for `core-v0`.
-///
-/// Transformation:
-/// - Lowers source through the formal syntax-output/CoreIR path and checks
-///   target-subset validation without mutating compiler artifacts.
-#[test]
-pub(super) fn target_profile_rejects_try_expr_for_core_v0_profile() {
-    let module = lower(
-        "\
-module profile_test_try_expr_core_v0.\n\npub f(): Dynamic ->\n    try 1 {\n        value -> value\n    catch\n        reason -> reason\n    after\n        0 -> Atom[\"done\"]\n    }.\n",
-        "src/profile_test_try_expr_core_v0.terl",
-    );
-
-    let core_v0 = target_profile_checks(&module, TargetProfile::CoreV0);
-
-    assert!(
-        core_v0
-            .iter()
-            .any(|violation| violation.code == "target_profile_unsupported"
-                && violation.message.contains("Try")),
-        "CoreV0 profile should reject try core terms: {:?}",
-        core_v0
     );
 }
 

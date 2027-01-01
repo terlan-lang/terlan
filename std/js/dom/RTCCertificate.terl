@@ -17,20 +17,22 @@ module std.js.Dom.RTCCertificate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCCertificate)
  */
-pub opaque type RTCCertificate.
+pub opaque type RTCCertificate {
+    impl {
+        /**
+         * The read-only **`expires`** property of the RTCCertificate interface returns the expiration date of the certificate.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCCertificate/expires)
+         */
+        @compiler.intrinsic
+        pub expires(): std.js.Dom.EpochTimeStamp.
 
-/**
- * The read-only **`expires`** property of the RTCCertificate interface returns the expiration date of the certificate.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCCertificate/expires)
- */
-@compiler.intrinsic
-pub (receiver: RTCCertificate) expires(): std.js.Dom.EpochTimeStamp.
-
-/**
- * The **`getFingerprints()`** method of the **RTCCertificate** interface is used to get an array of certificate fingerprints.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCCertificate/getFingerprints)
- */
-@compiler.intrinsic
-pub (receiver: RTCCertificate) get_fingerprints(): std.js.Array[std.js.Dom.RTCDtlsFingerprint].
+        /**
+         * The **`getFingerprints()`** method of the **RTCCertificate** interface is used to get an array of certificate fingerprints.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCCertificate/getFingerprints)
+         */
+        @compiler.intrinsic
+        pub get_fingerprints(): std.js.Array[std.js.Dom.RTCDtlsFingerprint].
+    }
+}.

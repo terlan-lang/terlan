@@ -49,12 +49,57 @@ pub type GenServerCommand[Value](
 /**
  * Typed process handle plus a concrete AOT mailbox witness.
  */
-pub type ServerRef[Value](process: Process[GenServerCommand[Value]], witness: Value).
+pub type ServerRef[Value](process: Process[GenServerCommand[Value]], witness: Value) {
+    impl {
+        /**
+         * Performs a correlated synchronous request while preserving replies for other requests.
+         */
+        pub call(request_id: Int, request: Value): Value ->
+            let reply_to = Process.current[GenServerReply[Value]]();
+            let command = GenServerCommand(GenServerCall, request_id, reply_to, request);
+            let _sent = process.send(Message.wrap(command));
+            await_reply[Value](request_id, witness).
 
-@target.vm {process_mailbox: true}
+        /**
+         * Queues an asynchronous state-changing event.
+         */
+        pub cast(event: Value): Unit ->
+            let reply_to = Process.current[GenServerReply[Value]]();
+            let command = GenServerCommand(GenServerCast, 0, reply_to, event);
+            process.send(Message.wrap(command)).
+
+        /**
+         * Stops the loop and returns the value produced by its terminate callback.
+         */
+        pub stop(request_id: Int): Value ->
+            let reply_to = Process.current[GenServerReply[Value]]();
+            let command = GenServerCommand(GenServerStop, request_id, reply_to, witness);
+            let _sent = process.send(Message.wrap(command));
+            await_reply[Value](request_id, witness).
+
+        /**
+         * Thin policy wrapper for VM-owned symmetric links.
+         */
+        pub relate_peer(): Unit ->
+            process.link().
+
+        /**
+         * Establishes a VM-owned failure monitor; DOWN delivery remains VM policy.
+         */
+        pub monitor(): Unit ->
+            let _monitor = process.monitor();
+            Unit.
+
+        /**
+         * Thin policy wrapper for VM-owned cancellation.
+         */
+        pub cancel(): Unit ->
+            process.cancel().
+    }
+}.
+
 pub impl ActorMessage for GenServerCommand[T] {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for GenServerReply[T] {}.
 
 /**
@@ -65,83 +110,14 @@ pub impl ActorMessage for GenServerReply[T] {}.
  * final state and terminates. More elaborate policies compose this typed loop
  * from ordinary Terlan functions rather than VM framework opcodes.
  */
-@target.vm {process_mailbox: true}
 pub serve[Value](initial: Value): Unit ->
     serve_state(initial).
 
 /**
- * Performs a correlated synchronous request while preserving replies for other requests.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) call(request_id: Int, request: Value): Value ->
-    let reply_to = Process.current[GenServerReply[Value]]();
-    case server {
-        ServerRef(process, witness) ->
-            let command = GenServerCommand(GenServerCall, request_id, reply_to, request);
-            let _sent = process.send(Message.wrap(command));
-            await_reply[Value](request_id, witness)
-    }.
-
-/**
- * Queues an asynchronous state-changing event.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) cast(event: Value): Unit ->
-    let reply_to = Process.current[GenServerReply[Value]]();
-    case server {
-        ServerRef(process, _witness) ->
-            let command = GenServerCommand(GenServerCast, 0, reply_to, event);
-            process.send(Message.wrap(command))
-    }.
-
-/**
- * Stops the loop and returns the value produced by its terminate callback.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) stop(request_id: Int): Value ->
-    let reply_to = Process.current[GenServerReply[Value]]();
-    case server {
-        ServerRef(process, witness) ->
-            let command = GenServerCommand(GenServerStop, request_id, reply_to, witness);
-            let _sent = process.send(Message.wrap(command));
-            await_reply[Value](request_id, witness)
-    }.
-
-/**
  * Thin policy wrapper for VM-owned deterministic timers.
  */
-@target.vm {process_mailbox: true}
 pub timeout(ticks: Int): Unit ->
     Process.timer(ticks).sleep().
-
-/**
- * Thin policy wrapper for VM-owned symmetric links.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) relate_peer(): Unit ->
-    case server {
-        ServerRef(process, _witness) -> process.link()
-    }.
-
-/**
- * Establishes a VM-owned failure monitor; DOWN delivery remains VM policy.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) monitor(): Unit ->
-    case server {
-        ServerRef(process, _witness) ->
-            let _monitor = process.monitor();
-            Unit
-    }.
-
-/**
- * Thin policy wrapper for VM-owned cancellation.
- */
-@target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) cancel(): Unit ->
-    case server {
-        ServerRef(process, _witness) -> process.cancel()
-    }.
 
 pub serve_state[Value](state: Value): Unit ->
     let command = Process.receive[GenServerCommand[Value]]().unwrap();
@@ -185,45 +161,45 @@ pub await_reply[Value](request_id: Int, witness: Value): Value ->
 pub type Supervised[Value](
     supervisor: Supervisor,
     child: ChildSpec[Entry[GenServerCommand[Value]]]
-).
+) {
+    impl {
+        /**
+         * Sends at most once to the current child. A failed request is never
+         * replayed on a replacement. A nonpositive budget sends nothing.
+         */
+        pub call_within(request: Value, attempts: Int): Result[Value, CallFailure] ->
+            if {
+                attempts <= 0 -> Err(ReplyTimeout);
+                _ -> case supervisor.current_child(child) {
+                    Err(_) -> Err(ServiceUnavailable);
+                    Ok(pid) ->
+                        let watch = pid.monitor();
+                        let id = watch.request_id();
+                        let reply_to = Process.current[GenServerReply[Value]]();
+                        let command = GenServerCommand(GenServerCall, id, reply_to, request);
+                        let _sent = pid.send(Message.wrap(command));
+                        let result =
+                            watch
+                                .receive_reply[GenServerReply[Value]](
+                                    attempts,
+                                    (reply: GenServerReply[Value]) ->
+                                        case reply {
+                                            GenServerReply(received, _) -> received == id
+                                        },
+                                );
+                        case result {
+                            Ok(message) ->
+                                case message.unwrap() {
+                                    GenServerReply(_, value) -> Ok(value)
+                                };
+                            Err(PeerDown) -> Err(PeerDown);
+                            Err(ReplyTimeout) -> Err(ReplyTimeout)
+                        }
+                }
+            }.
+    }
+}.
 
 pub type ServiceUnavailable.
 
 pub type CallFailure = ServiceUnavailable | PeerDown | ReplyTimeout.
-
-/**
- * Sends at most once to the current child. A failed request is never
- * replayed on a replacement. A nonpositive budget sends nothing.
- */
-@target.vm {process_mailbox: true}
-pub (server: Supervised[Value]) call_within(request: Value, attempts: Int): Result[Value, CallFailure] ->
-    if {
-        attempts <= 0 -> Err(ReplyTimeout);
-        _ -> let Supervised(root, spec) = server;
-        case root.current_child(spec) {
-            Err(_) -> Err(ServiceUnavailable);
-            Ok(child) ->
-                let watch = child.monitor();
-                let id = watch.request_id();
-                let reply_to = Process.current[GenServerReply[Value]]();
-                let command = GenServerCommand(GenServerCall, id, reply_to, request);
-                let _sent = child.send(Message.wrap(command));
-                let result =
-                    watch
-                        .receive_reply[GenServerReply[Value]](
-                            attempts,
-                            (reply: GenServerReply[Value]) ->
-                                case reply {
-                                    GenServerReply(received, _) -> received == id
-                                },
-                        );
-                case result {
-                    Ok(message) ->
-                        case message.unwrap() {
-                            GenServerReply(_, value) -> Ok(value)
-                        };
-                    Err(PeerDown) -> Err(PeerDown);
-                    Err(ReplyTimeout) -> Err(ReplyTimeout)
-                }
-        }
-    }.

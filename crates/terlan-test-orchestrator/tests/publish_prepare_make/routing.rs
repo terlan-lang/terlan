@@ -135,7 +135,6 @@ fn every_typed_aot_release_producer_declares_the_compiler_owner() {
     let producers = [
         "terlan-artifact-measurement-bootstrap",
         "terlan-make-recipe-bootstrap",
-        "terlan-ebnf-validator-bootstrap",
         "terlan-shared-helper-bootstrap",
         "terlan-external-package-matrix-bootstrap",
         "terlan-tvm-package-consumer-bootstrap",

@@ -9,16 +9,6 @@ pub(crate) fn core_typed_receiver_intrinsic(
 ) -> Option<CorePrimitiveIntrinsic> {
     let module = match receiver {
         CoreType::Atom | CoreType::AtomLiteral(_) => "std.core.Atom",
-        CoreType::Named(name) | CoreType::Struct { name, .. }
-            if name == "std.vm.Port.Command" && function == "open" =>
-        {
-            "std.vm.Port"
-        }
-        CoreType::Named(name)
-            if name == "std.vm.Port.Port" && matches!(function, "close" | "read" | "write") =>
-        {
-            "std.vm.Port"
-        }
         CoreType::String => "std.core.String",
         CoreType::Int | CoreType::IntLiteral(_) => "std.core.Int",
         CoreType::Float => "std.core.Float",
@@ -79,7 +69,6 @@ pub(crate) fn core_primitive_intrinsic(
         "std.collections.List" => core_list_primitive_intrinsic(function, arity),
         "std.collections.Iterator" => core_iterator_primitive_intrinsic(function, arity),
         "std.collections.Map" => core_map_primitive_intrinsic(function, arity),
-        "std.core.Object" => core_map_primitive_intrinsic(function, arity),
         "std.collections.Set" => core_set_primitive_intrinsic(function, arity),
         "std.core.Task" => core_task_primitive_intrinsic(function, arity),
         "std.core.Effect" => core_vm_effect_primitive_intrinsic(function, arity),
@@ -88,7 +77,6 @@ pub(crate) fn core_primitive_intrinsic(
         "std.vm.Bytes" => core_vm_bytes_primitive_intrinsic(function, arity),
         "std.vm.BitString" => core_vm_bitstring_primitive_intrinsic(function, arity),
         "std.vm.Tcp" => core_vm_tcp_primitive_intrinsic(function, arity),
-        "std.vm.Port" => core_vm_port_primitive_intrinsic(function, arity),
         _ => None,
     }
 }
@@ -126,13 +114,8 @@ fn core_vm_process_primitive_intrinsic(
         ("receive_string", 0) => Some(CorePrimitiveIntrinsic::VmProcessReceiveString),
         ("send_bytes", 2) => Some(CorePrimitiveIntrinsic::VmProcessSendBytes),
         ("receive_bytes", 0) => Some(CorePrimitiveIntrinsic::VmProcessReceiveBytes),
-        ("send_binary", 2) => Some(CorePrimitiveIntrinsic::VmProcessSendBinary),
-        ("receive_binary", 0) => Some(CorePrimitiveIntrinsic::VmProcessReceiveBinary),
-        ("send_atom", 2) => Some(CorePrimitiveIntrinsic::VmProcessSendAtom),
-        ("receive_atom", 0) => Some(CorePrimitiveIntrinsic::VmProcessReceiveAtom),
         ("sleep", 1) => Some(CorePrimitiveIntrinsic::VmProcessSleep),
         ("fail", 1) => Some(CorePrimitiveIntrinsic::VmProcessFail),
-        ("schedule", 1) => Some(CorePrimitiveIntrinsic::VmProcessSchedule),
         _ => None,
     }
 }
@@ -155,137 +138,6 @@ fn core_vm_effect_primitive_intrinsic(
 ) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
         ("run", 1) => Some(CorePrimitiveIntrinsic::VmEffectRun),
-        _ => None,
-    }
-}
-
-/// Resolves a runtime stdlib operation name and arity to a CoreIR capability.
-///
-/// Inputs:
-/// - `module`: source-level remote module path.
-/// - `function`: source-level operation name after the module path.
-/// - `arity`: argument count for the call.
-///
-/// Output:
-/// - `Some(CoreRuntimeCapability)` when the operation is a selected
-///   target-neutral runtime capability.
-/// - `None` for primitive operations, ordinary calls, unknown modules, unknown
-///   names, or arity mismatch.
-///
-/// Transformation:
-/// - Maps source APIs such as `std.io.Console.println(value)` to
-///   backend-neutral CoreIR runtime capability
-///   identities without carrying target module names into CoreIR.
-pub(super) fn core_runtime_capability(
-    module: &str,
-    function: &str,
-    arity: usize,
-) -> Option<CoreRuntimeCapability> {
-    match (module, function, arity) {
-        ("std.io.Console", "println", 1) => Some(CoreRuntimeCapability::ConsolePrintln),
-        ("std.io.Console", "eprintln", 1) => Some(CoreRuntimeCapability::ConsoleEprintln),
-        ("std.io.Console", "read_line", 1) => Some(CoreRuntimeCapability::ConsoleReadLine),
-        ("std.io.File", "exists", 1) => Some(CoreRuntimeCapability::FileExists),
-        ("std.io.File", "read_text", 1) => Some(CoreRuntimeCapability::FileReadText),
-        ("std.io.File", "read_text_bounded", 2) => Some(CoreRuntimeCapability::FileReadTextBounded),
-        ("std.io.File", "read_bytes", 1) => Some(CoreRuntimeCapability::FileReadBytes),
-        ("std.io.File", "read_bytes_bounded", 2) => {
-            Some(CoreRuntimeCapability::FileReadBytesBounded)
-        }
-        ("std.io.File", "write_bytes", 2) => Some(CoreRuntimeCapability::FileWriteBytes),
-        ("std.io.File", "write_bytes_many", 1) => Some(CoreRuntimeCapability::FileWriteBytesMany),
-        ("std.io.File", "size", 1) => Some(CoreRuntimeCapability::FileSize),
-        ("std.io.File", "timestamps", 1) => Some(CoreRuntimeCapability::FileTimestamps),
-        ("std.io.File", "set_timestamps", 3) => Some(CoreRuntimeCapability::FileSetTimestamps),
-        ("std.io.File", "is_executable", 1) => Some(CoreRuntimeCapability::FileIsExecutable),
-        ("std.io.File", "set_executable", 2) => Some(CoreRuntimeCapability::FileSetExecutable),
-        ("std.io.File", "copy", 2) => Some(CoreRuntimeCapability::FileCopy),
-        ("std.io.File", "copy_many", 1) => Some(CoreRuntimeCapability::FileCopyMany),
-        ("std.io.File", "read_text_many", 1) => Some(CoreRuntimeCapability::FileReadTextMany),
-        ("std.io.File", "read_text_directory", 1) => {
-            Some(CoreRuntimeCapability::FileReadTextDirectory)
-        }
-        ("std.io.File", "read_text_tree_excluding", 2) => {
-            Some(CoreRuntimeCapability::FileReadTextTreeExcluding)
-        }
-        ("std.io.File", "read_text_tree_matching", 6) => {
-            Some(CoreRuntimeCapability::FileReadTextTreeMatching)
-        }
-        ("std.io.File", "write_text", 2) => Some(CoreRuntimeCapability::FileWriteText),
-        ("std.io.File", "write_text_many", 1) => Some(CoreRuntimeCapability::FileWriteTextMany),
-        ("std.io.File", "append_text", 2) => Some(CoreRuntimeCapability::FileAppendText),
-        ("std.io.File", "delete", 1) => Some(CoreRuntimeCapability::FileDelete),
-        ("std.system.Arguments", "count", 0) => Some(CoreRuntimeCapability::SystemArgumentsCount),
-        ("std.system.Arguments", "get", 1) => Some(CoreRuntimeCapability::SystemArgumentsGet),
-        ("std.system.Environment", "contains", 1) => {
-            Some(CoreRuntimeCapability::SystemEnvironmentContains)
-        }
-        ("std.system.Environment", "get", 1) => Some(CoreRuntimeCapability::SystemEnvironmentGet),
-        ("std.system.Environment", "current_directory", 0) => {
-            Some(CoreRuntimeCapability::SystemEnvironmentCurrentDirectory)
-        }
-        ("std.system.Platform", "current_metrics", 0) => {
-            Some(CoreRuntimeCapability::SystemPlatformCurrentMetrics)
-        }
-        ("std.system.Process", "limits", 0) => Some(CoreRuntimeCapability::SystemProcessLimits),
-        ("std.system.Process", "run", 1) => Some(CoreRuntimeCapability::SystemProcessRun),
-        ("std.system.Process", "run_many", 1) => Some(CoreRuntimeCapability::SystemProcessRunMany),
-        ("std.system.Process", "open_stream", 1) => {
-            Some(CoreRuntimeCapability::SystemProcessOpenStream)
-        }
-        ("std.system.Process", "stream_step", 1) => {
-            Some(CoreRuntimeCapability::SystemProcessStreamStep)
-        }
-        ("std.system.Process", "run_length_framed", 1) => {
-            Some(CoreRuntimeCapability::SystemProcessRunLengthFramed)
-        }
-        ("std.io.Directory", "entries", 1) => Some(CoreRuntimeCapability::DirectoryEntries),
-        ("std.io.Directory", "files_recursive", 1) => {
-            Some(CoreRuntimeCapability::DirectoryFilesRecursive)
-        }
-        ("std.io.Directory", "files_recursive_excluding", 2) => {
-            Some(CoreRuntimeCapability::DirectoryFilesRecursiveExcluding)
-        }
-        ("std.io.Directory", "find_named_recursive_excluding", 3) => {
-            Some(CoreRuntimeCapability::DirectoryFindNamedRecursiveExcluding)
-        }
-        ("std.io.Directory", "tree_usage", 1) => Some(CoreRuntimeCapability::DirectoryTreeUsage),
-        ("std.io.Directory", "copy_tree_excluding", 3) => {
-            Some(CoreRuntimeCapability::DirectoryCopyTreeExcluding)
-        }
-        ("std.io.Directory", "create_symbolic_link", 2) => {
-            Some(CoreRuntimeCapability::DirectoryCreateSymbolicLink)
-        }
-        ("std.io.Directory", "create_all", 1) => Some(CoreRuntimeCapability::DirectoryCreateAll),
-        ("std.io.Directory", "create_temporary", 1) => {
-            Some(CoreRuntimeCapability::DirectoryCreateTemporary)
-        }
-        ("std.io.Directory", "remove_all", 1) => Some(CoreRuntimeCapability::DirectoryRemoveAll),
-        ("std.io.Archive", "create", 2) => Some(CoreRuntimeCapability::ArchiveCreate),
-        ("std.io.Archive", "extract", 2) => Some(CoreRuntimeCapability::ArchiveExtract),
-        ("std.crypto.Hash", "sha256_file", 1) => Some(CoreRuntimeCapability::HashSha256File),
-        ("std.crypto.Hash", "verify_sha256_manifest", 2) => {
-            Some(CoreRuntimeCapability::HashVerifySha256Manifest)
-        }
-        ("std.crypto.Hash", "sha256_tree", 1) => Some(CoreRuntimeCapability::HashSha256Tree),
-        ("std.crypto.Hash", "sha256_selected_files", 2) => {
-            Some(CoreRuntimeCapability::HashSha256SelectedFiles)
-        }
-        ("std.crypto.Hash", "sha256_labeled_file_digests", 1) => {
-            Some(CoreRuntimeCapability::HashSha256LabeledFileDigests)
-        }
-        ("std.crypto.Hash", "sha256_labeled_file_contents", 1) => {
-            Some(CoreRuntimeCapability::HashSha256LabeledFileContents)
-        }
-        ("std.crypto.Hash", "audit_labeled_files", 2) => {
-            Some(CoreRuntimeCapability::HashAuditLabeledFiles)
-        }
-        ("std.crypto.Hash", "audit_labeled_file_patterns", 3) => {
-            Some(CoreRuntimeCapability::HashAuditLabeledFilePatterns)
-        }
-        ("std.vcs.Git", "source_tree_identity", 1) => {
-            Some(CoreRuntimeCapability::GitSourceTreeIdentity)
-        }
         _ => None,
     }
 }
@@ -465,16 +317,13 @@ fn core_string_primitive_intrinsic(function: &str, arity: usize) -> Option<CoreP
 ///   details.
 fn core_list_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
-        ("new", 0) => Some(CorePrimitiveIntrinsic::ListNew),
         ("is_empty", 1) => Some(CorePrimitiveIntrinsic::ListIsEmpty),
         ("length", 1) => Some(CorePrimitiveIntrinsic::ListLength),
         ("first", 1) => Some(CorePrimitiveIntrinsic::ListFirst),
         ("rest", 1) => Some(CorePrimitiveIntrinsic::ListRest),
         ("concat", 2) => Some(CorePrimitiveIntrinsic::ListConcat),
-        ("subtract", 2) => Some(CorePrimitiveIntrinsic::ListSubtract),
         ("iterator", 1) => Some(CorePrimitiveIntrinsic::ListIterator),
         ("push", 2) => Some(CorePrimitiveIntrinsic::ListPush),
-        ("clear", 1) => Some(CorePrimitiveIntrinsic::ListClear),
         _ => None,
     }
 }
@@ -523,7 +372,6 @@ fn core_iterator_primitive_intrinsic(
 ///   details.
 fn core_map_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
-        ("new", 0) => Some(CorePrimitiveIntrinsic::MapNew),
         ("from_entries", 1) => Some(CorePrimitiveIntrinsic::MapFromEntries),
         ("is_empty", 1) => Some(CorePrimitiveIntrinsic::MapIsEmpty),
         ("size", 1) => Some(CorePrimitiveIntrinsic::MapSize),
@@ -533,7 +381,6 @@ fn core_map_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrim
         ("iterator", 1) => Some(CorePrimitiveIntrinsic::MapIterator),
         ("put", 3) => Some(CorePrimitiveIntrinsic::MapPut),
         ("remove", 2) => Some(CorePrimitiveIntrinsic::MapRemove),
-        ("clear", 1) => Some(CorePrimitiveIntrinsic::MapClear),
         _ => None,
     }
 }
@@ -557,7 +404,6 @@ fn core_map_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrim
 ///   details.
 fn core_set_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
-        ("new", 0) => Some(CorePrimitiveIntrinsic::SetNew),
         ("from_list", 1) => Some(CorePrimitiveIntrinsic::SetFromList),
         ("is_empty", 1) => Some(CorePrimitiveIntrinsic::SetIsEmpty),
         ("size", 1) => Some(CorePrimitiveIntrinsic::SetSize),
@@ -565,7 +411,6 @@ fn core_set_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrim
         ("iterator", 1) => Some(CorePrimitiveIntrinsic::SetIterator),
         ("add", 2) => Some(CorePrimitiveIntrinsic::SetAdd),
         ("remove", 2) => Some(CorePrimitiveIntrinsic::SetRemove),
-        ("clear", 1) => Some(CorePrimitiveIntrinsic::SetClear),
         _ => None,
     }
 }
@@ -699,34 +544,6 @@ fn core_vm_tcp_primitive_intrinsic(function: &str, arity: usize) -> Option<CoreP
         ("receive", 3) => Some(CorePrimitiveIntrinsic::VmTcpReceive),
         ("close", 1) => Some(CorePrimitiveIntrinsic::VmTcpClose),
         ("close_listener", 1) => Some(CorePrimitiveIntrinsic::VmTcpCloseListener),
-        _ => None,
-    }
-}
-
-/// Resolves a `std.vm.Port` operation name and arity to a primitive intrinsic.
-///
-/// Inputs:
-/// - `function`: source-level operation name after the `std.vm.Port` module
-///   path.
-/// - `arity`: argument count after receiver methods have been normalized to
-///   receiver-first calls.
-///
-/// Output:
-/// - `Some(CorePrimitiveIntrinsic)` for executable external-port operations.
-/// - `None` for unsupported operations or arity mismatch.
-///
-/// Transformation:
-/// - Maps external process lifecycle operations to closed CoreIR identities
-///   while leaving command construction as ordinary Terlan structs.
-fn core_vm_port_primitive_intrinsic(
-    function: &str,
-    arity: usize,
-) -> Option<CorePrimitiveIntrinsic> {
-    match (function, arity) {
-        ("open", 1) => Some(CorePrimitiveIntrinsic::VmPortOpen),
-        ("write", 2) => Some(CorePrimitiveIntrinsic::VmPortWrite),
-        ("read", 3) => Some(CorePrimitiveIntrinsic::VmPortRead),
-        ("close", 1) => Some(CorePrimitiveIntrinsic::VmPortClose),
         _ => None,
     }
 }

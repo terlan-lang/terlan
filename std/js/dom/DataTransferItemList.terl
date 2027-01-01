@@ -22,39 +22,41 @@ module std.js.Dom.DataTransferItemList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList)
  */
-pub opaque type DataTransferItemList.
+pub opaque type DataTransferItemList {
+    impl {
+        /**
+         * The read-only **`length`** property of the the drag item list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The read-only **`length`** property of the the drag item list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/length)
- */
-@compiler.intrinsic
-pub (receiver: DataTransferItemList) length(): JsNumber.
+        /**
+         * The **`DataTransferItemList.add()`** method creates a new list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/add)
+         */
+        @compiler.intrinsic
+        pub add(data: JsString, type_: JsString): Option[DataTransferItem].
 
-/**
- * The **`DataTransferItemList.add()`** method creates a new list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/add)
- */
-@compiler.intrinsic
-pub (receiver: DataTransferItemList) add(data: JsString, type_: JsString): Option[DataTransferItem].
+        @compiler.intrinsic
+        pub add_overload_2(data: std.js.Dom.File): Option[DataTransferItem].
 
-@compiler.intrinsic
-pub (receiver: DataTransferItemList) add_overload_2(data: std.js.Dom.File): Option[DataTransferItem].
+        /**
+         * The DataTransferItemList method **`clear()`** removes all DataTransferItem objects from the drag data items list, leaving the list empty.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): Unit.
 
-/**
- * The DataTransferItemList method **`clear()`** removes all DataTransferItem objects from the drag data items list, leaving the list empty.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/clear)
- */
-@compiler.intrinsic
-pub (receiver: DataTransferItemList) clear(): Unit.
-
-/**
- * The **`DataTransferItemList.remove()`** method removes the less than zero or greater than one less than the length of the list, the list will not be changed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/remove)
- */
-@compiler.intrinsic
-pub (receiver: DataTransferItemList) remove(index: JsNumber): Unit.
+        /**
+         * The **`DataTransferItemList.remove()`** method removes the less than zero or greater than one less than the length of the list, the list will not be changed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DataTransferItemList/remove)
+         */
+        @compiler.intrinsic
+        pub remove(index: JsNumber): Unit.
+    }
+}.

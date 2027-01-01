@@ -12,10 +12,12 @@
  */
 module std.js.Dom.RTCDtlsTransportEventMap.
 
-pub opaque type RTCDtlsTransportEventMap.
+pub opaque type RTCDtlsTransportEventMap {
+    impl {
+        @compiler.intrinsic
+        pub error(): std.js.Dom.RTCErrorEvent.
 
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransportEventMap) error(): std.js.Dom.RTCErrorEvent.
-
-@compiler.intrinsic
-pub (receiver: RTCDtlsTransportEventMap) statechange(): std.js.Dom.Event.
+        @compiler.intrinsic
+        pub statechange(): std.js.Dom.Event.
+    }
+}.

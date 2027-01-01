@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaQueryListEventMap.
 
-pub opaque type MediaQueryListEventMap.
-
-@compiler.intrinsic
-pub (receiver: MediaQueryListEventMap) change(): std.js.Dom.MediaQueryListEvent.
+pub opaque type MediaQueryListEventMap {
+    impl {
+        @compiler.intrinsic
+        pub change(): std.js.Dom.MediaQueryListEvent.
+    }
+}.

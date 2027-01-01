@@ -1,7 +1,7 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option, String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
@@ -9,16 +9,21 @@ import std.io.{Archive, Directory, File}.
 import std.system.Process.
 import std.system.Process.{Output}.
 import tvm_aot_platform_matrix.ReleasePayload.{GeneratedMetadata, Payload}.
-import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform}.
+import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
 /**
  * Deterministic construction of a complete Terlan release archive.
  */
 module tvm_aot_platform_matrix.ReleasePackage.
 
-struct ReleaseBinaries {
+pub struct Toolchain {
     compiler: String,
     vm: String,
+    image: String,
+}.
+
+struct ReleaseBinaries {
+    tools: Toolchain,
     native_worker: String,
     lsp: String,
     payloads: List[Payload],
@@ -101,6 +106,65 @@ copy_binary(source: String, destination: String): Bool ->
         }
     }.
 
+/**
+ * Use only the verified build outputs for the compiler and VM. The
+ * auxiliary tools have a separate build and cannot supply either one.
+ */
+pub stage_tools(root: String, destination: String, platform: ReleasePlatform): Option[Toolchain] ->
+    let source = ReleasePayload.child(root, "compiler/frontend/_build/native");
+    let compiler = ReleasePayload.child(destination, platform.compiler);
+    let vm = ReleasePayload.child(destination, platform.vm);
+    let image = ReleasePayload.child(destination, "compiler.bin");
+    when {
+        true <- copy_binary(source + "/Compile", compiler);
+        true <- copy_binary(source + "/RunImage", vm);
+        true <- remove_file(image);
+        Ok(Unit) <- File.copy(source + "/compiler.bin", image)
+    } else { _ -> None };
+    Some(Toolchain {compiler, vm, image}).
+
+/**
+ * Check the copies that will ship. The staged VM must regenerate
+ * the exact compiler from the staged portable image.
+ */
+pub (tools: Toolchain) verify(root: String, scratch: String): Bool ->
+    let replay = scratch + "/regenerated";
+    when {
+        Some(version) <- ReleasePlatform.cargo_version(root);
+        Some(compiler) <- run_command(root, tools.compiler, ["--version"]);
+        true <- compiler.stdout == "terlc " + version + "\n";
+        Some(vm) <- run_command(root, tools.vm, ["--version"]);
+        true <- vm.stdout == "terlan-vm " + version + "\n"
+    } else { _ -> false };
+    ReleaseSmoke.regenerates_compiler(root, tools.compiler, tools.vm, tools.image, replay).
+
+admitted_tools(root: String, destination: String, platform: ReleasePlatform): Option[Toolchain] ->
+    when {
+        Some(tools) <- stage_tools(root, destination, platform);
+        true <- ReleaseSmoke.verified_tools(root, platform, tools.compiler, tools.vm, tools.image)
+    } else { _ -> None };
+    Some(tools).
+
+check_handoff(root: String, scratch: String, platform: ReleasePlatform): Bool ->
+    when {
+        Some(tools) <- admitted_tools(root, scratch, platform);
+        true <- tools.verify(root, scratch);
+        Some(_) <- build_probe(root, scratch, tools.compiler, tools.vm, platform)
+    } else { _ -> failure("handoff", "compiler identity, regeneration or probe failed") };
+    true.
+
+/**
+ * Validate the distribution inputs in a checkout with no auxiliary tools.
+ * The same staging and probe code is required by full packaging below.
+ */
+pub verify_handoff(root: String): Bool ->
+    when {
+        Some(platform) <- ReleasePlatform.detect();
+        Ok(scratch) <- Directory.create_temporary("terlan-release-handoff.")
+    } else { _ -> failure("handoff", "cannot allocate the staging directory") };
+    let verified = check_handoff(root, scratch, platform);
+    Directory.remove_all(scratch) == Ok(Unit) and verified.
+
 copy_release_binaries(root: String, platform: ReleasePlatform): Option[ReleaseBinaries] ->
     let source_root = release_target(root);
     let destination_root = dist(root);
@@ -108,72 +172,33 @@ copy_release_binaries(root: String, platform: ReleasePlatform): Option[ReleaseBi
     let vm_name = platform.vm;
     let worker_name = platform.native_worker;
     let lsp_name = platform.lsp;
-    let compiler_source = ReleasePayload.child(source_root, compiler_name);
-    let vm_source = ReleasePayload.child(source_root, vm_name);
     let worker_source = ReleasePayload.child(source_root, worker_name);
     let lsp_source = ReleasePayload.child(source_root, lsp_name);
-    let compiler = ReleasePayload.child(destination_root, compiler_name);
-    let vm = ReleasePayload.child(destination_root, vm_name);
     let worker = ReleasePayload.child(destination_root, worker_name);
     let lsp = ReleasePayload.child(destination_root, lsp_name);
     case Directory.create_all(destination_root) {
         Err(_reason) -> binaries_failure("dist", "cannot create dist directory");
         Ok(Unit) ->
+            when { Some(tools) <- admitted_tools(root, destination_root, platform) } else {
+                _ -> binaries_failure("identity", "staged tools differ from the tested plan")
+            };
             if {
-                not copy_binary(compiler_source, compiler) -> None;
-                not copy_binary(vm_source, vm) -> None;
                 not copy_binary(worker_source, worker) -> None;
                 not copy_binary(lsp_source, lsp) -> None;
                 _ -> Some(
                     ReleaseBinaries(
-                        compiler = compiler,
-                        vm = vm,
+                        tools = tools,
                         native_worker = worker,
                         lsp = lsp,
                         payloads = [
-                            ReleasePayload.payload(compiler, compiler_name),
-                            ReleasePayload.payload(vm, vm_name),
+                            ReleasePayload.payload(tools.compiler, compiler_name),
+                            ReleasePayload.payload(tools.vm, vm_name),
                             ReleasePayload.payload(worker, worker_name),
                             ReleasePayload.payload(lsp, lsp_name),
                         ],
                     ),
                 )
             }
-    }.
-
-/**
- * Exercises collection allocation and a reachable VM timer continuation.
- */
-pub self_test_source(): String ->
-    String.concat(
-        [
-            "module release_validation.Main.\n\n",
-            "import std.collections.List.\n",
-            "import std.core.String.\n",
-            "import std.vm.Process.\n\n",
-            "check_collections(): Bool ->\n",
-            "    let values = [\"release\", \"native\", \"image\"];\n",
-            "    values.length() == 3 and String.concat(values) == \"releasenativeimage\".\n\n",
-            "pub main(): Bool ->\n",
-            "    let slept = Process.sleep(Process.timer(1));\n",
-            "    check_collections().\n",
-        ],
-    ).
-
-only_tvm(paths: List[String], reversed: List[String]): List[String] ->
-    case paths {
-        [] -> reverse_strings(reversed, []);
-        [path | rest] ->
-            if {
-                String.ends_with(path, ".tvm") -> only_tvm(rest, [path | reversed]);
-                _ -> only_tvm(rest, reversed)
-            }
-    }.
-
-reverse_strings(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_strings(rest, [value | reversed])
     }.
 
 /**
@@ -195,81 +220,44 @@ pub native_metadata_valid(metadata: Json, expected_target: String): Bool ->
             }
     }.
 
-inspect_self_test(
-    root: String,
-    platform: ReleasePlatform,
-    binaries: ReleaseBinaries,
-    image: String,
-): Option[NativeSelfTest] ->
-    case run_command(
-        root,
-        binaries.vm,
-        [
-            "package-image-metadata",
-            image,
-            "--entry",
-            "release_validation.Main.main",
-            "--package-path",
-            "runtime/release-self-test.tvm",
-        ],
-    ) {
-        None -> None;
-        Some(output) ->
-            let metadata_text = String.trim(output.stdout);
-            case Json.parse(metadata_text) {
-                Err(_reason) ->
-                    self_test_failure("self_test", "cannot parse package-image-metadata output");
-                Ok(metadata) ->
-                    if {
-                        native_metadata_valid(metadata, ReleasePlatform.target_triple(platform)) -> Some(NativeSelfTest(image = image, metadata = metadata_text));
-                        _ -> None
-                    }
-            }
-    }.
-
-build_self_test(
-    root: String,
-    platform: ReleasePlatform,
-    binaries: ReleaseBinaries,
-): Option[NativeSelfTest] ->
-    let source_root = ReleasePayload.child(dist(root), "release-self-test-source");
-    let build_root = ReleasePayload.child(dist(root), "release-self-test-build");
-    let source = ReleasePayload.child(source_root, "Main.terl");
-    let packaged = ReleasePayload.child(dist(root), "release-self-test.tvm");
-    let _old_source = Directory.remove_all(source_root);
-    let _old_build = Directory.remove_all(build_root);
+/**
+ * Compile the portable program once. The VM seals its native executable
+ * and embeds the replay input used during admission.
+ */
+pub build_probe(root: String, scratch: String, compiler: String, vm: String, platform: ReleasePlatform): Option[String] ->
+    let source = "compiler/programs/inputs/release_validation/Main.terl";
+    let input = scratch + "/probe.bin";
+    let image = scratch + "/runtime/release-self-test.tvm";
     when {
-        Ok(Unit) <- Directory.create_all(source_root);
-        Ok(Unit) <- File.write_text(source, self_test_source());
-        Some(_compiled) <-
-            run_command(
-                root,
-                binaries.compiler,
-                ["--out-dir", build_root, "build", source, "--target", "terlan-vm"],
-            );
-        Ok(discovered) <- Directory.files_recursive(ReleasePayload.child(build_root, "vm"))
-    } else {
-        _ -> self_test_failure("self_test", "cannot compile release native self-test")
+        Some(_) <- run_command(root, compiler, ["--build", "--std", "std", input, source]);
+        Some(output) <- run_command(root, vm, ["--emit-release", input, image]);
+        Ok(metadata) <- Json.parse(output.stdout);
+        true <- native_metadata_valid(metadata, ReleasePlatform.target_triple(platform));
+        Ok(expected) <- metadata.get[String]("sha256");
+        Ok(actual) <- Hash.sha256_file(image);
+        true <- expected == actual
+    } else { _ -> None };
+    Some(output.stdout.trim()).
+
+build_self_test(root: String, platform: ReleasePlatform, binaries: ReleaseBinaries): Option[NativeSelfTest] ->
+    when {
+        Ok(scratch) <- Directory.create_temporary("terlan-release-self-test")
+    } else { _ -> self_test_failure("self_test", "cannot allocate self-test directory") };
+    let packaged = ReleasePayload.child(dist(root), "release-self-test.tvm");
+    let ready = copy_probe(root, scratch, binaries, platform, packaged);
+    when { Ok(Unit) <- Directory.remove_all(scratch) } else {
+        _ -> self_test_failure("self_test", "cannot clean self-test directory")
     };
-    case only_tvm(discovered, []) {
-        [image] ->
-            if {
-                not remove_file(packaged) -> self_test_failure("self_test", "cannot replace release native self-test");
-                _ -> case File.copy(image, packaged) {
-                    Ok(Unit) -> inspect_self_test(root, platform, binaries, packaged);
-                    Err(_reason) ->
-                        self_test_failure("self_test", "cannot copy release native self-test")
-                }
-            };
-        images ->
-            self_test_failure(
-                "self_test",
-                String.append(
-                    "release build must emit exactly one TVM image; found ",
-                    Int.to_string(images.length()),
-                ),
-            )
-    }.
+    ready.
+
+copy_probe(root: String, scratch: String, binaries: ReleaseBinaries, platform: ReleasePlatform, packaged: String): Option[NativeSelfTest] ->
+    when {
+        true <- binaries.tools.verify(root, scratch);
+        Some(text) <- build_probe(root, scratch, binaries.tools.compiler, binaries.tools.vm, platform);
+        true <- remove_file(packaged);
+        Ok(Unit) <- File.copy(scratch + "/runtime/release-self-test.tvm", packaged)
+    } else { _ -> None };
+    Some(NativeSelfTest(image = packaged, metadata = text)).
 
 metadata_entry(path: String): Payload ->
     ReleasePayload.payload(path, "terlan-release.json").
@@ -353,7 +341,8 @@ finish_package(
     payloads: List[Payload],
 ): Bool ->
     let native_entry = ReleasePayload.payload(native.image, "share/terlan/runtime/release-self-test.tvm");
-    let packaged_payloads = payloads.concat([native_entry | List[Payload]()]);
+    let portable = ReleasePayload.payload(binaries.tools.image, "share/terlan/runtime/compiler.bin");
+    let packaged_payloads = payloads.concat([native_entry, portable]);
     when {
         Some(version) <- ReleasePlatform.cargo_version(root);
         Some(metadata) <-
@@ -397,7 +386,7 @@ pub package(root: String): Bool ->
         _ -> failure("inputs", "release package inputs are incomplete")
     };
     LinuxCompatibility.check(
-        [binaries.compiler, binaries.vm, binaries.native_worker, binaries.lsp],
+        [binaries.tools.compiler, binaries.tools.vm, binaries.native_worker, binaries.lsp],
         platform.operating_system,
         platform.architecture,
     )

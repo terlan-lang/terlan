@@ -1,10 +1,11 @@
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
-import vm.executable.Program.{entry_budget}.
-import vm.image.{Reader, Writer}.
+import std.vm.binary.Reader.
+import vm.image.Writer.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.TestSetup.{Group}.
 import vm.runtime.Trap.{Trap}.
-import vm.runtime.{DeclarationHits, Output, StageCost}.
+import vm.runtime.{DeclarationHits, ExecutionPolicy, Output, StageCost}.
 
 /**
  * Account for the work actually admitted, including failed entries.
@@ -27,13 +28,81 @@ pub struct RunSummary {
     sampled_reads: Int = 0,
     dropped_samples: Int = 0,
     entered: DeclarationHits = DeclarationHits(),
+    exit_code: Int = 0, // Only an application entry can request a process status.
+
+    impl {
+        /**
+         * Transfer only counters and declaration identities from an isolated
+         * test. Neither a runtime value nor a handle crosses this boundary.
+         */
+        pub encode_entry(): Bytes ->
+            let header = Writer().number(executed).number(failed).number(completed_steps).number(trapped_steps)
+                .number(allocated_bytes).number(unmetered)
+                .number(sampled_reads).number(dropped_samples);
+            entered.write(header).finish().
+
+        /**
+         * A direct entry and a validated worker reply contribute the same
+         * counters. Keep setup costs and any requested process status intact.
+         */
+        record(failures: Int, finished: Int, interrupted: Int, allocated: Int, unknown: Int,
+            reads: Int, dropped: Int, merged: DeclarationHits): RunSummary ->
+            RunSummary {
+                setup_stages, setup_steps, setup_bytes, setup_reads, exit_code,
+                executed: executed + 1, failed: failed + failures,
+                completed_steps: completed_steps + finished, trapped_steps: trapped_steps + interrupted,
+                allocated_bytes: allocated_bytes + allocated, unmetered: unmetered + unknown,
+                sampled_reads: sampled_reads + reads, dropped_samples: dropped_samples + dropped,
+                entered: merged,
+            }.
+
+        pub completed(done: Output, ok: Bool): RunSummary ->
+            record(if { ok -> 0; _ -> 1 }, done.steps, 0, done.allocated_bytes, 0,
+                done.profile.file_reads(), done.profile.dropped, entered.merge(done.profile.entered)).
+
+        pub trapped(trap: Trap, policy: ExecutionPolicy = ExecutionPolicy.APPLICATION,
+            limits: Option[EntryLimits] = None): RunSummary ->
+            let {steps, allocated, unknown} = case trap.remaining {
+                None -> {0, 0, 1};
+                Some(left) ->
+                    let initial = ExecutionPolicy.budget(policy, limits);
+                    {initial.fuel - left.fuel, initial.bytes - left.bytes, 0}
+            };
+            record(1, 0, steps, allocated, unknown, trap.profile.file_reads(),
+                trap.profile.dropped, entered.merge(trap.profile.entered)).
+
+        pub include_entry(bytes: Bytes, limits: Option[EntryLimits] = None): Option[RunSummary] ->
+            let limit = ExecutionPolicy.budget(ExecutionPolicy.APPLICATION, limits);
+            when {
+                Some({1, start}) <- Reader(bytes).number();
+                Some({failures, a}) <- start.number();
+                Some({finished, b}) <- a.number();
+                Some({interrupted, c}) <- b.number();
+                Some({allocated, d}) <- c.number();
+                Some({unknown, e}) <- d.number();
+                Some({reads, f}) <- e.number();
+                Some({dropped, g}) <- f.number();
+                true <- reads >= 0 and reads <= 1024 and dropped >= 0 and dropped <= limit.fuel;
+                Some({size, hits}) <- g.count();
+                true <- (failures == 0 or failures == 1) and unknown >= 0 and unknown <= failures;
+                true <- finished >= 0 and finished <= limit.fuel and interrupted >= 0 and interrupted <= limit.fuel;
+                true <- allocated >= 0 and allocated <= limit.bytes;
+                true <- (finished > 0 and interrupted == 0 and unknown == 0)
+                    or (finished == 0 and failures == 1 and (unknown == 0 or (interrupted == 0 and allocated == 0)));
+                Some({merged, end}) <- entered.read(hits, size);
+                true <- end.remaining() == 0
+            } else {
+                _ -> None
+            };
+            Some(record(failures, finished, interrupted, allocated, unknown, reads, dropped, merged)).
+    }
 }.
 
 /**
  * Include every actual setup entry in coverage exactly once. Setup work
  * has its own counters and never adds a successful test.
  */
-pub (total: RunSummary) prepared(groups: List[Group], costs: List[StageCost]): RunSummary ->
+pub prepared(total: RunSummary, groups: List[Group], costs: List[StageCost]): RunSummary ->
     case costs {
         [cost | more] ->
             let next = total {setup_stages: total.setup_stages + 1,
@@ -41,66 +110,9 @@ pub (total: RunSummary) prepared(groups: List[Group], costs: List[StageCost]): R
                 setup_reads: total.setup_reads + cost.profile.file_reads(),
                 dropped_samples: total.dropped_samples + cost.profile.dropped,
                 entered: total.entered.merge(cost.profile.entered)};
-            next.prepared(groups, more);
+            prepared(next, groups, more);
         [] -> case groups {
             [] -> total;
-            [group | rest] -> total.prepared(rest, group.stages)
+            [group | rest] -> prepared(total, rest, group.stages)
         }
     }.
-
-pub (total: RunSummary) completed(done: Output, ok: Bool): RunSummary ->
-    let failed = if { ok -> total.failed; _ -> total.failed + 1 };
-    total {executed: total.executed + 1, failed, completed_steps: total.completed_steps + done.steps,
-        allocated_bytes: total.allocated_bytes + done.allocated_bytes,
-        sampled_reads: total.sampled_reads + done.profile.file_reads(), dropped_samples: total.dropped_samples + done.profile.dropped,
-        entered: total.entered.merge(done.profile.entered)}.
-
-pub (total: RunSummary) trapped(trap: Trap): RunSummary ->
-    let next = total {executed: total.executed + 1, failed: total.failed + 1,
-        sampled_reads: total.sampled_reads + trap.profile.file_reads(), dropped_samples: total.dropped_samples + trap.profile.dropped,
-        entered: total.entered.merge(trap.profile.entered)};
-    case trap.remaining {
-        None -> next {unmetered: total.unmetered + 1};
-        Some(left) ->
-            let initial = entry_budget();
-            next {trapped_steps: total.trapped_steps + (initial.fuel - left.fuel),
-                allocated_bytes: total.allocated_bytes + (initial.bytes - left.bytes)}
-    }.
-
-/**
- * Transfer only counters and declaration identities from an isolated
- * test. Neither a runtime value nor a handle crosses this boundary.
- */
-pub (one: RunSummary) encode_entry(): Bytes ->
-    let header = Writer().number(one.executed).number(one.failed).number(one.completed_steps).number(one.trapped_steps)
-        .number(one.allocated_bytes).number(one.unmetered)
-        .number(one.sampled_reads).number(one.dropped_samples);
-    one.entered.write(header).finish().
-
-pub (total: RunSummary) include_entry(bytes: Bytes): Option[RunSummary] ->
-    let limit = entry_budget();
-    when {
-        Some({1, start}) <- Reader(bytes).number();
-        Some({failed, a}) <- start.number();
-        Some({completed, b}) <- a.number();
-        Some({trapped, c}) <- b.number();
-        Some({allocated, d}) <- c.number();
-        Some({unknown, e}) <- d.number();
-        Some({reads, f}) <- e.number();
-        Some({dropped, g}) <- f.number();
-        true <- reads >= 0 and reads <= 1024 and dropped >= 0 and dropped <= limit.fuel;
-        Some({size, hits}) <- g.count();
-        true <- (failed == 0 or failed == 1) and unknown >= 0 and unknown <= failed;
-        true <- completed >= 0 and completed <= limit.fuel and trapped >= 0 and trapped <= limit.fuel;
-        true <- allocated >= 0 and allocated <= limit.bytes;
-        true <- (completed > 0 and trapped == 0 and unknown == 0)
-            or (completed == 0 and failed == 1 and (unknown == 0 or (trapped == 0 and allocated == 0)));
-        Some({entered, end}) <- total.entered.read(hits, size);
-        true <- end.remaining() == 0
-    } else {
-        _ -> None
-    };
-    Some(total {executed: total.executed + 1, failed: total.failed + failed, entered,
-        completed_steps: total.completed_steps + completed, trapped_steps: total.trapped_steps + trapped,
-        sampled_reads: total.sampled_reads + reads, dropped_samples: total.dropped_samples + dropped,
-        allocated_bytes: total.allocated_bytes + allocated, unmetered: total.unmetered + unknown}).

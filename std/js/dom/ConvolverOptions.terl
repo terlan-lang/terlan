@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ConvolverOptions.
 
-pub opaque type ConvolverOptions.
+pub opaque type ConvolverOptions {
+    impl {
+        @compiler.intrinsic
+        pub buffer(): Option[std.js.Dom.AudioBuffer].
 
-@compiler.intrinsic
-pub (receiver: ConvolverOptions) buffer(): Option[std.js.Dom.AudioBuffer].
-
-@compiler.intrinsic
-pub (receiver: ConvolverOptions) disable_normalization(): Option[Bool].
+        @compiler.intrinsic
+        pub disable_normalization(): Option[Bool].
+    }
+}.

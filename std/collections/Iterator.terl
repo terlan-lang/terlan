@@ -15,34 +15,42 @@ module std.collections.Iterator.
  */
 pub struct Iterator[T] {
     #remaining: List[T],
-}.
 
-pub constructor Iterator[T] {
-    (items: List[T]): Iterator[T] -> Iterator {#remaining: items}
+    impl {
+        pub constructor {
+            (items: List[T]): Iterator[T] -> Iterator {#remaining: items}
+        }.
+
+        /**
+         * Return the remaining elements without advancing this cursor.
+         */
+        @pure
+        pub to_list(): List[T] -> #remaining.
+
+        /**
+         * Advancing the same cursor twice yields the same step.
+         */
+        pub next(): Option[Step[T]] ->
+            case #remaining {
+                [] -> None;
+                [head | tail] -> Some(Step(head, Iterator[T](tail)))
+            }.
+
+        /**
+         * Call the callback once per remaining value in traversal order.
+         * The caller can still reuse the original cursor.
+         */
+        pub each(cb: (T) -> Unit): Unit ->
+            case next() {
+                None -> Unit;
+                Some(Step(value, next)) ->
+                    let _done = cb(value);
+                    next.each(cb)
+            }.
+    }
 }.
 
 /**
  * A yielded value and the cursor positioned immediately after it.
  */
-pub type Step[T] = {value: T, next: Iterator[T]}.
-
-/**
- * Advancing the same cursor twice yields the same step.
- */
-pub (iterator: Iterator[T]) next(): Option[Step[T]] ->
-    case iterator.#remaining {
-        [] -> None;
-        [head | tail] -> Some({value: head, next: Iterator[T](tail)})
-    }.
-
-/**
- * Call the callback once per remaining value in traversal order.
- * The caller can still reuse the original cursor.
- */
-pub (iterator: Iterator[T]) each(cb: (T) -> Unit): Unit ->
-    case iterator.next() {
-        None -> Unit;
-        Some({value, next}) ->
-            let _done = cb(value);
-            next.each(cb)
-    }.
+pub type Step[T](value: T, next: Iterator[T]).

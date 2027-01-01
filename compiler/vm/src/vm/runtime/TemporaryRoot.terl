@@ -1,0 +1,38 @@
+import std.collections.Iterator.
+import std.collections.Iterator.Step.
+import std.core.Option.{None, Some}.
+import std.core.Result.Ok.
+import std.io.Directory.
+
+/**
+ * The grant prefix authorizes guest operations. The filesystem identity
+ * distinguishes the directory we created from a replacement at its path.
+ */
+module vm.runtime.TemporaryRoot.
+
+pub struct TemporaryRoot {
+    prefix: String,
+    device: Int,
+    inode: Int,
+
+    impl {
+        pub current(path: String): Bool ->
+            when { Ok(info) <- Directory.entry_info(path) } else { _ -> false };
+            info.directory and not info.symbolic_link and info.device == device and info.inode == inode.
+    }
+}.
+
+/**
+ * Cleanup runs outside guest budgets. Keep the original trap and continue
+ * through the remaining roots if an entry has gone away or removal fails.
+ */
+pub release(roots: Iterator[{String, TemporaryRoot}]): Unit ->
+    case roots.next() {
+        None -> Unit;
+        Some(Step({path, owner}, more)) ->
+            let _clean = if {
+                owner.current(path) -> let _removed = Directory.remove_all(path); Unit;
+                _ -> Unit
+            };
+            release(more)
+    }.

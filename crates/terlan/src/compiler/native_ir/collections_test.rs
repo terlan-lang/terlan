@@ -265,8 +265,6 @@ fn handle_protocols_do_not_create_layouts_until_payloads_are_stored() {
         ("Process", 0),
         ("std.vm.Process.Entry", 0),
         ("std.vm.Process.Monitor", 0),
-        ("std.vm.Process.Resource", 0),
-        ("std.vm.Process.ResourceKind", 0),
         ("std.vm.Message.Message", 1),
         ("user.Process", 1),
         ("user.Entry", 1),

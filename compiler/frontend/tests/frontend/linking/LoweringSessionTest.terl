@@ -55,7 +55,9 @@ pub branching_mid_cycle_preserves_callbacks_and_test_entries(): Bool ->
 
 @test
 pub deferred_failure_matches_cold_lowering_and_keeps_the_input_reusable(): Bool ->
-    let text = "module app.Main. bad(): Int -> [1, 2]. pub main(): Int -> bad().";
+    // A list in an Int slot fails during assembly. A literal with an
+    // unrepresentable payload still reaches the second lowering step.
+    let text = "module app.Main. bad(): Int -> 9223372036854775808. pub main(): Int -> bad().";
     when {
         Ok(source) <- read("app/Main.terl", text, defaults());
         Ok(package) <- assemble([source]);
@@ -68,7 +70,7 @@ pub deferred_failure_matches_cold_lowering_and_keeps_the_input_reusable(): Bool 
     } else {
         _ -> false
     };
-    expected.issue.code == DiagnosticCode.LOWER_FORM and first == expected and second == expected and third == expected.
+    expected.issue.code == DiagnosticCode.LOWER_INTEGER and first == expected and second == expected and third == expected.
 
 /**
  * The two halves of one body use the same local from the original source.
@@ -87,9 +89,12 @@ pub large_match_resumes_with_the_same_slots_and_return_type(): Bool ->
         Ok(cold) <- lower_package(package, Mode.RUN);
         Some(data) <- ImageEncoder.encode(cold, false);
         Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        true <- start.starting_nodes() > 48;
         Ok(mid) <- start.advance(1);
         false <- mid.complete();
+        true <- mid.starting_nodes() == 0;
         Ok(done) <- drain(mid);
+        true <- done.starting_nodes() == 0;
         Ok({_, single}) <- mid.finish();
         Ok({_, many}) <- done.finish();
         true <- Some(data) == ImageEncoder.encode(single, false) and Some(data) == ImageEncoder.encode(many, false);
@@ -100,25 +105,32 @@ pub large_match_resumes_with_the_same_slots_and_return_type(): Bool ->
     };
     out.value == BoolValue(true).
 
-unreachable(text: String): Bool ->
-    when {
-        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
-        Ok(package) <- assemble([source]);
-        Err(problem) <- lower_package(package, Mode.RUN);
-        Ok(start) <- begin_lowering(package, Mode.RUN, false);
-        Err(same) <- drain(start)
-    } else {
-        _ -> false
-    };
-    same == problem and problem.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE.
-
 @test
-pub broad_arms_and_guards_keep_their_coverage_across_indexed_patterns(): Bool ->
-    let head = "pub main(): Bool -> case {1, true} { ";
-    unreachable(head + "{_, true} -> true; {1, true} -> false; _ -> false }.")
-        and unreachable(head + "{1, _} -> true; {1, false} -> false; _ -> false }.")
-        and unreachable("pub main(): Bool -> case 2 { _ -> true; 2 -> false }.")
-        and unreachable("type Flag: Int = A = 1 | B = 2. pub main(): Bool -> case Flag.A { Flag.A where true -> true; Flag.B -> false }.").
+pub restoring_a_generic_frame_keeps_late_callbacks_and_captured_values(): Bool ->
+    let head = "module app.Main. apply[T](value: T, check: (T) -> Bool): Bool -> check(value). "
+        + "check[T](item: T, accepts: (T) -> Bool): Bool -> let first = item; ";
+    let prefix = "let a = 1; let b = a + 1; let c = b + 1; let d = c + 1; let e = d + 1; ";
+    let body = "let f = e + 1; let g = f + 1; let h = g + 1; let i = h + 1; let j = i + 1; "
+        + "apply(first, (v) -> j == 10 and accepts(v)). ";
+    let main = "pub main(): Bool -> let n = 37; check(n, (value) -> value == n).";
+    when {
+        Ok(source) <- read("app/Main.terl", head + prefix + body + main, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(cold) <- lower_package(package, Mode.RUN);
+        Some(expected) <- ImageEncoder.encode(cold, false);
+        Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        Ok(call) <- start.advance(1);
+        true <- call.starting_nodes() > 48;
+        Ok(paused) <- call.advance(1);
+        false <- paused.complete();
+        Ok(final) <- drain(paused);
+        Ok({_, direct}) <- paused.finish();
+        Ok({_, resumed}) <- final.finish();
+        [entry] <- resumed.entries;
+        Ok(out) <- resumed.execute(entry.address, 1000, 64, 65536)
+    } else { _ -> false };
+    out.value == BoolValue(true) and Some(expected) == ImageEncoder.encode(direct, false)
+        and Some(expected) == ImageEncoder.encode(resumed, false).
 
 @test
 pub local_literal_consumes_only_the_two_operand_instructions(): Bool ->

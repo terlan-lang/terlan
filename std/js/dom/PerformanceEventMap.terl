@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PerformanceEventMap.
 
-pub opaque type PerformanceEventMap.
-
-@compiler.intrinsic
-pub (receiver: PerformanceEventMap) resourcetimingbufferfull(): std.js.Dom.Event.
+pub opaque type PerformanceEventMap {
+    impl {
+        @compiler.intrinsic
+        pub resourcetimingbufferfull(): std.js.Dom.Event.
+    }
+}.

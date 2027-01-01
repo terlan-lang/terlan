@@ -1,0 +1,14 @@
+import std.core.Option.{None, Option, Some}.
+import std.time.Date.{days_between, new, parse_iso}.
+
+module time.Calendar.
+
+pub since_february_28(text: String): Option[Int] ->
+    when {
+        Some(start) <- new(2024, 2, 28);
+        Some(last) <- parse_iso(text);
+        true <- last.year == 2024
+    } else {
+        _ -> None
+    };
+    Some(start.days_between(last)).

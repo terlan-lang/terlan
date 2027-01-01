@@ -19,28 +19,30 @@ module std.js.Dom.AnimationEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent)
  */
-pub opaque type AnimationEvent.
+pub opaque type AnimationEvent {
+    impl {
+        /**
+         * The **`AnimationEvent.animationName`** read-only property is a string containing the value of the animation-name CSS property associated with the transition.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/animationName)
+         */
+        @compiler.intrinsic
+        pub animation_name(): JsString.
 
-/**
- * The **`AnimationEvent.animationName`** read-only property is a string containing the value of the animation-name CSS property associated with the transition.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/animationName)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEvent) animation_name(): JsString.
+        /**
+         * The **`AnimationEvent.elapsedTime`** read-only property is a `float` giving the amount of time the animation has been running, in seconds, when this event fired, excluding any time the animation was paused.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/elapsedTime)
+         */
+        @compiler.intrinsic
+        pub elapsed_time(): std.js.Number.JsNumber.
 
-/**
- * The **`AnimationEvent.elapsedTime`** read-only property is a `float` giving the amount of time the animation has been running, in seconds, when this event fired, excluding any time the animation was paused.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/elapsedTime)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEvent) elapsed_time(): std.js.Number.JsNumber.
-
-/**
- * The **`AnimationEvent.pseudoElement`** read-only property is a string, starting with `'::'`, containing the name of the pseudo-element the animation runs on.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/pseudoElement)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEvent) pseudo_element(): JsString.
+        /**
+         * The **`AnimationEvent.pseudoElement`** read-only property is a string, starting with `'::'`, containing the name of the pseudo-element the animation runs on.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEvent/pseudoElement)
+         */
+        @compiler.intrinsic
+        pub pseudo_element(): JsString.
+    }
+}.

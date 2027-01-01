@@ -16,19 +16,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AnimationFrameProvider.
 
-pub opaque type AnimationFrameProvider.
+pub opaque type AnimationFrameProvider {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/cancelAnimationFrame)
+         */
+        @compiler.intrinsic
+        pub cancel_animation_frame(handle: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/cancelAnimationFrame)
- */
-@compiler.intrinsic
-pub (receiver: AnimationFrameProvider) cancel_animation_frame(handle: JsNumber): Unit.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/requestAnimationFrame)
- */
-@compiler.intrinsic
-pub (receiver: AnimationFrameProvider) request_animation_frame(callback: FrameRequestCallback): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/requestAnimationFrame)
+         */
+        @compiler.intrinsic
+        pub request_animation_frame(callback: FrameRequestCallback): JsNumber.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

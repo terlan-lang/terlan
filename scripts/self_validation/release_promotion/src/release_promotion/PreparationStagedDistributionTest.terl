@@ -22,7 +22,7 @@ readiness(root: String, attempt: Int, decision: String): Bool ->
             .put("attempt", Json.int(attempt)),
     ).
 
-fixture(root: String, origin: String, vm: String, image: String): Bool ->
+fixture(root: String, origin: String, verifier: String): Bool ->
     when {
         Ok(_tools) <- Directory.create_all(OwnerStorage.child(root, "target/tools"));
         Ok(_quality) <- Directory.create_all(OwnerStorage.child(root, "target/quality"));
@@ -54,12 +54,8 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
             File.copy_many(
                 [
                     CopyPlan(
-                        OwnerStorage.child(origin, vm),
-                        OwnerStorage.child(root, "target/tools/terlan-vm"),
-                    ),
-                    CopyPlan(
-                        OwnerStorage.child(origin, image),
-                        OwnerStorage.child(root, "target/tools/matrix.tvm"),
+                        OwnerStorage.child(origin, verifier),
+                        OwnerStorage.child(root, "target/tools/matrix"),
                     ),
                     CopyPlan(
                         OwnerStorage.child(origin, "dist/terlan-release.json"),
@@ -86,11 +82,11 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> false
     };
-    OwnerStorage.command(root, "/bin/chmod", ["+x", "target/tools/terlan-vm"]).
+    OwnerStorage.command(root, "/bin/chmod", ["+x", "target/tools/matrix"]).
 
 stage(root: String, label: String, reused: Bool): Bool ->
     let _printed = Console.println(label);
-    case PrepareStagedDistribution.prepare(root, "target/tools/terlan-vm", "target/tools/matrix.tvm") {
+    case PrepareStagedDistribution.prepare(root, "target/tools/matrix") {
         Ok(result) -> result.valid and result.reused == reused;
         Err(reason) ->
             let _printed = Console.eprintln(reason);
@@ -112,12 +108,12 @@ count_lines(lines: List[String], remaining: Int): Bool ->
         _ -> false
     }.
 
-exercise(root: String, origin: String, vm: String, image: String): Bool ->
+exercise(root: String, origin: String, verifier: String): Bool ->
     let output = OwnerStorage.child(root, PrepareStagedDistribution.output());
     let checksum = OwnerStorage.child(root, "dist/terlc-linux-x86_64.tar.gz.sha256");
     when {
-        true <- fixture(root, origin, vm, image);
-        Err(_unsafe) <- PrepareStagedDistribution.declare(root, "../outside", "target/tools/matrix.tvm");
+        true <- fixture(root, origin, verifier);
+        Err(_unsafe) <- PrepareStagedDistribution.declare(root, "../outside");
         true <- stage(root, "[staged rehearsal] cold installed verification", false);
         true <- count(root, 5);
         Ok(cold) <- File.read_text(output);
@@ -129,8 +125,7 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
         Err(_failed_readiness) <-
             PrepareStagedDistribution.prepare(
                 root,
-                "target/tools/terlan-vm",
-                "target/tools/matrix.tvm",
+                "target/tools/matrix",
             );
         true <- count(root, 5);
         true <- readiness(root, 1, "pass");
@@ -139,8 +134,7 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
         Ok(failed) <-
             PrepareStagedDistribution.prepare(
                 root,
-                "target/tools/terlan-vm",
-                "target/tools/matrix.tvm",
+                "target/tools/matrix",
             );
         true <- not failed.valid;
         true <- count(root, 6);
@@ -156,8 +150,7 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
         Ok(owner) <-
             PrepareStagedDistribution.declare(
                 root,
-                "target/tools/terlan-vm",
-                "target/tools/matrix.tvm",
+                "target/tools/matrix",
             );
         Ok(usage) <-
             Directory.tree_usage(
@@ -171,13 +164,13 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
     };
     cold == final and usage.directory_count == 1 and usage.regular_file_count == 3.
 
-pub self_test(origin: String, vm: String, image: String): Bool ->
+pub self_test(origin: String, verifier: String): Bool ->
     when {
         Ok(root) <- Directory.create_temporary("terlan-staged-owner-rehearsal-")
     } else {
         _ -> false
     };
-    let valid = exercise(root, origin, vm, image);
+    let valid = exercise(root, origin, verifier);
     let removed =
         case Directory.remove_all(root) {
             Ok(_removed) -> true;

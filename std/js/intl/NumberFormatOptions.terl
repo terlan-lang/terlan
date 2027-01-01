@@ -15,22 +15,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Intl.NumberFormatOptions.
 
-pub opaque type NumberFormatOptions.
+pub opaque type NumberFormatOptions {
+    impl {
+        @compiler.intrinsic
+        pub currency(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) currency(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub minimum_integer_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) minimum_integer_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub minimum_fraction_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) minimum_fraction_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub maximum_fraction_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) maximum_fraction_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub minimum_significant_digits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) minimum_significant_digits(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: NumberFormatOptions) maximum_significant_digits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub maximum_significant_digits(): Option[JsNumber].
+    }
+}.

@@ -21,6 +21,14 @@ pub workflow_and_documentation_changes_avoid_compiler_validation(): Bool ->
         and result.changed_count == 2.
 
 @test
+pub shared_syntax_inputs_select_the_editor_check(): Bool ->
+    ChangeClassifier.is_generated_tree_sitter_input("std/core/UnicodeRanges.terl")
+        and ChangeClassifier.is_generated_tree_sitter_input("compiler/frontend/src/frontend/parsing/Forms.terl")
+        and ChangeClassifier.is_generated_tree_sitter_input("compiler/frontend/src/frontend/lexing/Lexer.terl")
+        and ChangeClassifier.is_generated_tree_sitter_input("compiler/frontend/contract/Shape.terl")
+        and not ChangeClassifier.is_generated_tree_sitter_input("std/core/Int.terl").
+
+@test
 pub compiler_sources_select_compiler_validation(): Bool ->
     let result = ChangeClassifier.classify(["crates/terlan/src/main.rs", "std/core/Int.terl"], false);
     result.compiler

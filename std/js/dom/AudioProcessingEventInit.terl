@@ -14,13 +14,15 @@ import std.js.Dom.{AudioBuffer}.
  */
 module std.js.Dom.AudioProcessingEventInit.
 
-pub opaque type AudioProcessingEventInit.
+pub opaque type AudioProcessingEventInit {
+    impl {
+        @compiler.intrinsic
+        pub input_buffer(): AudioBuffer.
 
-@compiler.intrinsic
-pub (receiver: AudioProcessingEventInit) input_buffer(): AudioBuffer.
+        @compiler.intrinsic
+        pub output_buffer(): AudioBuffer.
 
-@compiler.intrinsic
-pub (receiver: AudioProcessingEventInit) output_buffer(): AudioBuffer.
-
-@compiler.intrinsic
-pub (receiver: AudioProcessingEventInit) playback_time(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub playback_time(): std.js.Number.JsNumber.
+    }
+}.

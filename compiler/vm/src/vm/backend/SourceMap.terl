@@ -1,0 +1,33 @@
+import std.collections.{List, Map}.
+
+/**
+ * Source metadata for a single hosted build. The line starts belong to
+ * the original UTF-8 snapshot. Only labels and resolved line numbers
+ * reach the executable.
+ */
+module vm.backend.SourceMap.
+
+pub struct SourceMap {
+    labels: Map[{Int, Int}, String] = Map[{Int, Int}, String](),
+    lines: Map[Int, List[Int]] = Map[Int, List[Int]](),
+}.
+
+pub struct Site {
+    prefix: Int,
+    starts: List[Int],
+
+    impl {
+        pub line(offset: Int): Int ->
+            search(offset, 0, starts.length()).
+
+        search(offset: Int, first: Int, end: Int): Int ->
+            when { true <- first < end } else { first };
+            let mid = first + (end - first) div 2;
+            if {
+                starts[mid] <= offset -> search(offset, mid + 1, end);
+                _ -> search(offset, first, mid)
+            }.
+    }
+}.
+
+// The number of starts at or before the offset is its one-based line.

@@ -1,0 +1,143 @@
+import frontend.driver.Compiler.{Checking, Discovering, Generating, Linking, start_discovery}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage}.
+import std.vm.Execution.
+import vm.executable.Program.
+import vm.image.ImageDecoder.{Decoding, begin as begin_read}.
+import vm.image.ImageEncoder.{Encoding, begin as begin_write}.
+
+/**
+ * Compile a test command from its ordered roots. Setup may prepare the
+ * program, but only an assertion can execute its entries.
+ */
+module frontend.fixtures.TestBuild.
+
+pub type Cold.
+pub type Prepared(work: Generating).
+pub type Invalid.
+pub type Images(program: Program, saved: Program).
+pub type Run = Cold | Prepared | Images | Invalid.
+
+struct Step {
+    n: Int,
+    images: Bool,
+
+    impl {
+        next(): Step -> Step {n: n + 1, images}.
+    }
+}.
+
+invalid(): Stage[Run] -> Ready(() -> Invalid).
+
+// Reserve room for inspecting the captured graph as well as the next
+// batch. As in LibraryPreparation, allow 16 visits per syntax node,
+// 10 more per active node and 2 for checked facts. Lowering replaces
+// checks with code and needs room to plan a large body.
+// These estimates only choose when to pause. Every launch stays metered.
+budget(estimate: Int, ceiling: Int): Int ->
+    if { estimate < 610000 -> 610000; estimate > ceiling -> ceiling; _ -> estimate }.
+
+read_image(program: Program, state: Decoding, n: Int): Stage[Run] ->
+    if {
+        Execution.remaining_fuel() < 566000 -> Pending(n, () -> read_image(program, state, n + 1));
+        state.complete() ->
+            when { Some({saved, true}) <- state.finish() } else { _ -> invalid() };
+            Ready(() -> Images(program, saved));
+        _ -> when { Some(next) <- state.advance(1) } else { _ -> invalid() };
+            read_image(program, next, n)
+    }.
+
+write_image(program: Program, state: Encoding, n: Int): Stage[Run] ->
+    if {
+        state.complete() -> when {
+            Some(bytes) <- state.finish();
+            Some(start) <- begin_read(bytes)
+        } else { _ -> invalid() };
+            read_image(program, start, n);
+        Execution.remaining_fuel() < 469000 -> Pending(n, () -> write_image(program, state, n + 1));
+        _ -> when { Some(next) <- state.advance(1) } else { _ -> invalid() };
+            write_image(program, next, n)
+    }.
+
+generate(state: Generating, step: Step, reserve: Int): Stage[Run] ->
+    if {
+        state.complete() and step.images ->
+            when { Ok(program) <- state.program() } else { _ -> invalid() };
+            write_image(program, begin_write(program, true), step.n);
+        state.complete() -> Ready(() -> Prepared(state));
+        Execution.remaining_fuel() < reserve -> Pending(step.n, () -> generate(state, step.next(), reserve));
+        Execution.remaining_fuel() < 986000 and state.starting_nodes() > if { reserve < 800000 -> 48; _ -> 160 } -> Pending(step.n, () -> generate(state, step.next(), reserve));
+        _ -> case state.advance(1) {
+            Ok(next) -> generate(next, step, reserve);
+            Err(_) -> invalid()
+        }
+    }.
+
+package(state: Checking, step: Step, nodes: Int): Stage[Run] ->
+    if {
+        state.complete() and Execution.remaining_fuel() < 955000 -> Pending(step.n, () -> package(state, step.next(), nodes));
+        state.complete() ->
+            when {
+                Ok(linked) <- state.finish();
+                Ok(start) <- linked.start_lower()
+            } else { _ -> invalid() };
+            generate(start, step, budget(325000 + 25 * nodes, 860000));
+        Execution.remaining_fuel() < 960000 -> Pending(step.n, () -> package(state, step.next(), nodes));
+        _ -> when { Ok(next) <- state.advance() } else { _ -> invalid() };
+            package(next, step, nodes)
+    }.
+
+check(state: Checking, step: Step, nodes: Int): Stage[Run] ->
+    if {
+        state.complete() -> when { Ok(work) <- state.start_package(retain_plans = false) } else { _ -> invalid() };
+            Pending(step.n, () -> package(work, step.next(), nodes));
+        Execution.remaining_fuel() < budget(95000 + 28 * nodes, 910000) -> Pending(step.n, () -> check(state, step.next(), nodes));
+        _ -> case state.advance() {
+            Ok(next) -> check(next, step, nodes);
+            Err(_) -> invalid()
+        }
+    }.
+
+resume(state: Linking, step: Step): Stage[Run] ->
+    let {nodes, active} = state.arena_sizes();
+    resolve(state, step, nodes, budget(125000 + 16 * nodes + 10 * active, 850000)).
+
+resolve(state: Linking, step: Step, nodes: Int, reserve: Int): Stage[Run] ->
+    if {
+        Execution.remaining_fuel() < reserve -> Pending(step.n, () -> resume(state, step.next()));
+        state.resolved() -> case state.start_checks() {
+            Ok(next) -> check(next, step, nodes);
+            Err(_) -> invalid()
+        };
+        _ ->
+            let steps = state.resolution_window(Execution.remaining_fuel(), reserve);
+            when { true <- steps > 0 } else { _ -> Pending(step.n, () -> resume(state, step.next())) };
+            case state.advance(steps) {
+                Ok(next) -> resolve(next, step, nodes, reserve);
+                Err(_) -> invalid()
+            }
+    }.
+
+discover(state: Discovering, step: Step): Stage[Run] ->
+    if {
+        state.complete() -> Pending(step.n, () ->
+            when {
+                Ok(files) <- state.finish();
+                Ok(bound) <- files.bind()
+            } else { _ -> invalid() };
+            Pending(step.n + 1, () ->
+                when { Ok(work) <- bound.start_link() } else { _ -> invalid() };
+                resume(work, step.next().next())));
+        Execution.remaining_fuel() < 660000 -> Pending(step.n, () -> discover(state, step.next()));
+        _ -> case state.window() {
+            Ok(next) -> discover(next, step);
+            Err(_) -> invalid()
+        }
+    }.
+
+pub command(args: List[String], images: Bool = false): Stage[Run] ->
+    when { false <- Arguments.get(0) == Some("--cold-library") } else { _ -> Ready(() -> Cold) };
+    when { Ok(start) <- start_discovery(args) } else { _ -> invalid() };
+    discover(start, Step(1, images)).

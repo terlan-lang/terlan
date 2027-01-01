@@ -1,6 +1,7 @@
 import frontend.typing.CallTargets.{Target}.
+import frontend.typing.FieldWitness.
 import frontend.typing.ValueTypes.{ValueType}.
-import std.collections.Map.
+import std.collections.{List, Map}.
 import std.core.Option.{Option}.
 
 /**
@@ -16,4 +17,5 @@ pub struct Witness {
     bindings: Map[Int, ValueType],
     forwarded: Option[Int],
     polymorphic: Bool,
+    readers: List[FieldWitness] = [], // Evidence captured when selecting a constrained implementation.
 }.

@@ -1,0 +1,531 @@
+import frontend.fixtures.TestBuild.{Images, Invalid, Run, command}.
+import frontend.linking.Package.{load_with_std}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.system.Arguments.
+import std.test.Fixture.{Ready, Stage, run as verify}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.{decode}.
+import vm.image.ImageEncoder.{encode}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Each directory is one program. Share its two complete images between
+ * assertions, never an execution result. The cold path starts again at
+ * the directory and compares the same ordered entry points.
+ */
+module frontend.runtime.TypeMatrixTest.
+
+type Preparation = Stage[Run].
+
+cold(root: String): Run ->
+    when {
+        Ok(package) <- load_with_std([root], "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.TEST);
+        Some(bytes) <- encode(program, true);
+        Some({saved, true}) <- decode(bytes)
+    } else { _ -> Invalid };
+    Images(program, saved).
+
+project(root: String): Preparation ->
+    if {
+        Arguments.get(0) == Some("--cold-library") -> Ready(() -> cold(root));
+        _ -> command(["--test", "--std", "../../std", root], images = true)
+    }.
+
+/**
+ * A one-step slice parks the VM at every instruction. The replay has
+ * exactly the fuel and allocation consumed by the first execution.
+ */
+run(program: Program, saved: Program, at: Int, stop: Int, ceiling: Int): Bool ->
+    if {
+        at == stop -> true;
+        _ -> when {
+            entry <- program.entries[at];
+            // The three-service case owns three live actors and their reply queues.
+            services <- entry.name == "service_replies_keep_their_payload_and_owner";
+            bytes <- if { services -> 5456; _ -> ceiling };
+            Ok(output) <- program.execute(entry.address, 1000, 100, bytes);
+            true <- not services or output.allocated_bytes == bytes;
+            BoolValue(true) <- output.value;
+            resumed <- saved.run_sliced(entry.address, Launch([]), output.steps, 100, output.allocated_bytes, 1, None);
+            true <- resumed.result == Ok(output);
+            true <- ceiling == 4096 or case saved.execute(entry.address, 1000, 100, output.allocated_bytes - 1) {
+                Err(trap) -> trap.issue.code == TrapCode.LIMIT;
+                _ -> false
+            }
+        } else { _ -> false };
+        run(program, saved, at + 1, stop, ceiling)
+    }.
+
+matrix(input: Run, expected: Int, start: Int, stop: Int, ceiling: Int = 4096): Bool ->
+    when { Images(program, saved) <- input } else { _ -> false };
+    start >= 0 and start < stop and stop <= expected
+        and program.entries.length() == expected and saved.entries == program.entries
+        and run(program, saved, start, stop, ceiling).
+
+const GenericTests: Int = 183.
+
+generics(): Preparation -> project("../programs/tests/generics").
+
+@test
+pub generic_function_bodies_run_across_the_type_matrix(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 0, 3)).
+
+@test
+pub generic_arguments_for_numbers_and_booleans(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 3, 6)).
+
+@test
+pub generic_arguments_for_text_and_unit(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 6, 8)).
+
+@test
+pub generic_arguments_for_records_and_enums(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 8, 11)).
+
+@test
+pub generic_arguments_for_tuples(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 11, 13)).
+
+@test
+pub generic_arguments_for_scalar_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 13, 16)).
+
+@test
+pub generic_arguments_for_nested_and_record_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 16, 18)).
+
+@test
+pub generic_arguments_for_maps_and_sets(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 18, 20)).
+
+@test
+pub generic_arguments_for_options(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 20, 22)).
+
+@test
+pub generic_arguments_for_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 22, 25)).
+
+@test
+pub generic_branches_for_numbers(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 25, 27)).
+
+@test
+pub generic_branches_for_boolean_and_text(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 27, 29)).
+
+@test
+pub generic_branches_for_unit_and_record(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 29, 31)).
+
+@test
+pub generic_branches_for_applied_record_and_enum(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 31, 33)).
+
+@test
+pub generic_branches_for_tuples(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 33, 35)).
+
+@test
+pub generic_branches_for_integer_and_boolean_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 35, 37)).
+
+@test
+pub generic_branches_for_text_and_nested_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 37, 39)).
+
+@test
+pub generic_branches_for_record_list_and_map(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 39, 41)).
+
+@test
+pub generic_branches_for_set_and_present(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 41, 43)).
+
+@test
+pub generic_branches_for_absent_and_success(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 43, 45)).
+
+@test
+pub generic_branches_for_failure_and_optional_record(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 45, 47)).
+
+@test
+pub generic_methods_for_numbers(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 47, 49)).
+
+@test
+pub generic_methods_for_boolean_and_text(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 49, 51)).
+
+@test
+pub generic_methods_for_unit_and_record(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 51, 53)).
+
+@test
+pub generic_methods_for_applied_record_and_enum(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 53, 55)).
+
+@test
+pub generic_methods_for_tuples(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 55, 57)).
+
+@test
+pub generic_methods_for_integer_and_boolean_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 57, 59)).
+
+@test
+pub generic_methods_for_text_and_nested_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 59, 61)).
+
+@test
+pub generic_methods_for_record_list_and_map(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 61, 63)).
+
+@test
+pub generic_methods_for_set_and_present(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 63, 65)).
+
+@test
+pub generic_methods_for_absent_and_success(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 65, 67)).
+
+@test
+pub generic_methods_for_failure_and_optional_record(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 67, 69)).
+
+@test
+pub generic_projections_for_numbers_and_booleans(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 69, 72)).
+
+@test
+pub generic_projections_for_text_and_unit(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 72, 74)).
+
+@test
+pub generic_projections_for_records_and_enums(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 74, 77)).
+
+@test
+pub generic_projections_for_tuples(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 77, 79)).
+
+@test
+pub generic_projections_for_scalar_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 79, 82)).
+
+@test
+pub generic_projections_for_nested_and_record_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 82, 84)).
+
+@test
+pub generic_projections_for_maps_and_sets(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 84, 86)).
+
+@test
+pub generic_projections_for_options(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 86, 88)).
+
+@test
+pub generic_projections_for_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 88, 91)).
+
+@test
+pub generic_identity_for_scalars(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 91, 96)).
+
+@test
+pub generic_identity_for_products(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 96, 101)).
+
+@test
+pub generic_identity_for_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 101, 106)).
+
+@test
+pub generic_identity_for_indexed_and_optional_types(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 106, 110)).
+
+@test
+pub generic_identity_for_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 110, 113)).
+
+@test
+pub generic_identity_includes_owners_signatures_lengths_and_type_domains(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 113, 117)).
+
+@test
+pub packet_lists_preserve_scalar_members(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 117, 122)).
+
+@test
+pub packet_lists_preserve_product_members(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 122, 127)).
+
+@test
+pub packet_lists_preserve_nested_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 127, 132)).
+
+@test
+pub packet_lists_preserve_indexed_and_optional_members(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 132, 136)).
+
+@test
+pub packet_lists_preserve_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 136, 139)).
+
+@test
+pub polymorphic_defaults_preserve_scalars(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 139, 144)).
+
+@test
+pub polymorphic_defaults_preserve_products(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 144, 149)).
+
+@test
+pub polymorphic_defaults_preserve_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 149, 154)).
+
+@test
+pub polymorphic_defaults_preserve_indexed_and_optional_members(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 154, 158)).
+
+@test
+pub polymorphic_defaults_preserve_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 158, 161)).
+
+@test
+pub generic_defaults_for_scalars(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 161, 166)).
+
+@test
+pub generic_defaults_for_records_enums_and_tuples(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 166, 171)).
+
+@test
+pub generic_defaults_for_lists(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 171, 176)).
+
+@test
+pub generic_defaults_for_indexed_and_optional_types(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 176, 180)).
+
+@test
+pub generic_defaults_for_results_and_optional_records(): Bool ->
+    verify(generics(), (input) -> matrix(input, GenericTests, 180, GenericTests)).
+
+records(): Preparation -> project("../programs/tests/records").
+
+const RecordTests: Int = 19.
+
+@test
+pub record_imports_labels_and_receiver_precedence(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 0, 5)).
+
+@test
+pub record_union_fields_for_scalars(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 5, 6)).
+
+@test
+pub record_union_fields_for_unit_and_named_types(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 6, 7)).
+
+@test
+pub record_union_fields_for_products_and_lists(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 7, 8)).
+
+@test
+pub record_union_fields_for_nested_and_indexed_collections(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 8, 9)).
+
+@test
+pub record_union_fields_for_options_and_results(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 9, 10)).
+
+@test
+pub record_and_variant_writes_preserve_layout(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 10, 16)).
+
+@test
+pub record_projections_preserve_subject_and_tag(): Bool ->
+    verify(records(), (input) -> matrix(input, RecordTests, 16, RecordTests)).
+
+/**
+ * The cold run builds all 51 entries together. Isolated setup retains
+ * one dependency closure at a time so checkpoints never need to hold
+ * the actor implementation, payload suite and service code together.
+ * The same absolute ranges select every entry on both paths.
+ */
+mail_project(files: List[String]): Preparation ->
+    if {
+        Arguments.get(0) == Some("--cold-library") -> project("../programs/tests/mail");
+        _ -> command(["--test", "--std", "../../std"].concat(
+            ["../programs/tests/mail/" + name + ".terl" | name <- files]), images = true)
+    }.
+
+mail(): Preparation -> mail_project(["Actors", "Side"]).
+messages(): Preparation -> mail_project(["Generic", "Payloads", "Side"]).
+services(): Preparation -> mail_project(["Services"]).
+
+mail_matrix(input: Run, start: Int, stop: Int, ceiling: Int = 4096): Bool ->
+    if {
+        Arguments.get(0) == Some("--cold-library") -> matrix(input, 51, start, stop, ceiling);
+        stop <= 22 -> matrix(input, 22, start, stop, ceiling);
+        stop <= 50 -> matrix(input, 28, start - 22, stop - 22, ceiling);
+        _ -> matrix(input, 1, start - 50, stop - 50, ceiling)
+    }.
+
+// Scoped and detached exchanges both run a monitored reply and a channel.
+// Each payload runs directly, one instruction at a time and one byte short.
+// Each replay costs about 350,000 steps in the outer VM. Run at most two.
+@test
+pub mailbox_operations_run_across_the_type_matrix(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 0, 2, ceiling = 4544)).
+
+@test
+pub mailbox_actors_with_boolean_payloads(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 2, 3, ceiling = 4544)).
+
+@test
+pub mailbox_actors_with_text_and_unit(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 3, 5, ceiling = 4544)).
+
+@test
+pub mailbox_actors_with_records_and_enums(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 5, 7, ceiling = 7296)).
+
+@test
+pub mailbox_actors_with_tuples(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 7, 9, ceiling = 7296)).
+
+@test
+pub mailbox_actors_with_integer_lists(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 9, 10, ceiling = 7296)).
+
+@test
+pub mailbox_actors_with_boolean_and_text_lists(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 10, 12, ceiling = 5936)).
+
+@test
+pub mailbox_actors_with_nested_and_record_lists(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 12, 14, ceiling = 5936)).
+
+@test
+pub mailbox_actors_with_maps_and_sets(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 14, 16, ceiling = 5936)).
+
+@test
+pub mailbox_actors_with_options(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 16, 18, ceiling = 5904)).
+
+@test
+pub mailbox_actors_with_results(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 18, 20, ceiling = 5904)).
+
+@test
+pub mailbox_actors_with_optional_records(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 20, 21, ceiling = 5904)).
+
+@test
+pub mailbox_owners_and_forwarded_binders_stay_distinct(): Bool ->
+    verify(mail(), (input) -> mail_matrix(input, 21, 22)).
+
+@test
+pub mailbox_forwarding_keeps_generic_binders_distinct(): Bool ->
+    verify(messages(), (input) -> mail_matrix(input, 22, 27)).
+
+@test
+pub mailbox_messages_for_scalars_and_named_values(): Bool ->
+    verify(messages(), (input) -> mail_matrix(input, 27, 34)).
+
+@test
+pub mailbox_messages_for_tuples_and_lists(): Bool ->
+    verify(messages(), (input) -> mail_matrix(input, 34, 41)).
+
+@test
+pub mailbox_messages_for_maps_sets_and_tagged_values(): Bool ->
+    verify(messages(), (input) -> mail_matrix(input, 41, 48)).
+
+@test
+pub mailbox_selection_and_service_ownership(): Bool ->
+    verify(messages(), (input) -> mail_matrix(input, 48, 50)).
+
+@test
+pub mailbox_services_preserve_reply_ownership(): Bool ->
+    verify(services(), (input) -> mail_matrix(input, 50, 51)).
+
+tasks(): Preparation -> project("../programs/tests/tasks").
+
+@test
+pub suspended_tasks_run_across_the_type_matrix(): Bool ->
+    verify(tasks(), (input) -> matrix(input, 21, 0, 11)).
+
+@test
+pub suspended_tasks_with_nested_and_tagged_values(): Bool ->
+    verify(tasks(), (input) -> matrix(input, 21, 11, 21)).
+
+overloads(): Preparation -> project("../programs/tests/overloads").
+
+@test
+pub overload_resolution_runs_across_the_type_matrix(): Bool ->
+    verify(overloads(), (input) -> matrix(input, 23, 0, 23)).
+
+traits(): Preparation -> project("../programs/tests/traits").
+
+// Each receiver invokes a complete direct run and a one-instruction
+// replay. Two entries leave room for the most expensive nested values.
+@test
+pub trait_receivers_for_numbers(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 0, 2)).
+
+@test
+pub trait_receivers_for_boolean_and_text(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 2, 4)).
+
+@test
+pub trait_receivers_for_unit_and_record(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 4, 6)).
+
+@test
+pub trait_receivers_for_enum_and_tuple(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 6, 8)).
+
+@test
+pub trait_receivers_for_nested_tuple_and_integer_list(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 8, 10)).
+
+@test
+pub trait_receivers_for_boolean_and_text_lists(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 10, 12)).
+
+@test
+pub trait_receivers_for_nested_and_record_lists(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 12, 14)).
+
+@test
+pub trait_receivers_for_maps_and_sets(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 14, 16)).
+
+@test
+pub trait_receivers_for_options(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 16, 18)).
+
+@test
+pub trait_receivers_for_results(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 18, 20)).
+
+@test
+pub trait_receivers_for_optional_records(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 20, 21)).
+
+@test
+pub trait_receivers_for_independent_bounds(): Bool ->
+    verify(traits(), (input) -> matrix(input, 22, 21, 22)).

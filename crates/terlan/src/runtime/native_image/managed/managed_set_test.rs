@@ -68,6 +68,4 @@ fn set_reuses_map_storage_for_unique_ordered_persistent_values() {
         heap.set_elements(&descriptor, removed),
         Ok(vec![ManagedFieldValue::Int(1), ManagedFieldValue::Int(2)])
     );
-    let cleared = heap.set_clear(&descriptor, removed).expect("clear");
-    assert_eq!(heap.set_is_empty(&descriptor, cleared), Ok(true));
 }

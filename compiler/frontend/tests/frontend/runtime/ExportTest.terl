@@ -1,0 +1,57 @@
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{begin_selected}.
+import frontend.lowering.Exports.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Export.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
+import vm.runtime.{Launch, Prepared}.
+
+/**
+ * Select public roots without a main and call them from the decoded
+ * library. Recursion must use the original parameterized function.
+ */
+module frontend.runtime.ExportTest.
+
+@test
+pub exported_arguments_are_local_to_each_invocation(): Bool ->
+    let text = "module app.Math. pub sum(n:Int):Int -> if { n == 0 -> 0; _ -> n + sum(n - 1) }. "
+        + "pub pick(flag:Bool, yes:String, no:String):String -> if { flag -> yes; _ -> no }.";
+    when {
+        Ok(source) <- read("app/Math.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok({roots, exports}) <- Exports.select(package, ["app.Math.pick", "app.Math.sum"]);
+        Ok({_, program}) <- begin_selected(package, roots, false).finish();
+        Some(data) <- ImageEncoder.library(program, exports);
+        Some({functions, [pick, sum]}) <- ImageDecoder.library(data);
+        Some(first) <- Prepared.exported(functions, sum, [IntValue(4)]);
+        Some(second) <- Prepared.exported(functions, sum, [IntValue(2)]);
+        Some(choice) <- Prepared.exported(functions, pick, [BoolValue(false), StringValue("x"), StringValue("λ")]);
+        Ok(a) <- first.run(Launch([]));
+        Ok(b) <- second.run(Launch([]));
+        Ok(c) <- choice.run(Launch([]))
+    } else { _ -> false };
+    a.value == IntValue(10) and b.value == IntValue(3) and c.value == StringValue("λ")
+        and Export.kind(c.value) == pick.output and Export.kind(a.value) == sum.output
+        and Prepared.exported(functions, sum, [BoolValue(true)]) == None
+        and Prepared.exported(functions, pick, [BoolValue(true)]) == None
+        and ImageDecoder.library(data.slice(0, data.length() - 1)) == None
+        and ImageEncoder.library(program, [sum {name: "app..bad"}]) == None.
+
+@test
+pub only_unique_public_concrete_roots_can_be_exported(): Bool ->
+    let text = "module app.Math. hidden():Int -> 1. pub twice(n:Int):Int -> n + n. "
+        + "pub identity[T](x:T):T -> x. pub pair():{Int,Int} -> {1,2}.";
+    when {
+        Ok(source) <- read("app/Math.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Err(_) <- Exports.select(package, []);
+        Err(_) <- Exports.select(package, ["app.Math.hidden"]);
+        Err(_) <- Exports.select(package, ["app.Math.identity"]);
+        Err(_) <- Exports.select(package, ["app.Math.pair"]);
+        Err(_) <- Exports.select(package, ["app.Math.twice", "app.Math.twice"])
+    } else { _ -> false };
+    true.

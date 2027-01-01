@@ -22,34 +22,36 @@ module std.js.Dom.AudioWorkletNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioWorkletNode)
  */
-pub opaque type AudioWorkletNode.
+pub opaque type AudioWorkletNode {
+    impl {
+        /**
+         * The read-only **`parameters`** property of the underlying AudioWorkletProcessor according to its getter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioWorkletNode/parameters)
+         */
+        @compiler.intrinsic
+        pub parameters(): std.js.Dom.AudioParamMap.
 
-/**
- * The read-only **`parameters`** property of the underlying AudioWorkletProcessor according to its getter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioWorkletNode/parameters)
- */
-@compiler.intrinsic
-pub (receiver: AudioWorkletNode) parameters(): std.js.Dom.AudioParamMap.
+        /**
+         * The read-only **`port`** property of the associated AudioWorkletProcessor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioWorkletNode/port)
+         */
+        @compiler.intrinsic
+        pub port(): std.js.Dom.MessagePort.
 
-/**
- * The read-only **`port`** property of the associated AudioWorkletProcessor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioWorkletNode/port)
- */
-@compiler.intrinsic
-pub (receiver: AudioWorkletNode) port(): std.js.Dom.MessagePort.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioWorkletNode) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: AudioWorkletNode) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

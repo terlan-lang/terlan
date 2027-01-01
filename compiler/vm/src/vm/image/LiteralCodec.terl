@@ -1,7 +1,8 @@
 import std.core.Option.{None, Option, Some}.
+import std.vm.binary.Reader.
 import vm.executable.AtomName.
 import vm.image.LiteralKind.{LiteralKind}.
-import vm.image.{Codebook, Reader, Writer}.
+import vm.image.{Codebook, Writer}.
 import vm.numeric.Binary64.
 import vm.runtime.RuntimeValue.{AtomValue, BoolValue, BytesValue, FloatValue, IntValue, RuntimeValue, StringValue}.
 

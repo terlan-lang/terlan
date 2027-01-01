@@ -17,46 +17,48 @@ import std.js.{Array}.
  */
 module std.js.Dom.PointerEventInit.
 
-pub opaque type PointerEventInit.
+pub opaque type PointerEventInit {
+    impl {
+        @compiler.intrinsic
+        pub altitude_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) altitude_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub azimuth_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) azimuth_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub coalesced_events(): Option[Array[PointerEvent]].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) coalesced_events(): Option[Array[PointerEvent]].
+        @compiler.intrinsic
+        pub height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub is_primary(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) is_primary(): Option[Bool].
+        @compiler.intrinsic
+        pub pointer_id(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) pointer_id(): Option[JsNumber].
+        @compiler.intrinsic
+        pub pointer_type(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) pointer_type(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub predicted_events(): Option[Array[PointerEvent]].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) predicted_events(): Option[Array[PointerEvent]].
+        @compiler.intrinsic
+        pub pressure(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) pressure(): Option[JsNumber].
+        @compiler.intrinsic
+        pub tangential_pressure(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) tangential_pressure(): Option[JsNumber].
+        @compiler.intrinsic
+        pub tilt_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) tilt_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub tilt_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) tilt_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub twist(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PointerEventInit) twist(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: PointerEventInit) width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub width(): Option[JsNumber].
+    }
+}.

@@ -21,77 +21,79 @@ module std.js.Dom.AudioNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode)
  */
-pub opaque type AudioNode.
+pub opaque type AudioNode {
+    impl {
+        /**
+         * The **`channelCount`** property of the AudioNode interface represents an integer used to determine how many channels are used when up-mixing and down-mixing connections to any inputs to the node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/channelCount)
+         */
+        @compiler.intrinsic
+        pub channel_count(): JsNumber.
 
-/**
- * The **`channelCount`** property of the AudioNode interface represents an integer used to determine how many channels are used when up-mixing and down-mixing connections to any inputs to the node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/channelCount)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) channel_count(): JsNumber.
+        /**
+         * The read-only `context` property of the the node is participating in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/context)
+         */
+        @compiler.intrinsic
+        pub context(): std.js.Dom.BaseAudioContext.
 
-/**
- * The read-only `context` property of the the node is participating in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/context)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) context(): std.js.Dom.BaseAudioContext.
+        /**
+         * The `numberOfInputs` property of the AudioNode interface returns the number of inputs feeding the node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfInputs)
+         */
+        @compiler.intrinsic
+        pub number_of_inputs(): JsNumber.
 
-/**
- * The `numberOfInputs` property of the AudioNode interface returns the number of inputs feeding the node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfInputs)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) number_of_inputs(): JsNumber.
+        /**
+         * The `numberOfOutputs` property of the AudioNode interface returns the number of outputs coming out of the node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfOutputs)
+         */
+        @compiler.intrinsic
+        pub number_of_outputs(): JsNumber.
 
-/**
- * The `numberOfOutputs` property of the AudioNode interface returns the number of outputs coming out of the node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfOutputs)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) number_of_outputs(): JsNumber.
+        /**
+         * The `connect()` method of the AudioNode interface lets you connect one of the node's outputs to a target, which may be either another `AudioNode` (thereby directing the sound data to the specified node) or an change the value of that parameter over time.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/connect)
+         */
+        @compiler.intrinsic
+        pub connect(
+            destination_node: AudioNode,
+            output: Option[JsNumber],
+            input: Option[JsNumber],
+        ): AudioNode.
 
-/**
- * The `connect()` method of the AudioNode interface lets you connect one of the node's outputs to a target, which may be either another `AudioNode` (thereby directing the sound data to the specified node) or an change the value of that parameter over time.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/connect)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) connect(
-    destination_node: AudioNode,
-    output: Option[JsNumber],
-    input: Option[JsNumber],
-): AudioNode.
+        @compiler.intrinsic
+        pub connect_overload_2(destination_param: AudioParam, output: Option[JsNumber]): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) connect_overload_2(destination_param: AudioParam, output: Option[JsNumber]): Unit.
+        /**
+         * The **`disconnect()`** method of the AudioNode interface lets you disconnect one or more nodes from the node on which the method is called.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/disconnect)
+         */
+        @compiler.intrinsic
+        pub disconnect(): Unit.
 
-/**
- * The **`disconnect()`** method of the AudioNode interface lets you disconnect one or more nodes from the node on which the method is called.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/disconnect)
- */
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect(): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_2(output: JsNumber): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_2(output: JsNumber): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_3(destination_node: AudioNode): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_3(destination_node: AudioNode): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_4(destination_node: AudioNode, output: JsNumber): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_4(destination_node: AudioNode, output: JsNumber): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_5(destination_node: AudioNode, output: JsNumber, input: JsNumber): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_5(destination_node: AudioNode, output: JsNumber, input: JsNumber): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_6(destination_param: AudioParam): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_6(destination_param: AudioParam): Unit.
-
-@compiler.intrinsic
-pub (receiver: AudioNode) disconnect_overload_7(destination_param: AudioParam, output: JsNumber): Unit.
+        @compiler.intrinsic
+        pub disconnect_overload_7(destination_param: AudioParam, output: JsNumber): Unit.
+    }
+}.

@@ -18,12 +18,14 @@ module std.js.Dom.GPUError.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GPUError)
  */
-pub opaque type GPUError.
-
-/**
- * The **`message`** read-only property of the A string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GPUError/message)
- */
-@compiler.intrinsic
-pub (receiver: GPUError) message(): std.js.String.JsString.
+pub opaque type GPUError {
+    impl {
+        /**
+         * The **`message`** read-only property of the A string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GPUError/message)
+         */
+        @compiler.intrinsic
+        pub message(): std.js.String.JsString.
+    }
+}.

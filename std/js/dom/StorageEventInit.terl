@@ -15,19 +15,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.StorageEventInit.
 
-pub opaque type StorageEventInit.
+pub opaque type StorageEventInit {
+    impl {
+        @compiler.intrinsic
+        pub key(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: StorageEventInit) key(): Option[JsString].
+        @compiler.intrinsic
+        pub new_value(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: StorageEventInit) new_value(): Option[JsString].
+        @compiler.intrinsic
+        pub old_value(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: StorageEventInit) old_value(): Option[JsString].
+        @compiler.intrinsic
+        pub storage_area(): Option[std.js.Dom.Storage].
 
-@compiler.intrinsic
-pub (receiver: StorageEventInit) storage_area(): Option[std.js.Dom.Storage].
-
-@compiler.intrinsic
-pub (receiver: StorageEventInit) url(): Option[JsString].
+        @compiler.intrinsic
+        pub url(): Option[JsString].
+    }
+}.

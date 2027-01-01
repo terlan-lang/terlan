@@ -1,12 +1,36 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
+import vm.executable.CoveragePlan.
 import vm.executable.Pattern.{Pattern}.
 import vm.executable.TestKind.{TestKind}.
-import vm.image.{Reader, Writer}.
+import vm.image.{CoverageCodec, Writer}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
 
 module vm.WireTest.
+
+@test
+pub test_coverage_requires_a_complete_bounded_source_plan(): Bool ->
+    let message = "uncovered=λ.terl name=unused bytes=9..32";
+    let plan = CoveragePlan([{{17, 512}, message}], 100);
+    let header = Writer().number(100).number(1);
+    when {
+        Some(encoded) <- CoverageCodec.write(Writer(), plan);
+        Some({decoded, tail}) <- CoverageCodec.read(Reader(encoded.number(27).finish()));
+        Some({27, end}) <- tail.number()
+    } else { _ -> false };
+    plan == decoded and end.remaining() == 0
+        and CoverageCodec.write(Writer(), CoveragePlan()) == None
+        and CoverageCodec.write(Writer(), plan {threshold: 101}) == None
+        and CoverageCodec.write(Writer(), CoveragePlan([{{-1, 0}, message}], 0)) == None
+        and CoverageCodec.read(Reader(Writer().number(-1).number(1).pair({1, 2}).text(message).finish())) == None
+        and CoverageCodec.read(Reader(Writer().number(101).number(1).pair({1, 2}).text(message).finish())) == None
+        and CoverageCodec.read(Reader(Writer().number(75).number(0).finish())) == None
+        and CoverageCodec.read(Reader(Writer().number(75).number(9999999).finish())) == None
+        and CoverageCodec.read(Reader(header.pair({1, -2}).text(message).finish())) == None
+        and CoverageCodec.read(Reader(header.pair({1, 2}).text("missing").finish())) == None
+        and CoverageCodec.read(Reader(header.pair({1, 2}).number(3).number(1).finish())) == None.
 
 @test
 pub canonical_widths_and_unicode_round_trip(): Bool ->

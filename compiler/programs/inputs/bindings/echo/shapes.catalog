@@ -1,0 +1,9 @@
+terlan.native.v1 demo
+error rejected
+value demo.Api snap function demo.snap result Record[demo.Api.Sample:n=Int,x=Float,ok=Bool] Record[demo.Api.Sample:n=Int,x=Float,ok=Bool]
+value demo.Api pick function demo.pick value Int Scalar EnumInt[demo.Api.Mode:0,2]
+value demo.Api kind function demo.kind value Int Choice[demo.Api.Flag:demo.Api.Label:on]
+own demo.Api maybe function demo.maybe value Option[demo.Api.Frame] List[Option[Int]]
+own demo.Api pair function demo.pair value Tuple[demo.Api.Frame,demo.Api.Frame]
+release demo.Api dispose method demo.dispose value Unit demo.Api.Frame
+value demo.Api echo function demo.echo value Int Int

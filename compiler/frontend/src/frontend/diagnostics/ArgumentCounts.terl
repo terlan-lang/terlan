@@ -12,6 +12,18 @@ pub struct ArgumentCounts {
     provided: Int,
     exact: List[Int],
     minimum: Option[Int],
+
+    impl {
+        pub describe(): String ->
+            let allowed = alternatives(exact, minimum);
+            let supplied = provided;
+            let noun = case {exact, minimum} {
+                {[1], None} -> "argument";
+                {[], Some(1)} -> "argument";
+                _ -> "arguments"
+            };
+            "Expected ${allowed} explicit ${noun}, found ${supplied}".
+    }
 }.
 
 insert(items: List[Int], count: Int): List[Int] ->
@@ -47,13 +59,3 @@ alternatives(items: List[Int], minimum: Option[Int]): String ->
         {[n], None} -> "${n}";
         {[n | more], _} -> "${n} or " + alternatives(more, minimum)
     }.
-
-pub (counts: ArgumentCounts) describe(): String ->
-    let allowed = alternatives(counts.exact, counts.minimum);
-    let supplied = counts.provided;
-    let noun = case {counts.exact, counts.minimum} {
-        {[1], None} -> "argument";
-        {[], Some(1)} -> "argument";
-        _ -> "arguments"
-    };
-    "Expected ${allowed} explicit ${noun}, found ${supplied}".

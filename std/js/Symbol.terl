@@ -14,19 +14,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Symbol.
 
-pub opaque type Symbol.
+pub opaque type Symbol {
+    impl {
+        /**
+         * Returns a string representation of an object.
+         */
+        @compiler.intrinsic
+        pub to_string(): JsString.
 
-/**
- * Returns a string representation of an object.
- */
-@compiler.intrinsic
-pub (receiver: Symbol) to_string(): JsString.
-
-/**
- * Returns the primitive value of the specified object.
- */
-@compiler.intrinsic
-pub (receiver: Symbol) value_of(): std.js.Symbol.
+        /**
+         * Returns the primitive value of the specified object.
+         */
+        @compiler.intrinsic
+        pub value_of(): std.js.Symbol.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

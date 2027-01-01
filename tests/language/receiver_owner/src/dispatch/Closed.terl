@@ -8,17 +8,19 @@ module dispatch.Closed.
 pub struct Closed[State] {
     value: State,
     count: Int,
-}.
 
-/**
- * Admits positive counts after both result calls succeed.
- */
-pub constructor Closed[State] {
-    (value: State, count: Int): Option[Closed[State]] ->
-        if {
-            count > 0 -> Some(Closed {value: value, count: count});
-            _ -> None
-        }
+    impl {
+        /**
+         * Admits positive counts after both result calls succeed.
+         */
+        pub constructor {
+            (value: State, count: Int): Option[Closed[State]] ->
+                if {
+                    count > 0 -> Some(Closed {value: value, count: count});
+                    _ -> None
+                }
+        }.
+    }
 }.
 
 /**

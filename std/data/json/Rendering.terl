@@ -16,17 +16,127 @@ pub struct Rendering {
     bytes: Int,
     parts: List[String] = [],
     pretty: Bool = false,
-}.
 
-(out: Rendering) add(text: String): Result[Rendering, CodecIssue] ->
-    let size = text.byte_size();
-    if {
-        size > out.bytes -> Err(CodecIssue.LIMIT);
-        _ ->
-            let parts = out.parts;
-            let _part = parts.push(text);
-            Ok(out {parts, bytes: out.bytes - size})
-    }.
+    impl {
+        pub text(): String -> String.concat(parts).
+
+        add(text: String): Result[Rendering, CodecIssue] ->
+            let size = text.byte_size();
+            if {
+                size > bytes -> Err(CodecIssue.LIMIT);
+                _ ->
+                    let chunks = parts;
+                    let _part = chunks.push(text);
+                    Ok(Rendering(fuel, bytes - size, chunks, pretty))
+            }.
+
+        delimiter(token: String, depth: Int, closing: Bool): Result[Rendering, CodecIssue] ->
+            let extra = 1 + depth * 2;
+            if {
+                not pretty -> add(token);
+                extra > fuel -> Err(CodecIssue.FUEL);
+                extra + 1 > bytes -> Err(CodecIssue.LIMIT);
+                _ ->
+                    let indent = "\n" + spaces(depth);
+                    let ready = Rendering(fuel - extra, bytes, parts, pretty);
+                    ready.add(if { closing -> indent + token; _ -> token + indent })
+            }.
+
+        chunk(text: String, start: Int, stop: Int): Result[Rendering, CodecIssue] ->
+            if {
+                start == stop -> Ok(Rendering(fuel, bytes, parts, pretty));
+                stop - start > bytes -> Err(CodecIssue.LIMIT);
+                _ -> add(text.utf8_slice(start, stop - start))
+            }.
+
+        quoted(text: String, start: Int, i: Int, size: Int): Result[Rendering, CodecIssue] ->
+            if {
+                i == size -> case chunk(text, start, i) {
+                    Err(issue) -> Err(issue);
+                    Ok(last) -> last.add("\"")
+                };
+                _ ->
+                    let c = text.utf8_byte_at(i);
+                    if {
+                        c >= 32 and c != 34 and c != 92 -> quoted(text, start, i + 1, size);
+                        _ -> when {
+                            Ok(part) <- chunk(text, start, i);
+                            Ok(next) <- part.add("\\" + escape(c))
+                        } else {
+                            Err(issue) -> Err(issue)
+                        };
+                        next.quoted(text, i + 1, i + 1, size)
+                    }
+            }.
+
+        scalar(node: JsonNode): Result[Rendering, CodecIssue] ->
+            case node {
+                JsonNull -> add("null");
+                JsonBool(b) -> add(b.to_string());
+                JsonInt(n) -> add(n.to_string());
+                JsonFloat(f) -> add(f.to_string());
+                JsonText(text) ->
+                    let n = text.byte_size();
+                    if {
+                        n > fuel -> Err(CodecIssue.FUEL);
+                        n + 2 > bytes -> Err(CodecIssue.LIMIT);
+                        _ -> case add("\"") {
+                            Err(issue) -> Err(issue);
+                            Ok(start) ->
+                                let ready = start {fuel: start.fuel - n};
+                                ready.quoted(text, 0, 0, n)
+                        }
+                    };
+                JsonArray(_) -> Err(CodecIssue.INVALID);
+                JsonObject(_) -> Err(CodecIssue.INVALID)
+            }.
+
+        /**
+         * A suspended container holds just the unvisited siblings. The current
+         * node and every key are admitted before escaping any text. The root
+         * has no enclosing container and never emits a trailing delimiter.
+         */
+        visit(item: Option[JsonNode], pending: List[JsonNode], more: Bool): Result[Rendering, CodecIssue] ->
+            case {item, pending} {
+                {Some(_), _} where fuel <= 0 -> Err(CodecIssue.FUEL);
+                {Some(node), _} ->
+                    let ready = Rendering(fuel - 1, bytes, parts, pretty);
+                    case node {
+                        JsonArray(_) -> ready.visit(None, [node | pending], false);
+                        JsonObject(_) -> ready.visit(None, [node | pending], false);
+                        _ -> case ready.scalar(node) {
+                            Err(issue) -> Err(issue);
+                            Ok(next) -> next.visit(None, pending, true)
+                        }
+                    };
+                {None, []} -> Ok(Rendering(fuel, bytes, parts, pretty));
+                {None, [JsonArray([]) | stack]} -> case (if { more -> delimiter("]", stack.length(), true); _ -> add("[]") }) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> next.visit(None, stack, true)
+                };
+                {None, [JsonObject([]) | stack]} -> case (if { more -> delimiter("}", stack.length(), true); _ -> add("{}") }) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> next.visit(None, stack, true)
+                };
+                {None, [JsonArray([child | rest]) | stack]} -> case delimiter(if { more -> ","; _ -> "[" }, pending.length(), false) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> next.visit(Some(child), [JsonArray(rest) | stack], true)
+                };
+                {None, [JsonObject([{key, child} | rest]) | stack]} -> when {
+                    Ok(start) <- delimiter(if { more -> ","; _ -> "{" }, pending.length(), false);
+                    Ok(name) <- start.scalar(JsonText(key));
+                    Ok(next) <- name.add(if { pretty -> ": "; _ -> ":" })
+                } else {
+                    Err(issue) -> Err(issue)
+                };
+                next.visit(Some(child), [JsonObject(rest) | stack], true);
+                _ -> Err(CodecIssue.INVALID)
+            }.
+
+        pub render(node: JsonNode): Result[Rendering, CodecIssue] ->
+            visit(Some(node), [], false).
+    }
+}.
 
 /**
  * Double the run at each step. Charge the full extra width before
@@ -39,18 +149,6 @@ spaces(n: Int): String ->
         _ ->
             let half = spaces(n div 2);
             if { n rem 2 == 0 -> half + half; _ -> half + half + "  " }
-    }.
-
-(out: Rendering) delimiter(token: String, depth: Int, closing: Bool): Result[Rendering, CodecIssue] ->
-    let extra = 1 + depth * 2;
-    if {
-        not out.pretty -> out.add(token);
-        extra > out.fuel -> Err(CodecIssue.FUEL);
-        extra + 1 > out.bytes -> Err(CodecIssue.LIMIT);
-        _ ->
-            let indent = "\n" + spaces(depth);
-            let ready = out {fuel: out.fuel - extra};
-            ready.add(if { closing -> indent + token; _ -> token + indent })
     }.
 
 escape(c: Int): String ->
@@ -66,99 +164,3 @@ escape(c: Int): String ->
             let hex = "0123456789abcdef";
             "u00" + hex.utf8_slice(c div 16, 1) + hex.utf8_slice(c rem 16, 1)
     }.
-
-(out: Rendering) chunk(text: String, start: Int, stop: Int): Result[Rendering, CodecIssue] ->
-    if {
-        start == stop -> Ok(out);
-        stop - start > out.bytes -> Err(CodecIssue.LIMIT);
-        _ -> out.add(text.utf8_slice(start, stop - start))
-    }.
-
-(out: Rendering) quoted(text: String, start: Int, i: Int, size: Int): Result[Rendering, CodecIssue] ->
-    if {
-        i == size -> case out.chunk(text, start, i) {
-            Err(issue) -> Err(issue);
-            Ok(last) -> last.add("\"")
-        };
-        _ ->
-            let c = text.utf8_byte_at(i);
-            if {
-                c >= 32 and c != 34 and c != 92 -> out.quoted(text, start, i + 1, size);
-                _ -> when {
-                    Ok(part) <- out.chunk(text, start, i);
-                    Ok(next) <- part.add("\\" + escape(c))
-                } else {
-                    Err(issue) -> Err(issue)
-                };
-                next.quoted(text, i + 1, i + 1, size)
-            }
-    }.
-
-(out: Rendering) scalar(node: JsonNode): Result[Rendering, CodecIssue] ->
-    case node {
-        JsonNull -> out.add("null");
-        JsonBool(b) -> out.add(b.to_string());
-        JsonInt(n) -> out.add(n.to_string());
-        JsonFloat(f) -> out.add(f.to_string());
-        JsonText(text) ->
-            let n = text.byte_size();
-            if {
-                n > out.fuel -> Err(CodecIssue.FUEL);
-                n + 2 > out.bytes -> Err(CodecIssue.LIMIT);
-                _ -> case out.add("\"") {
-                    Err(issue) -> Err(issue);
-                    Ok(start) ->
-                        let ready = start {fuel: start.fuel - n};
-                        ready.quoted(text, 0, 0, n)
-                }
-            };
-        JsonArray(_) -> Err(CodecIssue.INVALID);
-        JsonObject(_) -> Err(CodecIssue.INVALID)
-    }.
-
-/**
- * A suspended container holds just the unvisited siblings. The current
- * node and every key are admitted before escaping any text. The root
- * has no enclosing container and never emits a trailing delimiter.
- */
-(out: Rendering) visit(item: Option[JsonNode], pending: List[JsonNode], more: Bool): Result[Rendering, CodecIssue] ->
-    case {item, pending} {
-        {Some(_), _} where out.fuel <= 0 -> Err(CodecIssue.FUEL);
-        {Some(node), _} ->
-            let ready = out {fuel: out.fuel - 1};
-            case node {
-                JsonArray(_) -> ready.visit(None, [node | pending], false);
-                JsonObject(_) -> ready.visit(None, [node | pending], false);
-                _ -> case ready.scalar(node) {
-                    Err(issue) -> Err(issue);
-                    Ok(next) -> next.visit(None, pending, true)
-                }
-            };
-        {None, []} -> Ok(out);
-        {None, [JsonArray([]) | stack]} -> case (if { more -> out.delimiter("]", stack.length(), true); _ -> out.add("[]") }) {
-            Err(issue) -> Err(issue);
-            Ok(next) -> next.visit(None, stack, true)
-        };
-        {None, [JsonObject([]) | stack]} -> case (if { more -> out.delimiter("}", stack.length(), true); _ -> out.add("{}") }) {
-            Err(issue) -> Err(issue);
-            Ok(next) -> next.visit(None, stack, true)
-        };
-        {None, [JsonArray([child | rest]) | stack]} -> case out.delimiter(if { more -> ","; _ -> "[" }, pending.length(), false) {
-            Err(issue) -> Err(issue);
-            Ok(next) -> next.visit(Some(child), [JsonArray(rest) | stack], true)
-        };
-        {None, [JsonObject([{key, child} | rest]) | stack]} -> when {
-            Ok(start) <- out.delimiter(if { more -> ","; _ -> "{" }, pending.length(), false);
-            Ok(name) <- start.scalar(JsonText(key));
-            Ok(next) <- name.add(if { out.pretty -> ": "; _ -> ":" })
-        } else {
-            Err(issue) -> Err(issue)
-        };
-        next.visit(Some(child), [JsonObject(rest) | stack], true);
-        _ -> Err(CodecIssue.INVALID)
-    }.
-
-pub (out: Rendering) render(node: JsonNode): Result[Rendering, CodecIssue] ->
-    out.visit(Some(node), [], false).
-
-pub (out: Rendering) text(): String -> String.concat(out.parts).

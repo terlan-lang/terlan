@@ -1,12 +1,17 @@
 module defaults.Builders.
 
-struct Counter {value: Int}.
+struct Counter {
+    value: Int,
+
+    impl {
+        add(amount: Int = 1): Counter ->
+            value = value + amount;
+            Counter {value}.
+    }
+}.
 
 make(value: Int): Counter ->
     Counter(value).
-
-(mut counter: Counter) add(amount: Int = 1): Counter ->
-    Counter(counter.value + amount).
 
 trait Flip[T] {
     (mut item: T) flip(): T.

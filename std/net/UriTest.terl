@@ -19,7 +19,7 @@ module std.net.UriTest.
  * Input: one `Uri` with private component fields.
  * Output: the same URI value.
  * Transformation: proves the public URI type is importable and usable in
- * signatures without exposing native adapter internals.
+ * signatures without exposing private fields.
  */
 pub accepts_uri(value: Uri): Uri ->
     value.
@@ -30,7 +30,7 @@ pub accepts_uri(value: Uri): Uri ->
  * Input: one portable `UriError`.
  * Output: the same error value.
  * Transformation: proves the public URI error shape is importable and usable
- * in signatures without exposing native adapter internals.
+ * in signatures without exposing parser internals.
  */
 pub accepts_uri_error(value: UriError): UriError ->
     value.

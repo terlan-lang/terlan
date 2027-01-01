@@ -23,62 +23,64 @@ module std.js.Dom.CookieStore.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore)
  */
-pub opaque type CookieStore.
+pub opaque type CookieStore {
+    impl {
+        /**
+         * The **`delete()`** method of the CookieStore interface deletes a cookie that matches the given `name` or `options` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/delete)
+         */
+        @compiler.intrinsic
+        pub delete(name: JsString): Promise[Unit].
 
-/**
- * The **`delete()`** method of the CookieStore interface deletes a cookie that matches the given `name` or `options` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/delete)
- */
-@compiler.intrinsic
-pub (receiver: CookieStore) delete(name: JsString): Promise[Unit].
+        @compiler.intrinsic
+        pub delete_overload_2(options: std.js.Dom.CookieStoreDeleteOptions): Promise[Unit].
 
-@compiler.intrinsic
-pub (receiver: CookieStore) delete_overload_2(options: std.js.Dom.CookieStoreDeleteOptions): Promise[Unit].
+        /**
+         * The **`get()`** method of the CookieStore interface returns a Promise that resolves to a single cookie matching the given `name` or `options` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/get)
+         */
+        @compiler.intrinsic
+        pub get(name: JsString): Promise[Option[CookieListItem]].
 
-/**
- * The **`get()`** method of the CookieStore interface returns a Promise that resolves to a single cookie matching the given `name` or `options` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/get)
- */
-@compiler.intrinsic
-pub (receiver: CookieStore) get(name: JsString): Promise[Option[CookieListItem]].
+        @compiler.intrinsic
+        pub get_overload_2(options: Option[CookieStoreGetOptions]): Promise[Option[CookieListItem]].
 
-@compiler.intrinsic
-pub (receiver: CookieStore) get_overload_2(options: Option[CookieStoreGetOptions]): Promise[Option[CookieListItem]].
+        /**
+         * The **`getAll()`** method of the CookieStore interface returns a Promise that resolves as an array of cookies that match the `name` or `options` passed to it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/getAll)
+         */
+        @compiler.intrinsic
+        pub get_all(name: JsString): Promise[CookieList].
 
-/**
- * The **`getAll()`** method of the CookieStore interface returns a Promise that resolves as an array of cookies that match the `name` or `options` passed to it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/getAll)
- */
-@compiler.intrinsic
-pub (receiver: CookieStore) get_all(name: JsString): Promise[CookieList].
+        @compiler.intrinsic
+        pub get_all_overload_2(options: Option[CookieStoreGetOptions]): Promise[CookieList].
 
-@compiler.intrinsic
-pub (receiver: CookieStore) get_all_overload_2(options: Option[CookieStoreGetOptions]): Promise[CookieList].
+        /**
+         * The **`set()`** method of the CookieStore interface sets a cookie with the given `name` and `value` or `options` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/set)
+         */
+        @compiler.intrinsic
+        pub set(name: JsString, value: JsString): Promise[Unit].
 
-/**
- * The **`set()`** method of the CookieStore interface sets a cookie with the given `name` and `value` or `options` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStore/set)
- */
-@compiler.intrinsic
-pub (receiver: CookieStore) set(name: JsString, value: JsString): Promise[Unit].
+        @compiler.intrinsic
+        pub set_overload_2(options: std.js.Dom.CookieInit): Promise[Unit].
 
-@compiler.intrinsic
-pub (receiver: CookieStore) set_overload_2(options: std.js.Dom.CookieInit): Promise[Unit].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: CookieStore) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: CookieStore) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

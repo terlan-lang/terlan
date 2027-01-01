@@ -1,0 +1,186 @@
+import frontend.formatting.ImportSet.{ImportSet, upper}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.data.json.JsonNode.{JsonArray, JsonNode, JsonObject, JsonText}.
+import vm.executable.NativeImport.{CopiedRecord, copied_type, descriptor, element_type, identifier_name, resource}.
+
+/**
+ * Decode declarations before resolving signatures. A qualified name
+ * always identifies the same type, including across forward references.
+ */
+module frontend.bindings.Declarations.
+
+pub struct Declaration {
+    source: String,
+    wire: String,
+    handle: Bool = false,
+}.
+
+pub struct Reference {
+    local: String,
+    wire: String,
+    imports: ImportSet,
+    receiver: Bool = false,
+}.
+
+pub member(node: JsonNode, key: String): Option[JsonNode] ->
+    case node {
+        JsonObject(items) -> find(items, key);
+        _ -> None
+    }.
+
+find(items: List[{String, JsonNode}], key: String): Option[JsonNode] ->
+    case items {
+        [] -> None;
+        [{name, item} | _] where name == key -> Some(item);
+        [_ | more] -> find(more, key)
+    }.
+
+pub text(node: JsonNode, key: String): Option[String] ->
+    case member(node, key) { Some(JsonText(value)) -> Some(value); _ -> None }.
+
+pub rows(node: JsonNode, key: String): Option[List[JsonNode]] ->
+    case member(node, key) {
+        Some(JsonArray(items)) -> Some(items);
+        None -> Some([]);
+        _ -> None
+    }.
+
+pub comment(node: JsonNode): String ->
+    case text(node, "documentation") {
+        Some(doc) where doc != "" and doc.byte_size() <= 4096 and not doc.contains("*/")
+            and not doc.contains("/*") and not doc.contains("\u0000") ->
+            "/**\n * " + doc.replace("\n", "\n * ") + "\n */\n";
+        _ -> ""
+    }.
+
+pub snake(name: String, index: Int, out: String): String ->
+    if {
+        index == name.byte_size() -> out;
+        _ ->
+            let letter = name.utf8_slice(index, 1);
+            let sep = if { index > 0 and upper(letter) -> "_"; _ -> "" };
+            snake(name, index + 1, out + sep + letter.lowercase())
+    }.
+
+record_fields(items: List[JsonNode], out: List[{String, String}]): Option[List[{String, String}]] ->
+    case items {
+        [] -> Some(out);
+        [first | more] -> when {
+            Some(name) <- text(first, "name");
+            Some(kind) <- text(first, "ty");
+            true <- identifier_name(name) and not upper(name) and out.length() < 64
+        } else { _ -> None };
+        (out.push({name, kind}); record_fields(more, out))
+    }.
+
+record(node: JsonNode, path: String, name: String): Option[Declaration] ->
+    when {
+        Some(items) <- rows(node, "fields");
+        Some(fields) <- record_fields(items, []);
+        value <- CopiedRecord(path, fields);
+        wire <- value.descriptor();
+        true <- copied_type(wire) == Some(value)
+    } else { _ -> None };
+    let typed = [label + ": " + ty | {label, ty} <- fields];
+    let args = String.join([label | {label, _} <- fields], ", ");
+    let body = "pub struct " + name + " {\n    " + String.join(typed, ",\n    ") + ",\n}.\n\n";
+    let make = "pub " + snake(name, 0, "") + "(" + String.join(typed, ", ") + "): " + name + " ->\n    ";
+    Some(Declaration(comment(node) + body + make + name + " {" + args + "}.", wire)).
+
+choices(items: List[JsonNode], names: List[String], atoms: List[String], source: List[String])
+    : Option[{List[String], List[String], List[String]}] ->
+    case items {
+        [] -> Some({names, atoms, source});
+        [node | more] -> when {
+            Some(name) <- text(node, "name");
+            Some(atom) <- text(node, "atom");
+            true <- names.length() < 256 and upper(name) and identifier_name(name) and identifier_name(atom);
+            false <- atoms.fold(false, (seen, item) -> seen or atom == item);
+            false <- names.fold(false, (seen, item) -> seen or name == item)
+        } else { _ -> None };
+        let _name = names.push(name);
+        let _atom = atoms.push(atom);
+        let _entry = source.push(comment(node) + "pub const " + name + " = \"" + atom + "\".");
+        choices(more, names, atoms, source)
+    }.
+
+declaration(node: JsonNode, path: String, name: String): Option[Declaration] ->
+    case text(node, "kind") {
+        Some("opaque_resource") -> Some(Declaration(comment(node) + "pub opaque type " + name + ".", path, true));
+        Some("value_record") -> record(node, path, name);
+        Some("enum") -> when {
+            Some(items) <- rows(node, "variants");
+            Some({names, atoms, source}) <- choices(items, [], [], []);
+            true <- names.length() >= 2
+        } else { _ -> None };
+        let union = comment(node) + "pub type " + name + " = " + String.join(names, " | ") + ".";
+        Some(Declaration(String.join(source, "\n\n") + "\n\n" + union, "Atoms[" + path + ":" + String.join(atoms, ",") + "]"));
+        _ -> None
+    }.
+
+collect(c: Bool, owner: String, items: List[JsonNode], types: Map[String, Declaration]): Option[Map[String, Declaration]] ->
+    case items {
+        [] -> Some(types);
+        [node | more] -> when {
+            Some(name) <- text(node, "name");
+            true <- identifier_name(name) and upper(name);
+            path <- owner + "." + name;
+            false <- types.contains_key(path);
+            Some(item) <- if {
+                c and member(node, "kind") == None -> Some(Declaration(comment(node) + "pub opaque type " + name + ".", path, true));
+                c -> None;
+                _ -> declaration(node, path, name)
+            }
+        } else { _ -> None };
+        let _entry = types.put(path, item);
+        // Only a unique opaque handle may be used unqualified across modules.
+        let _alias = if {
+            item.handle and types.contains_key(name) -> types.put(name, Declaration("", ""));
+            item.handle -> types.put(name, item);
+            _ -> Unit
+        };
+        collect(c, owner, more, types)
+    }.
+
+pub index(c: Bool, namespace: String, modules: List[JsonNode], seen: Set[String], types: Map[String, Declaration])
+    : Option[Map[String, Declaration]] ->
+    case modules {
+        [] -> Some(types);
+        [node | more] -> when {
+            Some(owner) <- text(node, "module");
+            true <- resource(owner + ".Item", namespace + ".") and upper(owner.split(".").reverse()[0]);
+            false <- seen.contains(owner);
+            Some(items) <- rows(node, "types");
+            Some(next) <- collect(c, owner, items, types)
+        } else { _ -> None };
+        (seen.add(owner); index(c, namespace, more, seen, next))
+    }.
+
+pub resolve(types: Map[String, Declaration], owner: String, ty: String, imports: ImportSet): Option[Reference] ->
+    if {
+        ty == "Int" or ty == "Float" or ty == "Bool" or ty == "String" or ty == "Unit" -> Some(Reference(ty, ty, imports));
+        ty.starts_with("List[") -> when {
+            Some(part) <- element_type(ty);
+            false <- part.starts_with("List[");
+            Some(inner) <- resolve(types, owner, part, imports.add("std.collections", "List", ""))
+        } else { _ -> None };
+        Some(Reference("List[" + inner.local + "]", "List[" + inner.wire + "]", inner.imports));
+        ty == "Bytes" or ty == "std.vm.Bytes.Bytes" or ty == "std.vm.Bytes" -> Some(Reference("Bytes", "Bytes", imports.add("std.vm", "Bytes", "")));
+        _ -> when {
+            path <- if {
+                ty.contains(".") -> ty;
+                types.contains_key(owner + "." + ty) -> owner + "." + ty;
+                _ -> case types.get(ty) { Some(alias) -> alias.wire; _ -> "" }
+            };
+            Some(value) <- types.get(path);
+            [name, parent | rest] <- path.split(".").reverse()
+        } else { _ -> None };
+        let prefix = String.join([parent | rest].reverse(), ".");
+        if {
+            owner == prefix -> Some(Reference(name, value.wire, imports, value.handle));
+            parent == name -> Some(Reference(name, value.wire, imports.add(String.join(rest.reverse(), "."), name, "")));
+            _ -> Some(Reference(name, value.wire, imports.add(prefix, name, "")))
+        }
+    }.

@@ -16,19 +16,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.AudioConfiguration.
 
-pub opaque type AudioConfiguration.
+pub opaque type AudioConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub bitrate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioConfiguration) bitrate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub channels(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AudioConfiguration) channels(): Option[JsString].
+        @compiler.intrinsic
+        pub content_type(): JsString.
 
-@compiler.intrinsic
-pub (receiver: AudioConfiguration) content_type(): JsString.
+        @compiler.intrinsic
+        pub samplerate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioConfiguration) samplerate(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AudioConfiguration) spatial_rendering(): Option[Bool].
+        @compiler.intrinsic
+        pub spatial_rendering(): Option[Bool].
+    }
+}.

@@ -1,0 +1,101 @@
+import frontend.bindings.Declarations.{member, text}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.data.json.JsonNode.{JsonArray, JsonInt, JsonNode}.
+import std.encoding.Base64.
+import vm.executable.NativeImport.{identifier_name}.
+
+/**
+ * Only package-declared statuses can become recoverable errors. Keep the
+ * external code for raw failures and reserve a unique guest identifier for
+ * each code before writing the worker adapter or its grant.
+ */
+module frontend.bindings.NullFailure.
+
+struct Failure {
+    external: String,
+    code: String,
+    message: String,
+
+    impl {
+        arm(): String ->
+            "(\"" + Base64.encode(external) + "\", \"" + Base64.encode(code) + "\", \"" + Base64.encode(message) + "\")".
+    }
+}.
+
+pub struct Policy {
+    probe: String,
+    cases: List[{Int, Failure}],
+    fallback: Failure,
+    codes: List[String],
+
+    impl {
+        pub catalog(): String ->
+            String.concat(["error " + code + "\n" | code <- codes]).
+
+        /**
+         * Include this module inside the package's CXX helper. Call null
+         * immediately on the same thread, before registering a handle.
+         * Transport and argument errors never pass through the status probe.
+         */
+        pub adapter(operations: List[String]): String ->
+            let arms = ["        " + status.to_string() + " => " + failure.arm() + ",\n" | {status, failure} <- cases];
+            let targets = String.join(["\"" + name + "\"" | name <- operations], " | ");
+            String.concat([
+                "use super::ffi;\n\n",
+                "fn nullable(operation: &str) -> bool {\n    matches!(operation, ", targets, ")\n}\n\n",
+                "pub fn handle(operation: &str, fields: String) -> String {\n",
+                "    let tag = if nullable(operation) { \"result_ok_handle\" } else { \"ok_handle\" };\n",
+                "    format!(\"{tag} {fields}\")\n}\n\n",
+                "pub fn null(operation: &str) -> String {\n",
+                "    let status: i64 = ffi::", probe, "();\n",
+                "    let (external, code, message) = match status {\n",
+                String.concat(arms), "        _ => ", fallback.arm(), ",\n    };\n",
+                "    let (tag, key) = if nullable(operation) { (\"result_err\", code) } else { (\"err\", external) };\n",
+                "    format!(\"{tag} {key} {message}\")\n}\n",
+            ]).
+    }
+}.
+
+failure(node: JsonNode): Option[Failure] ->
+    when {
+        Some(external) <- text(node, "code");
+        true <- external.byte_size() <= 128 and external.lowercase() == external;
+        code <- external.replace(".", "_").replace("-", "_");
+        true <- identifier_name(code);
+        Some(message) <- text(node, "message");
+        true <- message.byte_size() <= 4096 and message.trim() != "";
+        true <- message.codepoints().fold(true, (ok, c) -> ok and c >= 32 and (c < 127 or c > 159))
+    } else { _ -> None };
+    Some(Failure(external, code, message)).
+
+read_cases(items: List[JsonNode], out: List[{Int, Failure}], values: Set[Int], codes: Map[String, String],
+    probe: String, fallback: Failure): Option[Policy] ->
+    case items {
+        [] -> when {
+            false <- out.is_empty();
+            true <- case codes.get(fallback.code) { None -> true; Some(name) -> name == fallback.external }
+        } else { _ -> None };
+        let _fallback = codes.put(fallback.code, fallback.external);
+        Some(Policy(probe, out, fallback, [name | {name, _} <- codes.entries()]));
+        [node | more] -> when {
+            Some(JsonInt(status)) <- member(node, "value");
+            false <- values.contains(status);
+            Some(item) <- failure(node);
+            false <- codes.contains_key(item.code)
+        } else { _ -> None };
+        let _value = values.add(status);
+        let _code = codes.put(item.code, item.external);
+        let _arm = out.push({status, item});
+        read_cases(more, out, values, codes, probe, fallback)
+    }.
+
+pub read(node: JsonNode, probe: String): Option[Policy] ->
+    when {
+        Some(JsonArray(items)) <- member(node, "cases");
+        true <- items.length() <= 1024;
+        Some(last) <- member(node, "fallback");
+        Some(fallback) <- failure(last)
+    } else { _ -> None };
+    read_cases(items, [], Set[Int](), Map[String, String](), probe, fallback).

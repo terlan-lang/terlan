@@ -1,0 +1,8 @@
+/**
+ * Validation completes before the extractor claims a directory.
+ */
+module std.io.archive.Fault.
+
+pub type Fault: Int =
+      INVALID = 1  // Malformed structure or mismatched integrity check.
+    | UNSAFE = 2.  // Disallowed member kind, path or resource demand.

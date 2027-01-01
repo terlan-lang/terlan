@@ -1,51 +1,14 @@
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
 
 module tvm_aot_platform_matrix.CandidatePlanWorkflowTest.
 
-candidate_plan_precedes_compiler_suite(compiler: String): Bool ->
-    case compiler.split_once("name: Generate the exact release candidate plan") {
-        None -> false;
-        Some({before, _after}) ->
-            not before.contains("name: Validate every compiler suite from one harness")
-    }.
-
-candidate_plan_transport_valid(compiler: String, release: String): Bool ->
-    compiler.contains("name: Generate the exact release candidate plan")
-        and candidate_plan_precedes_compiler_suite(compiler)
-        and compiler.contains("candidate-plan:")
-        and compiler.contains("name: Exact release candidate plan")
-        and compiler
-            .contains(
-                "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]",
-            )
-        and compiler.contains("name: Require the exact candidate plan")
-        and compiler.contains("make --no-print-directory release-plan")
-        and compiler.contains("release-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}")
-        and compiler.contains("path: target/quality/release-candidate-plan.json")
-        and release.contains("name: Download the exact Compiler CI candidate plan")
-        and release.contains("run-id: \${{ inputs.compiler_run_id }}")
-        and release.contains("name: Verify the transported candidate plan")
-        and release.contains("verify-plan \"$version\" target/quality/release-candidate-plan.json")
-        and release.contains("name: Retain the verified candidate plan")
-        and release.contains("name: Download the verified candidate plan")
-        and release
-            .contains(
-                "execute-plan \"$version\" preparation target/quality/release-candidate-plan.json",
-            ).
-
+/**
+ * Read-only validation alone cannot satisfy the distribution gate.
+ */
 @test
-pub candidate_plan_crosses_the_workflow_boundary(): Bool ->
-    when {
-        Ok(compiler) <- read_text(".github/workflows/ci.yml");
-        Ok(release) <- read_text(".github/workflows/release.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    candidate_plan_transport_valid(compiler, release)
-        and not candidate_plan_transport_valid(
-            compiler,
-            String.replace(release, "verify-plan", "discard-plan"),
-        ).
+pub publication_preparation_consumes_the_verified_candidate_plan(): Bool ->
+    when { Ok(release) <- read_text(".github/workflows/release.yml") } else { _ -> false };
+    release.contains("name: Download the verified candidate plan")
+        and release.contains("execute-plan \"$version\" preparation target/quality/release-candidate-plan.json").

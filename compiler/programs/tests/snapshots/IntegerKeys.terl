@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, Map}.
 import std.core.Option.{None, Some}.
 
@@ -28,8 +29,8 @@ pub main(): Bool ->
     let _replace = table.put(-987, 19);
     let {old, rest} = table.take(0);
     when {
-        Some({value: {-987, 19}, next}) <- rest.iterator().next();
-        Some({value: {610, 3}, next: tail}) <- next.next()
+        Some(Step({-987, 19}, next)) <- rest.iterator().next();
+        Some(Step({610, 3}, tail)) <- next.next()
     } else {
         _ -> false
     };

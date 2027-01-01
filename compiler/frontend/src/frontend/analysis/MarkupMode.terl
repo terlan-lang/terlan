@@ -1,0 +1,8 @@
+module frontend.analysis.MarkupMode.
+
+pub type MarkupMode: Int =
+    DATA = 1        // Parse tags and permit trusted fragments between elements.
+    | COMMENT = 2   // Ignore markup until the end of the comment.
+    | RCDATA = 3    // Escape every value in title and textarea, including Html.
+    | RAW = 4       // Forbid interpolation until the matching element closes.
+    | BLOCKED = 5.  // Plaintext or an incomplete end tag has no safe value slot.

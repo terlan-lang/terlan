@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.RTCRtcpParameters.
 
-pub opaque type RTCRtcpParameters.
+pub opaque type RTCRtcpParameters {
+    impl {
+        @compiler.intrinsic
+        pub cname(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCRtcpParameters) cname(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: RTCRtcpParameters) reduced_size(): Option[Bool].
+        @compiler.intrinsic
+        pub reduced_size(): Option[Bool].
+    }
+}.

@@ -1,4 +1,4 @@
-import records.Shapes.{Choice, First, Second}.
+import records.Shapes.{Choice, First, Marked, Second}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -11,6 +11,67 @@ import std.core.Unit.
 module records.Matrix.
 
 struct Point {x: Int, y: Int}.
+
+struct Net[T] {value: (T) -> T}.
+
+struct Dual {
+    value: (Int) -> Int,
+
+    impl {
+        double(x: Int): Int -> x * 2.
+
+        both(x: Int): {Int, Int} ->
+            let stored = value;
+            {double(x), stored(x)}.
+    }
+}.
+
+struct Storage[T] {value: T}.
+
+struct Cell[T] includes Storage[T] {
+    changed: Bool = false,
+
+    impl {
+        exchange_value(next: T): T ->
+            let previous = value;
+            value = next;
+            changed = true;
+            previous.
+
+        replace(next: T): T -> exchange_value(next).
+    }
+}.
+
+exchange[T](item: T): Bool ->
+    let cell = Cell[Option[T]](None);
+    let first = cell;
+    let before = cell.replace(Some(item));
+    let second = cell;
+    let saved = cell.exchange_value(None);
+    before == None and saved == Some(item) and not first.changed and first.value == None
+        and second.changed and second.value == Some(item) and cell.changed and cell.value == None.
+
+struct Selection[T] {
+    original: First[T],
+
+    impl {
+        accepted(): First[T] -> original {valid: true}.
+    }
+}.
+
+evaluate[T](net: Net[T], value: T): Bool ->
+    let bound = net.value;
+    net.value(value) == value and bound(value) == value.
+
+@test
+pub function_fields_and_sibling_methods_retain_separate_values(): Bool ->
+    let delta = 1;
+    let net = Net[Int]((x) -> x + delta);
+    let bound = net.value;
+    let dual = Dual((x) -> x + delta);
+    let stored = dual.value;
+    net.value(2) == 3 and bound(2) == 3
+        and dual.double(2) == 4 and dual.value(2) == 3 and stored(2) == 3 and dual.both(2) == {4, 3}.
 
 type Ready.
 const Exact = "record.ready".
@@ -25,20 +86,46 @@ matches[T](choice: Choice[T], expected: T, first: Bool): Bool ->
         Second {valid, value: actual} -> not first and valid and actual == expected
     }.
 
+consume[T](test: (T) -> Bool, make: () -> T): Bool -> test(make()).
+
+produce[T](make: () -> T, test: (T) -> Bool): Bool -> test(make()).
+
+// Both literals reverse the declared field order. The result supplies
+// the list element layout before any field or element is stored.
+type Element[T] = {value: T, active: Bool}.
+type Batch[T] = {rows: List[Element[T]], count: Int}.
+
+batch[T](item: T): Result[Batch[T], Int] ->
+    Ok({count: 1, rows: [{active: true, value: item}]}).
+
 roundtrip[T](value: T): Bool ->
-    matches(First[T](value, true), value, true)
+    when { Ok(page) <- batch(value) } else { _ -> false };
+    let selection = Selection[T](First[T](value, false));
+    page.count == 1 and page.rows[0].active and page.rows[0].value == value
+        and exchange(value) and evaluate(Net[T]((x) -> x), value)
+        and consume((x: T) -> x == value, () -> value)
+        and produce(() -> value, (x: T) -> x == value)
+        and matches(selection.accepted(), value, true)
+        and not selection.original.valid
         and matches(Second[T](value, true), value, false).
 
 @test
-pub scalar_and_named_union_fields(): Bool ->
-    roundtrip(3) and roundtrip(2.5) and roundtrip(false)
-        and roundtrip("λ") and roundtrip(Unit) and roundtrip(Ready)
+pub scalar_union_fields(): Bool ->
+    roundtrip(3) and roundtrip(2.5) and roundtrip(false) and roundtrip("λ").
+
+@test
+pub unit_and_named_union_fields(): Bool ->
+    roundtrip(Unit) and roundtrip(Ready)
         and roundtrip(Exact) and roundtrip(Side.ASK).
 
 @test
-pub product_and_collection_union_fields(): Bool ->
+pub product_and_list_union_fields(): Bool ->
     roundtrip(Point(1, 2)) and roundtrip({3, false}) and roundtrip({"a", {1, true}})
-        and roundtrip([1, 2]) and roundtrip([false]) and roundtrip(["a"])
+        and roundtrip([1, 2]) and roundtrip([false]).
+
+@test
+pub nested_and_indexed_collection_union_fields(): Bool ->
+    roundtrip(["a"])
         and roundtrip([[1], [2]]) and roundtrip([Point(1, 2)])
         and roundtrip(Map[Int, Bool]({1, true})) and roundtrip(Set[Int](2, 1)).
 
@@ -48,3 +135,84 @@ pub optional_and_fallible_union_fields(): Bool ->
         and roundtrip[Result[Bool, Int]](Ok(false))
         and roundtrip[Result[Int, String]](Err("bad"))
         and roundtrip[Option[Point]](Some(Point(1, 3))).
+
+struct Slot[T] {
+    item: Option[T],
+
+    impl {
+        pub save(next: T): Option[T] ->
+            let previous = item;
+            item = Some(next);
+            previous.
+    }
+}.
+
+struct Holder[T] {
+    #slot: Slot[T],
+
+    impl {
+        pub change(next: T): Option[T] -> store(next).
+        store(next: T): Option[T] -> #slot.save(next).
+        pub current(): Option[T] -> #slot.item.
+    }
+}.
+
+nested[T](value: T): Bool ->
+    let root = Holder[T](Slot[T](None));
+    let snapshot = root;
+    let old = root.change(value);
+    old == None and root.current() == Some(value) and snapshot.current() == None.
+
+@test
+pub scalar_and_named_projected_writes(): Bool ->
+    nested(3) and nested(2.5) and nested(false)
+        and nested("λ") and nested(Unit) and nested(Ready)
+        and nested(Exact) and nested(Side.ASK).
+
+@test
+pub product_and_collection_projected_writes(): Bool ->
+    nested(Point(1, 2)) and nested({3, false}) and nested({"a", {1, true}})
+        and nested([1, 2]) and nested([false]) and nested(["a"])
+        and nested([[1], [2]]) and nested([Point(1, 2)])
+        and nested(Map[Int, Bool]({1, true})) and nested(Set[Int](2, 1)).
+
+@test
+pub optional_and_fallible_projected_writes(): Bool ->
+    nested[Option[Bool]](Some(true)) and nested[Option[Int]](None)
+        and nested[Result[Bool, Int]](Ok(false))
+        and nested[Result[Int, String]](Err("bad"))
+        and nested[Option[Point]](Some(Point(1, 3))).
+
+payload[T](value: T): Bool ->
+    let current = Marked[Option[T]](None, false);
+    let initial = current;
+    let old = current.replace(Some(value));
+    let copy = current {entry: None};
+    case current {
+        Marked(Some(result), true) ->
+            case copy {
+                Marked(None, true) -> result == value and old == None and not initial.active and initial.entry == None;
+                _ -> false
+            };
+        _ -> false
+    }.
+
+@test
+pub scalar_and_named_variant_writes(): Bool ->
+    payload(3) and payload(2.5) and payload(false)
+        and payload("λ") and payload(Unit) and payload(Ready)
+        and payload(Exact) and payload(Side.ASK).
+
+@test
+pub product_and_collection_variant_writes(): Bool ->
+    payload(Point(1, 2)) and payload({3, false}) and payload({"a", {1, true}})
+        and payload([1, 2]) and payload([false]) and payload(["a"])
+        and payload([[1], [2]]) and payload([Point(1, 2)])
+        and payload(Map[Int, Bool]({1, true})) and payload(Set[Int](2, 1)).
+
+@test
+pub optional_and_fallible_variant_writes(): Bool ->
+    payload[Option[Bool]](Some(true)) and payload[Option[Int]](None)
+        and payload[Result[Bool, Int]](Ok(false))
+        and payload[Result[Int, String]](Err("bad"))
+        and payload[Option[Point]](Some(Point(1, 3))).

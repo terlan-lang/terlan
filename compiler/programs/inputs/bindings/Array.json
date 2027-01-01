@@ -1,0 +1,21 @@
+{
+  "schema": "terlan.c-abi.binding.v1",
+  "package":{"namespace":"demo","adapter":"c-abi","crate_name":"demo-native"},
+  "c_metadata":{
+    "schema":"terlan.c.metadata.v1","abi_version":1,
+    "symbols":[
+      {"id":"function.sum","kind":"function","c_name":"sum_floats","status":"bind",
+       "error_model":"infallible","returns":"double","parameters":[
+         {"name":"values","c_type":"const double *","direction":"input","ownership":"borrowed_call",
+          "input_array":{"length_parameter":"length"}},
+         {"name":"length","c_type":"int64_t","direction":"input","ownership":"value"}
+       ]}
+    ]
+  },
+  "modules":[
+    {"module":"demo.Api","functions":[
+      {"name":"sum","operation":"demo.sum","c_symbol":"function.sum","role":"free_function",
+       "blocking":"fast","resource":"value","args":[{"name":"values","ty":"List[Float]","default":"[0.0]"}],"returns":"Float"}
+    ]}
+  ]
+}

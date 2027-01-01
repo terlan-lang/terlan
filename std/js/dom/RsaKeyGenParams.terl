@@ -12,10 +12,12 @@
  */
 module std.js.Dom.RsaKeyGenParams.
 
-pub opaque type RsaKeyGenParams.
+pub opaque type RsaKeyGenParams {
+    impl {
+        @compiler.intrinsic
+        pub modulus_length(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RsaKeyGenParams) modulus_length(): std.js.Number.JsNumber.
-
-@compiler.intrinsic
-pub (receiver: RsaKeyGenParams) public_exponent(): std.js.Dom.BigInteger.
+        @compiler.intrinsic
+        pub public_exponent(): std.js.Dom.BigInteger.
+    }
+}.

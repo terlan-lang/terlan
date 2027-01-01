@@ -1,61 +1,130 @@
-import frontend.linking.Modules.{Failure, Source}.
-import frontend.linking.{LibraryIndex, LibraryPlan, Platform}.
-import frontend.syntax.Document.
+import frontend.linking.Declarations.{contains_parameter, declaration}.
+import frontend.linking.Modules.{Source}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.Calls.{Table}.
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok, Result}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{ValueType}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
 
 /**
- * A call result can acquire a nominal owner through a constructor,
- * a declared result, an alias or a type parameter. Keep its selector
- * separate from module qualifiers until the imports have been loaded.
+ * Identify scalar receiver dependencies while discovering imports.
+ * A pending selector is resolved in the same module's call table.
  */
 module frontend.linking.ReceiverDemand.
 
-partition(doc: Document, checks: List[Int], names: List[Int], calls: List[Int]): {List[Int], List[Int]} ->
-    case checks {
-        [] -> {names, calls};
+/**
+ * A qualified call on an imported module cannot invoke a scalar method.
+ * The parser already marks calls on values. Distinguish aliases from
+ * implicit scalar module names here, including named callback references.
+ */
+module_name(source: Source, symbol: Int, sites: List[Int]): Bool ->
+    case sites {
+        [] -> false;
         [id | more] ->
-            let nodes = doc.tree.nodes;
+            let nodes = source.doc.tree.nodes;
+            let name = nodes[id - 1];
             if {
-                id > 0 and nodes[id].kind == Kind.SELECT and nodes[id - 1].kind == Kind.APPLY ->
-                    partition(doc, more, names, [id | calls]);
-                _ -> partition(doc, more, [id | names], calls)
+                nodes[id].kind == Kind.IMPORT_PATH and name.anchor.symbol == symbol
+                    and (name.kind == Kind.TYPE_NAME or (name.kind == Kind.IMPORT_ALIAS
+                        and nodes[id - 2].kind == Kind.TYPE_NAME)) -> true;
+                _ -> module_name(source, symbol, more)
             }
     }.
 
-pub plan(source: Source, root: String, index: LibraryIndex, active: Bool): Result[{LibraryIndex, LibraryPlan}, Failure] ->
-    let doc = source.doc;
-    let tree = doc.tree;
-    when { false <- active or tree.dispatch or tree.checks.is_empty() } else {
-        _ -> Platform.dependencies(source, root, index, active)
-    };
-    let {names, calls} = partition(doc, tree.checks, [], []);
-    when { false <- calls.is_empty() } else { _ -> Platform.dependencies(source, root, index, false) };
-    let view = doc {tree: tree {checks: names.reverse()}};
-    when { Ok({next, roots}) <- Platform.dependencies(source {doc: view}, root, index, false) } else {
-        Err(issue) -> Err(issue)
-    };
-    Ok({next, if { roots.deferred == None -> roots; _ -> roots {receivers: calls} }}).
+/**
+ * A method may start its body by calling another method on its own
+ * receiver. Before the first expression there can be no local shadow.
+ * Require both declarations and a concrete, locally declared sum.
+ * Anything less leaves scalar dispatch possible.
+ */
+local_receiver(source: Source, site: Int, roots: List[Int]): Bool ->
+    case roots {
+        [] -> false;
+        [root | more] where root < site -> local_receiver(source, site, more);
+        [root | _] ->
+            let doc = source.doc;
+            let nodes = doc.tree.nodes;
+            when {
+                id <- declaration(doc, root);
+                Kind.FUNCTION <- nodes[id].kind;
+                Some([entry]) <- source.definitions.get(nodes[id].anchor.symbol);
+                true <- entry.node == id;
+                Some(head) <- entry.signature;
+                Some(receiver) <- head.receiver;
+                true <- head.result == Some(site - 2) and nodes[site - 1].anchor.symbol == nodes[receiver].anchor.symbol;
+                Some(owner) <- head.owner;
+                Some([alias]) <- source.definitions.get(owner);
+                Some(data) <- source.data.get(alias.node);
+                false <- data.alternatives.is_empty();
+                Some([callee]) <- source.definitions.get(nodes[site].anchor.symbol);
+                Some(method) <- callee.signature;
+                true <- method.owner == Some(owner)
+            } else { _ -> false };
+            not contains_parameter(doc, head.generics, owner) and not contains_parameter(doc, method.generics, owner)
+    }.
 
 /**
- * A concrete data declaration must own every receiver. Never use a
- * spelling, inferred scalar or unbound type variable as evidence.
+ * A matching method is a reason to postpone discovery, never evidence
+ * of the receiver's type. Only the original call table can establish that.
  */
-pub nominal(sources: List[Source], table: Table, sites: List[Int]): Bool ->
+candidate(source: Source, site: Int): Bool ->
+    when {
+        Some([method]) <- source.definitions.get(source.doc.tree.nodes[site].anchor.symbol);
+        Some(head) <- method.signature;
+        Some(owner) <- head.owner
+    } else { _ -> false };
+    source.definitions.contains_key(owner).
+
+pub receivers(source: Source, sites: List[Int], grouped: Set[Int], verify: Bool, pending: List[Int] = []): Option[List[Int]] ->
+    case sites {
+        [] -> Some(pending);
+        [id | more] ->
+            let nodes = source.doc.tree.nodes;
+            if {
+                nodes[id].kind != Kind.SELECT -> receivers(source, more, grouped, verify, pending);
+                nodes[id - 1].kind == Kind.REF and nodes[id - 1].anchor.tag == Tag.UPPER ->
+                    let name = nodes[id - 1].anchor.symbol;
+                    if {
+                        grouped.contains(name) or module_name(source, name, source.imports) ->
+                            receivers(source, more, grouped, verify, pending);
+                        _ -> None
+                    };
+                id >= 2 and nodes[id - 2].kind == Kind.RETURN_TYPE and nodes[id - 1].kind == Kind.REF
+                    and local_receiver(source, id, source.doc.roots()) ->
+                    receivers(source, more, grouped, verify, pending);
+                verify and (nodes[id - 1].kind == Kind.APPLY or not source.imports.is_empty()
+                    or source.needs(Provider.LIST) or candidate(source, id)) ->
+                    receivers(source, more, grouped, verify, [id | pending]);
+                _ -> None
+            }
+    }.
+
+/**
+ * A named product proves a structural receiver even without a declaration.
+ * Unresolved parameters and scalar aliases still require provider discovery.
+ */
+non_scalar(sources: List[Source], value: ValueType): Bool ->
+    if {
+        not value.labels().is_empty() -> true;
+        _ ->
+            when {
+                Some(owner) <- value.owner;
+                source <- sources[owner.module_id];
+                Some(data) <- source.data.get(owner.declaration)
+            } else { _ -> false };
+            let node = source.doc.tree.nodes[owner.declaration];
+            data.tagged or not data.alternatives.is_empty()
+                or node.kind == Kind.STRUCTURE or node.is_opaque()
+    }.
+
+pub non_scalar_receivers(sources: List[Source], values: Map[Int, ValueType], sites: List[Int]): Bool ->
     case sites {
         [] -> true;
         [id | more] ->
             when {
-                Some(value) <- table.values.get(id - 1);
-                Some(owner) <- value.owner;
-                Some(data) <- sources[owner.module_id].data.get(owner.declaration);
-                true <- data.tagged or not data.alternatives.is_empty()
-                    or sources[owner.module_id].doc.tree.nodes[owner.declaration].kind == Kind.STRUCTURE
-            } else {
-                _ -> false
-            };
-            nominal(sources, table, more)
+                Some(value) <- values.get(id - 1);
+                true <- non_scalar(sources, value)
+            } else { _ -> false };
+            non_scalar_receivers(sources, values, more)
     }.

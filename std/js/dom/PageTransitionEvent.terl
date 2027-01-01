@@ -17,12 +17,14 @@ module std.js.Dom.PageTransitionEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PageTransitionEvent)
  */
-pub opaque type PageTransitionEvent.
-
-/**
- * The **`persisted`** read-only property indicates if a webpage is loading from a cache.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PageTransitionEvent/persisted)
- */
-@compiler.intrinsic
-pub (receiver: PageTransitionEvent) persisted(): Bool.
+pub opaque type PageTransitionEvent {
+    impl {
+        /**
+         * The **`persisted`** read-only property indicates if a webpage is loading from a cache.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PageTransitionEvent/persisted)
+         */
+        @compiler.intrinsic
+        pub persisted(): Bool.
+    }
+}.

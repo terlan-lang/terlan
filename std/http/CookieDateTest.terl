@@ -1,0 +1,28 @@
+import std.core.Option.{None, Some}.
+import std.http.CookieDate.
+
+module std.http.CookieDateTest.
+
+@test
+pub timezone_offsets_cross_civil_boundaries(): Bool ->
+    CookieDate.normalize("1 Mar 2024 00:30 +0100") == Some("Thu, 29 Feb 2024 23:30:00 GMT")
+        and CookieDate.normalize("Fri, 31 Dec 99 23:59:59 -0030") == Some("Sat, 01 Jan 2000 00:29:59 GMT")
+        and CookieDate.normalize("21 oct 2015 03:28 EDT") == Some("Wed, 21 Oct 2015 07:28:00 GMT").
+
+@test
+pub malformed_dates_cannot_be_forwarded(): Bool ->
+    CookieDate.normalize("29 Feb 2023 00:00:00 GMT") == None
+        and CookieDate.normalize("1 Jan 1970 24:00:00 GMT") == None
+        and CookieDate.normalize("1 Jan 1970 00:00:00 +0160") == None
+        and CookieDate.normalize("1 Jan 1970 00:00:00 +øø") == None
+        and CookieDate.normalize("Xxx, 1 Jan 1970 00:00:00 GMT") == None
+        and CookieDate.normalize("Thu, 1 Jan 1970 00:00:00 GMT; Secure") == None.
+
+@test
+pub date_comments_and_leap_seconds_are_normalized_before_output(): Bool ->
+    CookieDate.normalize("Sat,31 Dec 2016 23 : 59 : 60 GMT (end (UTC))") == Some("Sat, 31 Dec 2016 23:59:59 GMT")
+        and CookieDate.normalize("31 Dec 2016 23:59:60 Z") == Some("Sat, 31 Dec 2016 23:59:59 GMT")
+        and CookieDate.normalize("30 Dec 2016 23:59:60 GMT") == None
+        and CookieDate.normalize("31 Dec 2016 23:59:60 +0100") == None
+        and CookieDate.normalize("31 Dec 2016 23:59 GMT (unclosed") == None
+        and CookieDate.normalize("31 Dec 2016 23:59 GMT (x\ry)") == None.

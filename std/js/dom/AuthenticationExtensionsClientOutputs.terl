@@ -14,19 +14,21 @@ import std.core.{Option}.
  */
 module std.js.Dom.AuthenticationExtensionsClientOutputs.
 
-pub opaque type AuthenticationExtensionsClientOutputs.
+pub opaque type AuthenticationExtensionsClientOutputs {
+    impl {
+        @compiler.intrinsic
+        pub appid(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientOutputs) appid(): Option[Bool].
+        @compiler.intrinsic
+        pub cred_props(): Option[std.js.Dom.CredentialPropertiesOutput].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientOutputs) cred_props(): Option[std.js.Dom.CredentialPropertiesOutput].
+        @compiler.intrinsic
+        pub hmac_create_secret(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientOutputs) hmac_create_secret(): Option[Bool].
+        @compiler.intrinsic
+        pub large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobOutputs].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientOutputs) large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobOutputs].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientOutputs) prf(): Option[std.js.Dom.AuthenticationExtensionsPRFOutputs].
+        @compiler.intrinsic
+        pub prf(): Option[std.js.Dom.AuthenticationExtensionsPRFOutputs].
+    }
+}.

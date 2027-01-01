@@ -1,0 +1,84 @@
+import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}.
+import std.core.Memory.{retained_size}.
+import std.core.Option.{None, Some}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process, Storage}.
+
+/**
+ * Keep the earliest pairs reachable through several copying collections.
+ * The first two integers fit signed words exactly. Values outside that
+ * range must survive the same collection in the full-width layout.
+ */
+module memory.FrozenPairTest.
+
+struct Row implements ActorMessage {
+    low: Int,
+    ready: Bool,
+    key: {Int, Int},
+    high: Int,
+    empty: Unit,
+    values: List[Int],
+    suffix: Int,
+}.
+
+row(id: Int): Row ->
+    Row(-2_147_483_648, true, {id, -id}, 2_147_483_647, Unit, [id, -id], -id).
+
+rows(items: List[{Int, Row}], left: Int): List[{Int, Row}] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push({-left, row(left)}); rows(items, left - 1))
+    }.
+
+@test
+pub frozen_pairs_preserve_map_keys_values_and_order(): Bool ->
+    let pairs = rows([], 12000);
+    let first = pairs[0];
+    let {key, value} = first;
+    let small = [first, pairs[1], pairs[2]].to_map();
+    let large = [first, pairs[1], pairs[2], pairs[3], pairs[4], pairs[5], pairs[6], pairs[7],
+        pairs[8], pairs[9], pairs[10], pairs[11], pairs[12], pairs[13], pairs[14], pairs[15]].to_map();
+    let {found, rest} = large.take(key);
+    let before = large;
+    let _replace = large.put(key, row(5));
+    when { Some(saved) <- before.get(key) } else { _ -> false };
+    key == -12000 and value == row(12000) and first == {-12000, row(12000)}
+        and small.get(key) == Some(value) and large.get(key) == Some(row(5))
+        and found == Some(value) and rest.get(key) == None and before.get(key) == found
+        and rest.entries()[0] == pairs[1] and before.entries()[0] == first
+        and Storage.same_allocation(saved, value)
+        and retained_size(first) == 208.
+
+@test
+pub narrow_fields_round_trip_through_updates_and_transfer(): Bool ->
+    let pairs = rows([], 10000);
+    let {_, value} = pairs[0];
+    let copy = value {low: -2_147_483_649, high: 2_147_483_648};
+    let receiver = Process.current[Row]();
+    _ <- receiver.send(Message.wrap[Row](value));
+    let message = Process.receive[Row]().unwrap();
+    message.low == -2_147_483_648 and message.high == 2_147_483_647
+        and message.ready and message.key == {10000, -10000} and message.empty == Unit
+        and message.values == [10000, -10000] and message.suffix == -10000
+        and copy.low == -2_147_483_649 and copy.high == 2_147_483_648
+        and copy != message and Storage.same_allocation(copy.key, value.key).
+
+wide(items: List[{Int, Int}], left: Int): List[{Int, Int}] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push({-2_147_483_649, 2_147_483_648}); wide(items, left - 1))
+    }.
+
+@test
+pub collected_integer_pairs_do_not_truncate_large_payloads(): Bool ->
+    let values = wide([], 18000);
+    let {low, high} = values[0];
+    low == -2_147_483_649 and high == 2_147_483_648
+        and values[0] == values[17999] and values[0] != {2_147_483_647, -2_147_483_648}.
+
+pub main(): Bool ->
+    frozen_pairs_preserve_map_keys_values_and_order()
+        and narrow_fields_round_trip_through_updates_and_transfer()
+        and collected_integer_pairs_do_not_truncate_large_payloads().

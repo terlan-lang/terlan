@@ -1,0 +1,51 @@
+import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.{Document, Kind, SourceKind}.
+import std.collections.List.
+import std.core.String.
+
+module contract.SequenceTest.
+
+source(text: String, index: Int): String ->
+    if {
+        index == 256 -> text + "255.";
+        _ -> source(text + "let value_${index} = ${index}; ", index + 1)
+    }.
+
+bindings(doc: Document, ids: List[Int], index: Int, offset: Int): Bool ->
+    case ids {
+        [last] ->
+            index == 256 and doc.tree.nodes[last].kind == Kind.LITERAL
+                and doc.tree.nodes[last].start == offset
+                and doc.tree.nodes[last].stop == offset + 3;
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            let text = "let value_${index} = ${index}";
+            let end = offset + text.byte_size();
+            node.kind == Kind.LET_BINDING and node.start == offset and node.stop == end
+                and case doc.children(id) {
+                    [name, value] ->
+                        doc.tree.nodes[name].kind == Kind.BINDING
+                            and doc.tree.nodes[value].kind == Kind.LITERAL
+                            and doc.tree.nodes[value].start == end - "${index}".byte_size()
+                            and doc.tree.nodes[value].stop == end
+                            and bindings(doc, more, index + 1, end + 2);
+                    _ -> false
+                };
+        _ -> false
+    }.
+
+/**
+ * A long body stays flat. The multibyte comment distinguishes byte
+ * offsets from character counts for every binding and its initializer.
+ */
+@test
+pub long_sequence_preserves_binding_order_and_byte_spans(): Bool ->
+    let prefix = "module sample.Main. // π\nvalue(): Int -> ";
+    let doc = Document(source(prefix, 0), SourceKind.MODULE, defaults());
+    doc.tree.errors == [] and case doc.roots() {
+        [_, function] ->
+            let body = function - 1;
+            doc.tree.nodes[body].kind == Kind.SEQUENCE
+                and bindings(doc, doc.children(body), 0, prefix.byte_size());
+        _ -> false
+    }.

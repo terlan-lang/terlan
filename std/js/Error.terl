@@ -14,13 +14,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Error.
 
-pub opaque type Error.
+pub opaque type Error {
+    impl {
+        @compiler.intrinsic
+        pub name(): JsString.
 
-@compiler.intrinsic
-pub (receiver: Error) name(): JsString.
+        @compiler.intrinsic
+        pub message(): JsString.
 
-@compiler.intrinsic
-pub (receiver: Error) message(): JsString.
-
-@compiler.intrinsic
-pub (receiver: Error) stack(): std.core.Option[JsString].
+        @compiler.intrinsic
+        pub stack(): std.core.Option[JsString].
+    }
+}.

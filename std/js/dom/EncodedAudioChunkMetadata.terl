@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EncodedAudioChunkMetadata.
 
-pub opaque type EncodedAudioChunkMetadata.
-
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunkMetadata) decoder_config(): std.core.Option[std.js.Dom.AudioDecoderConfig].
+pub opaque type EncodedAudioChunkMetadata {
+    impl {
+        @compiler.intrinsic
+        pub decoder_config(): std.core.Option[std.js.Dom.AudioDecoderConfig].
+    }
+}.

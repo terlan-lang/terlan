@@ -1,25 +1,27 @@
+import std.core.Option.{None}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.{Storage, Value}.
+import vm.backend.amd64.{FrozenRecords, Storage, Value}.
 
 /**
  * Only the native interpreter owns a copying region. Each ordinary
  * call saves its allocation frontier after evaluating its arguments.
  * The caller can hold older references, including partially initialized
- * records, but cannot see allocations above this frontier. Tail transfers
+ * records. Publishing through a mutable cell can expose a younger node
+ * to an older caller, so these writes join the root scan. Tail transfers
  * inherit the frontier. Younger roots include the transferred
  * arguments and closure or return value, plus pending local messages.
  */
 module vm.backend.amd64.Regions.
 
 pub extra(out: Assembler): Int ->
-    if { out.host -> Value.width(); _ -> 0 }.
+    if { out.hosted() -> Value.width(); _ -> 0 }.
 
 /**
  * The two private words follow the fixed argument area. Never reset
  * the frontier on a tail jump, even when the new arity differs.
  */
 pub enter(out: Assembler, space: Int): Assembler ->
-    when { true <- out.host } else { _ -> out };
+    when { true <- out.hosted() } else { out };
     let floor = out.emit([0x4c, 0x89, 0xac, 0x24]).emit(little(space, 4));
     // Give nested calls less slack near the arena limit. A child cannot
     // reclaim temporary allocations below its own frontier.
@@ -31,7 +33,7 @@ pub enter(out: Assembler, space: Int): Assembler ->
     limited.label(ready).emit([0x4c, 0x89, 0x9c, 0x24]).emit(little(space + 8, 4)).
 
 pub check(out: Assembler, space: Int, roots: Int): Assembler ->
-    when { true <- out.host } else { _ -> out };
+    when { true <- out.hosted() } else { out };
     let skip = {-108, out.position};
     let threshold = out.emit([0x4c, 0x3b, 0xad]).emit(little(space + 24, 4));
     let active = threshold.branch([0x0f, 0x82], skip);
@@ -41,12 +43,46 @@ pub check(out: Assembler, space: Int, roots: Int): Assembler ->
 
 pub returning(out: Assembler, space: Int): Assembler ->
     if {
-        out.host -> Storage.restore(check(Value.push(out), space, 1));
+        out.hosted() -> Storage.restore(check(Value.push(out), space, 1));
         _ -> out
     }.
 
 pub routine(out: Assembler): Assembler ->
-    if { out.host -> assembled(out); _ -> out }.
+    if { out.hosted() -> assembled(out); _ -> out }.
+
+/**
+ * R8 holds the published cell offset. Link it once, without allocating.
+ * The head is a raw offset (slot zero is reserved). A link stores the
+ * previous head plus one so even the last cell is marked as linked.
+ */
+pub remember_cell(out: Assembler): Assembler ->
+    when { true <- out.hosted() } else { out };
+    let done = {-163, out.position};
+    let link = out.emit([0x4b, 0x83, 0x7c, 0x04, 32, 0]).branch([0x0f, 0x85], done);
+    let head = link.emit([0x49, 0x8d, 0xbc, 0x24]).emit(little(Storage.remembered(out), 4));
+    let previous = head.emit([0x48, 0x8b, 7, 0x48, 0xff, 0xc0]);
+    previous.emit([0x4b, 0x89, 0x44, 4, 32, 0x4c, 0x89, 7]).label(done).
+
+/**
+ * Rebuild the chain in R10 using only cells below the current floor.
+ * Trace their slots in place, keeping the next link across evacuation.
+ * A young cell lives only if reachable through the ordinary graph. Its
+ * copy and all its young children move together with a cleared link.
+ */
+remembered_roots(out: Assembler): Assembler ->
+    let visit = {-164, 0};
+    let advance = {-164, 1};
+    let done = {-164, 2};
+    let head = little(Storage.remembered(out), 4);
+    let start = out.emit([0x45, 0x31, 0xd2, 0x49, 0x8b, 0x84, 0x24]).emit(head);
+    let cell = start.label(visit).emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], done);
+    let next = cell.emit([0x49, 0x8b, 0x4c, 4, 32, 0x48, 0xff, 0xc9]);
+    let older = next.emit([0x4c, 0x39, 0xf8]).branch([0x0f, 0x83], advance);
+    let linked = older.emit([0x49, 0x8d, 0x7a, 1, 0x49, 0x89, 0x7c, 4, 32, 0x49, 0x89, 0xc2]);
+    let slot = linked.emit([0x51, 0x4d, 0x8d, 0x44, 4, 16, 0x4d, 0x8d, 0x48, 16]);
+    let traced = slot.branch([0xe8], {-107, 3}).emit([0x59]);
+    let finished = traced.label(advance).emit([0x48, 0x89, 0xc8]).branch([0xe9], visit).label(done);
+    finished.emit([0x4d, 0x89, 0x94, 0x24]).emit(head).
 
 /**
  * R15 is the floor, R13 the next live offset, R14 the parallel scratch base. The original upper bound is saved at minus 40.
@@ -69,20 +105,35 @@ collect(out: Assembler): Assembler ->
     // One tagged inbox slot at [R12 - 64, R12 - 48).
     let inbox = stack.emit([0x4d, 0x8d, 0x44, 0x24, 0xc0, 0x4d, 0x8d, 0x4c, 0x24, 0xd0]);
     let evacuate_step = inbox.branch([0xe8], evacuate_point);
-    let cursor_code = evacuate_step.emit([0x4d, 0x89, 0xfa]).label(scan_point);
+    let session = if {
+        out.native_link == None -> evacuate_step;
+        _ ->
+            // Trace the launch snapshot and the selected actor. Suspended
+            // actors' roots, like their stacks, lie below the pinned floor.
+            let base = evacuate_step.emit([0x4d, 0x8d, 0x84, 0x24]).emit(little(Storage.session_slot(out), 4));
+            let width = if { Storage.shared_services(out) -> 32; _ -> 16 };
+            let launch = base.emit([0x4d, 0x8d, 0x48, width]).branch([0xe8], evacuate_point);
+            if {
+                Storage.actor_sessions(out) -> Storage.current_session(launch).emit([0x4d, 0x8d, 0x48, 16]).branch([0xe8], evacuate_point);
+                _ -> launch
+            }
+    };
+    let cursor_code = remembered_roots(session).emit([0x4d, 0x89, 0xfa]).label(scan_point);
     let more_code = cursor_code.emit([0x4d, 0x39, 0xea]).branch([0xf, 0x83], install_point);
     let header_code = more_code.emit([0x4f, 0x8d, 4, 0x16, 0x41, 0x8b, 0x50, 4, 0x41, 0xc7, 0x40, 4, 0, 0, 0, 0, 0xf, 0xba, 0xf2, 0x1f]);
     let leaf_step = header_code.branch([0xf, 0x82], leaf_point);
-    let children_code = leaf_step.emit([0x45, 0x8b, 8, 0x49, 0x83, 0xc0, 0x10, 0x49, 0xc1, 0xe1, 4, 0x4d, 1, 0xc1, 0x49, 1, 0xd2]);
+    let traced = FrozenRecords.trace(leaf_step, evacuate_point, scan_point);
+    let children_code = traced.emit([0x45, 0x8b, 8, 0x49, 0x83, 0xc0, 0x10, 0x49, 0xc1, 0xe1, 4, 0x4d, 1, 0xc1, 0x49, 1, 0xd2]);
     let evacuate_step_next = children_code.branch([0xe8], evacuate_point).branch([0xe9], scan_point).label(leaf_point);
     evacuate_step_next.emit([0x49, 1, 0xd2]).branch([0xe9], scan_point).
 
 /**
  * Visit tagged slots. A negative source length is a forwarding offset.
- * Large collections retain up to 4096 spare slots for append. When the
- * arena was half full on entry, cap slack at 128 slots (2 KiB). Only
- * a negative marker belongs to this prefix. An older snapshot can see
- * a live element instead and must fork on the next append.
+ * Large collections retain up to 4096 spare slots for append. Under
+ * pressure, keep at most 1/32 of the live length, clamped to 128..4096.
+ * A fixed 128-slot cap forces a full copy every 128 appends on long lists.
+ * Only a negative marker belongs to this prefix. An older snapshot can
+ * see a live element instead and must fork on the next append.
  */
 evacuate(out: Assembler): Assembler ->
     let evacuate_point = {-107, 3};
@@ -103,9 +154,12 @@ evacuate(out: Assembler): Assembler ->
     let source_code = young_code.emit([0x4d, 1, 0xe3, 0x49, 0x8b, 0xb, 0x48, 0x85, 0xc9]).branch([0xf, 0x88], forwarded_point);
     let data_code = source_code.emit([0x49, 0x8b, 0x73, 8, 0x83, 0xfa, 5]).branch([0xf, 0x82], fields_point);
     let type_code = data_code.emit([0x83, 0xfa, 7]).branch([0xf, 0x86], buffer_point).label(fields_point);
-    let size_code = type_code.emit([0x48, 0x89, 0xc8, 0x48, 0xc1, 0xe0, 4, 0x48, 0x83, 0xc0, 0x10, 0x83, 0xfa, 4]);
+    let records = FrozenRecords.evacuate(type_code, moved_point, exhausted_point);
+    let size_code = records.emit([0x48, 0x89, 0xc8, 0x48, 0xc1, 0xe0, 4, 0x48, 0x83, 0xc0, 0x10, 0x83, 0xfa, 4]);
     let spare_step = size_code.branch([0xf, 0x84], spare_point);
-    let map_code = spare_step.emit([0x83, 0xfa, 9]).branch([0xf, 0x84], spare_point);
+    // A one-field cell needs one cleared link slot outside its traced fields.
+    let cell_code = spare_step.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0xf, 0x84], spare_point);
+    let map_code = cell_code.emit([0x83, 0xfa, 9]).branch([0xf, 0x84], spare_point);
     let set_code = map_code.emit([0x83, 0xfa, 0xa]).branch([0xf, 0x85], allocate_point).label(spare_point);
     let extra_code = set_code.emit([0x48, 0x83, 0xc0, 0x10, 0x48, 0x81, 0xf9, 0, 4, 0, 0]).branch([0xf, 0x82], allocate_point);
     let marker_code = extra_code.emit([0x48, 0x8d, 0x3c, 6, 0x49, 0x8b, 0x54, 0x3c, 0xe8, 0x48, 0x85, 0xd2]);
@@ -113,7 +167,11 @@ evacuate(out: Assembler): Assembler ->
     // Base pressure on the saved cursor so traversal order cannot change the cap.
     let spare = allocate_step.emit([0x48, 0xf7, 0xda, 0xbf]).emit(little(4096, 4));
     let pressure = spare.emit([0x48, 0x81, 0x7d, 0xd8]).emit(little(Storage.capacity(out) div 2, 4));
-    let cap = pressure.emit([0x72, 5, 0xbf]).emit(little(128, 4));
+    // ECX holds the logical length. Preserve the existing spare count
+    // in RDX so collection can only shrink a reservation.
+    let fixed = pressure.emit([0x72, 26, 0x81, 0xf9]).emit(little(131072, 4));
+    let large = fixed.emit([0x73, 18, 0x89, 0xcf, 0xc1, 0xef, 5, 0x81, 0xff]).emit(little(128, 4));
+    let cap = large.emit([0x73, 5, 0xbf]).emit(little(128, 4));
     let spare_count_code = cap.emit([0x48, 0x39, 0xfa, 0x48, 0xf, 0x47, 0xd7, 0x48, 0xc1, 0xe2, 4, 0x48, 1, 0xd0]);
     let allocate_step_next = spare_count_code.label(allocate_point);
     let extent_code = allocate_step_next.emit([0x49, 0x8d, 0x7c, 5, 0, 0x48, 0x39, 0xdf]).branch([0xf, 0x87], exhausted_point);
@@ -166,7 +224,11 @@ install(out: Assembler): Assembler ->
     let peak_point = {-107, 15};
     let watermark_point = {-107, 16};
     let exhausted_point = {-107, 17};
-    let install_step = out.label(install_point);
+    // R15 includes the suspended actor floor. R13 is the cursor after
+    // tracing. Neither register is reliable at a later allocation trap.
+    let snapshot = Storage.collection_snapshot(out);
+    let floor = out.label(install_point).emit([0x4d, 0x89, 0xbc, 0x24]).emit(little(snapshot, 4));
+    let install_step = floor.emit([0x4d, 0x89, 0xac, 0x24]).emit(little(snapshot + 8, 4));
     let used_code = install_step.emit([0x48, 0x8b, 0x55, 0xd8, 0x4d, 0x8d, 4, 0x1e, 0x49, 0xff, 0, 0x49, 0x3b, 0x50, 0x10]);
     let peak_step = used_code.branch([0xf, 0x86], peak_point);
     let record_code = peak_step.emit([0x49, 0x89, 0x50, 0x10]).label(peak_point);
@@ -185,4 +247,4 @@ assembled(out: Assembler): Assembler ->
     let collect_part = collect(out);
     let evacuate_part = evacuate(collect_part);
     let buffers_part = buffers(evacuate_part);
-    install(buffers_part).
+    FrozenRecords.routine(install(buffers_part)).

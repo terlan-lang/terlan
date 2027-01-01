@@ -1,0 +1,95 @@
+import frontend.bindings.Declarations.{member, text}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonNode, JsonNull}.
+import vm.executable.NativeImport.{element_type, resource}.
+
+/**
+ * Pointer and length are one borrowed input. Validate the pair once in
+ * the symbol table, then check every projection against its Terlan type.
+ */
+module frontend.bindings.InputArrays.
+
+field(node: JsonNode, name: String): Option[JsonNode] ->
+    case member(node, name) { Some(JsonNull) -> None; other -> other }.
+
+expected(kind: String, array: JsonNode): Option[String] ->
+    let bytes = field(array, "bytes");
+    let element = field(array, "element_type");
+    if {
+        bytes == Some(JsonBool(true)) and kind == "const uint8_t *" and element == None -> Some("Bytes");
+        bytes != None and bytes != Some(JsonBool(false)) -> None;
+        kind == "const uint64_t *" -> case text(array, "element_type") {
+            Some(name) -> Some("List[" + name + "]");
+            None -> None
+        };
+        element != None -> None;
+        kind == "const int64_t *" -> Some("List[Int]");
+        kind == "const double *" -> Some("List[Float]");
+        kind == "const uint8_t *" -> Some("List[Bool]");
+        _ -> None
+    }.
+
+length_parameter(arg: JsonNode): Bool ->
+    text(arg, "direction") == Some("input") and text(arg, "ownership") == Some("value")
+        and text(arg, "c_type") == Some("int64_t") and field(arg, "input_array") == None
+        and field(arg, "borrowed_array") == None and field(arg, "fixed") == None.
+
+pub valid(args: List[JsonNode]): Bool ->
+    pairs(args, args, Set[String](), Set[String]()).
+
+pairs(items: List[JsonNode], args: List[JsonNode], names: Set[String], used: Set[String]): Bool ->
+    case items {
+        [] -> true;
+        [param | more] -> when {
+            Some(name) <- text(param, "name");
+            false <- names.contains(name)
+        } else { _ -> false };
+        let _name = names.add(name);
+        when { Some(array) <- field(param, "input_array") } else { _ -> pairs(more, args, names, used) };
+        when {
+            Some("input") <- text(param, "direction");
+            Some("borrowed_call") <- text(param, "ownership");
+            None <- field(param, "borrowed_array");
+            None <- field(param, "fixed");
+            Some(kind) <- text(param, "c_type");
+            true <- expected(kind, array) != None or (kind == "const uint64_t *"
+                and field(array, "bytes") == None and field(array, "element_type") == None);
+            Some(size) <- text(array, "length_parameter");
+            true <- size != name and not used.contains(size);
+            [count] <- [arg | arg <- args, text(arg, "name") == Some(size)];
+            true <- length_parameter(count)
+        } else { _ -> false };
+        let _taken = used.add(size);
+        pairs(more, args, names, used)
+    }.
+
+pub matches(params: List[JsonNode], operation: JsonNode, inputs: List[String], prefix: String): Bool ->
+    when { Some(JsonArray(args)) <- member(operation, "args") } else { _ -> false };
+    params.fold(true, (ok, param) -> ok and matches_parameter(param, args, inputs, prefix)).
+
+matches_parameter(param: JsonNode, args: List[JsonNode], inputs: List[String], prefix: String): Bool ->
+    when { Some(array) <- field(param, "input_array") } else { _ -> true };
+    when {
+        Some(name) <- text(param, "name");
+        Some(kind) <- text(param, "c_type");
+        Some(ty) <- expected(kind, array);
+        Some(wire) <- find_argument(args, inputs, name, ty)
+    } else { _ -> false };
+    if {
+        kind == "const uint64_t *" -> case element_type(wire) {
+            Some(part) -> resource(part, prefix);
+            None -> false
+        };
+        _ -> wire == ty
+    }.
+
+find_argument(args: List[JsonNode], inputs: List[String], name: String, ty: String): Option[String] ->
+    case {args, inputs} {
+        {[arg | more], [wire | rest]} -> if {
+            text(arg, "name") != Some(name) -> find_argument(more, rest, name, ty);
+            text(arg, "ty") == Some(ty) -> Some(wire);
+            _ -> None
+        };
+        _ -> None
+    }.

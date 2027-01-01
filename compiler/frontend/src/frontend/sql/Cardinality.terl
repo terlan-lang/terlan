@@ -1,0 +1,16 @@
+import std.core.Option.{None, Option, Some}.
+
+module frontend.sql.Cardinality.
+
+pub type Cardinality: Int =
+    MANY = 1       // A list of result rows.
+    | OPTIONAL = 2 // At most one row, wrapped in Option.
+    | AFFECTED = 3. // A count from a write without RETURNING.
+
+pub parse(name: String): Option[Cardinality] ->
+    case name {
+        "many_rows" -> Some(Cardinality.MANY);
+        "optional_one" -> Some(Cardinality.OPTIONAL);
+        "affected_rows" -> Some(Cardinality.AFFECTED);
+        _ -> None
+    }.

@@ -14,10 +14,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.PlaneLayout.
 
-pub opaque type PlaneLayout.
+pub opaque type PlaneLayout {
+    impl {
+        @compiler.intrinsic
+        pub offset(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: PlaneLayout) offset(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: PlaneLayout) stride(): JsNumber.
+        @compiler.intrinsic
+        pub stride(): JsNumber.
+    }
+}.

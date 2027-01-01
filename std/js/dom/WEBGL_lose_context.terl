@@ -19,23 +19,25 @@ module std.js.Dom.WEBGL_lose_context.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_lose_context)
  */
-pub opaque type WEBGL_lose_context.
+pub opaque type WEBGL_lose_context {
+    impl {
+        /**
+         * The **WEBGL_lose_context.loseContext()** method is part of the WebGL API and allows you to simulate losing the context of a WebGLRenderingContext context.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_lose_context/loseContext)
+         */
+        @compiler.intrinsic
+        pub lose_context(): Unit.
 
-/**
- * The **WEBGL_lose_context.loseContext()** method is part of the WebGL API and allows you to simulate losing the context of a WebGLRenderingContext context.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_lose_context/loseContext)
- */
-@compiler.intrinsic
-pub (receiver: WEBGL_lose_context) lose_context(): Unit.
-
-/**
- * The **WEBGL_lose_context.restoreContext()** method is part of the WebGL API and allows you to simulate restoring the context of a WebGLRenderingContext object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_lose_context/restoreContext)
- */
-@compiler.intrinsic
-pub (receiver: WEBGL_lose_context) restore_context(): Unit.
+        /**
+         * The **WEBGL_lose_context.restoreContext()** method is part of the WebGL API and allows you to simulate restoring the context of a WebGLRenderingContext object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_lose_context/restoreContext)
+         */
+        @compiler.intrinsic
+        pub restore_context(): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

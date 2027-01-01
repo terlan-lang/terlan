@@ -16,58 +16,60 @@ import std.js.{Array}.
  */
 module std.js.Dom.JsonWebKey.
 
-pub opaque type JsonWebKey.
+pub opaque type JsonWebKey {
+    impl {
+        @compiler.intrinsic
+        pub alg(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) alg(): Option[JsString].
+        @compiler.intrinsic
+        pub crv(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) crv(): Option[JsString].
+        @compiler.intrinsic
+        pub d(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) d(): Option[JsString].
+        @compiler.intrinsic
+        pub dp(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) dp(): Option[JsString].
+        @compiler.intrinsic
+        pub dq(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) dq(): Option[JsString].
+        @compiler.intrinsic
+        pub e(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) e(): Option[JsString].
+        @compiler.intrinsic
+        pub ext(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) ext(): Option[Bool].
+        @compiler.intrinsic
+        pub k(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) k(): Option[JsString].
+        @compiler.intrinsic
+        pub key_ops(): Option[Array[JsString]].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) key_ops(): Option[Array[JsString]].
+        @compiler.intrinsic
+        pub kty(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) kty(): Option[JsString].
+        @compiler.intrinsic
+        pub n(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) n(): Option[JsString].
+        @compiler.intrinsic
+        pub oth(): Option[Array[std.js.Dom.RsaOtherPrimesInfo]].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) oth(): Option[Array[std.js.Dom.RsaOtherPrimesInfo]].
+        @compiler.intrinsic
+        pub p(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) p(): Option[JsString].
+        @compiler.intrinsic
+        pub q(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) q(): Option[JsString].
+        @compiler.intrinsic
+        pub qi(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) qi(): Option[JsString].
+        @compiler.intrinsic
+        pub use(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) use(): Option[JsString].
+        @compiler.intrinsic
+        pub x(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: JsonWebKey) x(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: JsonWebKey) y(): Option[JsString].
+        @compiler.intrinsic
+        pub y(): Option[JsString].
+    }
+}.

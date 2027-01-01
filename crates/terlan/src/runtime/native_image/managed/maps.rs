@@ -476,19 +476,6 @@ impl ActorHeap {
             .map(|(_, remainder)| remainder)
     }
 
-    /// Returns an empty map, preserving an already empty root.
-    pub fn map_clear(
-        &mut self,
-        descriptor: &ManagedMapDescriptor,
-        map: TvmRef<ManagedMap>,
-    ) -> Result<TvmRef<ManagedMap>, ManagedMemoryError> {
-        if self.map_is_empty(descriptor, map)? {
-            Ok(map)
-        } else {
-            self.map_empty(descriptor)
-        }
-    }
-
     /// Applies one path-copy update to an indexed root and its insertion-order list.
     fn map_put_indexed<S: ManagedKeySemantics>(
         &mut self,

@@ -1,6 +1,7 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.{Assembler, Buffers, Storage}.
-import vm.backend.linux.ChildCapture.
+import vm.backend.linux.{ChildCapture, PortIo}.
+import vm.executable.Primitive.
 
 /**
  * Process-local pipes. A private mapping retains input and the live
@@ -8,17 +9,38 @@ import vm.backend.linux.ChildCapture.
  */
 module vm.backend.linux.ChildPipe.
 
-pub request(out: Assembler, opening: Bool): Option[Assembler] ->
-    let entry = if { opening -> {-237, 1}; _ -> {-237, 12} };
-    let resume = {-237, 100};
-    let call = out.branch([0xe8], entry);
-    let returned = if {
-        out.defined({-237, 1}) -> call;
-        _ ->
-            let start = ChildCapture.supervisor(call.branch([0xe9], resume));
-            retire(advance(acquire(start))).label(resume)
+pub request(out: Assembler, operation: Primitive): Option[Assembler] ->
+    let opening = Primitive.opens_pipe(operation);
+    let entry = if { opening -> {-237, 1}; operation == Primitive.PORT_WRITE -> {-237, 40}; operation == Primitive.PIPE_SEND -> {-237, 35}; _ -> {-237, 12} };
+    // The common supervisor consumes three tagged arguments. Supply the
+    // fixed chunk size and staged flag on open, and the unused finish flag on read.
+    let frame = case operation {
+        Primitive.PORT_OPEN -> out.emit([0x6a, 0, 0x68, 0, 0, 1, 0, 0x6a, 1, 0x6a, 1]);
+        Primitive.PORT_READ -> out.emit([0x6a, 1, 0x6a, 0]);
+        _ -> out
     };
-    when { false <- opening } else { _ -> Some(returned.emit([0x48, 0x83, 0xc4, 48])) };
+    let policy = if {
+        operation == Primitive.PORT_OPEN or operation == Primitive.PORT_READ -> frame.emit([0x41, 0xb9, 2, 0, 0, 0]);
+        operation == Primitive.PORT_WRITE -> frame.emit([0x41, 0xb9, 3, 0, 0, 0]);
+        operation == Primitive.PIPE_SERVICE or operation == Primitive.PIPE_WAIT -> frame.emit([0x41, 0xb9, 1, 0, 0, 0]);
+        _ -> frame.emit([0x45, 0x31, 0xc9])
+    };
+    let call = policy.branch([0xe8], entry);
+    let returned = install(call);
+    when { false <- opening or operation == Primitive.PORT_WRITE } else { _ -> Some(returned.emit([0x31, 0xd2, 0x48, 0x83, 0xc4, 48])) };
+    event(returned).
+
+/**
+ * Pipes and sockets share a bounded list of actor-owned resources.
+ * The cleanup hook is installed when the first serial is published.
+ */
+pub install(out: Assembler): Assembler ->
+    when { false <- out.defined({-237, 1}) } else { out };
+    let resume = {-237, 100};
+    let start = ChildCapture.supervisor(out.branch([0xe9], resume));
+    retire(advance(acquire(start))).label(resume).
+
+pub event(returned: Assembler): Option[Assembler] ->
     when { Some(root) <- Storage.fresh(returned, 3, 2) } else { _ -> None };
     let status = Storage.initialize(root.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x31, 0xd2]), 0);
     let span = status.emit([0x48, 0x8b, 0x74, 0x24, 32, 0x48, 0x8b, 0x4c, 0x24, 48]);
@@ -66,18 +88,24 @@ acquire(out: Assembler): Assembler ->
     let step23 = step22.branch([0x0f, 0x83], {-237, 9});
     // A private mapping holds one supervisor slot plus bounded input.
     // Only touched pages become resident. No arena pointer survives open.
-    // push rsi | mov esi,1049088
-    let step24 = step23.emit([0x56, 0xbe, 0, 2, 0x10, 0]);
+    // push r9 | push rsi | mov esi,1049088
+    let step24 = step23.emit([0x41, 0x51, 0x56, 0xbe, 0, 2, 0x10, 0]);
     let step25 = step24.branch([0xe8], {-221, 29});
-    // pop rsi | test rax,rax
-    let step26 = step25.emit([0x5e, 0x48, 0x85, 0xc0]);
+    // pop rsi | pop r9 | test rax,rax
+    let step26 = step25.emit([0x5e, 0x41, 0x59, 0x48, 0x85, 0xc0]);
     let step27 = step26.branch([0x0f, 0x88], {-237, 9});
     // mov rbx,rax | lea rbp,[rbx+288]
     let step28 = step27.emit([0x48, 0x89, 0xc3, 0x48, 0x8d, 0xab, 0x20, 1, 0, 0]);
     // lea rdi,[rbp+16] | mov ecx,12 | rep movsq
     let step29 = step28.emit([0x48, 0x8d, 0x7d, 0x10, 0xb9, 0xc, 0, 0, 0, 0xf3, 0x48, 0xa5]);
+    // mov [rbx+496],r9b | cmp r9d,2 | jne keep | xor r9d,r9d
+    let kind = step29.emit([0x44, 0x88, 0x8b, 0xf0, 1, 0, 0, 0x41, 0x83, 0xf9, 2, 0x75, 3, 0x45, 0x31, 0xc9]);
+    // Persist the validated timeout only for services. Normal channels
+    // retain a zero in this slot and one deadline for their lifetime.
+    // test r9d,r9d | cmovne r9,[rbp+32] | mov [rbx+488],r9
+    let lease = kind.emit([0x45, 0x85, 0xc9, 0x4c, 0x0f, 0x45, 0x4d, 0x20, 0x4c, 0x89, 0x8b, 0xe8, 1, 0, 0]);
     // mov rax,[rsp+56] | mov [rbx+424],rax
-    let step30 = step29.emit([0x48, 0x8b, 0x44, 0x24, 0x38, 0x48, 0x89, 0x83, 0xa8, 1, 0, 0]);
+    let step30 = lease.emit([0x48, 0x8b, 0x44, 0x24, 0x38, 0x48, 0x89, 0x83, 0xa8, 1, 0, 0]);
     // mov rax,[rsp+40] | mov [rbx+281],al
     let step31 = step30.emit([0x48, 0x8b, 0x44, 0x24, 0x28, 0x88, 0x83, 0x19, 1, 0, 0]);
     // mov byte ptr [rbx+280],3 | mov rdi,rbx | xor eax,eax
@@ -86,7 +114,7 @@ acquire(out: Assembler): Assembler ->
     // cmp byte ptr [rbx+280],2
     let step34 = step33.emit([0x80, 0xbb, 0x18, 1, 0, 0, 2]);
     let step35 = step34.branch([0x0f, 0x84], {-237, 8});
-    // Wait for exec's close-on-exec notification. A byte on this pipe
+    // Wait for exec's close-on-exec notification. A byte on this socket
     // indicates a launch error, even if the child has already exited.
     // mov eax,[rbx+24] | mov [rbx+472],eax | mov dword ptr [rbx+476],1
     let step36 = step35.emit([0x8b, 0x43, 0x18, 0x89, 0x83, 0xd8, 1, 0, 0, 0xc7, 0x83, 0xdc, 1, 0, 0, 1, 0, 0, 0]);
@@ -103,8 +131,8 @@ acquire(out: Assembler): Assembler ->
     let step43 = step42.emit([0x85, 0xc0]);
     let step44 = step43.branch([0x0f, 0x84], {-237, 5});
     let step45 = step44.branch([0x0f, 0x88], {-237, 6});
-    // cmp word ptr [rbx+478],16
-    let step46 = step45.emit([0x66, 0x83, 0xbb, 0xde, 1, 0, 0, 0x10]);
+    // Read the launch marker. Only EOF indicates successful exec.
+    let step46 = step45.emit([0x8b, 0x7b, 0x18, 0x48, 0x8d, 0xb3, 0x90, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x31, 0xc0, 0x0f, 5, 0x85, 0xc0]);
     let step47 = step46.branch([0x0f, 0x85], {-237, 6});
     // mov rsi,[rbx+112] | mov rcx,[rbx+120] | lea rdi,[rbx+512]
     let step48 = step47.emit([0x48, 0x8b, 0x73, 0x70, 0x48, 0x8b, 0x4b, 0x78, 0x48, 0x8d, 0xbb, 0, 2, 0, 0]);
@@ -122,8 +150,8 @@ acquire(out: Assembler): Assembler ->
     let step54 = step53.label({-237, 4}).branch([0x48, 0x8d, 0x05], {-237, 27});
     // mov [r12-296],rax | mov rax,[r12-280] | mov [rbx+400],rax
     let step55 = step54.emit([0x49, 0x89, 0x84, 0x24, 0xd8, 0xfe, 0xff, 0xff, 0x49, 0x8b, 0x84, 0x24, 0xe8, 0xfe, 0xff, 0xff, 0x48, 0x89, 0x83, 0x90, 1, 0, 0]);
-    // mov rax,[r12-72] | mov [rbx+408],rax
-    let step56 = step55.emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x48, 0x89, 0x83, 0x98, 1, 0, 0]);
+    // Resolve actor or launch service | mov [rbx+408],rax
+    let step56 = Storage.pipe_owner(step55).emit([0x48, 0x89, 0x83, 0x98, 1, 0, 0]);
     // inc qword ptr [r12-288] | mov rax,[r12-288] | mov [rbx+416],rax
     let step57 = step56.emit([0x49, 0xff, 0x84, 0x24, 0xe0, 0xfe, 0xff, 0xff, 0x49, 0x8b, 0x84, 0x24, 0xe0, 0xfe, 0xff, 0xff, 0x48, 0x89, 0x83, 0xa0, 1, 0, 0]);
     // mov [r12-280],rbx | inc qword ptr [r12-304]
@@ -150,16 +178,53 @@ acquire(out: Assembler): Assembler ->
     let step71 = step70.label({-237, 11}).emit([0x31, 0xd2, 0x41, 0x5f, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]);
     step71.
 
+renew_service(out: Assembler): Assembler ->
+    // Never refresh a deadline on a poll, a partial write or buffered data.
+    // cmp qword ptr [rbx+488],0
+    let service = out.emit([0x48, 0x83, 0xbb, 0xe8, 1, 0, 0, 0]).branch([0x0f, 0x84], {-237, 39});
+    // mov rax,[rbx+120] | or rax,[rbx+96] | or rax,[rbx+104]
+    let drained = service.emit([0x48, 0x8b, 0x43, 0x78, 0x48, 0x0b, 0x43, 0x60, 0x48, 0x0b, 0x43, 0x68])
+        .branch([0x0f, 0x85], {-237, 24});
+    // mov [rbx+432],rax | lea rax,[rbx+512] | mov [rbx+112],rax
+    let reset = drained.emit([0x48, 0x89, 0x83, 0xb0, 1, 0, 0, 0x48, 0x8d, 0x83, 0, 2, 0, 0, 0x48, 0x89, 0x43, 0x70]);
+    // call monotonic_ms | add rax,[rbx+488] | mov [rbx+56],rax
+    reset.branch([0xe8], {-221, 28}).emit([0x48, 3, 0x83, 0xe8, 1, 0, 0, 0x48, 0x89, 0x43, 0x38]).label({-237, 39}).
+
+/**
+ * The private input cursor advances only when send succeeds. Its position
+ * plus the outstanding bytes is the end of the current input. Check
+ * the remaining space before copying or changing the final-input flag.
+ */
+append_input(out: Assembler): Assembler ->
+    let invalid = {-237, 24};
+    // Only staged, live pipes with no unreleased input accept more data.
+    // cmp byte ptr [rbx+281],1 | cmp byte ptr [rbx+280],2
+    let staged = out.emit([0x80, 0xbb, 0x19, 1, 0, 0, 1]).branch([0x0f, 0x85], invalid);
+    let live = staged.emit([0x80, 0xbb, 0x18, 1, 0, 0, 2]).branch([0x0f, 0x84], invalid);
+    // cmp qword ptr [rbx+456],0 | cmp dword ptr [rbx],0
+    let ready = live.emit([0x48, 0x83, 0xbb, 0xc8, 1, 0, 0, 0]).branch([0x0f, 0x85], invalid);
+    let writable = ready.emit([0x83, 0x3b, 0]).branch([0x0f, 0x8c], invalid);
+    // mov rdi,[rbx+112] | add rdi,[rbx+120] | lea rdx,[rbx+1049088] | sub rdx,rdi
+    let end = renew_service(writable).emit([0x48, 0x8b, 0x7b, 0x70, 0x48, 3, 0x7b, 0x78, 0x48, 0x8d, 0x93, 0, 2, 0x10, 0, 0x48, 0x29, 0xfa]);
+    // mov rax,[rsp+56] | mov rcx,[r12+rax] | cmp rcx,rdx
+    let size = end.emit([0x48, 0x8b, 0x44, 0x24, 0x38, 0x49, 0x8b, 0x0c, 4, 0x48, 0x39, 0xd1]).branch([0x0f, 0x87], invalid);
+    // mov rsi,[r12+rax+8] | add rsi,r12 | add [rbx+120],rcx | rep movsb
+    let copied = size.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x48, 1, 0x4b, 0x78, 0xf3, 0xa4]);
+    copied.branch([0xe9], {-237, 38}).
+
 advance(out: Assembler): Assembler ->
-    // The entry point receives the final-input flag, a byte count and a
-    // monotonic serial. An id from another actor must not affect its owner.
+    // r11 holds the expected tag for input, an Int count, a String or raw Bytes.
+    let count = out.label({-237, 12}).emit([0x45, 0x31, 0xdb]).branch([0xe9], {-237, 36});
+    let bytes = count.label({-237, 40}).emit([0x41, 0xbb, 6, 0, 0, 0]).branch([0xe9], {-237, 36});
+    let text = bytes.label({-237, 35}).emit([0x41, 0xbb, 5, 0, 0, 0]);
     // push rbp | push rbx | push r14 | push r15
-    let step1 = out.label({-237, 12}).emit([0x55, 0x53, 0x41, 0x56, 0x41, 0x57]);
-    // cmp qword ptr [rsp+48],1
-    let step2 = step1.emit([0x48, 0x83, 0x7c, 0x24, 0x30, 1]);
+    let step1 = text.label({-237, 36}).emit([0x55, 0x53, 0x41, 0x56, 0x41, 0x57]);
+    // Port writes have an integer offset in place of the boolean finish flag.
+    // xor r8d,r8d | cmp r9d,3 | setne r8b | cmp [rsp+48],r8
+    let step2 = step1.emit([0x45, 0x31, 0xc0, 0x41, 0x83, 0xf9, 3, 0x41, 0x0f, 0x95, 0xc0, 0x4c, 0x39, 0x44, 0x24, 0x30]);
     let step3 = step2.branch([0x0f, 0x85], {-2, 73});
-    // cmp qword ptr [rsp+64],0
-    let step4 = step3.emit([0x48, 0x83, 0x7c, 0x24, 0x40, 0]);
+    // cmp qword ptr [rsp+64],r11
+    let step4 = step3.emit([0x4c, 0x39, 0x5c, 0x24, 0x40]);
     let step5 = step4.branch([0x0f, 0x85], {-2, 73});
     // cmp qword ptr [rsp+80],0
     let step6 = step5.emit([0x48, 0x83, 0x7c, 0x24, 0x50, 0]);
@@ -175,11 +240,18 @@ advance(out: Assembler): Assembler ->
     // lea r10,[rbx+400]
     let step13 = step12.emit([0x4c, 0x8d, 0x93, 0x90, 1, 0, 0]);
     let step14 = step13.branch([0xe9], {-237, 13});
-    // mov rax,[r12-72] | cmp [rbx+408],rax
-    let step15 = step14.label({-237, 14}).emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x48, 0x39, 0x83, 0x98, 1, 0, 0]);
+    // Resolve actor or launch service | cmp [rbx+408],rax
+    let step15 = Storage.pipe_owner(step14.label({-237, 14})).emit([0x48, 0x39, 0x83, 0x98, 1, 0, 0]);
     let step16 = step15.branch([0x0f, 0x85], {-237, 24});
-    // lea rbp,[rbx+288] | mov rcx,[rsp+56] | cmp rcx,-1
-    let step17 = step16.emit([0x48, 0x8d, 0xab, 0x20, 1, 0, 0, 0x48, 0x8b, 0x4c, 0x24, 0x38, 0x48, 0x83, 0xf9, 0xff]);
+    // Reuse the consumed input tag slot for the wait policy across
+    // syscalls. The input itself is still needed for the initial write.
+    // Socket rows use their own checked operations, including close.
+    let pipe = step16.emit([0x80, 0xbb, 0xf0, 1, 0, 0, 3]).branch([0x0f, 0x83], {-237, 24});
+    let mode = PortIo.dispatch(pipe).emit([0x44, 0x89, 0x4c, 0x24, 0x40]);
+    // lea rbp,[rbx+288] | test r11d,r11d
+    let owned = mode.emit([0x48, 0x8d, 0xab, 0x20, 1, 0, 0, 0x45, 0x85, 0xdb]).branch([0x0f, 0x84], {-237, 37});
+    // mov rcx,[rsp+56] | cmp rcx,-1
+    let step17 = append_input(owned).label({-237, 37}).emit([0x48, 0x8b, 0x4c, 0x24, 0x38, 0x48, 0x83, 0xf9, 0xff]);
     let step18 = step17.branch([0x0f, 0x84], {-237, 23});
     // cmp rcx,[rbx+456]
     let step19 = step18.emit([0x48, 0x3b, 0x8b, 0xc8, 1, 0, 0]);
@@ -192,7 +264,7 @@ advance(out: Assembler): Assembler ->
     // sub [rbx+456],rcx | add [rbx+120],rcx
     let step23 = step22.emit([0x48, 0x29, 0x8b, 0xc8, 1, 0, 0, 0x48, 1, 0x4b, 0x78]);
     // cmp qword ptr [rsp+40],0
-    let step24 = step23.emit([0x48, 0x83, 0x7c, 0x24, 0x28, 0]);
+    let step24 = step23.label({-237, 38}).emit([0x48, 0x83, 0x7c, 0x24, 0x28, 0]);
     let step25 = step24.branch([0x0f, 0x84], {-237, 15});
     // mov byte ptr [rbx+281],0
     let step26 = step25.emit([0xc6, 0x83, 0x19, 1, 0, 0, 0]);
@@ -237,8 +309,10 @@ advance(out: Assembler): Assembler ->
     // cmp rax,[rbx+480]
     let step52 = step51.emit([0x48, 0x3b, 0x83, 0xe0, 1, 0, 0]);
     let step53 = step52.branch([0x0f, 0x82], {-237, 19});
-    // mov eax,258
-    let step54 = step53.emit([0xb8, 2, 1, 0, 0]);
+    // A native wait continues the same supervisor and absolute deadline.
+    // Never return to input admission or repeat a phased write.
+    let wait = step53.emit([0x83, 0x7c, 0x24, 0x40, 0]).branch([0x0f, 0x85], {-237, 19});
+    let step54 = wait.emit([0xb8, 2, 1, 0, 0]);
     let step55 = step54.branch([0xe9], {-237, 25});
     // add [rbx+432],rcx
     let step56 = step55.label({-237, 21}).emit([0x48, 1, 0x8b, 0xb0, 1, 0, 0]);
@@ -288,7 +362,8 @@ retire(out: Assembler): Assembler ->
     // mov rax,[rbx+400] | mov [r10],rax | dec qword ptr [r12-304]
     let step14 = step13.label({-237, 31}).emit([0x48, 0x8b, 0x83, 0x90, 1, 0, 0, 0x49, 0x89, 2, 0x49, 0xff, 0x8c, 0x24, 0xd0, 0xfe, 0xff, 0xff]);
     // push r10 | lea rbp,[rbx+288] | cmp byte ptr [rbx+280],2
-    let step15 = step14.emit([0x41, 0x52, 0x48, 0x8d, 0xab, 0x20, 1, 0, 0, 0x80, 0xbb, 0x18, 1, 0, 0, 2]);
+    let kind = step14.emit([0x80, 0xbb, 0xf0, 1, 0, 0, 3]).branch([0x0f, 0x83], {-237, 102});
+    let step15 = kind.emit([0x41, 0x52, 0x48, 0x8d, 0xab, 0x20, 1, 0, 0, 0x80, 0xbb, 0x18, 1, 0, 0, 2]);
     let step16 = step15.branch([0x0f, 0x84], {-237, 32});
     let step17 = step16.branch([0xe8], {-221, 19});
     let step18 = step17.label({-237, 32}).branch([0xe8], {-237, 33});
@@ -301,4 +376,8 @@ retire(out: Assembler): Assembler ->
     let step22 = step21.emit([0x48, 0x8b, 0x75, 0x40, 0xb8, 0xb, 0, 0, 0, 0xf, 5]);
     // mov rdi,rbx | mov esi,1049088 | mov eax,11 | syscall | ret
     let step23 = step22.label({-237, 34}).emit([0x48, 0x89, 0xdf, 0xbe, 0, 2, 0x10, 0, 0xb8, 0xb, 0, 0, 0, 0xf, 5, 0xc3]);
-    step23.
+    // A socket owns one descriptor and a 512-byte header followed by
+    // a bounded 64 KiB receive area. No child process is associated.
+    // push r10 | mov edi,[rbx] | close | munmap(rbx,66048) | pop r10 | ret
+    step23.label({-237, 102}).emit([0x41, 0x52, 0x8b, 0x3b, 0xb8, 3, 0, 0, 0, 0x0f, 5,
+        0x48, 0x89, 0xdf, 0xbe, 0, 2, 1, 0, 0xb8, 11, 0, 0, 0, 0x0f, 5, 0x41, 0x5a, 0xc3]).

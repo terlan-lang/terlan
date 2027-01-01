@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EventListenerOptions.
 
-pub opaque type EventListenerOptions.
-
-@compiler.intrinsic
-pub (receiver: EventListenerOptions) capture(): std.core.Option[Bool].
+pub opaque type EventListenerOptions {
+    impl {
+        @compiler.intrinsic
+        pub capture(): std.core.Option[Bool].
+    }
+}.

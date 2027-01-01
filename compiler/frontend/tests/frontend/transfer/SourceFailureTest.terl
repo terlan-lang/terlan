@@ -1,0 +1,39 @@
+import frontend.diagnostics.ConstructorParameter.{UnknownParameter}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Syntax.{Diagnostic, PrivateAccess}.
+import frontend.transfer.SourceFailure.
+import std.core.Option.{None, Some}.
+import std.vm.binary.Reader.
+
+module frontend.transfer.SourceFailureTest.
+
+@test
+pub staged_failures_keep_byte_ranges_and_reject_invalid_boundaries(): Bool ->
+    let text = "π!";
+    let error = Diagnostic(DiagnosticCode.LEX_UNEXPECTED_CHARACTER, 0, 2);
+    let frame = SourceFailure.encode(error, text);
+    let invalid = Diagnostic(DiagnosticCode.LEX_UNEXPECTED_CHARACTER, 1, 2);
+    when {
+        Some(problem) <- SourceFailure.decode("app/Main.terl", Reader(frame), 3);
+        true <- SourceFailure.encode(error {persistent_layout: true}, text).length() == 0;
+        true <- SourceFailure.encode(error {type_detail: Some(PrivateAccess("key"))}, text).length() == 0;
+        true <- SourceFailure.encode(error {constructor_parameter: Some(UnknownParameter("other"))}, text).length() == 0;
+        None <- SourceFailure.decode("file", Reader(frame), 4);
+        None <- SourceFailure.decode("file", Reader(frame.concat(frame)), 3);
+        None <- SourceFailure.decode("file", Reader(frame.slice(0, frame.length() - 1)), 3);
+        None <- SourceFailure.decode("file", Reader(SourceFailure.encode(invalid, text)), 3);
+        None <- SourceFailure.decode("file", Reader(SourceFailure.encode(error {stop: 1}, text)), 3);
+        None <- SourceFailure.decode("file", Reader(SourceFailure.encode(error {stop: 4}, text)), 3);
+        None <- SourceFailure.decode("file", Reader(SourceFailure.encode(error {code: DiagnosticCode.PACKAGE_READ}, text)), 3)
+    } else { _ -> false };
+    problem.path == "app/Main.terl" and problem.text == text and problem.issue == error.
+
+@test
+pub variadic_declaration_failure_round_trips(): Bool ->
+    let text = "f(...a:Int,b:Int):Int -> b.";
+    let issue = Diagnostic(DiagnosticCode.DECL_VARIADIC, 2, 5);
+    when {
+        Some(problem) <- SourceFailure.decode("app/Main.terl",
+            Reader(SourceFailure.encode(issue, text)), text.byte_size())
+    } else { _ -> false };
+    problem.issue == issue and problem.text == text.

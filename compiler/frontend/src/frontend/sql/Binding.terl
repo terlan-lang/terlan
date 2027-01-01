@@ -1,0 +1,121 @@
+import frontend.analysis.Sql.
+import frontend.linking.Declarations.{binder}.
+import frontend.sql.Cardinality.{Cardinality}.
+import frontend.sql.Codec.{Codec}.
+import frontend.sql.Parameter.{Parameter, from_provider}.
+import frontend.sql.Query.{Column, Query}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Calls.{Table}.
+import frontend.typing.RecordFields.
+import frontend.typing.Unification.{admits, tuple_parts}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, element, provider, standard, type_at, type_parameters}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Use the checked receiver and argument types from this exact call site.
+ * The SQL body still points into the original source arena.
+ */
+module frontend.sql.Binding.
+
+parameters(context: Context, table: Table, sites: List[Int], out: List[Parameter]): Result[List[Parameter], String] ->
+    when { [site | more] <- sites } else { _ -> Ok(out) };
+    when {
+        Some(actual) <- table.values.get(site);
+        Some(bound) <- from_provider(provider(context, actual))
+    } else { _ -> Err("[sql.bind] Unsupported SQL parameter " + (out.length() + 1).to_string()) };
+    (out.push(bound); parameters(context, table, more, out)).
+
+column(context: Context, name: Option[String], value: ValueType, nullable: Bool): Option[Column] ->
+    case provider(context, value) {
+        Provider.STRING -> Some(Column(name, Codec.TEXT, nullable));
+        Provider.INTEGER -> Some(Column(name, Codec.INTEGER, nullable));
+        Provider.BOOL -> Some(Column(name, Codec.BOOL, nullable));
+        _ -> when { Some(owner) <- value.owner } else { _ -> None };
+        if {
+            standard(context, owner, "data") == Some({"Json", "Json"}) -> Some(Column(name, Codec.JSON, nullable));
+            nullable or standard(context, owner, "core") != Some({"Option", "Option"}) -> None;
+            _ -> when {
+                Some([param]) <- type_parameters(context, owner);
+                doc <- context.sources[owner.module_id].doc;
+                Some(inner) <- arguments(context, value, owner, [param]).get(binder(doc, param))
+            } else { _ -> None };
+            column(context, name, inner, true)
+        }
+    }.
+
+named(context: Context, fields: List[{String, ValueType}], out: List[Column]): Result[List[Column], String] ->
+    when { [{name, value} | more] <- fields } else { _ -> Ok(out) };
+    when { Some(field) <- column(context, Some(name), value, false) } else {
+        _ -> Err("[sql.codec] Unsupported row field " + name)
+    };
+    (out.push(field); named(context, more, out)).
+
+positional(context: Context, parts: List[Option[ValueType]], out: List[Column]): Result[List[Column], String] ->
+    case parts {
+        [] where not out.is_empty() -> Ok(out);
+        [Some(value) | more] -> when { Some(field) <- column(context, None, value, false) } else {
+            _ -> Err("[sql.codec] Unsupported tuple column " + (out.length() + 1).to_string())
+        };
+        (out.push(field); positional(context, more, out));
+        _ -> Err("[sql.row] Expected a record, tuple or affected row count")
+    }.
+
+projection(context: Context, item: ValueType): Result[List[Column], String] ->
+    when { false <- provider(context, item) == Provider.INTEGER } else { _ -> Ok([]) };
+    case RecordFields.fields(context, item) {
+        Some(fields) where not fields.is_empty() -> named(context, fields, []);
+        _ -> positional(context, tuple_parts(context, item), [])
+    }.
+
+pub query(context: Context, table: Table, site: Int): Result[{Query, ValueType}, String] ->
+    let doc = context.sources[context.current].doc;
+    when {
+        Kind.SQL_QUERY <- doc.tree.nodes[site].kind;
+        [callee, types, body] <- doc.children(site);
+        [receiver] <- doc.children(callee);
+        Some(actual) <- table.values.get(receiver);
+        Some(owner) <- actual.owner;
+        Some({"Postgres", target}) <- standard(context, owner, "db");
+        true <- target == "Connection" or target == "Pool";
+        [row] <- doc.children(types)
+    } else { _ -> Err("[sql.receiver] Expected std.db.Postgres.Pool or Connection") };
+    when {
+        Ok(inputs) <- parameters(context, table, Sql.parameters(doc, body), []);
+        declared <- type_at(context, context.current, row);
+        Ok(fields) <- projection(context, declared)
+    } else { Err(issue) };
+    Ok({Query(Sql.statement(doc, body), inputs, target == "Connection", fields), declared}).
+
+/**
+ * The provider determines the successful payload. A structurally similar
+ * local Error, Result or Option cannot replace the standard declaration.
+ */
+pub matches(context: Context, result: ValueType, row: ValueType, size: Cardinality): Bool ->
+    when {
+        Some(owner) <- result.owner;
+        Some({"Result", "Result"}) <- standard(context, owner, "core");
+        Some([ok, err]) <- type_parameters(context, owner);
+        doc <- context.sources[owner.module_id].doc;
+        bindings <- arguments(context, result, owner, [ok, err]);
+        Some(error) <- bindings.get(binder(doc, err));
+        Some(kind) <- error.owner;
+        Some({"Error", "Error"}) <- standard(context, kind, "core");
+        Some(payload) <- bindings.get(binder(doc, ok))
+    } else { _ -> false };
+    case size {
+        Cardinality.AFFECTED -> provider(context, payload) == Provider.INTEGER;
+        Cardinality.MANY -> case element(context, payload) {
+            Some(item) -> admits(context, item, row);
+            None -> false
+        };
+        Cardinality.OPTIONAL -> when {
+            Some(wrapper) <- payload.owner;
+            Some({"Option", "Option"}) <- standard(context, wrapper, "core");
+            Some([param]) <- type_parameters(context, wrapper);
+            Some(item) <- arguments(context, payload, wrapper, [param]).get(binder(context.sources[wrapper.module_id].doc, param))
+        } else { _ -> false };
+        admits(context, item, row)
+    }.

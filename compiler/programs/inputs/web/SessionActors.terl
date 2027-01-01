@@ -1,0 +1,56 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Task, Unit}.
+import std.http.Session.{current, existing, with_response}.
+import std.http.{Request, Response}.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process}.
+
+module web.SessionActors.
+
+struct Answer implements ActorMessage {ok: Bool}.
+struct Resume implements ActorMessage {reply: Process[Answer], cookie: String}.
+
+resume(cookie: String): Bool ->
+    let request = Request(headers = [{"Cookie", cookie}]);
+    when {
+        Some(session) <- existing(request);
+        Some("parent") <- session.get("writer")
+    } else { _ -> false };
+    session.set("writer", "child");
+    true.
+
+pub spawn_301(): Unit ->
+    let job = Process.receive[Resume]().unwrap();
+    let ok = resume(job.cookie);
+    job.reply.send(Message.wrap[Answer](Answer(ok))).
+
+@test
+pub the_session_outlives_the_child_that_resumes_it(): Bool ->
+    let session = current(Request());
+    session.set("writer", "parent");
+    let response = with_response(Response.text("ok"), session);
+    when { [cookie] <- response.header_values("Set-Cookie") } else { _ -> false };
+    let child = Process.entry[Resume](301).spawn();
+    child.send(Message.wrap[Resume](Resume(Process.current[Answer](), cookie)));
+    let reply = Process.receive[Answer]().unwrap();
+    let changed = session.get("writer") == Some("child");
+    session.expire();
+    reply.ok and changed and existing(Request(headers = [{"Cookie", cookie}])) == None.
+
+write(cookie: String, key: String): Bool ->
+    when { Some(session) <- existing(Request(headers = [{"Cookie", cookie}])) } else { _ -> false };
+    session.set(key, key);
+    session.get(key) == Some(key).
+
+@test
+pub sibling_tasks_use_independent_requests_in_one_service(): Bool ->
+    let session = current(Request());
+    let response = with_response(Response.text("ok"), session);
+    when { [cookie] <- response.header_values("Set-Cookie") } else { _ -> false };
+    let left = Task.spawn(() -> write(cookie, "left"));
+    let right = Task.spawn(() -> write(cookie, "right"));
+    let good = left.result() == Ok(true) and right.result() == Ok(true)
+        and session.get("left") == Some("left") and session.get("right") == Some("right");
+    session.expire();
+    good.

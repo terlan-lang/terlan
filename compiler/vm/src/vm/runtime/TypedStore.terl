@@ -1,12 +1,10 @@
 import std.core.Option.{None, Option, Some}.
+import std.vm.ActorStore.{ActorStore, Journal}.
 import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.executable.Variants.
-import vm.runtime.ActorStore.{ActorStore, Journal}.
-import vm.runtime.Fiber.
-import vm.runtime.RunQueue.
 import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, RecordValue, RuntimeValue, StringValue, VariantValue, symbol, tagged, tuple}.
-import vm.runtime.StateCodec.
 import vm.runtime.StateSchema.{StateSchema, decode}.
+import vm.runtime.{Fiber, RunQueue, StateCodec}.
 
 /**
  * A binding expires with its PID. Each access still resolves the live
@@ -17,7 +15,7 @@ module vm.runtime.TypedStore.
 checked(store: ActorStore, value: RuntimeValue): Option[StateSchema] ->
     when {
         RecordValue(_, fields) <- value;
-        [StringValue(name), IntValue(version), BytesValue(bytes)] <- fields.fields;
+        [StringValue(name), IntValue(version), BytesValue(bytes)] <- fields;
         true <- store.schema == name and store.version == version
     } else { _ -> None };
     decode(bytes).
@@ -27,7 +25,7 @@ pub acquire(current: Option[ActorStore], queue: RunQueue, caller: Fiber, tags: V
     when {
         Some(store) <- current;
         VariantValue(_, fields) <- policy;
-        [IntValue(name), _, _, _] <- fields.fields;
+        [IntValue(name), _, _, _] <- fields;
         true <- name == store.supervisor;
         Some(_) <- checked(store, schema)
     } else { _ -> queue.enqueue(caller {value: symbol(tags.absent)}) };
@@ -37,7 +35,7 @@ resolve(current: Option[ActorStore], caller: Fiber, binding: RuntimeValue): Opti
     when {
         Some(store) <- current;
         RecordValue(_, fields) <- binding;
-        [IntValue(owner), value] <- fields.fields;
+        [IntValue(owner), value] <- fields;
         true <- owner == caller.actor;
         Some(schema) <- checked(store, value)
     } else { _ -> None };
@@ -62,7 +60,7 @@ pub save(current: Option[ActorStore], queue: RunQueue, caller: Fiber, binding: R
         Some({store, schema}) <- resolve(current, caller, binding);
         Some({bytes, cost}) <- StateCodec.encode(schema, value, fuel)
     } else { _ -> queue.enqueue(caller {value: BoolValue(false)}) };
-    let {prior, read} = store.open(fuel - cost);
+    let {prior, read} = queue.open_journal(store, fuel - cost);
     let left = fuel - read - cost;
     when {
         Some(log) <- prior;
@@ -74,14 +72,13 @@ pub save(current: Option[ActorStore], queue: RunQueue, caller: Fiber, binding: R
             }
         }
     } else { _ -> (queue {io_fuel: cost + read}).enqueue(caller {value: BoolValue(false)}) };
-    let {ok, written} = store.commit(log, false, sequence, bytes, left - checked);
-    (queue {io_fuel: cost + read + checked + written}).enqueue(caller {value: BoolValue(ok)}).
+    queue.published(store, caller, cost + read + checked, store.commit(log, false, sequence, bytes, left - checked)).
 
 pub load(current: Option[ActorStore], queue: RunQueue, caller: Fiber, tags: Variants,
     binding: RuntimeValue, fuel: Int, available: Int): RunQueue ->
     let rejected = caller {value: symbol(tags.absent)};
     when { Some({store, schema}) <- resolve(current, caller, binding) } else { _ -> queue.enqueue(rejected) };
-    let {prior, read} = store.open(fuel);
+    let {prior, read} = queue.open_journal(store, fuel);
     let charged = queue {io_fuel: read};
     when { Some(log) <- prior; true <- log.events.is_empty() } else { _ -> charged.enqueue(rejected) };
     if {

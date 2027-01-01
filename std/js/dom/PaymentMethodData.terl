@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PaymentMethodData.
 
-pub opaque type PaymentMethodData.
-
-@compiler.intrinsic
-pub (receiver: PaymentMethodData) supported_methods(): std.js.String.JsString.
+pub opaque type PaymentMethodData {
+    impl {
+        @compiler.intrinsic
+        pub supported_methods(): std.js.String.JsString.
+    }
+}.

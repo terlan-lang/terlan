@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.AudioTimestamp.
 
-pub opaque type AudioTimestamp.
+pub opaque type AudioTimestamp {
+    impl {
+        @compiler.intrinsic
+        pub context_time(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioTimestamp) context_time(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AudioTimestamp) performance_time(): Option[std.js.Dom.DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub performance_time(): Option[std.js.Dom.DOMHighResTimeStamp].
+    }
+}.

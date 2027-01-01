@@ -1,0 +1,44 @@
+/** Audit the public declarations of explicitly selected source modules. */
+import frontend.analysis.PublicDocs.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.io.Console.{eprintln, println}.
+import std.io.File.
+import std.system.Arguments.
+
+report(errors: List[String]): Unit ->
+    case errors {
+        [] -> Unit;
+        [issue | more] ->
+            let _print = eprintln(issue);
+            report(more)
+    }.
+
+audit(index: Int, checked: Int, failed: Int): Bool ->
+    case Arguments.get(index) {
+        None ->
+            let _summary = println("TL0006 modules=${checked} errors=${failed}");
+            checked > 0 and failed == 0;
+        Some(path) ->
+            if {
+                path.ends_with("Test.terl") or path.ends_with(".terls") -> audit(index + 1, checked, failed);
+                not PublicDocs.applies(path) ->
+                    let _error = eprintln("Expected a .terl source file: " + path);
+                    false;
+                _ ->
+                    case File.read_text_bounded(path, 1048576) {
+                        Err(reason) ->
+                            let _error = eprintln(path + ": " + reason.message);
+                            false;
+                        Ok(text) ->
+                            let errors = PublicDocs.check(path, text);
+                            let _print = report(errors);
+                            audit(index + 1, checked + 1, failed + errors.length())
+                    }
+            }
+    }.
+
+assert(audit(0, 0, 0));
+Unit.

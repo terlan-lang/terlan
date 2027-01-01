@@ -1,5 +1,9 @@
-import std.core.Option.
-import std.http.{Request, Response, Router}.
+import std.core.Option.{None, Some}.
+import std.core.{Effect, Option, String}.
+import std.http.Router.{Continue, Dispatch, MiddlewareResult, Respond}.
+import std.http.{Request, Response, RoutePattern, Router}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
 
 /**
  * VM-owned, in-process HTTP dispatch for application tests.
@@ -7,8 +11,68 @@ import std.http.{Request, Response, Router}.
 module std.http.Testing.
 
 /**
- * Executes a router's callbacks in request-owned scopes without opening a socket.
- * An unmatched request returns None. The caller constructs its 404 response.
+ * Execute the selected route without opening a socket. Only a missing
+ * route returns None. A failed recovery terminates the calling actor.
  */
-@compiler.native
-pub dispatch(router: Router, request: Request): Option[Response].
+pub dispatch(router: Router, request: Request): Option[Response] ->
+    let method = request.method().uppercase();
+    when {
+        true <- RoutePattern.valid(request.path());
+        true <- method == "GET" or method == "POST" or method == "PUT" or method == "PATCH"
+            or method == "DELETE" or method == "HEAD" or method == "OPTIONS"
+    } else { _ -> Effect.fail[String, Option[Response]]("Invalid HTTP request path or method").run() };
+    when {
+        Some(route) <- router.resolve(method, request.path())
+    } else { _ -> None };
+    let context = case request.context() {
+        Some(explicit) -> explicit {actor_id: None};
+        None -> RequestContext("", "test", request.path(), "dispatch", "", None,
+            Source("std.http.Testing", "dispatch", "", 0), None)
+    };
+    let result = Context.run[Response](context, () -> execute(router, route, request, context));
+    case result {
+        Some(response) where method == "HEAD" -> Some(response.without_body());
+        Some(_) -> result;
+        None -> Effect.fail[String, Option[Response]]("HTTP dispatch failed").run()
+    }.
+
+execute(router: Router, route: Dispatch, request: Request, supplied: RequestContext): Response ->
+    let context = case Context.current() {
+        Some(current) where supplied.request_id == "" -> case current.actor_id {
+            Some(id) -> supplied {request_id: "test-" + id};
+            None -> supplied
+        };
+        _ -> supplied
+    };
+    let matched = request.with_params(route.params).with_context(context);
+    let decision = case route.before {
+        [] -> Some(Continue);
+        [before | _] -> Context.run[MiddlewareResult](context, () -> before(matched))
+    };
+    when { Some(admitted) <- decision } else { _ -> recover(router, context) };
+    let response = case admitted {
+        Continue ->
+            let handler = route.handler;
+            case Context.run[Response](context, () -> handler(matched)) {
+                Some(value) -> value;
+                None -> recover(router, context)
+            };
+        Respond(value) -> value
+    };
+    let final = case route.after {
+        [] -> response;
+        [after | _] -> case Context.run[Response](context, () -> after(matched, response)) {
+            Some(value) -> value;
+            None -> recover(router, context)
+        }
+    };
+    if { final.admissible() -> final; _ -> recover(router, context) }.
+
+recover(router: Router, context: RequestContext): Response ->
+    let message = "HTTP callback failed";
+    when {
+        Some(callback) <- router.recovery();
+        Some(response) <- Context.run[Response](context, () -> callback(message));
+        true <- response.admissible()
+    } else { _ -> Effect.fail[String, Response](message).run() };
+    response.

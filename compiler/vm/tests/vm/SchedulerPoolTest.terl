@@ -1,0 +1,209 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.{Function, FunctionTable, Instruction}.
+import vm.runtime.ActorDirectory.{ActorDirectory, Route}.
+import vm.runtime.Dispatch.{Deliver}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue, StringValue}.
+import vm.runtime.SchedulerPool.{SchedulerPool, parse_width}.
+import vm.runtime.ServiceClass.{ServiceClass}.
+import vm.runtime.TaskStatus.{Running}.
+import vm.runtime.{Actor, Fiber, Fifo, Frame, Launch, RunQueue}.
+
+module vm.SchedulerPoolTest.
+
+fiber(): Fiber ->
+    let body = Function(None, Set[Int](), None, [], Map[Int, Instruction](), 0);
+    let frame = Frame(Launch([]), FunctionTable(Map[{Int, Int}, Function]()), {0, 0}, body);
+    Fiber(0, frame, 128, [], Deliver, Map[Int, RuntimeValue](), IntValue(0), None).
+
+@test
+pub owner_count_is_canonical_and_bounded(): Bool ->
+    parse_width("1") == Some(1) and parse_width("32") == Some(32)
+        and parse_width("0") == None and parse_width("33") == None
+        and parse_width("01") == None and parse_width("-1") == None
+        and parse_width("1x") == None and parse_width("123") == None.
+
+@test
+pub home_placement_is_balanced_and_independent_of_migration(): Bool ->
+    let pool = SchedulerPool(3);
+    let source = ActorDirectory().register(1, Actor(), pool.home(1));
+    when {
+        Some(moved) <- source.transfer(1, source.route(1), 2, pool.width, 1);
+        None <- moved.transfer(1, moved.route(1), 2, pool.width, 1)
+    } else { _ -> false };
+    let homes = [pool.home(1), pool.home(2), pool.home(3), pool.home(4), pool.home(5),
+        pool.home(6), pool.home(7), pool.home(8), pool.home(9)];
+    pool.home(0) == 0 and homes == [0, 1, 2, 0, 1, 2, 0, 1, 2]
+        and source.route(1) == Route(pool.home(1)) and moved.route(1) == Route(2, 1)
+        and (pool {active: 2}).home(1) == 0 and SchedulerPool(32).home(32) == 31.
+
+@test
+pub spawned_actors_run_on_their_own_home_before_a_steal(): Bool ->
+    let root = fiber();
+    let queue = RunQueue(pool = SchedulerPool(3));
+    when {
+        Some({first, one}) <- queue.spawn(root, [1], root, Primitive.PROCESS_SPAWN).take();
+        Some({caller, ready}) <- one.take();
+        Some({second, two}) <- ready.spawn(root, [2], caller, Primitive.PROCESS_SPAWN).take();
+        Some({again, back}) <- two.take()
+    } else { _ -> false };
+    first.actor == 1 and one.pool.active == 0 and caller.actor == 0
+        and second.actor == 2 and two.pool.active == 1 and again.actor == 0
+        and back.pool.active == 0 and back.pool.transfers == 0.
+
+@test
+pub deadlock_reports_the_same_actor_across_partitions(): Bool ->
+    blocked_address(1) == Some(2) and blocked_address(3) == Some(2).
+
+blocked_address(width: Int): Option[Int] ->
+    let root = fiber();
+    let queue = RunQueue(pool = SchedulerPool(width));
+    let mode = Primitive.PROCESS_SPAWN_DETACHED;
+    let pair = queue.spawn(root, [1], root, mode).spawn(root, [2], root, mode);
+    let all = pair.spawn(root, [3], root, mode).spawn(root, [4], root, mode);
+    when {
+        Some(four) <- all.receive([4], root {actor: 4});
+        Some(both) <- four.receive([2], root {actor: 2});
+        Some(job) <- both.blocked()
+    } else { _ -> None };
+    Some(job.actor).
+
+@test
+pub stale_routes_and_failed_imports_preserve_the_current_actor(): Bool ->
+    let actor = Actor(stores = ["ledger"], links = Set[Int](7));
+    let source = ActorDirectory().save(4, actor);
+    let route = source.route(4);
+    when {
+        None <- source.transfer(4, route, 0, 2, 1);
+        None <- source.transfer(4, route, 2, 2, 1);
+        None <- source.transfer(4, route, 1, 2, 0);
+        Some(moved) <- source.transfer(4, route, 1, 2, 1);
+        None <- moved.transfer(4, route, 1, 2, 1);
+        Some(back) <- moved.transfer(4, moved.route(4), 0, 2, 1);
+        None <- back.transfer(4, route, 1, 2, 1);
+        retired <- back.retire(4);
+        None <- retired.transfer(4, Route(), 1, 2, 1)
+    } else { _ -> false };
+    source.get(4) == Some(actor) and moved.get(4) == Some(actor) and back.get(4) == Some(actor)
+        and moved.register(4, Actor(), 0) == moved
+        and moved.entries().length() == 2 and back.entries().length() == 2
+        and moved.route(4) == Route(1, 1) and back.route(4) == Route(0, 2)
+        and not retired.contains_key(4).
+
+move_many(directory: ActorDirectory, id: Int, left: Int): Option[ActorDirectory] ->
+    when { true <- left > 0 } else { _ -> Some(directory) };
+    let route = directory.route(id);
+    when { Some(moved) <- directory.transfer(id, route, 1 - route.owner, 2, 1) } else { _ -> None };
+    move_many(moved, id, left - 1).
+
+@test
+pub one_hundred_moves_preserve_mail_and_local_tasks(): Bool ->
+    let root = fiber();
+    when {
+        Some({posted, []}) <- Actor().channel([7]).post(0, IntValue(73), None);
+        actor <- Actor().update([7], posted).set(1, Running([root]));
+        directory <- ActorDirectory().save(7, actor);
+        Some(moved) <- move_many(directory, 7, 100);
+        Some(final) <- moved.get(7);
+        {box, [reply]} <- final.channel([7]).read(root, None);
+        {_, []} <- box.read(root, None)
+    } else { _ -> false };
+    moved.route(7) == Route(0, 100) and reply.value == IntValue(73) and final.tasks.get(1) == Some(Running([root])).
+
+@test
+pub two_tasks_move_once_and_retire_together(): Bool ->
+    let root = fiber();
+    let started = RunQueue(pool = SchedulerPool(2)).spawn(root, [1], root, Primitive.PROCESS_SPAWN);
+    when {
+        Some({child, before}) <- started.take();
+        true <- child.actor == 1;
+        joined <- before.enqueue(child {id: 1}).enqueue(child {id: 2});
+        Some({caller, transferred}) <- joined.take();
+        true <- caller.actor == 0 and transferred.pool.transfers == 2 and transferred.pool.active == 1;
+        Some({first, next}) <- transferred.take();
+        Some({second, empty}) <- next.take()
+    } else { _ -> false };
+    first.actor == 1 and second.actor == 1 and first.id == 1 and second.id == 2
+        and empty.pool.transfers == 2 and empty.pool.active == 1 and empty.idle()
+        and transferred.retire(1, None).take() == None.
+
+fill(directory: ActorDirectory, queue: Fifo[Fiber], job: Fiber, left: Int): {ActorDirectory, Fifo[Fiber]} ->
+    if {
+        left == 0 -> {directory, queue};
+        _ -> fill(directory.save(left, Actor()), queue.add(job {actor: left}), job, left - 1)
+    }.
+
+// A two-actor steal into the last available slot must roll back both
+// routes. Neither actor may vanish when the second import fails.
+@test
+pub partial_batch_rejection_keeps_every_source_route(): Bool ->
+    let base = SchedulerPool(2);
+    let pool = base {tick: 6};
+    let root = fiber();
+    let remote = Actor(level = ServiceClass.PRIORITY);
+    let source = ActorDirectory().register(1024, remote, 1).register(1025, remote, 1);
+    let pending = Fifo[Fiber]().add(root {actor: 1024}).add(root {actor: 1025});
+    let {directory, queue} = fill(source, pending, root {queued_at: 6}, 1023);
+    when {
+        Some({retained, next, cost}) <- pool.balance(directory, queue);
+        true <- next.rejected == 1 and next.transfers == 0 and cost == 1027
+    } else { _ -> false };
+    retained.route(1024) == Route(1) and retained.route(1025) == Route(1)
+        and retained.get(1024) == Some(remote) and retained.get(1025) == Some(remote).
+
+/**
+ * Message numbers, ownership and capacity must agree on every snapshot.
+ * Releasing a reservation wakes the oldest reader and keeps the new
+ * position unavailable to a reader that already passed it.
+ */
+@test
+pub queue_copies_preserve_reservations_waiters_and_limits(): Bool ->
+    let root = fiber();
+    let selector = root {id: 1};
+    let reader = root {id: 2};
+    let channel = [7];
+    let payload = StringValue("α");
+    let source = RunQueue().post(0, channel, 0, payload);
+    when {
+        Some(queued) <- source.select_message(channel, selector, Primitive.MESSAGE_NEXT, 0);
+        Some({held, reserved}) <- queued.take();
+        IntValue(token) <- held.value;
+        None <- reserved.select_message(channel, reader, Primitive.MESSAGE_ACCEPT, token);
+        Some(waiting) <- reserved.receive(channel, reader);
+        true <- waiting.idle() and waiting.blocked() == Some(reader);
+        full <- waiting.try_post(0, channel, root, IntValue(2), Primitive.PROCESS_TRY_SEND, 1);
+        Some({denied, unchanged}) <- full.take();
+        BoolValue(false) <- denied.value;
+        Some(released) <- unchanged.select_message(channel, selector, Primitive.MESSAGE_RELEASE, token);
+        Some({ack, more}) <- released.take();
+        Some({delivery, empty}) <- more.take();
+        Some(accepted) <- reserved.select_message(channel, selector, Primitive.MESSAGE_ACCEPT, token);
+        Some({taken, rest}) <- accepted.take();
+        Some(replay) <- source.receive(channel, root);
+        Some({original, done}) <- replay.take()
+    } else { _ -> false };
+    ack.id == selector.id and delivery.id == reader.id and taken.id == selector.id
+        and delivery.value == payload and taken.value == payload and original.value == payload
+        and empty.idle() and rest.idle() and done.idle() and empty.blocked() == None
+        and waiting.blocked() == Some(reader).
+
+/**
+ * A width-one queue must preserve both trigger order and prior snapshots.
+ * Retiring a peer removes only its parked work.
+ */
+@test
+pub retired_timers_leave_the_other_deadline_and_prior_queue_intact(): Bool ->
+    let root = fiber();
+    when {
+        started <- RunQueue().spawn(root, [1], root, Primitive.PROCESS_SPAWN);
+        Some({child, one}) <- started.take();
+        Some({caller, ready}) <- one.take();
+        pending <- ready.sleep(3, child).sleep(5, caller);
+        retired <- pending.retire(child.actor, None);
+        Some({survivor, drained}) <- retired.take();
+        Some({early, later}) <- pending.take();
+        Some({late, original}) <- later.take()
+    } else { _ -> false };
+    survivor.actor == root.actor and early.actor == child.actor and late.actor == root.actor
+        and child.actor != root.actor and drained.idle() and original.idle() and not pending.idle().

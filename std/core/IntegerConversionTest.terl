@@ -19,6 +19,37 @@ pub signed_limits_round_trip_in_decimal(): Bool ->
         and zero.to_string() == "0".
 
 @test
+pub decimal_groups_preserve_leading_signs_and_interior_zeros(): Bool ->
+    let value = 100_000_000_000_000_009;
+    9.to_string() == "9" and 10.to_string() == "10"
+        and 99.to_string() == "99" and 100.to_string() == "100"
+        and value.to_string_base(10) == Some("100000000000000009")
+        and (0 - value).to_string() == "-100000000000000009"
+        and Int.from_string("+100000000000000009") == Some(value)
+        and Int.from_string("-100000000000000009") == Some(0 - value)
+        and Int.from_string("00000000000000000:") == None
+        and Int.from_string("00/0") == None
+        and Int.from_string("-01a3") == None.
+
+/** Exercise every final digit pair on long values within one VM entry. */
+@test
+pub decimal_pairs_round_trip_in_one_batch(): Bool ->
+    decimal_range(0, 400).
+
+decimal_range(start: Int, stop: Int): Bool ->
+    if {
+        start == stop -> true;
+        _ ->
+            let n = 987_654_321_000_000_000 + start;
+            when {
+                Some(high) <- Int.from_string(n.to_string());
+                Some(low) <- Int.from_string((0 - n).to_string());
+                true <- high == n and low == 0 - n
+            } else { _ -> false };
+            decimal_range(start + 1, stop)
+    }.
+
+@test
 pub radix_digits_preserve_interior_zeros_and_accept_both_cases(): Bool ->
     when {
         Some(number) <- Int.from_string_base("-f00Fa", 16);

@@ -17,14 +17,89 @@ module std.collections.Set.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.Set` API.
  */
-pub opaque type Set[T] implements Enumerable, Iterable[T], Functor.
+pub opaque type Set[T] implements Enumerable, Iterable[T], Functor {
+    impl {
+        /**
+         * Constructs a set from zero or more positional values. Duplicate values are kept once.
+         */
+        pub constructor {
+            (...items: T): Set[T] ->
+                from_list(items)
+        }.
 
-/**
- * Constructs a set from zero or more positional values. Duplicate values are kept once.
- */
-pub constructor Set[T] {
-    (...items: T): Set[T] ->
-        from_list(items)
+        /**
+         * Returns true when the set has no entries.
+         */
+        pub is_empty(): Bool -> size() == 0.
+
+        /**
+         * Count distinct values using the stored length of this snapshot's order index.
+         */
+        @pure
+        pub size(): Int -> ordered_items().length().
+
+        /**
+         * Returns whether a value exists in a set.
+         *
+         * Input: one `Set[T]` receiver and one value of type `T`.
+         * Output: `true` when the value exists;
+         * otherwise `false`.
+         * Transformation: lowers through the compiler-owned `core.set.contains`
+         * intrinsic and observes the receiver without changing its contents.
+         */
+        @compiler.intrinsic
+        pub contains(value: T): Bool.
+
+        /**
+         * Read the persistent insertion-order index of the current root.
+         */
+        @pure
+        @compiler.intrinsic
+        ordered_items(): List[T].
+
+        /**
+         * Return an insertion-ordered snapshot for collection comprehensions.
+         */
+        @pure
+        pub to_list(): List[T] -> ordered_items().
+
+        /**
+         * Start at the first surviving insertion in this snapshot.
+         */
+        pub iterator(): Iterator[T] ->
+            Iterator[T](ordered_items()).
+
+        /**
+         * Traverse the insertion order captured before the first callback.
+         */
+        pub each(cb: (T) -> Unit): Unit ->
+            iterator().each(cb).
+
+        pub filter(predicate: (T) -> Bool): Set[T] ->
+            from_list(ordered_items().filter(predicate)).
+
+        pub fold[U](initial: U, reducer: (U, T) -> U): U ->
+            ordered_items().fold(initial, reducer).
+
+        /**
+         * Map each value in insertion order, keeping the first occurrence of
+         * each distinct result.
+         */
+        pub map[B](callback: (T) -> B): Set[B] ->
+            from_list(ordered_items().map(callback)).
+
+        /**
+         * Add a value, preserving the insertion order of existing members.
+         */
+        @compiler.intrinsic
+        pub add(value: T): Unit.
+
+        /**
+         * Remove a member if present, retaining earlier snapshots.
+         */
+        @compiler.intrinsic
+        pub remove(value: T): Unit.
+    }
 }.
 
 /**
@@ -35,93 +110,11 @@ pub constructor Set[T] {
 from_list[T](values: List[T]): Set[T].
 
 /**
- * Returns true when the set has no entries.
- */
-pub (set: Set[T]) is_empty(): Bool -> set.size() == 0.
-
-/**
- * Count distinct values using the stored length of this snapshot's order index.
+ * Rebind the receiver to an empty set. Earlier snapshots retain their members.
  */
 @pure
-pub (set: Set[T]) size(): Int -> set.ordered_items().length().
-
-/**
- * Returns whether a value exists in a set.
- *
- * Input: one `Set[T]` receiver and one value of type `T`.
- * Output: `true` when the value exists;
- * otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.set.contains`
- * intrinsic and observes the receiver without changing its contents.
- */
-@compiler.intrinsic
-pub (set: Set[T]) contains(value: T): Bool.
-
-/**
- * Read the persistent insertion-order index of the current root.
- */
-@pure
-@compiler.intrinsic
-(set: Set[T]) ordered_items(): List[T].
-
-/**
- * Start at the first surviving insertion in this snapshot.
- */
-pub (set: Set[T]) iterator(): Iterator[T] ->
-    Iterator[T](set.ordered_items()).
-
-/**
- * Traverse the insertion order captured before the first callback.
- */
-pub (values: Set[T]) each(cb: (T) -> Unit): Unit ->
-    values.iterator().each(cb).
-
-pub (values: Set[T]) filter(predicate: (T) -> Bool): Set[T] ->
-    from_list(values.ordered_items().filter(predicate)).
-
-pub (values: Set[T]) fold[U](initial: U, reducer: (U, T) -> U): U ->
-    values.ordered_items().fold(initial, reducer).
-
-/**
- * Map each value in insertion order, keeping the first occurrence of
- * each distinct result.
- */
-pub (values: Set[A]) map[B](callback: (A) -> B): Set[B] ->
-    from_list(values.ordered_items().map(callback)).
-
-/**
- * Adds a value to a set.
- *
- * Input: a mutable `Set[T]` receiver and one value of type `T`.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.set.add`
- * intrinsic and updates the receiver binding in source order. Pipe chains
- * continue with the updated receiver.
- */
-@compiler.intrinsic
-pub (mut set: Set[T]) add(value: T): Unit.
-
-/**
- * Removes a value from a set.
- *
- * Input: a mutable `Set[T]` receiver and one value of type `T`.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.set.remove`
- * intrinsic and updates the receiver binding in source order.
- */
-@compiler.intrinsic
-pub (mut set: Set[T]) remove(value: T): Unit.
-
-/**
- * Removes every value from a set.
- *
- * Input: a mutable `Set[T]` receiver.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.set.clear`
- * intrinsic and updates the receiver binding so it becomes empty.
- */
-@compiler.intrinsic
-pub (mut set: Set[T]) clear(): Unit.
+pub (mut set: Set[T]) clear(): Unit ->
+    Set[T]().
 
 /**
  * Converts the list into a set, keeping each distinct value.

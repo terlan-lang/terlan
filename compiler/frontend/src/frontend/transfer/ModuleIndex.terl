@@ -1,0 +1,194 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Imports.{Address, ImportIndex}.
+import frontend.linking.Modules.{Catalog, Failure, Source, intern, lookup}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.transfer.ImportNames.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
+import vm.image.Writer.
+
+/**
+ * Only the original name segments cross into the indexing worker.
+ * No source paths, bodies or reconstructed declarations are needed.
+ * An empty argument ends a module name. At a name boundary, a pair of
+ * empty arguments reserves a script slot without introducing a name.
+ */
+module frontend.transfer.ModuleIndex.
+
+segments(source: Source, ids: List[Int], words: List[String]): List[String] ->
+    case ids {
+        [] -> (words.push(""); words);
+        [id | more] ->
+            let token = source.doc.tree.nodes[id].anchor;
+            let _part = words.push(source.doc.text.utf8_slice(token.start, token.stop - token.start));
+            segments(source, more, words)
+    }.
+
+pub arguments(sources: List[Source], words: List[String]): List[String] ->
+    case sources {
+        [] -> words;
+        [source | more] where source.doc.kind == SourceKind.SCRIPT ->
+            let _script = words.push("");
+            let _end = words.push("");
+            arguments(more, words);
+        [source | more] -> arguments(more, segments(source, source.doc.children(source.declaration), words))
+    }.
+
+/**
+ * The insertion ordinal is the child ID. Each key stores its parent's
+ * 24-bit ordinal and one UTF-8 byte or the segment terminator.
+ */
+pack(pairs: List[{Int, Int}], data: List[Int]): Bytes ->
+    case pairs {
+        [] -> Bytes.from_list(data);
+        [{key, _} | more] ->
+            let _parent = data.push(key >> 24);
+            let _middle = data.push((key >> 16) & 255);
+            let _low = data.push((key >> 8) & 255);
+            let _byte = data.push(key & 255);
+            pack(more, data)
+    }.
+
+/**
+ * Keep the trie in the worker which assigned its ordinals. The empty
+ * request returns the declaration frame for independent verification.
+ */
+pub struct Registry {
+    #edges: Map[Int, Int],
+    #owners: Map[Int, Int],
+    frame: Bytes,
+
+    impl {
+        pub query(words: List[String]): Bytes ->
+            if {
+                words.is_empty() -> frame;
+                _ -> ImportNames.resolve(#edges, #owners, words)
+            }.
+    }
+}.
+
+build(words: List[String], edges: Map[Int, Int], prefix: Int, names: Writer, owners: Map[Int, Int], index: Int): Option[Registry] ->
+    case words {
+        [] where prefix == 0 ->
+            let ids = names.finish();
+            when { true <- ids.length() + edges.size() * 4 + 9 <= reply_bytes() } else { _ -> None };
+            let frame = Writer().number(edges.size()).raw(pack(edges.entries(), [])).raw(ids).finish();
+            Some(Registry {#edges: edges, #owners: owners, frame});
+        ["", "" | more] where prefix == 0 -> build(more, edges, 0, names.number(0), owners, index + 1);
+        ["" | more] where prefix != 0 ->
+            let _owner = owners.put(prefix, index);
+            build(more, edges, 0, names.number(prefix), owners, index + 1);
+        [word | more] where word != "" ->
+            let {next, updated} = intern(edges, prefix, word, 0, word.byte_size());
+            build(more, updated, next, names, owners, index);
+        _ -> None
+    }.
+
+pub registry(words: List[String]): Option[Registry] ->
+    build(words, Map[Int, Int](), 0, Writer(), Map[Int, Int](), 0).
+
+struct Prefixes {
+    data: Bytes,
+    start: Int,
+    count: Int,
+
+    impl {
+        /**
+         * Walk back from the supplied terminal ID, checking every byte against
+         * the original tokens. New edges form one consecutive suffix per name.
+         * A gap, reordered edge or unrelated prefix cannot enter the catalog.
+         */
+        parent(text: String, at: Int, local_start: Int, stop: Int, id: Int, prior: Int): Option[Int] ->
+            if {
+                at < local_start -> Some(id);
+                id <= 0 -> None;
+                _ ->
+                    let key = key(id);
+                    let parent = key >> 8;
+                    let byte = if { at == stop -> 0; _ -> text.utf8_byte_at(at) };
+                    when { true <- (key & 255) == byte and (id <= prior + 1 or parent == id - 1) } else { _ -> None };
+                    parent(text, at - 1, local_start, stop, parent, prior)
+            }.
+
+        verify(source: Source, ids: List[Int], name: Int, prior: Int, owner: Option[Int]): Option[Int] ->
+            case ids {
+                [] where name == 0 -> owner;
+                [] -> None;
+                [id | more] ->
+                    let token = source.doc.tree.nodes[id].anchor;
+                    when {
+                        Some(parent) <- parent(source.doc.text, token.stop, token.start, token.stop, name, prior)
+                    } else { _ -> None };
+                    let group = case owner { None -> Some(parent); _ -> owner };
+                    verify(source, more, parent, prior, group)
+            }.
+
+        attach(sources: List[Source], prior: Int, input: Reader, catalog: Catalog, declared: List[Int]): Result[{Catalog, List[Int]}, Failure] ->
+            case sources {
+                [] where prior == count and input.remaining() == 0 -> Ok({catalog, declared});
+                [] -> Err(Failure("", DiagnosticCode.PACKAGE_READ));
+                [source | more] where source.doc.kind == SourceKind.SCRIPT ->
+                    when { Some({0, next}) <- input.number() } else {
+                        _ -> Err(Failure(source.path, DiagnosticCode.PACKAGE_READ))
+                    };
+                    let _script = declared.push(0);
+                    attach(more, prior, next, catalog, declared);
+                [source | more] ->
+                    when {
+                        Some({name, next}) <- input.number();
+                        true <- name > 0 and name <= count;
+                        Some(parent) <- verify(source, source.doc.children(source.declaration).reverse(), name, prior, None);
+                        Ok(updated) <- catalog.claim(source, declared.length(), parent, name)
+                    } else {
+                        Err(issue) -> Err(issue);
+                        _ -> Err(Failure(source.path, DiagnosticCode.PACKAGE_READ))
+                    };
+                    let _module = declared.push(name);
+                    attach(more, if { name > prior -> name; _ -> prior }, next, updated, declared)
+            }.
+
+        unpack(id: Int, edges: Map[Int, Int]): Option[Map[Int, Int]] ->
+            if {
+                id > count -> Some(edges);
+                _ ->
+                    let key = key(id);
+                    when { true <- (key >> 8) < id and not edges.contains_key(key) } else { _ -> None };
+                    let _edge = edges.put(key, id);
+                    unpack(id + 1, edges)
+            }.
+
+        key(id: Int): Int ->
+            data.read_uint_be(start * 8 + (id - 1) * 32, 32).
+    }
+}.
+
+pub decode(sources: List[Source], data: Bytes, query: (List[String]) -> Option[Bytes]): Result[ImportIndex, Failure] ->
+    when {
+        true <- data.length() <= reply_bytes();
+        Some({count, body}) <- Reader(data).count();
+        true <- count * 4 <= body.remaining();
+        table <- Prefixes(data, body.at, count);
+        Some(edges) <- table.unpack(1, Map[Int, Int]());
+        Ok({catalog, declared}) <- table.attach(sources, 0, Reader(data, body.at + count * 4), Catalog(edges = edges), [])
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Failure("", DiagnosticCode.PACKAGE_READ))
+    };
+    // Check a hit by source ordinal against the declaration frame. Only
+    // a negative claim needs a search of the corresponding forward table.
+    let verify = (parent: Int, word: String, address: Address) ->
+        let name = address.prefix;
+        let valid = case address.owner {
+            Some(id) -> name > 0 and id >= 0 and id < declared.length() and declared[id] == name;
+            None -> not catalog.modules.contains_key(name)
+        };
+        valid and if {
+            name == 0 -> lookup(edges, parent, word, 0, word.byte_size()) == None;
+            name > 0 and name <= count -> table.parent(word, word.byte_size(), 0, word.byte_size(), name, count) == Some(parent);
+            _ -> false
+        };
+    Ok(ImportIndex(catalog, Some((source: Source) -> ImportNames.read(source, query, verify)))).

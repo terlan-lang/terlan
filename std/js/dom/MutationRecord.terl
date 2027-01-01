@@ -21,68 +21,70 @@ module std.js.Dom.MutationRecord.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord)
  */
-pub opaque type MutationRecord.
+pub opaque type MutationRecord {
+    impl {
+        /**
+         * The MutationRecord read-only property **`addedNodes`** is a NodeList of nodes added to a target node by a mutation observed with a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/addedNodes)
+         */
+        @compiler.intrinsic
+        pub added_nodes(): NodeList.
 
-/**
- * The MutationRecord read-only property **`addedNodes`** is a NodeList of nodes added to a target node by a mutation observed with a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/addedNodes)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) added_nodes(): NodeList.
+        /**
+         * The MutationRecord read-only property **`attributeName`** contains the name of a changed attribute belonging to a node that is observed by a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/attributeName)
+         */
+        @compiler.intrinsic
+        pub attribute_name(): Option[JsString].
 
-/**
- * The MutationRecord read-only property **`attributeName`** contains the name of a changed attribute belonging to a node that is observed by a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/attributeName)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) attribute_name(): Option[JsString].
+        /**
+         * The MutationRecord read-only property **`attributeNamespace`** is the namespace of the mutated attribute in the MutationRecord observed by a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/attributeNamespace)
+         */
+        @compiler.intrinsic
+        pub attribute_namespace(): Option[JsString].
 
-/**
- * The MutationRecord read-only property **`attributeNamespace`** is the namespace of the mutated attribute in the MutationRecord observed by a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/attributeNamespace)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) attribute_namespace(): Option[JsString].
+        /**
+         * The MutationRecord read-only property **`nextSibling`** is the next sibling of an added or removed child node of the `target` of a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/nextSibling)
+         */
+        @compiler.intrinsic
+        pub next_sibling(): Option[Node].
 
-/**
- * The MutationRecord read-only property **`nextSibling`** is the next sibling of an added or removed child node of the `target` of a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/nextSibling)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) next_sibling(): Option[Node].
+        /**
+         * The MutationRecord read-only property **`oldValue`** contains the character data or attribute value of an observed node before it was changed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/oldValue)
+         */
+        @compiler.intrinsic
+        pub old_value(): Option[JsString].
 
-/**
- * The MutationRecord read-only property **`oldValue`** contains the character data or attribute value of an observed node before it was changed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/oldValue)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) old_value(): Option[JsString].
+        /**
+         * The MutationRecord read-only property **`previousSibling`** is the previous sibling of an added or removed child node of the `target` of a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/previousSibling)
+         */
+        @compiler.intrinsic
+        pub previous_sibling(): Option[Node].
 
-/**
- * The MutationRecord read-only property **`previousSibling`** is the previous sibling of an added or removed child node of the `target` of a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/previousSibling)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) previous_sibling(): Option[Node].
+        /**
+         * The MutationRecord read-only property **`removedNodes`** is a NodeList of nodes removed from a target node by a mutation observed with a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/removedNodes)
+         */
+        @compiler.intrinsic
+        pub removed_nodes(): NodeList.
 
-/**
- * The MutationRecord read-only property **`removedNodes`** is a NodeList of nodes removed from a target node by a mutation observed with a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/removedNodes)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) removed_nodes(): NodeList.
-
-/**
- * The MutationRecord read-only property **`target`** is the target (i.e., the mutated/changed node) of a mutation observed with a MutationObserver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/target)
- */
-@compiler.intrinsic
-pub (receiver: MutationRecord) target_(): Node.
+        /**
+         * The MutationRecord read-only property **`target`** is the target (i.e., the mutated/changed node) of a mutation observed with a MutationObserver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MutationRecord/target)
+         */
+        @compiler.intrinsic
+        pub target_(): Node.
+    }
+}.

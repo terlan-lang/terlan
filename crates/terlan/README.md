@@ -19,12 +19,6 @@ execution lives under `src/commands`, and reusable validation logic lives under
 - `parse_args`: argument parser into `CliState` + command verb.
 - `run_cli`: routes parsed command verbs to formal command modules and remaining
   compatibility handlers that have not yet been extracted.
-- `commands::syntax_contract::run`: maintainer/release tooling that emits the
-  validated compiler-facing syntax contract artifact JSON, or just its
-  fingerprint with `--fingerprint`. `--out <path>` writes either form to a file;
-  `--check <path>` verifies a saved artifact or fingerprint against the
-  compiler. Normal end-user compile commands do not validate the EBNF contract
-  per compile.
 - `commands::checks::run_check_stdlib` / `commands::checks::run_check_adapter`:
   static contract check commands.
 - `run_doc`, `run_doctest`: documentation and doc-test validation pipelines.

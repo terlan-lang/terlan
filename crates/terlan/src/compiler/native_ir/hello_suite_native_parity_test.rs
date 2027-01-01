@@ -29,15 +29,6 @@ pub tuple_sum(): Int -> {10, 20, 12}[0] + {10, 20, 12}[1] + {10, 20, 12}[2].\n\
 pub captured(value: Int, offset: Int): Int ->\n\
     apply(value, (item: Int) -> item + offset).\n\
 \n\
-pub recovered(divisor: Int): Int ->\n\
-    try 84 div divisor {\n\
-        result -> result\n\
-    catch\n\
-        _reason -> 5\n\
-    after\n\
-        0 -> 7\n\
-    }.\n\
-\n\
 pub classify(value: Int): Int ->\n\
     case value {\n\
         item where item < 0 -> -1;\n\
@@ -70,8 +61,6 @@ fn hello_suite_portable_families_execute_together_in_one_linked_aot_image() {
         ("tuple_sum", vec![], 42),
         ("captured", vec![40, 2], 42),
         ("captured", vec![-5, 47], 42),
-        ("recovered", vec![2], 42),
-        ("recovered", vec![0], 5),
         ("classify", vec![-1], -1),
         ("classify", vec![0], 0),
         ("classify", vec![10], 0),

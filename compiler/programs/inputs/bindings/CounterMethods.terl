@@ -1,0 +1,9 @@
+pub type Scale: Int =
+    SINGLE = 1    // Read the stored count.
+    | DOUBLE = 2. // Read twice the stored count.
+
+pub opaque type Counter {
+    impl {
+        pub twice(): Int -> value(Scale.DOUBLE).
+    }
+}.

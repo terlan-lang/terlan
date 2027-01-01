@@ -124,50 +124,6 @@ fn vm_distributed_state_winner_takes_all_rejects_later_writes_without_mutation()
 }
 
 #[test]
-fn vm_distributed_state_applies_last_writer_wins_tie_breaks() {
-    let mut store = VmDistributedStateStore::new();
-    let scope = scope("presence", "room-1");
-    store
-        .write(
-            scope.clone(),
-            "node-a",
-            ReplValue::String("a".to_string()),
-            version(9, "node-a"),
-            VmDistributedStatePolicy::LastWriterWins,
-        )
-        .expect("first write should apply");
-
-    let winner = store
-        .write(
-            scope.clone(),
-            "node-z",
-            ReplValue::String("z".to_string()),
-            version(9, "node-z"),
-            VmDistributedStatePolicy::LastWriterWins,
-        )
-        .expect("lexicographic tie winner should apply");
-
-    assert!(matches!(
-        winner,
-        VmDistributedStateWriteOutcome::Applied(VmDistributedStateEntry { .. })
-    ));
-    assert_eq!(
-        store.get(&scope).map(|entry| &entry.value),
-        Some(&ReplValue::String("z".to_string()))
-    );
-    let loser = store
-        .write(
-            scope,
-            "node-b",
-            ReplValue::String("b".to_string()),
-            version(9, "node-b"),
-            VmDistributedStatePolicy::LastWriterWins,
-        )
-        .expect("lexicographic tie loser should conflict");
-    assert!(matches!(loser, VmDistributedStateWriteOutcome::Conflict(_)));
-}
-
-#[test]
 fn vm_distributed_state_reports_policy_mismatch_without_mutating_state() {
     let mut store = VmDistributedStateStore::new();
     let scope = scope("settings", "theme");

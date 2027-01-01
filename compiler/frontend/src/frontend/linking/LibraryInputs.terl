@@ -1,8 +1,7 @@
-import frontend.linking.LibraryIndex.
-import frontend.linking.LibraryPlan.
-import frontend.linking.LibrarySnapshot.
+import frontend.linking.Declarations.{Definition}.
 import frontend.linking.Modules.{Source}.
-import frontend.linking.SourcePath.
+import frontend.linking.{LibraryIndex, LibraryPlan, LibrarySnapshot, SourcePath}.
+import frontend.syntax.Syntax.{Node}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
 
@@ -14,44 +13,91 @@ import std.core.Option.{None, Some}.
  */
 module frontend.linking.LibraryInputs.
 
+/**
+ * An appended helper changes the declaration index and extends the arena.
+ * Retain the original index and boundary only if they reproduce the entire
+ * source. Other transformations still keep the unmodified source.
+ */
+struct Authored {
+    count: Int,
+    definitions: Map[Int, List[Definition]],
+
+    impl {
+        restore(source: Source): Source ->
+            let nodes = prefix(source.doc.tree.nodes, count, []);
+            source {doc: source.doc.with_nodes(nodes), definitions: definitions}.
+    }
+}.
+
+prefix(nodes: List[Node], count: Int, result: List[Node]): List[Node] ->
+    if {
+        result.length() == count -> result;
+        _ ->
+            let _add = result.push(nodes[result.length()]);
+            prefix(nodes, count, result)
+    }.
+
 pub struct LibraryInputs {
     files_read: Int,
     probes: Int,
     #index: LibraryIndex,
     #imports: LibraryPlan,
     #files: Map[SourcePath, Source],
+    #authored: Map[SourcePath, Authored],
+    #ends: List[Int],
+    nodes: Int,
+
+    impl {
+        pub constructor(index: LibraryIndex, imports: LibraryPlan, cached: Map[SourcePath, Source],
+            original: List[Source], prepared: List[Source], files_read: Int, probes: Int) ->
+            let first = case prepared { [] -> 0; [root | _] -> root.doc.tree.nodes.length() };
+            let {files, authored, ends} = preserve(original, prepared, 1, cached, Map[SourcePath, Authored](), [first]);
+            LibraryInputs {files_read, probes, #index: index, #imports: imports, #files: files,
+                #authored: authored, #ends: ends, nodes: ends[ends.length() - 1]}.
+
+        pub resolving(completed: Int): Int ->
+            if { completed < 0 -> 0; completed >= #ends.length() -> nodes; _ -> #ends[completed] }.
+
+        pub snapshot(libraries: List[Source]): LibrarySnapshot ->
+            let {other, sources} = restore(#files, #authored, libraries, []);
+            LibrarySnapshot(index = #index, imports = #imports, other = other, sources = sources).
+    }
 }.
 
 preserve(original: List[Source], prepared: List[Source], slot: Int,
-    files: Map[SourcePath, Source]): Map[SourcePath, Source] ->
+    files: Map[SourcePath, Source], authored: Map[SourcePath, Authored], ends: List[Int])
+    : {Map[SourcePath, Source], Map[SourcePath, Authored], List[Int]} ->
     case original {
-        [] -> files;
+        [] -> {files, authored, ends};
         [raw | more] ->
             let key = SourcePath(raw.path);
+            let current = prepared[slot];
+            let count = current.doc.tree.nodes.length();
+            let before = Authored(raw.doc.tree.nodes.length(), raw.definitions);
             let _keep = if {
-                raw == prepared[slot] -> files.remove(key);
+                raw == current -> files.remove(key);
+                before.count < count and before.restore(current) == raw ->
+                    let _index = authored.put(key, before);
+                    files.remove(key);
                 _ -> files.put(key, raw)
             };
-            preserve(more, prepared, slot + 1, files)
+            let _end = ends.push(ends[slot - 1] + count);
+            preserve(more, prepared, slot + 1, files, authored, ends)
     }.
 
-pub constructor LibraryInputs {
-    (index: LibraryIndex, imports: LibraryPlan, cached: Map[SourcePath, Source],
-        original: List[Source], prepared: List[Source], files_read: Int, probes: Int): LibraryInputs ->
-        let files = preserve(original, prepared, 1, cached);
-        LibraryInputs {files_read, probes, #index: index, #imports: imports, #files: files}
-}.
+// Include the current module. Its call table can already be nearly full.
 
-restore(files: Map[SourcePath, Source], linked: List[Source], sources: List[Source]): {Map[SourcePath, Source], List[Source]} ->
+restore(files: Map[SourcePath, Source], authored: Map[SourcePath, Authored],
+    linked: List[Source], sources: List[Source]): {Map[SourcePath, Source], List[Source]} ->
     case linked {
         [] -> {files, sources};
         [source | more] ->
-            let {previous, other} = files.take(SourcePath(source.path));
-            let original = case previous { None -> source; Some(raw) -> raw };
+            let key = SourcePath(source.path);
+            let {previous, other} = files.take(key);
+            let original = case previous {
+                Some(raw) -> raw;
+                None -> case authored.get(key) { Some(before) -> before.restore(source); None -> source }
+            };
             let _add = sources.push(original);
-            restore(other, more, sources)
+            restore(other, authored, more, sources)
     }.
-
-pub (inputs: LibraryInputs) snapshot(libraries: List[Source]): LibrarySnapshot ->
-    let {other, sources} = restore(inputs.#files, libraries, []);
-    LibrarySnapshot(index = inputs.#index, imports = inputs.#imports, other = other, sources = sources).

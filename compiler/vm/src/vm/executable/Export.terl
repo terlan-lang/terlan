@@ -12,6 +12,14 @@ pub struct Export {
     address: {Int, Int},
     inputs: List[Int],
     output: Int,
+
+    impl {
+        pub valid(body: Function): Bool ->
+            name.byte_size() <= 1024 and name.contains(".") and identifier(name, 0, true)
+                and inputs.length() <= 128 and inputs.fold[Bool](true, (ok: Bool, k: Int) -> ok and scalar(k))
+                and scalar(output) and body.owner == None and body.writeback == None
+                and body.parameters.length() == inputs.length().
+    }
 }.
 
 pub scalar(kind: Int): Bool -> (kind >= 2 and kind <= 5) or kind == 7.
@@ -35,9 +43,3 @@ identifier(name: String, at: Int, first: Bool): Bool ->
             identifier(name, at + 1, false);
         _ -> false
     }.
-
-pub (item: Export) valid(body: Function): Bool ->
-    item.name.byte_size() <= 1024 and item.name.contains(".") and identifier(item.name, 0, true)
-        and item.inputs.length() <= 128 and item.inputs.fold[Bool](true, (ok: Bool, k: Int) -> ok and scalar(k))
-        and scalar(item.output) and body.owner == None and body.writeback == None
-        and body.parameters.length() == item.inputs.length().

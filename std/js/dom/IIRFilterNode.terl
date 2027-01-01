@@ -20,19 +20,21 @@ module std.js.Dom.IIRFilterNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IIRFilterNode)
  */
-pub opaque type IIRFilterNode.
-
-/**
- * The `getFrequencyResponse()` method of the IIRFilterNode interface takes the current filtering algorithm's settings and calculates the frequency response for frequencies specified in a specified array of frequencies.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IIRFilterNode/getFrequencyResponse)
- */
-@compiler.intrinsic
-pub (receiver: IIRFilterNode) get_frequency_response(
-    frequency_hz: Float32Array[ArrayBuffer],
-    mag_response: Float32Array[ArrayBuffer],
-    phase_response: Float32Array[ArrayBuffer],
-): Unit.
+pub opaque type IIRFilterNode {
+    impl {
+        /**
+         * The `getFrequencyResponse()` method of the IIRFilterNode interface takes the current filtering algorithm's settings and calculates the frequency response for frequencies specified in a specified array of frequencies.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IIRFilterNode/getFrequencyResponse)
+         */
+        @compiler.intrinsic
+        pub get_frequency_response(
+            frequency_hz: Float32Array[ArrayBuffer],
+            mag_response: Float32Array[ArrayBuffer],
+            phase_response: Float32Array[ArrayBuffer],
+        ): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

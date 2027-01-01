@@ -12,9 +12,8 @@ pub struct LexicalIndex {
     count: Int,
     scanned: Int,
     collisions: Int,
-}.
-
-pub constructor LexicalIndex {
-    (scan: Scan): LexicalIndex ->
-        LexicalIndex {symbols: scan.symbols, count: scan.count, scanned: scan.scanned, collisions: scan.collisions}
+    impl {
+        pub constructor(scan: Scan) ->
+            LexicalIndex {symbols: scan.symbols, count: scan.count, scanned: scan.scanned, collisions: scan.collisions}.
+    }
 }.

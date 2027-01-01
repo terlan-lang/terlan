@@ -12,7 +12,9 @@
  */
 module std.js.Dom.DocumentTimelineOptions.
 
-pub opaque type DocumentTimelineOptions.
-
-@compiler.intrinsic
-pub (receiver: DocumentTimelineOptions) origin_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+pub opaque type DocumentTimelineOptions {
+    impl {
+        @compiler.intrinsic
+        pub origin_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+    }
+}.

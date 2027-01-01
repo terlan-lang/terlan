@@ -1,0 +1,22 @@
+/**
+ * Typed failures for cluster snapshots and transport sessions.
+ */
+module std.vm.ClusterError.
+
+pub type ClusterError: Int =
+    IDENTITY = 1 // A profile has a blank field or a peer changed identity.
+    | FOREIGN = 2 // The snapshot belongs to another actor.
+    | INCOMPATIBLE = 3 // The cluster or runtime version differs.
+    | LIMIT = 4 // A size, timeout or retention bound is invalid.
+    | TICK = 5 // Time is negative or moved backwards.
+    | UNKNOWN = 6 // The node is absent from membership.
+    | KNOWN = 7 // A known node must restart rather than join.
+    | FENCED = 8 // The node identity is permanently excluded.
+    | TRANSITION = 9 // The node cannot make this transition.
+    | EPOCH = 10 // A peer incarnation is stale or exhausted.
+    | DISCONNECTED = 11 // The session must reconnect first.
+    | CAPABILITY = 12 // The remote does not advertise this capability.
+    | ROUTE = 13 // The frame is addressed to a different pair of nodes.
+    | FRAME = 14 // The sending session did not emit this exact frame.
+    | ACK = 15 // This message has no outstanding acknowledgement.
+    | SEQUENCE = 16. // No further message numbers are available.

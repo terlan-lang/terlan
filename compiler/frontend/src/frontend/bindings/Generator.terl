@@ -1,0 +1,296 @@
+import frontend.bindings.CAbi.{Contract, contract}.
+import frontend.bindings.CppAbi.
+import frontend.bindings.Declarations.{Declaration, comment, index, member, resolve, rows, text}.
+import frontend.bindings.Extensions.{Extensions, indent, prepare}.
+import frontend.bindings.Parameters.{declared, overloaded, suffix}.
+import frontend.bindings.rust.{Crate, Package}.
+import frontend.formatting.ImportSet.{ImportSet, upper}.
+import frontend.linking.Modules.{read}.
+import frontend.packages.Manifest.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{String, Unit}.
+import std.data.json.JsonNode.{JsonArray, JsonNode}.
+import std.data.json.Parser.
+import std.io.File.
+import std.io.File.{TextWritePlan}.
+import vm.executable.NativeImport.{NativeImport, identifier_name, signature, valid}.
+import vm.runtime.NativeGrant.
+
+/**
+ * Each operation supplies one declaration and one authorization row.
+ * The package remains responsible for building and granting its adapter.
+ */
+module frontend.bindings.Generator.
+
+struct Output {
+    extensions: Extensions,
+    abi: Option[Contract],
+    cpp: Option[CppAbi.Contract],
+    lines: List[{String, String}],
+    files: List[TextWritePlan] = [],
+    released: Set[String] = Set[String](),
+
+    impl {
+        parameters(owner: String, method: Bool, args: List[JsonNode], params: Parameters): Option[Parameters] ->
+            case args {
+                [] -> Some(params);
+                [node | more] -> when {
+                    Some(name) <- text(node, "name");
+                    true <- identifier_name(name) and not upper(name) and not params.names.contains(name);
+                    Some(ty) <- text(node, "ty");
+                    Some(ref) <- resolve(extensions.types, owner, ty, params.imports);
+                    Some(default_value) <- suffix(node, ty);
+                    false <- method and params.inputs.is_empty() and ref.receiver and default_value != ""
+                } else { _ -> None };
+                let names = params.names;
+                let inputs = params.inputs;
+                let printed = params.printed;
+                let label = name + ": " + ref.local + default_value;
+                let receiver = if {
+                    method and inputs.is_empty() and ref.receiver -> Some(ref.local);
+                    _ -> (printed.push(label); params.receiver)
+                };
+                let _input = inputs.push(ref.wire);
+                let _name = names.add(name);
+                parameters(owner, method, more, Parameters(ref.imports, names, inputs, printed, receiver))
+            }.
+
+        functions(owner: String, items: List[JsonNode], source: Source): Result[{Source, Output}, String] ->
+            case items {
+                [] -> Ok({source, Output {extensions, abi, cpp, lines, files, released}});
+                [node | more] -> when {
+                    Some(name) <- text(node, "name");
+                    Some(operation) <- text(node, "operation")
+                } else { _ -> Err("Missing native operation in " + owner) };
+                when {
+                    true <- identifier_name(name) and not upper(name);
+                    Some(role) <- text(node, "role");
+                    Some(resource) <- text(node, "resource");
+                    Some(JsonArray(args)) <- member(node, "args");
+                    true <- args.length() <= 128;
+                    Some(params) <- parameters(owner, not source.overloads.contains(name) and role != "free_function", args, Parameters(source.imports));
+                    Some(ty) <- text(node, "returns");
+                    Some(result) <- resolve(extensions.types, owner, ty, params.imports);
+                    fallible <- resource == "nullable_handle" and cpp != None;
+                    call <- NativeImport(owner, name, params.receiver != None, operation, params.inputs, result.wire, fallible);
+                    imports <- if {
+                        fallible -> result.imports.add("std.core", "Error", "").add("std.core.Result", "Result", "");
+                        _ -> result.imports
+                    };
+                    key <- String.join([name | params.inputs], " ");
+                    false <- source.members.contains(key);
+                    Some(access) <- case abi {
+                        Some(c) -> c.access(node, call, role, resource);
+                        None -> case cpp {
+                            Some(info) where fallible or resource == "mutable_handle" -> info.access(node, call, role, resource);
+                            _ -> mode(role, resource)
+                        }
+                    };
+                    true <- call.valid() and imports.conflicts.is_empty()
+                } else { _ -> Err("Invalid native signature for " + owner + "." + name + " (" + operation + ")") };
+                let returns = if { fallible -> "Result[" + result.local + ", Error]"; _ -> result.local };
+                let body = String.concat([comment(node), "@compiler.native {", operation, "}\npub ",
+                    name, "(", String.join(params.printed, ", "), "): ", returns, "."]);
+                let declarations = source.declarations;
+                let members = source.members;
+                let entries = lines;
+                let methods = source.methods;
+                let _decl = case params.receiver {
+                    None -> declarations.push(body);
+                    Some(target) ->
+                        let prior = case methods.get(target) { Some(items) -> items; _ -> [] };
+                        let _method = prior.push(body);
+                        methods.put(target, prior)
+                };
+                let _key = members.add(key);
+                let cleanup = released;
+                let _release = case {access, params.inputs} {
+                    {"release", [handle]} -> cleanup.add(handle);
+                    _ -> Unit
+                };
+                let _row = entries.push({call.signature(), access});
+                (Output {extensions, abi, cpp, files, lines: entries, released: cleanup}).functions(owner, more, Source(source.overloads, imports, declarations, members, methods))
+            }.
+
+        modules(root: String, items: List[JsonNode]): Result[Output, String] ->
+            case items {
+                [] -> Ok(Output {extensions, abi, cpp, lines, files, released});
+                [node | more] -> when {
+                    Some(owner) <- text(node, "module");
+                    Some(declared_types) <- rows(node, "types");
+                    Some(calls) <- rows(node, "functions");
+                    Some(imports) <- rows(node, "imports");
+                    Some(initial) <- declared(imports, ImportSet());
+                    Some(families) <- overloaded(calls, Set[{String, Int}](), Set[String]())
+                } else { _ -> Err("Invalid binding module") };
+                when {
+                    Ok({source, next}) <- functions(owner, calls, Source(families, initial))
+                } else { Err(issue) };
+                let declared = [source.declaration(name, entry) | item <- declared_types, Some(name) <- [text(item, "name")],
+                    Some(entry) <- [extensions.types.get(owner + "." + name)], not extensions.supplied(owner, name)];
+                let rendered = source.imports.render("\n");
+                let prefix = if { rendered == "" -> ""; _ -> rendered + "\n\n" };
+                let contents = String.concat([prefix, comment(node), "module ", owner, ".\n\n",
+                    String.join(declared.concat(source.declarations), "\n\n"), "\n", extensions.body(owner, source.methods)]);
+                let path = root + "/src/" + owner.replace(".", "/") + ".terl";
+                when { Ok(_) <- read(path, contents, defaults()) } else {
+                    _ -> Err("Invalid generated declaration in " + owner)
+                };
+                let emitted = next.files;
+                let _entry = emitted.push(TextWritePlan(path, contents));
+                (next {files: emitted}).modules(root, more)
+            }.
+    }
+}.
+
+struct Source {
+    overloads: Set[String],
+    imports: ImportSet = ImportSet(),
+    declarations: List[String] = [],
+    members: Set[String] = Set[String](),
+    methods: Map[String, List[String]] = Map[String, List[String]](),
+
+    impl {
+        declaration(name: String, entry: Declaration): String ->
+            when { Some(rows) <- methods.get(name) } else { _ -> entry.source };
+            let header = entry.source.utf8_slice(0, entry.source.byte_size() - 1);
+            header + " {\n    impl {\n" + indent(rows) + "\n    }\n}.".
+    }
+}.
+
+struct Parameters {
+    imports: ImportSet,
+    names: Set[String] = Set[String](),
+    inputs: List[String] = [],
+    printed: List[String] = [],
+    receiver: Option[String] = None,
+}.
+
+mode(role: String, resource: String): Option[String] ->
+    case {role, resource} {
+        {"dispose", "dispose_handle"} -> Some("release");
+        {"constructor", "opaque_handle"} -> Some("own");
+        {"owned_value_projection", "value"} -> Some("value");
+        {"immutable_method", "borrowed_handle"} -> Some("value");
+        {kind, result} where kind == "immutable_method" or kind == "free_function" -> case result {
+            "value" -> Some("value");
+            "opaque_handle" -> Some("own");
+            _ -> None
+        };
+        _ -> None
+    }.
+
+metadata(root: String, namespace: String, crate: String): Option[TextWritePlan] ->
+    let path = root + "/terlan.toml";
+    let helper = "TERLAN_" + namespace.uppercase() + "_NATIVE_BOUNDARY_HELPER_PATH";
+    let body = String.concat(["[package]\nname = \"", crate, "\"\nversion = \"0.0.0\"\nnamespace = \"", namespace,
+        "\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n\n[native.rust]\ncrate = \"", crate,
+        "\"\npath = \"native/rust\"\nhelper = \"native-boundary-helper\"\nhelper_env = \"", helper, "\"\n"]);
+    when { Ok(_) <- Manifest.parse(path, body) } else { _ -> None };
+    Some(TextWritePlan(path, body)).
+
+before(a: {String, String}, b: {String, String}): Bool ->
+    let {left, _} = a;
+    let {right, _} = b;
+    left < right.
+
+pub generate(input: String, root: String): Result[List[TextWritePlan], String] ->
+    project(input, root, "", false).
+
+pub project(input: String, root: String, path: String, c: Bool): Result[List[TextWritePlan], String] ->
+    let schema = if { c -> "terlan.c-abi.binding.v1"; _ -> "terlan.cpp.binding.v1" };
+    let adapter = if { c -> "c-abi"; _ -> "cxx" };
+    when {
+        true <- root != "" and not root.contains("\u0000") and input.byte_size() <= 8388608;
+        Ok(parsed) <- Parser(536870912, 2097152).parse(input);
+        Some(doc) <- parsed.value;
+        true <- text(doc, "schema") == Some(schema);
+        Some(package) <- member(doc, "package");
+        true <- text(package, "adapter") == Some(adapter);
+        Some(namespace) <- text(package, "namespace");
+        true <- identifier_name(namespace) and not upper(namespace);
+        Some(crate) <- text(package, "crate_name");
+        true <- identifier_name(crate.replace("-", "_"));
+        Some(package_file) <- metadata(root, namespace, crate);
+        Some(items) <- rows(doc, "modules");
+        true <- items.length() > 0 and items.length() <= 256;
+        Some(types) <- index(c, namespace, items, Set[String](), Map[String, Declaration]())
+    } else { _ -> Err("Invalid " + adapter + " binding manifest or type declaration") };
+    let calls = [call | group <- items, Some(entries) <- [rows(group, "functions")], call <- entries];
+    let nullable = [op | call <- calls, text(call, "resource") == Some("nullable_handle"), Some(op) <- [text(call, "operation")]];
+    let checked = not c and (CppAbi.has_policy(doc) or not nullable.is_empty()
+        or calls.fold(false, (found, call) -> found or text(call, "resource") == Some("mutable_handle")));
+    let cpp = if { checked -> CppAbi.contract(doc, items, not nullable.is_empty()); _ -> None };
+    when { true <- not checked or cpp != None } else {
+        _ -> Err("Invalid C++ null failure policy or resource contract")
+    };
+    when {
+        Ok(extensions) <- prepare(package, path, items, types);
+        Ok(abi) <- if {
+            c -> case contract(doc, namespace, items) {
+                Ok(value) -> Ok(Some(value));
+                Err(issue) -> Err(issue)
+            };
+            _ -> Ok(None)
+        };
+        Ok(output) <- Output(extensions, abi, cpp, []).modules(root, items)
+    } else { Err(issue) };
+    when {
+        true <- case abi {
+            Some(info) -> info.cleanup.fold(true, (ok, pair) ->
+                let {handle, _} = pair;
+                ok and output.released.contains(handle));
+            None -> case cpp { Some(info) -> info.disposed(output.released); None -> true }
+        }
+    } else { _ -> Err("Missing native disposal operation") };
+    let entries = if { c -> output.lines.sorted_by(before); _ -> output.lines };
+    let lines = [access + " " + key | {key, access} <- entries];
+    let policy = case cpp { Some(info) where not nullable.is_empty() -> info.policy; _ -> None };
+    let errors = case policy { Some(info) -> info.catalog(); None -> "" };
+    let manifest = "terlan.native.v1 " + namespace + "\n" + errors + String.join(lines, "\n") + "\n";
+    when { true <- NativeGrant.valid_catalog(manifest) } else {
+        _ -> Err("Invalid native ownership or conflicting operation signatures")
+    };
+    let files = output.files;
+    let _package = files.push(package_file);
+    let _catalog = files.push(TextWritePlan(root + "/native/terlan-vm.catalog", manifest));
+    let _adapter = case policy {
+        Some(info) -> files.push(TextWritePlan(root + "/native/rust/src/null_failure.rs", info.adapter(nullable)));
+        None -> Unit
+    };
+    Ok(files).
+
+pub run(args: List[String]): Result[Unit, String] ->
+    when { ["native", "--crate", spec, "--out", root] <- args } else { _ -> manifest(args) };
+    when { Ok(request) <- Crate.parse(spec) } else { Err(issue) };
+    when {
+        true <- root != "" and not root.contains("\u0000");
+        Some(package_file) <- metadata(root, request.namespace(), "terlan-" + request.name + "-native")
+    } else { _ -> Err("Invalid Rust package destination or name") };
+    when { Ok(files) <- Package.resolve(request, root, (command) -> command.run()) } else { Err(issue) };
+    when { true <- files.length() > 2 } else {
+        _ -> when { Ok(_) <- publish(files, root) } else { Err(issue) };
+        Err("No supported Rust calls. See " + root + "/bindings/skipped-symbols.json")
+    };
+    publish([package_file | files], root).
+
+manifest(args: List[String]): Result[Unit, String] ->
+    when {
+        [kind, "--manifest", path, "--out", root] <- args;
+        true <- kind == "cpp" or kind == "c";
+        true <- path != "" and root != ""
+    } else { _ -> Err("Use terlc bind native --crate NAME[@VERSION] --out DIRECTORY or bind (c|cpp) --manifest FILE --out DIRECTORY") };
+    when { Ok(input) <- File.read_text_bounded(path, 8388608) } else {
+        Err(error) -> Err("Cannot read " + path + " (" + error.message + ")")
+    };
+    when { Ok(files) <- project(input, root, path, kind == "c") } else { Err(issue) };
+    publish(files, root).
+
+publish(files: List[TextWritePlan], root: String): Result[Unit, String] ->
+    case File.write_text_many(files) {
+        Ok(_) -> Ok(Unit);
+        Err(error) -> Err("Cannot publish new bindings at " + root + " (" + error.message + ")")
+    }.

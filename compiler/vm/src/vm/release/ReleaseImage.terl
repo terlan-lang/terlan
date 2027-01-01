@@ -1,0 +1,140 @@
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Assembler.{little}.
+import vm.backend.amd64.Emitter.
+import vm.backend.amd64.Emitter.{Emission}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.{Function, Instruction}.
+import vm.image.ImageDecoder.
+import vm.runtime.Launch.
+
+/**
+ * A release probe is an ordinary native executable followed by a canonical
+ * descriptor and the checked VM image. The final length and magic locate
+ * the VM image. Admission regenerates the entire file from that image.
+ */
+module vm.release.ReleaseImage.
+
+pub struct ReleaseImage {
+    bytes: Bytes,
+    metadata: Json,
+    support: Json,
+
+    impl {
+        pub matches(expected: Json): Bool ->
+            when {
+                Ok(identity) <- metadata.stringify();
+                Ok(requested) <- expected.stringify()
+            } else { _ -> false };
+            requested == identity.
+    }
+}.
+
+pub target(): String -> "x86_64-unknown-linux-gnu".
+
+pub path(): String -> "runtime/release-self-test.tvm".
+
+/** Limit packaged code to the collection, task and timer probe. */
+permitted(code: Iterator[{Int, Instruction}]): Bool ->
+    case code.next() {
+        None -> true;
+        Some(Step({_, item}, more)) -> case item.intrinsic() {
+            None -> permitted(more);
+            Some(binding) ->
+                let op = binding.operation;
+                (op == Primitive.LIST_ITEMS or op == Primitive.LIST_SIZE or op == Primitive.LIST_INDEX
+                    or op == Primitive.LIST_APPEND or op == Primitive.STRING_SIZE
+                    or op == Primitive.PROCESS_TIMER or op == Primitive.PROCESS_SLEEP
+                    or op == Primitive.TASK_SPAWN or op == Primitive.TASK_OBSERVE) and permitted(more)
+        }
+    }.
+
+records(state: Emission, functions: Iterator[{{Int, Int}, Function}], rows: Json): Option[Json] ->
+    case functions.next() {
+        None -> Some(rows);
+        Some(Step({address, body}, more)) ->
+            when {
+                true <- body.owner != None or permitted(body.code.iterator());
+                Some(offset) <- state.function_offset(address);
+                Some(root) <- body.code.get(body.result);
+                true <- root.stop > root.start
+            } else { _ -> None };
+            let {origin, id} = address;
+            let row = Json.array().push(Json.int(offset)).push(Json.int(origin)).push(Json.int(id))
+                .push(Json.int(root.start)).push(Json.int(root.stop));
+            records(state, more, rows.push(row))
+    }.
+
+offsets(values: List[Int], out: Json): Json ->
+    case values {
+        [] -> out;
+        [id | more] -> offsets(more, out.push(Json.int(id)))
+    }.
+
+pub prepare(data: Bytes): Option[ReleaseImage] ->
+    when {
+        true <- data.length() <= 65536;
+        Some({program, false}) <- ImageDecoder.decode(data);
+        [entry] <- program.entries;
+        true <- entry.name == "main" and program.functions.size() >= 2;
+        Some(start) <- Emitter.begin(program, OutputTarget.LINUX_X86_64);
+        Some(done) <- start.advance(program.functions.size());
+        Some(rows) <- records(done, program.functions.iterator(), Json.array());
+        returns <- done.timer_returns();
+        false <- returns.is_empty();
+        Some(native) <- done.finish();
+        Ok(output) <- program.run_entry(entry, Launch([], profile = true));
+        true <- output.passed_test() and output.profile.last.count > 0 and output.profile.last.cause == "timer"
+    } else { _ -> None };
+    let continuations = offsets(returns, Json.array());
+    let image_hash = Hash.sha256_bytes(data);
+    let descriptor = Json.object()
+        .put("path", Json.string(path()))
+        .put("entry", Json.string(entry.name))
+        .put("target_triple", Json.string(target()))
+        .put("object_format", Json.string("elf"))
+        .put("architecture", Json.string("x86_64"))
+        .put("operating_system", Json.string("linux"))
+        .put("calling_convention", Json.string("system_v"))
+        .put("image_sha256", Json.string(image_hash))
+        .put("continuation_ids", continuations)
+        .put("native_debug_record_count", Json.int(program.functions.size()))
+        .put("native_debug_records", rows);
+    when { Ok(text) <- descriptor.stringify() } else { _ -> None };
+    let footer = Bytes.from_list(little(data.length(), 4)).concat(Bytes.from_utf8("TREL"));
+    let bytes = native.concat(Bytes.from_utf8(text)).concat(data).concat(footer);
+    let digest = Hash.sha256(text);
+    let checksum = Hash.sha256_bytes(bytes);
+    let metadata = descriptor.put("descriptor_digest", Json.string(digest)).put("sha256", Json.string(checksum));
+    // Project only stable counters from the completed launch. Never copy
+    // arbitrary manifest fields, paths, code or timing samples into a report.
+    let support = Json.object()
+        .put("schema", Json.string("terlan.vm.native-support-bundle.v2"))
+        .put("image_sha256", Json.string(image_hash))
+        .put("descriptor_digest", Json.string(digest))
+        .put("sha256", Json.string(checksum))
+        .put("continuation_ids", continuations)
+        .put("native_debug_records", rows)
+        .put("steps", Json.int(output.steps))
+        .put("resumes", Json.int(output.profile.resumes))
+        .put("handoffs", Json.int(output.profile.last.count))
+        .put("last_handoff", Json.string(output.profile.last.cause));
+    Some(ReleaseImage(bytes, metadata, support)).
+
+/** Never execute native bytes selected by a manifest or a caller-supplied path. */
+pub admit(bytes: Bytes): Option[ReleaseImage] ->
+    let end = bytes.length() - 8;
+    when {
+        true <- end > 0 and bytes.slice(end + 4, 4) == Bytes.from_utf8("TREL");
+        size <- bytes.read_uint_le(end * 8, 32);
+        true <- size > 0 and size < end and size <= 65536;
+        Some(actual) <- prepare(bytes.slice(end - size, size));
+        true <- actual.bytes == bytes
+    } else { _ -> None };
+    Some(actual).

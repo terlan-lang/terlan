@@ -1,0 +1,113 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.{Task, Unit}.
+import std.vm.Process.{PeerDown}.
+import std.vm.{Message, Process}.
+
+module actors.Scheduling.
+
+send_turns(owner: Process[Int], tag: Int, left: Int): Unit ->
+    if {
+        left == 0 -> Unit;
+        _ ->
+            _ <- owner.send(Message.wrap[Int](tag));
+            send_turns(owner, tag, left - 1)
+    }.
+
+pub spawn_9660(): Unit ->
+    let owner = Process.receive[Process[Int]]().unwrap();
+    _ <- Process.priority().schedule();
+    send_turns(owner, 1, 60).
+
+pub spawn_9661(): Unit ->
+    let owner = Process.receive[Process[Int]]().unwrap();
+    _ <- Process.normal().schedule();
+    send_turns(owner, 2, 40).
+
+pub spawn_9662(): Unit ->
+    let owner = Process.receive[Process[Int]]().unwrap();
+    _ <- Process.background().schedule();
+    send_turns(owner, 3, 20).
+
+next_turn(): Int -> Process.receive[Int]().unwrap().
+
+cycles(left: Int): Bool ->
+    left == 0 or (next_turn() == 1 and next_turn() == 1 and next_turn() == 2
+        and next_turn() == 1 and next_turn() == 2 and next_turn() == 3 and cycles(left - 1)).
+
+synchronized_turns(skip: Int, remaining: Int): Bool ->
+    if {
+        remaining == 0 -> false;
+        next_turn() == 3 and skip <= 0 -> cycles(5);
+        _ -> synchronized_turns(skip - 1, remaining - 1)
+    }.
+
+@test
+pub sustained_pressure_preserves_the_six_turn_cycle(): Bool ->
+    let high = Process.entry[Process[Int]](9660).spawn();
+    let normal = Process.entry[Process[Int]](9661).spawn();
+    let low = Process.entry[Process[Int]](9662).spawn();
+    let owner = Message.wrap[Process[Int]](Process.current[Int]());
+    _ <- high.send(owner);
+    _ <- normal.send(owner);
+    _ <- low.send(owner);
+    // Keep the receiver out of the rotation while all three senders run.
+    _ <- Process.timer(250).sleep();
+    synchronized_turns(24, 30).
+
+@test
+pub a_task_can_reclassify_and_resume_its_owner(): Bool ->
+    let owner = Process.current[Int]();
+    _ <- Process.priority().schedule();
+    let work = Task.spawn(() ->
+        _ <- Process.background().schedule();
+        _ <- owner.send(Message.wrap[Int](37));
+        Process.current[Int]() == owner);
+    let answer = work.result();
+    _ <- Process.normal().schedule();
+    answer == Ok(true) and next_turn() == 37.
+
+pub spawn_9663(): Unit ->
+    let owner = Process.receive[Process[Int]]().unwrap();
+    _ <- Process.priority().schedule();
+    _ <- Process.background().schedule();
+    _ <- owner.send(Message.wrap[Int](42));
+    _ <- Process.timer(100).sleep();
+    owner.send(Message.wrap[Int](99)).
+
+@test
+pub cancellation_removes_reclassified_sleepers(): Bool ->
+    let child = Process.entry[Process[Int]](9663).spawn();
+    let watch = child.monitor();
+    _ <- child.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    when { 42 <- next_turn() } else { _ -> false };
+    _ <- child.cancel();
+    _ <- Process.timer(200).sleep();
+    case watch.receive_reply[Int](32, (_n: Int) -> true) {
+        Err(PeerDown) -> true;
+        _ -> false
+    }.
+
+pub spawn_9664(): Unit ->
+    let owner = Process.receive[Process[Int]]().unwrap();
+    _ <- Process.yield_now();
+    owner.send(Message.wrap[Int](1)).
+
+// Keep a managed value live across the switch. With no voluntary
+// yield the owner's message must arrive before the peer's reply.
+turn_order(give_way: Bool): List[Int] ->
+    let owner = Process.current[Int]();
+    let peer = Process.entry[Process[Int]](9664).spawn();
+    let saved = [73, 2];
+    _ <- peer.send(Message.wrap[Process[Int]](owner));
+    _ <- if { give_way -> Process.yield_now(); _ -> Unit };
+    _ <- owner.send(Message.wrap[Int](saved[0]));
+    [next_turn(), next_turn()].
+
+@test
+pub voluntary_yield_preserves_state_and_resumes_after_peer(): Bool ->
+    turn_order(false) == [73, 1] and turn_order(true) == [1, 73].
+
+/** Exercise both owner and task scheduling through a single saved entry. */
+pub main(): Bool ->
+    cancellation_removes_reclassified_sleepers() and a_task_can_reclassify_and_resume_its_owner().

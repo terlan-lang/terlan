@@ -1,0 +1,37 @@
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Migration events and failure diagnostics use the same phase names.
+ */
+module std.vm.MigrationPhase.
+
+pub type MigrationPhase: Int =
+    REQUESTED = 1 // Endpoints and sequence have been reserved.
+    | SNAPSHOTTING = 2 // The source is preparing its state.
+    | TRANSFERRING = 3 // The snapshot is ready for transfer.
+    | RESUMING = 4. // Both snapshot and pending messages are ready.
+
+pub parse(name: String): Option[MigrationPhase] ->
+    case name {
+        "requested" -> Some(MigrationPhase.REQUESTED);
+        "snapshotting" -> Some(MigrationPhase.SNAPSHOTTING);
+        "transferring" -> Some(MigrationPhase.TRANSFERRING);
+        "resuming" -> Some(MigrationPhase.RESUMING);
+        _ -> None
+    }.
+
+pub (phase: MigrationPhase) label(): String ->
+    case phase {
+        MigrationPhase.REQUESTED -> "requested";
+        MigrationPhase.SNAPSHOTTING -> "snapshotting";
+        MigrationPhase.TRANSFERRING -> "transferring";
+        MigrationPhase.RESUMING -> "resuming"
+    }.
+
+pub (phase: MigrationPhase) successor(): Option[MigrationPhase] ->
+    case phase {
+        MigrationPhase.REQUESTED -> Some(MigrationPhase.SNAPSHOTTING);
+        MigrationPhase.SNAPSHOTTING -> Some(MigrationPhase.TRANSFERRING);
+        MigrationPhase.TRANSFERRING -> Some(MigrationPhase.RESUMING);
+        MigrationPhase.RESUMING -> None
+    }.

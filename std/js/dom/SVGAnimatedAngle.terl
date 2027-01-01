@@ -19,20 +19,22 @@ module std.js.Dom.SVGAnimatedAngle.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle)
  */
-pub opaque type SVGAnimatedAngle.
+pub opaque type SVGAnimatedAngle {
+    impl {
+        /**
+         * The **`animVal`** read-only property of the SVGAnimatedAngle interface represents the current animated value of the associated `<angle>` on an SVG element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/animVal)
+         */
+        @compiler.intrinsic
+        pub anim_val(): SVGAngle.
 
-/**
- * The **`animVal`** read-only property of the SVGAnimatedAngle interface represents the current animated value of the associated `<angle>` on an SVG element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/animVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedAngle) anim_val(): SVGAngle.
-
-/**
- * The **`baseVal`** read-only property of the SVGAnimatedAngle interface represents the base (non-animated) value of the associated `<angle>` on an SVG element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/baseVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedAngle) base_val(): SVGAngle.
+        /**
+         * The **`baseVal`** read-only property of the SVGAnimatedAngle interface represents the base (non-animated) value of the associated `<angle>` on an SVG element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/baseVal)
+         */
+        @compiler.intrinsic
+        pub base_val(): SVGAngle.
+    }
+}.

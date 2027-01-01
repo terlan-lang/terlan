@@ -1,10 +1,8 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Supervisor.{OneForOne, RestForOne, RestartStrategy}.
-import vm.runtime.Child.
-import vm.runtime.ListRoot.
-import vm.runtime.ManagedChild.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, ListValue, RuntimeValue, StringValue, tuple}.
+import vm.runtime.{Child, ManagedChild, ManagedList}.
 
 /**
  * One named tree belongs to exactly one actor. Stopped declarations
@@ -18,51 +16,68 @@ pub struct Supervision {
     running: Bool = true,
     incidents: Int = 0,
     children: Map[Int, ManagedChild] = Map[Int, ManagedChild](),
-    #history: ListRoot = ListRoot(),
+    #history: ManagedList[RuntimeValue] = ManagedList[RuntimeValue](),
+
+    impl {
+        pub find(child: Child): Option[ManagedChild] ->
+            when {
+                true <- policy == child.policy;
+                Some(item) <- children.get(child.id);
+                true <- item.child.declaration == child.declaration
+            } else { _ -> None };
+            Some(item).
+
+        pub snapshot(): RuntimeValue ->
+            let rows = children.entries().fold[ManagedList[RuntimeValue]](ManagedList[RuntimeValue](),
+                (root: ManagedList[RuntimeValue], pair: {Int, ManagedChild}) ->
+                    let {_, item} = pair;
+                    root.appended(item.snapshot()));
+            tuple([BoolValue(running), ListValue(rows), ListValue(#history)]).
+
+        pub live(): List[Int] ->
+            children.entries().fold[List[Int]]([], (pids: List[Int], pair: {Int, ManagedChild}) ->
+                let {_, item} = pair;
+                if { item.running -> [item.pid | pids]; _ -> pids }).
+
+        /**
+         * Rest-for-one orders siblings by the declared order with the child ID
+         * as a stable tie breaker. One-for-one selects exactly one identity.
+         */
+        pub selected(origin: Child, candidate: ManagedChild): Bool ->
+            let other = candidate.child;
+            candidate.running and if {
+                strategy == OneForOne -> origin.id == other.id;
+                strategy == RestForOne and other.order == origin.order -> other.id >= origin.id;
+                _ -> strategy.selects_child(origin.order, other.order)
+            }.
+
+        pub save(item: ManagedChild): Supervision ->
+            let updated = children;
+            let _saved = updated.put(item.child.id, item);
+            Supervision {policy, strategy, running, incidents, children: updated, #history}.
+
+        pub record(item: ManagedChild, old: Int, replacement: Int, reason: String,
+            outcome: String, delay: Int): Supervision ->
+            let row = tuple([IntValue(item.child.id), IntValue(old), IntValue(replacement), IntValue(item.count),
+                StringValue(reason), StringValue(outcome), IntValue(delay)]);
+            Supervision {policy, strategy, running, incidents, children, #history: #history.appended(row)}.
+
+        pub prepare(origin: Child, failed: Bool, reason: String): Group ->
+            let initial = Supervision {policy, strategy, running, incidents, children, #history};
+            children.entries().fold[Group]({initial, [], []}, (state: Group, pair: {Int, ManagedChild}) ->
+                let {next, cleanup, pending} = state;
+                let {_, item} = pair;
+                if {
+                    running and not selected(origin, item) -> state;
+                    not item.running and item.reason == None -> state;
+                    _ ->
+                        let replace = running and item.restart.should_restart(failed);
+                        let retired = item {running: false, reason: if { replace -> Some(reason); _ -> None }};
+                        let scheduled = if { replace -> ordered(retired, pending, []); _ -> pending };
+                        {next.save(retired), [item.pid | cleanup], scheduled}
+                }).
+    }
 }.
-
-pub (tree: Supervision) save(item: ManagedChild): Supervision ->
-    let children = tree.children;
-    let _saved = children.put(item.child.id, item);
-    tree {children}.
-
-pub (tree: Supervision) find(child: Child): Option[ManagedChild] ->
-    when {
-        true <- tree.policy == child.policy;
-        Some(item) <- tree.children.get(child.id);
-        true <- item.child.declaration == child.declaration
-    } else { _ -> None };
-    Some(item).
-
-pub (tree: Supervision) record(item: ManagedChild, old: Int, replacement: Int, reason: String,
-    outcome: String, delay: Int): Supervision ->
-    let row = tuple([IntValue(item.child.id), IntValue(old), IntValue(replacement), IntValue(item.count),
-        StringValue(reason), StringValue(outcome), IntValue(delay)]);
-    tree {#history: tree.#history.appended(row)}.
-
-pub (tree: Supervision) snapshot(): RuntimeValue ->
-    let rows = tree.children.entries().fold[ListRoot](ListRoot(),
-        (root: ListRoot, pair: {Int, ManagedChild}) ->
-            let {_, item} = pair;
-            root.appended(item.snapshot()));
-    tuple([BoolValue(tree.running), ListValue(rows), ListValue(tree.#history)]).
-
-pub (tree: Supervision) live(): List[Int] ->
-    tree.children.entries().fold[List[Int]]([], (pids: List[Int], pair: {Int, ManagedChild}) ->
-        let {_, item} = pair;
-        if { item.running -> [item.pid | pids]; _ -> pids }).
-
-/**
- * Rest-for-one orders siblings by the declared order with the child ID
- * as a stable tie breaker. One-for-one selects exactly one identity.
- */
-pub (tree: Supervision) selected(origin: Child, candidate: ManagedChild): Bool ->
-    let other = candidate.child;
-    candidate.running and if {
-        tree.strategy == OneForOne -> origin.id == other.id;
-        tree.strategy == RestForOne and other.order == origin.order -> other.id >= origin.id;
-        _ -> tree.strategy.selects_child(origin.order, other.order)
-    }.
 
 /**
  * Only selected siblings participate in ordering. The common one-for-one
@@ -78,17 +93,3 @@ ordered(item: ManagedChild, rest: List[ManagedChild], before: List[ManagedChild]
     }.
 
 type Group = {Supervision, List[Int], List[ManagedChild]}.
-
-pub (tree: Supervision) prepare(origin: Child, failed: Bool, reason: String): Group ->
-    tree.children.entries().fold[Group]({tree, [], []}, (state: Group, pair: {Int, ManagedChild}) ->
-        let {next, cleanup, pending} = state;
-        let {_, item} = pair;
-        if {
-            tree.running and not tree.selected(origin, item) -> state;
-            not item.running and item.reason == None -> state;
-            _ ->
-                let replace = tree.running and item.restart.should_restart(failed);
-                let retired = item {running: false, reason: if { replace -> Some(reason); _ -> None }};
-                let scheduled = if { replace -> ordered(retired, pending, []); _ -> pending };
-                {next.save(retired), [item.pid | cleanup], scheduled}
-        }).

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.WebAssembly.GlobalDescriptor.
 
-pub opaque type GlobalDescriptor[T].
+pub opaque type GlobalDescriptor[T] {
+    impl {
+        @compiler.intrinsic
+        pub mutable(): std.core.Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: GlobalDescriptor[T]) mutable(): std.core.Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: GlobalDescriptor[T]) value(): T.
+        @compiler.intrinsic
+        pub value(): T.
+    }
+}.

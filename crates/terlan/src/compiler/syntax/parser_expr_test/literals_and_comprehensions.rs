@@ -375,116 +375,6 @@ pub(super) fn formal_binary_segments_are_rejected_in_source_syntax() {
     assert!(error.message.contains("Vm binary literal syntax"));
 }
 
-/// Verifies process-message receive syntax is not canonical Terlan source.
-///
-/// Inputs:
-/// - A source expression using the removed `receive { ... }` shape.
-///
-/// Output:
-/// - Test passes when expression parsing rejects the source.
-///
-/// Transformation:
-/// - Parses the removed VM-shaped syntax through the normal expression
-///   parser and confirms it does not produce a Terlan expression node.
-///
-/// Verifies process-message receive syntax is not canonical Terlan source.
-///
-/// Inputs:
-/// - A source expression using the removed `receive { ... }` shape.
-///
-/// Output:
-/// - Test passes when expression parsing rejects the source.
-///
-/// Transformation:
-/// - Parses the removed VM-shaped syntax through the normal expression
-///   parser and confirms it does not produce a Terlan expression node.
-#[test]
-pub(super) fn formal_receive_expr_is_not_canonical_source_syntax() {
-    let err = parse_terlan_expr(
-        r#"
-        receive {
-            value -> value
-        }
-        "#,
-    )
-    .expect_err("receive expression syntax must be rejected");
-
-    assert!(err.message.contains("unexpected token") || err.message.contains("expected"));
-}
-
-#[test]
-pub(super) fn formal_try_expr_parses_of_and_catch_clauses() {
-    let expr = parse_terlan_expr(
-        r#"
-        try risky() {
-            {Atom["ok"], value} -> value
-        catch
-            Atom["error"] -> 0
-        }
-        "#,
-    )
-    .expect("parse try expression");
-
-    let Expr::Try {
-        of_clauses,
-        catch_clauses,
-        ..
-    } = &expr
-    else {
-        panic!("expected try expression");
-    };
-    assert_eq!(of_clauses.len(), 1);
-    assert_eq!(catch_clauses.len(), 1);
-}
-
-#[test]
-pub(super) fn formal_try_expr_parses_after_clause() {
-    let expr = parse_terlan_expr(
-        r#"
-        try risky() {
-            after
-            0 -> cleanup()
-        }
-        "#,
-    )
-    .expect("parse try after expression");
-
-    let Expr::Try { after_clause, .. } = &expr else {
-        panic!("expected try expression");
-    };
-    let after_clause = after_clause.as_ref().expect("expected try after clause");
-    assert!(matches!(after_clause.trigger.as_ref(), Expr::Int(0)));
-    assert!(matches!(
-        after_clause.body.as_ref(),
-        Expr::Call { remote: None, .. }
-    ));
-}
-
-/// Verifies guarded clauses in keyword expressions.
-///
-/// Inputs:
-/// - A module containing guarded `case` and `try` clauses.
-///
-/// Output:
-/// - Test passes when each keyword expression preserves a guard expression
-///   on its first clause.
-///
-/// Transformation:
-/// - Parses a module through the generated LALRPOP parser, locates the
-///   function bodies, and inspects the keyword-expression clause guards.
-///
-/// Verifies guarded clauses in keyword expressions.
-///
-/// Inputs:
-/// - A module containing guarded `case` and `try` clauses.
-///
-/// Output:
-/// - Test passes when each keyword expression preserves a guard expression
-///   on its first clause.
-///
-/// Transformation:
-/// - Parses a module through the generated LALRPOP parser, locates the
-///   function bodies, and inspects the keyword-expression clause guards.
 #[test]
 pub(super) fn formal_keyword_exprs_preserve_clause_guards() {
     let module = parse_module(
@@ -495,15 +385,6 @@ pub(super) fn formal_keyword_exprs_preserve_clause_guards() {
           case value {
             n where n > 0 -> n;
             _ -> 0
-          }.
-
-        guarded_try(): Int ->
-          try risky() {
-            value where value > 0 -> value;
-            _ -> 0
-          catch
-            reason where reason != Atom["fatal"] -> 0;
-            _ -> -1
           }.
         "#,
     )
@@ -516,20 +397,6 @@ pub(super) fn formal_keyword_exprs_preserve_clause_guards() {
         panic!("expected case expression");
     };
     assert!(clauses[0].guard.is_some());
-
-    let Decl::Function(try_function) = &module.declarations[1] else {
-        panic!("expected try function");
-    };
-    let Expr::Try {
-        of_clauses,
-        catch_clauses,
-        ..
-    } = &try_function.clauses[0].body
-    else {
-        panic!("expected try expression");
-    };
-    assert!(of_clauses[0].guard.is_some());
-    assert!(catch_clauses[0].guard.is_some());
 }
 
 /// Verifies legacy `when` guard spelling is rejected.
@@ -563,41 +430,6 @@ pub(super) fn formal_keyword_exprs_reject_when_clause_guards() {
         "unexpected diagnostic: {:?}",
         err
     );
-}
-
-/// Verifies quote and unquote participate in formal keyword-expression
-/// coverage.
-///
-/// Inputs:
-/// - A source expression using `quote unquote(value)`.
-///
-/// Output:
-/// - Test passes when parsing preserves `Expr::Quote(Expr::Unquote(_))`.
-///
-/// Transformation:
-/// - Parses one expression through the generated LALRPOP parser and checks
-///   the exact nested keyword-expression parse tree shape.
-///
-/// Verifies quote and unquote participate in formal keyword-expression
-/// coverage.
-///
-/// Inputs:
-/// - A source expression using `quote unquote(value)`.
-///
-/// Output:
-/// - Test passes when parsing preserves `Expr::Quote(Expr::Unquote(_))`.
-///
-/// Transformation:
-/// - Parses one expression through the generated LALRPOP parser and checks
-///   the exact nested keyword-expression parse tree shape.
-#[test]
-pub(super) fn formal_quote_unquote_exprs_parse_as_keyword_expressions() {
-    let expr = parse_terlan_expr("quote unquote(value)").expect("parse quote/unquote");
-
-    let Expr::Quote(inner) = expr else {
-        panic!("expected quote expression");
-    };
-    assert!(matches!(inner.as_ref(), Expr::Unquote(_)));
 }
 
 /// Verifies receiver method-call suffixes parse before field suffixes.

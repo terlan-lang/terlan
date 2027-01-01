@@ -12,10 +12,12 @@
  */
 module std.js.Dom.CanvasCompositing.
 
-pub opaque type CanvasCompositing.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/globalAlpha)
- */
-@compiler.intrinsic
-pub (receiver: CanvasCompositing) global_alpha(): std.js.Number.JsNumber.
+pub opaque type CanvasCompositing {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/globalAlpha)
+         */
+        @compiler.intrinsic
+        pub global_alpha(): std.js.Number.JsNumber.
+    }
+}.

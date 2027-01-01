@@ -6,7 +6,7 @@ import std.io.{Console, Directory, File}.
 import std.vcs.Git.
 
 /**
- * Runs the production two-owner graph with a real Cargo fixture and composer.
+ * Two-owner recovery with an interruptible profile and real composer.
  * Hosted/sanitizer documents are admission fixtures, not certified CI evidence.
  */
 module release_promotion.PreparationLocalReportsTest.

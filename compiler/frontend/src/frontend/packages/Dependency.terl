@@ -1,0 +1,41 @@
+import frontend.packages.{GitPin, Paths, Reader}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+
+module frontend.packages.Dependency.
+
+pub type Local(alias: String, path: String).
+pub type Pinned(pin: GitPin).
+pub type Dependency = Local | Pinned.
+
+pair(r: Reader, i: Int): Option[{String, String, Int}] ->
+    when {
+        Ok({key, end}) <- r.key(i);
+        Ok(at) <- r.expect(end, 61);
+        Ok({value, stop}) <- r.string(at)
+    } else { _ -> None };
+    Some({key, value, stop}).
+
+pub parse(r: Reader, alias: String, i: Int): Option[{Dependency, Int}] ->
+    when {
+        Ok(start) <- r.expect(i, 123);
+        Some({key, value, stop}) <- pair(r, start)
+    } else { _ -> None };
+    if {
+        key == "path" and Paths.relative(value) ->
+            when { Ok(next) <- r.expect(stop, 125) } else { _ -> None };
+            Some({Local(alias, value), next});
+        _ ->
+            when {
+                Ok(second) <- r.expect(stop, 44);
+                Some({other, item, end}) <- pair(r, second);
+                Ok(next) <- r.expect(end, 125);
+                Some(pin) <- case {key, other} {
+                    {"git", "rev"} -> Some(GitPin(alias, value, item));
+                    {"rev", "git"} -> Some(GitPin(alias, item, value));
+                    _ -> None
+                };
+                true <- pin.valid()
+            } else { _ -> None };
+            Some({Pinned(pin), next})
+    }.

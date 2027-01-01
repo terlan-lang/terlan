@@ -1,14 +1,13 @@
 import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import vm.executable.AtomName.
-import vm.runtime.Closure.
-import vm.runtime.ListRoot.
-import vm.runtime.OrderedIndex.
-import vm.runtime.PackedBits.
-import vm.runtime.ValueFields.
+import vm.runtime.{Closure, ManagedList, OrderedIndex, PackedBits}.
 
 /**
  * Preserve the value discriminator across calls and local bindings.
+ * Composite values own a positional field list directly. The enclosing
+ * value retains its identity independently of any shared child slots.
  */
 module vm.runtime.RuntimeValue.
 
@@ -19,32 +18,42 @@ pub type BoolValue(value: Bool).
 pub type StringValue(value: String).
 pub type BytesValue(value: Bytes).
 pub type BitsValue(value: PackedBits).
-pub type VariantValue(tag: {Int, Int}, payload: ValueFields).
-pub type TupleValue(payload: ValueFields).
-pub type ListValue(root: ListRoot).
-pub type StructuralValue(payload: ValueFields).
-pub type RecordValue(tag: {Int, Int}, payload: ValueFields).
+pub type VariantValue(tag: {Int, Int}, payload: List[RuntimeValue]).
+pub type TupleValue(payload: List[RuntimeValue]).
+pub type ListValue(root: ManagedList[RuntimeValue]).
+pub type StructuralValue(payload: List[RuntimeValue]).
+pub type RecordValue(tag: {Int, Int}, payload: List[RuntimeValue]).
 pub type SetValue(data: OrderedIndex).
 pub type MapValue(data: OrderedIndex).
 pub type ClosureValue(value: Closure).
 pub type JsonHandle(slot: Int).
-pub type TaskHandle(slot: Int).
+/** Only a live actor's package worker can issue or resolve this key. */
+pub type NativeHandle(owner: Int, slot: Int).
+pub type TaskHandle(owner: Int, slot: Int).
 pub type MonitorHandle(owner: Int, reference: Int).
 pub type ChannelKey(layout: List[Int]).
 pub type ProcessHandle(actor: Int, channel: List[Int]).
 pub type EntryHandle(address: {Int, Int}, channel: List[Int]).
-pub type RuntimeValue = EntryHandle | ProcessHandle | ChannelKey | MonitorHandle | TaskHandle | JsonHandle | AtomValue | ClosureValue | IntValue | FloatValue | BoolValue | StringValue | VariantValue | TupleValue | ListValue | RecordValue | StructuralValue | MapValue | SetValue | BytesValue | BitsValue.
+pub type RuntimeValue = EntryHandle | ProcessHandle | ChannelKey | MonitorHandle | TaskHandle | NativeHandle | JsonHandle | AtomValue | ClosureValue | IntValue | FloatValue | BoolValue | StringValue | VariantValue | TupleValue | ListValue | RecordValue | StructuralValue | MapValue | SetValue | BytesValue | BitsValue.
 
 pub symbol(name: AtomName): RuntimeValue -> AtomValue(name).
 
-pub tuple(items: List[RuntimeValue]): RuntimeValue -> TupleValue(ValueFields(items)).
+pub tuple(items: List[RuntimeValue]): RuntimeValue -> TupleValue(items).
 
-pub tagged(tag: {Int, Int}, values: List[RuntimeValue]): RuntimeValue -> VariantValue(tag, ValueFields(values)).
+pub tagged(tag: {Int, Int}, values: List[RuntimeValue]): RuntimeValue -> VariantValue(tag, values).
+
+/**
+ * Enum constants carry exactly one scalar. Reject empty and multi-field
+ * variants before interpreting their payload as a literal.
+ */
+pub single_field(fields: List[RuntimeValue]): Option[RuntimeValue] ->
+    case fields { [value] -> Some(value); _ -> None }.
 
 pub describe(value: RuntimeValue): String ->
     case value {
+        NativeHandle(_, _) -> "native resource";
         JsonHandle(_) -> "Json";
-        TaskHandle(_) -> "Task";
+        TaskHandle(_, _) -> "Task";
         MonitorHandle(_, _) -> "Monitor";
         EntryHandle(_, _) -> "Entry";
         ProcessHandle(_, _) -> "Process";
@@ -59,9 +68,9 @@ pub describe(value: RuntimeValue): String ->
         BitsValue(data) -> "bits of " + data.width.to_string();
         VariantValue({origin, id}, _) -> "variant(${origin},${id})";
         RecordValue({origin, id}, _) -> "record(${origin},${id})";
-        StructuralValue(data) -> "record(fields=${data.fields.length()})";
-        TupleValue(data) -> "tuple of " + data.fields.length().to_string();
-        SetValue(data) -> "set of " + data.entries.size().to_string();
-        MapValue(data) -> "map of " + data.entries.size().to_string();
+        StructuralValue(data) -> "record(fields=${data.length()})";
+        TupleValue(data) -> "tuple of " + data.length().to_string();
+        SetValue(data) -> "set of " + data.size().to_string();
+        MapValue(data) -> "map of " + data.size().to_string();
         ListValue(data) -> "list of " + data.length().to_string()
     }.

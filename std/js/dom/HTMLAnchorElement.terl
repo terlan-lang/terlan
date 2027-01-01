@@ -21,120 +21,122 @@ module std.js.Dom.HTMLAnchorElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement)
  */
-pub opaque type HTMLAnchorElement.
+pub opaque type HTMLAnchorElement {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub charset(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) charset(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub coords(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) coords(): JsString.
+        /**
+         * The **`HTMLAnchorElement.download`** property is a string indicating that the linked resource is intended to be downloaded rather than displayed in the browser.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/download)
+         */
+        @compiler.intrinsic
+        pub download(): JsString.
 
-/**
- * The **`HTMLAnchorElement.download`** property is a string indicating that the linked resource is intended to be downloaded rather than displayed in the browser.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/download)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) download(): JsString.
+        /**
+         * The **`hreflang`** property of the HTMLAnchorElement interface is a string that is the language of the linked resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/hreflang)
+         */
+        @compiler.intrinsic
+        pub hreflang(): JsString.
 
-/**
- * The **`hreflang`** property of the HTMLAnchorElement interface is a string that is the language of the linked resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/hreflang)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) hreflang(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) name(): JsString.
+        /**
+         * The **`ping`** property of the HTMLAnchorElement interface is a space-separated list of URLs.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/ping)
+         */
+        @compiler.intrinsic
+        pub ping(): JsString.
 
-/**
- * The **`ping`** property of the HTMLAnchorElement interface is a space-separated list of URLs.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/ping)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) ping(): JsString.
+        /**
+         * The **`HTMLAnchorElement.referrerPolicy`** property reflect the HTML `referrerpolicy` attribute of the A string; one of the following: - `no-referrer` - : The Referer header will be omitted entirely.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/referrerPolicy)
+         */
+        @compiler.intrinsic
+        pub referrer_policy(): JsString.
 
-/**
- * The **`HTMLAnchorElement.referrerPolicy`** property reflect the HTML `referrerpolicy` attribute of the A string; one of the following: - `no-referrer` - : The Referer header will be omitted entirely.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/referrerPolicy)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) referrer_policy(): JsString.
+        /**
+         * The **`HTMLAnchorElement.rel`** property reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/rel)
+         */
+        @compiler.intrinsic
+        pub rel(): JsString.
 
-/**
- * The **`HTMLAnchorElement.rel`** property reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/rel)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) rel(): JsString.
+        /**
+         * The **`HTMLAnchorElement.relList`** read-only property reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/relList)
+         */
+        @compiler.intrinsic
+        pub rel_list(): std.js.Dom.DOMTokenList.
 
-/**
- * The **`HTMLAnchorElement.relList`** read-only property reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/relList)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) rel_list(): std.js.Dom.DOMTokenList.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub rev(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) rev(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub shape(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) shape(): JsString.
+        /**
+         * The **`target`** property of the HTMLAnchorElement interface is a string that indicates where to display the linked resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/target)
+         */
+        @compiler.intrinsic
+        pub target_(): JsString.
 
-/**
- * The **`target`** property of the HTMLAnchorElement interface is a string that indicates where to display the linked resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/target)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) target_(): JsString.
+        /**
+         * The **`text`** property of the HTMLAnchorElement represents the text inside the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/text)
+         */
+        @compiler.intrinsic
+        pub text(): JsString.
 
-/**
- * The **`text`** property of the HTMLAnchorElement represents the text inside the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/text)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) text(): JsString.
+        /**
+         * The **`type`** property of the HTMLAnchorElement interface is a string that indicates the MIME type of the linked resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/type)
+         */
+        @compiler.intrinsic
+        pub type_(): JsString.
 
-/**
- * The **`type`** property of the HTMLAnchorElement interface is a string that indicates the MIME type of the linked resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/type)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) type_(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLAnchorElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

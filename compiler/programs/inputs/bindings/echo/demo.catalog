@@ -1,0 +1,7 @@
+terlan.native.v1 demo
+error rejected
+value demo.Api echo function demo.echo value Int Int
+value demo.Api flag function demo.flag value Bool Bool
+value demo.Api label function demo.label value String String
+value demo.Api weight function demo.weight value Float Float
+value demo.Api packet function demo.packet value Bytes Bytes

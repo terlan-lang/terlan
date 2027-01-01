@@ -1,42 +1,23 @@
 # Terlan Grammar Notes
 
-`TERLAN_SYNTAX_SPEC.ebnf` is the only authored compiler syntax grammar.
-`terlan-generated-parser` generates LALRPOP input from it during the Cargo build,
-then compiles the generated recognizer. No handwritten LALRPOP grammar, alternate
-production parser, retry parser, or grammar synchronization marker remains.
+[TERLAN_SYNTAX_SPEC.ebnf](TERLAN_SYNTAX_SPEC.ebnf) describes the source
+syntax. These notes explain contextual rules and give examples.
 
-The EBNF compiler, parser generator, generated recognizer, shared lexer,
-source adapter, and semantic lowering live in separate crates. Scanner and
-lowering edits reuse the generated recognizer; grammar generation is rebuilt
-when its grammar or generator inputs change. Generated Rust and LALRPOP files
-live only under Cargo's build output directory.
-
-Source, metadata, expression, pattern, and type entries share one generated
-automaton. The source adapter supplies internal entry markers defined by the
-EBNF; users cannot select an entry through source text. Fragment results retain
-their original rule roots and lexical byte spans. Synthetic EOF errors are
-normalized before diagnostics so trailing trivia still points to source end.
-
-Fixed parser regression fixtures preserve independently captured ASTs, errors,
-headers, token labels, and byte spans from the migration. They are expectations,
-not a second grammar. The `generated-parser-contract-check` and
-`syntax-parser-check` Make targets exercise generation and compiler integration.
-
-This README owns the explanatory material: source conventions, semantic notes,
-examples, and design rationale.
+The self-hosted compiler uses a handwritten
+[parser](../../compiler/frontend/src/frontend/parsing/Parser.terl).
+For example, it reads a short constructor's signature and supplies the
+declared owner as its result type. A signature followed by a period
+uses the same [pattern clauses](../../compiler/frontend/src/frontend/parsing/FunctionClauses.terl)
+as a function. Changing the EBNF alone does not change this compiler.
 
 ## Contract And Contextual Rules
 
-The EBNF and the contextual restrictions documented here define canonical
-source syntax. The production recognizer is the generated LALRPOP parser;
-validation and AST lowering follow recognition. Tree-sitter is an editor
-grammar with recovery support, not a second compiler validator. A disagreement
-with this contract is a specification or implementation bug to resolve with
-tests, not an alternative language definition.
+`SyntaxSpec` consumes the complete input. `EOF` marks the end of the input
+after any trailing whitespace and comments.
 
-`SyntaxSpec` consumes the complete input. `EOF` is an end-of-input condition,
-not a source token; trailing whitespace and comments are permitted.
-
+- A single underscore can separate digits in each part of a decimal
+  literal. For example, `1_000.0_5e-0_1` is valid. Consecutive or trailing
+  separators are errors.
 - A comprehension starts with a generator: `[x | x <- xs, x > 0]`.
   `[head | tail]` is list construction. A filter cannot precede the first
   generator, and a comma-separated sequence of filters alone is invalid.
@@ -44,6 +25,12 @@ not a source token; trailing whitespace and comments are permitted.
   `f(value = 2, 1)` is rejected during lowering. The compact `CallArgList`
   production intentionally leaves this ordering to contextual validation.
 - Module calls use dotted imported namespaces, such as `Console.println(value)`.
+- A module constant can take its type from the initializer, as in
+  `const FIELDS = Columns().` An annotation can supply type arguments
+  that the initializer leaves open. Earlier constants are visible to
+  later initializers in the same module. An unannotated uppercase name
+  bound to a string literal still denotes that exact external value in
+  type and expression positions.
 - `TypeName`, `TypeVar`, `ConstName`, and `ConstructorAtom` name semantic roles
   of the same lexical `UpperIdent` class. Resolution determines their meaning.
 - `AppliedTypeRef` denotes nominal type application. `TraitImplRef` additionally
@@ -58,60 +45,54 @@ not a source token; trailing whitespace and comments are permitted.
   parameters, and declaration-head constraints currently do not. Universal trailing
   commas would require a coordinated language change, not an EBNF-only edit.
 - Callable parameters may name a trait directly, such as
-  `(router: Router) filter(filter: RequestFilter): Router`. Named trait
-  arguments preserve shared concrete types. Declare type parameters and their
-  bounds together in square brackets. For example, `keep[T: Show + Equal, U]`
-  declares two parameters and requires both traits on `T`. An explicit
-  application such as `run[M: Strategy[M, State], State]` keeps the supplied
-  trait arguments in order. Functions, receiver methods, trait methods,
+  `(router: Router) filter(filter: RequestFilter): Router`. Each such
+  parameter has its own implicit receiver type. Name that type when it
+  also appears elsewhere in the signature, as in
+  `keep[T: Show + Equal](value: T): T`. Declare type parameters and their
+  bounds together in square brackets. Given `trait Strategy[M, State]`
+  with receiver `M`, write `run[M: Strategy[State], State]`. Only the
+  independent arguments appear in the bound, in declaration order.
+  Functions, receiver methods, trait methods,
   implementations, interfaces and scripts all use the same syntax. Separate
   constraint lists and angle brackets in a callable head are syntax errors.
 - Ordinary expression assignment targets indexed locations. Plain `x = y`
   is not general expression assignment; script bindings and named arguments
   have separate rules. `mut` receiver behavior is described under Methods.
 
-The EBNF contract tests check production structure and reachability. Parser
-regressions check acceptance, rejection, and AST classification; the Tree-sitter
-corpus checks editor trees. Production recognition executes the EBNF through the generated LALRPOP parser;
-the independent test recognizer and fixed AST fixtures provide separate checks.
+The self-hosted [signature tests](../../compiler/frontend/tests/frontend/parsing/FunctionSignatureTest.terl)
+check clause names and arity. The [initializer tests](../../compiler/frontend/tests/frontend/runtime/InitializerTest.terl)
+exercise argument labels, pattern matching and result types through execution.
+The Tree-sitter corpus checks editor trees separately.
 
 ## Shared Syntax Conformance Corpus
 
 [`syntax_conformance.json`](fixtures/contract/syntax_conformance.json) maps each
-named case to an EBNF production, independent EBNF acceptance, compiler acceptance
-or rejection, and a compact AST shape for accepted input. Contextual rejections
-can also pin a diagnostic.
+named case to an EBNF production, expected compiler and editor outcomes,
+and a compact syntax tree for accepted input. Contextual rejections can
+also pin a diagnostic.
 The source examples and exact editor trees live in
 [`syntax_contract.txt`](../../tree-sitter-terlan/test/corpus/syntax_contract.txt).
-The Rust conformance test reads that same file; there are no copied compiler
-fixtures to synchronize. Manifest schema 2 requires an `ebnf` outcome for every
-case and a `contextual` explanation whenever grammar and compiler acceptance
-differ. For example, the EBNF accepts positional arguments after named ones;
-the documented static syntactic constraint rejects them.
-
-The test-only reference recognizer lowers the EBNF contract into productions
-and uses an Earley chart to check complete `SyntaxSpec` membership. It shares
-the EBNF reader, but does not call Terlan's lexer, parser, or AST lowering.
-Identifier, binding, and number patterns come from the EBNF and match whole
-lexemes. An independent scanner implements the quoted-string predicate,
-including nested strings and comments in interpolation islands.
-Its independent lexical boundary policy handles global reserved
-words, longest punctuation, whitespace, line comments, and block comments.
-Reserved words must be kept consistent with the language's lexical policy;
-contextual keywords remain available as identifiers.
+Run `make syntax-contract-check` to test the editor and handwritten parser.
+The editor supplies each example to a temporary Terlan test, which compares
+the parsed tree with the expected shape or checks the first diagnostic code.
+The generator checks that each production exists in the EBNF. The
+`ebnf` field documents how the production reads. The generator requires
+a `contextual` explanation wherever that reading differs from the compiler
+expectation. For example, the argument list production permits a positional
+argument after a named one. The handwritten parser rejects that ordering.
 
 Tree-sitter checks every expected tree, including `ERROR` and `MISSING` nodes
 for recovery cases. The manifest distinguishes editor recovery from ordinary
 acceptance and requires a reason whenever editor and compiler acceptance differ.
-It currently records the editor's permissive named-argument ordering, type
-list trailing commas, and spacing before custom raw blocks. These are visible
-conformance differences, not compiler
-syntax extensions. All examples are syntax tests; names and declared return
-types need not form a well-typed program.
+The editor permits different named-argument ordering and type list trailing
+commas. The `raw-spaced` example tests a record update. The editor
+reads `markup {body}` as a raw block while the handwritten parser reads a
+record update. These examples test syntax. Names and declared return types
+need not form a well-typed program.
 
-Run `make syntax-contract-check` for the combined gate. The compiler cases also
-run in the ordinary Rust suite and `syntax-parser-check`; editor cases
-run through `npm run check:cli` in `tree-sitter-terlan`.
+Run `make frontend-syntax-check` to test the handwritten lexer, syntax
+tree, parser, annotation handling and formatter with the rebuilt compiler.
+Run `npm run check:cli` in `tree-sitter-terlan` for the editor corpus.
 
 Changes to accepted syntax or tree interpretation must update the relevant
 production or contextual rule and its positive/negative examples in the same
@@ -119,18 +100,10 @@ change. Review editor tree updates before accepting them. Do not change an
 expected rejection merely to make a parser regression pass. New editor gaps
 require an explicit reason in the manifest. Renamed or missing rules, duplicate
 case IDs, unlisted source cases, missing AST expectations, unexplained divergence,
-and EBNF/compiler/editor outcome drift fail the gate.
+and differences from the expected compiler or editor outcomes fail the gate.
 
-This corpus covers the initial high-risk rules rather than the whole language.
-The reference recognizer is a bounded test oracle, not the production parser.
-It supports the EOF, quoted-string, string-character, balanced raw-text, and SQL payload
-predicates used by these cases. Character classes and unknown predicates are
-not implemented. If an otherwise unsuccessful recognition encounters an
-unsupported predicate, it reports an error instead of treating the input as
-rejected. State-budget and
-input-size exhaustion also fail the test. This corpus does not establish
-whole-language equivalence, embedded-language validation, or AST semantics for
-the EBNF. Extend the corpus and lexical/predicate coverage together.
+The corpus covers selected syntax and recovery cases. It does not execute
+the EBNF or establish equivalence across the whole language.
 
 ## String interpolation
 
@@ -367,11 +340,47 @@ stale entry fails verification. Update the source and regenerate the bundle
 when its public contract changes. Use an opaque type when callers must go
 through a constructor to establish an invariant.
 
-An explicit constructor's declared result is an ordinary `TypeExpr`; it is not
-restricted to the type named by the constructor declaration. Checked
-construction can therefore return `Option[T]` or `Result[T, E]`, while an
-infallible constructor can return `T`. This is a type-level capability, not a
-compiler-owned validation annotation or a required standard-library trait.
+### Explicit constructors
+
+Use `->` for a single body. The result is the named type with its declared
+type parameters. The constructor supplies the public argument labels even
+when a private helper uses different names.
+
+```terlan
+pub struct Warehouse {depot: String, label: String}.
+
+struct Inputs {}.
+const INPUTS = Inputs {}.
+
+(inputs: Inputs) prepare(key: String, name: String): Warehouse ->
+    Warehouse {depot: key, label: name}.
+
+pub constructor Warehouse(depot: String, label: String) ->
+    INPUTS.prepare(depot, label).
+```
+
+Calling `Warehouse(label = "Central", depot = "main")` passes `"main"`
+to `key` and `"Central"` to `name`. Callers cannot use `key` or `name`
+as constructor labels.
+
+For several cases of the same signature, end the signature with a period
+and follow it with pattern clauses. For example, replace the constructor
+above with this one to use the depot name when the label is empty.
+
+```terlan
+pub constructor Warehouse(depot: String, label: String).
+Warehouse(key, "") -> Warehouse {depot: key, label: key};
+Warehouse(key, name) -> Warehouse {depot: key, label: name}.
+```
+
+`Warehouse(label = "", depot = "main")` binds the arguments in signature
+order before matching. The first clause sets both fields to `"main"`.
+Clauses are tried in source order and may use a `where` guard. Declare a
+separate signature for a different argument count.
+
+Use the braced form for an explicit result type. Each clause declares
+its own result, so checked construction can return `Option[T]` or
+`Result[T, E]`.
 
 ### Named tuple constructors
 
@@ -403,7 +412,6 @@ Use a bodyless typed declaration to select a native implementation:
 ```terlan
 module std.vm.DistributedState.
 
-@target.vm {process_mailbox: true}
 @compiler.native
 pub version(sequence: Int, node_id: String): Version.
 ```
@@ -441,10 +449,34 @@ field order, followed by any named arguments. A named argument overrides
 the field default. Fields without defaults are required. An importer cannot
 supply private fields.
 
-A default may read an earlier field using `self.name` or `self.#name` for
-a private field. It sees the supplied value when the caller overrides that
-field. The initializer runs once even if multiple defaults read it. Local
-record literals inside explicit constructors also fill omitted fields.
+A default may read an earlier field directly by name, using `name` for a
+public field or `#name` for a private field. It sees the supplied value when
+the caller overrides that field. The initializer runs once even if multiple
+defaults read it. Local record literals inside explicit constructors also
+fill omitted fields.
+
+A struct bound makes trait methods available in field defaults. Here
+`value` is the receiver of `print()`.
+
+```terlan
+trait Printable[T] { (value: T) print(): String. }.
+struct Text { s: String }.
+impl Printable for Text { (value: Text) print(): String -> value.s. }.
+
+struct Description[T: Printable] {
+    value: T,
+    text: String = value.print(),
+}.
+```
+
+`Description(Text("North")).text` evaluates to `"North"`. Passing
+`text = "South"` skips the default. The type of `value` must still
+implement `Printable`.
+
+In `Point {x, y}`, the local names supply the fields of the same name.
+Given an existing point `p`, use `let next = p {x, y: 7}` to create a copy
+with a new `x` and `y`. The original `p` keeps both values. The space before
+the brace distinguishes a record update from a custom raw block.
 
 ```terlan
 pub struct Page {
@@ -462,10 +494,10 @@ value. Declaring `FirstPage` leaves the field constructor for `Page` in
 place, even though its result type is `Page`.
 
 A same-named constructor replaces the entire implicit overload set and
-controls its own parameter defaults. A private one prevents importers from
-calling the field constructor, including through a renamed import.
-Raw struct literals such as `Page {number: 1}` are confined to the defining
-module. A public factory can still call the private constructor.
+controls its own parameter defaults. This includes a constructor in the
+struct's `impl` block. In either form, only the defining module can use
+a raw struct literal to create that type. A renamed import has the same
+restriction. A public factory can still call a private constructor.
 
 ```terlan
 pub struct Ticket {
@@ -494,6 +526,22 @@ dispatch, or true inheritance.
 Local inclusion chains expand every ancestor regardless of declaration order,
 preserving field defaults and visibility. Cycles and inherited field conflicts
 are errors; an invalid inclusion graph is rejected before expansion is published.
+
+A concrete struct can give an inherited private field a default using
+`#name = expression`. The field must be required and come from exactly one
+included struct in the same module. The compiler checks the expression
+against the inherited type after substituting type arguments. The field
+keeps its original position and remains private.
+
+```terlan
+struct Values[T] { #state: T, value: T = #state }.
+pub struct Counter includes Values[Int] { #state = 0 }.
+```
+
+Here `Counter().value` is zero. A string default fails the type check even
+if the program never constructs a `Counter`. With multiple included structs,
+only one may declare `#state`. Two declarations conflict even if both use
+`Int`. New fields and public fields still require explicit type annotations.
 
 Method conflicts are errors unless an override rule
 is later introduced. Traits are not included with `includes`; trait conformance
@@ -651,9 +699,11 @@ and named arguments.
 Typed SQL uses the `SqlRawBlock` / `SqlRawText` lexical mode. SQL single and
 double quotes (including doubled quote escapes), case-sensitive dollar-quoted
 strings, `--` line comments, and nested `/* ... */` comments shield braces and
-`${...}` from Terlan parsing. Dollar tags are empty or ASCII identifiers; a
-dollar quote cannot start immediately after an alphanumeric character, `_`, or
-`$`. Unterminated quoted regions, comments, or payloads are rejected. The shared
+`${...}` from Terlan parsing. Dollar tags are empty or ASCII identifiers.
+A dollar quote cannot start immediately after a Unicode letter or number,
+`_`, or `$`. For example, the check mark in `✓$tag$` allows a quote to
+start, while the letter in `名$tag$` keeps the suffix in the identifier.
+Unterminated quoted regions, comments, or payloads are rejected. The shared
 corpus checks these boundaries, including Unicode and adjacent dollar tokens.
 
 During lowering, each `${...}` outside SQL quoted text or comments must contain a
@@ -689,25 +739,35 @@ staged behind kind checking and trait-resolution support.
 
 ## Structural Implications
 
-The implication arrow is accepted only as generic-parameter shorthand for a
-closed structural field requirement:
+Use `=>` to require public fields on a generic parameter.
 
 ```terlan
 pub display_name[T => {name: String}](value: T): String ->
     value.name.
 ```
 
-Implication targets must contain at least one named field. `=>` is not a runtime
-operator, conversion, field decorator, or ordinary type-expression relation.
-The parser, formatter, EBNF, and editor grammar preserve this form. Callable
-typechecking grants only the declared fields inside the generic body, validates
-local and imported closed struct shapes at call sites, recursively validates
-nested shapes, permits constrained generic callers to forward stronger
-evidence, and applies the same rules to generic receiver methods. Missing,
-incompatible, private, or dynamic evidence fails closed with
-`unproven_implication`; field access outside the active shape reports
-`implication_scope_error`. Implications do not create runtime wrappers or
-symbols.
+An implementation can also bind a parameter directly in its trait arguments.
+Here `Viewer` supplies the receiver and `T` describes the argument.
+
+```terlan
+pub struct Viewer {}.
+
+pub trait Show[C, T] {
+    (viewer: C) show(value: T): String.
+}.
+
+pub impl Show[T => {name: String}] for Viewer {
+    (viewer: Viewer) show(value: T): String -> value.name.
+}.
+```
+
+The compiler checks the requirement even if the body never reads the
+field. Generic callers can forward a stronger requirement, and the fields
+can appear in any order. Missing, private or incompatible fields produce
+`lower.generic`. Accessing a field outside the declared shape produces
+`lower.type`. A structural requirement needs at least one named field.
+The arrow is restricted to binders and cannot appear in runtime expressions
+or nested type arguments.
 
 ## Varargs
 
@@ -791,16 +851,35 @@ to later bindings and the final expression, but not to the shared fallback:
 when {
     Ok(user) <- Users.find(id);
     Ok(account) <- Accounts.find(user.account_id)
-} else {
-    Err(reason) -> Err(reason)
-};
+} else { Err(reason) };
 Ok(account).
 ```
 
+A forwarded variant such as `Err(reason)` means `Err(reason) -> Err(reason)`.
+It matches the failed input, binds the payload, and constructs the variant
+in the result type. The success type can change. Every matching clause must
+agree on the type of each captured name. Use an explicit arrow to transform
+the payload, add a guard, or match a nested pattern.
+
+A single local name in the entire `else` block means `_ -> name`. The name
+must already be in scope before the `when`. For example, an empty list
+returns the current accumulator. A nonempty list continues the recursion.
+
+```terlan
+sum(values: List[Int], total: Int): Int ->
+    when { [head | tail] <- values } else { total };
+    sum(tail, total + head).
+```
+
+The `else` block must supply a fallback. The wildcard `_` discards a
+value, so it needs an explicit body such as `_ -> 0`. A trailing semicolon
+after the last arm is optional.
+
 ## If Expressions
 
-Ordinary `if` expressions are clause-based. Grouped refutable `when` is the
-distinct form described above and uses `else` for its shared fallback.
+An `if` expression requires at least one clause. A `case` expression can
+have an empty arm list at parse time. The type checker still checks
+exhaustiveness against the subject type.
 
 ```terlan
 if {

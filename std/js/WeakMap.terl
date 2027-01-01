@@ -12,30 +12,32 @@
  */
 module std.js.WeakMap.
 
-pub opaque type WeakMap[K, V].
+pub opaque type WeakMap[K, V] {
+    impl {
+        /**
+         * Removes the specified element from the WeakMap.
+         * @returns true if the element was successfully removed, or false if it was not present.
+         */
+        @compiler.intrinsic
+        pub delete(key: K): Bool.
 
-/**
- * Removes the specified element from the WeakMap.
- * @returns true if the element was successfully removed, or false if it was not present.
- */
-@compiler.intrinsic
-pub (receiver: WeakMap[K, V]) delete(key: K): Bool.
+        /**
+         * @returns a specified element.
+         */
+        @compiler.intrinsic
+        pub get(key: K): std.core.Option[V].
 
-/**
- * @returns a specified element.
- */
-@compiler.intrinsic
-pub (receiver: WeakMap[K, V]) get(key: K): std.core.Option[V].
+        /**
+         * @returns a boolean indicating whether an element with the specified key exists or not.
+         */
+        @compiler.intrinsic
+        pub has(key: K): Bool.
 
-/**
- * @returns a boolean indicating whether an element with the specified key exists or not.
- */
-@compiler.intrinsic
-pub (receiver: WeakMap[K, V]) has(key: K): Bool.
-
-/**
- * Adds a new element with a specified key and value.
- * @param key Must be an object or symbol.
- */
-@compiler.intrinsic
-pub (receiver: WeakMap[K, V]) set(key: K, value: V): WeakMap[K, V].
+        /**
+         * Adds a new element with a specified key and value.
+         * @param key Must be an object or symbol.
+         */
+        @compiler.intrinsic
+        pub set(key: K, value: V): WeakMap[K, V].
+    }
+}.

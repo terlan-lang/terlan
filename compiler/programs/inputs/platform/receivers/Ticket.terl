@@ -1,0 +1,9 @@
+module std.receivers.Ticket.
+
+pub opaque type Ticket[T] = T.
+
+pub issue[T](value: T): Ticket[T] -> Ticket(value).
+
+pub (ticket: Ticket[T]) min(other: T): T -> ticket.
+
+pub (ticket: Ticket[T]) keep[U](other: U): Ticket[T] -> ticket.

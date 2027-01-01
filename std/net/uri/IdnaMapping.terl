@@ -1,0 +1,143 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.net.uri.UnicodeData.
+
+/**
+ * Decode the Unicode tables independently of the parser. Each 512-scalar
+ * page stores the starts of runs. A record carries a 9-bit start, 21-bit
+ * mapping, 8-bit combining class and 8 bits of label properties.
+ */
+module std.net.uri.IdnaMapping.
+
+read(data: String, i: Int, stop: Int, value: Int): Int ->
+    if {
+        i == stop -> value;
+        _ -> read(data, i + 1, stop, value * 64 + data.utf8_byte_at(i) - 40)
+    }.
+
+run(data: String, slot: Int, low: Int, high: Int): Int ->
+    let mid = low + (high - low) div 2;
+    let start = mid * 8;
+    if {
+        high == low + 1 -> read(data, start, start + 8, 0) & 0x1fffffffff;
+        read(data, start, start + 2, 0) >> 1 > slot -> run(data, slot, low, mid);
+        _ -> run(data, slot, mid, high)
+    }.
+
+pub info(point: Int): Int ->
+    let data = UnicodeData.runs(point >> 9);
+    if {
+        data == "" -> 0;
+        _ -> run(data, point & 511, 0, data.byte_size() div 8)
+    }.
+
+expansion(i: Int): Int ->
+    let start = (i & 511) * 4;
+    read(UnicodeData.expansions(i >> 9), start, start + 4, 0).
+
+extend(index: Int, count: Int, output: List[Int]): List[Int] ->
+    when { true <- count > 0 } else { output };
+    let _added = output.push(expansion(index));
+    extend(index + 1, count - 1, output).
+
+/**
+ * Zero rejects an unassigned or prohibited scalar. One preserves it and
+ * two deletes it. A larger entry names a scalar or a counted expansion.
+ * Mappings are canonically decomposed before combining marks are sorted.
+ */
+map(points: List[Int], output: List[Int]): Option[List[Int]] ->
+    when { [point | more] <- points } else { _ -> Some(output) };
+    let code = info(point) >> 16;
+    if {
+        code == 0 -> None;
+        code == 2 -> map(more, output);
+        code >= 0x110003 ->
+            let index = code - 0x110003;
+            map(more, extend(index + 1, expansion(index), output));
+        _ ->
+            let next = if { code == 1 -> point; _ -> code - 3 };
+            let _added = output.push(next);
+            map(more, output)
+    }.
+
+pair(data: String, key: Int, low: Int, high: Int): Int ->
+    when { true <- low < high } else { _ -> 0 };
+    let mid = low + (high - low) div 2;
+    let start = mid * 11;
+    let current = read(data, start, start + 7, 0);
+    if {
+        key == current -> read(data, start + 7, start + 11, 0);
+        key < current -> pair(data, key, low, mid);
+        _ -> pair(data, key, mid + 1, high)
+    }.
+
+/**
+ * Hangul syllables compose algorithmically. Other pairs are indexed
+ * by the leading scalar and stored as a 42-bit key and a scalar.
+ */
+combine(a: Int, b: Int): Int ->
+    if {
+        a < 0 or b < 128 -> 0;
+        a >= 0x1100 and a < 0x1113 and b >= 0x1161 and b < 0x1176 ->
+            0xac00 + ((a - 0x1100) * 21 + b - 0x1161) * 28;
+        a >= 0xac00 and a <= 0xd7a3 and (a - 0xac00) rem 28 == 0 and b > 0x11a7 and b < 0x11c3 ->
+            a + b - 0x11a7;
+        _ ->
+            let data = UnicodeData.pairs(a >> 8);
+            pair(data, (a << 21) + b, 0, data.byte_size() div 11)
+    }.
+
+rank(point: Int): Int -> (info(point) >> 8) & 255.
+
+insert(points: List[Int], point: Int, order: Int, prefix: List[Int]): List[Int] ->
+    case points {
+        [first | rest] where rank(first) <= order ->
+            let _added = prefix.push(first);
+            insert(rest, point, order, prefix);
+        _ -> prefix.concat([point | points])
+    }.
+
+emit(output: List[Int], starter: Int, trailing: List[Int]): List[Int] ->
+    if {
+        starter < 0 -> output.concat(trailing);
+        _ ->
+            let _added = output.push(starter);
+            output.concat(trailing)
+    }.
+
+/**
+ * Keep one starter and its combining marks. Only a strictly lower
+ * preceding combining class permits a new mark to compose.
+ */
+compose(points: List[Int], starter: Int, marks: List[Int], trailing: List[Int], last: Int, output: List[Int]): List[Int] ->
+    case marks {
+        [mark | more] ->
+            let order = rank(mark);
+            let merged = if { last < order -> combine(starter, mark); _ -> 0 };
+            if {
+                merged != 0 -> compose(points, merged, more, trailing, last, output);
+                _ ->
+                    let _added = trailing.push(mark);
+                    compose(points, starter, more, trailing, order, output)
+            };
+        [] -> case points {
+            [] -> emit(output, starter, trailing);
+            [point | rest] ->
+                let merged = if { last == 0 -> combine(starter, point); _ -> 0 };
+                if {
+                    merged != 0 -> collect(rest, merged, [], output);
+                    _ -> collect(rest, point, [], emit(output, starter, trailing))
+                }
+        }
+    }.
+
+collect(points: List[Int], starter: Int, marks: List[Int], output: List[Int]): List[Int] ->
+    case points {
+        [point | more] where rank(point) != 0 -> collect(more, starter, insert(marks, point, rank(point), []), output);
+        _ -> compose(points, starter, marks, [], 0, output)
+    }.
+
+pub normalize(points: List[Int]): Option[List[Int]] ->
+    when { Some(mapped) <- map(points, []) } else { _ -> None };
+    Some(collect(mapped, -1, [], [])).

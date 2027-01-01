@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PermissionStatusEventMap.
 
-pub opaque type PermissionStatusEventMap.
-
-@compiler.intrinsic
-pub (receiver: PermissionStatusEventMap) change(): std.js.Dom.Event.
+pub opaque type PermissionStatusEventMap {
+    impl {
+        @compiler.intrinsic
+        pub change(): std.js.Dom.Event.
+    }
+}.

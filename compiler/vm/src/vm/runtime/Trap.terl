@@ -1,11 +1,9 @@
-import std.collections.{List}.
+import std.collections.List.
 import std.core.Float.{FloatArithmeticError, FloatDomainError, FloatOverflow, FloatPole}.
 import std.core.Option.{None, Option, Some}.
-import vm.runtime.CallSite.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.Remaining.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
-import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{CallSite, ExecutionPolicy, ExecutionProfile, Remaining, TrapCode}.
 
 module vm.runtime.Trap.
 
@@ -15,22 +13,25 @@ pub struct TrapIssue {
     stop: Int,
     numeric: Option[FloatArithmeticError] = None,
     reason: Option[RuntimeValue] = None,
-}.
 
-/**
- * Retain the arithmetic category for callers that handle traps by code.
- * The typed cause is rendered only at the reporting boundary.
- */
-pub (issue: TrapIssue) message(): String ->
-    case issue.numeric {
-        Some(FloatOverflow) -> "[exec.arithmetic] Floating-point overflow";
-        Some(FloatPole) -> "[exec.arithmetic] Floating-point pole";
-        Some(FloatDomainError) -> "[exec.arithmetic] Floating-point domain error";
-        None -> case issue.reason {
-            Some(reason) -> issue.code.message() + " (" + describe(reason) + ")";
-            None -> issue.code.message()
-        }
-    }.
+    impl {
+        /**
+         * Retain the arithmetic category for callers that handle traps by code.
+         * The typed cause is rendered only at the reporting boundary.
+         */
+        pub message(test: Bool = false): String ->
+            case numeric {
+                Some(FloatOverflow) -> "[exec.arithmetic] Floating-point overflow";
+                Some(FloatPole) -> "[exec.arithmetic] Floating-point pole";
+                Some(FloatDomainError) -> "[exec.arithmetic] Floating-point domain error";
+                None where test and code == TrapCode.ASSERTION -> "[exec.assertion] Test assertion failed";
+                None -> case reason {
+                    Some(value) -> TrapCode.message(code) + " (" + describe(value) + ")";
+                    None -> TrapCode.message(code)
+                }
+            }.
+    }
+}.
 
 pub struct Trap {
     address: {Int, Int},
@@ -38,18 +39,31 @@ pub struct Trap {
     callers: List[CallSite],
     remaining: Option[Remaining],
     profile: ExecutionProfile,
+
+    impl {
+        pub constructor(address: {Int, Int}, issue: TrapIssue, remaining: Remaining, profile: ExecutionProfile) ->
+            Trap {address, issue, remaining: Some(remaining), profile, callers: []}.
+
+        /**
+         * Report the actual per-entry allowance, including host overrides.
+         * A refused operation can leave some of the requested resource unspent.
+         */
+        pub resource_report(policy: ExecutionPolicy, limits: Option[EntryLimits]): Option[String] ->
+            when {
+                true <- issue.code == TrapCode.FUEL or issue.code == TrapCode.LIMIT or issue.code == TrapCode.DEPTH;
+                Some(left) <- remaining
+            } else { _ -> None };
+            let initial = ExecutionPolicy.budget(policy, limits);
+            let budget = "entry_fuel=${initial.fuel} entry_bytes=${initial.bytes} entry_depth=${ExecutionPolicy.depth(policy, limits)}";
+            Some(budget + " used_steps=${initial.fuel - left.fuel} used_bytes=${initial.bytes - left.bytes}").
+
+        pub called_from(site: CallSite): Trap ->
+            Trap {address, issue, remaining,
+                profile, callers: [site | callers]}.
+    }
 }.
 
 pub unmetered(address: {Int, Int}, code: TrapCode): Trap ->
-    Trap {address: address, callers: [], remaining: None, profile: ExecutionProfile(), issue: TrapIssue(code, 0, 0)}.
+    Trap {address, callers: [], remaining: None, profile: ExecutionProfile(), issue: TrapIssue(code, 0, 0)}.
 
 pub invalid(address: {Int, Int}): Trap -> unmetered(address, TrapCode.INVALID).
-
-pub constructor Trap {
-    (address: {Int, Int}, issue: TrapIssue, remaining: Remaining, profile: ExecutionProfile): Trap ->
-        Trap {address: address, issue: issue, remaining: Some(remaining), profile: profile, callers: []}
-}.
-
-pub (trap: Trap) called_from(site: CallSite): Trap ->
-    Trap {address: trap.address, issue: trap.issue, remaining: trap.remaining,
-        profile: trap.profile, callers: [site | trap.callers]}.

@@ -1,0 +1,36 @@
+import frontend.linking.Imports.{Dependencies, ImportIndex}.
+import frontend.linking.Modules.{Failure, Source}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Result}.
+
+/**
+ * A staged link obtains both indices from its worker. No callback
+ * survives in a linked package or a reusable library snapshot.
+ */
+module frontend.linking.LinkIndex.
+
+pub struct LinkIndex {
+    modules: (List[Source]) -> Result[ImportIndex, Failure],
+    incoming: (List[Dependencies]) -> Result[Map[Int, List[Int]], Failure],
+}.
+
+/**
+ * Visit each importer's unique targets in declaration order. The first
+ * occurrence of a target also determines its position in the map.
+ */
+pub record(incoming: Map[Int, List[Int]], importer: Int, targets: List[Int]): Map[Int, List[Int]] ->
+    case targets {
+        [] -> incoming;
+        [id | more] ->
+            let users = case incoming.get(id) { Some(items) -> items; None -> [] };
+            let _caller = users.push(importer);
+            let _put = incoming.put(id, users);
+            record(incoming, importer, more)
+    }.
+
+pub reverse(rows: List[Dependencies], importer: Int, incoming: Map[Int, List[Int]]): Map[Int, List[Int]] ->
+    case rows {
+        [] -> incoming;
+        [row | more] -> reverse(more, importer + 1, record(incoming, importer, row.unique))
+    }.

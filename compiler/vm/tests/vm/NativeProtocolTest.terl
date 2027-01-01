@@ -1,0 +1,506 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err}.
+import std.core.String.
+import std.encoding.Base64.
+import std.vm.{Bytes, Execution}.
+import vm.executable.NativeImport.{NativeBinding, NativeImport, NativeResult, parse_signature}.
+import vm.executable.{AtomName, ResultTags, Variants}.
+import vm.runtime.NativeFrames.{Fragments, accept, accept_call, frames, message_limit, replies, wire_limit}.
+import vm.runtime.NativeGrant.{Ownership, admit}.
+import vm.runtime.NativeReply.{decode}.
+import vm.runtime.NativeRequest.{encode}.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, NativeHandle, RecordValue, RuntimeValue, StringValue, VariantValue, tagged, tuple}.
+import vm.runtime.Transfer.{check_transfer}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{ManagedList, NativeHandles, NativeHost}.
+
+module vm.NativeProtocolTest.
+
+kind(): String -> "demo.Data.Frame".
+
+entry(): String -> "demo.Data make function demo.make value demo.Data.Frame List[Float]".
+
+spec(): String -> "terlan.native.v1 demo\nerror missing_row\nown " + entry() + "\n".
+
+@test
+pub arguments_require_precise_scalar_and_collection_types(): Bool ->
+    when { Some(item) <- parse_signature(entry()) } else { _ -> false };
+    let floats = ManagedList[RuntimeValue]().appended(FloatValue(1.5)).appended(FloatValue(-2.5));
+    let mixed = floats.appended(IntValue(0));
+    let table = NativeHandles();
+    let call = NativeBinding(item, None);
+    encode(call, 0, 7, table, [ListValue(floats)]) == Some("call 7 " + Base64.encode("demo.make") + " lf:1.5,-2.5\n")
+        and encode(call, 0, 7, table, [ListValue(mixed)]) == None
+        and encode(call, 0, 7, table, [FloatValue(1.5)]) == None
+        and encode(call, 0, 7, table, []) == None
+        and encode(call, 0, 7, table, [ListValue(floats), BoolValue(true)]) == None.
+
+@test
+pub a_live_slot_has_one_actor_resource_type_and_generation(): Bool ->
+    let owner = Base64.encode("worker-a");
+    let other = Base64.encode("worker-b");
+    let name = Base64.encode(kind());
+    let fields = [owner, "12", "1", name];
+    when {
+        Some({live, handle}) <- NativeHandles().acquire(3, 5, kind(), fields);
+        Some(text) <- live.lookup(3, handle, kind());
+        Some(closed) <- live.release(3, handle);
+        Some({again, next}) <- closed.acquire(3, 6, kind(), [owner, "12", "2", name])
+    } else { _ -> false };
+    text == String.join(fields, ":") and handle == NativeHandle(3, 5)
+        and live.lookup(4, handle, kind()) == None
+        and live.lookup(3, handle, "demo.Data.Other") == None
+        and live.lookup(3, StringValue(text), kind()) == None
+        and live.acquire(3, 7, kind(), [owner, "12", "2", name]) == None
+        and live.acquire(3, 7, kind(), [other, "13", "1", name]) == None
+        and live.acquire(3, 7, "demo.Data.Other", fields) == None
+        and live.release(4, handle) == None and closed.release(3, handle) == None
+        and closed.acquire(3, 7, kind(), fields) == None
+        and again.lookup(3, handle, kind()) == None and again.lookup(3, next, kind()) != None
+        and check_transfer(tuple([IntValue(1), handle]), 16, TrapCode.MESSAGE_VALUE) == Err(TrapCode.MESSAGE_VALUE).
+
+@test
+pub handle_replies_must_match_the_request_kind_and_version(): Bool ->
+    when {
+        Some(grant) <- admit("/tools/demo", spec());
+        Some(item) <- parse_signature(entry())
+    } else { _ -> false };
+    let suffix = " ok_handle " + Base64.encode("owner") + " 1 1 " + Base64.encode(kind());
+    let call = NativeBinding(item, None);
+    let table = NativeHandles();
+    let mode = Ownership.OWN;
+    decode(grant, call, table, 0, 9, mode, [], "reply 9 1" + suffix) != None
+        and decode(grant, call, table, 0, 9, mode, [], "reply 8 1" + suffix) == None
+        and decode(grant, call, table, 0, 9, mode, [], "reply 9 2" + suffix) == None
+        and decode(grant, call, table, 0, 9, mode, [], "reply 9 1" + suffix + " trailing") == None
+        and decode(grant, call, table, 0, 9, mode, [], "reply 9 1 ok_unit") == None
+        and decode(grant, call, table, 0, 9, mode, [], "reply 9 1 err bad input") == None.
+
+@test
+pub only_registered_error_atoms_cross_a_fallible_boundary(): Bool ->
+    let method = "demo.Data row method demo.row result Int demo.Data.Frame";
+    let header = "reply 4 1 result_err ";
+    let bad = header + Base64.encode("invented") + " " + Base64.encode("bad");
+    let good = header + Base64.encode("missing_row") + " " + Base64.encode("bad");
+    let table = NativeHandles();
+    let info = NativeResult(ResultTags({1, 2}, {1, 3}), {2, 1});
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "value " + method);
+        Some(item) <- parse_signature(method);
+        call <- NativeBinding(item, Some(info));
+        Some(failure) <- decode(grant, call, table, 0, 4, Ownership.VALUE, [], good);
+        VariantValue(tag, payload) <- failure.value;
+        [RecordValue(error, fields)] <- payload;
+        Some(result) <- decode(grant, call, table, 0, 4, Ownership.VALUE, [], "reply 4 1 result_ok_int 42")
+    } else { _ -> false };
+    tag == info.tags.failure and error == info.error and fields[1] == StringValue("bad")
+        and result.value == tagged(info.tags.success, [IntValue(42)])
+        and decode(grant, call, table, 0, 4, Ownership.VALUE, [], bad) == None
+        and decode(grant, call, table, 0, 4, Ownership.VALUE, [], "reply 4 1 ok_int 42") == None
+        and decode(grant, call, table, 0, 4, Ownership.VALUE, [], "reply 4 1 result_ok_int 42.0") == None.
+
+@test
+pub represented_text_keeps_its_nominal_owner(): Bool ->
+    let key = "Text[demo.Data.Expr]";
+    let item = NativeImport("demo.Data", "alias", true, "demo.alias", [key], key, false);
+    let tags = Map[String, {Int, Int}]({key, {3, 5}});
+    let call = NativeBinding(item, None, tags);
+    let text = StringValue("price");
+    let valid = NativeHost.pack_variant(text, 3, 5);
+    let wrong = tagged({4, 5}, [text]);
+    let table = NativeHandles();
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "value demo.Data alias method demo.alias value " + key + " " + key);
+        Some(reply) <- decode(grant, call, table, 0, 5, Ownership.VALUE, [valid], "reply 5 1 ok_string " + Base64.encode("price"))
+    } else { _ -> false };
+    encode(call, 0, 5, table, [text]) == None and encode(call, 0, 5, table, [wrong]) == None
+        and encode(call, 0, 5, table, [valid]) != None and reply.value == valid
+        and NativeHost.unpack_text(reply.value) == Some("price")
+        and NativeHost.unpack_optional(reply.value) == Some(text)
+        and NativeHost.unpack_text(text) == None and NativeHost.unpack_optional(text) == None.
+
+@test
+pub copied_record_fields_keep_the_declared_owner_order_and_types_on_both_sides(): Bool ->
+    let key = "Record[demo.Data.Point:x=Int,y=Float,ok=Bool]";
+    let code = "demo.Data snap function demo.snap value " + key + " " + key;
+    let valid = NativeHost.pack_record([IntValue(7), FloatValue(1.5), BoolValue(true)], 3, 5);
+    let wrong = NativeHost.pack_record([IntValue(7), FloatValue(1.5), BoolValue(true)], 4, 5);
+    let prefix = "reply 7 1 ok_record UG9pbnQ= ";
+    let fields = "eA==:i:7,eQ==:f:1.5,b2s=:b:true";
+    when {
+        Some(item) <- parse_signature(code);
+        Some(grant) <- admit("/bin/demo", "terlan.native.v1 demo\nvalue " + code);
+        call <- NativeBinding(item, None, Map[String, {Int, Int}]({key, {3, 5}}));
+        table <- NativeHandles();
+        Some(reply) <- decode(grant, call, table, 0, 7, Ownership.VALUE, [valid], prefix + fields);
+        Some(values) <- NativeHost.unpack_record(reply.value)
+    } else { _ -> false };
+    reply.value == valid and reply.slots == 4 and values == [IntValue(7), FloatValue(1.5), BoolValue(true)]
+        and encode(call, 0, 7, table, [valid]) == Some("call 7 " + Base64.encode("demo.snap") + " r:UG9pbnQ=:" + fields + "\n")
+        and encode(call, 0, 7, table, [wrong]) == None
+        and encode(call, 0, 7, table, [NativeHost.pack_record(values.reverse(), 3, 5)]) == None
+        and decode(grant, call, table, 0, 7, Ownership.VALUE, [valid], prefix + fields.replace("eQ==", "eA==")) == None
+        and decode(grant, call, table, 0, 7, Ownership.VALUE, [valid], prefix + fields.replace(":f:", ":i:")) == None.
+
+@test
+pub nested_row_results_preserve_empty_strings_and_cell_counts(): Bool ->
+    let code = "demo.Data rows function demo.rows value List[List[String]]";
+    let catalog = "terlan.native.v1 demo\nvalue " + code;
+    let prefix = "reply 3 1 ok_string_rows ";
+    when {
+        Some(item) <- parse_signature(code);
+        call <- NativeBinding(item, None);
+        Some(grant) <- admit("/bin/demo", catalog);
+        table <- NativeHandles();
+        raw <- Base64.encode("2|," + Base64.encode("Grøn,0"));
+        Some(result) <- decode(grant, call, table, 0, 3, Ownership.VALUE, [], prefix + raw);
+        ListValue(rows) <- result.value;
+        Some(ListValue(first)) <- rows.get(0);
+        Some(empty) <- decode(grant, call, table, 0, 3, Ownership.VALUE, [], prefix);
+        ListValue(none) <- empty.value
+    } else { _ -> false };
+    rows.length() == 1 and first.snapshot() == [StringValue(""), StringValue("Grøn,0")]
+        and result.slots == 4 and none.length() == 0
+        and decode(grant, call, table, 0, 3, Ownership.VALUE, [], prefix + Base64.encode("2|QQ==")) == None
+        and decode(grant, call, table, 0, 3, Ownership.VALUE, [], prefix + Base64.encode("0|QQ==")) == None
+        and decode(grant, call, table, 0, 3, Ownership.VALUE, [], prefix + "!") == None
+        and parse_signature(code + " List[List[Int]]") == None.
+
+@test
+pub integer_rows_reject_nonintegral_or_wrongly_tagged_results(): Bool ->
+    let code = "demo.Data rows function demo.rows value List[List[Int]]";
+    let prefix = "reply 8 1 ok_int_rows ";
+    when {
+        Some(item) <- parse_signature(code);
+        call <- NativeBinding(item, None);
+        Some(grant) <- admit("/bin/demo", "terlan.native.v1 demo\nvalue " + code);
+        table <- NativeHandles();
+        Some(result) <- decode(grant, call, table, 0, 8, Ownership.VALUE, [], prefix + "-2,4;3,5");
+        ListValue(rows) <- result.value;
+        Some(ListValue(first)) <- rows.get(0);
+        Some(ListValue(last)) <- rows.get(1)
+    } else { _ -> false };
+    first.snapshot() == [IntValue(-2), IntValue(4)] and last.snapshot() == [IntValue(3), IntValue(5)]
+        and result.slots == 7
+        and decode(grant, call, table, 0, 8, Ownership.VALUE, [], prefix + "1.2,4") == None
+        and decode(grant, call, table, 0, 8, Ownership.VALUE, [], "reply 8 1 ok_ints 3,4") == None
+        and parse_signature("demo.Data get function demo.get value List[List[demo.Api.Frame]]") == None.
+
+@test
+pub nested_arguments_count_each_string_and_reject_heterogeneous_rows(): Bool ->
+    let code = "demo.Data size function demo.size value Int List[List[String]]";
+    when { Some(item) <- parse_signature(code) } else { _ -> false };
+    let call = NativeBinding(item, None);
+    let row = ManagedList[RuntimeValue]().appended(StringValue("a")).appended(StringValue(""));
+    let matrix = ManagedList[RuntimeValue]().appended(ListValue(ManagedList[RuntimeValue]())).appended(ListValue(row));
+    let table = NativeHandles();
+    let expected = "call 3 " + Base64.encode("demo.size") + " lss:" + Base64.encode("0|")
+        + "," + Base64.encode("2|YQ==,") + "\n";
+    encode(call, 0, 3, table, [ListValue(matrix)]) == Some(expected)
+        and encode(call, 0, 3, table, [ListValue(matrix.appended(IntValue(4)))]) == None
+        and encode(call, 0, 3, table, [ListValue(row)]) == None.
+
+@test
+pub schema_columns_use_the_linked_record_identity(): Bool ->
+    let key = "Column[demo.Data.Field]";
+    let code = "demo.Data schema function demo.schema value List[" + key + "]";
+    when {
+        Some(item) <- parse_signature(code);
+        Some(grant) <- admit("/bin/demo", "terlan.native.v1 demo\nvalue " + code);
+        tags <- Map[String, {Int, Int}]({key, {3, 4}});
+        call <- NativeBinding(item, None, tags);
+        table <- NativeHandles();
+        head <- "reply 5 1 ok_schema ";
+        Some(result) <- decode(grant, call, table, 0, 5, Ownership.VALUE, [], head + Base64.encode("x") + ":" + Base64.encode("Int64"));
+        ListValue(entries) <- result.value;
+        Some(RecordValue(id, fields)) <- entries.get(0);
+        Some([column]) <- NativeHost.unpack_list(result.value);
+        Some({"x", "Int64"}) <- NativeHost.unpack_column(column)
+    } else { _ -> false };
+    id == {3, 4} and fields == [StringValue("x"), StringValue("Int64")]
+        and decode(grant, call, table, 0, 5, Ownership.VALUE, [], head + "YQ==") == None
+        and parse_signature("demo.Data schema function demo.schema value List[Column[other.Module.Field]]") == None.
+
+@test
+pub atom_lists_check_every_member_before_sending_a_request(): Bool ->
+    let base = "demo.Data select function demo.select value ";
+    let input = "List[Atoms[demo.Data.Dtype:int_64,utf8]]";
+    let header = "call 7 " + Base64.encode("demo.select") + " la:";
+    when { Some(item) <- parse_signature(base + "Int " + input) } else { _ -> false };
+    let table = NativeHandles();
+    let call = NativeBinding(item, None);
+    let first = ManagedList[RuntimeValue]().appended(NativeHost.pack_atom("utf8"));
+    let both = first.appended(AtomValue(AtomName("int_64")));
+    encode(call, 0, 7, table, [ListValue(both)]) == Some(header + "dXRmOA==,aW50XzY0\n")
+        and encode(call, 0, 7, table, [NativeHost.pack_list(both.snapshot())]) == Some(header + "dXRmOA==,aW50XzY0\n")
+        and encode(call, 0, 7, table, [ListValue(ManagedList[RuntimeValue]())]) == Some(header + "\n")
+        and encode(call, 0, 7, table, [ListValue(first.appended(AtomValue(AtomName("int_32"))))]) == None
+        and encode(call, 0, 7, table, [ListValue(first.appended(StringValue("int_64")))]) == None
+        and encode(call, 0, 7, table, [AtomValue(AtomName("utf8"))]) == None
+        and parse_signature(base + "Int List[Atoms[other.Data.Dtype:utf8]]") == None
+        and parse_signature(base + "Int List[Atoms[demo.Data.Dtype:utf8,utf8]]") == None
+        and parse_signature(base + "Int List[Atoms[demo.Data.Dtype:]]") == None
+        and parse_signature(base + "Int List[" + input + "]") == None
+        and parse_signature(base + input) == None.
+
+@test
+pub scalar_inputs_and_closed_choices_reject_other_values(): Bool ->
+    let base = "demo.Data cast function demo.cast value ";
+    let input = "Atoms[demo.Data.Dtype:int_64,utf8]";
+    when {
+        Some(item) <- parse_signature(base + "Int Scalar " + input);
+        table <- NativeHandles();
+        call <- NativeBinding(item, None);
+        valid <- AtomValue(AtomName("int_64"))
+    } else { _ -> false };
+    encode(call, 1, 2, table, [IntValue(5), valid]) == Some("call 2 " + Base64.encode("demo.cast") + " i:5 a:" + Base64.encode("int_64") + "\n")
+        and encode(call, 1, 2, table, [NativeHandle(0, 0), valid]) == None
+        and encode(call, 1, 2, table, [IntValue(5), AtomValue(AtomName("int_32"))]) == None
+        and encode(call, 1, 2, table, [BoolValue(true), StringValue("int_64")]) == None
+        and parse_signature(base + input) == None
+        and parse_signature(base + "Scalar") == None
+        and parse_signature(base + "Int Scalar Scalar") == None
+        and parse_signature(base + "Int Atoms[demo.Data.Dtype:a,a]") == None
+        and parse_signature(base + "Int Atoms[other.Data.Dtype:x]") == None
+        and parse_signature(base + "Int Atoms[demo.Data.Dtype:]") == None.
+
+@test
+pub a_helper_read_can_split_or_combine_frames(): Bool ->
+    let a = "reply_chunk 8 0 0 " + Base64.encode("reply 8 1 ok_") + "\n";
+    let b = "reply_chunk 8 1 1 " + Base64.encode("int 12") + "\n";
+    when {
+        Some({prefix, None}) <- Fragments().accept(8, "reply ");
+        Some({unchanged, None}) <- prefix.accept(8, "");
+        Some({_, Some(plain)}) <- unchanged.accept(8, "8 1 ok_int 12\n");
+        Some({split, None}) <- Fragments().accept(8, "reply_chunk ");
+        Some({_, Some(joined)}) <- split.accept(8, a.utf8_slice(12, a.byte_size() - 12) + b);
+        Some({pending, None}) <- Fragments().accept(8, a);
+        None <- pending.accept(8, a);
+        Some({waiting, None}) <- pending.accept(8, "");
+        Some({done, Some(resumed)}) <- waiting.accept(8, b)
+    } else { _ -> false };
+    plain == "reply 8 1 ok_int 12" and joined == plain and resumed == plain
+        and unchanged == prefix and waiting == pending and waiting.incomplete() and not done.incomplete()
+        and frames(8, "call 8 YQ==\n") == Some(["call 8 YQ==\n"])
+        and frames(7, "call 8 YQ==\n") == None
+        and frames(8, "call 8 YQ==\ncall 8 YQ==\n") == None.
+
+expand(text: String, depth: Int): String ->
+    if { depth == 0 -> text; _ -> expand(text + text, depth - 1) }.
+
+/**
+ * A 144-byte grant leaves twelve input bytes per frame. Exercise the
+ * last legal frame and reject a request needing a thirty-third.
+ */
+@test
+pub bounded_writes_preserve_request_order_and_the_final_marker(): Bool ->
+    let body = "call 42 " + expand("A", 8) + expand("B", 6) + expand("C", 5) + expand("D", 4) + expand("E", 3);
+    when {
+        Some(lines) <- frames(42, body + "\n", 144);
+        true <- lines.length() == 32;
+        None <- frames(42, body + "YQ==\n", 144)
+    } else { _ -> false };
+    lines[0] == "chunk 42 0 0 " + Base64.encode(body.utf8_slice(0, 12)) + "\n"
+        and lines[15] == "chunk 42 15 0 " + Base64.encode(body.utf8_slice(180, 12)) + "\n"
+        and lines[31] == "chunk 42 31 1 " + Base64.encode(body.utf8_slice(372, 12)) + "\n"
+        and wire_limit() >= ((message_limit() + 2) div 3) * 4 + 32 * 128.
+
+@test
+pub chunked_binary_results_recover_the_declared_success_type(): Bool ->
+    let method = "demo.Data export function demo.export result Bytes Int";
+    let info = NativeResult(ResultTags({1, 2}, {1, 3}), {2, 1});
+    // Four different payloads expose reordering. Each has a whole number of Base64 triples.
+    let depth = if { Execution.supports_isolation() -> 17; _ -> 5 };
+    let a = expand("one", depth);
+    let b = expand("two", depth);
+    let c = expand("tri", depth);
+    let d = expand("end", depth);
+    let bytes = Bytes.from_utf8(a + b + c + d);
+    let start = "reply_chunk 4 0 0 " + Base64.encode("reply 4 1 result_ok_bytes " + Base64.encode(a)) + "\n";
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "value " + method);
+        Some(item) <- parse_signature(method);
+        call <- NativeBinding(item, Some(info));
+        Some({one, None}) <- Fragments().accept(4, start);
+        Some({two, None}) <- one.accept(4, "reply_chunk 4 1 0 " + Base64.encode(Base64.encode(b)) + "\n");
+        Some({three, None}) <- two.accept(4, "reply_chunk 4 2 0 " + Base64.encode(Base64.encode(c)) + "\n");
+        Some({_, Some(body)}) <- three.accept(4, "reply_chunk 4 3 1 " + Base64.encode(Base64.encode(d)) + "\n");
+        Some(result) <- decode(grant, call, NativeHandles(), 0, 4, Ownership.VALUE, [], body)
+    } else { _ -> false };
+    result.value == tagged(info.tags.success, [BytesValue(bytes)]).
+
+@test
+pub interrupted_mismatched_or_extra_replies_fail_closed(): Bool ->
+    let first = "reply_chunk 8 0 0 " + Base64.encode("reply 8 1 ") + "\n";
+    let payload = Base64.encode("ok_int 11") + "\n";
+    let last = "reply_chunk 8 1 1 " + payload;
+    let plain = "reply 8 1 ok_int 12\n";
+    when { Some({partial, None}) <- Fragments().accept(8, first) } else { _ -> false };
+    frames(8, "call 8 ZGVtbw==\rcall 9 ZGVtbw==\n") == None
+        and Fragments().accept(8, last) == None
+        and partial.accept(8, first) == None
+        and partial.accept(8, plain) == None
+        and partial.accept(8, last + plain) == None
+        and partial.accept(8, "reply_chunk 8 2 1 " + payload) == None
+        and partial.accept(8, "reply_chunk 7 1 1 " + payload) == None
+        and partial.accept(8, "reply_chunk 8 1 2 " + payload) == None
+        and partial.accept(8, "reply_chunk 8 1 1 !\n") == None
+        and partial.accept(8, "reply_chunk 8 1 1 eA== extra\n") == None
+        and partial.accept(8, "reply_chunk 8 1 1 " + Base64.encode("ok_int 11\r") + "\n") == None
+        and Fragments().accept(8, "reply 8 1 ok_int 11\rreply 9 1 ok_int 10\n") == None
+        and Fragments().accept(8, "reply_chunk 8 0 1 " + Base64.encode("reply 9 1 ok_int 12") + "\n") == None
+        and Fragments().accept(8, "reply_chunk 8 0 1 " + Base64.encode(plain) + "\n") == None
+        and Fragments().accept(8, plain + plain) == None.
+
+@test
+pub returned_handles_require_distinct_identities_and_exact_arity(): Bool ->
+    let pair = "demo.Data pair function demo.pair value Tuple[demo.Data.Frame,demo.Data.Frame]";
+    let many = "demo.Data many function demo.many value List[demo.Data.Frame]";
+    let encoded = Base64.encode(kind());
+    let worker = Base64.encode("worker");
+    let first = worker + ":1:1:" + encoded;
+    let second = worker + ":2:1:" + encoded;
+    let both = first + "," + second;
+    let prefix = "reply 5 1 ok_tuple_handles ";
+    let list = "reply 5 1 ok_handles ";
+    let table = NativeHandles();
+    let mode = Ownership.OWN;
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "own " + pair + "\nown " + many);
+        Some(two) <- parse_signature(pair);
+        Some(items) <- parse_signature(many);
+        call <- NativeBinding(two, None);
+        values <- NativeBinding(items, None);
+        Some(result) <- decode(grant, call, table, 3, 5, mode, [], prefix + both, 19);
+        Some(group) <- decode(grant, values, table, 3, 5, mode, [], list + both, 19);
+        ListValue(root) <- group.value;
+        Some(one) <- group.handles.release(3, NativeHandle(3, 19))
+    } else { _ -> false };
+    result.issued == 2 and group.issued == 2
+        and result.value == tuple([NativeHandle(3, 19), NativeHandle(3, 20)])
+        and root.snapshot() == [NativeHandle(3, 19), NativeHandle(3, 20)]
+        and one.lookup(3, NativeHandle(3, 19), kind()) == None
+        and one.lookup(3, NativeHandle(3, 20), kind()) == Some(second)
+        and decode(grant, call, table, 3, 5, mode, [], prefix + first) == None
+        and decode(grant, call, table, 3, 5, mode, [], prefix + first + "," + first) == None
+        and decode(grant, call, table, 3, 5, mode, [], list + both) == None
+        and decode(grant, values, table, 3, 5, mode, [], prefix + both) == None
+        and admit("/tools/demo", spec() + "value " + pair) == None
+        and admit("/tools/demo", spec() + "value " + many) == None.
+
+optional_scalar(kind: String, data: String, expected: RuntimeValue, invalid: String): Bool ->
+    let tags = Variants({3, 11}, AtomName("none"));
+    let key = "demo.Data lookup function demo.lookup value Option[" + kind + "]";
+    let table = NativeHandles();
+    let header = "reply 7 1 ok_";
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "value " + key);
+        Some(output) <- parse_signature(key);
+        call <- NativeBinding(output, None, optional = Some(tags));
+        true <- call.linked();
+        Some(missing) <- decode(grant, call, table, 0, 7, Ownership.VALUE, [], header + "none");
+        Some(found) <- decode(grant, call, table, 0, 7, Ownership.VALUE, [], header + data)
+    } else { _ -> false };
+    found.value == tagged(tags.present, [expected]) and found.slots == 2 and found.issued == 0
+        and missing.value == AtomValue(tags.absent)
+        and decode(grant, call, table, 0, 7, Ownership.VALUE, [], header + invalid) == None
+        and decode(grant, call, table, 0, 7, Ownership.VALUE, [], header + data + " extra") == None.
+
+@test
+pub optional_scalar_replies_match_the_declared_type_and_tag(): Bool ->
+    optional_scalar("Int", "some_int 0", IntValue(0), "some_int 01")
+        and optional_scalar("Bool", "some_bool false", BoolValue(false), "some_bool 0")
+        and optional_scalar("Float", "some_float 1.5", FloatValue(1.5), "some_int 1")
+        and optional_scalar("String", "some_string", StringValue(""), "some_string ???")
+        and optional_scalar("String", "some_string YQ==", StringValue("a"), "some_int 42")
+        and parse_signature("demo.Data lookup function demo.lookup value Option[Unit]") == None.
+
+@test
+pub nullable_items_and_optional_handles_use_the_linked_constructors(): Bool ->
+    let tags = Variants({3, 11}, AtomName("none"));
+    let none = AtomValue(tags.absent);
+    let key = "demo.Data input function demo.input value Unit List[Option[String]]";
+    let result = "demo.Data output function demo.output value Option[demo.Data.Frame]";
+    let row = ManagedList[RuntimeValue]().appended(tagged(tags.present, [StringValue("")])).appended(none);
+    let wrong = ManagedList[RuntimeValue]().appended(tagged({1, 11}, [StringValue("")]));
+    let table = NativeHandles();
+    let header = "reply 7 1 ok_";
+    let fields = Base64.encode("worker") + " 12 1 " + Base64.encode(kind());
+    when {
+        Some(grant) <- admit("/tools/demo", spec() + "value " + key + "\nown " + result);
+        Some(read) <- parse_signature(key);
+        Some(write) <- parse_signature(result);
+        input <- NativeBinding(read, None, optional = Some(tags));
+        output <- NativeBinding(write, None, optional = Some(tags));
+        Some(missing) <- decode(grant, output, table, 0, 7, Ownership.OWN, [], header + "none");
+        Some(present) <- decode(grant, output, table, 0, 7, Ownership.OWN, [], header + "some_handle " + fields)
+    } else { _ -> false };
+    encode(input, 0, 4, table, [ListValue(row)]) == Some("call 4 " + Base64.encode("demo.input") + " los:s,n\n")
+        and encode(input, 0, 4, table, [ListValue(wrong)]) == None
+        and not NativeBinding(read, None).linked()
+        and missing.value == none and missing.issued == 0
+        and present.value == tagged(tags.present, [NativeHandle(0, 7)]) and present.issued == 1
+        and decode(grant, output, table, 0, 7, Ownership.OWN, [], header + "none " + fields) == None
+        and decode(grant, output, table, 0, 7, Ownership.OWN, [], header + "handle " + fields) == None.
+
+@test
+pub a_typed_choice_keeps_its_allowed_atom_and_opaque_text_distinct(): Bool ->
+    let choice = "Choice[demo.Data.Flag:demo.Data.Label:on]";
+    let base = "demo.Data choose function demo.choose value Int ";
+    let table = NativeHandles();
+    let key = "Text[demo.Data.Label]";
+    let tags = Map[String, {Int, Int}]();
+    let _entry = tags.put(key, {4, 8});
+    let prefix = "call 6 " + Base64.encode("demo.choose");
+    when {
+        Some(specification) <- parse_signature(base + choice);
+        call <- NativeBinding(specification, None, tags);
+        true <- call.linked()
+    } else { _ -> false };
+    encode(call, 0, 6, table, [AtomValue(AtomName("on"))]) == Some(prefix + " a:" + Base64.encode("on") + "\n")
+        and encode(call, 0, 6, table, [tagged({4, 8}, [StringValue("on")])]) == Some(prefix + " s:" + Base64.encode("on") + "\n")
+        and encode(call, 0, 6, table, [AtomValue(AtomName("other"))]) == None
+        and encode(call, 0, 6, table, [tagged({4, 9}, [StringValue("on")])]) == None
+        and encode(call, 0, 6, table, [StringValue("on")]) == None
+        and not NativeBinding(specification, None).linked()
+        and parse_signature(base + "Choice[demo.Data.Flag:foreign.Data.Label:on]") == None.
+
+@test
+pub integer_enum_arguments_require_a_declared_code_and_its_own_tag(): Bool ->
+    let kind = "EnumInt[demo.Data.Mode:0,2]";
+    let base = "demo.Data choose function demo.choose value ";
+    let tags = Map[String, {Int, Int}]();
+    let _entry = tags.put(kind, {4, 8});
+    let table = NativeHandles();
+    when {
+        Some(declaration) <- parse_signature(base + "Int " + kind);
+        call <- NativeBinding(declaration, None, tags);
+        true <- call.linked()
+    } else { _ -> false };
+    encode(call, 0, 6, table, [tagged({4, 8}, [IntValue(2)])])
+            == Some("call 6 " + Base64.encode("demo.choose") + " i:2\n")
+        and encode(call, 0, 6, table, [tagged({4, 8}, [IntValue(1)])]) == None
+        and encode(call, 0, 6, table, [tagged({4, 9}, [IntValue(2)])]) == None
+        and encode(call, 0, 6, table, [IntValue(2)]) == None
+        and not NativeBinding(declaration, None).linked()
+        and parse_signature(base + kind) == None
+        and parse_signature(base + "Int EnumInt[demo.Data.Mode:0,0]") == None
+        and parse_signature(base + "Int EnumInt[demo.Data.Mode:01]") == None
+        and parse_signature(base + "Int EnumInt[other.Data.Mode:0]") == None.
+
+@test
+pub services_share_bounded_chunk_framing_with_the_client(): Bool ->
+    let body = Base64.encode("012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789");
+    let call = "call 9 YXBw s:" + body;
+    let reply = "reply 9 1 ok_some_string " + body;
+    when {
+        Some(chunks) <- frames(9, call + "\n", 160);
+        Some(parts) <- replies(9, reply + "\n", 160);
+        true <- chunks.length() > 1 and parts.length() > 1;
+        Some({_, Some(request)}) <- Fragments().accept_call(9, String.concat(chunks));
+        Some({_, Some(response)}) <- Fragments().accept(9, String.concat(parts))
+    } else { _ -> false };
+    request == call and response == reply
+        and Fragments().accept_call(9, String.concat(parts)) == None
+        and Fragments().accept(9, String.concat(chunks)) == None.

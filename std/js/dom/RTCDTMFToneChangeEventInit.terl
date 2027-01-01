@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCDTMFToneChangeEventInit.
 
-pub opaque type RTCDTMFToneChangeEventInit.
-
-@compiler.intrinsic
-pub (receiver: RTCDTMFToneChangeEventInit) tone(): std.core.Option[std.js.String.JsString].
+pub opaque type RTCDTMFToneChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub tone(): std.core.Option[std.js.String.JsString].
+    }
+}.

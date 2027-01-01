@@ -1,0 +1,142 @@
+#!/usr/bin/env -S terlc run
+import release_reports.ManagedProfile.
+import release_reports.ManagedProfile.{Operation}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.Unit.
+import std.data.Json.
+import std.io.{Console, File}.
+import std.system.Environment.
+import std.time.Clock.
+import vm.runtime.ManagedList.{Inline, ManagedList, concat as join_roots, fresh_objects, from_items}.
+import vm.runtime.{ListBlock, ListProfile}.
+
+/**
+ * Time the VM's persistent block operations. Correctness and actual
+ * sharing are checked after each timed interval, outside the sample.
+ */
+
+values(at: Int, stop: Int, result: List[Int]): List[Int] ->
+    if {
+        at == stop -> result;
+        _ ->
+            let _item = result.push(at);
+            values(at + 1, stop, result)
+    }.
+
+partition(items: List[Int], pivot: Int, low: List[Int], high: List[Int]): {List[Int], List[Int]} ->
+    case items {
+        [] -> {low, high};
+        [item | rest] where item < pivot ->
+            let _lower = low.push(item);
+            partition(rest, pivot, low, high);
+        [item | rest] where item > pivot ->
+            let _higher = high.push(item);
+            partition(rest, pivot, low, high);
+        [_ | rest] -> partition(rest, pivot, low, high)
+    }.
+
+rank(items: List[Int], index: Int): Int ->
+    let pivot = items[items.length() div 2];
+    let {low, high} = partition(items, pivot, [], []);
+    let start = items.length() - high.length();
+    if {
+        index < low.length() -> rank(low, index);
+        index >= start -> rank(high, index - start);
+        _ -> pivot
+    }.
+
+measure(op: Operation, run: (Int) -> Option[{Int, Int}], times: List[Int], peak: Int, objects: Int): Option[Json] ->
+    let n = times.length();
+    if {
+        n == op.samples ->
+            let p50 = rank(times, (n - 1) div 2);
+            let p95 = rank(times, ((n - 1) * 95 + 99) div 100);
+            Some(op.row(p50, p95, peak, objects));
+        _ ->
+            when {
+                Some({elapsed, count}) <- run(n);
+                true <- elapsed >= 0
+            } else { _ -> None };
+            let _sample = times.push(elapsed);
+            measure(op, run, times, peak.max(elapsed), objects.max(count))
+    }.
+
+lookup(root: ManagedList[Int], index: Int): Option[{Int, Int}] ->
+    let start = Clock.monotonic_time_ns();
+    let result = root.get(index);
+    let elapsed = Clock.monotonic_time_ns() - start;
+    when { true <- result == Some(index) } else { _ -> None };
+    Some({elapsed, 0}).
+
+update(root: ManagedList[Int], index: Int): Option[{Int, Int}] ->
+    let start = Clock.monotonic_time_ns();
+    let result = root.updated(index, -1);
+    let elapsed = Clock.monotonic_time_ns() - start;
+    when {
+        Some(next) <- result;
+        true <- next.length() == 1024 and next.get(index) == Some(-1) and root.get(index) == Some(index)
+    } else { _ -> None };
+    Some({elapsed, fresh_objects(next, root, ManagedList[Int]())}).
+
+append(root: ManagedList[Int]): Option[{Int, Int}] ->
+    let start = Clock.monotonic_time_ns();
+    let next = root.appended(1024);
+    let elapsed = Clock.monotonic_time_ns() - start;
+    when {
+        true <- next.length() == 1025 and next.get(1024) == Some(1024) and root.get(1024) == None
+    } else { _ -> None };
+    Some({elapsed, fresh_objects(next, root, ManagedList[Int]())}).
+
+join(left: ManagedList[Int], right: ManagedList[Int]): Option[{Int, Int}] ->
+    let start = Clock.monotonic_time_ns();
+    let next = join_roots(left, right);
+    let elapsed = Clock.monotonic_time_ns() - start;
+    when {
+        true <- next.length() == 2048 and next.get(1023) == Some(1023) and next.get(1024) == Some(1024);
+        true <- left.length() == 1024 and right.get(1023) == Some(2047) and next.get(2047) == Some(2047)
+    } else { _ -> None };
+    Some({elapsed, fresh_objects(next, left, right)}).
+
+build(items: List[Int]): Option[{Int, Int}] ->
+    let start = Clock.monotonic_time_ns();
+    let next = from_items(items);
+    let elapsed = Clock.monotonic_time_ns() - start;
+    when { true <- next.snapshot() == items } else { _ -> None };
+    Some({elapsed, fresh_objects(next, ManagedList[Int](), ManagedList[Int]())}).
+
+profile(): Option[Json] ->
+    let small = from_items(values(0, 8, []));
+    let full = from_items(values(0, 1024, []));
+    let uneven = from_items(values(0, 1025, []));
+    let right = from_items(values(1024, 2048, []));
+    let items = values(0, 2050, []);
+    when {
+        true <- small.profile() == ListProfile.INLINE and full.profile() == ListProfile.REGULAR;
+        true <- uneven.profile() == ListProfile.RELAXED;
+        [a, b, c, d, e, f, g] <- ManagedProfile.operations();
+        Some(first) <- measure(a, (_i) -> lookup(small, 7), [], 0, 0);
+        Some(second) <- measure(b, (_i) -> lookup(full, 1023), [], 0, 0);
+        Some(third) <- measure(c, (_i) -> lookup(uneven, 1024), [], 0, 0);
+        Some(fourth) <- measure(d, (i) -> update(full, i * 7), [], 0, 0);
+        Some(fifth) <- measure(e, (_i) -> append(full), [], 0, 0);
+        Some(sixth) <- measure(f, (_i) -> join(full, right), [], 0, 0);
+        Some(seventh) <- measure(g, (_i) -> build(items), [], 0, 0)
+    } else { _ -> None };
+    let rows = Json.array().push(first).push(second).push(third).push(fourth).push(fifth).push(sixth).push(seventh);
+    Some(ManagedProfile.document(rows, Inline, ListBlock.Width)).
+
+record(): Bool ->
+    when {
+        Some(path) <- Environment.get("TERLAN_MANAGED_LIST_PROFILE_OUTPUT");
+        Some(report) <- profile();
+        true <- ManagedProfile.valid(report);
+        Ok(source) <- report.stringify_pretty();
+        Ok(_) <- File.write_text(path, source + "\n")
+    } else { _ -> false };
+    let _printed = Console.println("managed list profile report: " + path);
+    true.
+
+assert(record());
+Unit.

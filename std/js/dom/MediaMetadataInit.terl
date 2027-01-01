@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.MediaMetadataInit.
 
-pub opaque type MediaMetadataInit.
+pub opaque type MediaMetadataInit {
+    impl {
+        @compiler.intrinsic
+        pub album(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaMetadataInit) album(): Option[JsString].
+        @compiler.intrinsic
+        pub artist(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: MediaMetadataInit) artist(): Option[JsString].
+        @compiler.intrinsic
+        pub artwork(): Option[std.js.Array[std.js.Dom.MediaImage]].
 
-@compiler.intrinsic
-pub (receiver: MediaMetadataInit) artwork(): Option[std.js.Array[std.js.Dom.MediaImage]].
-
-@compiler.intrinsic
-pub (receiver: MediaMetadataInit) title(): Option[JsString].
+        @compiler.intrinsic
+        pub title(): Option[JsString].
+    }
+}.

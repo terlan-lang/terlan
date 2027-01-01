@@ -9,10 +9,10 @@ pub struct Parent[T] {
 
 pub struct Echo[T] {
     input: T,
-    output: T = self.input,
+    output: T = input,
 }.
 
 pub struct Hidden {
     #internal: Int = seed(),
-    exposed: Int = self.#internal + 1,
+    exposed: Int = #internal + 1,
 }.

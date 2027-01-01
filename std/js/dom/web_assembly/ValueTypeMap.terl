@@ -14,19 +14,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.WebAssembly.ValueTypeMap.
 
-pub opaque type ValueTypeMap.
+pub opaque type ValueTypeMap {
+    impl {
+        @compiler.intrinsic
+        pub anyfunc(): std.js.Function.
 
-@compiler.intrinsic
-pub (receiver: ValueTypeMap) anyfunc(): std.js.Function.
+        @compiler.intrinsic
+        pub f32(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ValueTypeMap) f32(): JsNumber.
+        @compiler.intrinsic
+        pub f64(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ValueTypeMap) f64(): JsNumber.
+        @compiler.intrinsic
+        pub i32(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ValueTypeMap) i32(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: ValueTypeMap) i64(): std.js.BigInt.
+        @compiler.intrinsic
+        pub i64(): std.js.BigInt.
+    }
+}.

@@ -1,14 +1,15 @@
 import frontend.lexing.Lexer.
+import frontend.linking.Owner.
 import frontend.lowering.Intrinsics.{field, named, result_owners}.
 import frontend.lowering.RuntimeTypes.{Shape, payload, string_list}.
 import frontend.syntax.Syntax.{Token}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.ValueTypes.{Context, atom_name, element, owner}.
+import frontend.typing.ValueTypes.{Context, atom_name, element, owner, type_at}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
 import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
 import vm.executable.{AtomName, FileResult}.
 
@@ -18,20 +19,46 @@ import vm.executable.{AtomName, FileResult}.
  */
 module frontend.lowering.FileResults.
 
-code_tags(context: Context, index: Int, entries: List[{Atom, String}], tags: Map[Atom, AtomName]): Option[Map[Atom, AtomName]] ->
-    case entries {
+/**
+ * Resolve the actual declarations in the error-code union. A module
+ * import does not put its members into the importing module's scope.
+ */
+declared_tags(context: Context, index: Int, name: String, entries: List[{Atom, String}]): Option[Map[Atom, AtomName]] ->
+    let doc = context.sources[index].doc;
+    when {
+        Some(key) <- Lexer.lookup(name, Token(Tag.UPPER, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
+        Some(target) <- owner(context, index, Token(Tag.UPPER, 0, 0, key.id));
+        Some(data) <- context.union_data(target);
+        true <- data.alternatives.length() == entries.length()
+    } else {
+        _ -> None
+    };
+    code_tags(context, target.module_id, data.alternatives, entries, Map[Atom, AtomName]()).
+
+code_tags(context: Context, index: Int, variants: List[Int], entries: List[{Atom, String}],
+    tags: Map[Atom, AtomName]): Option[Map[Atom, AtomName]] ->
+    case variants {
         [] -> Some(tags);
-        [{code, name} | more] ->
-            let doc = context.sources[index].doc;
+        [id | more] ->
             when {
-                Some(key) <- Lexer.lookup(name, Token(Tag.UPPER, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
-                Some(target) <- owner(context, index, Token(Tag.UPPER, 0, 0, key.id));
+                Some(target) <- type_at(context, index, id).owner;
+                Some(code) <- code_key(context, target, entries);
+                false <- tags.contains_key(code);
                 Some(atom) <- atom_name(context, target)
             } else {
                 _ -> None
             };
             let _tag = tags.put(code, atom);
-            code_tags(context, index, more, tags)
+            code_tags(context, index, more, entries, tags)
+    }.
+
+code_key(context: Context, target: Owner, entries: List[{Atom, String}]): Option[Atom] ->
+    case entries {
+        [] -> None;
+        [{code, name} | more] -> if {
+            named(context, target, name) -> Some(code);
+            _ -> code_key(context, target, more)
+        }
     }.
 
 file_codes(): List[{Atom, String}] ->
@@ -47,16 +74,26 @@ standard_codes(): List[{Atom, String}] ->
 success_record(context: Context, value: Shape, op: Primitive): Option[FilePayload] ->
     when {
         Some(actual) <- value.applied;
-        Some(record) <- if { op == Primitive.TIMESTAMPS or op == Primitive.FILE_DIGEST -> Some(actual); _ -> element(context, actual) };
+        Some(record) <- if { op == Primitive.ENTRY_INFO or op == Primitive.TIMESTAMPS or Primitive.file_digest(op) -> Some(actual); _ -> element(context, actual) };
         Some(owner) <- record.owner;
-        Some(2) <- context.record_size(record)
+        Some(count) <- context.record_size(record);
+        true <- count == if { op == Primitive.ENTRY_INFO -> 7; Primitive.scans_file(op) -> 3; _ -> 2 }
     } else {
         _ -> None
     };
     let valid = if {
-        op == Primitive.FILE_DIGEST -> named(context, owner, "FileDigest")
+        op == Primitive.ENTRY_INFO -> named(context, owner, "EntryInfo")
+            and field(context, record, "regular", 0, Provider.BOOL)
+            and field(context, record, "directory", 1, Provider.BOOL)
+            and field(context, record, "symbolic_link", 2, Provider.BOOL)
+            and field(context, record, "size", 3, Provider.INTEGER)
+            and field(context, record, "allocated_bytes", 4, Provider.INTEGER)
+            and field(context, record, "device", 5, Provider.INTEGER)
+            and field(context, record, "inode", 6, Provider.INTEGER);
+        Primitive.file_digest(op) -> named(context, owner, if { Primitive.scans_file(op) -> "FileScan"; _ -> "FileDigest" })
             and field(context, record, "hex", 0, Provider.STRING)
-            and field(context, record, "byte_count", 1, Provider.INTEGER);
+            and field(context, record, "byte_count", 1, Provider.INTEGER)
+            and (not Primitive.scans_file(op) or field(context, record, "matched", 2, Provider.BOOL));
         op == Primitive.TIMESTAMPS -> named(context, owner, "FileTimestamps")
             and field(context, record, "accessed_unix_ns", 0, Provider.INTEGER)
             and field(context, record, "modified_unix_ns", 1, Provider.INTEGER);
@@ -65,7 +102,19 @@ success_record(context: Context, value: Shape, op: Primitive): Option[FilePayloa
     };
     if { valid -> Some(FileRecord({owner.module_id, owner.declaration})); _ -> None }.
 
-pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult] ->
+/**
+ * The code table belongs to the nominal error declaration. Reuse it
+ * within a single body only. Each call still checks its success payload,
+ * error layout and Result owners against the current operation.
+ */
+error_codes(context: Context, error: Owner, previous: Option[FileResult], directory: Bool): Option[Map[Atom, AtomName]] ->
+    case previous {
+        Some(file) where file.record == {error.module_id, error.declaration} -> Some(file.codes);
+        _ where directory -> declared_tags(context, error.module_id, "DirectoryErrorCode", standard_codes());
+        _ -> declared_tags(context, error.module_id, "FileErrorCode", standard_codes().concat(file_codes()))
+    }.
+
+pub bind_result(context: Context, kind: Shape, op: Primitive, previous: Option[FileResult]): Option[FileResult] ->
     when {
         Some(item) <- kind.applied;
         Some({ok, err}) <- result_owners(context, item);
@@ -80,36 +129,36 @@ pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult
         _ -> None
     };
     let unit = case value.applied {
-        Some(actual) where op.file_unit() -> case actual.owner {
+        Some(actual) where Primitive.file_unit(op) -> case actual.owner {
             Some(target) where context.sources[target.module_id].provider == Provider.UNIT -> atom_name(context, target);
             _ -> None
         };
         _ -> None
     };
     let binary = case value.applied {
-        Some(actual) where op.binary_input() -> case actual.owner {
+        Some(actual) where Primitive.binary_input(op) -> case actual.owner {
             Some(target) -> named(context, target, "Bytes");
             None -> false
         };
         _ -> false
     };
     let output = if {
-        op.file_record() -> success_record(context, value, op);
-        op.file_unit() -> case unit { Some(name) -> Some(FileUnit(name)); None -> None };
+        Primitive.file_record(op) -> success_record(context, value, op);
+        Primitive.file_unit(op) -> case unit { Some(name) -> Some(FileUnit(name)); None -> None };
         _ -> Some(FileScalar)
     };
-    let directory = op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK;
-    let entries = standard_codes();
+    let directory = op == Primitive.CREATE_DIRECTORY or op == Primitive.CREATE_NEW_DIRECTORY
+        or op == Primitive.REMOVE_TREE or op == Primitive.DIRECTORY_LINK;
     let codes = if {
         named(context, error, "FileError") and (binary or (op == Primitive.READ_TEXT and value.primitive == Provider.STRING)
             or (op == Primitive.FILE_SIZE and value.primitive == Provider.INTEGER)
             or (op == Primitive.IS_EXECUTABLE and value.primitive == Provider.BOOL)
-            or op.file_record() or (op.file_unit() and not directory and unit != None)) ->
-            code_tags(context, error.module_id, entries.concat(file_codes()), Map[Atom, AtomName]());
+            or (Primitive.file_record(op) and op != Primitive.ENTRY_INFO) or (Primitive.file_unit(op) and not directory and unit != None)) ->
+            error_codes(context, error, previous, false);
         named(context, error, "DirectoryError") and ((directory and unit != None)
             or (op == Primitive.TEMPORARY_DIRECTORY and value.primitive == Provider.STRING)
-            or (op.directory_listing() and string_list(context, value))) ->
-            code_tags(context, error.module_id, entries, Map[Atom, AtomName]());
+            or op == Primitive.ENTRY_INFO or (Primitive.directory_listing(op) and string_list(context, value))) ->
+            error_codes(context, error, previous, true);
         _ -> None
     };
     case {codes, output} {

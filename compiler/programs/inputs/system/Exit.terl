@@ -1,0 +1,5 @@
+import std.system.ExitStatus.
+
+module system.Exit.
+
+pub main(): ExitStatus -> ExitStatus(2).

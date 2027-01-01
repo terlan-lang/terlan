@@ -1,12 +1,51 @@
+import release_reports.{ManagedProfile, MulticoreProfile}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.crypto.Hash.
 import std.data.Json.
+import std.io.File.
+import std.io.File.{NotFound}.
 
 /**
  * Internal report kinds are stable. The producer and its readers ship together.
  * A kind distinguishes outcomes even when their JSON fields happen to overlap.
  */
 module release_reports.ReportContract.
+
+/**
+ * Release inputs and hosted attestations use the complete Git commit ID.
+ * A display abbreviation cannot establish which checkout was tested.
+ */
+pub revision_valid(value: String): Bool ->
+    value.byte_size() == 40 and lower_hex(value, 0).
+
+pub is_sha256(value: String): Bool ->
+    value.byte_size() == 64 and lower_hex(value, 0).
+
+lower_hex(value: String, index: Int): Bool ->
+    when { true <- index < value.byte_size() } else { _ -> true };
+    let byte = value.utf8_byte_at(index);
+    ((byte >= 48 and byte <= 57) or (byte >= 97 and byte <= 102)) and lower_hex(value, index + 1).
+
+pub source_valid(revision: String, digest: String): Bool ->
+    revision_valid(revision) and is_sha256(digest).
+
+/**
+ * Hash exactly the bytes used to parse a measurement. Only a missing
+ * file is optional. Reject links, oversized files and malformed data.
+ */
+pub measurement(path: String): Result[Option[{Json, String}], String] ->
+    case File.read_regular_bytes_bounded(path, 16_777_216) {
+        Err(issue) where issue.code == NotFound -> Ok(None);
+        Err(issue) -> Err(issue.message);
+        Ok(bytes) ->
+            when {
+                Ok(source) <- bytes.to_utf8();
+                Ok(document) <- Json.parse(source)
+            } else { _ -> Err("invalid measurement document") };
+            Ok(Some({document, Hash.sha256_bytes(bytes)}))
+    }.
 
 @pure
 pub memory_model(): String -> "terlan.vm-multicore-memory-model".
@@ -27,7 +66,7 @@ pub platform_matrix(): String -> "terlan.tvm-aot-platform-matrix".
 pub aot_closeout(): String -> "terlan.tvm-aot-local-closeout".
 
 @pure
-pub managed_list(): String -> "terlan.tvm.managed-list-profile".
+pub managed_list(): String -> ManagedProfile.Schema.
 
 @pure
 pub receipt(): String -> "terlan.validator-contract-receipt".
@@ -69,13 +108,7 @@ nonempty(document: Json, key: String): Bool ->
 pub valid_output(document: Json, expected: String): Bool ->
     if {
         text(document, "schema") != Some(expected) -> false;
-        expected == managed_list() -> when {
-            Ok(verified) <- document.get("correctness_verified");
-            Ok(true) <- verified.as_bool()
-        } else {
-            _ -> false
-        };
-        true;
+        expected == managed_list() -> ManagedProfile.valid(document);
         expected == candidate() -> when {
             Ok(seal) <- document.get("seal")
         } else {
@@ -83,13 +116,23 @@ pub valid_output(document: Json, expected: String): Bool ->
         };
         nonempty(document, "version") and nonempty(seal, "digest");
         expected == readiness() or expected == staged_distribution() -> nonempty(document, "candidate_seal") and text(document, "decision") == Some("pass");
-        expected == multicore_closeout() or expected == aot_closeout() -> nonempty(document, "source_revision")
-            and nonempty(document, "source_tree_sha256")
-            and text(document, "decision") == Some("pass");
+        expected == multicore_closeout() or expected == aot_closeout() ->
+            when {
+                Some(revision) <- text(document, "source_revision");
+                Some(digest) <- text(document, "source_tree_sha256");
+                Some("pass") <- text(document, "decision")
+            } else { _ -> false };
+            source_valid(revision, digest);
         expected == receipt() -> nonempty(document, "command") and text(document, "decision") == Some("pass");
-        expected == platform_matrix()
-            or expected == aot_sanitizer()
-            or expected == multicore_sanitizer()
-            or expected == memory_model() -> text(document, "decision") == Some("pass");
+        expected == memory_model() -> text(document, "decision") == Some("pass") and MulticoreProfile.workload(document);
+        expected == multicore_sanitizer() ->
+            when {
+                Some("pass") <- text(document, "decision");
+                Some(revision) <- text(document, "source_revision");
+                Some(source) <- text(document, "source_tree_sha256");
+                Some(stress) <- text(document, "stress_report_sha256")
+            } else { _ -> false };
+            source_valid(revision, source) and is_sha256(stress) and MulticoreProfile.instrumented(document);
+        expected == platform_matrix() or expected == aot_sanitizer() -> text(document, "decision") == Some("pass");
         _ -> true
     }.

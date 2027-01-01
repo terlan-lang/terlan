@@ -343,7 +343,6 @@ fn map_take_remove_clear_and_empty_reuse_have_persistent_semantics() {
         heap.map_profile(&descriptor, empty),
         Ok(ManagedMapProfile::Empty)
     );
-    assert_eq!(heap.map_clear(&descriptor, empty), Ok(empty));
 
     let map = heap
         .map_put(

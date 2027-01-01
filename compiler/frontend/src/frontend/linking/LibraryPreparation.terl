@@ -12,68 +12,109 @@ module frontend.linking.LibraryPreparation.
 
 pub type Scan(state: LibraryScan).
 pub type Parse(state: LibraryScan).
+pub type Imported(state: LibraryScan). // Resolved dependencies awaiting record layouts.
 pub type Bind(state: LibraryBindings).
 pub type Resolve(state: LibraryBuild).
 pub type Check(state: LibraryChecks).
 pub type Detach(state: LibraryChecks).
 pub type Complete(session: SourceSession).
-pub type LibraryPreparation = Scan | Parse | Bind | Resolve | Check | Detach | Complete.
+pub type LibraryPreparation = Scan | Parse | Imported | Bind | Resolve | Check | Detach | Complete.
 
-// Include the next bounded resolution batch and the return path.
-handoff_reserve(): Int -> 845000.
+// Leave room for the next batch and for the VM to inspect the returned
+// state. The file and module indexes have a fixed cost even with a
+// smaller syntax arena. Budget separately for the linked inputs,
+// resolved prefix and effect plans. These estimates schedule work
+// only. The VM still inspects and charges the entire graph.
+reserve(nodes: Int, facts: Int): Int ->
+    let inputs = if { 16 * nodes < 440000 -> 440000; _ -> 16 * nodes };
+    let estimate = 70000 + inputs + facts;
+    if {
+        estimate < 660000 -> 660000;
+        estimate > 945000 -> 945000;
+        _ -> estimate
+    }.
 
-check(state: LibraryChecks): Result[LibraryPreparation, Failure] ->
+check(state: LibraryChecks, reserve: Int): Result[LibraryPreparation, Failure] ->
     if {
         // The capture grows with type and effect facts. The JSON and
         // process graph alone reaches over 770,000 inspected values.
-        Execution.remaining_fuel() < handoff_reserve() -> Ok(Check(state));
         state.complete() -> Ok(Detach(state));
+        Execution.remaining_fuel() < reserve -> Ok(Check(state));
         _ -> case state.advance(1) {
-            Ok(next) -> check(next);
+            Ok(next) -> check(next, reserve);
             Err(issue) -> Err(issue)
         }
     }.
 
-resolve(state: LibraryBuild): Result[LibraryPreparation, Failure] ->
+resolve(state: LibraryBuild, floor: Int): Result[LibraryPreparation, Failure] ->
     if {
-        Execution.remaining_fuel() < handoff_reserve() -> Ok(Resolve(state));
+        Execution.remaining_fuel() < floor -> Ok(Resolve(state));
         state.resolved() -> case state.start_checks() {
-            Ok(next) -> check(next);
+            Ok(next) -> check(next, reserve(next.arena_size(), 12 * next.arena_size()));
             Err(issue) -> Err(issue)
         };
-        _ -> case state.advance(32) {
-            Ok(next) -> resolve(next);
-            Err(issue) -> Err(issue)
+        // A transition can finish a whole polymorphic call. Shorten the
+        // final batch as we approach the capture reserve.
+        _ ->
+            let steps = state.resolution_window(Execution.remaining_fuel(), floor);
+            when { true <- steps > 0 } else { _ -> Ok(Resolve(state)) };
+            case state.advance(steps) {
+                Ok(next) where next.completed_modules() == state.completed_modules() -> resolve(next, floor);
+                Ok(next) -> resume(next);
+                Err(issue) -> Err(issue)
+            }
+    }.
+
+resume(state: LibraryBuild): Result[LibraryPreparation, Failure] ->
+    let {nodes, active} = state.arena_sizes();
+    // Account for wide joins at their closing frame in resolution_window.
+    // Effect checks can finish a whole body and need the larger reserve.
+    resolve(state, reserve(nodes, 10 * active) - 25000).
+
+// A cached file may require only a few probes. Follow the ordered walk
+// while the launch still has room to start a fresh scanner. Keep a
+// finite batch even when the caller has a larger native allowance.
+scan(state: LibraryScan, left: Int): Result[LibraryPreparation, Failure] ->
+    case state.scan_next() {
+        Err(issue) -> Err(issue);
+        Ok(file) -> if {
+            Execution.remaining_fuel() > file.scan_reserve() + 65000 -> parse(file, left);
+            _ -> Ok(Parse(file))
         }
     }.
 
-parse(file: LibraryScan): Result[LibraryPreparation, Failure] ->
+parse(file: LibraryScan, left: Int): Result[LibraryPreparation, Failure] ->
     case file.prepare_file() {
-        Ok({next, true}) -> Ok(Scan(next));
+        Ok({next, true}) -> if {
+            left > 1 and not next.discovered() and Execution.remaining_fuel() > next.scan_reserve() + 70000 -> scan(next, left - 1);
+            _ -> Ok(Scan(next))
+        };
         Ok({next, false}) -> Ok(Parse(next));
         Err(issue) -> Err(issue)
     }.
 
-pub (current: LibraryPreparation) advance(): Result[LibraryPreparation, Failure] ->
+pub advance_preparation(current: LibraryPreparation): Result[LibraryPreparation, Failure] ->
     case current {
-        Scan(state) where state.discovered() -> case state.bindings() {
+        Scan(state) where state.discovered() -> case state.prepare_imports() {
+            Ok(next) -> Ok(Imported(next));
+            Err(issue) -> Err(issue)
+        };
+        Imported(state) -> case state.bindings() {
             Ok(next) -> Ok(Bind(next));
             Err(issue) -> Err(issue)
         };
-        Bind(state) -> case state.start_link() {
-            Ok(next) -> resolve(next);
+        Bind(state) -> case state.prepare_parameters(reserve(0, 0)) {
+            Ok({pending, false}) -> Ok(Bind(pending));
+            Ok({pending, true}) -> case pending.start_link() {
+                Ok(next) -> resume(next);
+                Err(issue) -> Err(issue)
+            };
             Err(issue) -> Err(issue)
         };
-        Scan(state) -> case state.scan_next() {
-            Err(issue) -> Err(issue);
-            Ok(file) -> if {
-                Execution.remaining_fuel() > 790000 -> parse(file);
-                _ -> Ok(Parse(file))
-            }
-        };
-        Parse(file) -> parse(file);
-        Resolve(state) -> resolve(state);
-        Check(state) -> check(state);
+        Scan(state) -> scan(state, 32);
+        Parse(file) -> parse(file, 32);
+        Resolve(state) -> resume(state);
+        Check(state) -> check(state, reserve(state.arena_size(), 12 * state.arena_size()));
         // The catalog and mailbox edges are part of the final capture.
         // Start them at a checkpoint after the effects have been checked.
         Detach(state) -> case state.finish() {

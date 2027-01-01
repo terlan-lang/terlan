@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.LockOptions.
 
-pub opaque type LockOptions.
+pub opaque type LockOptions {
+    impl {
+        @compiler.intrinsic
+        pub if_available(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: LockOptions) if_available(): Option[Bool].
+        @compiler.intrinsic
+        pub signal(): Option[std.js.Dom.AbortSignal].
 
-@compiler.intrinsic
-pub (receiver: LockOptions) signal(): Option[std.js.Dom.AbortSignal].
-
-@compiler.intrinsic
-pub (receiver: LockOptions) steal(): Option[Bool].
+        @compiler.intrinsic
+        pub steal(): Option[Bool].
+    }
+}.

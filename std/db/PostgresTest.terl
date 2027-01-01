@@ -2,7 +2,7 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, Option, Result}.
 import std.data.Json.
-import std.db.Postgres.{Config, Connection, Pool, Row, connect, execute, query, query_one, transaction}.
+import std.db.Postgres.{Config, Connection, Pool, Row}.
 import std.test.Test.{assert}.
 
 module std.db.PostgresTest.
@@ -35,14 +35,14 @@ pub transaction_connection_execute(
     sql: String,
     params: List[Json],
 ): Result[Int, Error] ->
-    execute(connection, sql, params).
+    connection.execute(sql, params).
 
 /**
- * Accepts a Postgres row handle.
+ * Accepts an actor-owned Postgres row.
  *
  * Input: one opaque `Row`.
  * Output: the same `Row`.
- * Transformation: proves row handles are visible in std tests.
+ * Transformation: proves the opaque row type is visible in std tests.
  */
 pub accepts_row(value: Row): Row ->
     value.
@@ -106,7 +106,7 @@ pub accepts_json_params(value: List[Json]): List[Json] ->
  * `Ok`/`Err` result variants without opening a database connection.
  */
 pub connect_result_is_matchable(config: Config): Bool ->
-    let result = connect(config);
+    let result = config.connect();
     case result.is_ok() {
         true -> true;
         false -> result.is_err()
@@ -120,7 +120,7 @@ pub connect_result_is_matchable(config: Config): Bool ->
  * Transformation: proves multi-row query calls expose matchable results.
  */
 pub query_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
-    let result = query(pool, sql, params);
+    let result = pool.query(sql, params);
     case result.is_ok() {
         true -> true;
         false -> result.is_err()
@@ -134,7 +134,7 @@ pub query_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool
  * Transformation: proves single-row query calls expose matchable results.
  */
 pub query_one_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
-    let result = query_one(pool, sql, params);
+    let result = pool.query_one(sql, params);
     case result.is_ok() {
         true -> true;
         false -> result.is_err()
@@ -148,7 +148,7 @@ pub query_one_result_is_matchable(pool: Pool, sql: String, params: List[Json]): 
  * Transformation: proves command execution calls expose matchable results.
  */
 pub execute_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
-    let result = execute(pool, sql, params);
+    let result = pool.execute(sql, params);
     case result.is_ok() {
         true -> true;
         false -> result.is_err()
@@ -163,7 +163,7 @@ pub execute_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bo
  * Postgres API shape without executing the adapter.
  */
 pub transaction_result_is_matchable(pool: Pool): Bool ->
-    let result = transaction(pool, (_connection) -> Ok(1));
+    let result = pool.transaction((_connection) -> Ok(1));
     case result.is_ok() {
         true -> true;
         false -> result.is_err()
@@ -235,5 +235,5 @@ pub row_json_result_is_matchable(row: Row, name: String): Bool ->
  */
 @test
 pub connect_rejects_invalid_url_scheme(): Bool ->
-    let config = {url: "sqlite://local/test"};
-    assert(connect(config).is_err()).
+    let config = accepts_config({url: "sqlite://local/test"});
+    assert(config.connect().is_err()).

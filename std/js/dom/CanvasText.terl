@@ -16,22 +16,24 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CanvasText.
 
-pub opaque type CanvasText.
+pub opaque type CanvasText {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fillText)
+         */
+        @compiler.intrinsic
+        pub fill_text(text: JsString, x: JsNumber, y: JsNumber, max_width: Option[JsNumber]): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fillText)
- */
-@compiler.intrinsic
-pub (receiver: CanvasText) fill_text(text: JsString, x: JsNumber, y: JsNumber, max_width: Option[JsNumber]): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/measureText)
+         */
+        @compiler.intrinsic
+        pub measure_text(text: JsString): std.js.Dom.TextMetrics.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/measureText)
- */
-@compiler.intrinsic
-pub (receiver: CanvasText) measure_text(text: JsString): std.js.Dom.TextMetrics.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/strokeText)
- */
-@compiler.intrinsic
-pub (receiver: CanvasText) stroke_text(text: JsString, x: JsNumber, y: JsNumber, max_width: Option[JsNumber]): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/strokeText)
+         */
+        @compiler.intrinsic
+        pub stroke_text(text: JsString, x: JsNumber, y: JsNumber, max_width: Option[JsNumber]): Unit.
+    }
+}.

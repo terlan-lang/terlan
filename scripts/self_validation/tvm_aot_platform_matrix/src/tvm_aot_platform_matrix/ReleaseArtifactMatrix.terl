@@ -1,3 +1,4 @@
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -6,20 +7,14 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
-import tvm_aot_platform_matrix.ReleasePayload.{Payload}.
-import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform, ReleaseSmoke}.
+import std.system.Process.
+import tvm_aot_platform_matrix.ReleasePayload.{Payload, PayloadHashes}.
+import tvm_aot_platform_matrix.{ReleaseInstallerSmoke, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
 /**
  * Cross-platform naming, provenance, archive, and adversarial release evidence.
  */
 module tvm_aot_platform_matrix.ReleaseArtifactMatrix.
-
-struct PayloadHashes {
-    stdlib: String,
-    editor: String,
-    tree_sitter: String,
-    docs: String,
-}.
 
 struct HostEvidence {
     artifact_path: String,
@@ -31,82 +26,77 @@ failure(code: String, message: String): Bool ->
     let _printed = eprintln(String.concat(["error[release_artifact_matrix.", code, "]: ", message]));
     false.
 
-payload_hashes(payloads: List[Payload]): Option[PayloadHashes] ->
+// Only mutate an extracted, already verified copy. Restore each executable
+// before checking the next missing component against the same baseline.
+reject_missing(root: String, paths: List[String], missing: String): Bool ->
+    let backup = root + "/backup";
     when {
-        Some(stdlib) <- ReleasePayload.tree_hash(payloads, "share/terlan/std/");
-        Some(editor) <- ReleasePayload.tree_hash(payloads, "share/terlan/editors/");
-        Some(tree_sitter) <- ReleasePayload.tree_hash(payloads, "share/terlan/tree-sitter-terlan/");
-        Some(docs) <- ReleasePayload.tree_hash(payloads, "share/terlan/docs/")
-    } else {
-        _ -> None
-    };
-    Some(PayloadHashes(stdlib = stdlib, editor = editor, tree_sitter = tree_sitter, docs = docs)).
+        true <- ReleaseSmoke.all_files(paths);
+        Ok(Unit) <- File.copy(missing, backup);
+        Ok(Unit) <- File.delete(missing);
+        false <- ReleaseSmoke.all_files(paths);
+        Ok(Unit) <- File.copy(backup, missing);
+        Ok(Unit) <- File.set_executable(missing, true);
+        Ok(Unit) <- File.delete(backup)
+    } else { _ -> false };
+    ReleaseSmoke.all_files(paths).
 
-hashes_json(hashes: PayloadHashes): Json ->
-    Json.object()
-        .put("stdlib", Json.string(hashes.stdlib))
-        .put("editor", Json.string(hashes.editor))
-        .put("tree_sitter", Json.string(hashes.tree_sitter))
-        .put("docs", Json.string(hashes.docs)).
+reject_wrong_target(extracted: String, platform: ReleasePlatform): Bool ->
+    when {
+        Ok(source) <- File.read_text(extracted + "/terlan-release.json");
+        Ok(baseline) <- Json.parse(source);
+        true <- ReleaseSmoke.build_contract_valid(baseline, platform)
+    } else { _ -> false };
+    not ReleaseSmoke.build_contract_valid(baseline.put("target_triple", Json.string("wrong")), platform).
 
-first_token(text: String): Option[String] ->
-    case String.split(String.trim(text), " ") {
-        [value | _rest] -> Some(value);
-        [] -> None
-    }.
+// Put the VM under the compiler name on PATH. First prove that the bare
+// command resolves to that VM. The archived path must still run the compiler.
+check_shadow(root: String, extracted: String, platform: ReleasePlatform, version: String): Bool ->
+    let shadow = root + "/" + platform.compiler;
+    let environment = [Process.environment_entry("PATH", root)];
+    when {
+        Ok(Unit) <- File.copy(extracted + "/" + platform.vm, shadow);
+        Ok(Unit) <- File.set_executable(shadow, true);
+        Ok(bare) <- Process.command(platform.compiler).with_arguments(["--version"])
+            .with_working_directory(root).with_environment(environment).with_timeout_ms(30000).run();
+        true <- bare.status == 0 and bare.stdout.trim() == "terlan-vm " + version;
+        Ok(qualified) <- Process.command(extracted + "/" + platform.compiler).with_arguments(["--version"])
+            .with_working_directory(root).with_environment(environment).with_timeout_ms(30000).run()
+    } else { _ -> false };
+    qualified.status == 0 and qualified.stdout.trim() == "terlc " + version.
 
-matching_digest(expected: String, actual: String): Option[String] ->
+archive_checks(root: String, extracted: String, platform: ReleasePlatform, version: String): Bool ->
+    let vm = extracted + "/" + platform.vm;
+    let worker = extracted + "/" + platform.native_worker;
+    let editor = extracted + "/" + platform.lsp;
+    let paths = [extracted + "/" + platform.compiler, vm, worker, editor];
     if {
-        expected == actual -> Some(actual);
-        _ -> None
+        not reject_missing(root, paths, vm) -> failure("missing_vm", "missing VM check failed");
+        not reject_missing(root, paths, worker) -> failure("missing_worker", "missing worker check failed");
+        not reject_missing(root, paths, editor) -> failure("missing_editor", "missing editor check failed");
+        not reject_wrong_target(extracted, platform) -> failure("triple", "target mismatch check failed");
+        not check_shadow(root, extracted, platform, version) -> failure("path", "compiler path check failed");
+        _ -> Hash.verify_sha256_manifest(extracted, extracted + "/SHA256SUMS") == Ok(true)
     }.
 
-cleanup_evidence(temporary: String, evidence: Option[HostEvidence]): Option[HostEvidence] ->
-    case Directory.remove_all(temporary) {
-        Ok(Unit) -> evidence;
-        Err(_reason) -> None
-    }.
+host_evidence(root: String, platform: ReleasePlatform, version: String): Option[HostEvidence] ->
+    when {
+        Ok(temporary) <- Directory.create_temporary("terlan-release-matrix-host.")
+    } else { _ -> None };
+    let result = verify_host(root, platform, version, temporary);
+    if { Directory.remove_all(temporary) == Ok(Unit) -> result; _ -> None }.
 
-extract_evidence(
-    temporary: String,
-    artifact: String,
-    relative: String,
-    actual: String,
-): Option[HostEvidence] ->
+verify_host(root: String, platform: ReleasePlatform, version: String, temporary: String): Option[HostEvidence] ->
     let extracted = ReleasePayload.child(temporary, "extracted");
     when {
+        Some({artifact, digest}) <- ReleaseSmoke.snapshot(root, platform, temporary);
         Ok(Unit) <- Archive.extract(artifact, extracted);
-        Ok(true) <- Hash.verify_sha256_manifest(extracted, ReleasePayload.child(extracted, "SHA256SUMS"));
-        Ok(files) <- Directory.files_recursive(extracted)
-    } else {
-        _ -> cleanup_evidence(temporary, None)
-    };
-    cleanup_evidence(
-        temporary,
-        Some(
-            HostEvidence(
-                artifact_path = relative,
-                artifact_sha256 = actual,
-                file_count = files.length(),
-            ),
-        ),
-    ).
-
-host_evidence(root: String, platform: ReleasePlatform): Option[HostEvidence] ->
-    let relative = ReleasePayload.child("dist", platform.artifact);
-    let artifact = ReleasePayload.child(root, relative);
-    let sidecar = String.append(artifact, ".sha256");
-    when {
-        true <- ReleaseSmoke.smoke(root);
-        Ok(sidecar_text) <- File.read_text(sidecar);
-        Some(expected) <- first_token(sidecar_text);
-        Ok(actual_digest) <- Hash.sha256_file(artifact);
-        Some(actual) <- matching_digest(expected, actual_digest);
-        Ok(temporary) <- Directory.create_temporary("terlan-release-matrix-host.")
-    } else {
-        _ -> None
-    };
-    extract_evidence(temporary, artifact, relative, actual).
+        true <- ReleaseSmoke.smoke_extracted(root, extracted, platform);
+        Ok(files) <- Directory.files_recursive(extracted);
+        true <- archive_checks(temporary, extracted, platform, version);
+        true <- ReleaseInstallerSmoke.check_archive(root, platform, artifact)
+    } else { _ -> None };
+    Some(HostEvidence("dist/" + platform.artifact, digest, files.length())).
 
 same_platform(left: ReleasePlatform, right: ReleasePlatform): Bool ->
     left.operating_system == right.operating_system and left.architecture == right.architecture.
@@ -127,7 +117,7 @@ host_validation_json(
             .put(
                 "reason",
                 Json.string(
-                    "target is unavailable on the current host; naming, payload, and provenance contracts validated",
+                    "only the target name, triple and shared payload digests were collected on this host",
                 ),
             )
     }.
@@ -141,13 +131,13 @@ target_row(
     Json.object()
         .put("os", Json.string(platform.operating_system))
         .put("arch", Json.string(platform.architecture))
-        .put("target_triple", Json.string(ReleasePlatform.target_triple(platform)))
+        .put("target_triple", Json.string(ReleasePlatform.default_triple(platform)))
         .put("artifact", Json.string(platform.artifact))
         .put("compiler", Json.string(platform.compiler))
         .put("vm", Json.string(platform.vm))
         .put("native_worker", Json.string(platform.native_worker))
         .put("lsp", Json.string(platform.lsp))
-        .put("payload_hashes", hashes_json(hashes))
+        .put("payload_hashes", hashes.to_json())
         .put("host_validation", host_validation_json(platform, host, evidence)).
 
 platforms(): Option[List[ReleasePlatform]] ->
@@ -263,7 +253,7 @@ adversarial_json(): Json ->
         .push(Json.string("failed-upgrade-rollback")).
 
 report_value(
-    root: String,
+    revision: String,
     host: ReleasePlatform,
     values: List[ReleasePlatform],
     payloads: List[Payload],
@@ -295,7 +285,7 @@ report_value(
         .put("schema", Json.string("terlan.vm-release-artifact-matrix-report"))
         .put("decision", Json.string("pass"))
         .put("version", Json.string(version))
-        .put("source_revision", Json.string(ReleasePlatform.source_revision(root)))
+        .put("source_revision", Json.string(revision))
         .put("host", host_json)
         .put("target_count", Json.int(values.length()))
         .put("payload_file_count", Json.int(payloads.length()))
@@ -313,18 +303,20 @@ report_value(
  * Writes deterministic six-target release artifact evidence.
  */
 pub run(root: String): Bool ->
+    let revision = ReleasePlatform.source_revision(root);
     when {
+        true <- ReportContract.revision_valid(revision);
         Some(host) <- ReleasePlatform.detect();
         Some(values) <- platforms();
         Some(payloads) <- ReleasePayload.all(root);
-        Some(hashes) <- payload_hashes(payloads);
-        Some(evidence) <- host_evidence(root, host);
+        Some(hashes) <- ReleasePayload.hashes(payloads);
+        Some(version) <- ReleasePlatform.cargo_version(root);
         true <- adversarial();
-        Some(version) <- ReleasePlatform.cargo_version(root)
+        Some(evidence) <- host_evidence(root, host, version)
     } else {
         _ -> failure("inputs", "cannot collect release artifact matrix evidence")
     };
-    let report = report_value(root, host, values, payloads, hashes, evidence, version);
+    let report = report_value(revision, host, values, payloads, hashes, evidence, version);
     when {
         Ok(rendered) <- Json.stringify_pretty(report);
         Ok(_created) <- Directory.create_all(ReleasePayload.child(root, "target/quality"));
@@ -340,7 +332,7 @@ pub run(root: String): Bool ->
         println(
             String.concat(
                 [
-                    "Release artifact matrix checks passed: 6 targets, ",
+                "Release artifact checks passed for the host, 5 other targets listed, ",
                     Int.to_string(payloads.length()),
                     " payload files.",
                 ],

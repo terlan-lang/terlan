@@ -19,28 +19,30 @@ module std.js.Dom.TransitionEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent)
  */
-pub opaque type TransitionEvent.
+pub opaque type TransitionEvent {
+    impl {
+        /**
+         * The **`TransitionEvent.elapsedTime`** read-only property is a `float` giving the amount of time the animation has been running, in seconds, when this event fired.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/elapsedTime)
+         */
+        @compiler.intrinsic
+        pub elapsed_time(): std.js.Number.JsNumber.
 
-/**
- * The **`TransitionEvent.elapsedTime`** read-only property is a `float` giving the amount of time the animation has been running, in seconds, when this event fired.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/elapsedTime)
- */
-@compiler.intrinsic
-pub (receiver: TransitionEvent) elapsed_time(): std.js.Number.JsNumber.
+        /**
+         * The **`propertyName`** read-only property of TransitionEvent objects is a string containing the name of the CSS property associated with the transition.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/propertyName)
+         */
+        @compiler.intrinsic
+        pub property_name(): JsString.
 
-/**
- * The **`propertyName`** read-only property of TransitionEvent objects is a string containing the name of the CSS property associated with the transition.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/propertyName)
- */
-@compiler.intrinsic
-pub (receiver: TransitionEvent) property_name(): JsString.
-
-/**
- * The **`TransitionEvent.pseudoElement`** read-only property is a string, starting with `'::'`, containing the name of the pseudo-element the animation runs on.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/pseudoElement)
- */
-@compiler.intrinsic
-pub (receiver: TransitionEvent) pseudo_element(): JsString.
+        /**
+         * The **`TransitionEvent.pseudoElement`** read-only property is a string, starting with `'::'`, containing the name of the pseudo-element the animation runs on.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransitionEvent/pseudoElement)
+         */
+        @compiler.intrinsic
+        pub pseudo_element(): JsString.
+    }
+}.

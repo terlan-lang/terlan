@@ -45,8 +45,7 @@ pub fn project(
     project_with_rules(source, &rules, |name| terminals.contains(&name))
 }
 
-/// Anchored patterns for a single grammar. The generated parser can share
-/// these across files while grammar validation supplies independent rules.
+/// Anchored patterns compiled once per grammar and shared across source files.
 pub struct LexicalRules<'a>(std::collections::BTreeMap<&'a str, regex::Regex>);
 
 impl<'a> LexicalRules<'a> {

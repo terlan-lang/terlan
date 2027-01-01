@@ -60,8 +60,6 @@ const CASES: &[&str] = &[
     "spawn_call_capture(Process.entry[Int](4), 41) == 42",
     "timer_capture(41) == 42",
     "timer_call_capture(41) == 42",
-    "resource_capture(Process.resource_kind[Int](7), 41) == 42",
-    "resource_call_capture(Process.resource_kind[Int](7), 41) == 42",
     "map_identity(Map[String, Int]()).is_empty()",
     "set_identity(Set[String]()).is_empty()",
     "list_identity([1, 2]) == [1, 2]",
@@ -83,10 +81,6 @@ const FAILURES: &[(&str, &[&str])] = &[
     ("spawn_invalid_entry", &["pure_native_spawn_entry"]),
     ("timer_zero", &["Timer delay must be positive"]),
     ("timer_negative", &["Timer delay must be positive"]),
-    (
-        "resource_zero_invalid",
-        &["Resource kind tag must be positive"],
-    ),
     ("fail_self", &["pure_native_failure", "native_failure:"]),
     ("failure_zero_invalid", &["Failure code must be positive"]),
 ];
@@ -152,7 +146,6 @@ pub(super) fn assert_execution(image: &Path) {
         "spawn_then_send",
         "spawn_failure_isolated",
         "timer_then_true",
-        "resource_then_true",
         "spawn_failed_child",
         "schedule_priority_then_true",
         "schedule_normal_then_true",

@@ -21,34 +21,36 @@ module std.js.Dom.TextTrackList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackList)
  */
-pub opaque type TextTrackList.
+pub opaque type TextTrackList {
+    impl {
+        /**
+         * The read-only **TextTrackList** property **`length`** returns the number of entries in the `TextTrackList`, each of which is a TextTrack representing one track in the media element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackList/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The read-only **TextTrackList** property **`length`** returns the number of entries in the `TextTrackList`, each of which is a TextTrack representing one track in the media element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackList/length)
- */
-@compiler.intrinsic
-pub (receiver: TextTrackList) length(): std.js.Number.JsNumber.
+        /**
+         * The **TextTrackList** method **`getTrackById()`** returns the first `id` matches the specified string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackList/getTrackById)
+         */
+        @compiler.intrinsic
+        pub get_track_by_id(id: JsString): Option[std.js.Dom.TextTrack].
 
-/**
- * The **TextTrackList** method **`getTrackById()`** returns the first `id` matches the specified string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrackList/getTrackById)
- */
-@compiler.intrinsic
-pub (receiver: TextTrackList) get_track_by_id(id: JsString): Option[std.js.Dom.TextTrack].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: TextTrackList) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: TextTrackList) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

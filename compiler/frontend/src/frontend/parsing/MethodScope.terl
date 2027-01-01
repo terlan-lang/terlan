@@ -1,0 +1,200 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.parsing.Cursor.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node, Token}.
+import frontend.syntax.Tag.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+
+/**
+ * Only fields and local calls are visible inside a method. The storage
+ * parameter has no source symbol and cannot be named by an expression.
+ */
+module frontend.parsing.MethodScope.
+
+struct MethodEffect {
+    name: Token,
+    required: Int,
+    total: Int,
+    variadic: Bool,
+}.
+
+pub struct MethodScope {
+    name: Token,
+    generics: List[Int],
+    members: Map[Int, Tag],
+    callers: Map[Int, List[{Int, MethodEffect}]] = Map[Int, List[{Int, MethodEffect}]](),
+    writers: List[MethodEffect] = [],
+    included: Bool = false,
+}.
+
+after_annotation(tokens: List[Token]): List[Token] ->
+    case tokens {
+        [_, dot | more] where dot.tag == Tag.DOT -> after_annotation(more);
+        [_ | more] -> more;
+        [] -> []
+    }.
+
+/**
+ * Index headers in the existing token stream so a method may call a
+ * later sibling. Skip nested groups and never parse a body twice.
+ */
+headers(tokens: List[Token], depth: Int, first: Bool, names: Map[Int, Tag]): Map[Int, Tag] ->
+    case tokens {
+        [] -> names;
+        [token | more] ->
+            let tag = token.tag;
+            if {
+                tag == Tag.END or (tag == Tag.RC and depth == 0) -> names;
+                tag == Tag.LC or tag == Tag.LP or tag == Tag.LB -> headers(more, depth + 1, first, names);
+                depth > 0 and (tag == Tag.RC or tag == Tag.RP or tag == Tag.RB) ->
+                    headers(more, depth - 1, first, names);
+                depth > 0 -> headers(more, depth, first, names);
+                tag == Tag.DOT -> case more {
+                    [next | _] -> headers(more, depth, next.start > token.stop, names);
+                    [] -> names
+                };
+                first and tag == Tag.AT -> headers(after_annotation(more), depth, true, names);
+                first and tag == Tag.PUBLIC -> headers(more, depth, true, names);
+                first and Tag.local_name(tag) ->
+                    let _method = if { names.contains_key(token.symbol) -> Unit; _ -> names.put(token.symbol, Tag.IMPL) };
+                    headers(more, depth, false, names);
+                _ -> headers(more, depth, false, names)
+            }
+    }.
+
+pub collect(p: Cursor, at: Int, first: Int, names: Map[Int, Tag]): MethodScope ->
+    if {
+        at <= first -> MethodScope(p.nodes[first].anchor, [], headers(p.rest, 0, true, names));
+        _ ->
+            let node = p.nodes[at];
+            let rest = node.first - 1;
+            if {
+                // Variant payloads group the same field nodes as structs.
+                // Descend once, then continue through the owner generics.
+                node.kind == Kind.VARIANT_FIELDS -> collect(p, at - 1, first, names);
+                node.kind == Kind.FIELD ->
+                    let hidden = node.start < node.anchor.start;
+                    let _field = names.put(node.anchor.member_key(hidden), if { hidden -> Tag.HASH; _ -> Tag.NAME });
+                    collect(p, rest, first, names);
+                node.kind == Kind.INCLUDED_TYPE ->
+                    let prior = collect(p, rest, first, names);
+                    prior {included: true};
+                node.kind == Kind.GENERIC ->
+                    let prior = collect(p, rest, first, names);
+                    let generics = prior.generics;
+                    let _argument = generics.push(at);
+                    prior {generics};
+                _ -> collect(p, rest, first, names)
+            }
+    }.
+
+pub bind(p: Cursor, name: Token): Cursor ->
+    let mark = p {current: name};
+    (p {stop: name.stop}).emit(Kind.TYPE_NAME, mark, name).
+
+copy_generic(nodes: List[Node], at: Int, stop: Int, shift: Int): List[Node] ->
+    if {
+        at > stop -> nodes;
+        _ ->
+            let node = nodes[at];
+            let _slot = nodes.push(node {first: node.first + shift});
+            copy_generic(nodes, at + 1, stop, shift)
+    }.
+
+/** Retain the owner's full type parameters, including trait bounds.
+ * The copied subtree keeps original spans and has its own arena offsets. */
+pub bind_arguments(p: Cursor, generics: List[Int]): Cursor ->
+    case generics {
+        [] -> p;
+        [id | more] ->
+            let start = p.nodes[id].first;
+            let shift = p.nodes.length() - start;
+            if {
+                id + shift >= p.limits.nodes -> p.reject(DiagnosticCode.LIMIT_NODES);
+                _ ->
+                    let nodes = copy_generic(p.nodes, start, id, shift);
+                    bind_arguments(p {nodes}, more)
+            }
+    }.
+
+/**
+ * A method's source offset identifies the declaration even if several
+ * overloads share its name. Walk only direct children of the signature.
+ */
+signature(nodes: List[Node], at: Int, first: Int, method: MethodEffect): MethodEffect ->
+    if {
+        at < first -> method;
+        _ ->
+            let node = nodes[at];
+            let next = if {
+                node.kind == Kind.REST_PARAM -> method {variadic: true};
+                node.kind == Kind.PARAM ->
+                    let optional = at > node.first + 1 and nodes[at - 1].kind != Kind.PARAM_TYPE;
+                    let required = if { optional -> method.required; _ -> method.required + 1 };
+                    method {required, total: method.total + 1};
+                _ -> method
+            };
+            signature(nodes, node.first - 1, first, next)
+    }.
+
+/** Skip whole argument expressions, counting a type argument list as zero. */
+call_edge(nodes: List[Node], at: Int, selection: Int, count: Int, method: MethodEffect, scope: MethodScope): MethodScope ->
+    if {
+        at == selection ->
+            let key = nodes[selection].anchor.symbol;
+            let callers = scope.callers;
+            let prior = case callers.get(key) { None -> []; Some(items) -> items };
+            let _row = callers.put(key, [{count, method} | prior]);
+            scope {callers};
+        at < selection -> scope;
+        _ ->
+            let node = nodes[at];
+            let next = if { node.kind == Kind.TYPE_ARGUMENTS -> count; _ -> count + 1 };
+            call_edge(nodes, node.first - 1, selection, next, method, scope)
+    }.
+
+/**
+ * Only assignments rooted at the unnamed storage input write the owner.
+ * Record reverse edges for calls on that input, never for a call on an
+ * unrelated variable with a method of the same name. The lexical name
+ * index gives fields priority for bare reads. For calls, propagate only
+ * edges matching a writing method by name and arity.
+ */
+body(nodes: List[Node], at: Int, end: Int, method: MethodEffect, scope: MethodScope): MethodScope ->
+    if {
+        at >= end -> scope;
+        _ ->
+            let node = nodes[at];
+            if {
+                node.kind == Kind.BINARY and node.anchor.tag == Tag.ASSIGN and nodes[node.first].anchor.tag == Tag.IMPL ->
+                    scope {writers: [method | scope.writers]};
+                node.kind == Kind.APPLY and node.first + 1 < at and nodes[node.first].anchor.tag == Tag.IMPL
+                    and nodes[node.first + 1].kind == Kind.SELECT ->
+                    let next = call_edge(nodes, at - 1, node.first + 1, 0, method, scope);
+                    body(nodes, at + 1, end, method, next);
+                _ -> body(nodes, at + 1, end, method, scope)
+            }
+    }.
+
+pub effects(nodes: List[Node], end: Int, scope: MethodScope): MethodScope ->
+    let first = nodes[end].first;
+    let method = signature(nodes, end - 1, first, MethodEffect(nodes[end].anchor, 0, 0, false));
+    body(nodes, first, end, method, scope).
+
+/** Visit each writer once, including cycles of mutually recursive calls. */
+pub propagate(scope: MethodScope, pending: List[MethodEffect], updates: Set[Int]): Set[Int] ->
+    case pending {
+        [] -> updates;
+        [method | more] where updates.contains(method.name.start) -> propagate(scope, more, updates);
+        [method | more] ->
+            let _writer = updates.add(method.name.start);
+            let callers = case scope.callers.get(method.name.symbol) {
+                None -> more;
+                Some(edges) ->
+                    let matched = [caller | {count, caller} <- edges, count >= method.required,
+                        method.variadic or count <= method.total];
+                    matched.concat(more)
+            };
+            propagate(scope, callers, updates)
+    }.

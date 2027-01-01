@@ -6,7 +6,27 @@ module std.js.Record.
 /**
  * A JavaScript object with string keys and a common value type.
  */
-pub opaque type Record[Value].
+pub opaque type Record[Value] {
+    impl {
+        /**
+         * Reads an own property, returning None when the key is absent.
+         */
+        @compiler.intrinsic
+        pub get(key: JsString): std.core.Option[Value].
+
+        /**
+         * Inserts or replaces an own property.
+         */
+        @compiler.intrinsic
+        pub put(key: JsString, value: Value): Unit.
+
+        /**
+         * Provides the same JavaScript record as an object.
+         */
+        @compiler.intrinsic
+        pub as_object(): Object.
+    }
+}.
 
 /**
  * Marks a field readonly within a generated JavaScript record type.
@@ -142,21 +162,3 @@ pub trait NoRequiredFields[Value] {
  */
 @compiler.intrinsic
 pub from_entries[Value](entries: List[{JsString, Value}]): Record[Value].
-
-/**
- * Reads an own property, returning None when the key is absent.
- */
-@compiler.intrinsic
-pub (record: Record[Value]) get(key: JsString): std.core.Option[Value].
-
-/**
- * Inserts or replaces an own property.
- */
-@compiler.intrinsic
-pub (record: Record[Value]) put(key: JsString, value: Value): Unit.
-
-/**
- * Provides the same JavaScript record as an object.
- */
-@compiler.intrinsic
-pub (record: Record[Value]) as_object(): Object.

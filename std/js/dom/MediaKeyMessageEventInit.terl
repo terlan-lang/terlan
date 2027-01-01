@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaKeyMessageEventInit.
 
-pub opaque type MediaKeyMessageEventInit.
-
-@compiler.intrinsic
-pub (receiver: MediaKeyMessageEventInit) message(): std.js.ArrayBuffer.
+pub opaque type MediaKeyMessageEventInit {
+    impl {
+        @compiler.intrinsic
+        pub message(): std.js.ArrayBuffer.
+    }
+}.

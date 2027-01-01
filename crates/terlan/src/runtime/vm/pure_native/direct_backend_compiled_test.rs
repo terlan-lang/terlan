@@ -210,13 +210,6 @@ fn compiled_boundary_preserves_transition_payloads_and_resume_authority() {
             Some(3),
         ),
         (
-            "resource_capture",
-            vec![7, 41],
-            Op::Resource,
-            vec![7],
-            Some(4),
-        ),
-        (
             "cancellation_capture",
             vec![2, 41],
             Op::Cancellation,

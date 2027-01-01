@@ -12,13 +12,15 @@
  */
 module std.js.Dom.PaymentItem.
 
-pub opaque type PaymentItem.
+pub opaque type PaymentItem {
+    impl {
+        @compiler.intrinsic
+        pub amount(): std.js.Dom.PaymentCurrencyAmount.
 
-@compiler.intrinsic
-pub (receiver: PaymentItem) amount(): std.js.Dom.PaymentCurrencyAmount.
+        @compiler.intrinsic
+        pub label(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: PaymentItem) label(): std.js.String.JsString.
-
-@compiler.intrinsic
-pub (receiver: PaymentItem) pending(): std.core.Option[Bool].
+        @compiler.intrinsic
+        pub pending(): std.core.Option[Bool].
+    }
+}.

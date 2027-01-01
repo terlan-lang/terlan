@@ -19,52 +19,54 @@ module std.js.Dom.DynamicsCompressorNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode)
  */
-pub opaque type DynamicsCompressorNode.
+pub opaque type DynamicsCompressorNode {
+    impl {
+        /**
+         * The `attack` property of the DynamicsCompressorNode interface is a k-rate AudioParam representing the amount of time, in seconds, required to reduce the gain by 10 dB.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/attack)
+         */
+        @compiler.intrinsic
+        pub attack(): AudioParam.
 
-/**
- * The `attack` property of the DynamicsCompressorNode interface is a k-rate AudioParam representing the amount of time, in seconds, required to reduce the gain by 10 dB.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/attack)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) attack(): AudioParam.
+        /**
+         * The `knee` property of the DynamicsCompressorNode interface is a k-rate AudioParam containing a decibel value representing the range above the threshold where the curve smoothly transitions to the compressed portion.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/knee)
+         */
+        @compiler.intrinsic
+        pub knee(): AudioParam.
 
-/**
- * The `knee` property of the DynamicsCompressorNode interface is a k-rate AudioParam containing a decibel value representing the range above the threshold where the curve smoothly transitions to the compressed portion.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/knee)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) knee(): AudioParam.
+        /**
+         * The `ratio` property of the DynamicsCompressorNode interface Is a k-rate AudioParam representing the amount of change, in dB, needed in the input for a 1 dB change in the output.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/ratio)
+         */
+        @compiler.intrinsic
+        pub ratio(): AudioParam.
 
-/**
- * The `ratio` property of the DynamicsCompressorNode interface Is a k-rate AudioParam representing the amount of change, in dB, needed in the input for a 1 dB change in the output.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/ratio)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) ratio(): AudioParam.
+        /**
+         * The **`reduction`** read-only property of the DynamicsCompressorNode interface is a float representing the amount of gain reduction currently applied by the compressor to the signal.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/reduction)
+         */
+        @compiler.intrinsic
+        pub reduction(): std.js.Number.JsNumber.
 
-/**
- * The **`reduction`** read-only property of the DynamicsCompressorNode interface is a float representing the amount of gain reduction currently applied by the compressor to the signal.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/reduction)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) reduction(): std.js.Number.JsNumber.
+        /**
+         * The `release` property of the DynamicsCompressorNode interface Is a k-rate AudioParam representing the amount of time, in seconds, required to increase the gain by 10 dB.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/release)
+         */
+        @compiler.intrinsic
+        pub release(): AudioParam.
 
-/**
- * The `release` property of the DynamicsCompressorNode interface Is a k-rate AudioParam representing the amount of time, in seconds, required to increase the gain by 10 dB.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/release)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) release(): AudioParam.
-
-/**
- * The `threshold` property of the DynamicsCompressorNode interface is a k-rate AudioParam representing the decibel value above which the compression will start taking effect.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/threshold)
- */
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorNode) threshold(): AudioParam.
+        /**
+         * The `threshold` property of the DynamicsCompressorNode interface is a k-rate AudioParam representing the decibel value above which the compression will start taking effect.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DynamicsCompressorNode/threshold)
+         */
+        @compiler.intrinsic
+        pub threshold(): AudioParam.
+    }
+}.

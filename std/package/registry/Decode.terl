@@ -1,0 +1,170 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
+import std.package.registry.Publication.{Archive, Artifact, Dependency, Digest, Limits, Origin, Publication, Source}.
+
+/**
+ * Decode the exact v1 shapes. The strict parser supplies unique keys in
+ * byte order. Closed patterns reject any missing, extra or mistyped member.
+ */
+module std.package.registry.Decode.
+
+type Fields = List[{String, JsonNode}].
+
+/**
+ * The protocol treats an absent optional key like an explicit null.
+ * Never synthesize a mandatory field or replace a supplied value.
+ */
+optional(fields: Fields, key: String): Fields ->
+    case fields {
+        [] -> [{key, JsonNull}];
+        [{name, value} | tail] where name < key -> [{name, value} | optional(tail, key)];
+        [{name, _} | _] where name == key -> fields;
+        _ -> [{key, JsonNull} | fields]
+    }.
+
+text(value: JsonNode): Option[Option[String]] ->
+    case value {
+        JsonNull -> Some(None);
+        JsonText(s) -> Some(Some(s));
+        _ -> None
+    }.
+
+strings(items: List[JsonNode], out: List[String]): Option[List[String]] ->
+    case items {
+        [] -> Some(out);
+        [JsonText(s) | tail] -> (out.push(s); strings(tail, out));
+        _ -> None
+    }.
+
+digest(node: JsonNode): Option[Digest] ->
+    when {
+        JsonObject([{"algorithm", JsonText(algorithm)}, {"value", JsonText(value)}]) <- node
+    } else { _ -> None };
+    Some(Digest(algorithm, value)).
+
+integrity(node: JsonNode): Option[Option[Digest]] ->
+    case node {
+        JsonNull -> Some(None);
+        _ -> when { Some(item) <- digest(node) } else { _ -> None };
+            Some(Some(item))
+    }.
+
+archive(node: JsonNode): Option[Archive] ->
+    when {
+        JsonObject([{"compressed_bytes", JsonInt(compressed)}, {"digest", hash}, {"file_count", JsonInt(files)},
+            {"format", JsonText(format)}, {"unpacked_bytes", JsonInt(unpacked)}]) <- node;
+        true <- compressed >= 0 and unpacked >= 0 and files >= 0 and files <= 4294967295;
+        Some(id) <- digest(hash)
+    } else { _ -> None };
+    Some(Archive(format, id, compressed, unpacked, files)).
+
+documentation(node: JsonNode): Option[Option[Archive]] ->
+    case node {
+        JsonNull -> Some(None);
+        _ -> when { Some(item) <- archive(node) } else { _ -> None };
+            Some(Some(item))
+    }.
+
+limits(node: JsonNode): Option[Limits] ->
+    when {
+        JsonObject([{"max_archive_bytes", JsonInt(compressed)}, {"max_files", JsonInt(files)},
+            {"max_path_bytes", JsonInt(path)}, {"max_unpacked_bytes", JsonInt(unpacked)},
+            {"symlinks", JsonText("reject")}]) <- node;
+        true <- compressed >= 0 and unpacked >= 0 and files >= 0 and files <= 4294967295 and path >= 0 and path <= 65535
+    } else { _ -> None };
+    Some(Limits(compressed, unpacked, files, path)).
+
+links(items: List[JsonNode], out: List[{String, String}]): Option[List[{String, String}]] ->
+    case items {
+        [] -> Some(out);
+        [JsonObject([{"name", JsonText(name)}, {"url", JsonText(url)}]) | tail] ->
+            (out.push({name, url}); links(tail, out));
+        _ -> None
+    }.
+
+artifacts(items: List[JsonNode], out: List[Artifact]): Option[List[Artifact]] ->
+    case items {
+        [] -> Some(out);
+        [JsonObject(fields) | tail] ->
+            when {
+                [{"bytes", JsonInt(size)}, {"digest", hash}, {"executable", JsonBool(_)}, {"kind", JsonText(kind)},
+                    {"path", JsonText(path)}, {"schema", JsonText(schema)}, {"target", target}] <- optional(fields, "target");
+                true <- size >= 0 and (kind == "source" or kind == "documentation" or kind == "generated-binding"
+                    or kind == "native" or kind == "public-api");
+                Some(_) <- text(target);
+                Some(id) <- digest(hash)
+            } else { _ -> None };
+            (out.push(Artifact(schema, path, id, kind == "native")); artifacts(tail, out));
+        _ -> None
+    }.
+
+origin(name: String): Option[Origin] ->
+    case name {
+        "terlan-registry" -> Some(Origin.REGISTRY);
+        "git" -> Some(Origin.GIT);
+        "path" -> Some(Origin.PATH);
+        "npm" -> Some(Origin.NPM);
+        "cargo" -> Some(Origin.CARGO);
+        _ -> None
+    }.
+
+dependencies(items: List[JsonNode], out: List[Dependency]): Option[List[Dependency]] ->
+    case items {
+        [] -> Some(out);
+        [JsonObject(fields) | tail] ->
+            when {
+                complete <- optional(optional(optional(fields, "integrity"), "source_identity"), "target");
+                [{"capabilities", JsonArray(caps)}, {"integrity", hash}, {"name", JsonText(name)}, {"optional", JsonBool(_)},
+                    {"options", JsonArray(opts)}, {"registry", JsonText(registry)}, {"requirement", JsonText(requirement)},
+                    {"schema", JsonText(schema)}, {"source", JsonText(source)}, {"source_identity", revision},
+                    {"target", platform}] <- complete;
+                Some(kind) <- origin(source);
+                Some(capabilities) <- strings(caps, []);
+                Some(options) <- strings(opts, []);
+                Some(target) <- text(platform);
+                Some(identity) <- text(revision);
+                Some(checksum) <- integrity(hash)
+            } else { _ -> None };
+            let _item = out.push(Dependency(schema, name, kind, requirement, registry, target, capabilities, identity, checksum, options));
+            dependencies(tail, out);
+        _ -> None
+    }.
+
+source(node: JsonNode): Option[Source] ->
+    when {
+        JsonObject([{"kind", JsonText(kind)}, {"value", JsonText(value)}, {"verification", JsonText(verification)}]) <- node;
+        true <- kind == "artifact-set" or kind == "repository-commit";
+        true <- verification == "registry-derived" or verification == "maintainer-claimed"
+    } else { _ -> None };
+    Some(Source(kind, value, verification)).
+
+pub publication(node: JsonNode): Option[Publication] ->
+    when {
+        JsonObject(root) <- node;
+        [{"archive_upload", JsonText(upload)}, {"documentation_upload", docs}, {"limits", bounds},
+            {"package_version", JsonObject(fields)}, {"publisher_key_id", JsonText(publisher)},
+            {"request_id", JsonText(request)}, {"schema", JsonText(schema)}] <- optional(root, "documentation_upload");
+        Some(docs_upload) <- text(docs);
+        Some(policy) <- limits(bounds);
+        [{"archive", bundle}, {"artifacts", JsonArray(files)}, {"built_with", JsonText(compiler)},
+            {"capabilities", JsonArray(caps)}, {"dependencies", JsonArray(deps)}, {"description", JsonText(description)},
+            {"documentation", manual}, {"license", JsonText(license)}, {"links", JsonArray(urls)},
+            {"package", JsonObject([{"name", JsonText(name)}, {"version", JsonText(version)}])},
+            {"provenance", provenance}, {"public_api", api}, {"repository_url", JsonText(repository)},
+            {"requires_terlan", JsonText(requirement)}, {"schema", JsonText(package_schema)},
+            {"source_identity", origin}, {"targets", JsonArray(platforms)}] <- optional(fields, "documentation");
+        Some(payload) <- archive(bundle);
+        Some(inventory) <- artifacts(files, []);
+        Some(capabilities) <- strings(caps, []);
+        Some(required) <- dependencies(deps, []);
+        Some(manual_archive) <- documentation(manual);
+        Some(resources) <- links(urls, []);
+        Some(identity) <- digest(provenance);
+        Some(_) <- digest(api);
+        Some(revision) <- source(origin);
+        Some(targets) <- strings(platforms, [])
+    } else { _ -> None };
+    Some(Publication(schema, package_schema, name, version, repository, description, license, resources,
+        payload, manual_archive, required, inventory, targets, capabilities, compiler, requirement, revision,
+        identity, publisher, request, upload, docs_upload, policy)).

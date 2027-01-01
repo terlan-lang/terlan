@@ -3,7 +3,6 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.vm.PersistentActor.{Persistable}.
-import std.vm.Supervisor.{PersistentSchema, Supervisor}.
 import std.vm.{Bytes, Supervisor}.
 
 module store.State.
@@ -16,7 +15,12 @@ struct Coordinate {x: Int}.
 struct Point includes Coordinate {y: Int}.
 struct Box[T] {value: T}.
 
+opaque type Interval = Int.
+opaque type Sealed[T] = T.
+
 struct State {
+    interval: Interval,
+    sealed: Sealed[Option[Point]],
     count: Int,
     rate: Float,
     active: Bool,
@@ -40,13 +44,13 @@ struct State {
     data: Box[Bytes],
 }.
 
-checked[T: Persistable](schema: PersistentSchema[T], value: T): {PersistentSchema[T], T} ->
-    {schema, value}.
+checked[T: Persistable](value: T): {Supervisor.PersistentSchema[T], T} ->
+    {Supervisor.persistent_schema[T]("Item", 1), value}.
 
-pub main(): {PersistentSchema[State], State} ->
+pub main(): {Supervisor.PersistentSchema[State], State} ->
     let point = Point {x: 4, y: 1};
-    let state = State(42, -1.25, true, "row", Unit, point, Side.DOWN, {1, true},
+    let state = State(Interval(60), Sealed[Option[Point]](Some(point)), 42, -1.25, true, "row", Unit, point, Side.DOWN, {1, true},
         {"v", {2, true}}, [1, 2], [true], ["a"], [[1, 2]], [point],
         Map[Int, Bool]({1, true}), Set[Int](3, 1), Some(point), None,
         Ok(false), Err("bad"), Box[Bytes](Bytes.from_utf8("state")));
-    checked(Supervisor.persistent_schema[State]("Item", 1), state).
+    checked(state).

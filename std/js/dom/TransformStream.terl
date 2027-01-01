@@ -17,20 +17,22 @@ module std.js.Dom.TransformStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStream)
  */
-pub opaque type TransformStream[I, O].
+pub opaque type TransformStream[I, O] {
+    impl {
+        /**
+         * The **`readable`** read-only property of the TransformStream interface returns the ReadableStream instance controlled by this `TransformStream`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStream/readable)
+         */
+        @compiler.intrinsic
+        pub readable(): std.js.Dom.ReadableStream[O].
 
-/**
- * The **`readable`** read-only property of the TransformStream interface returns the ReadableStream instance controlled by this `TransformStream`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStream/readable)
- */
-@compiler.intrinsic
-pub (receiver: TransformStream[I, O]) readable(): std.js.Dom.ReadableStream[O].
-
-/**
- * The **`writable`** read-only property of the TransformStream interface returns the WritableStream instance controlled by this `TransformStream`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStream/writable)
- */
-@compiler.intrinsic
-pub (receiver: TransformStream[I, O]) writable(): std.js.Dom.WritableStream[I].
+        /**
+         * The **`writable`** read-only property of the TransformStream interface returns the WritableStream instance controlled by this `TransformStream`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStream/writable)
+         */
+        @compiler.intrinsic
+        pub writable(): std.js.Dom.WritableStream[I].
+    }
+}.

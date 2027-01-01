@@ -1,0 +1,7 @@
+/**
+ * One release identity for package requirements and both command lines.
+ * The portable image format has its own independent version.
+ */
+module vm.release.Toolchain.
+
+pub const RELEASE: String = "0.0.11".

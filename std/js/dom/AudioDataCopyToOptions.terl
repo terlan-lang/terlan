@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AudioDataCopyToOptions.
 
-pub opaque type AudioDataCopyToOptions.
+pub opaque type AudioDataCopyToOptions {
+    impl {
+        @compiler.intrinsic
+        pub frame_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioDataCopyToOptions) frame_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_offset(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioDataCopyToOptions) frame_offset(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AudioDataCopyToOptions) plane_index(): JsNumber.
+        @compiler.intrinsic
+        pub plane_index(): JsNumber.
+    }
+}.

@@ -53,15 +53,6 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
                 args: vec![value_type],
             },
         ),
-        ("resource_kind", 1) => {
-            return Some(process_descriptor(
-                args.pop()?,
-                CoreType::Apply {
-                    constructor: "std.vm.Process.ResourceKind".into(),
-                    args: vec![value_type],
-                },
-            ));
-        }
         ("send", 2) => (
             CoreIntrinsicId::VmProcessSendMessage(value_type),
             CoreType::unit(),
@@ -113,17 +104,6 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
             CoreIntrinsicId::VmProcessDemonitor(value_type),
             CoreType::Bool,
         ),
-        ("acquire", 1) => (
-            CoreIntrinsicId::VmProcessAcquireResource(value_type.clone()),
-            CoreType::Apply {
-                constructor: "std.vm.Process.Resource".to_string(),
-                args: vec![value_type],
-            },
-        ),
-        ("release", 1) => (
-            CoreIntrinsicId::VmProcessReleaseResource(value_type),
-            CoreType::Bool,
-        ),
         ("cancel", 1) => (
             CoreIntrinsicId::VmProcessCancel(value_type),
             CoreType::unit(),
@@ -140,7 +120,7 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
 }
 
 // Descriptors have an integer ABI, but receiver dispatch still needs
-// the checked nominal identity (including any phantom resource family).
+// the checked nominal identity.
 fn process_descriptor(expr: CoreExpr, target_type: CoreType) -> CoreExpr {
     CoreExpr::Cast {
         expr: Box::new(expr),
@@ -152,9 +132,6 @@ fn core_process_lifecycle_value(function: &str, mut args: Vec<CoreExpr>) -> Opti
     let (value, name) = match (function, args.len()) {
         ("timer", 1) => (args.pop()?, "Timer"),
         ("exit_reason", 1) => (args.pop()?, "ExitReason"),
-        ("priority", 0) => (CoreExpr::Int(1), "SchedulingClass"),
-        ("normal", 0) => (CoreExpr::Int(2), "SchedulingClass"),
-        ("background", 0) => (CoreExpr::Int(3), "SchedulingClass"),
         _ => return None,
     };
     Some(process_descriptor(

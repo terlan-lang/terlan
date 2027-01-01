@@ -1,0 +1,53 @@
+import std.core.Int.
+import std.core.Result.{Err, Ok}.
+import std.system.Process.
+import std.system.Process.{Observation, OutputLimitExceeded, SpawnFailed, TimedOut}.
+
+/**
+ * Check the kernel's process tree from inside the worker. Its parent
+ * is the private supervisor and its grandparent owns the wait.
+ */
+module system.ProcessObservation.
+
+valid(record: Observation): Bool ->
+    record.owner_pid > 0 and record.supervisor_pid > 0 and record.owner_pid != record.supervisor_pid
+        and record.spawned_ns > 0 and record.reaped_ns >= record.spawned_ns.
+
+pub main(): String ->
+    let script = "printf '%s ' \"$PPID\"; while read key value; do if [ \"$key\" = PPid: ]; then printf %s \"$value\"; fi; done < /proc/$PPID/status; echo measured >&2; exit 31";
+    let shell = Process.command("/bin/sh");
+    case shell.with_arguments(["-c", script]).observe() {
+        Err(issue) where issue.message == "process execution not granted" -> "denied";
+        Err(_) -> "no observation";
+        Ok(record) ->
+            when {
+                true <- valid(record);
+                Ok(output) <- record.result;
+                31 <- output.status;
+                "measured\n" <- output.stderr;
+                true <- output.stdout == record.supervisor_pid.to_string() + " " + record.owner_pid.to_string();
+                Ok(success) <- Process.command("/bin/true").observe();
+                true <- valid(success);
+                Ok(done) <- success.result;
+                0 <- done.status;
+                Ok(empty) <- Process.command("/bin/cat").with_timeout_ms(500).observe();
+                Ok(eof) <- empty.result;
+                "" <- eof.stdout;
+                Ok(input) <- Process.command("/bin/cat").with_stdin("echo").with_timeout_ms(500).observe();
+                Ok(echo) <- input.result;
+                "echo" <- echo.stdout;
+                Ok(signal) <- shell.with_arguments(["-c", "kill -TERM $$"]).observe();
+                Ok(killed) <- signal.result;
+                -1 <- killed.status;
+                Ok(missing) <- Process.command("/no/such/application").observe();
+                Err(spawn) <- missing.result;
+                SpawnFailed <- spawn.code;
+                Ok(slow) <- Process.command("/bin/sleep").with_arguments(["10"]).with_timeout_ms(50).observe();
+                Err(timeout) <- slow.result;
+                TimedOut <- timeout.code;
+                Ok(large) <- Process.command("/bin/echo").with_arguments(["large"]).with_output_limit_bytes(1).observe();
+                Err(overflow) <- large.result;
+                OutputLimitExceeded <- overflow.code
+            } else { _ -> "bad observation" };
+            "observed"
+    }.

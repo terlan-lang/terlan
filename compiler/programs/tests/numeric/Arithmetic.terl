@@ -6,9 +6,11 @@ module numeric.Arithmetic.
 
 struct Reading {
     value: Float,
-}.
 
-(reading: Reading) adjusted(delta: Int): Float -> reading.value + delta.
+    impl {
+        adjusted(delta: Int): Float -> value + delta.
+    }
+}.
 
 apply(f: (Int) -> Float): Float -> f(1).
 

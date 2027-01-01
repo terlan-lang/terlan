@@ -694,8 +694,3 @@ fn validate_element_count(count: usize) -> Result<(), ManagedMemoryError> {
 #[path = "managed_list_test.rs"]
 #[cfg(test)]
 mod managed_list_test;
-
-#[cfg(test)]
-#[path = "managed_list_profile_benchmark_test.rs"]
-#[cfg(test)]
-mod managed_list_profile_benchmark_test;

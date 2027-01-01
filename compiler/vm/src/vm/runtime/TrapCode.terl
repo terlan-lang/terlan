@@ -10,7 +10,7 @@ pub type TrapCode: Int =
     | OCTET = 6             // A byte constructor received an integer outside 0 through 255.
     | FUEL = 7              // Execution exhausted the instruction budget.
     | DEPTH = 8             // Evaluation requires another nested expression or call frame.
-    | ASSERTION = 9         // A discarded or final script assertion returned false.
+    | ASSERTION = 9         // A checked assertion in a script or test returned false.
     | CANCELLED = 10       // The owner cancelled the run at a scheduling boundary.
     | FAILED = 11           // An executed effect terminated its owner with a failure value.
     | FAILURE_VALUE = 12    // The supplied value contains a callback or local handle.
@@ -19,18 +19,25 @@ pub type TrapCode: Int =
     | BLOCKED = 15          // All remaining continuations are waiting for a message.
     | MESSAGE_VALUE = 16    // A message contains a local handle or callback.
     | CAPTURE = 17          // Prepared entry is invalid or captures launch-local state.
-    | NO_MATCH = 18.         // No arm accepted the supplied value.
+    | NO_MATCH = 18         // No arm accepted the supplied value.
+    | TASK_OWNER = 19       // Only the creating actor can observe a pending task.
+    | NATIVE_ACCESS = 20    // No host grant matches the exact declaration.
+    | NATIVE_ARGUMENT = 21  // Invalid argument or dead or foreign handle.
+    | NATIVE_WORKER = 22    // The package worker failed or exited early.
+    | NATIVE_REPLY = 23     // The worker returned an invalid response.
+    | PAYLOAD_VALUE = 24    // A sealed value would retain a live capability.
+    | STAGE_LIMIT = 25.     // Preparation still needs a launch after its last allowed stage.
 
 /**
  * Only failures of guest work may be isolated to a child. Resource
  * limits, invalid images and transfer violations stop the launch.
  */
-pub (code: TrapCode) actor_failure(): Bool ->
-    code == TrapCode.FAILED or code == TrapCode.CANCELLED or code == TrapCode.NO_MATCH
+pub actor_failure(code: TrapCode): Bool ->
+    code == TrapCode.FAILED or code == TrapCode.CANCELLED or code == TrapCode.NO_MATCH or code == TrapCode.TASK_OWNER
         or code == TrapCode.ARITHMETIC or code == TrapCode.INDEX or code == TrapCode.UTF8
         or code == TrapCode.BYTE_SEARCH or code == TrapCode.OCTET or code == TrapCode.JSON.
 
-pub (code: TrapCode) message(): String ->
+pub message(code: TrapCode): String ->
     case code {
         TrapCode.LIMIT -> "[exec.limit] Execution exhausted the allocation budget";
         TrapCode.FUEL -> "[exec.fuel] Execution exhausted the instruction budget";
@@ -44,11 +51,18 @@ pub (code: TrapCode) message(): String ->
         TrapCode.CANCELLED -> "[exec.cancelled] Execution cancelled";
         TrapCode.FAILED -> "[exec.failed] Effect execution failed";
         TrapCode.FAILURE_VALUE -> "[exec.failure_value] A failure cannot contain a callback or local handle";
+        TrapCode.PAYLOAD_VALUE -> "[exec.payload_value] A stored value cannot contain a callback or local handle";
         TrapCode.JSON -> "[exec.json] Invalid JSON receiver or element";
         TrapCode.WORKER -> "[exec.worker] Isolated test did not return a valid result";
         TrapCode.BLOCKED -> "[exec.blocked] No runnable sender remains for a waiting receiver";
         TrapCode.MESSAGE_VALUE -> "[exec.message_value] A message cannot contain a callback or local handle";
         TrapCode.CAPTURE -> "[exec.capture] Expected a zero-argument callback with transferable captures";
         TrapCode.NO_MATCH -> "[exec.no_match] No pattern matched the supplied value";
+        TrapCode.TASK_OWNER -> "[exec.task_owner] A task belongs to another actor";
+        TrapCode.NATIVE_ACCESS -> "[exec.native_access] No grant for this native package signature";
+        TrapCode.NATIVE_ARGUMENT -> "[exec.native_argument] Invalid native argument or expired resource";
+        TrapCode.NATIVE_WORKER -> "[exec.native_worker] Native package worker failed";
+        TrapCode.NATIVE_REPLY -> "[exec.native_reply] Native result does not match the request";
+        TrapCode.STAGE_LIMIT -> "[exec.stage_limit] Preparation exhausted the stage budget";
         TrapCode.ASSERTION -> "[exec.assertion] Script assertion failed"
     }.

@@ -14,10 +14,12 @@ import std.js.Dom.{MessageEvent}.
  */
 module std.js.Dom.MessageEventTargetEventMap.
 
-pub opaque type MessageEventTargetEventMap.
+pub opaque type MessageEventTargetEventMap {
+    impl {
+        @compiler.intrinsic
+        pub message(): MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: MessageEventTargetEventMap) message(): MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: MessageEventTargetEventMap) messageerror(): MessageEvent.
+        @compiler.intrinsic
+        pub messageerror(): MessageEvent.
+    }
+}.

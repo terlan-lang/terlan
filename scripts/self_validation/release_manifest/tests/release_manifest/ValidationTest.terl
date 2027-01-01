@@ -1,12 +1,13 @@
 import std.collections.Set.{ToSet}.
-import std.collections.{List, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.{Int, Option, String, Unit}.
 import std.io.Console.{eprintln, println}.
-import std.io.File.{TextFile, exists, read_text, read_text_many, read_text_tree_matching}.
-import std.regex.Regex.
+import std.io.File.{TextFile, exists, read_text, read_text_tree_matching}.
 import std.system.Environment.
+import std.test.Fixture.{Pending, Ready, Stage, run as verify}.
+import std.vm.Execution.
 
 /**
  * Validates the complete standard-library release manifest.
@@ -39,34 +40,11 @@ pub struct ParsedApiManifest {
     diagnostics: List[String],
 }.
 
-pub struct DocSource {
-    path: String,
-    module_name: String,
-}.
-
-pub struct DocInventory {
-    sources: List[DocSource],
-    diagnostics: List[String],
-}.
-
-pub struct ValidationOutcome {
-    module_count: Int,
-    diagnostics: List[String],
-}.
-
-pub struct ValidationContext {
-    root: String,
-    docs: String,
-    manifest: ParsedManifest,
-    api: ParsedApiManifest,
-    inventory: DocInventory,
-}.
-
 @pure
 child(root: String, relative: String): String ->
     if {
         root == "." -> relative;
-        String.ends_with(root, "/") -> String.append(root, relative);
+        root.ends_with("/") -> String.append(root, relative);
         _ -> String.append(root, String.append("/", relative))
     }.
 
@@ -80,55 +58,8 @@ environment_or(name: String, fallback: String): String ->
 manifest_header(): String -> "kind\tid\tsource\ttests\tdocs".
 
 @pure
-reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List[String]()).
-
-@pure
-reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_strings_at(rest, [value | reversed])
-    }.
-
-@pure
-reverse_manifest_rows(values: List[ManifestRow]): List[ManifestRow] ->
-    reverse_manifest_rows_at(values, List[ManifestRow]()).
-
-@pure
-reverse_manifest_rows_at(
-    values: List[ManifestRow],
-    reversed: List[ManifestRow],
-): List[ManifestRow] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_manifest_rows_at(rest, [value | reversed])
-    }.
-
-@pure
-reverse_api_rows(values: List[ApiRow]): List[ApiRow] ->
-    reverse_api_rows_at(values, List[ApiRow]()).
-
-@pure
-reverse_api_rows_at(values: List[ApiRow], reversed: List[ApiRow]): List[ApiRow] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_api_rows_at(rest, [value | reversed])
-    }.
-
-@pure
-reverse_doc_sources(values: List[DocSource]): List[DocSource] ->
-    reverse_doc_sources_at(values, List[DocSource]()).
-
-@pure
-reverse_doc_sources_at(values: List[DocSource], reversed: List[DocSource]): List[DocSource] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_doc_sources_at(rest, [value | reversed])
-    }.
-
-@pure
 parse_manifest(source: String): ParsedManifest ->
-    parse_manifest_lines(String.split(source, "\n"), 1, false, List[ManifestRow](), List[String]()).
+    parse_manifest_lines(source.split("\n"), 1, false, List[ManifestRow](), List[String]()).
 
 @pure
 parse_manifest_lines(
@@ -140,21 +71,19 @@ parse_manifest_lines(
 ): ParsedManifest ->
     case lines {
         [] ->
-            let ordered_rows = reverse_manifest_rows(rows);
+            let ordered_rows = rows.reverse();
             ParsedManifest(
                 rows = ordered_rows,
-                diagnostics = reverse_strings(
-                    if {
+                diagnostics = (if {
                         header_seen -> diagnostics;
                         _ -> ["std/RELEASE_MANIFEST.tsv: missing TSV header" | diagnostics]
-                    },
-                ),
-                module_total = module_count(ordered_rows),
-                api_manifest_total = api_manifest_count(ordered_rows),
+                    }).reverse(),
+                module_total = [row | row <- ordered_rows, row.kind == "module"].length(),
+                api_manifest_total = [row | row <- ordered_rows, row.kind == "api_manifest"].length(),
             );
         [line | rest] ->
             if {
-                line == "" or String.starts_with(line, "#") -> parse_manifest_lines(rest, line_number + 1, header_seen, rows, diagnostics);
+                line == "" or line.starts_with("#") -> parse_manifest_lines(rest, line_number + 1, header_seen, rows, diagnostics);
                 not header_seen -> parse_manifest_lines(
                     rest,
                     line_number + 1,
@@ -162,13 +91,10 @@ parse_manifest_lines(
                     rows,
                     if {
                         line == manifest_header() -> diagnostics;
-                        _ -> [String.append(
-    "std/RELEASE_MANIFEST.tsv:",
-    String.append(Int.to_string(line_number), ": invalid header"),
-) | diagnostics]
+                        _ -> ["std/RELEASE_MANIFEST.tsv:" + Int.to_string(line_number) + ": invalid header" | diagnostics]
                     },
                 );
-                _ -> case String.split(line, "\t") {
+                _ -> case line.split("\t") {
                     [kind, identifier, source_path, tests, docs] ->
                         parse_manifest_lines(
                             rest,
@@ -183,10 +109,7 @@ parse_manifest_lines(
                             line_number + 1,
                             true,
                             rows,
-                            [String.append(
-    "std/RELEASE_MANIFEST.tsv:",
-    String.append(Int.to_string(line_number), ": expected 5 fields"),
-) | diagnostics],
+                            ["std/RELEASE_MANIFEST.tsv:" + Int.to_string(line_number) + ": expected 5 fields" | diagnostics],
                         )
                 }
             }
@@ -194,7 +117,7 @@ parse_manifest_lines(
 
 @pure
 parse_api_manifest(source: String): ParsedApiManifest ->
-    parse_api_lines(String.split(source, "\n"), 1, List[ApiRow](), List[String]()).
+    parse_api_lines(source.split("\n"), 1, List[ApiRow](), List[String]()).
 
 @pure
 parse_api_lines(
@@ -206,13 +129,13 @@ parse_api_lines(
     case lines {
         [] ->
             ParsedApiManifest(
-                rows = reverse_api_rows(rows),
-                diagnostics = reverse_strings(diagnostics),
+                rows = rows.reverse(),
+                diagnostics = diagnostics.reverse(),
             );
         [line | rest] ->
             if {
-                line == "" or String.starts_with(line, "#") -> parse_api_lines(rest, line_number + 1, rows, diagnostics);
-                _ -> case String.split(line, "\t") {
+                line == "" or line.starts_with("#") -> parse_api_lines(rest, line_number + 1, rows, diagnostics);
+                _ -> case line.split("\t") {
                     [api_id, test_file, test_function] ->
                         parse_api_lines(
                             rest,
@@ -225,49 +148,10 @@ parse_api_lines(
                             rest,
                             line_number + 1,
                             rows,
-                            [String.append(
-    "tests/std/RELEASE_API_TESTS.tsv:",
-    String.append(Int.to_string(line_number), ": expected 3 fields"),
-) | diagnostics],
+                            ["tests/std/RELEASE_API_TESTS.tsv:" + Int.to_string(line_number) + ": expected 3 fields" | diagnostics],
                         )
                 }
             }
-    }.
-
-@pure
-module_count(rows: List[ManifestRow]): Int ->
-    module_count_at(rows, 0).
-
-@pure
-module_count_at(rows: List[ManifestRow], count: Int): Int ->
-    case rows {
-        [] -> count;
-        [row | rest] ->
-            module_count_at(
-                rest,
-                if {
-                    row.kind == "module" -> count + 1;
-                    _ -> count
-                },
-            )
-    }.
-
-@pure
-api_manifest_count(rows: List[ManifestRow]): Int ->
-    api_manifest_count_at(rows, 0).
-
-@pure
-api_manifest_count_at(rows: List[ManifestRow], count: Int): Int ->
-    case rows {
-        [] -> count;
-        [row | rest] ->
-            api_manifest_count_at(
-                rest,
-                if {
-                    row.kind == "api_manifest" -> count + 1;
-                    _ -> count
-                },
-            )
     }.
 
 @pure
@@ -283,182 +167,184 @@ api_manifest_path(rows: List[ManifestRow]): String ->
 
 @pure
 is_test_source_name(path: String): Bool ->
-    String.ends_with(path, "Test.terl") and not String.ends_with(path, "/test/Test.terl").
+    path.ends_with("Test.terl") and not path.ends_with("/test/Test.terl").
 
-@pure
-is_generated_typescript_binding(source: String): Bool ->
-    let header = first_lines(String.split(source, "\n"), 20, "");
-    String.contains(header, "@generated true")
-        and String.contains(header, "@generator-profile typescript-standard-js-dom").
+/**
+ * Keep source identities and test declarations, never a copy of the
+ * entire standard library. The test runner meters each numbered stage.
+ */
+struct Functions {
+    annotated: Set[String] = Set[String](),
+    public: Set[String] = Set[String](),
+}.
 
-@pure
-first_lines(lines: List[String], remaining: Int, accumulated: String): String ->
+struct Inventory {
+    root: String,
+    manifest: ParsedManifest,
+    api: ParsedApiManifest,
+    sources: Set[String],
+    requested: Set[String],
+    modules: Map[String, String] = Map[String, String](),
+    tests: Map[String, Functions] = Map[String, Functions](),
+    diagnostics: List[String] = [],
+}.
+
+type Preparation = Stage[Result[Inventory, String]].
+
+next_line(text: String, start: Int): Int ->
+    let found = text.utf8_find_any_byte(start, "\n");
+    if { found < 0 -> text.byte_size(); _ -> found }.
+
+identifier(text: String, index: Int): Bool ->
     if {
-        remaining == 0 -> accumulated;
-        _ -> case lines {
-            [] -> accumulated;
-            [line | rest] ->
-                first_lines(
-                    rest,
-                    remaining - 1,
-                    String.append(accumulated, String.append(line, "\n")),
-                )
+        index >= text.byte_size() -> index > 0 and text.utf8_byte_at(index - 1) != 46;
+        _ ->
+            let byte = text.utf8_byte_at(index);
+            let letter = byte == 95 or (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122);
+            let head = index == 0 or text.utf8_byte_at(index - 1) == 46;
+            (letter or (not head and (byte == 46 or (byte >= 48 and byte <= 57))))
+                and identifier(text, index + 1)
+    }.
+
+/**
+ * Only examine the header through the module declaration. A generated
+ * binding with no declaration is excluded by the existing marker rule.
+ */
+module_line(text: String, start: Int): String ->
+    when { true <- start < text.byte_size() } else { _ -> "" };
+    let end = next_line(text, start);
+    let first = text.utf8_byte_at(start);
+    if {
+        first == 109 or first == 32 or first == 9 ->
+            let line = text.utf8_slice(start, end - start).trim();
+            if {
+                (line.starts_with("module ") or line.starts_with("module\t")) and line.ends_with(".") ->
+                    let name = line.utf8_slice(6, line.byte_size() - 7).trim();
+                    if { identifier(name, 0) -> name; _ -> module_line(text, end + 1) };
+                _ -> module_line(text, end + 1)
+            };
+        _ -> module_line(text, end + 1)
+    }.
+
+header_end(text: String, start: Int, lines: Int): Int ->
+    if {
+        start >= text.byte_size() -> text.byte_size();
+        lines == 0 -> start;
+        _ -> header_end(text, next_line(text, start) + 1, lines - 1)
+    }.
+
+is_generated_typescript_binding(source: String): Bool ->
+    let header = source.utf8_slice(0, header_end(source, 0, 20));
+    header.contains("@generated true")
+        and header.contains("@generator-profile typescript-standard-js-dom").
+
+public_function_name(line: String): String ->
+    when {
+        true <- line.starts_with("pub ");
+        Some({declaration, _}) <- line.split_once("(")
+    } else { _ -> "" };
+    let name = declaration.utf8_slice(4, declaration.byte_size() - 4).trim();
+    case name.split_once("[") {
+        Some({function_name, _}) -> function_name.trim();
+        None -> name
+    }.
+
+/**
+ * Match public declarations and their annotations in the same pass.
+ * Blank lines preserve a pending annotation. Other declarations consume it.
+ */
+(functions: Functions) scan(source: String, start: Int, pending: Bool): Functions ->
+    when { true <- start < source.byte_size() } else { _ -> functions };
+    let end = next_line(source, start);
+    let line = source.utf8_slice(start, end - start).trim();
+    if {
+        line == "" -> functions.scan(source, end + 1, pending);
+        line == "@test" -> functions.scan(source, end + 1, true);
+        _ ->
+            let name = public_function_name(line);
+            if {
+                name == "" -> functions.scan(source, end + 1, false);
+                _ ->
+                    let public = functions.public;
+                    let annotated = functions.annotated;
+                    let _published = public.add(name);
+                    let _marked = if { pending -> annotated.add(name); _ -> Unit };
+                    (functions {public, annotated}).scan(source, end + 1, false)
+            }
+    }.
+
+pub source_has_annotated_test(source: String, function_name: String): Bool ->
+    Functions().scan(source, 0, false).annotated.contains(function_name).
+
+pub source_has_public_function(source: String, function_name: String): Bool ->
+    Functions().scan(source, 0, false).public.contains(function_name).
+
+(index: Inventory) record(file: TextFile): Inventory ->
+    let tests = index.tests;
+    let _test = if {
+        index.requested.contains(file.path) -> tests.put(file.path, Functions().scan(file.contents, 0, false));
+        _ -> Unit
+    };
+    let updated = index {tests};
+    if {
+        is_test_source_name(file.path) and not index.sources.contains(file.path) -> updated;
+        _ ->
+            let name = module_line(file.contents, 0);
+            if {
+                name == "" and not is_generated_typescript_binding(file.contents) ->
+                    updated {diagnostics: [file.path + ": missing module declaration for docs inventory" | index.diagnostics]};
+                not index.sources.contains(file.path) -> updated;
+                _ ->
+                    let modules = index.modules;
+                    let _bound = modules.put(file.path, name);
+                    updated {modules}
+            }
+    }.
+
+stop(reason: String): Preparation ->
+    Ready(() -> Err(reason)).
+
+/**
+ * Each page is read once. Resume from the unconsumed records when the
+ * next file may need a fresh launch. File order and errors are stable.
+ */
+(index: Inventory) consume(files: List[TextFile], offset: Int, stage: Int): Preparation ->
+    case files {
+        [] -> Pending(stage, () -> index.page(offset, stage + 1));
+        [file | rest] -> if {
+            Execution.remaining_fuel() < if { index.requested.contains(file.path) -> 650000; _ -> 160000 } ->
+                Pending(stage, () -> index.consume(files, offset, stage + 1));
+            _ -> index.record(file).consume(rest, offset, stage)
         }
     }.
 
-source_module(source: String): String ->
-    when {
-        Ok(pattern) <- Regex.compile("(?m)^\\s*module\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*\\.\\s*$");
-        Some(name) <- Regex.capture(pattern, source, 1)
-    } else {
-        _ -> ""
+(index: Inventory) page(offset: Int, stage: Int): Preparation ->
+    case read_text_tree_matching(child(index.root, "std"), ["summaries", "disabled", "__pycache__"], [".terl"], [], offset, 96) {
+        Ok([]) -> Ready(() -> Ok(index));
+        Ok(files) -> index.consume(files, offset + files.length(), stage);
+        Err(reason) -> stop("cannot inventory std documentation sources: " + reason.path)
+    }.
+
+prepare_api(root: String, manifest: ParsedManifest, path: String): Preparation ->
+    when { Ok(source) <- read_text(child(root, path)) } else {
+        _ -> stop("missing API test manifest: " + path)
     };
-    name.
+    let api = parse_api_manifest(source);
+    let sources = [child(root, row.source) | row <- manifest.rows, row.kind == "module"].to_set();
+    let requested = [child(root, row.test_file) | row <- api.rows].to_set();
+    let index = Inventory {root, manifest, api, sources, requested};
+    Pending(2, () -> index.page(0, 3)).
 
-discover_doc_inventory(root: String): DocInventory ->
-    discover_doc_pages(root, 0, List[DocSource](), List[String]()).
-
-discover_doc_pages(
-    root: String,
-    offset: Int,
-    sources: List[DocSource],
-    diagnostics: List[String],
-): DocInventory ->
-    case read_text_tree_matching(
-        child(root, "std"),
-        ["summaries", "disabled", "__pycache__"],
-        [".terl"],
-        List[String](),
-        offset,
-        128,
-    ) {
-        Ok([]) ->
-            DocInventory(
-                sources = reverse_doc_sources(sources),
-                diagnostics = reverse_strings(diagnostics),
-            );
-        Ok(files) ->
-            let page = collect_doc_sources(files, sources, diagnostics);
-            discover_doc_pages(root, offset + files.length(), page.sources, page.diagnostics);
-        Err(_reason) ->
-            DocInventory(
-                sources = reverse_doc_sources(sources),
-                diagnostics = ["cannot inventory std documentation sources"],
-            )
-    }.
-
-collect_doc_sources(
-    files: List[TextFile],
-    sources: List[DocSource],
-    diagnostics: List[String],
-): DocInventory ->
-    case files {
-        [] -> DocInventory(sources = sources, diagnostics = diagnostics);
-        [file | rest] ->
-            if {
-                is_test_source_name(file.path) or is_generated_typescript_binding(file.contents) -> collect_doc_sources(rest, sources, diagnostics);
-                _ -> let module_name = source_module(file.contents);
-                if {
-                    module_name == "" -> collect_doc_sources(
-                        rest,
-                        sources,
-                        [String.append(file.path, ": missing module declaration for docs inventory") | diagnostics],
-                    );
-                    _ -> collect_doc_sources(
-                        rest,
-                        [DocSource(path = file.path, module_name = module_name) | sources],
-                        diagnostics,
-                    )
-                }
-            }
-    }.
-
-@pure
-string_member(values: List[String], expected: String): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] -> value == expected or string_member(rest, expected)
-    }.
-
-@pure
-unique_strings(values: List[String]): List[String] ->
-    reverse_strings(unique_strings_at(values, List[String]())).
-
-@pure
-unique_strings_at(values: List[String], selected: List[String]): List[String] ->
-    case values {
-        [] -> selected;
-        [value | rest] ->
-            unique_strings_at(
-                rest,
-                if {
-                    string_member(selected, value) -> selected;
-                    _ -> [value | selected]
-                },
-            )
-    }.
-
-@pure
-doc_source_paths(sources: List[DocSource]): List[String] ->
-    reverse_strings(doc_source_paths_at(sources, List[String]())).
-
-@pure
-doc_source_paths_at(sources: List[DocSource], paths: List[String]): List[String] ->
-    case sources {
-        [] -> paths;
-        [source | rest] -> doc_source_paths_at(rest, [source.path | paths])
-    }.
-
-@pure
-module_source_paths(rows: List[ManifestRow]): List[String] ->
-    reverse_strings(module_source_paths_at(rows, List[String]())).
-
-@pure
-module_source_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
-    case rows {
-        [] -> paths;
-        [row | rest] ->
-            if {
-                row.kind == "module" -> module_source_paths_at(rest, [row.source | paths]);
-                _ -> module_source_paths_at(rest, paths)
-            }
-    }.
-
-@pure
-append_strings(left: List[String], right: List[String]): List[String] ->
-    prepend_reversed_strings(reverse_strings(left), right).
-
-@pure
-prepend_reversed_strings(left: List[String], right: List[String]): List[String] ->
-    case left {
-        [] -> right;
-        [value | rest] -> prepend_reversed_strings(rest, [value | right])
-    }.
-
-@pure
-artifact_paths(rows: List[ManifestRow]): List[String] ->
-    unique_strings(reverse_strings(artifact_paths_at(rows, List[String]()))).
-
-@pure
-artifact_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
-    case rows {
-        [] -> paths;
-        [row | rest] ->
-            if {
-                row.kind == "api_manifest" and row.source == "std" -> artifact_paths_at(rest, [row.tests | paths]);
-                _ -> artifact_paths_at(rest, [row.tests | [row.source | paths]])
-            }
-    }.
-
-@pure
-text_file_paths(files: List[TextFile]): List[String] ->
-    reverse_strings(text_file_paths_at(files, List[String]())).
-
-@pure
-text_file_paths_at(files: List[TextFile], paths: List[String]): List[String] ->
-    case files {
-        [] -> paths;
-        [file | rest] -> text_file_paths_at(rest, [file.path | paths])
+repository(): Preparation ->
+    let root = environment_or("TERLAN_RELEASE_MANIFEST_ROOT", ".");
+    when { Ok(source) <- read_text(child(root, "std/RELEASE_MANIFEST.tsv")) } else {
+        _ -> stop("missing std release manifest: std/RELEASE_MANIFEST.tsv")
+    };
+    let manifest = parse_manifest(source);
+    let path = api_manifest_path(manifest.rows);
+    if {
+        path == "" -> stop("std release manifest is missing api_manifest row");
+        _ -> Pending(1, () -> prepare_api(root, manifest, path))
     }.
 
 @pure
@@ -476,298 +362,30 @@ artifact_set_diagnostics(
             let kind_diagnostics =
                 if {
                     row.kind == "module" or row.kind == "api_manifest" -> diagnostics;
-                    _ -> [String.append(
-    row.identifier,
-    String.append(": unsupported manifest row kind `", String.append(row.kind, "`")),
-) | diagnostics]
+                    _ -> [row.identifier + ": unsupported manifest row kind `" + row.kind + "`" | diagnostics]
                 };
             let source_diagnostics =
                 if {
                     row.kind == "api_manifest" and row.source == "std" -> kind_diagnostics;
-                    Set.contains(artifacts, child(root, row.source)) -> kind_diagnostics;
-                    _ -> [String.append(
-    row.identifier,
-    String.append(": missing source path `", String.append(row.source, "`")),
-) | kind_diagnostics]
+                    artifacts.contains(child(root, row.source)) -> kind_diagnostics;
+                    _ -> [row.identifier + ": missing source path `" + row.source + "`" | kind_diagnostics]
                 };
             let test_diagnostics =
                 if {
-                    Set.contains(artifacts, child(root, row.tests)) -> source_diagnostics;
-                    _ -> [String.append(
-    row.identifier,
-    String.append(": missing tests file `", String.append(row.tests, "`")),
-) | source_diagnostics]
+                    artifacts.contains(child(root, row.tests)) -> source_diagnostics;
+                    _ -> [row.identifier + ": missing tests file `" + row.tests + "`" | source_diagnostics]
                 };
             let doc_diagnostics =
                 if {
-                    row.kind != "module" or Set.contains(doc_pages, child(docs, row.docs)) -> test_diagnostics;
-                    _ -> [String.append(
-    row.identifier,
-    String.append(": missing generated docs page `", String.append(row.docs, "`")),
-) | test_diagnostics]
+                    row.kind != "module" or doc_pages.contains(child(docs, row.docs)) -> test_diagnostics;
+                    _ -> [row.identifier + ": missing generated docs page `" + row.docs + "`" | test_diagnostics]
                 };
             artifact_set_diagnostics(root, docs, rest, artifacts, doc_pages, doc_diagnostics)
     }.
 
-@pure
-doc_inventory_set_diagnostics(
-    docs: String,
-    sources: List[DocSource],
-    doc_pages: Set[String],
-    diagnostics: List[String],
-): List[String] ->
-    case sources {
-        [] -> diagnostics;
-        [source | rest] ->
-            let page = String.append(source.module_name, ".html");
-            doc_inventory_set_diagnostics(
-                docs,
-                rest,
-                doc_pages,
-                if {
-                    Set.contains(doc_pages, child(docs, page)) -> diagnostics;
-                    _ -> [String.append(
-    source.path,
-    String.append(": missing generated docs page `", String.append(page, "`")),
-) | diagnostics]
-                },
-            )
-    }.
-
-@pure
-owning_module(api_id: String, rows: List[ManifestRow]): String ->
-    owning_module_at(api_id, rows, "").
-
-@pure
-owning_module_at(api_id: String, rows: List[ManifestRow], selected: String): String ->
-    case rows {
-        [] -> selected;
-        [row | rest] ->
-            let owns =
-                row.kind == "module" and api_id == row.identifier
-                    or String.starts_with(api_id, String.append(row.identifier, "."));
-            owning_module_at(
-                api_id,
-                rest,
-                if {
-                    owns and String.length(row.identifier) > String.length(selected) -> row.identifier;
-                    _ -> selected
-                },
-            )
-    }.
-
-@pure
-pub is_generated_surface_api(api_id: String): Bool ->
-    String.starts_with(api_id, "std.js.") and String.ends_with(api_id, ".generated_surface").
-
-@pure
-pub source_has_annotated_test(source: String, function_name: String): Bool ->
-    annotated_lines_hold(String.split(source, "\n"), function_name, false).
-
-@pure
-annotated_lines_hold(lines: List[String], function_name: String, pending: Bool): Bool ->
-    case lines {
-        [] -> false;
-        [line | rest] ->
-            let trimmed = String.trim(line);
-            if {
-                trimmed == "@test" -> annotated_lines_hold(rest, function_name, true);
-                trimmed == "" -> annotated_lines_hold(rest, function_name, pending);
-                pending
-                    and String.starts_with(
-                        trimmed,
-                        String.append("pub ", String.append(function_name, "(")),
-                    ) -> true;
-                _ -> annotated_lines_hold(rest, function_name, false)
-            }
-    }.
-
-@pure
-pub source_has_public_function(source: String, function_name: String): Bool ->
-    public_function_lines(String.split(source, "\n"), function_name).
-
-@pure
-public_function_lines(lines: List[String], function_name: String): Bool ->
-    case lines {
-        [] -> false;
-        [line | rest] ->
-            public_function_name(line) == function_name
-                or public_function_lines(rest, function_name)
-    }.
-
-@pure
-api_test_paths(rows: List[ApiRow]): List[String] ->
-    unique_strings(api_test_paths_at(rows)).
-
-@pure
-api_test_paths_at(rows: List[ApiRow]): List[String] ->
-    reverse_strings(api_test_paths_collect(rows, List[String]())).
-
-@pure
-api_test_paths_collect(rows: List[ApiRow], paths: List[String]): List[String] ->
-    case rows {
-        [] -> paths;
-        [row | rest] -> api_test_paths_collect(rest, [row.test_file | paths])
-    }.
-
-@pure
-text_file_contents(files: List[TextFile], path: String): String ->
-    case files {
-        [] -> "";
-        [file | rest] ->
-            if {
-                file.path == path -> file.contents;
-                _ -> text_file_contents(rest, path)
-            }
-    }.
-
-@pure
-function_key(path: String, function_name: String): String ->
-    String.append(path, String.append("\t", function_name)).
-
-@pure
-public_function_name(line: String): String ->
-    let trimmed = String.trim(line);
-    if {
-        not String.starts_with(trimmed, "pub ") -> "";
-        _ -> case String.split_once(trimmed, "(") {
-            Some({declaration, _arguments}) ->
-                let declared_name = String.trim(String.replace(declaration, "pub ", ""));
-                case String.split_once(declared_name, "[") {
-                    Some({function_name, _type_parameters}) -> String.trim(function_name);
-                    None -> declared_name
-                };
-            None -> ""
-        }
-    }.
-
-@pure
-annotated_function_keys(files: List[TextFile]): List[String] ->
-    annotated_function_keys_at(files, List[String]()).
-
-@pure
-annotated_function_keys_at(files: List[TextFile], keys: List[String]): List[String] ->
-    case files {
-        [] -> keys;
-        [file | rest] ->
-            annotated_function_keys_at(
-                rest,
-                annotated_line_keys(file.path, String.split(file.contents, "\n"), false, keys),
-            )
-    }.
-
-@pure
-annotated_line_keys(
-    path: String,
-    lines: List[String],
-    pending_test: Bool,
-    keys: List[String],
-): List[String] ->
-    case lines {
-        [] -> keys;
-        [line | rest] ->
-            let trimmed = String.trim(line);
-            if {
-                trimmed == "@test" -> annotated_line_keys(path, rest, true, keys);
-                trimmed == "" -> annotated_line_keys(path, rest, pending_test, keys);
-                _ -> let function_name = public_function_name(trimmed);
-                annotated_line_keys(
-                    path,
-                    rest,
-                    false,
-                    if {
-                        function_name != "" and pending_test -> [function_key(path, function_name) | keys];
-                        _ -> keys
-                    },
-                )
-            }
-    }.
-
-@pure
-public_function_keys(files: List[TextFile]): List[String] ->
-    public_function_keys_at(files, List[String]()).
-
-@pure
-public_function_keys_at(files: List[TextFile], keys: List[String]): List[String] ->
-    case files {
-        [] -> keys;
-        [file | rest] ->
-            public_function_keys_at(
-                rest,
-                public_line_keys(file.path, String.split(file.contents, "\n"), keys),
-            )
-    }.
-
-@pure
-public_line_keys(path: String, lines: List[String], keys: List[String]): List[String] ->
-    case lines {
-        [] -> keys;
-        [line | rest] ->
-            let function_name = public_function_name(line);
-            public_line_keys(
-                path,
-                rest,
-                if {
-                    function_name == "" -> keys;
-                    _ -> [function_key(path, function_name) | keys]
-                },
-            )
-    }.
-
-@pure
-api_diagnostics(
-    root: String,
-    manifest_rows: List[ManifestRow],
-    api_rows: List[ApiRow],
-    present_paths: Set[String],
-    annotated_functions: Set[String],
-    public_functions: Set[String],
-    diagnostics: List[String],
-): List[String] ->
-    case api_rows {
-        [] -> diagnostics;
-        [row | rest] ->
-            let owner = owning_module(row.api_id, manifest_rows);
-            let owner_diagnostics =
-                if {
-                    owner != "" -> diagnostics;
-                    _ -> [String.append(row.api_id, ": no release module owns this API id") | diagnostics]
-                };
-            let test_path = child(root, row.test_file);
-            let key = function_key(test_path, row.test_function);
-            let row_diagnostics =
-                if {
-                    not Set.contains(present_paths, test_path) -> [String.append(row.api_id, String.append(": missing test file `", String.append(row.test_file, "`"))) | owner_diagnostics];
-                    _ -> let generated = is_generated_surface_api(row.api_id);
-                    let annotated = Set.contains(annotated_functions, key);
-                    let public = Set.contains(public_functions, key);
-                    if {
-                        generated -> if {
-                            annotated -> [String.append(
-    row.api_id,
-    String.append(": generated contract must not use @test: ", row.test_function),
-) | owner_diagnostics];
-                            not public -> [String.append(row.api_id, String.append(": missing generated contract: ", row.test_function)) | owner_diagnostics];
-                            _ -> owner_diagnostics
-                        };
-                        not annotated -> [String.append(row.api_id, String.append(": missing @test function: ", row.test_function)) | owner_diagnostics];
-                        _ -> owner_diagnostics
-                    }
-                };
-            api_diagnostics(
-                root,
-                manifest_rows,
-                rest,
-                present_paths,
-                annotated_functions,
-                public_functions,
-                row_diagnostics,
-            )
-    }.
-
 print_diagnostics(diagnostics: List[String]): Bool ->
     let _header = eprintln("[std-release-manifest] failures:");
-    print_diagnostic_rows(reverse_strings(diagnostics)).
+    print_diagnostic_rows(diagnostics.reverse()).
 
 print_diagnostic_rows(diagnostics: List[String]): Bool ->
     case diagnostics {
@@ -776,140 +394,6 @@ print_diagnostic_rows(diagnostics: List[String]): Bool ->
             let _printed = eprintln(String.append("  - ", diagnostic));
             print_diagnostic_rows(rest)
     }.
-
-validate_after_docs(context: ValidationContext): Bool ->
-    let artifact_paths_to_check =
-        unique_strings(
-            paths_with_root(
-                context.root,
-                append_strings(
-                    artifact_paths(context.manifest.rows),
-                    api_test_paths(context.api.rows),
-                ),
-            ),
-        );
-    let present_paths =
-        append_strings(
-            existing_paths(artifact_paths_to_check),
-            expected_doc_paths(context.docs, context.manifest.rows, context.inventory.sources),
-        )
-            .to_set();
-    let api_paths = paths_with_root(context.root, api_test_paths(context.api.rows));
-    case read_text_many(api_paths) {
-        Err(_reason) -> print_diagnostics(["cannot read release manifest artifacts"]);
-        Ok(files) -> validate_loaded(context, files, present_paths)
-    }.
-
-existing_paths(paths: List[String]): List[String] ->
-    reverse_strings(existing_paths_at(paths, List[String]())).
-
-existing_paths_at(paths: List[String], present: List[String]): List[String] ->
-    case paths {
-        [] -> present;
-        [path | rest] ->
-            let path_exists = exists(path);
-            existing_paths_at(
-                rest,
-                if {
-                    path_exists -> [path | present];
-                    _ -> present
-                },
-            )
-    }.
-
-@pure
-expected_doc_paths(
-    docs: String,
-    rows: List[ManifestRow],
-    sources: List[DocSource],
-): List[String] ->
-    unique_strings(
-        append_strings(
-            manifest_doc_paths(docs, rows, List[String]()),
-            inventory_doc_paths(docs, sources, List[String]()),
-        ),
-    ).
-
-@pure
-manifest_doc_paths(docs: String, rows: List[ManifestRow], paths: List[String]): List[String] ->
-    case rows {
-        [] -> reverse_strings(paths);
-        [row | rest] ->
-            manifest_doc_paths(
-                docs,
-                rest,
-                if {
-                    row.kind == "module" -> [child(docs, row.docs) | paths];
-                    _ -> paths
-                },
-            )
-    }.
-
-@pure
-inventory_doc_paths(docs: String, sources: List[DocSource], paths: List[String]): List[String] ->
-    case sources {
-        [] -> reverse_strings(paths);
-        [source | rest] ->
-            inventory_doc_paths(
-                docs,
-                rest,
-                [child(docs, String.append(source.module_name, ".html")) | paths],
-            )
-    }.
-
-validate_loaded(
-    context: ValidationContext,
-    files: List[TextFile],
-    present_paths: Set[String],
-): Bool ->
-    let outcome = validate_sets(context, files, present_paths);
-    finish_validation(outcome).
-
-validate_sets(
-    context: ValidationContext,
-    files: List[TextFile],
-    present_paths: Set[String],
-): ValidationOutcome ->
-    let initial =
-        append_strings(
-            context.manifest.diagnostics,
-            append_strings(context.api.diagnostics, context.inventory.diagnostics),
-        );
-    let doc_contract = doc_path_diagnostics(context.manifest.rows, initial);
-    let manifest_shape =
-        if {
-            context.manifest.api_manifest_total == 1 -> doc_contract;
-            _ -> ["std release manifest must contain exactly one api_manifest row" | doc_contract]
-        };
-    let artifacts =
-        artifact_set_diagnostics(
-            context.root,
-            context.docs,
-            context.manifest.rows,
-            present_paths,
-            present_paths,
-            manifest_shape,
-        );
-    let doc_inventory =
-        doc_inventory_set_diagnostics(
-            context.docs,
-            context.inventory.sources,
-            present_paths,
-            artifacts,
-        );
-    let annotated_functions = annotated_function_keys(files).to_set();
-    let public_functions = public_function_keys(files).to_set();
-    let api_checks =
-        api_diagnostics(
-            context.root,
-            context.manifest.rows,
-            context.api.rows,
-            present_paths,
-            annotated_functions,
-            public_functions,
-            doc_inventory,
-        );
-    ValidationOutcome(module_count = context.manifest.module_total, diagnostics = api_checks).
 
 @pure
 doc_path_diagnostics(rows: List[ManifestRow], diagnostics: List[String]): List[String] ->
@@ -921,80 +405,98 @@ doc_path_diagnostics(rows: List[ManifestRow], diagnostics: List[String]): List[S
                 rest,
                 if {
                     row.kind != "module" or row.docs == expected -> diagnostics;
-                    _ -> [String.append(row.identifier, String.append(": expected docs path `", String.append(expected, "`"))) | diagnostics]
+                    _ -> [row.identifier + ": expected docs path `" + expected + "`" | diagnostics]
                 },
             )
     }.
 
-finish_validation(outcome: ValidationOutcome): Bool ->
+/**
+ * Walk only the dotted prefixes of the API id, from most specific
+ * to least specific. A manifest control row can never own an API.
+ */
+owning_module(id: String, owners: Set[String], end: Int): String ->
     if {
-        outcome.diagnostics == List[String]() -> let _printed =
-            println(
-                String.append(
-                    "[std-release-manifest] ",
-                    String.append(
-                        Int.to_string(outcome.module_count),
-                        " modules and API tests are covered.",
-                    ),
-                ),
-            );
-        true;
-        _ -> print_diagnostics(outcome.diagnostics)
+        end == 0 -> "";
+        end == id.byte_size() or id.utf8_byte_at(end) == 46 ->
+            let name = id.utf8_slice(0, end);
+            if { owners.contains(name) -> name; _ -> owning_module(id, owners, end - 1) };
+        _ -> owning_module(id, owners, end - 1)
     }.
 
-@pure
-paths_with_root(root: String, paths: List[String]): List[String] ->
-    reverse_strings(paths_with_root_at(root, paths, List[String]())).
+pub is_generated_surface_api(api_id: String): Bool ->
+    api_id.starts_with("std.js.") and api_id.ends_with(".generated_surface").
 
-@pure
-paths_with_root_at(root: String, paths: List[String], rooted: List[String]): List[String] ->
-    case paths {
-        [] -> rooted;
-        [path | rest] -> paths_with_root_at(root, rest, [child(root, path) | rooted])
+(index: Inventory) check_api(rows: List[ApiRow], owners: Set[String], diagnostics: List[String]): List[String] ->
+    case rows {
+        [] -> diagnostics;
+        [row | rest] ->
+            let id = row.api_id;
+            let name = row.test_function;
+            let owner = owning_module(id, owners, id.byte_size());
+            let prior = if {
+                owner == "" -> [id + ": no release module owns this API id" | diagnostics];
+                _ -> diagnostics
+            };
+            let next = case index.tests.get(child(index.root, row.test_file)) {
+                None -> [id + ": missing test file " + row.test_file | prior];
+                Some(functions) ->
+                    let annotated = functions.annotated.contains(name);
+                    if {
+                        is_generated_surface_api(id) -> if {
+                            annotated -> [id + ": generated contract must not use @test: " + name | prior];
+                            not functions.public.contains(name) -> [id + ": missing generated contract: " + name | prior];
+                            _ -> prior
+                        };
+                        not annotated -> [id + ": missing @test function: " + name | prior];
+                        _ -> prior
+                    }
+            };
+            index.check_api(rest, owners, next)
     }.
 
-run_with_docs(root: String, docs: String): Bool ->
-    case read_text(child(root, "std/RELEASE_MANIFEST.tsv")) {
-        Err(_reason) ->
-            print_diagnostics(["missing std release manifest: std/RELEASE_MANIFEST.tsv"]);
-        Ok(manifest_source) ->
-            let manifest = parse_manifest(manifest_source);
-            let api_path = api_manifest_path(manifest.rows);
-            if {
-                api_path == "" -> print_diagnostics(["std release manifest is missing api_manifest row"]);
-                _ -> read_api_and_inventory(root, docs, manifest, api_path)
-            }
+(index: Inventory) check_modules(rows: List[ManifestRow], diagnostics: List[String]): List[String] ->
+    case rows {
+        [] -> diagnostics;
+        [row | rest] ->
+            let problem = if {
+                row.kind != "module" -> diagnostics;
+                _ -> case index.modules.get(child(index.root, row.source)) {
+                    Some(name) where name == row.identifier -> diagnostics;
+                    _ -> [row.identifier + ": source does not declare this module: " + row.source | diagnostics]
+                }
+            };
+            index.check_modules(rest, problem)
     }.
 
-read_api_and_inventory(
-    root: String,
-    docs: String,
-    manifest: ParsedManifest,
-    api_path: String,
-): Bool ->
-    case read_text(child(root, api_path)) {
-        Err(_reason) -> print_diagnostics([String.append("missing API test manifest: ", api_path)]);
-        Ok(api_source) ->
-            let api = parse_api_manifest(api_source);
-            let inventory = discover_doc_inventory(root);
-            validate_after_docs(
-                ValidationContext(
-                    root = root,
-                    docs = docs,
-                    manifest = manifest,
-                    api = api,
-                    inventory = inventory,
-                ),
-            )
+validate(prepared: Result[Inventory, String]): Bool ->
+    when { Ok(index) <- prepared } else { Err(reason) -> print_diagnostics([reason]) };
+    let manifest = index.manifest;
+    let rows = manifest.rows;
+    let initial = manifest.diagnostics.concat(index.api.diagnostics).concat(index.diagnostics);
+    let shape = if {
+        manifest.api_manifest_total != 1 -> ["std release manifest must contain exactly one api_manifest row" | initial];
+        manifest.module_total == 0 -> ["std release manifest must contain modules" | initial];
+        index.api.rows.is_empty() -> ["missing release API test rows" | initial];
+        _ -> initial
+    };
+    let owners = [row.identifier | row <- rows, row.kind == "module"].to_set();
+    let present = [child(index.root, row.tests) | row <- rows, exists(child(index.root, row.tests))];
+    let sources = [path | {path, _} <- index.modules.entries()];
+    let artifacts = present.concat(sources).to_set();
+    let pages = [name + ".html" | {_, name} <- index.modules.entries()].to_set();
+    let paths = artifact_set_diagnostics(index.root, ".", rows, artifacts, pages, doc_path_diagnostics(rows, shape));
+    let diagnostics = index.check_api(index.api.rows, owners, index.check_modules(rows, paths));
+    if {
+        diagnostics.is_empty() ->
+            let _printed = println("[std-release-manifest] " + Int.to_string(manifest.module_total)
+                + " modules and " + Int.to_string(index.api.rows.length()) + " API rows checked.");
+            true;
+        _ -> print_diagnostics(diagnostics)
     }.
-
-repository_gate(): Bool ->
-    let root = environment_or("TERLAN_RELEASE_MANIFEST_ROOT", ".");
-    run_with_docs(root, ".terlan-release-doc-contract").
 
 @test
 pub repository_std_release_manifest_is_complete(): Bool ->
-    repository_gate().
+    verify(repository(), (input) -> validate(input)).
 
 @test
 pub generated_surface_contract_is_public_and_unannotated(): Bool ->
@@ -1072,13 +574,21 @@ pub diagnostic_printer_visits_every_failure_row(): Bool ->
 
 @test
 pub longest_module_prefix_owns_nested_api(): Bool ->
-    let broad = ManifestRow(kind = "module", identifier = "std.core", source = "", tests = "", docs = "");
-    let exact =
-        ManifestRow(
-            kind = "module",
-            identifier = "std.core.Ordering",
-            source = "",
-            tests = "",
-            docs = "",
-        );
-    owning_module("std.core.Ordering.Bool.lt", [broad | [exact | List[ManifestRow]()]]) == "std.core.Ordering".
+    let id = "std.core.Ordering.Bool.lt";
+    owning_module(id, ["std.core", "std.core.Ordering"].to_set(), id.byte_size()) == "std.core.Ordering"
+        and owning_module(id, ["std.core.Order"].to_set(), id.byte_size()) == "".
+
+@test
+pub module_name_requires_nonempty_identifier_segments(): Bool ->
+    module_line("// header\n\tmodule std.core.Value_2.\r\n", 0) == "std.core.Value_2"
+        and module_line("module std..Value.", 0) == ""
+        and module_line("module std.2Value.", 0) == ""
+        and module_line("module std.core..", 0) == "".
+
+@test
+pub annotation_belongs_only_to_the_following_declaration(): Bool ->
+    let source = "@test\r\n\r\npub first[T](): Bool -> true.\npub second(): Bool -> true.\n";
+    let functions = Functions().scan(source, 0, false);
+    functions.annotated.contains("first")
+        and functions.public.contains("second")
+        and not functions.annotated.contains("second").

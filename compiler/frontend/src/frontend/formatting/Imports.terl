@@ -32,6 +32,39 @@ struct Inventory {
     module_start: Int = -1,
     module_stop: Int = 0,
     guarded: Bool = false,
+
+    impl {
+        collect(bound_uses: List[Use], bound_book: ImportSet): ImportSet ->
+            case bound_uses {
+                [] -> bound_book;
+                [item | more] -> when {
+                    None <- bound_book.spelling(item.path, item.prefix, item.name);
+                    false <- bound_book.conflicts.contains(item.name);
+                    false <- item.path == owner or item.prefix == owner;
+                    Some(total) <- counts.get(item.path);
+                    true <- total >= 2 or (bound_book.selects(item.prefix) and item.prefix.ends_with("." + item.name))
+                } else {
+                    _ -> collect(more, bound_book)
+                };
+                collect(more, bound_book.add(item.prefix, item.name, ""))
+            }.
+
+        record(doc: Document, start: Int, last: Int, receiver: String): Inventory ->
+            let end = doc.tree.nodes[last].anchor;
+            let path = part(doc.text, start, end.stop);
+            let name = word(doc, last);
+            let prefix = part(doc.text, start, end.start - 1);
+            let local_uses = uses;
+            let local_counts = counts;
+            let total = case local_counts.get(path) { Some(n) -> n; None -> 0 };
+            let _saved = local_counts.put(path, total + 1);
+            let _use = local_uses.push(Use(start, end.stop, path, prefix, name, receiver));
+            let local_book = case book.spelling(path, prefix, name) {
+                Some(_) -> book;
+                None -> book.claim(path, prefix, name, name)
+            };
+            Inventory {first, stop, body, owner, module_start, module_stop, guarded, book: local_book, uses: local_uses, counts: local_counts}.
+    }
 }.
 
 part(text: String, start: Int, stop: Int): String ->
@@ -102,22 +135,6 @@ path_end(doc: Document, id: Int, stop: Int): Int ->
             }
     }.
 
-(state: Inventory) record(doc: Document, start: Int, last: Int, receiver: String): Inventory ->
-    let end = doc.tree.nodes[last].anchor;
-    let path = part(doc.text, start, end.stop);
-    let name = word(doc, last);
-    let prefix = part(doc.text, start, end.start - 1);
-    let uses = state.uses;
-    let counts = state.counts;
-    let total = case counts.get(path) { Some(n) -> n; None -> 0 };
-    let _saved = counts.put(path, total + 1);
-    let _use = uses.push(Use(start, end.stop, path, prefix, name, receiver));
-    let book = case state.book.spelling(path, prefix, name) {
-        Some(_) -> state.book;
-        None -> state.book.claim(path, prefix, name, name)
-    };
-    state {book, uses, counts}.
-
 /**
  * Only an existing module import identifies a projection as a package
  * reference. Never infer a new dependency from an arbitrary field access.
@@ -164,21 +181,6 @@ scan(source: Source, id: Int, state: Inventory): Inventory ->
                     };
                     scan(source, last + 1, next)
             }
-    }.
-
-(state: Inventory) collect(uses: List[Use], book: ImportSet): ImportSet ->
-    case uses {
-        [] -> book;
-        [item | more] -> when {
-            None <- book.spelling(item.path, item.prefix, item.name);
-            false <- book.conflicts.contains(item.name);
-            false <- item.path == state.owner or item.prefix == state.owner;
-            Some(total) <- state.counts.get(item.path);
-            true <- total >= 2 or (book.selects(item.prefix) and item.prefix.ends_with("." + item.name))
-        } else {
-            _ -> state.collect(more, book)
-        };
-        state.collect(more, book.add(item.prefix, item.name, ""))
     }.
 
 rewrite(text: String, offset: Int, uses: List[Use], book: ImportSet, pieces: List[String]): String ->

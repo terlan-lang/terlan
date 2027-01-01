@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ResponseInit.
 
-pub opaque type ResponseInit.
+pub opaque type ResponseInit {
+    impl {
+        @compiler.intrinsic
+        pub status(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ResponseInit) status(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ResponseInit) status_text(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub status_text(): Option[std.js.String.JsString].
+    }
+}.

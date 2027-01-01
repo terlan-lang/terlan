@@ -1,0 +1,186 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import frontend.bindings.NullFailure.{Policy, read}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonInt, JsonNode, JsonNull}.
+import vm.executable.NativeImport.{NativeImport, identifier_name}.
+
+/**
+ * Join the extracted C++ facts with explicit binding permissions. A nullable
+ * result still transfers a unique owner on success. A mutable borrow never
+ * transfers the receiver.
+ */
+module frontend.bindings.CppAbi.
+
+pub struct Contract {
+    policy: Option[Policy],
+    #symbols: Map[String, JsonNode],
+    #records: Map[String, String],
+
+    impl {
+        pub access(node: JsonNode, call: NativeImport, role: String, resource: String): Option[String] ->
+            when {
+                Some(id) <- text(node, "cpp_symbol");
+                Some(symbol) <- #symbols.get(id);
+                Some(params) <- callable(symbol);
+                Some(result) <- returns(symbol);
+                Some(args) <- case role {
+                    "constructor" where text(symbol, "kind") == Some("function") -> Some(call.inputs);
+                    "immutable_method" -> receiver(symbol, call, false);
+                    "mutable_method" -> receiver(symbol, call, true);
+                    _ -> None
+                };
+                true <- matches(params, args)
+            } else { _ -> None };
+            case resource {
+                "nullable_handle" where role != "mutable_method" -> when {
+                    Some(name) <- #records.get(call.output);
+                    true <- result == "std::unique_ptr<" + name + ">"
+                } else { _ -> None };
+                Some("own");
+                "mutable_handle" where role == "mutable_method" and scalar(call.output) == Some(result) -> Some("value");
+                _ -> None
+            }.
+
+        receiver(symbol: JsonNode, call: NativeImport, mutable: Bool): Option[List[String]] ->
+            when {
+                true <- call.method;
+                [owner | rest] <- call.inputs;
+                Some(name) <- #records.get(owner);
+                true <- text(symbol, "kind") == Some("method") and text(symbol, "receiver") == Some(name);
+                true <- member(symbol, "receiver_mutable") == Some(JsonBool(mutable))
+            } else { _ -> None };
+            Some(rest).
+
+        matches(params: List[JsonNode], args: List[String]): Bool ->
+            case {params, args} {
+                {[], []} -> true;
+                {[param | more], [arg | rest]} -> when {
+                    Some("input") <- text(param, "direction");
+                    Some(ty) <- member(param, "ty");
+                    Some(kind) <- text(ty, "canonical");
+                    true <- case #records.get(arg) {
+                        Some(name) -> kind == "const " + name + " &";
+                        None -> scalar(arg) == Some(kind)
+                    }
+                } else { _ -> false };
+                matches(more, rest);
+                _ -> false
+            }.
+
+        pub disposed(released: Set[String]): Bool ->
+            #records.fold(true, (ok, pair) -> let {name, _} = pair; ok and released.contains(name)).
+    }
+}.
+
+scalar(name: String): Option[String] ->
+    case name {
+        "Int" -> Some("long");
+        "Bool" -> Some("bool");
+        "Float" -> Some("double");
+        "String" -> Some("rust::Str");
+        "List[Float]" -> Some("rust::Slice<const double>");
+        "List[Int]" -> Some("rust::Slice<const long>");
+        _ -> None
+    }.
+
+callable(symbol: JsonNode): Option[List[JsonNode]] ->
+    when {
+        Some(JsonBool(true)) <- member(symbol, "noexcept");
+        Some(JsonBool(false)) <- member(symbol, "variadic");
+        Some(JsonArray([])) <- member(symbol, "template_parameters");
+        Some(JsonArray(params)) <- member(symbol, "parameters")
+    } else { _ -> None };
+    Some(params).
+
+returns(symbol: JsonNode): Option[String] ->
+    when {
+        Some(ty) <- member(symbol, "returns");
+        Some(JsonBool(false)) <- member(ty, "function_pointer");
+        Some(JsonBool(false)) <- member(ty, "template_dependent");
+        Some(JsonInt(0)) <- member(ty, "pointer_depth");
+        Some("none") <- text(ty, "reference")
+    } else { _ -> None };
+    text(ty, "canonical").
+
+index(items: List[JsonNode], key: String, table: Map[String, JsonNode]): Option[Map[String, JsonNode]] ->
+    case items {
+        [] -> Some(table);
+        [node | more] -> when {
+            Some(id) <- text(node, key);
+            true <- id != "" and not table.contains_key(id)
+        } else { _ -> None };
+        (table.put(id, node); index(more, key, table))
+    }.
+
+records(items: List[{String, JsonNode}], facts: Map[String, JsonNode], mapping: Map[String, JsonNode],
+    kinds: Map[String, String]): Option[Map[String, String]] ->
+    case items {
+        [] -> Some(kinds);
+        [{owner, item} | more] -> when {
+            Some(name) <- text(item, "name");
+            Some(id) <- text(item, "cpp_symbol");
+            Some(symbol) <- facts.get(id);
+            Some("record") <- text(symbol, "kind");
+            Some(path) <- text(symbol, "overload_set");
+            Some(rule) <- mapping.get(id);
+            Some("unique") <- text(rule, "ownership");
+            Some("thread_confined") <- text(rule, "thread_safety")
+        } else { _ -> None };
+        (kinds.put(owner + "." + name, path); records(more, facts, mapping, kinds))
+    }.
+
+probe_policy(doc: JsonNode, modules: List[JsonNode], table: Map[String, JsonNode], namespace: String): Option[Policy] ->
+    when {
+        Some(policy) <- member(doc, "null_failure");
+        Some(id) <- text(policy, "probe_symbol");
+        Some(probe) <- table.get(id);
+        Some("function") <- text(probe, "kind");
+        Some([]) <- callable(probe);
+        Some(JsonInt(1)) <- member(probe, "overload_candidates");
+        Some(name) <- text(probe, "cpp_name");
+        true <- identifier_name(name) and text(probe, "overload_set") == Some(namespace + "::" + name);
+        [only] <- [key | {key, item} <- table.entries(), text(item, "overload_set") == Some(namespace + "::" + name)];
+        true <- only == id;
+        Some(kind) <- returns(probe);
+        Some(ty) <- member(probe, "returns");
+        Some(spelling) <- text(ty, "spelling");
+        true <- kind == "std::int64_t" or ((kind == "long" or kind == "long long")
+            and (spelling == "std::int64_t" or spelling == "int64_t"));
+        Some(checked) <- read(policy, name)
+    } else { _ -> None };
+    let exposed = [key | group <- modules, Some(calls) <- [rows(group, "functions")],
+        call <- calls, Some(key) <- [text(call, "cpp_symbol")], key == id];
+    if { exposed.is_empty() -> Some(checked); _ -> None }.
+
+pub has_policy(doc: JsonNode): Bool ->
+    case member(doc, "null_failure") {
+        None -> false;
+        Some(JsonNull) -> false;
+        _ -> true
+    }.
+
+pub contract(doc: JsonNode, modules: List[JsonNode], nullable: Bool): Option[Contract] ->
+    when {
+        Some(metadata) <- member(doc, "cpp_metadata");
+        Some("terlan.cpp.metadata.v1") <- text(metadata, "schema");
+        Some(namespace) <- text(metadata, "namespace");
+        Some(JsonArray(symbols)) <- member(metadata, "symbols");
+        Some(mapping) <- member(doc, "mapping");
+        Some("terlan.cpp.mapping.v1") <- text(mapping, "schema");
+        Some(JsonArray(entries)) <- member(mapping, "symbols");
+        Some(rules) <- index(entries, "symbol", Map[String, JsonNode]());
+        Some(facts) <- index(symbols, "id", Map[String, JsonNode]())
+    } else { _ -> None };
+    let allowed = [symbol | {key, symbol} <- facts.entries(), Some(rule) <- [rules.get(key)], text(rule, "disposition") == Some("bind")];
+    when {
+        Some(table) <- index(allowed, "id", Map[String, JsonNode]())
+    } else { _ -> None };
+    let policy = if { has_policy(doc) -> probe_policy(doc, modules, table, namespace); _ -> None };
+    let handles = [{owner, item} | group <- modules, Some(owner) <- [text(group, "module")],
+        Some(types) <- [rows(group, "types")], item <- types, text(item, "kind") == Some("opaque_resource")];
+    when {
+        true <- policy != None or (not nullable and not has_policy(doc));
+        Some(types) <- records(handles, table, rules, Map[String, String]())
+    } else { _ -> None };
+    Some(Contract(policy, table, types)).

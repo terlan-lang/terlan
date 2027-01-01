@@ -1,0 +1,102 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.data.Json.
+import std.io.File.
+import std.io.File.{NotFound}.
+import std.system.Environment.
+
+/**
+ * Preserve enclosing process logs across env -i. Resolve paths before
+ * changing directory and flatten nested destinations before forwarding.
+ */
+module release_promotion.ProcessScope.
+
+const Prefix: String = "terlan-process-scopes-v1:".
+pub const Variable: String = "TERLAN_PROCESS_ACTIVITY_LOG".
+
+pub struct ProcessScope {
+    paths: List[String],
+    encoded: String,
+}.
+
+contains(paths: List[String], path: String): Bool ->
+    case paths {
+        [] -> false;
+        [head | more] -> head == path or contains(more, path)
+    }.
+
+expand(values: Json, index: Int, count: Int, depth: Int, paths: List[String]): Result[List[String], String] ->
+    if {
+        index == count -> Ok(paths);
+        _ ->
+            when {
+                Ok(item) <- values.at(index);
+                Ok(text) <- item.as_string();
+                Ok(next) <- collect(text, depth, paths)
+            } else { _ -> Err("invalid nested process scope") };
+            expand(values, index + 1, count, depth, next)
+    }.
+
+collect(value: String, depth: Int, paths: List[String]): Result[List[String], String] ->
+    let size = value.byte_size();
+    if {
+        size == 0 or size > 32768 or depth > 8 or value.contains("\u0000") -> Err("invalid process scope");
+        value.starts_with(Prefix) ->
+            let start = Prefix.byte_size();
+            when {
+                Ok(values) <- Json.parse(value.utf8_slice(start, size - start));
+                Ok(count) <- values.length();
+                true <- count > 0 and count <= 8
+            } else { _ -> Err("invalid process scope count") };
+            expand(values, 0, count, depth + 1, paths);
+        _ ->
+            let path = if { value.starts_with("/") -> value; _ -> Environment.current_directory() + "/" + value };
+            if {
+                contains(paths, path) -> Ok(paths);
+                paths.length() >= 8 -> Err("too many process scopes");
+                _ -> Ok(paths.concat([path]))
+            }
+    }.
+
+encode(paths: List[String], values: Json): Result[String, String] ->
+    case paths {
+        [] ->
+            when { Ok(encoded) <- Json.stringify(values) } else { _ -> Err("cannot encode process scopes") };
+            Ok(Prefix + encoded);
+        [path | more] -> encode(more, values.push(Json.string(path)))
+    }.
+
+pub capture(path: String): Result[ProcessScope, String] ->
+    let inherited = case Environment.get(Variable) {
+        None -> Ok([]);
+        Some(enclosing) -> collect(enclosing, 0, [])
+    };
+    when {
+        Ok(previous) <- inherited;
+        Ok(paths) <- collect(path, 0, previous);
+        Ok(encoded) <- case paths { [only] -> Ok(only); _ -> encode(paths, Json.array()) };
+        true <- encoded.byte_size() <= 32768
+    } else { _ -> Err("cannot preserve process scopes") };
+    Ok(ProcessScope(paths, encoded)).
+
+write(paths: List[String], data: String): Bool ->
+    case paths {
+        [] -> true;
+        [path | more] ->
+            let size = case File.size(path) {
+                Ok(n) -> n;
+                Err(issue) where issue.code == NotFound -> 0;
+                _ -> -1
+            };
+            when {
+                true <- size >= 0 and size <= 16777216 - data.byte_size();
+                Ok(_) <- File.append_text(path, data);
+                Ok(actual) <- File.size(path);
+                true <- actual <= 16777216
+            } else { _ -> false };
+            write(more, data)
+    }.
+
+pub (scope: ProcessScope) record(data: String): Bool -> write(scope.paths, data).

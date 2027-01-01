@@ -16,19 +16,21 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCPeerConnectionIceErrorEventInit.
 
-pub opaque type RTCPeerConnectionIceErrorEventInit.
+pub opaque type RTCPeerConnectionIceErrorEventInit {
+    impl {
+        @compiler.intrinsic
+        pub address(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEventInit) address(): Option[JsString].
+        @compiler.intrinsic
+        pub error_code(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEventInit) error_code(): JsNumber.
+        @compiler.intrinsic
+        pub error_text(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEventInit) error_text(): Option[JsString].
+        @compiler.intrinsic
+        pub port(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEventInit) port(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEventInit) url(): Option[JsString].
+        @compiler.intrinsic
+        pub url(): Option[JsString].
+    }
+}.

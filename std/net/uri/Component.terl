@@ -1,0 +1,10 @@
+module std.net.uri.Component.
+
+pub type Component: Int =
+    OPAQUE = 1          // Opaque path or host.
+    | USER = 2          // Username or password.
+    | PATH = 3          // Hierarchical path.
+    | QUERY = 4         // Query for a non-special scheme.
+    | SPECIAL_QUERY = 5 // Query for a special scheme.
+    | FRAGMENT = 6      // Fragment after the first hash.
+    | QUERY_VALUE = 7.  // Data inside a query, excluding every delimiter.

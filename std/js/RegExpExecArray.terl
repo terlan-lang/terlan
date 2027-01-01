@@ -12,16 +12,18 @@
  */
 module std.js.RegExpExecArray.
 
-pub opaque type RegExpExecArray.
+pub opaque type RegExpExecArray {
+    impl {
+        /**
+         * The index of the search at which the result was found.
+         */
+        @compiler.intrinsic
+        pub index(): std.js.Number.JsNumber.
 
-/**
- * The index of the search at which the result was found.
- */
-@compiler.intrinsic
-pub (receiver: RegExpExecArray) index(): std.js.Number.JsNumber.
-
-/**
- * A copy of the search string.
- */
-@compiler.intrinsic
-pub (receiver: RegExpExecArray) input(): std.js.String.JsString.
+        /**
+         * A copy of the search string.
+         */
+        @compiler.intrinsic
+        pub input(): std.js.String.JsString.
+    }
+}.

@@ -17,12 +17,14 @@ module std.js.Dom.Path2D.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Path2D)
  */
-pub opaque type Path2D.
-
-/**
- * The **`Path2D.addPath()`** method of the Canvas 2D API adds one Path2D object to another `Path2D` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Path2D/addPath)
- */
-@compiler.intrinsic
-pub (receiver: Path2D) add_path(path: Path2D, transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): std.core.Unit.
+pub opaque type Path2D {
+    impl {
+        /**
+         * The **`Path2D.addPath()`** method of the Canvas 2D API adds one Path2D object to another `Path2D` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Path2D/addPath)
+         */
+        @compiler.intrinsic
+        pub add_path(path: Path2D, transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): std.core.Unit.
+    }
+}.

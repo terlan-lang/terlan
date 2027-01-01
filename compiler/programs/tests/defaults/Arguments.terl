@@ -2,18 +2,32 @@ import std.core.Unit.
 
 module defaults.Arguments.
 
-struct Counter {value: Int}.
+struct Counter {
+    value: Int,
+
+    impl {
+        plus(extra: Int = value): Int ->
+            value + extra.
+
+        total(x: Int = value, y: Int = x + 1, z: Int = y + 1): Int ->
+            x + y + z.
+
+        advance(step: Int = 1): Unit ->
+            value = value + step.
+
+        increase(x: Int = value, y: Int = x + 1, z: Int = 0): Unit ->
+            value = value + x + y + z.
+
+        next(): Counter ->
+            value = value + 1;
+            Counter {value}.
+    }
+}.
 
 seed(): Int -> 3.
 
 chain(x: Int = seed(), y: Int = x + 1, z: Int = y * 2): Int ->
     x * 100 + y * 10 + z.
-
-(counter: Counter) plus(extra: Int = counter.value): Int ->
-    counter.value + extra.
-
-(mut counter: Counter) advance(step: Int = 1): Unit ->
-    Counter(counter.value + step).
 
 choose[T](first: T, second: T = first): T ->
     second.
@@ -43,9 +57,6 @@ pub preserve_generic_arguments(): Bool ->
     choose(true) and choose(7, 9) == 9 and choose("first") == "first"
         and choose(Counter(5)).value == 5.
 
-(counter: Counter) total(x: Int = counter.value, y: Int = x + 1, z: Int = y + 1): Int ->
-    x + y + z.
-
 @test
 pub named_arguments_skip_defaults_and_reorder(): Bool ->
     chain(1, z = 5) == 125 and chain(z = 5, x = 1) == 125
@@ -57,13 +68,14 @@ pub named_arguments_preserve_receiver_and_generic_types(): Bool ->
     Counter(8).total(z = 20) == 37 and choose(second = true, first = false)
         and choose(first = 7) == 7 and choose(second = Counter(4), first = Counter(1)).value == 4.
 
-(mut counter: Counter) increase(x: Int = counter.value, y: Int = x + 1, z: Int = 0): Unit ->
-    Counter(counter.value + x + y + z).
+struct Box[T] {
+    value: T,
 
-struct Box[T] {value: T}.
-
-(box: Box[T]) pick(first: T = box.value, second: T = first, last: T = second): T ->
-    last.
+    impl {
+        pick(first: T = value, second: T = first, last: T = second): T ->
+            last.
+    }
+}.
 
 @test
 pub named_arguments_write_back_only_to_the_receiving_local(): Bool ->
@@ -75,3 +87,12 @@ pub named_arguments_write_back_only_to_the_receiving_local(): Bool ->
 @test
 pub defaults_follow_the_applied_receiver_type(): Bool ->
     Box(1).pick(second = 7) == 7 and not Box(true).pick(last = false).
+
+@test
+pub computed_method_keeps_one_receiver_across_default_calls(): Bool ->
+    let counter = Counter(3);
+    let total = counter.next().total;
+    let later = () -> total(z = 10);
+    counter.advance(9);
+    total() == 15 and later() == 19 and total(z = 1, x = 7) == 16
+        and total(1, 2, 3) == 6 and counter.value == 13.

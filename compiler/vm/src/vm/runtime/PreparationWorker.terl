@@ -1,18 +1,22 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.Console.
+import std.vm.binary.Reader.
 import std.vm.{Bytes, Execution}.
-import vm.executable.FunctionTable.
-import vm.executable.Instruction.{Instruction, literal_provider}.
+import vm.executable.Instruction.{Instruction, literal_provider, valued_literal}.
 import vm.executable.Op.{Op}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Program.{entry_budget}.
 import vm.executable.Provider.{Provider}.
-import vm.image.{Reader, Writer}.
+import vm.executable.{FunctionTable, Primitive}.
+import vm.image.Writer.
 import vm.runtime.Capture.{Base}.
-import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
-import vm.runtime.Trap.{Trap}.
-import vm.runtime.{CallSite, Closure, Launch, Prepared, StageCost}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.StageCost.{MaximumStages}.
+import vm.runtime.Trap.{Trap, TrapIssue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{CallSite, Closure, Launch, Prepared, Remaining, StageCost}.
 
 /**
  * An isolated worker receives exactly the parent's program and one
@@ -23,11 +27,7 @@ import vm.runtime.{CallSite, Closure, Launch, Prepared, StageCost}.
 module vm.runtime.PreparationWorker.
 
 literal(value: Option[RuntimeValue]): Bool ->
-    case value {
-        None -> true;
-        Some(VariantValue(_, fields)) -> literal_provider(fields.single()) != Provider.ORDINARY;
-        _ -> literal_provider(value) != Provider.ORDINARY
-    }.
+    value == None or literal_provider(value) != Provider.ORDINARY or valued_literal(value).
 
 /**
  * A setup starts without executable inputs. Each subsequent handoff
@@ -39,12 +39,12 @@ literal(value: Option[RuntimeValue]): Bool ->
 targets(items: Iterator[{Int, Instruction}], pending: List[{Int, Int}]): Option[List[{Int, Int}]] ->
     case items.next() {
         None -> Some(pending);
-        Some({value: {_, item}, next}) -> case item.intrinsic {
+        Some(Step({_, item}, next)) -> case item.intrinsic() {
             Some(binding) where binding.operation == Primitive.SAME_ALLOCATION
                 or binding.operation == Primitive.FIRST_REFERENCES
                 or binding.operation == Primitive.RETAINED_SIZE -> None;
             _ where not literal(item.constant) -> None;
-            Some(binding) where item.op == Op.INTRINSIC and binding.operation.fused_constructor() ->
+            Some(binding) where item.op == Op.INTRINSIC and Primitive.fused_constructor(binding.operation) ->
                 targets(next, pending);
             _ -> case item.target {
                 // Constructor and record tags name types, never executable bodies.
@@ -74,18 +74,19 @@ reachable(functions: FunctionTable, pending: List[{Int, Int}], seen: Set[{Int, I
 pub struct TargetIndex {
     #functions: FunctionTable,
     #seen: Set[{Int, Int}] = Set[{Int, Int}](),
-}.
 
-pub constructor TargetIndex {
-    (functions: FunctionTable): TargetIndex -> TargetIndex {#functions: functions}
-}.
+    impl {
+        pub check(address: {Int, Int}): Option[TargetIndex] ->
+            if {
+                #seen.contains(address) -> Some(TargetIndex {#functions, #seen});
+                _ -> when { Some(seen) <- reachable(#functions, [address], #seen) } else { _ -> None };
+                    Some(TargetIndex {#functions, #seen: seen})
+            }.
 
-pub (index: TargetIndex) check(address: {Int, Int}): Option[TargetIndex] ->
-    if {
-        index.#seen.contains(address) -> Some(index);
-        _ -> when { Some(seen) <- reachable(index.#functions, [address], index.#seen) } else { _ -> None };
-            Some(index {#seen: seen})
-    }.
+        pub constructor(functions: FunctionTable) ->
+            TargetIndex {#functions: functions}.
+    }
+}.
 
 pub accepts(functions: FunctionTable, address: {Int, Int}): Bool ->
     TargetIndex(functions).check(address) != None.
@@ -131,12 +132,12 @@ pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_
     launch: Launch, output: Writer, base: Base, reserve: Int): Bytes ->
     when { true <- launch.read_only() } else { _ -> Bytes.from_utf8("") };
     case entry.checkpoint(launch, ordinal) {
-        Err(issue) -> failed(issue, "stage=${ordinal}");
+        Err(issue) -> rejection(issue, ordinal);
         Ok({next, ready}) ->
             let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
             let costs = cost.write(output);
             if {
-                not ready and ordinal < 128 and next.inspected < capture_limit
+                not ready and ordinal < MaximumStages and next.inspected < capture_limit
                     and cost.steps < remaining and Execution.remaining_fuel() > reserve ->
                     progress(next, ordinal + 1, count + 1, remaining - cost.steps, capture_limit, launch {arguments: []}, costs, base, reserve);
                 _ ->
@@ -148,6 +149,56 @@ pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_
                     }
             }
     }.
+
+// The private wire index never depends on the enum's integer representation.
+failures(): List[TrapCode] ->
+    [TrapCode.FUEL, TrapCode.LIMIT, TrapCode.DEPTH, TrapCode.CAPTURE, TrapCode.ARITHMETIC,
+        TrapCode.INVALID, TrapCode.INDEX, TrapCode.UTF8, TrapCode.BYTE_SEARCH, TrapCode.OCTET,
+        TrapCode.ASSERTION, TrapCode.CANCELLED, TrapCode.FAILED, TrapCode.FAILURE_VALUE, TrapCode.JSON,
+        TrapCode.BLOCKED, TrapCode.MESSAGE_VALUE, TrapCode.NO_MATCH, TrapCode.TASK_OWNER,
+        TrapCode.NATIVE_ACCESS, TrapCode.NATIVE_ARGUMENT, TrapCode.NATIVE_WORKER, TrapCode.NATIVE_REPLY,
+        TrapCode.PAYLOAD_VALUE, TrapCode.STAGE_LIMIT].
+
+failure_index(code: TrapCode, items: List[TrapCode], index: Int): Option[Int] ->
+    case items {
+        [] -> None;
+        [head | _] where head == code -> Some(index);
+        [_ | more] -> failure_index(code, more, index + 1)
+    }.
+
+/**
+ * A zero stage count is a terminal rejection, never a partial snapshot.
+ * Only transport metered failures with no attached guest value. Reuse
+ * StageCost validation for the failed launch and retain its source span.
+ */
+rejection(trap: Trap, ordinal: Int): Bytes ->
+    let empty = failed(trap, "stage=${ordinal}");
+    when {
+        Some(left) <- trap.remaining;
+        None <- trap.issue.numeric;
+        None <- trap.issue.reason;
+        Some(tag) <- failure_index(trap.issue.code, failures(), 0)
+    } else { _ -> empty };
+    let header = Writer().number(0).number(tag).pair(trap.address).pair({trap.issue.start, trap.issue.stop});
+    let budget = entry_budget();
+    StageCost(budget.fuel - left.fuel, 0, budget.bytes - left.bytes, trap.profile).write(header).finish().
+
+pub rejected(input: Reader, functions: FunctionTable): Option[Trap] ->
+    when {
+        Some({tag, a}) <- input.number();
+        Some({address, b}) <- a.pair();
+        Some(_) <- functions.get(address);
+        Some({{start, stop}, c}) <- b.pair();
+        true <- start >= 0 and stop >= start;
+        Some({cost, end}) <- StageCost.read(c);
+        true <- end.remaining() == 0 and cost.inspected == 0;
+        codes <- failures();
+        true <- tag >= 0 and tag < codes.length();
+        code <- codes[tag]
+    } else { _ -> None };
+    let budget = entry_budget();
+    let left = Remaining(budget.fuel - cost.steps, budget.bytes - cost.allocated_bytes);
+    Some(Trap(address, TrapIssue(code, start, stop), left, cost.profile)).
 
 /**
  * A failed setup returns no partial state. Report the stage and bounded

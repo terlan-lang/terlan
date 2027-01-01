@@ -15,25 +15,27 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.NotificationOptions.
 
-pub opaque type NotificationOptions.
+pub opaque type NotificationOptions {
+    impl {
+        @compiler.intrinsic
+        pub badge(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) badge(): Option[JsString].
+        @compiler.intrinsic
+        pub body(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) body(): Option[JsString].
+        @compiler.intrinsic
+        pub icon(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) icon(): Option[JsString].
+        @compiler.intrinsic
+        pub lang(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) lang(): Option[JsString].
+        @compiler.intrinsic
+        pub require_interaction(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) require_interaction(): Option[Bool].
+        @compiler.intrinsic
+        pub silent(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: NotificationOptions) silent(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: NotificationOptions) tag(): Option[JsString].
+        @compiler.intrinsic
+        pub tag(): Option[JsString].
+    }
+}.

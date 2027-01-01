@@ -22,37 +22,50 @@ release(out: Assembler): Assembler ->
  * in the first component for an absolute path. Skip repeated separators
  * before selecting the next component relative to the open descriptor.
  */
-create(name: Assembler): Assembler ->
-    let scan = {-94, 0};
-    let component = {-94, 1};
-    let open = {-94, 2};
-    let next = {-94, 3};
-    let finish = {-94, 4};
-    let error = {-94, 5};
+create(name: Assembler, exclusive: Bool, key: Int): Assembler ->
+    let scan = {-94, key};
+    let component = {-94, key + 1};
+    let open = {-94, key + 2};
+    let next = {-94, key + 3};
+    let finish = {-94, key + 4};
+    let error = {-94, key + 5};
     let root = name.emit([0x49, 0x89, 0xf8, 0xbf, 156, 255, 255, 255]);
-    let first = root.emit([0x41, 0x80, 0x38, 0]).branch([0x0f, 0x84], finish);
+    let exists = {-94, key + 6};
+    let first = root.emit([0x41, 0x80, 0x38, 0]).branch([0x0f, 0x84], if { exclusive -> exists; _ -> finish });
     let absolute = first.emit([0x4c, 0x89, 0xc6, 0x49, 0xff, 0xc0]);
     let byte = absolute.label(scan).emit([0x45, 0x0f, 0xb6, 8, 0x45, 0x85, 0xc9]);
     let end = byte.branch([0x0f, 0x84], component).emit([0x41, 0x83, 0xf9, 47]).branch([0x0f, 0x84], component);
     let advance = end.emit([0x49, 0xff, 0xc0]).branch([0xe9], scan);
     let path = advance.label(component).emit([0x41, 0xc6, 0, 0, 0xba, 255, 1, 0, 0]);
-    let mkdir = path.emit([0xb8, 2, 1, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x84], open);
-    let existing = mkdir.emit([0x83, 0xf8, 239]).branch([0x0f, 0x85], error);
+    // Exclusive creation opens ancestors without creating them. Only the
+    // final mkdirat may succeed, and its EEXIST is a typed InvalidPath.
+    let ready = if {
+        exclusive -> path.emit([0x45, 0x85, 0xc9]).branch([0x0f, 0x85], open);
+        _ -> path
+    };
+    let mkdir = ready.emit([0xb8, 2, 1, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x84], if { exclusive -> finish; _ -> open });
+    let existing = if {
+        exclusive -> mkdir.emit([0x83, 0xf8, 239]).branch([0x0f, 0x85], error)
+            .label(exists).emit([0xb8, 234, 255, 255, 255]).branch([0xe9], error);
+        _ -> mkdir.emit([0x83, 0xf8, 239]).branch([0x0f, 0x85], error)
+    };
     let flags = existing.label(open).emit([0xba, 0, 0, 43, 0, 0x45, 0x31, 0xd2]);
     let child = flags.emit([0xb8, 1, 1, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x88], error);
     let parent = release(child).emit([0x89, 0xc7, 0x45, 0x85, 0xc9]).branch([0x0f, 0x84], finish);
     let skip = parent.label(next).emit([0x49, 0xff, 0xc0, 0x41, 0x80, 0x38, 47]).branch([0x0f, 0x84], next);
     let rest = skip.emit([0x4c, 0x89, 0xc6, 0x41, 0x80, 0x38, 0]).branch([0x0f, 0x85], scan);
-    let result = release(rest.label(finish).emit([0x31, 0xc0]).label(error));
+    let ended = if { exclusive -> rest.branch([0xe9], exists); _ -> rest };
+    let result = release(ended.label(finish).emit([0x31, 0xc0]).label(error));
     result.emit([0x48, 0x81, 0xc4, 0, 16, 0, 0]).
 
-pub request(out: Assembler): Assembler ->
-    let entry = {-95, 0};
-    let done = {-95, 1};
-    let invalid = {-95, 2};
-    let failed = {-95, 3};
+pub request(out: Assembler, exclusive: Bool): Assembler ->
+    let key = if { exclusive -> 8; _ -> 0 };
+    let entry = {-95, key};
+    let done = {-95, key + 1};
+    let invalid = {-95, key + 2};
+    let failed = {-95, key + 3};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let name = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
-    let result = create(name).emit([0xc3]).label(invalid).emit([0xb8, 234, 255, 255, 255]);
+    let result = create(name, exclusive, key).emit([0xc3]).label(invalid).emit([0xb8, 234, 255, 255, 255]);
     result.label(failed).emit([0xc3]).label(done).

@@ -1,10 +1,8 @@
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
-import std.crypto.Hash.
+import std.crypto.{FileDigest, Hash}.
 import std.data.Json.
-import std.io.Directory.{NotFound}.
-import std.io.File.{NotFound as FileNotFound}.
 import std.io.{Directory, File}.
 import std.system.Process.
 
@@ -41,50 +39,73 @@ pub text(value: Json, key: String): Option[String] ->
     };
     Some(source).
 
-pub read_json(path: String): Result[Json, String] ->
+/**
+ * Read and bound the same regular file without following symlinks.
+ * Activity inspectors must retain the exact bytes that they validated.
+ */
+pub snapshot(path: String): Result[String, String] ->
     when {
-        Ok(size) <- File.size(path);
-        true <- size <= 16_777_216
-    } else {
-        _ -> Err("owner JSON is unavailable or exceeds the 16 MiB budget")
-    };
-    case File.read_text(path) {
-        Err(reason) -> Err(reason.message);
-        Ok(source) ->
-            case Json.parse(source) {
-                Ok(document) -> Ok(document);
-                Err(reason) -> Err(reason.message)
-            }
+        Ok(bytes) <- File.read_regular_bytes_bounded(path, 16_777_216);
+        Ok(text) <- bytes.to_utf8()
+    } else { _ -> Err("cannot read regular UTF-8 owner file within 16 MiB") };
+    Ok(text).
+
+pub read_json(path: String): Result[Json, String] ->
+    when { Ok(source) <- snapshot(path) } else { Err(reason) };
+    case Json.parse(source) {
+        Ok(document) -> Ok(document);
+        Err(reason) -> Err(reason.message)
     }.
 
 /**
  * Produces a bounded inventory of explicitly declared regular files.
  */
 pub files(root: String, paths: List[String]): Result[Json, String] ->
-    files_at(root, paths, Json.array(), 16_384, false).
+    inventory(root, paths, false).
 
 /**
  * Missing optional files are explicit inputs, not omitted declarations.
  */
 pub optional_files(root: String, paths: List[String]): Result[Json, String] ->
-    files_at(root, paths, Json.array(), 16_384, true).
+    inventory(root, paths, true).
 
 file_row(root: String, path: String, optional: Bool): Result[Json, String] ->
     let row = Json.object().put("path", Json.string(path));
-    case Hash.sha256_file(child(root, path)) {
+    case FileDigest.read(child(root, path), 0x1fffffffffffffff) {
         Err(reason) ->
             if {
-                optional and reason.code == FileNotFound -> Ok(row.put("absent", Json.bool(true)));
+                optional and reason.code == File.NotFound -> Ok(row.put("absent", Json.bool(true)));
                 _ -> Err(String.append("cannot hash owner input: ", path))
             };
-        Ok(digest) ->
-            when {
-                Ok(size) <- File.size(child(root, path))
-            } else {
-                _ -> Err(String.append("cannot size owner input: ", path))
-            };
-            Ok(row.put("sha256", Json.string(digest)).put("size_bytes", Json.int(size)))
+        Ok(file) -> Ok(row.put("sha256", Json.string(file.hex)).put("size_bytes", Json.int(file.byte_count)))
     }.
+
+/**
+ * Commit the ordered source inventory in bounded groups. Every row includes
+ * the path, digest and byte count from one read. A full checkout exceeds
+ * the JSON parser budget if the ledger embeds thousands of individual rows.
+ * Keep dependency and output rows explicit for inspection and recovery.
+ */
+pub source_groups(root: String, paths: List[String]): Result[Json, String] ->
+    when { true <- paths.length() <= 16_384 } else { _ -> Err("owner source inventory exceeds 16384 files") };
+    groups(root, paths, Json.array()).
+
+groups(root: String, paths: List[String], output: Json): Result[Json, String] ->
+    when { [first | _] <- paths } else { _ -> Ok(output) };
+    when {
+        Ok({rows, rest}) <- files_at(root, paths, Json.array(), 128, false);
+        Ok(hash) <- digest(rows)
+    } else { Err(reason) };
+    let count = paths.length() - rest.length();
+    let entry = Json.object().put("first", first).put("count", count).put("sha256", hash);
+    groups(root, rest, output.push(entry)).
+
+inventory(root: String, paths: List[String], optional: Bool): Result[Json, String] ->
+    when { Ok({rows, []}) <- files_at(root, paths, Json.array(), 16_384, optional) } else {
+        Err(reason);
+        _ -> Err("owner inventory exceeds 16384 files")
+    };
+    Ok(rows).
 
 files_at(
     root: String,
@@ -92,17 +113,12 @@ files_at(
     rows: Json,
     remaining: Int,
     optional: Bool,
-): Result[Json, String] ->
+): Result[{Json, List[String]}, String] ->
     case paths {
-        [] -> Ok(rows);
-        [path | rest] ->
-            when {
-                true <- remaining > 0;
-                Ok(row) <- file_row(root, path, optional)
-            } else {
-                _ -> Err(String.append("cannot hash owner input: ", path))
-            };
-            files_at(root, rest, rows.push(row), remaining - 1, optional)
+        [path | rest] where remaining > 0 ->
+            when { Ok(row) <- file_row(root, path, optional) } else { Err(reason) };
+            files_at(root, rest, rows.push(row), remaining - 1, optional);
+        _ -> Ok({rows, paths})
     }.
 
 pub digest(value: Json): Result[String, String] ->
@@ -151,11 +167,11 @@ pub atomic_json(root: String, path: String, value: Json): Bool ->
 pub discard_pending(root: String, path: String): Bool ->
     case File.delete(child(root, String.append(path, ".pending"))) {
         Ok(_removed) -> true;
-        Err(reason) -> reason.code == FileNotFound
+        Err(reason) -> reason.code == File.NotFound
     }.
 
 pub clean_workspace(root: String, relative: String): Bool ->
     case Directory.remove_all(child(root, relative)) {
         Ok(_removed) -> true;
-        Err(reason) -> reason.code == NotFound
+        Err(reason) -> reason.code == File.NotFound
     }.

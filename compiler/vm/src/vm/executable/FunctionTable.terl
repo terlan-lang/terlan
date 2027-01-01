@@ -1,4 +1,5 @@
-import std.collections.{Iterator, Map}.
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Function.
 
@@ -12,6 +13,49 @@ module vm.executable.FunctionTable.
 pub struct FunctionTable {
     #ordered: Map[{Int, Int}, Function],
     #pages: Map[Int, Map[{Int, Int}, Function]],
+
+    impl {
+        expand(items: List[{{Int, Int}, Function}],
+            out: List[{{Int, Int}, Function}]): Iterator[{{Int, Int}, Function}] ->
+            case items {
+                [] -> Iterator(out);
+                [{address, body} | more] ->
+                    let _add = out.push({address, resolve(body)});
+                    expand(more, out)
+            }.
+
+        pub iterator(): Iterator[{{Int, Int}, Function}] ->
+            expand(#ordered.entries(), []).
+
+        pub constructor(ordered: Map[{Int, Int}, Function]) ->
+            let empty = Map[Int, Map[{Int, Int}, Function]]();
+            let pages = if { ordered.size() <= 32 -> empty; _ -> index(ordered.iterator(), empty) };
+            FunctionTable {#ordered: ordered, #pages: pages}.
+
+        lookup(address: {Int, Int}): Option[Function] ->
+            if {
+                #pages.is_empty() -> #ordered.get(address);
+                _ -> case #pages.get(page(address)) {
+                    Some(entries) -> entries.get(address);
+                    None -> None
+                }
+            }.
+
+        pub size(): Int -> #ordered.size().
+
+        pub records(): Iterator[{{Int, Int}, Function}] -> #ordered.iterator().
+
+        resolve(body: Function): Function ->
+            when {
+                Some(owner) <- body.owner;
+                true <- body.code.is_empty();
+                Some(parent) <- lookup(owner)
+            } else { body };
+            body {code: parent.code}.
+
+        pub get(address: {Int, Int}): Option[Function] ->
+            case lookup(address) { None -> None; Some(body) -> Some(resolve(body)) }.
+    }
 }.
 
 page(address: {Int, Int}): Int ->
@@ -21,7 +65,7 @@ page(address: {Int, Int}): Int ->
 index(items: Iterator[{{Int, Int}, Function}], pages: Map[Int, Map[{Int, Int}, Function]]): Map[Int, Map[{Int, Int}, Function]] ->
     case items.next() {
         None -> pages;
-        Some({value: {address, body}, next}) ->
+        Some(Step({address, body}, next)) ->
             let key = page(address);
             let entries = case pages.get(key) {
                 Some(group) -> group;
@@ -32,22 +76,5 @@ index(items: Iterator[{{Int, Int}, Function}], pages: Map[Int, Map[{Int, Int}, F
             index(next, pages)
     }.
 
-pub constructor FunctionTable {
-    (ordered: Map[{Int, Int}, Function]): FunctionTable ->
-        let empty = Map[Int, Map[{Int, Int}, Function]]();
-        let pages = if { ordered.size() <= 32 -> empty; _ -> index(ordered.iterator(), empty) };
-        FunctionTable {#ordered: ordered, #pages: pages}
-}.
-
-pub (table: FunctionTable) get(address: {Int, Int}): Option[Function] ->
-    if {
-        table.#pages.is_empty() -> table.#ordered.get(address);
-        _ -> case table.#pages.get(page(address)) {
-            Some(entries) -> entries.get(address);
-            None -> None
-        }
-    }.
-
-pub (table: FunctionTable) size(): Int -> table.#ordered.size().
-
-pub (table: FunctionTable) iterator(): Iterator[{{Int, Int}, Function}] -> table.#ordered.iterator().
+// The image format carries a backward owner link in place of callback
+// instructions. Execution and ordinary iteration still see the body.

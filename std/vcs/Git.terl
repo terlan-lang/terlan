@@ -4,6 +4,7 @@ import std.core.Result.{Err, Ok, Result}.
 import std.core.{Error, String}.
 import std.crypto.{FileDigest, Sha256}.
 import std.io.File.{InvalidPath, read_link_bytes}.
+import std.io.PathOrder.
 import std.vcs.GitInput.
 import std.vm.Bytes.
 
@@ -36,8 +37,7 @@ pub struct SourceTreeIdentity {
 /**
  * Stable failure returned when a repository cannot be identified.
  */
-pub struct GitError includes Error {
-}.
+pub struct GitError includes Error.
 
 /**
  * Stable code used for every source-tree identity failure.
@@ -70,23 +70,6 @@ paths(data: Bytes, start: Int, at: Int, names: List[String]): Result[List[String
             Err(_) -> Err(failure("Invalid UTF-8 in untracked path"));
             Ok(name) -> (names.push(name); paths(data, at + 1, at + 1, names))
         }
-    }.
-
-merge(left: List[String], right: List[String], result: List[String]): List[String] ->
-    case {left, right} {
-        {[], _} -> result.concat(right);
-        {_, []} -> result.concat(left);
-        {[a | rest], [b | _]} where a < b -> (result.push(a); merge(rest, right, result));
-        {_, [b | more]} -> (result.push(b); merge(left, more, result))
-    }.
-
-ordered(names: List[String], first: Int, end: Int): List[String] ->
-    if {
-        first == end -> [];
-        first + 1 == end -> [names[first]];
-        _ ->
-            let mid = first + (end - first) div 2;
-            merge(ordered(names, first, mid), ordered(names, mid, end), [])
     }.
 
 count(n: Int): Bytes ->
@@ -149,7 +132,7 @@ pub source_tree_identity(root: String): Result[SourceTreeIdentity, GitError] ->
     let unchanged = patch.read_uint_be(3, 61) == prefix.read_uint_be(3, 61) + 8;
     when {
         Ok(names) <- paths(raw, 0, 0, []);
-        Ok(sha256) <- contents(root, tracked.update(count(names.length())), ordered(names, 0, names.length()))
+        Ok(sha256) <- contents(root, tracked.update(count(names.length())), PathOrder.sorted(names))
     } else {
         Err(issue) -> Err(issue)
     };

@@ -17,12 +17,14 @@ module std.js.Dom.MediaStreamTrackEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamTrackEvent)
  */
-pub opaque type MediaStreamTrackEvent.
-
-/**
- * The **`track`** read-only property of the MediaStreamTrackEvent interface returns the MediaStreamTrack associated with this event.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamTrackEvent/track)
- */
-@compiler.intrinsic
-pub (receiver: MediaStreamTrackEvent) track(): std.js.Dom.MediaStreamTrack.
+pub opaque type MediaStreamTrackEvent {
+    impl {
+        /**
+         * The **`track`** read-only property of the MediaStreamTrackEvent interface returns the MediaStreamTrack associated with this event.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStreamTrackEvent/track)
+         */
+        @compiler.intrinsic
+        pub track(): std.js.Dom.MediaStreamTrack.
+    }
+}.

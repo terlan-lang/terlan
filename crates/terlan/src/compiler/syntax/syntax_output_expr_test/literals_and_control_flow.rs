@@ -310,44 +310,6 @@ pub(super) fn syntax_output_includes_if_expression_trees() {
 }
 
 #[test]
-pub(super) fn syntax_output_includes_try_expression_trees() {
-    let output = parse_module_as_syntax_output(
-        r#"
-        module try_expr.
-
-        wait(): Int ->
-            try risky() {
-                {Atom["ok"], value} -> value
-            catch
-                Atom["error"] -> 0
-            after
-                0 -> cleanup()
-            }.
-        "#,
-    )
-    .expect("syntax output try expression");
-
-    let SyntaxDeclarationPayload::Function { clauses, .. } = &output.declarations[0].payload else {
-        panic!("expected function declaration");
-    };
-
-    let body = &clauses[0].body;
-    assert_eq!(body.kind, SyntaxExprKind::Try);
-    assert_eq!(body.children[0].kind, SyntaxExprKind::Call);
-    assert_eq!(body.clauses.len(), 1);
-    assert_eq!(body.catch_clauses.len(), 1);
-    assert_eq!(body.clauses[0].patterns[0].kind, SyntaxPatternKind::Tuple);
-    assert_eq!(
-        body.catch_clauses[0].patterns[0].kind,
-        SyntaxPatternKind::Atom
-    );
-    let after = body.try_after.as_ref().expect("expected try after output");
-    assert_eq!(after.trigger.kind, SyntaxExprKind::Int);
-    assert_eq!(after.trigger.text.as_deref(), Some("0"));
-    assert_eq!(after.body.kind, SyntaxExprKind::Call);
-}
-
-#[test]
 pub(super) fn syntax_output_keeps_constructor_call_candidates_as_named_calls() {
     let output = parse_module_as_syntax_output(
         r#"

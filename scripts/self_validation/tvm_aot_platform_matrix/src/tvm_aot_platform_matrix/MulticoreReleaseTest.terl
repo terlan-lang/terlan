@@ -1,6 +1,8 @@
-import std.core.Option.{None, Some}.
-import std.data.Json.
-import tvm_aot_platform_matrix.MulticoreRelease.{build_closeout, self_test}.
+import release_reports.MulticoreFixture.
+import std.core.Option.{None}.
+import std.core.String.
+import std.vcs.Git.{SourceTreeIdentity}.
+import tvm_aot_platform_matrix.MulticoreRelease.{self_test}.
 
 module tvm_aot_platform_matrix.MulticoreReleaseTest.
 
@@ -11,23 +13,14 @@ pub multicore_release_contract_is_self_consistent(): Bool ->
 admitted(memory_decision: String, sanitizer_decision: String, sanitizer_revision: String): Bool ->
     let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     let source = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    let memory =
-        Json.object()
-            .put("schema", Json.string("terlan.vm-multicore-memory-model"))
-            .put("decision", Json.string(memory_decision));
-    let sanitizer =
-        Json.object()
-            .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer"))
-            .put("decision", Json.string(sanitizer_decision))
-            .put("source_revision", Json.string(sanitizer_revision))
-            .put("source_tree_sha256", Json.string(source));
-    case build_closeout(memory, sanitizer, revision, source, true, source, source) {
-        Some(_report) -> true;
-        None -> false
-    }.
+    let identity = SourceTreeIdentity(revision, true, source);
+    let inputs = MulticoreFixture.measurements(identity {revision: sanitizer_revision});
+    let memory = inputs.memory.replace("pass", memory_decision);
+    let sanitizer = inputs.sanitizer.replace("pass", sanitizer_decision);
+    (inputs {memory, sanitizer}).compose(identity) != None.
 
 @test
-pub multicore_release_requires_both_reports_for_the_candidate(): Bool ->
+pub multicore_release_requires_matching_measurements_for_the_candidate(): Bool ->
     let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     admitted("pass", "pass", revision)
         and not admitted("fail", "pass", revision)

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.WebTransportSendOptions.
 
-pub opaque type WebTransportSendOptions.
-
-@compiler.intrinsic
-pub (receiver: WebTransportSendOptions) send_order(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type WebTransportSendOptions {
+    impl {
+        @compiler.intrinsic
+        pub send_order(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

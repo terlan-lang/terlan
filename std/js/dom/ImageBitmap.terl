@@ -19,28 +19,30 @@ module std.js.Dom.ImageBitmap.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap)
  */
-pub opaque type ImageBitmap.
+pub opaque type ImageBitmap {
+    impl {
+        /**
+         * The **`ImageBitmap.height`** read-only property returns the ImageBitmap object's height in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The **`ImageBitmap.height`** read-only property returns the ImageBitmap object's height in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/height)
- */
-@compiler.intrinsic
-pub (receiver: ImageBitmap) height(): JsNumber.
+        /**
+         * The **`ImageBitmap.width`** read-only property returns the ImageBitmap object's width in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
 
-/**
- * The **`ImageBitmap.width`** read-only property returns the ImageBitmap object's width in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/width)
- */
-@compiler.intrinsic
-pub (receiver: ImageBitmap) width(): JsNumber.
-
-/**
- * The **`ImageBitmap.close()`** method disposes of all graphical resources associated with an `ImageBitmap`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/close)
- */
-@compiler.intrinsic
-pub (receiver: ImageBitmap) close(): std.core.Unit.
+        /**
+         * The **`ImageBitmap.close()`** method disposes of all graphical resources associated with an `ImageBitmap`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageBitmap/close)
+         */
+        @compiler.intrinsic
+        pub close(): std.core.Unit.
+    }
+}.

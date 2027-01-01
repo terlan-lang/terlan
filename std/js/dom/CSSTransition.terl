@@ -21,26 +21,28 @@ module std.js.Dom.CSSTransition.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransition)
  */
-pub opaque type CSSTransition.
+pub opaque type CSSTransition {
+    impl {
+        /**
+         * The **`transitionProperty`** property of the name** of the transition.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransition/transitionProperty)
+         */
+        @compiler.intrinsic
+        pub transition_property(): JsString.
 
-/**
- * The **`transitionProperty`** property of the name** of the transition.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransition/transitionProperty)
- */
-@compiler.intrinsic
-pub (receiver: CSSTransition) transition_property(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: CSSTransition) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: CSSTransition) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

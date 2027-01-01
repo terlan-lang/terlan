@@ -1,0 +1,79 @@
+import std.collections.List.
+import std.core.Memory.{retained_size, shallow_size}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process, Storage}.
+
+/**
+ * Keep the first records live across collections, then compare them
+ * with fresh records and update a copy. Both layouts must expose the
+ * same tagged values, ownership and logical sizes to the program.
+ */
+module memory.ScalarRecordTest.
+
+struct Sample implements ActorMessage {
+    id: Int,
+    enabled: Bool,
+    delta: Float,
+    empty: Unit,
+    low: Int,
+    high: Int,
+    weight: Float,
+}.
+
+sample(id: Int): Sample ->
+    Sample(id, true, -1.25, Unit, -9_223_372_036_854_775_807, 9_223_372_036_854_775_807, 0.0).
+
+samples(items: List[Sample], left: Int): List[Sample] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push(sample(left)); samples(items, left - 1))
+    }.
+
+@test
+pub collected_records_keep_full_payloads_and_independent_updates(): Bool ->
+    let all = samples([], 18000);
+    let first = all[0];
+    let last = all[17999];
+    let copy = first {id: 1, weight: -0.0};
+    first.id == 18000 and first.enabled and first.empty == Unit and first.delta == -1.25
+        and first.low == -9_223_372_036_854_775_807 and first.high == 9_223_372_036_854_775_807
+        and first.weight == 0.0 and first == sample(18000) and sample(18000) == first
+        and first != last and first != sample(17999) and last == copy
+        and Storage.same_allocation(first, all[0]) and not Storage.same_allocation(first, copy)
+        and shallow_size(first) == 112 and retained_size({first, first, copy}) == 272.
+
+@test
+pub collected_records_keep_their_tags_across_mailboxes(): Bool ->
+    let all = samples([], 10000);
+    let receiver = Process.current[Sample]();
+    _ <- receiver.send(Message.wrap[Sample](all[0]));
+    let value = Process.receive[Sample]().unwrap();
+    value == sample(10000) and value.enabled and value.delta == -1.25 and value.empty == Unit.
+
+struct Wide {
+    a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int,
+    i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int,
+}.
+struct Owner {id: Int, payload: List[Int], active: Bool}.
+
+carry(left: Int, owner: Owner, wide: Wide, items: List[Sample]): {Owner, Wide} ->
+    if {
+        left == 0 -> {owner, wide};
+        _ -> (items.push(sample(left)); carry(left - 1, owner, wide, items))
+    }.
+
+@test
+pub wide_and_managed_fields_survive_the_same_collection(): Bool ->
+    let original = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+    let {owner, wide} = carry(10000, Owner(7, [1, 2, 3], true), original, []);
+    let copy = owner {active: false};
+    owner.active and not copy.active and copy.payload == [1, 2, 3]
+        and Storage.same_allocation(owner.payload, copy.payload)
+        and wide.p == 16 and wide == Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+        and retained_size(owner) == 96 and retained_size(wide) == 256.
+
+pub main(): Bool ->
+    collected_records_keep_full_payloads_and_independent_updates()
+        and collected_records_keep_their_tags_across_mailboxes()
+        and wide_and_managed_fields_survive_the_same_collection().

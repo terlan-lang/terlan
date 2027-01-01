@@ -1,5 +1,10 @@
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Show.{Show}.
 import std.core.String.{join as join_strings}.
+import std.data.Json.{JsonEncodable, encode, quote_string}.
+import std.net.uri.Component.{Component}.
+import std.net.uri.Syntax.
 
 /**
  * Portable template fragment contract.
@@ -18,8 +23,9 @@ module std.template.Template.
  * Output: an opaque fragment value accepted by HTML template interpolation.
  * Transformation: separates already-trusted HTML from ordinary `String`
  * values, which must be escaped as text by the template compiler.
+ * Show lets renderers escape a fragment in attributes, title and textarea.
  */
-pub opaque type Html = String.
+pub opaque type Html implements Show = String.
 
 /**
  * Creates a trusted HTML fragment from a string.
@@ -76,3 +82,103 @@ pub impl JoinHtml for List[Html] {
  */
 pub (fragment: Html) to_string(): String ->
     fragment.
+
+/**
+ * Render an ordinary display value in a text node or quoted attribute.
+ * Ampersands are escaped first so the generated entities stay intact.
+ */
+pub escape_markup(value: Show): String ->
+    value.to_string().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;").
+
+/**
+ * Preserve spaces as character references in file text. Trusted HTML
+ * bypasses this function only at an element content site.
+ */
+pub html_text(value: Show): String ->
+    escape_markup(value).replace(" ", "&#32;").
+
+pub scalar_attribute(name: String, value: Show): String ->
+    " " + name + "=\"" + escape_markup(value) + "\"".
+
+pub string_attribute(name: String, value: String): String ->
+    scalar_attribute(name, value).
+
+pub optional_attribute[T: Show](name: String, value: Option[T]): String ->
+    case value {
+        Some(item) -> scalar_attribute(name, item);
+        None -> ""
+    }.
+
+pub boolean_attribute(name: String, value: Bool): String ->
+    if { value -> " " + name; _ -> "" }.
+
+valid_tokens(values: List[String]): Bool ->
+    case values {
+        [] -> true;
+        [head | more] -> not head.is_empty() and not head.contains(" ") and safe_bytes(head, 0) and valid_tokens(more)
+    }.
+
+pub token_attribute(name: String, values: List[String]): String ->
+    if {
+        valid_tokens(values) -> string_attribute(name, join_strings(values, " "));
+        _ -> ""
+    }.
+
+/**
+ * Reject controls before scheme recognition. An initial path, query
+ * or fragment separator ends the scheme position in a relative URL.
+ */
+safe_bytes(value: String, at: Int): Bool ->
+    if {
+        at == value.byte_size() -> true;
+        _ ->
+            let byte = value.utf8_byte_at(at);
+            byte >= 32 and byte != 127 and byte != 92 and safe_bytes(value, at + 1)
+    }.
+
+safe_url(value: String): Bool ->
+    when { true <- value == value.trim() and safe_bytes(value, 0) } else { _ -> false };
+    let end = value.utf8_find_any_byte(0, ":/?#");
+    if {
+        end < 0 or value.utf8_byte_at(end) != 58 -> true;
+        _ ->
+            let scheme = value.utf8_slice(0, end).lowercase();
+            scheme == "http" or scheme == "https" or scheme == "mailto" or scheme == "tel"
+    }.
+
+/**
+ * Templates return Html directly. Omit an unsafe destination entirely
+ * so the browser cannot execute it or reinterpret it as an empty link.
+ */
+pub url_attribute(name: String, value: String): String ->
+    if { safe_url(value) -> string_attribute(name, value); _ -> "" }.
+
+/**
+ * Keep delimiters in the template. An interpolated value contributes only
+ * unreserved characters and percent escapes, even for an existing escape.
+ */
+pub query_value(value: String): String ->
+    Syntax.encode(value, Component.QUERY_VALUE).
+
+/**
+ * A JSON string is a quoted YAML scalar. Keep numeric and Boolean
+ * values on their typed rendering path.
+ */
+pub yaml_string(value: Show): String ->
+    quote_string(value.to_string()).
+
+/**
+ * Escape inline prose before Markdown interprets emphasis, links or tags.
+ */
+pub markdown_text(value: Show): String ->
+    value.to_string().replace("\\", "\\\\").replace("&", "&amp;").replace("<", "&lt;")
+        .replace(">", "&gt;").replace("*", "\\*").replace("_", "\\_").replace("[", "\\[")
+        .replace("]", "\\]").replace("#", "\\#").replace("`", "\\`").replace("~", "\\~").
+
+/**
+ * JSON arrays and objects are YAML flow collections. Reuse the checked
+ * encoder to preserve nested values, quote keys and keep ordering stable.
+ */
+pub yaml_collection(value: JsonEncodable): String ->
+    encode(value).to_string().

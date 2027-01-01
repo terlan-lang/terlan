@@ -39,6 +39,7 @@
   "constructor"
   "const"
   "implements"
+  "includes"
   "import"
   "module"
   "opaque"
@@ -50,6 +51,7 @@
 ] @keyword
 
 (constant_declaration name: (type_identifier) @constant)
+(constant_declaration name: (identifier) @constant)
 (valued_union_arm name: (type_identifier) @constant)
 (associated_constant_declaration name: (type_identifier) @constant)
 (impl_constant_declaration name: (type_identifier) @constant)

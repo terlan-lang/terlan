@@ -1,0 +1,81 @@
+import std.core.Option.{None, Option, Some}.
+import std.system.Child.
+import std.vm.Bytes.
+import vm.runtime.NativeTransport.
+
+/**
+ * A launch uses one channel provider. An embedded provider never falls
+ * back to system I/O for operations it did not supply. The registries
+ * check grants and ownership before reaching this boundary.
+ */
+module vm.runtime.ChannelHost.
+
+pub struct ChannelHost {
+    transport: Option[NativeTransport] = None,
+
+    impl {
+        pub service(command: Child.Request, chunk: Int, staged: Bool): Int ->
+            case transport {
+                None -> Child.open_service(command, chunk, staged);
+                Some(api) ->
+                    let start = api.open_service;
+                    start(command, chunk, staged)
+            }.
+
+        pub channel(command: Child.Request, chunk: Int, staged: Bool): Int ->
+            case transport {
+                None -> Child.open_channel(command, chunk, staged);
+                Some(api) ->
+                    when { Some(ops) <- api.processes } else { _ -> -6 };
+                    let start = ops.open_channel;
+                    start(command, chunk, staged)
+            }.
+
+        pub port(command: Child.Request): Int ->
+            case transport {
+                None -> Child.open_port(command);
+                Some(api) ->
+                    when { Some(ops) <- api.processes } else { _ -> -6 };
+                    let start = ops.open_port;
+                    start(command)
+            }.
+
+        pub read_port(serial: Int, capacity: Int): {Int, Bytes} ->
+            case transport {
+                None -> Child.read_port(serial, capacity);
+                Some(api) ->
+                    when { Some(ops) <- api.processes } else { _ -> {-5, Bytes.from_list([])} };
+                    let read = ops.read_port;
+                    read(serial, capacity)
+            }.
+
+        pub write_port(serial: Int, data: Bytes, offset: Int): Int ->
+            case transport {
+                None -> Child.write_port(serial, data, offset);
+                Some(api) ->
+                    when { Some(ops) <- api.processes } else { _ -> -5 };
+                    let write = ops.write_port;
+                    write(serial, data, offset)
+            }.
+
+        pub send(serial: Int, text: String, finish: Bool): {Int, Bytes} ->
+            case transport {
+                None -> Child.channel_send(serial, text, finish);
+                Some(api) ->
+                    let write = api.send;
+                    write(serial, text, finish)
+            }.
+
+        pub step(serial: Int, count: Int, finish: Bool): {Int, Bytes} ->
+            case transport {
+                None -> Child.channel_step(serial, count, finish);
+                Some(api) ->
+                    let poll = api.step;
+                    poll(serial, count, finish)
+            }.
+
+        pub close(serial: Int): Unit ->
+            let _closed = step(serial, -1, true);
+            Unit.
+    }
+}.

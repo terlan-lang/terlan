@@ -1,14 +1,15 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{assertions, conditions, console, file_bytes, files, scalar}.
+import frontend.fixtures.Executable.{Images, from_source, from_text}.
+import frontend.fixtures.Library.{Library, assertions, conditions, file_bytes}.
 import frontend.linking.Modules.{Failure, read}.
-import frontend.linking.Package.{assemble, link_source}.
+import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{Some}.
+import std.core.Option.{Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
 import vm.image.{ImageDecoder, ImageEncoder}.
@@ -18,10 +19,10 @@ import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.linking.ScriptTest.
 
-compile(text: String, platform: Bool): Result[Program, Failure] ->
+compile(text: String): Result[Program, Failure] ->
     when {
         Ok(source) <- read("scripts/Probe.terls", text, defaults());
-        Ok(package) <- if { platform -> link_source(source, "../../std", defaults()); _ -> assemble([source]) }
+        Ok(package) <- assemble([source])
     } else {
         Err(issue) -> Err(issue)
     };
@@ -31,7 +32,7 @@ compile(text: String, platform: Bool): Result[Program, Failure] ->
 pub script_helpers_and_bindings_preserve_the_final_value(): Bool ->
     let text = "#!/usr/bin/env terlc\nincrement(value: Int): Int -> value + 1.\nlet n = increment(41); n.";
     when {
-        Ok(program) <- compile(text, false);
+        Ok(program) <- compile(text);
         [entry] <- program.entries;
         Ok(done) <- program.execute(entry.address, 128, 24, 128)
     } else {
@@ -40,11 +41,35 @@ pub script_helpers_and_bindings_preserve_the_final_value(): Bool ->
     entry.name == "main" and done.value == IntValue(42) and program.functions.size() == 2.
 
 @test
+pub an_uppercase_quoted_constant_requires_an_annotation_for_string_calls(): Bool ->
+    let body = " = \"../terlan/bin/terlc\". accepts(path:String):Bool -> path == \"../terlan/bin/terlc\". accepts(Compiler).";
+    when {
+        Err(issue) <- compile("const Compiler" + body);
+        Ok(program) <- compile("const Compiler: String" + body);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 24, 1024)
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_TYPE and done.value == BoolValue(true).
+
+@test
+pub script_bindings_interleave_with_calls_and_preserve_the_result(): Bool ->
+    let text = "#!/usr/bin/env terlc\nnext(n:Int):Int -> n+1. from = 40; next(from); n = next(n = from); next(n).";
+    when {
+        Ok(program) <- compile(text);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 24, 256);
+        Err(unbound) <- compile("helper():Int -> n = 1; n. helper().");
+        Err(repeated) <- compile("n = 1; n = 2; n.")
+    } else { _ -> false };
+    done.value == IntValue(42) and unbound.issue.code == DiagnosticCode.LOWER_BINDING
+        and repeated.issue.code == DiagnosticCode.SAME_REGION.
+
+@test
 pub script_entry_requires_one_body_and_no_explicit_main(): Bool ->
     when {
-        Err(header) <- compile("module scripts.Probe. false.", false);
-        Err(empty) <- compile("helper(): Bool -> true.", false);
-        Err(duplicate) <- compile("main(): Int -> 2. 1.", false);
+        Err(header) <- compile("module scripts.Probe. false.");
+        Err(empty) <- compile("helper(): Bool -> true.");
+        Err(duplicate) <- compile("main(): Int -> 2. 1.");
         Err(module_error) <- read("src/Probe.terl", "let x = 3; x.", defaults())
     } else {
         _ -> false
@@ -56,7 +81,7 @@ pub script_entry_requires_one_body_and_no_explicit_main(): Bool ->
 pub script_shebang_preserves_utf8_byte_offsets(): Bool ->
     let prefix = "#!/usr/bin/env terlc\n// λ\n";
     when {
-        Ok(program) <- compile(prefix + "3 div 0.", false);
+        Ok(program) <- compile(prefix + "3 div 0.");
         [entry] <- program.entries;
         Err(trap) <- program.execute(entry.address, 100, 24, 128)
     } else {
@@ -83,6 +108,33 @@ pub script_assertion_exits_before_the_remaining_body(): Bool ->
         };
         saved == original and saved.issue.code == TrapCode.ASSERTION
             and saved.issue.start == prefix.byte_size() and saved.issue.stop == prefix.byte_size() + 18).
+
+assertion_prefix(): String ->
+    "import std.test.Test.{assert_equal as equal}. module app.Main. "
+        + "equal_local(a:Int, b:Int):Bool -> false. @test pub rejected():Bool -> ".
+
+// The module imports a renamed assertion and has no implicit script
+// imports. Prepare its own graph before comparing the two executions.
+imported_assertion(): Stage[Result[Program, Failure]] ->
+    let body = "; true. @test pub consumed():Bool -> let saved = equal(1, 2); equal_local(1, 2); not saved.";
+    from_source("app/Main.terl", assertion_prefix() + "equal(1, 2)" + body, "imported_assertion", Mode.TEST).
+
+@test
+pub test_assertions_use_the_imported_declaration_and_discard_site(): Bool ->
+    verify(imported_assertion(), (input) ->
+        when {
+            Ok(program) <- input;
+            Some(data) <- ImageEncoder.encode(program, true);
+            Some({copy, true}) <- ImageDecoder.decode(data);
+            [failed, passed] <- copy.entries;
+            Err(original) <- program.execute(failed.address, 500, 48, 2048);
+            Err(saved) <- copy.execute(failed.address, 500, 48, 2048);
+            Ok(done) <- copy.execute(passed.address, 500, 48, 2048);
+            Some(_) <- Artifact.encode(copy, Mode.TEST, OutputTarget.LINUX_X86_64_TESTS)
+        } else { _ -> false };
+        done.passed_test() and saved == original and saved.issue.code == TrapCode.ASSERTION
+            and saved.issue.start == assertion_prefix().byte_size()
+            and saved.issue.stop == assertion_prefix().byte_size() + "equal(1, 2)".byte_size()).
 
 @test
 pub native_script_checks_only_the_selected_final_assertion(): Bool ->
@@ -120,34 +172,37 @@ pub assertions_in_value_positions_remain_boolean(): Bool ->
  * These escapes belong to the outer test. The script compiler receives
  * literal form-feed bytes in both the text and the separator.
  */
+literal_pages(): Stage[Option[Images]] ->
+    let text = "import std.core.String.\nlet pages = \"first λ\fsecond 漢\";\n"
+        + "let parts = pages.split(\"\f\");\nparts == [\"first λ\",\"second 漢\"] and pages.utf8_byte_at(8) == 12.\n";
+    from_text("scripts/Probe.terls", text, "literal_pages").
+
 @test
 pub literal_page_breaks_reach_native_and_saved_programs(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let text = "import std.core.String.\nlet pages = \"first λ\fsecond 漢\";\n"
-            + "let parts = pages.split(\"\f\");\nparts == [\"first λ\",\"second 漢\"] and pages.utf8_byte_at(8) == 12.\n";
+    verify(literal_pages(), (input) ->
         when {
-            Ok(program) <- library.program(text, "scripts/Probe.terls");
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(images) <- input;
+            copy <- images.copy;
             Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
             [entry] <- copy.entries;
-            Ok(before) <- program.execute(entry.address, 5000, 64, 4096);
+            Ok(before) <- images.program.execute(entry.address, 5000, 64, 4096);
             Ok(done) <- copy.execute(entry.address, 5000, 64, 4096)
         } else {
             _ -> false
         };
         before == done and done.value == BoolValue(true)).
 
+escaped_pages(): Stage[Result[Program, Failure]] ->
+    let header = "import std.core.String.\n";
+    let setup = "let page = \"a\\fλ\\u000c\"; assert(\"financial\".contains(\"fin\")); ";
+    let check = "assert_equal(page.split(\"\\f\"), [\"a\", \"λ\", \"\"]); page.utf8_byte_at(1).";
+    from_source("scripts/Probe.terls", header + setup + check, "escaped_pages").
+
 @test
 pub script_imports_and_form_feeds_survive_serialization(): Bool ->
-    verify(assertions(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let header = "import std.core.String.\n";
-        let setup = "let page = \"a\\fλ\\u000c\"; assert(\"financial\".contains(\"fin\")); ";
-        let check = "assert_equal(page.split(\"\\f\"), [\"a\", \"λ\", \"\"]); page.utf8_byte_at(1).";
+    verify(escaped_pages(), (input) ->
         when {
-            Ok(program) <- library.program(header + setup + check, "scripts/Probe.terls");
+            Ok(program) <- input;
             Some(data) <- ImageEncoder.encode(program, false);
             Some({copy, false}) <- ImageDecoder.decode(data);
             [entry] <- copy.entries;
@@ -185,7 +240,7 @@ pub binary_reads_charge_the_exact_payload_once(): Bool ->
 
 @test
 pub binary_reads_preserve_file_errors_and_paths(): Bool ->
-    verify(files(), (input) ->
+    verify(file_bytes(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let header = "import std.io.File. import std.io.File.{InvalidLimit, LimitExceeded, NotFound}. import std.core.Result.{Err}. ";
         let path = "let path = \"src/frontend/lexing/ByteClass.terl\"; let absent = path + \".missing\"; ";
@@ -202,33 +257,51 @@ pub binary_reads_preserve_file_errors_and_paths(): Bool ->
         };
         done.value == BoolValue(true)).
 
+console(): Stage[Option[Images]] ->
+    let header = "import std.io.Console. ";
+    let body = "let out = Console.println(\"λ stdout\"); let err = Console.eprintln(\"β stderr\"); out == Unit and err == Unit.";
+    from_text("scripts/Probe.terls", header + body, "console").
+
 @test
 pub console_calls_return_unit_after_serialization(): Bool ->
     verify(console(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let header = "import std.io.Console. ";
-        let body = "let out = Console.println(\"λ stdout\"); let err = Console.eprintln(\"β stderr\"); out == Unit and err == Unit.";
         when {
-            Ok(program) <- library.program(header + body, "scripts/Probe.terls");
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
-            [entry] <- copy.entries;
-            Ok(done) <- copy.execute(entry.address, 100, 24, 128)
+            Some(images) <- input;
+            [entry] <- images.copy.entries;
+            Ok(before) <- images.program.execute(entry.address, 100, 24, 128);
+            Ok(done) <- images.copy.execute(entry.address, 100, 24, 128)
         } else {
             _ -> false
         };
-        done.value == BoolValue(true)).
+        before == done and done.value == BoolValue(true)).
+
+pure_console(call: String, kind: String): Stage[Result[Program, Failure]] ->
+    let output = "import std.io.Console. @pure leak(): Unit -> Console.";
+    from_source("scripts/Probe.terls", output + call + ". leak().", kind).
+
+pure_stdout(): Stage[Result[Program, Failure]] ->
+    pure_console("println(\"stdout\")", "pure_stdout").
+
+pure_stderr(): Stage[Result[Program, Failure]] ->
+    pure_console("eprintln(\"stderr\")", "pure_stderr").
+
+effect_rejected(input: Result[Program, Failure]): Bool ->
+    case input { Err(problem) -> problem.issue.code == DiagnosticCode.EFFECT_PURE; Ok(_) -> false }.
 
 @test
-pub pure_scripts_cannot_observe_binary_files_or_write_output(): Bool ->
-    let output = "import std.io.Console. @pure leak(): Unit -> Console.";
-    let input = "import std.io.File. @pure probe(): Bool -> let data = File.read_bytes_bounded(\"missing\", 1); true. probe().";
-    when {
-        Err(out) <- compile(output + "println(\"stdout\"). leak().", true);
-        Err(err) <- compile(output + "eprintln(\"stderr\"). leak().", true);
-        Err(file) <- compile(input, true)
-    } else {
-        _ -> false
-    };
-    out.issue.code == DiagnosticCode.EFFECT_PURE and err.issue.code == DiagnosticCode.EFFECT_PURE
-        and file.issue.code == DiagnosticCode.EFFECT_PURE.
+pub pure_scripts_cannot_write_to_stdout(): Bool ->
+    verify(pure_stdout(), (input) -> effect_rejected(input)).
+
+@test
+pub pure_scripts_cannot_write_to_stderr(): Bool ->
+    verify(pure_stderr(), (input) -> effect_rejected(input)).
+
+@test
+pub pure_scripts_cannot_observe_binary_files(): Bool ->
+    verify(file_bytes(), (input) ->
+        let text = "import std.io.File. @pure probe(): Bool -> let data = File.read_bytes_bounded(\"missing\", 1); true. probe().";
+        when {
+            Ok(library) <- input;
+            Err(file) <- library.program(text, "scripts/Probe.terls")
+        } else { _ -> false };
+        file.issue.code == DiagnosticCode.EFFECT_PURE).

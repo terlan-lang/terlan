@@ -399,8 +399,3 @@ fn highest_weighted_nonempty(snapshot: VmSchedulerWorkSnapshot) -> VmSchedulerCl
         .find(|class| snapshot.runnable_in(*class) > 0)
         .expect("caller selected a nonempty scheduler snapshot")
 }
-
-#[cfg(test)]
-#[path = "work_stealing_test.rs"]
-#[cfg(test)]
-mod work_stealing_test;

@@ -1,0 +1,18 @@
+import std.collections.List.
+import std.core.Option.{None, Option}.
+import vm.executable.{AtomName, Binding, MatchIndex, Rule}.
+
+/**
+ * Only instructions that bind a primitive, return a Unit symbol or
+ * select rules need this storage. The dispatch index is derived from
+ * the ordered arms and never serialized separately.
+ */
+module vm.executable.InstructionMetadata.
+
+pub struct InstructionMetadata {
+    intrinsic: Option[Binding] = None,
+    unit: Option[AtomName] = None,
+    clauses: List[Rule] = [],
+    arms: List[Rule] = [],
+    dispatch: Option[MatchIndex] = None,
+}.

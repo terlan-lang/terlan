@@ -1,8 +1,7 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.diagnostics.Diagnostics.
 import frontend.lexing.Lexer.
-import frontend.parsing.Cursor.
-import frontend.parsing.Parser.
+import frontend.parsing.{Cursor, Parser}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Limits, Node, defaults}.
 import frontend.syntax.Tag.{Tag}.
@@ -40,8 +39,23 @@ pub control_flow(): Bool ->
         and contains(p.nodes, Kind.ANNOTATION) and contains(p.nodes, Kind.CONDITIONAL).
 
 @test
+pub arm_blocks_recover_at_the_closing_brace(): Bool ->
+    let head = "module app.Test. check(flag: Bool): Bool -> ";
+    let next = ". after(): Int -> 1.";
+    let guard = read(head + "when { true <- flag } else {}; true" + next);
+    let branch = read(head + "if {}" + next);
+    let trailing = read(head + "when { true <- flag } else { _ -> false; }; if { _ -> true; }" + next);
+    when {
+        [pattern] <- guard.errors;
+        [condition] <- branch.errors
+    } else { _ -> false };
+    pattern.code == DiagnosticCode.PATTERN_EXPECTED and condition.code == DiagnosticCode.EXPR_EXPECTED
+        and guard.at(Tag.END) and branch.at(Tag.END) and trailing.at(Tag.END)
+        and guard.skipped == 0 and branch.skipped == 0 and trailing.errors.is_empty().
+
+@test
 pub declarations(): Bool ->
-    let p = read("module app.A. pub type A = B | C. pub type Mode: Int = ON = 1 | OFF = 0. const N: Int = 3. pub constructor A { (x: Int): A -> B }. pub trait T[V] extends Read[V] { const N: Int. }. pub apply[T: Read](f: (T) -> Int, v: T): Int -> f(v).");
+    let p = read("module app.A. pub type A = B | C { impl { pub constructor { (x: Int): A -> B }. } }. pub type Mode: Int = ON = 1 | OFF = 0. const N: Int = 3. pub trait T[V] extends Read[V] { const N: Int. }. pub apply[T: Read](f: (T) -> Int, v: T): Int -> f(v).");
     p.errors == [] and contains(p.nodes, Kind.FUNCTION_TYPE) and contains(p.nodes, Kind.TYPE_UNION)
         and contains(p.nodes, Kind.CONSTRUCTOR_DECL) and contains(p.nodes, Kind.CONSTANT).
 
@@ -140,16 +154,24 @@ pub receiver_call_before_case_block(): Bool ->
 
 @test
 pub overloaded_constructors_and_pattern_heads(): Bool ->
-    let p = read("module app.Example. constructor Value { (): Value -> Value(1); (n: Int): Value -> Value {n: n} }. read(0) -> 0; read(n) -> n. pub shape Named(name) = {name: name}.");
+    let p = read("module app.Example. struct Value {n:Int, impl { constructor { (): Value -> Value(1); (n: Int): Value -> Value {n: n} }. } }. read(0) -> 0; read(n) -> n. pub shape Named(name) = {name: name}.");
     p.errors == [] and contains(p.nodes, Kind.SHAPE_DECL) and contains(p.nodes, Kind.RECORD).
 
 @test
 pub constructor_bindings_require_a_body_even_when_it_starts_with_a_lambda(): Bool ->
-    let head = "module app.Main. constructor Handler { (n: Int): Handler -> let saved = n; ";
-    let tail = "(value) -> saved + value; (f: (Int) -> Int): Handler -> Handler {f} }.";
+    let head = "module app.Main. struct Handler {f:(Int)->Int, impl { constructor { (n: Int): Handler -> let saved = n; ";
+    let tail = "(value) -> saved + value; (f: (Int) -> Int): Handler -> Handler {f} }. } }.";
     let parsed = read(head + tail);
     parsed.at(Tag.END) and parsed.errors.is_empty() and parsed.skipped == 0
         and contains(parsed.nodes, Kind.LAMBDA) and contains(parsed.nodes, Kind.SEQUENCE).
+
+@test
+pub constructors_require_an_owning_type(): Bool ->
+    let parsed = read("module app.Main. struct Pair {x:Int}. pub constructor Pair(x:Int) -> Pair {x}.");
+    case parsed.errors.reverse() {
+        [first | _] -> first.code == DiagnosticCode.DECL_EXPECTED;
+        _ -> false
+    }.
 
 @test
 pub malformed_module_and_pattern(): Bool ->
@@ -202,6 +224,28 @@ pub included_fields_and_private_selection(): Bool ->
         and not read("module service.Tick. pub struct Fault includes { id: Int }.").errors.is_empty().
 
 @test
+pub private_default_shorthand_requires_a_name_and_initializer(): Bool ->
+    let head = "module service.Tick. struct Base[T] {#state:T}. struct Change includes Base[Int] ";
+    let parsed = read(head + "{#state=4,visible:Bool=true}.");
+    parsed.errors.is_empty() and contains(parsed.nodes, Kind.FIELD)
+        and not read(head + "{state=4}.").errors.is_empty()
+        and not read(head + "{#state}.").errors.is_empty()
+        and not read(head + "{#state=}.").errors.is_empty().
+
+@test
+pub structs_without_local_fields_end_at_the_declaration_period(): Bool ->
+    let head = "module service.Tick. pub struct Empty. struct Braced {}. ";
+    let child = "pub struct Child[T] includes lib.Base[T], Trace implements Show. ";
+    let parsed = read(head + child + "pub ready(): Bool -> true.");
+    parsed.errors.is_empty() and contains(parsed.nodes, Kind.STRUCTURE)
+        and contains(parsed.nodes, Kind.INCLUDED_TYPE) and contains(parsed.nodes, Kind.CONTRACTS)
+        and contains(parsed.nodes, Kind.FUNCTION) and not contains(parsed.nodes, Kind.FIELD)
+        and not read(head + "struct Child includes Base, {}.").errors.is_empty()
+        and not read(head + "struct Child implements {}.").errors.is_empty()
+        and not read(head + "struct Child value: Int.").errors.is_empty()
+        and not read(head + "struct Child").errors.is_empty().
+
+@test
 pub higher_kinded_parameters(): Bool ->
     let p = read("module app.Map. pub trait Map[F[+_, -_]] { }. pub opaque type Container[+Item, -Key]. pub get[F[_]: Read + Write, Value => std.js.Record.Partial[Shape], Shape, const N: Int](f: F[Int]): Int -> 0.");
     p.errors == [] and contains(p.nodes, Kind.TYPE_SLOT) and contains(p.nodes, Kind.VARIANCE)
@@ -244,6 +288,26 @@ pub comprehension_qualifiers(): Bool ->
     p.errors == [] and contains(p.nodes, Kind.GENERATOR) and contains(p.nodes, Kind.COMPREHENSION)
         and not contains(p.nodes, Kind.CONS)
         and not read("module app.Values. bad(): List[Int] -> [x | x <- ].").errors.is_empty().
+
+@test
+pub only_cons_lists_accept_multiple_heads(): Bool ->
+    let head = "module app.Values. read(xs: List[Int]): List[Int] -> ";
+    let prefix = read(head + "[2,1 | xs].");
+    let nested = read(head + "[2 | [1 | xs]].");
+    let pattern = read(head + "case xs { [a,b | tail] -> [b,a | tail]; _ -> [] }.");
+    let grouped = read(head + "[{x, x} | x <- xs].");
+    prefix.errors == [] and contains(prefix.nodes, Kind.CONS)
+        and nested.errors == [] and contains(nested.nodes, Kind.CONS)
+        and pattern.errors == [] and contains(pattern.nodes, Kind.CONS_PATTERN)
+        and grouped.errors == [] and contains(grouped.nodes, Kind.COMPREHENSION)
+        and (case read(head + "[1,2 | x <- xs].").errors {
+            [issue] -> issue.code == DiagnosticCode.EXPR_PROJECTION and issue.start == head.byte_size() + 5;
+            _ -> false
+        })
+        and (case read(head + "[f(1),x | x <- xs].").errors {
+            [issue] -> issue.code == DiagnosticCode.EXPR_PROJECTION and issue.start == head.byte_size() + 8;
+            _ -> false
+        }).
 
 @test
 pub sibling_bindings_share_depth(): Bool ->
@@ -331,6 +395,31 @@ pub raw_blocks_and_sql(): Bool ->
         and not read("module app.Main. body(): Dynamic -> format{unfinished.").errors.is_empty().
 
 @test
+pub spacing_distinguishes_a_record_copy_from_a_custom_block(): Bool ->
+    let update = read("module app.Main. probe(): Int -> markup {body}.");
+    let raw = read("module app.Main. probe(): Int -> markup{body}.");
+    update.errors == [] and contains(update.nodes, Kind.RECORD_UPDATE) and not contains(update.nodes, Kind.RAW_BLOCK)
+        and raw.errors == [] and contains(raw.nodes, Kind.RAW_BLOCK) and not contains(raw.nodes, Kind.RECORD_UPDATE).
+
+@test
+pub custom_blocks_ignore_braces_inside_quotes_and_comments(): Bool ->
+    let head = "module app.Main. probe(): Int -> markup{";
+    let quoted = read(head + "\"}\" '{' \"世界\"}.");
+    let comments = read(head + "/* } /* { */ body // }\n done}.");
+    let escaped = read(head + "\\} \"a\\\"}b\" '\\'{' }.");
+    quoted.errors == [] and contains(quoted.nodes, Kind.RAW_BLOCK)
+        and comments.errors == [] and contains(comments.nodes, Kind.RAW_BLOCK)
+        and escaped.errors == [] and contains(escaped.nodes, Kind.RAW_BLOCK).
+
+@test
+pub unterminated_raw_regions_cannot_consume_the_outer_brace(): Bool ->
+    let head = "module app.Main. probe(): Int -> markup{";
+    not read(head + "\"unterminated }.").errors.is_empty()
+        and not read(head + "'unterminated }.").errors.is_empty()
+        and not read(head + "/* }.").errors.is_empty()
+        and not read(head + "// }.").errors.is_empty().
+
+@test
 pub sql_result_is_a_type(): Bool ->
     let p = read("module app.Main. rows(): Dynamic -> sql[List[Row]] {select '}' from logs /* } */}. ");
     p.errors == [] and contains(p.nodes, Kind.SQL_QUERY) and contains(p.nodes, Kind.TYPE_APPLY)
@@ -370,10 +459,26 @@ pub contextual_names_and_modifiers(): Bool ->
         and read("module demo.Api. shape item(x) = [x].").errors == [].
 
 @test
+pub implementation_evidence_binds_only_direct_trait_arguments(): Bool ->
+    let prefix = "module demo.Api. impl app.Show[";
+    let suffix = "] for Item {}.";
+    let p = read(prefix + "T => {name: String}, Box[Int]" + suffix);
+    p.errors == [] and contains(p.nodes, Kind.GENERIC) and contains(p.nodes, Kind.CONSTRAINT)
+        and contains(p.nodes, Kind.FIELD) and contains(p.nodes, Kind.TYPE_ARGUMENT)
+        and read(prefix + "T => app.Named[T]" + suffix).errors == []
+        and not read(prefix + "Box[T => {name: String}]" + suffix).errors.is_empty()
+        and not read(prefix + "T => {}" + suffix).errors.is_empty()
+        and not read(prefix + "const N: Int" + suffix).errors.is_empty()
+        and not read("module demo.Api. type Alias = Show[T => {name: String}].").errors.is_empty()
+        and not read("module demo.Api. f(a: Int): Int -> a => 1.").errors.is_empty().
+
+@test
 pub bounded_parameters_and_evidence(): Bool ->
     let p = read("module demo.Api. f[T => app.Record[T]: Read + app.Write[T], U: Codec[Reader + Writer]](a: U): U -> a. g[T => {id: Int, name: String}](x: T): T -> x.");
     p.errors == [] and contains(p.nodes, Kind.TYPE_SUM) and contains(p.nodes, Kind.CONSTRAINT)
-        and not read("module demo.Api. struct Sample[T: Read] { item: T }.").errors.is_empty()
+        and read("module demo.Api. struct Sample[T: Read] { item: T }.").errors.is_empty()
+        and not read("module demo.Api. struct Sample[T: Read + ] { item: T }.").errors.is_empty()
+        and not read("module demo.Api. type Sample[T: Read] = T.").errors.is_empty()
         and not read("module demo.Api. f[T => Int](x: T): T -> x.").errors.is_empty()
         and not read("module demo.Api. f[T => {Int, Int}](x: T): T -> x.").errors.is_empty()
         and not read("module demo.Api. f[T => {" + "}](x: T): T -> x.").errors.is_empty()
@@ -443,6 +548,27 @@ pub labels_are_scoped_to_call_arguments(): Bool ->
         and field.errors == [] and contains(field.nodes, Kind.BINARY)
         and not contains(field.nodes, Kind.NAMED_ARGUMENT)
         and not invalid.errors.is_empty().
+
+@test
+pub member_selection_only_defers_calls_with_an_unresolved_owner(): Bool ->
+    let head = "module app.Test. f(x: T): T -> ";
+    let field = read(head + "x.value.");
+    let qualified = read(head + "Helpers.value.");
+    let generic = read(head + "x.copy[T]().");
+    let result = read(head + "load().copy().");
+    let chained = read(head + "x.value.copy().");
+    let literal = read(head + "[x].reverse().");
+    let computed = read(head + "[x].length().min(2).");
+    let element = read(head + "[1.min(2)].reverse().");
+    let deferred = (p: Cursor) -> [p.nodes[id].kind | id <- p.checks];
+    field.errors == [] and not field.dispatch and deferred(field) == []
+        and qualified.errors == [] and not qualified.dispatch and deferred(qualified) == [Kind.SELECT]
+        and generic.errors == [] and not generic.dispatch and deferred(generic) == [Kind.SELECT]
+        and result.errors == [] and not result.dispatch and deferred(result) == [Kind.SELECT]
+        and literal.errors == [] and not literal.dispatch and deferred(literal) == []
+        and computed.errors == [] and not computed.dispatch and deferred(computed) == [Kind.SELECT]
+        and element.errors == [] and element.dispatch
+        and chained.errors == [] and chained.dispatch and deferred(chained) == [].
 
 @test
 pub syntax_dependencies_survive_terminal_and_group_emission(): Bool ->

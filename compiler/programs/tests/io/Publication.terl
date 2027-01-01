@@ -1,6 +1,5 @@
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{BytesWritePlan, CopyPlan, TextWritePlan}.
 import std.vm.Bytes.
 
 /**
@@ -12,9 +11,9 @@ module io.Publication.
 
 collision(): Bool ->
     when {
-        Err(_) <- File.write_text_many([TextWritePlan("staged/one", "first"), TextWritePlan("original", "bad")]);
+        Err(_) <- File.write_text_many([File.TextWritePlan("staged/one", "first"), File.TextWritePlan("original", "bad")]);
         Err(_) <- File.copy("original", "original");
-        Err(_) <- File.copy_many([CopyPlan("original", "staged/one"), CopyPlan("original", "original")]);
+        Err(_) <- File.copy_many([File.CopyPlan("original", "staged/one"), File.CopyPlan("original", "original")]);
         Ok(text) <- File.read_text("original")
     } else {
         _ -> false
@@ -24,11 +23,11 @@ collision(): Bool ->
 rollback(): Bool ->
     let octets = Bytes.from_list([0, 255]);
     when {
-        Err(_) <- File.write_bytes_many([BytesWritePlan("staged/one", octets), BytesWritePlan("staged/one/child", octets)]);
+        Err(_) <- File.write_bytes_many([File.BytesWritePlan("staged/one", octets), File.BytesWritePlan("staged/one/child", octets)]);
         false <- File.exists("staged");
-        Err(_) <- File.write_text_many([TextWritePlan("staged/one", "old"), TextWritePlan("staged/one/child", "next")]);
+        Err(_) <- File.write_text_many([File.TextWritePlan("staged/one", "old"), File.TextWritePlan("staged/one/child", "next")]);
         false <- File.exists("staged");
-        Err(_) <- File.copy_many([CopyPlan("original", "copy"), CopyPlan("original", "copy/child")])
+        Err(_) <- File.copy_many([File.CopyPlan("original", "copy"), File.CopyPlan("original", "copy/child")])
     } else {
         _ -> false
     };
@@ -37,8 +36,8 @@ rollback(): Bool ->
 publish(): Bool ->
     let octets = Bytes.from_list([0, 255, 128, 10]);
     when {
-        Ok(_) <- File.write_bytes_many([BytesWritePlan("binary/one", octets), BytesWritePlan("binary/two", octets.slice(1, 2))]);
-        Ok(_) <- File.copy_many([CopyPlan("binary/one", "saved/one"), CopyPlan("binary/two", "saved/two")]);
+        Ok(_) <- File.write_bytes_many([File.BytesWritePlan("binary/one", octets), File.BytesWritePlan("binary/two", octets.slice(1, 2))]);
+        Ok(_) <- File.copy_many([File.CopyPlan("binary/one", "saved/one"), File.CopyPlan("binary/two", "saved/two")]);
         Ok(first) <- File.read_bytes("saved/one");
         Ok(last) <- File.read_bytes("saved/two")
     } else {

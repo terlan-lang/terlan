@@ -1,11 +1,12 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.core.Unit.
+import std.core.{Object, Unit}.
+import std.vm.Bytes.
 
 /**
  * Use each type as both a key and a payload. A write to the current
- * root must leave the previous map and set usable after the removal.
+ * root must leave the previous list, map and set usable after the removal.
  */
 module snapshots.Matrix.
 
@@ -19,10 +20,14 @@ type Side: Int =
     BID = 1      // Buy side.
     | ASK = 2.   // Sell side.
 
-struct Member[T] {expected: T}.
+struct Member[T] {
+    expected: T,
 
-(member: Member[T]) contains(value: T): Bool ->
-    member.expected == value.
+    impl {
+        contains(value: T): Bool ->
+            expected == value.
+    }
+}.
 
 membership[T](value: T): Bool ->
     value in Member[T](value).
@@ -39,17 +44,34 @@ keyed[T](value: T): Bool ->
         _ -> false
     }.
 
+subtract[T](value: T, equal: T): Bool ->
+    let original = [{1, value}, {2, value}, {1, value}];
+    let removals = [{1, equal}];
+    let reduced = original.subtract(removals);
+    reduced == [{2, value}, {1, value}]
+        and original == [{1, value}, {2, value}, {1, value}]
+        and removals == [{1, equal}].
+
 roundtrip[T](value: T): Bool ->
+    let items = List[T]();
+    let payload = Object[T]();
     let table = Map[T, T]();
     let seen = Set[T]();
+    items.push(value);
+    payload.put("item", value);
     let _put = table.put(value, value);
     let _add = seen.add(value);
     let prior = seen;
+    let copy = seen;
+    let cleared = copy.clear();
     let _remove = seen.remove(value);
     let {old, rest} = table.take(value);
-    old == Some(value) and table.get(value) == Some(value)
+    items.first() == Some(value) and payload.get("item") == Some(value)
+        and old == Some(value) and table.get(value) == Some(value)
         and rest.get(value) == None and rest.is_empty()
-        and prior.contains(value) and not seen.contains(value) and keyed(value) and membership(value).
+        and cleared == Unit and copy.is_empty()
+        and prior.contains(value) and not seen.contains(value) and keyed(value) and membership(value)
+        and subtract(value, value).
 
 primitive_and_literal_payloads(): Bool ->
     roundtrip(3) and roundtrip(2.5) and roundtrip(false)
@@ -73,7 +95,8 @@ union_payloads(): Bool ->
 
 pub main(): Bool ->
     primitive_and_literal_payloads() and nominal_and_product_payloads()
-        and collection_payloads() and union_payloads().
+        and collection_payloads() and union_payloads()
+        and subtract(Bytes.from_list([0, 255]), Bytes.from_list([0, 255])).
 
 @test
 pub lookup_with_typed_keys(): Bool -> main().

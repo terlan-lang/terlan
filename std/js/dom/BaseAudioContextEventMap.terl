@@ -12,7 +12,9 @@
  */
 module std.js.Dom.BaseAudioContextEventMap.
 
-pub opaque type BaseAudioContextEventMap.
-
-@compiler.intrinsic
-pub (receiver: BaseAudioContextEventMap) statechange(): std.js.Dom.Event.
+pub opaque type BaseAudioContextEventMap {
+    impl {
+        @compiler.intrinsic
+        pub statechange(): std.js.Dom.Event.
+    }
+}.

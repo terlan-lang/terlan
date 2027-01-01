@@ -15,20 +15,22 @@ import std.js.Dom.{Element}.
  */
 module std.js.Dom.NonDocumentTypeChildNode.
 
-pub opaque type NonDocumentTypeChildNode.
+pub opaque type NonDocumentTypeChildNode {
+    impl {
+        /**
+         * Returns the first following sibling that is an element, and null otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/nextElementSibling)
+         */
+        @compiler.intrinsic
+        pub next_element_sibling(): Option[Element].
 
-/**
- * Returns the first following sibling that is an element, and null otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/nextElementSibling)
- */
-@compiler.intrinsic
-pub (receiver: NonDocumentTypeChildNode) next_element_sibling(): Option[Element].
-
-/**
- * Returns the first preceding sibling that is an element, and null otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/previousElementSibling)
- */
-@compiler.intrinsic
-pub (receiver: NonDocumentTypeChildNode) previous_element_sibling(): Option[Element].
+        /**
+         * Returns the first preceding sibling that is an element, and null otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/previousElementSibling)
+         */
+        @compiler.intrinsic
+        pub previous_element_sibling(): Option[Element].
+    }
+}.

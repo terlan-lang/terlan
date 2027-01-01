@@ -19,68 +19,70 @@ module std.js.Dom.Request.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request)
  */
-pub opaque type Request.
+pub opaque type Request {
+    impl {
+        /**
+         * The **`headers`** read-only property of the with the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/headers)
+         */
+        @compiler.intrinsic
+        pub headers(): std.js.Dom.Headers.
 
-/**
- * The **`headers`** read-only property of the with the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/headers)
- */
-@compiler.intrinsic
-pub (receiver: Request) headers(): std.js.Dom.Headers.
+        /**
+         * The **`integrity`** read-only property of the Request interface contains the subresource integrity value of the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/integrity)
+         */
+        @compiler.intrinsic
+        pub integrity(): JsString.
 
-/**
- * The **`integrity`** read-only property of the Request interface contains the subresource integrity value of the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/integrity)
- */
-@compiler.intrinsic
-pub (receiver: Request) integrity(): JsString.
+        /**
+         * The **`keepalive`** read-only property of the Request interface contains the request's `keepalive` setting (`true` or `false`), which indicates whether the browser will keep the associated request alive if the page that initiated it is unloaded before the request is complete.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/keepalive)
+         */
+        @compiler.intrinsic
+        pub keepalive(): Bool.
 
-/**
- * The **`keepalive`** read-only property of the Request interface contains the request's `keepalive` setting (`true` or `false`), which indicates whether the browser will keep the associated request alive if the page that initiated it is unloaded before the request is complete.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/keepalive)
- */
-@compiler.intrinsic
-pub (receiver: Request) keepalive(): Bool.
+        /**
+         * The **`method`** read-only property of the `POST`, etc.) A String indicating the method of the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)
+         */
+        @compiler.intrinsic
+        pub method(): JsString.
 
-/**
- * The **`method`** read-only property of the `POST`, etc.) A String indicating the method of the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)
- */
-@compiler.intrinsic
-pub (receiver: Request) method(): JsString.
+        /**
+         * The **`referrer`** read-only property of the Request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/referrer)
+         */
+        @compiler.intrinsic
+        pub referrer(): JsString.
 
-/**
- * The **`referrer`** read-only property of the Request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/referrer)
- */
-@compiler.intrinsic
-pub (receiver: Request) referrer(): JsString.
+        /**
+         * The read-only **`signal`** property of the Request interface returns the AbortSignal associated with the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/signal)
+         */
+        @compiler.intrinsic
+        pub signal(): std.js.Dom.AbortSignal.
 
-/**
- * The read-only **`signal`** property of the Request interface returns the AbortSignal associated with the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/signal)
- */
-@compiler.intrinsic
-pub (receiver: Request) signal(): std.js.Dom.AbortSignal.
+        /**
+         * The **`url`** read-only property of the Request interface contains the URL of the request.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/url)
+         */
+        @compiler.intrinsic
+        pub url(): JsString.
 
-/**
- * The **`url`** read-only property of the Request interface contains the URL of the request.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/url)
- */
-@compiler.intrinsic
-pub (receiver: Request) url(): JsString.
-
-/**
- * The **`clone()`** method of the Request interface creates a copy of the current `Request` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/clone)
- */
-@compiler.intrinsic
-pub (receiver: Request) clone(): Request.
+        /**
+         * The **`clone()`** method of the Request interface creates a copy of the current `Request` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/clone)
+         */
+        @compiler.intrinsic
+        pub clone(): Request.
+    }
+}.

@@ -1,11 +1,12 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Executable.{from_input}.
-import frontend.fixtures.Library.{Library, mapping, scalar}.
+import frontend.fixtures.Executable.{Images, from_input, input_images}.
+import frontend.fixtures.Library.{Library, mapping, maps_and_sets, sets}.
 import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok, Result}.
 import std.io.File.
+import std.system.Arguments.
 import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
@@ -48,25 +49,42 @@ check_program(input: Result[Program, Failure]): Bool ->
     when { Some({program, copy}) <- decoded(input) } else { _ -> false };
     agrees(program, copy) and emits(copy, OutputTarget.LINUX_X86_64) and emits(copy, OutputTarget.LINUX_X86_64_HOST).
 
+compare_entries(input: Option[Images]): Bool ->
+    when { Some(images) <- input } else { _ -> false };
+    agrees(images.program, images.copy).
+
+check_target(input: Option[Images], target: OutputTarget): Bool ->
+    when { Some(images) <- input } else { _ -> false };
+    emits(images.copy, target).
+
+matrix(): Stage[Option[Images]] ->
+    input_images("../programs/tests/snapshots/Matrix.terl", "snapshot_matrix").
+
 /**
- * For the two largest inputs, share the checked program between the
- * execution comparison and each native target. Every assertion decodes
- * the image itself, under the same instruction and allocation limits.
+ * Each full execution needs its own test launch. Keep the same entry
+ * and guest budgets on both paths. The native suite also compares their
+ * complete outputs, and the CLI gate compares both execution profiles.
  */
-compare_entries(input: Result[Program, Failure]): Bool ->
-    when { Some({program, copy}) <- decoded(input) } else { _ -> false };
-    agrees(program, copy).
-
-check_target(input: Result[Program, Failure], target: OutputTarget): Bool ->
-    when { Some({_, copy}) <- decoded(input) } else { _ -> false };
-    emits(copy, target).
-
-matrix(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/tests/snapshots/Matrix.terl", "snapshot_matrix").
+matrix_run(input: Option[Images], saved: Bool): Bool ->
+    when {
+        Some(images) <- input;
+        [entry] <- images.program.entries;
+        true <- images.program.entries == images.copy.entries;
+        program <- if { saved -> images.copy; _ -> images.program };
+        Ok(done) <- program.execute(entry.address, 4096, 128, 1048576)
+    } else { _ -> false };
+    done.passed_test().
 
 @test
 pub map_and_set_keys_preserve_checked_types(): Bool ->
-    verify(matrix(), (input) -> compare_entries(input)).
+    verify(matrix(), (input) -> if {
+        Arguments.get(0) == Some("--cold-library") -> compare_entries(input);
+        _ -> matrix_run(input, false)
+    }).
+
+@test
+pub saved_map_and_set_keys_preserve_checked_types(): Bool ->
+    verify(matrix(), (input) -> matrix_run(input, true)).
 
 @test
 pub matrix_image_emits_a_linux_application(): Bool ->
@@ -84,7 +102,7 @@ pub map_take_distinguishes_none_from_absence(): Bool ->
 
 @test
 pub set_changes_leave_existing_membership_unchanged(): Bool ->
-    verify(scalar(), (input) ->
+    verify(sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         check(library, "snapshots/SetSnapshot.terl")).
 
@@ -97,18 +115,24 @@ pub replacement_and_reinsertion_preserve_iteration_order(): Bool ->
 
 @test
 pub appending_to_an_older_prefix_forks_storage(): Bool ->
-    verify(mapping(), (input) ->
+    verify(maps_and_sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         check(library, "snapshots/Prefix.terl")).
 
+/**
+ * EqualKeys also declares a nested collection test. Prepare the complete
+ * source in the ordinary compiler stages, then compare execution, image
+ * decoding and both native encoders in the assertion's own launch.
+ */
+equal_keys(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/tests/snapshots/EqualKeys.terl", "snapshot_equal_keys").
+
 @test
 pub key_equality_preserves_float_text_and_integer_semantics(): Bool ->
-    verify(mapping(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        check(library, "snapshots/EqualKeys.terl")).
+    verify(equal_keys(), (input) -> check_program(input)).
 
-growth(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/tests/snapshots/Growth.terl", "snapshot_growth").
+growth(): Stage[Option[Images]] ->
+    input_images("../programs/tests/snapshots/Growth.terl", "snapshot_growth").
 
 @test
 pub replacements_and_removals_survive_backing_storage_growth(): Bool ->

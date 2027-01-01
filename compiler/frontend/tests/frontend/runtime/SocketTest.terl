@@ -1,0 +1,31 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Executable.{Images, from_text}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.test.Fixture.{Ready, Stage, run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.runtime.SocketTest.
+
+sockets(): Stage[Option[Images]] ->
+    let path = "system/SocketLifecycle.terl";
+    when { Ok(text) <- File.read_text_bounded("../programs/inputs/" + path, 8192) } else {
+        _ -> Ready(() -> None)
+    };
+    from_text(path, text, "socket_grants").
+
+@test
+pub sockets_require_an_explicit_grant_even_with_process_access(): Bool ->
+    verify(sockets(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.program.entries;
+            Some(_) <- Artifact.encode(images.copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+            Ok(done) <- images.program.run_entry(entry, Launch([]));
+            replay <- images.copy.run_sliced(entry.address, Launch([], processes = true), done.steps, 64, done.allocated_bytes, 1, None)
+        } else { _ -> false };
+        done.value == BoolValue(true) and replay.result == Ok(done) and replay.slices == done.steps).

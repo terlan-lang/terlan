@@ -1,0 +1,93 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{Images, compare, from_source, from_text}.
+import frontend.fixtures.Library.{Library, mapping, sets}.
+import frontend.linking.Modules.{Failure}.
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.runtime.GuardWriteTest.
+
+prefix(imports: String, initial: String): String ->
+    imports + " module app.Main. pub main(): Bool -> let value = " + initial + "; case true { _ where (".
+
+guard_source(head: String, action: String): String ->
+    head + "value." + action + "; false) -> false; _ -> true }.".
+
+rejected(result: Result[Program, Failure], head: String): Bool ->
+    when { Err(failure) <- result } else { _ -> false };
+    failure.issue.code == DiagnosticCode.GUARD_WRITE and failure.issue.start == head.byte_size().
+
+guard(input: Result[Library, Failure], head: String, action: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    rejected(library.program(guard_source(head, action)), head).
+
+map_head(): String -> prefix("import std.collections.Map.", "Map[Int, Int]()").
+set_head(): String -> prefix("import std.collections.Set.", "Set[Int]()").
+json_head(): String -> prefix("import std.data.Json.", "Json.object()").
+
+@test
+pub guard_rejects_map_put(): Bool ->
+    verify(mapping(), (input) -> guard(input, map_head(), "put(1, 2)")).
+
+@test
+pub guard_rejects_set_add(): Bool ->
+    verify(sets(), (input) -> guard(input, set_head(), "add(1)")).
+
+@test
+pub guard_rejects_set_remove(): Bool ->
+    verify(sets(), (input) -> guard(input, set_head(), "remove(1)")).
+
+// Scalar dependencies vary with the argument literals. Stage each caller
+// with its own module order so a cache miss cannot hide the guard diagnostic.
+json_guard(action: String): Stage[Result[Program, Failure]] ->
+    from_source("app/Main.terl", guard_source(json_head(), action), action).
+
+json_push(): Stage[Result[Program, Failure]] -> json_guard("push(1)").
+
+@test
+pub guard_rejects_json_push(): Bool ->
+    verify(json_push(), (input) -> rejected(input, json_head())).
+
+json_extend(): Stage[Result[Program, Failure]] -> json_guard("extend(value)").
+
+@test
+pub guard_rejects_json_extend(): Bool ->
+    verify(json_extend(), (input) -> rejected(input, json_head())).
+
+json_set(): Stage[Result[Program, Failure]] -> json_guard("set(0, 1)").
+
+@test
+pub guard_rejects_json_set(): Bool ->
+    verify(json_set(), (input) -> rejected(input, json_head())).
+
+json_put(): Stage[Result[Program, Failure]] -> json_guard("put(\"x\", 1)").
+
+@test
+pub guard_rejects_json_put(): Bool ->
+    verify(json_put(), (input) -> rejected(input, json_head())).
+
+json_remove(): Stage[Result[Program, Failure]] -> json_guard("remove(\"x\")").
+
+@test
+pub guard_rejects_json_remove(): Bool ->
+    verify(json_remove(), (input) -> rejected(input, json_head())).
+
+reads(): Stage[Option[Images]] ->
+    let head = "import std.collections.Map. import std.data.Json. module app.Main. ";
+    let local = "struct Test { n: Int, impl { pub put(n2: Int): Bool -> n == n2. } }. ";
+    let body = "pub main(): Bool -> let items = Map[Int, Int](); let json = Json.object(); case true { ";
+    let read = "_ where Test {n: 1}.put(1) and items.is_empty() and not json.is_null() -> ";
+    let write = "(items.put(1, 2); json.put(\"a\", 1); items.contains_key(1) and json.to_string() == \"{\\\"a\\\":1}\"); _ -> false }.";
+    from_text("app/Main.terl", head + local + body + read + write, "guard_reads").
+
+@test
+pub guards_distinguish_reads_from_writes_by_resolved_operation(): Bool ->
+    verify(reads(), (input) ->
+        when {
+            Some(images) <- input;
+            Some(done) <- compare(images.program, images.copy)
+        } else { _ -> false };
+        done.value == BoolValue(true)).

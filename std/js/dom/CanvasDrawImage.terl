@@ -16,32 +16,34 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.CanvasDrawImage.
 
-pub opaque type CanvasDrawImage.
+pub opaque type CanvasDrawImage {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawImage)
+         */
+        @compiler.intrinsic
+        pub draw_image(image: CanvasImageSource, dx: JsNumber, dy: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawImage)
- */
-@compiler.intrinsic
-pub (receiver: CanvasDrawImage) draw_image(image: CanvasImageSource, dx: JsNumber, dy: JsNumber): Unit.
+        @compiler.intrinsic
+        pub draw_image_overload_2(
+            image: CanvasImageSource,
+            dx: JsNumber,
+            dy: JsNumber,
+            dw: JsNumber,
+            dh: JsNumber,
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: CanvasDrawImage) draw_image_overload_2(
-    image: CanvasImageSource,
-    dx: JsNumber,
-    dy: JsNumber,
-    dw: JsNumber,
-    dh: JsNumber,
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: CanvasDrawImage) draw_image_overload_3(
-    image: CanvasImageSource,
-    sx: JsNumber,
-    sy: JsNumber,
-    sw: JsNumber,
-    sh: JsNumber,
-    dx: JsNumber,
-    dy: JsNumber,
-    dw: JsNumber,
-    dh: JsNumber,
-): Unit.
+        @compiler.intrinsic
+        pub draw_image_overload_3(
+            image: CanvasImageSource,
+            sx: JsNumber,
+            sy: JsNumber,
+            sw: JsNumber,
+            sh: JsNumber,
+            dx: JsNumber,
+            dy: JsNumber,
+            dw: JsNumber,
+            dh: JsNumber,
+        ): Unit.
+    }
+}.

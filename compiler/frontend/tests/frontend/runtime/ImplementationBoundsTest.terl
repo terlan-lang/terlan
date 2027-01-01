@@ -1,0 +1,198 @@
+import frontend.diagnostics.DiagnosticCode.
+import frontend.fixtures.Executable.{replay}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Start with declarations and exercise the selected implementation,
+ * including its captured field readers, in both execution formats.
+ */
+module frontend.runtime.ImplementationBoundsTest.
+
+compile(body: String): Result[Program, Failure] ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + body, defaults());
+        Ok(package) <- assemble([source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+accepts(body: String): Bool ->
+    when {
+        Ok(program) <- compile(body);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+rejects(body: String, code: DiagnosticCode = DiagnosticCode.LOWER_GENERIC): Bool ->
+    when { Err(problem) <- compile(body) } else { _ -> false };
+    problem.issue.code == code.
+
+api(): String ->
+    "struct Row {id:Int, name:String}. struct Viewer {}. trait Show[C,T] { (c:C) show(value:T):String. }. "
+        + "read[C:Show[T],T](c:C, value:T):String -> c.show(value). ".
+
+implementation(body: String = "value.name"): String ->
+    api() + "impl Show[T => {name:String}] for Viewer { (c:Viewer) show(value:T):String -> " + body + ". }. ".
+
+@test
+pub physical_order_is_independent_of_structural_requirements(): Bool ->
+    accepts(api() + "impl Show[T => {name:String, id:Int}] for Viewer { "
+        + "(c:Viewer) show(value:T):String -> if {value.id == 2 -> value.name; _ -> \"\"}. }. "
+        + "pub main():Bool -> let row = Row(2,\"ok\"); read(Viewer {},row) == \"ok\" and Viewer {}.show(row) == \"ok\".").
+
+@test
+pub forwarding_through_a_closure_keeps_the_callers_reader(): Bool ->
+    accepts(implementation() + "forward[X => {name:String}](r:X):String -> let run = () -> read(Viewer {}, r); run(). "
+        + "pub main():Bool -> forward(Row(3,\"ok\")) == \"ok\".").
+
+imported(field: String, body: String): Result[Program, Failure] ->
+    let contract = "module lib.Check. pub struct Viewer {}. "
+        + "pub trait Show[C,T] { (c:C) show(value:T):String. }. "
+        + "pub impl Show[V => {name:" + field + ", id:Int}] for Viewer { (c:Viewer) show(value:V):String -> "
+        + body + ". }. pub read[C:Show[T],T](c:C,value:T):String -> c.show(value).";
+    let client = "import lib.Check.{Show,Viewer,read}. module app.Main. struct Row {id:Int,name:String}. "
+        + "forward[X => {id:Int,name:String}](r:X):String -> let run = () -> read(Viewer {},r); run(). "
+        + "pub main():Bool -> let row = Row(2,\"ok\"); forward(row) == \"ok\" "
+        + "and read(Viewer {},row) == \"ok\" and Viewer {}.show(row) == \"ok\".";
+    when {
+        Ok(api) <- read("lib/Check.terl", contract, defaults());
+        Ok(app) <- read("app/Main.terl", client, defaults());
+        Ok(package) <- assemble([app, api])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub imported_evidence_maps_field_names_across_symbol_tables(): Bool ->
+    when {
+        Ok(program) <- imported("String", "if { value.id == 2 -> value.name; _ -> \"\" }");
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub imported_evidence_rejects_an_unused_incompatible_field(): Bool ->
+    when { Err(problem) <- imported("Int", "\"ok\"") } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_GENERIC.
+
+@test
+pub a_callback_with_a_trait_bound_captures_the_selected_reader(): Bool ->
+    accepts(implementation() + "invoke[A,B](cb:(A,B)->String,c:A,b:B):String -> cb(c,b). "
+        + "forward[X => {name:String}](r:X):String -> invoke(read, Viewer {}, r). "
+        + "pub main():Bool -> forward(Row(4,\"ok\")) == \"ok\".").
+
+shared(): String ->
+    api() + "struct Box[T] {row:T}. impl Show[T => {name:String}] for Box[T] { "
+        + "(c:Box[T]) show(value:T):String -> c.row.name + value.name. }. ".
+
+@test
+pub a_shared_receiver_parameter_has_one_rigid_binder(): Bool ->
+    accepts(shared() + "pub main():Bool -> read(Box(Row(1,\"A\")), Row(2,\"B\")) == \"AB\".").
+
+@test
+pub a_shared_receiver_cannot_supply_a_different_row(): Bool ->
+    rejects(shared() + "struct Other {name:String}. pub main():Bool -> read(Box(Other(\"A\")), Row(2,\"B\")) == \"AB\".").
+
+@test
+pub unobserved_fields_still_require_a_proof(): Bool ->
+    let head = implementation("\"ok\"");
+    let start = "pub main():Bool -> read(Viewer {}, ";
+    let stop = ") == \"ok\".";
+    rejects(head + "struct Wrong {name:Int}. " + start + "Wrong(2)" + stop)
+        and rejects(head + "struct Hidden {#name:String}. " + start + "Hidden {#name:\"x\"}" + stop).
+
+@test
+pub direct_calls_cannot_bypass_a_missing_field(): Bool ->
+    rejects(implementation("\"ok\"") + "struct Empty {}. pub main():Bool -> Viewer {}.show(Empty {}) == \"ok\".").
+
+@test
+pub unused_methods_only_see_the_fields_they_declared(): Bool ->
+    rejects(implementation("value.id") + "pub main():Bool -> true.", DiagnosticCode.LOWER_TYPE)
+        and rejects("f[T => {id:Int}](row:T):String -> row.name. pub main():Bool -> true.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub duplicate_field_requirements_fail_before_method_selection(): Bool ->
+    rejects(api() + "impl Show[T => {name:String,name:String}] for Viewer { "
+        + "(c:Viewer) show(value:T):String -> \"ok\". }. pub main():Bool -> true.").
+
+@test
+pub a_default_method_still_requires_the_implementation_proof(): Bool ->
+    let head = "struct View {}. trait Check[C,T] { (c:C) allowed(t:T):Bool -> true. }. "
+        + "impl Check[T => {name:String}] for View {}. read[C:Check[T],T](c:C,t:T):Bool -> c.allowed(t). ";
+    accepts(head + "struct Row {name:String}. pub main():Bool -> read(View {}, Row(\"ok\")).")
+        and rejects(head + "struct Row {id:Int}. pub main():Bool -> read(View {}, Row(2)).").
+
+/** Both declarations must be checked before dead-code elimination. */
+payload(item: String): Bool ->
+    let head = "type Day. type Night. struct Slot[T] {value:Int}. struct Batch[T] {item:T}. "
+        + "struct Row {n:Int}. type Side:Int = LEFT = 1 | RIGHT = 2. type Decision = Day | Night. "
+        + "type Left[A](x:A). type Right[B](y:B). type Either[A,B] = Left[A] | Right[B]. "
+        + "struct Viewer {}. struct Payload {data:" + item + "}. trait Inspect[C,T] { (c:C) valid(v:T):Bool. }. "
+        + "impl Inspect[T => {data:";
+    let tail = "}] for Viewer { (c:Viewer) valid(v:T):Bool -> true. }. "
+        + "check[C:Inspect[T],T](c:C,v:T):Bool -> c.valid(v). "
+        + "verify(v:Payload):Bool -> check(Viewer {},v). pub main():Bool -> true.";
+    accepts(head + item + tail) and rejects(head + "Bool" + tail).
+
+@test
+pub check_implementation_numbers(): Bool ->
+    payload("Int") and payload("Float").
+
+@test
+pub check_implementation_text(): Bool ->
+    payload("String") and payload("Binary").
+
+@test
+pub check_implementation_universal(): Bool ->
+    payload("Term") and payload("Dynamic").
+
+@test
+pub check_implementation_meta(): Bool ->
+    payload("Unit") and payload("Type").
+
+@test
+pub check_implementation_tags(): Bool ->
+    payload("Day") and payload("Side").
+
+@test
+pub check_implementation_sums(): Bool ->
+    payload("Decision") and payload("Either[Int,Row]").
+
+@test
+pub check_implementation_records(): Bool ->
+    payload("Row") and payload("{x:Int, y:Bool}").
+
+@test
+pub check_implementation_tuples(): Bool ->
+    payload("{Int,Bool}") and payload("{String,{Int,Row}}").
+
+@test
+pub check_implementation_containers(): Bool ->
+    payload("Batch[Bool]") and payload("Batch[Slot[Day]]").
+
+@test
+pub check_implementation_arrays(): Bool ->
+    payload("Array[2,Int]") and payload("Array[3,Row]").
+
+@test
+pub callable_fields_keep_their_signature_in_both_binders(): Bool ->
+    let head = "struct Row {data:(Int)->Bool}. struct Viewer {}. trait Inspect[C,T] { (c:C) valid(v:T):Bool. }. "
+        + "impl Inspect[T => {data:(Int)->Bool}] for Viewer { (c:Viewer) valid(v:T):Bool -> v.data(2). }. "
+        + "check[C:Inspect[T],T](c:C,v:T):Bool -> c.valid(v). "
+        + "forward[X => {data:(Int)->Bool}](v:X):Bool -> v.data(2) and check(Viewer {},v). ";
+    accepts(head + "pub main():Bool -> forward(Row((n) -> n == 2)).").
+
+@test
+pub callable_fields_reject_swapped_inputs_and_outputs(): Bool ->
+    rejects("struct Row {data:(Bool)->Int}. read[T => {data:(Int)->Bool}](r:T):Bool -> true. "
+        + "verify(v:Row):Bool -> read(v). pub main():Bool -> true.").
+
+@test
+pub check_implementation_callbacks(): Bool ->
+    payload("(Int)->Bool") and payload("()->Row").

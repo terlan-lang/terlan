@@ -1,0 +1,49 @@
+import frontend.backend.{Artifact, NativeLocations}.
+import frontend.driver.Command.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.SourceMap.{Site}.
+import vm.executable.CoveragePlan.
+
+module frontend.backend.NativeLocationsTest.
+
+@test
+pub source_map_requests_are_explicit_and_hosted_only(): Bool ->
+    when {
+        Some(host) <- Command.parse(["--build", "--source-map", "--target", "linux-x86_64-host", "runner", "src"]);
+        Some(suite) <- Command.parse(["--build-tests", "--target", "linux-x86_64-tests", "--source-map", "suite", "src"]);
+        Some(plain) <- Command.parse(["--build", "--target", "linux-x86_64-host", "runner", "src"])
+    } else { _ -> false };
+    host.source_map and suite.source_map and not plain.source_map
+        and Command.parse(["--run", "--source-map", "src"]) == None
+        and Command.parse(["--build", "--source-map", "image", "src"]) == None
+        and Command.parse(["--build", "--source-map", "--target", "linux-x86_64", "app", "src"]) == None
+        and Command.parse(["--build", "--source-map", "--source-map", "--target", "linux-x86_64-host", "runner", "src"]) == None.
+
+@test
+pub native_sites_use_original_utf8_lines_and_declaration_names(): Bool ->
+    let head = "module app.Main.\r\n// π\n";
+    let text = head + "run(f:(Int) -> Int):Int -> f(1).\npub main():Int -> 1 + run((n) -> n + 1).";
+    let target = OutputTarget.LINUX_X86_64_HOST;
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        index <- NativeLocations.capture(package, program);
+        Some(lines) <- index.lines.get(0);
+        Some(name) <- index.labels.get(entry.address);
+        Some(mapped) <- Artifact.encode_with(program, Mode.RUN, target, CoveragePlan(), locations = Some(index));
+        Some(plain) <- Artifact.encode(program, Mode.RUN, target)
+    } else { _ -> false };
+    let site = Site(0, lines);
+    name == "main app/Main.terl:" and site.line(0) == 1 and site.line(head.byte_size() - 1) == 2
+        and site.line(head.byte_size()) == 3 and site.line(text.byte_size() - 1) == 4
+        and mapped.length() > plain.length()
+        and Artifact.encode_with(program, Mode.RUN, OutputTarget.VM, CoveragePlan(), locations = Some(index)) == None.

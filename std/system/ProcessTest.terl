@@ -1,9 +1,8 @@
-import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.system.Process.
-import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, SpawnFailed, Stream}.
+import std.system.Process.{InvalidFrame, InvalidRequest, OutputLimitExceeded, ProcessErrorCode, SpawnFailed, Stream, TimedOut}.
 import std.vm.Bytes.
 import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
 
@@ -11,53 +10,6 @@ import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
  * Executable contracts for bounded child-process orchestration.
  */
 module std.system.ProcessTest.
-
-@test
-pub bounded_batch_preserves_input_order(): Bool ->
-    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 0.05; printf slow"]);
-    let fast = Process.command("/bin/sh").with_arguments(["-c", "printf fast"]);
-    when {
-        Ok(batch) <- Process.batch(List(slow, fast), 2).run_many();
-        [first, second] <- batch.completions;
-        {Some(first_output), Some(second_output), None, None} <- {first.output, second.output, first.error, second.error}
-    } else {
-        _ -> false
-    };
-    first_output.stdout == "slow" and second_output.stdout == "fast".
-
-@test
-pub bounded_batch_rejects_zero_concurrency(): Bool ->
-    case Process.batch(List[Command](), 0).run_many() {
-        Err(reason) -> reason.code == InvalidRequest;
-        _ -> false
-    }.
-
-@test
-pub bounded_batch_preserves_typed_command_failures(): Bool ->
-    let missing = Process.command("/terlan-process-test/nonexistent-program");
-    when {
-        Ok(batch) <- Process.batch([missing], 1).run_many();
-        [completion] <- batch.completions;
-        {None, Some(reason)} <- {completion.output, completion.error}
-    } else {
-        _ -> false
-    };
-    reason.code == SpawnFailed
-        and reason.message.contains("cannot spawn child")
-        and reason.program == "/terlan-process-test/nonexistent-program".
-
-@test
-pub fail_fast_batch_cancels_siblings_after_nonzero_status(): Bool ->
-    let failing = Process.command("/bin/sh").with_arguments(["-c", "exit 7"]);
-    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 4"]);
-    when {
-        Ok(batch) <- Process.batch_fail_fast(List(failing, slow), 2).run_many();
-        [failure, sibling] <- batch.completions;
-        {Some(failure_output), None, None, Some(sibling_error)} <- {failure.output, failure.error, sibling.output, sibling.error}
-    } else {
-        _ -> false
-    };
-    failure_output.status == 7 and sibling_error.code == Cancelled.
 
 @test
 pub length_framed_session_sequences_handshake_phases(): Bool ->
@@ -204,3 +156,113 @@ pub streamed_diagnostics_preserve_binary_stdout_and_exit_status(): Bool ->
     let passed = drain_diagnostics(stream, utf8_decoder(), Bytes.from_list([]), "");
     let closed = stream.close();
     passed and closed == Ok(Unit).
+
+@test
+pub reject_invalid_exchange_plans_before_spawning(): Bool ->
+    let missing = Process.command("/terlan-process-test/no-command");
+    let phase = Process.exchange("hello", 1);
+    when {
+        Err(bad) <- missing.length_framed([phase], "X\nY").run_length_framed();
+        Err(negative) <- missing.length_framed([Process.exchange("", -1)], "X").run_length_framed();
+        Err(excess) <- missing.length_framed([Process.exchange("", 4097)], "X").run_length_framed()
+    } else { _ -> false };
+    bad.code == InvalidRequest and negative.code == InvalidRequest and excess.code == InvalidRequest.
+
+@test
+pub framed_phases_keep_initial_input_zero_response_writes_and_trailing_frames(): Bool ->
+    let script = "read a; read b; read c; if /bin/bash -c 'read -t 0'; then exit 9; fi; "
+        + "printf 'x:3\\r\\n\\r\\n%s%s%s' \"$a\" \"$b\" \"$c\"; read d; "
+        + "printf 'X:1\\r\\n\\r\\n%sX:0\\r\\n\\r\\n' \"$d\"; printf log >&2";
+    let command = Process.command("/bin/sh").with_arguments(["-c", script]).with_stdin("A\n");
+    let phases = [Process.exchange("B\n", 0), Process.exchange("C\n", 1), Process.exchange("D\n", 1)];
+    when { Ok(output) <- command.length_framed(phases, "X").run_length_framed() } else { _ -> false };
+    output.status == 0 and output.frames == ["ABC", "D", ""] and output.stderr == "log".
+
+@test
+pub premature_eof_and_excess_declared_size_are_distinct(): Bool ->
+    let shell = Process.command("/bin/sh").with_output_limit_bytes(64);
+    let response = [Process.exchange("", 1)];
+    let short = shell.with_arguments(["-c", "printf 'X:3\\r\\n\\r\\nab'"]);
+    let huge = shell.with_arguments(["-c", "printf 'X:10000\\r\\n\\r\\n'"]);
+    let missing = shell.with_arguments(["-c", "exit 0"]);
+    when {
+        Err(incomplete) <- short.length_framed(response, "X").run_length_framed();
+        Err(overflow) <- huge.length_framed(response, "X").run_length_framed();
+        Err(early) <- missing.length_framed(response, "X").run_length_framed()
+    } else { _ -> false };
+    incomplete.code == InvalidFrame and overflow.code == OutputLimitExceeded and early.code == InvalidFrame.
+
+@test
+pub streaming_rejects_spawn_failure_and_stale_handle_reuse(): Bool ->
+    let missing = Process.command("/terlan-process-test/no-command");
+    let child = Process.command("/bin/true");
+    when {
+        Err(failed) <- missing.stream(1);
+        Ok(old) <- child.stream(1);
+        Ok(_) <- old.close();
+        Ok(fresh) <- child.stream(1);
+        Err(stale) <- old.close();
+        Ok(_) <- fresh.close()
+    } else { _ -> false };
+    failed.code == SpawnFailed and stale.code == InvalidRequest.
+
+stream_failed(stream: Stream, code: ProcessErrorCode, remaining: Int): Bool ->
+    case stream.next_chunk() {
+        Ok(chunk) where chunk.source != "exit" -> stream_failed(stream, code, remaining - chunk.data.length());
+        Err(issue) -> issue.code == code and remaining == 0;
+        _ -> false
+    }.
+
+@test
+pub output_limits_cover_both_streams_and_every_previously_read_chunk(): Bool ->
+    let child = Process.command("/bin/sh").with_arguments(["-c", "printf abc; printf 123 >&2"]);
+    when {
+        Ok(stream) <- child.with_output_limit_bytes(5).stream(1);
+        true <- stream_failed(stream, OutputLimitExceeded, 5);
+        Ok(_) <- stream.close()
+    } else { _ -> false };
+    true.
+
+@test
+pub streaming_deadlines_survive_pending_notifications(): Bool ->
+    let child = Process.command("/bin/sleep").with_arguments(["4"]).with_timeout_ms(120);
+    when {
+        Ok(stream) <- child.stream(4);
+        true <- stream_failed(stream, TimedOut, 0);
+        Ok(_) <- stream.close()
+    } else { _ -> false };
+    true.
+
+frame_input(text: String, remaining: Int): String ->
+    if {
+        remaining == 0 -> text;
+        _ -> frame_input(text + text, remaining - 1)
+    }.
+
+/**
+ * A blocked first exchange still observes the command deadline, even
+ * with a full MiB of unsent input and an inherited descriptor.
+ */
+@test
+pub framed_input_timeout_interrupts_backpressure(): Bool ->
+    let cmd = Process.command("/bin/sh").with_arguments(["-c", "sleep 4 & wait"]).with_timeout_ms(200);
+    let phase = Process.exchange(frame_input("x", 20), 1);
+    case cmd.length_framed([phase], "Content-Length").run_length_framed() {
+        Err(reason) -> reason.code == TimedOut;
+        _ -> false
+    }.
+
+/**
+ * A detached descendant holding stdout must not prevent a complete
+ * frame from being returned with the leader's own exit status.
+ */
+@test
+pub framed_exit_drains_the_leaders_final_response(): Bool ->
+    let script = "setsid sleep 4 & printf 'Content-Length: 2\\r\\n\\r\\nok'; exit 7";
+    let cmd = Process.command("/bin/sh").with_arguments(["-c", script]).with_timeout_ms(1_000);
+    let phase = Process.exchange("", 1);
+    when {
+        Ok(output) <- cmd.length_framed([phase], "Content-Length").run_length_framed();
+        [frame] <- output.frames
+    } else { _ -> false };
+    output.status == 7 and frame == "ok".

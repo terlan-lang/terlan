@@ -21,20 +21,22 @@ module std.core.Object.
  * object model. Objects use the Map receivers directly, including
  * `put`, `remove` and `clear` for updates to the receiver binding.
  */
-pub type Object[V] = Map[String, V].
-
-/**
- * Constructs an object from explicit string-keyed entry tuples.
- *
- * Input: zero or more `{String, V}` entries.
- * Output: an `Object[V]` containing the supplied entries.
- * Transformation: converts entries with `to_map()`, preserving
- * the exact `Map[String, V]` runtime representation behind the `Object[V]`
- * source contract.
- */
-pub constructor Object[V] {
-    (...entries: {String, V}): Object[V] ->
-        entries.to_map()
+pub type Object[V] = Map[String, V] {
+    impl {
+        /**
+         * Constructs an object from explicit string-keyed entry tuples.
+         *
+         * Input: zero or more `{String, V}` entries.
+         * Output: an `Object[V]` containing the supplied entries.
+         * Transformation: converts entries with `to_map()`, preserving
+         * the exact `Map[String, V]` runtime representation behind the `Object[V]`
+         * source contract.
+         */
+        pub constructor {
+            (...entries: {String, V}): Object[V] ->
+                entries.to_map()
+        }.
+    }
 }.
 
 /**

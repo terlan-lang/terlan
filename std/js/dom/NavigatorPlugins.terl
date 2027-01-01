@@ -12,34 +12,36 @@
  */
 module std.js.Dom.NavigatorPlugins.
 
-pub opaque type NavigatorPlugins.
+pub opaque type NavigatorPlugins {
+    impl {
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/mimeTypes)
+         */
+        @compiler.intrinsic
+        pub mime_types(): std.js.Dom.MimeTypeArray.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/mimeTypes)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorPlugins) mime_types(): std.js.Dom.MimeTypeArray.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/pdfViewerEnabled)
+         */
+        @compiler.intrinsic
+        pub pdf_viewer_enabled(): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/pdfViewerEnabled)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorPlugins) pdf_viewer_enabled(): Bool.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/plugins)
+         */
+        @compiler.intrinsic
+        pub plugins(): std.js.Dom.PluginArray.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/plugins)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorPlugins) plugins(): std.js.Dom.PluginArray.
-
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/javaEnabled)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorPlugins) java_enabled(): Bool.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/javaEnabled)
+         */
+        @compiler.intrinsic
+        pub java_enabled(): Bool.
+    }
+}.

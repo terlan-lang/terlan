@@ -15,10 +15,12 @@ import std.js.Dom.{MediaSettingsRange}.
  */
 module std.js.Dom.PhotoCapabilities.
 
-pub opaque type PhotoCapabilities.
+pub opaque type PhotoCapabilities {
+    impl {
+        @compiler.intrinsic
+        pub image_height(): Option[MediaSettingsRange].
 
-@compiler.intrinsic
-pub (receiver: PhotoCapabilities) image_height(): Option[MediaSettingsRange].
-
-@compiler.intrinsic
-pub (receiver: PhotoCapabilities) image_width(): Option[MediaSettingsRange].
+        @compiler.intrinsic
+        pub image_width(): Option[MediaSettingsRange].
+    }
+}.

@@ -15,22 +15,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AudioBufferSourceOptions.
 
-pub opaque type AudioBufferSourceOptions.
+pub opaque type AudioBufferSourceOptions {
+    impl {
+        @compiler.intrinsic
+        pub buffer(): Option[std.js.Dom.AudioBuffer].
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) buffer(): Option[std.js.Dom.AudioBuffer].
+        @compiler.intrinsic
+        pub detune(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) detune(): Option[JsNumber].
+        @compiler.intrinsic
+        pub loop(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) loop(): Option[Bool].
+        @compiler.intrinsic
+        pub loop_end(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) loop_end(): Option[JsNumber].
+        @compiler.intrinsic
+        pub loop_start(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) loop_start(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: AudioBufferSourceOptions) playback_rate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub playback_rate(): Option[JsNumber].
+    }
+}.

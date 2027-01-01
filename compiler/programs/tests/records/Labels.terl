@@ -1,4 +1,12 @@
+import records.Shapes.
+import records.Shapes.{accepts as allows}.
+
 module records.Labels.
+
+@test
+pub imported_receiver_preserves_the_declared_record_order(): Bool ->
+    Shapes.accepts({alias: "central", active: true, zone: "λ"}, "λ")
+        and allows({active: true, zone: "east", alias: "central"}, "east").
 
 struct Field[T] {#value: T, #valid: Bool}.
 type Missing.

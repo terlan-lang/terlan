@@ -1,0 +1,20 @@
+import std.core.Option.{None, Some}.
+import std.http.Request.
+import std.net.{PercentEncoding, Uri}.
+
+module http.QueryTest.
+
+@test
+pub split_before_decoding(): Bool ->
+    Uri.query_pairs("") == []
+        and Uri.query_pairs("&a=1&a=2&&room=a%2Bb+c&empty&=x=y&%26=%3D&") ==
+            [{"a", "1"}, {"a", "2"}, {"room", "a+b c"}, {"empty", ""}, {"", "x=y"}, {"&", "="}]
+        and Request(query_string = "user+id=2&user+id=%E2%82%ac").query("user id") == Some("€").
+
+@test
+pub strict_path_and_lossy_form(): Bool ->
+    PercentEncoding.path("Rīga+%2f%2520%ag%") == Some("Rīga+/%20%ag%")
+        and PercentEncoding.path("%F0%90%80") == None
+        and PercentEncoding.field("%F0%90%80") == "�"
+        and PercentEncoding.field("%c0%80%E2%82!%ff%F0%9F%92%A1") == "���!�💡"
+        and PercentEncoding.field("%ED%A0%80%F4%90%80%80") == "�������".

@@ -115,9 +115,7 @@ pub select(artifact: Json, function: Json, used: Int, maximum: Int): Result[Sele
     };
     when {
         Ok(types) <- signature(params, 0, arity, Json.array(), used, maximum)
-    } else {
-        Err(reason) -> Err(reason)
-    };
+    } else { Err(reason) };
     scan(
         rows,
         function,

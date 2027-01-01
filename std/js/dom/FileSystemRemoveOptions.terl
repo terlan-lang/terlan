@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FileSystemRemoveOptions.
 
-pub opaque type FileSystemRemoveOptions.
-
-@compiler.intrinsic
-pub (receiver: FileSystemRemoveOptions) recursive(): std.core.Option[Bool].
+pub opaque type FileSystemRemoveOptions {
+    impl {
+        @compiler.intrinsic
+        pub recursive(): std.core.Option[Bool].
+    }
+}.

@@ -1,0 +1,30 @@
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+module frontend.sql.Parameter.
+
+pub type Parameter: Int =
+    INTEGER = 1  // A signed integer input.
+    | FLOAT = 2  // A floating-point input.
+    | NUMBER = 3 // A numeric union whose concrete representation is selected at runtime.
+    | TEXT = 4   // A UTF-8 string, called Binary in the verifier ABI.
+    | BOOL = 5.  // A boolean input.
+
+pub from_provider(value: Provider): Option[Parameter] ->
+    case value {
+        Provider.INTEGER -> Some(Parameter.INTEGER);
+        Provider.FLOAT -> Some(Parameter.FLOAT);
+        Provider.NUMBER -> Some(Parameter.NUMBER);
+        Provider.STRING -> Some(Parameter.TEXT);
+        Provider.BOOL -> Some(Parameter.BOOL);
+        _ -> None
+    }.
+
+pub wire_name(value: Parameter): String ->
+    case value {
+        Parameter.INTEGER -> "Int";
+        Parameter.FLOAT -> "Float";
+        Parameter.NUMBER -> "Number";
+        Parameter.TEXT -> "Binary";
+        Parameter.BOOL -> "Bool"
+    }.

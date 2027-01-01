@@ -1,0 +1,52 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.{Arguments, Process}.
+
+/** Rotate one file while keeping the rest of the private directory intact. */
+module io.TemporaryDelete.
+
+denied(path: String): Bool ->
+    case File.delete(path) {
+        Err(issue) -> issue.code == File.PermissionDenied and issue.path == path;
+        Ok(_) -> false
+    }.
+
+publish(path: String, data: String): Bool ->
+    File.write_text_many([File.TextWritePlan(path, data)]) == Ok(Unit).
+
+other_root(prefix: String): Bool ->
+    when { Ok(root) <- Directory.create_temporary(prefix) } else { _ -> false };
+    let path = root + "/old";
+    let kept = publish(path, "other") and denied(path) and File.read_text(path) == Ok("other");
+    Directory.remove_all(root) == Ok(Unit) and kept.
+
+rotate(root: String, mode: String): Bool ->
+    let path = root + "/old";
+    when {
+        true <- publish(root + "/keep", "retained");
+        true <- denied(root + "/keep") and denied(root + "/../old")
+            and denied(root + "//old") and denied(root + "/./old")
+            and denied(root + "/nested/old") and denied(root + "-sibling/old")
+    } else { _ -> false };
+    case mode {
+        "link" -> when {
+            Ok(done) <- Process.command("/bin/ln").with_arguments(["-s", "keep", path]).run()
+        } else { _ -> false };
+        done.status == 0 and denied(path) and File.exists(path);
+        "publish" -> publish(path, "old") and denied(path) and File.read_text(path) == Ok("old");
+        "rotate" ->
+            publish(path, "old") and File.delete(path) == Ok(Unit) and not File.exists(path)
+                and publish(path, "") and File.delete(path) == Ok(Unit) and not File.exists(path)
+                and other_root("other-") and other_root("rotate-");
+        _ -> false
+    }.
+
+pub main(): Bool ->
+    when {
+        Some(mode) <- Arguments.get(0);
+        Ok(root) <- Directory.create_temporary("rotate-")
+    } else { _ -> false };
+    let passed = rotate(root, mode) and File.read_text(root + "/keep") == Ok("retained");
+    let removed = Directory.remove_all(root);
+    passed and removed == Ok(Unit) and denied(root + "/old") and other_root("rotate-").

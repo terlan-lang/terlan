@@ -17,12 +17,14 @@ module std.js.Dom.ContentVisibilityAutoStateChangeEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ContentVisibilityAutoStateChangeEvent)
  */
-pub opaque type ContentVisibilityAutoStateChangeEvent.
-
-/**
- * The `skipped` read-only property of the ContentVisibilityAutoStateChangeEvent interface returns `true` if the user agent skips the element's contents, or `false` otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ContentVisibilityAutoStateChangeEvent/skipped)
- */
-@compiler.intrinsic
-pub (receiver: ContentVisibilityAutoStateChangeEvent) skipped(): Bool.
+pub opaque type ContentVisibilityAutoStateChangeEvent {
+    impl {
+        /**
+         * The `skipped` read-only property of the ContentVisibilityAutoStateChangeEvent interface returns `true` if the user agent skips the element's contents, or `false` otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ContentVisibilityAutoStateChangeEvent/skipped)
+         */
+        @compiler.intrinsic
+        pub skipped(): Bool.
+    }
+}.

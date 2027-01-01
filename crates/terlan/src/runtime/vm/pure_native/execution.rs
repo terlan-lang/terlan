@@ -40,8 +40,7 @@ mod transition_validation_test;
 use reply::handle_reply;
 pub(crate) use support::repl_value_to_boundary_term;
 use support::{
-    capability_identity, native_actor_exit_error, validate_capability_arguments,
-    validate_transition_continuation,
+    native_actor_exit_error, validate_capability_arguments, validate_transition_continuation,
 };
 pub(crate) use transition_validation::validate_transition_arguments;
 
@@ -229,49 +228,32 @@ impl PureNativeBoundary {
         ) {
             return sql::decode(backend, context, arguments, result_type);
         }
-        use crate::runtime::native_image::control::process::{Argument, Operation};
-        if let Some(operation) = Operation::from_tag(arguments[0]) {
-            // Frame length has already been checked against this same signature.
-            let values = operation
-                .arguments()
-                .iter()
-                .zip(&arguments[4..])
-                .map(|(arg, word)| {
-                    let ty = match arg {
-                        Argument::Managed(name) | Argument::Handle(name) => {
-                            managed_capability_type(name).map_err(|e| e.to_string())?
-                        }
-                        Argument::Int => TvmBoundaryType::Int,
-                        Argument::Bytes => TvmBoundaryType::Bytes,
-                        Argument::Text => TvmBoundaryType::String,
-                    };
-                    backend.decode_transition_value(context, &ty, *word)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok(PureNativeCapabilityRequest {
-                capability: operation.capability().into(),
-                operation: operation.name().into(),
-                arguments: Vec::new(),
-                package_arguments: Some(values),
-                result_type,
-            });
-        }
-        let (capability, operation) = capability_identity(arguments[0])?;
-        let boundary_arguments = arguments[4..]
+        use crate::runtime::native_image::control::tcp::{Argument, Operation};
+        let operation = Operation::from_tag(arguments[0]).ok_or_else(|| {
+            format!("error[pure_native_capability_arguments]: unknown capability tag {}", arguments[0])
+        })?;
+        // Frame length has already been checked against this same signature.
+        let values = operation
+            .arguments()
             .iter()
-            .enumerate()
-            .map(|(index, value)| {
-                let boundary_type = fixed_capability_argument_type(arguments[0], index)?;
-                backend
-                    .decode_transition_value(context, &boundary_type, *value)
-                    .and_then(|value| repl_value_to_boundary_term(value).map_err(String::from))
+            .zip(&arguments[4..])
+            .map(|(arg, word)| {
+                let ty = match arg {
+                    Argument::Managed(name) | Argument::Handle(name) => {
+                        managed_capability_type(name).map_err(|e| e.to_string())?
+                    }
+                    Argument::Int => TvmBoundaryType::Int,
+                    Argument::Bytes => TvmBoundaryType::Bytes,
+                    Argument::Text => TvmBoundaryType::String,
+                };
+                backend.decode_transition_value(context, &ty, *word)
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(PureNativeCapabilityRequest {
-            capability,
-            operation,
-            arguments: boundary_arguments,
-            package_arguments: None,
+            capability: Operation::CAPABILITY.into(),
+            operation: operation.name().into(),
+            arguments: Vec::new(),
+            package_arguments: Some(values),
             result_type,
         })
     }
@@ -852,37 +834,4 @@ fn managed_capability_type(
     crate::runtime::native_image::managed::SemanticTypeId::from_canonical(canonical)
         .map(|semantic| TvmBoundaryType::Managed(semantic.bytes()))
         .map_err(|error| format!("error[pure_native_capability_argument]: {error}").into())
-}
-
-fn fixed_capability_argument_type(
-    tag: i64,
-    index: usize,
-) -> crate::runtime::vm::VmRuntimeResult<TvmBoundaryType> {
-    match (tag, index) {
-        (9, 0) | (62, 0) | (65 | 66, 1) => Ok(TvmBoundaryType::Int),
-        (41, 1) | (41, 2) => Ok(TvmBoundaryType::Int),
-        (50, 1) => Ok(TvmBoundaryType::Bool),
-        (21, 4) | (21, 5) => Ok(TvmBoundaryType::Int),
-        (22, 0) => managed_capability_type("Named(std.system.Process.Command)"),
-        (31, 0) => managed_capability_type("Named(std.system.Process.BatchRequest)"),
-        (48, 0) => managed_capability_type("Named(std.system.Process.FramedRequest)"),
-        (54, 0) => managed_capability_type("List(Named(std.io.File.CopyPlan))"),
-        (63, 0) => managed_capability_type("List(Named(std.io.File.TextWritePlan))"),
-        (64, 0) => managed_capability_type("List(Named(std.io.File.BytesWritePlan))"),
-        (61, 1) => Ok(TvmBoundaryType::Bytes),
-        (55 | 56 | 58, 0) => managed_capability_type("List(Named(std.crypto.Hash.LabeledFile))"),
-        (57, 1) => managed_capability_type("List(Named(std.crypto.Hash.LabeledFilePattern))"),
-        (17, 1)
-        | (24, 2)
-        | (39, 2)
-        | (47, 1)
-        | (56, 1)
-        | (57, 2)
-        | (18, 0)
-        | (20, 1)
-        | (21, 1)
-        | (21, 2)
-        | (21, 3) => managed_capability_type("List(String)"),
-        _ => Ok(TvmBoundaryType::String),
-    }
 }

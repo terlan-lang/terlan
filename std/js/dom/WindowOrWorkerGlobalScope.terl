@@ -18,112 +18,114 @@ import std.js.{Promise}.
  */
 module std.js.Dom.WindowOrWorkerGlobalScope.
 
-pub opaque type WindowOrWorkerGlobalScope.
+pub opaque type WindowOrWorkerGlobalScope {
+    impl {
+        /**
+         * Available only in secure contexts.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/caches)
+         */
+        @compiler.intrinsic
+        pub caches(): std.js.Dom.CacheStorage.
 
-/**
- * Available only in secure contexts.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/caches)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) caches(): std.js.Dom.CacheStorage.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/crossOriginIsolated)
+         */
+        @compiler.intrinsic
+        pub cross_origin_isolated(): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/crossOriginIsolated)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) cross_origin_isolated(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/crypto)
+         */
+        @compiler.intrinsic
+        pub crypto(): std.js.Dom.Crypto.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/crypto)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) crypto(): std.js.Dom.Crypto.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/indexedDB)
+         */
+        @compiler.intrinsic
+        pub indexed_db(): std.js.Dom.IDBFactory.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/indexedDB)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) indexed_db(): std.js.Dom.IDBFactory.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/isSecureContext)
+         */
+        @compiler.intrinsic
+        pub is_secure_context(): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/isSecureContext)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) is_secure_context(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/origin)
+         */
+        @compiler.intrinsic
+        pub origin(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/origin)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) origin(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/performance)
+         */
+        @compiler.intrinsic
+        pub performance(): std.js.Dom.Performance.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/performance)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) performance(): std.js.Dom.Performance.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/atob)
+         */
+        @compiler.intrinsic
+        pub atob(data: JsString): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/atob)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) atob(data: JsString): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/btoa)
+         */
+        @compiler.intrinsic
+        pub btoa(data: JsString): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/btoa)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) btoa(data: JsString): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/clearInterval)
+         */
+        @compiler.intrinsic
+        pub clear_interval(id: Option[JsNumber]): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/clearInterval)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) clear_interval(id: Option[JsNumber]): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/clearTimeout)
+         */
+        @compiler.intrinsic
+        pub clear_timeout(id: Option[JsNumber]): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/clearTimeout)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) clear_timeout(id: Option[JsNumber]): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/createImageBitmap)
+         */
+        @compiler.intrinsic
+        pub create_image_bitmap(
+            image: ImageBitmapSource,
+            options: Option[ImageBitmapOptions],
+        ): Promise[ImageBitmap].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/createImageBitmap)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) create_image_bitmap(
-    image: ImageBitmapSource,
-    options: Option[ImageBitmapOptions],
-): Promise[ImageBitmap].
+        @compiler.intrinsic
+        pub create_image_bitmap_overload_2(
+            image: ImageBitmapSource,
+            sx: JsNumber,
+            sy: JsNumber,
+            sw: JsNumber,
+            sh: JsNumber,
+            options: Option[ImageBitmapOptions],
+        ): Promise[ImageBitmap].
 
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) create_image_bitmap_overload_2(
-    image: ImageBitmapSource,
-    sx: JsNumber,
-    sy: JsNumber,
-    sw: JsNumber,
-    sh: JsNumber,
-    options: Option[ImageBitmapOptions],
-): Promise[ImageBitmap].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/fetch)
+         */
+        @compiler.intrinsic
+        pub fetch(
+            input: std.js.Dom.RequestInfo | std.js.Dom.URL,
+            init: Option[std.js.Dom.RequestInit],
+        ): Promise[std.js.Dom.Response].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/fetch)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) fetch(
-    input: std.js.Dom.RequestInfo | std.js.Dom.URL,
-    init: Option[std.js.Dom.RequestInit],
-): Promise[std.js.Dom.Response].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/queueMicrotask)
+         */
+        @compiler.intrinsic
+        pub queue_microtask(callback: std.js.Dom.VoidFunction): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/queueMicrotask)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) queue_microtask(callback: std.js.Dom.VoidFunction): Unit.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/structuredClone)
- */
-@compiler.intrinsic
-pub (receiver: WindowOrWorkerGlobalScope) structured_clone[T](value: T, options: Option[std.js.Dom.StructuredSerializeOptions]): T.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/structuredClone)
+         */
+        @compiler.intrinsic
+        pub structured_clone[T](value: T, options: Option[std.js.Dom.StructuredSerializeOptions]): T.
+    }
+}.

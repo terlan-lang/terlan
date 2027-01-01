@@ -21,15 +21,17 @@ module std.js.Dom.HTMLFormControlsCollection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormControlsCollection)
  */
-pub opaque type HTMLFormControlsCollection.
-
-/**
- * The **`HTMLFormControlsCollection.namedItem()`** method returns the RadioNodeList or the Element in the collection whose `name` or `id` match the specified name, or `null` if no node matches.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormControlsCollection/namedItem)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormControlsCollection) named_item(name: JsString): Option[Element | RadioNodeList].
+pub opaque type HTMLFormControlsCollection {
+    impl {
+        /**
+         * The **`HTMLFormControlsCollection.namedItem()`** method returns the RadioNodeList or the Element in the collection whose `name` or `id` match the specified name, or `null` if no node matches.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormControlsCollection/namedItem)
+         */
+        @compiler.intrinsic
+        pub named_item(name: JsString): Option[Element | RadioNodeList].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

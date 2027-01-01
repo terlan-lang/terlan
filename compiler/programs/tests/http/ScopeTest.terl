@@ -1,0 +1,153 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Task, Unit}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
+import std.vm.Process.{PeerDown}.
+import std.vm.{Message, Process}.
+
+module http.ScopeTest.
+
+pub sample(): RequestContext ->
+    RequestContext("explicit", "test", "/", "handler", "test", Some("forged"), Source("test", "run", "test.terl", 1), None).
+
+@test
+pub isolated_identity(): Bool ->
+    let result = Context.run[Bool](sample(), () ->
+        _ <- Process.timer(1).sleep();
+        case Context.current() {
+            Some(current) -> current.request_id == "explicit" and current.actor_id != None and current.actor_id != Some("forged");
+            _ -> false
+        });
+    result == Some(true) and Context.current() == None.
+
+@test
+pub failed_scope(): Bool ->
+    let result = Context.run[Int](sample(), () ->
+        _ <- Process.exit_reason(62).fail();
+        42);
+    result == None and Context.current() == None.
+
+pub spawn_9562(): Unit ->
+    let parent = Process.receive[Process[String]]().unwrap();
+    let name = case Context.current() {
+        Some(context) -> context.request_id;
+        _ -> "missing"
+    };
+    _ <- parent.send(Message.wrap[String](name));
+    let _waiting = Process.receive[Process[String]]();
+    Unit.
+
+@test
+pub children_inherit_identity_and_retire_before_return(): Bool ->
+    let result = Context.run[{Process[Process[String]], String}](sample(), () ->
+        let child = Process.entry[Process[String]](9562).spawn();
+        _ <- child.send(Message.wrap[Process[String]](Process.current[String]()));
+        let name = Process.receive[String]().unwrap();
+        {child, name});
+    when { Some({peer, "explicit"}) <- result } else { _ -> false };
+    let watch = peer.monitor();
+    case watch.receive_reply[String](3, (value: String) -> true) {
+        Err(PeerDown) -> true;
+        _ -> false
+    }.
+
+@test
+pub failure_retires_blocked_children(): Bool ->
+    let caller = Process.current[Process[Process[String]]]();
+    let result = Context.run[Int](sample(), () ->
+        let child = Process.entry[Process[String]](9562).spawn();
+        _ <- caller.send(Message.wrap[Process[Process[String]]](child));
+        _ <- Process.exit_reason(19).fail();
+        1);
+    let peer = Process.receive[Process[Process[String]]]().unwrap();
+    let watch = peer.monitor();
+    case watch.receive_reply[String](3, (value: String) -> true) {
+        Err(PeerDown) -> result == None;
+        _ -> false
+    }.
+
+pub spawn_9565(): Unit ->
+    let clean = Context.current() == None;
+    let owner = Process.receive[Process[Bool]]().unwrap();
+    _ <- owner.send(Message.wrap[Bool](clean and Context.current() == None));
+    Unit.
+
+detached_survives(fail: Bool): Bool ->
+    let caller = Process.current[Process[Process[Bool]]]();
+    let result = Context.run[Bool](sample(), () ->
+        let child = Process.entry[Process[Bool]](9565).spawn_detached();
+        _ <- caller.send(Message.wrap[Process[Process[Bool]]](child));
+        if {
+            fail ->
+                _ <- Process.exit_reason(19).fail();
+                false;
+            _ -> true
+        });
+    let peer = Process.receive[Process[Process[Bool]]]().unwrap();
+    _ <- peer.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let clean = Process.receive[Bool]().unwrap();
+    let expected = if { fail -> None; _ -> Some(true) };
+    clean and result == expected and Context.current() == None.
+
+@test
+pub detached_child_outlives_successful_request(): Bool ->
+    detached_survives(false).
+
+@test
+pub detached_child_outlives_failed_request(): Bool ->
+    detached_survives(true).
+
+pub spawn_9563(): Unit ->
+    let caller = Process.receive[Process[Process[Int]]]().unwrap();
+    let _result = Context.run[Int](sample(), () ->
+        _ <- caller.send(Message.wrap[Process[Int]](Process.current[Int]()));
+        Process.receive[Int]().unwrap());
+    Unit.
+
+@test
+pub cancelling_the_caller_retires_a_suspended_request(): Bool ->
+    let caller = Process.entry[Process[Process[Int]]](9563).spawn();
+    _ <- caller.send(Message.wrap[Process[Process[Int]]](Process.current[Process[Int]]()));
+    let request = Process.receive[Process[Int]]().unwrap();
+    let watch = request.monitor();
+    _ <- caller.cancel();
+    case watch.receive_reply[Int](3, (value: Int) -> true) {
+        Err(PeerDown) -> true;
+        _ -> false
+    }.
+
+@test
+pub tasks_are_owned_even_when_both_actors_use_the_first_slot(): Bool ->
+    let mine = Task.deferred[Int](() -> 7);
+    let result = Context.run[Bool](sample(), () ->
+        let theirs = Task.deferred[Int](() -> 9);
+        theirs.result() == Ok(9) and mine.result() == Ok(9));
+    result == None and mine.result() == Ok(7).
+
+@test
+pub a_task_can_suspend_its_own_request_and_retain_the_owner(): Bool ->
+    let outer = Process.current[Int]();
+    let job = Task.spawn(() ->
+        let result = Context.run[Bool](sample(), () ->
+            let owner = Process.current[Int]();
+            let before = Context.current();
+            let inner = Task.spawn(() ->
+                _ <- Process.timer(2).sleep();
+                Process.current[Int]() == owner and Context.current() == before);
+            outer != owner and inner.result() == Ok(true));
+        result == Some(true) and Process.current[Int]() == outer and Context.current() == None);
+    job.result() == Ok(true).
+
+@test
+pub ending_a_request_retires_its_parked_tasks(): Bool ->
+    let caller = Process.current[Int]();
+    let result = Context.run[Bool](sample(), () ->
+        let _waiter = Task.spawn(() -> Process.receive[Int]().unwrap());
+        let _timer = Task.spawn(() ->
+            _ <- Process.timer(100).sleep();
+            caller.send(Message.wrap[Int](1)));
+        true);
+    _ <- Process.timer(200).sleep();
+    _ <- caller.send(Message.wrap[Int](2));
+    result == Some(true) and Process.receive[Int]().unwrap() == 2.

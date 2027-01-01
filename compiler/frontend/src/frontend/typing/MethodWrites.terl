@@ -1,0 +1,135 @@
+import frontend.linking.Modules.{Source}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Calls.{Table}.
+import frontend.typing.Primitives.{identify}.
+import frontend.typing.ValueTypes.{Context}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Primitive.
+
+/**
+ * A method can update its owner through a field declared in another module.
+ * Follow resolved call edges back to the unnamed lexical input, including
+ * recursive sibling calls. Never infer a write from a method spelling.
+ */
+module frontend.typing.MethodWrites.
+
+struct Edges {
+    callers: Map[{Int, Int}, List[{Int, Int}]] = Map[{Int, Int}, List[{Int, Int}]](),
+    direct: List[{Int, Int}] = [],
+}.
+
+// The root of a computed temporary may also be the storage input. Only
+// a chain of actual field projections writes through to that input.
+projected(nodes: List[Node], at: Int, first: Int): Bool ->
+    if {
+        at == first -> true;
+        nodes[at].kind == Kind.SELECT or nodes[at].kind == Kind.PRIVATE_SELECT -> projected(nodes, at - 1, first);
+        _ -> false
+    }.
+
+collect(context: Context, calls: List[Table], platform: Int, index: Int, edges: Edges): Edges ->
+    let table = calls[index];
+    let nodes = context.sources[index].doc.tree.nodes;
+    table.sites.fold(edges, (graph, entry) ->
+        let {_, call} = entry;
+        when {
+            Some(receiver) <- call.receiver;
+            first <- nodes[receiver].first;
+            Tag.IMPL <- nodes[first].anchor.tag;
+            true <- projected(nodes, receiver, first);
+            Some(slot) <- table.references.get(first);
+            Tag.IMPL <- nodes[slot].anchor.tag;
+            Some(target) <- call.decision.target;
+            Some(input) <- target.signature.receiver
+        } else { _ -> graph };
+        let caller = {index, nodes[slot].anchor.start};
+        let source = context.sources[target.module_id];
+        let tree = source.doc.tree;
+        let node = tree.nodes[input];
+        if {
+            source.analysis.bindings.contains_key(target.function) ->
+                case identify(context.sources, calls, platform, target) {
+                    Some(op) where Primitive.writes(op) -> graph {direct: [caller | graph.direct]};
+                    _ -> graph
+                };
+            node.anchor.tag == Tag.IMPL and not tree.updates.contains(node.anchor.start) ->
+                let key = {target.module_id, node.anchor.start};
+                let callers = graph.callers;
+                let prior = case callers.get(key) { None -> []; Some(items) -> items };
+                let _edge = callers.put(key, [caller | prior]);
+                graph {callers};
+            node.anchor.tag == Tag.IMPL ->
+                graph {direct: [caller | graph.direct]};
+            _ -> graph
+        }).
+
+follow(edges: Edges, pending: List[{Int, Int}], writes: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
+    case pending {
+        [] -> writes;
+        [key | more] ->
+            let {index, offset} = key;
+            let known = case writes.get(index) { Some(items) -> items; None -> Set[Int]() };
+            when { false <- known.contains(offset) } else { _ -> follow(edges, more, writes) };
+            let _method = known.add(offset);
+            let _module = writes.put(index, known);
+            let next = case edges.callers.get(key) { None -> more; Some(parents) -> parents.concat(more) };
+            follow(edges, next, writes)
+    }.
+
+apply(sources: List[Source], writes: Map[Int, Set[Int]], result: List[Source]): List[Source] ->
+    case sources {
+        [] -> result;
+        [source | more] ->
+            let offsets = case writes.get(result.length()) { None -> Set[Int](); Some(items) -> items };
+            let doc = source.doc;
+            let _saved = result.push(if {
+                offsets.is_empty() and doc.linked_writes.is_empty() -> source;
+                _ -> source {doc: doc {linked_writes: offsets}}
+            });
+            apply(more, writes, result)
+    }.
+
+/**
+ * A method needs a declared owner, a call site and a reference to its
+ * lexical input. Revisit old writers even if an edit removed every call.
+ * Functions without methods should enter effect checking immediately.
+ */
+pub start(context: Context, calls: List[Table]): Option[MethodWrites] ->
+    let pending = candidates(context.sources, calls, calls.length(), []);
+    if { pending.is_empty() -> None; _ -> Some(MethodWrites(pending)) }.
+
+candidates(sources: List[Source], calls: List[Table], end: Int, pending: List[Int]): List[Int] ->
+    when { true <- end > 0 } else { pending };
+    let index = end - 1;
+    let source = sources[index];
+    let table = calls[index];
+    let selected = not source.doc.linked_writes.is_empty() or
+        (not source.data.is_empty() and not table.sites.is_empty() and not table.references.is_empty());
+    candidates(sources, calls, index, if { selected -> [index | pending]; _ -> pending }).
+
+/**
+ * Collect one module at a time. The effect session already holds the
+ * context and the call tables, so the cursor retains only IDs and edges.
+ * Resolve cycles after every module has contributed its direct writes.
+ */
+pub struct MethodWrites {
+    #pending: List[Int],
+    #edges: Edges = Edges(),
+
+    impl {
+        pub advance(context: Context, calls: List[Table], platform: Int): MethodWrites ->
+            case #pending {
+                [index | more] -> MethodWrites(more, collect(context, calls, platform, index, #edges));
+                [] -> MethodWrites([], #edges)
+            }.
+
+        pub complete(): Bool -> #pending.is_empty().
+
+        pub finish(context: Context): Context ->
+            let writes = follow(#edges, #edges.direct, Map[Int, Set[Int]]());
+            context {sources: apply(context.sources, writes, [])}.
+    }
+}.

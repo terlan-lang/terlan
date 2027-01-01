@@ -36,17 +36,24 @@ pub contains_tracks_mutations(): Bool ->
 
 @test
 pub clear_removes_values(): Bool ->
-    let values = Set();
-    values.add(1);
+    let values = Set(1, 2, 1);
+    let before = values;
+    let cleared = values.clear();
+    let empty = values;
     values.clear();
-    assert(values.is_empty()).
+    values.add(3);
+    assert(cleared == Unit and empty.is_empty() and before.size() == 2
+        and before.contains(1) and before.contains(2)
+        and values.size() == 1 and values.contains(3)).
 
 @test
 pub enumerable_fold_accumulates_values(): Bool ->
     let values = Set(3, 1, 1, 2);
     let kept = values.filter((value: Int) -> value != 1);
     let digits = (acc: Int, value: Int) -> acc * 10 + value;
-    assert_equal(32, kept.fold(0, digits)) and assert_equal(312, values.fold(0, digits)).
+    assert_equal([3, 1, 2], [value | value <- values])
+        and assert_equal([3, 2], [value | value <- values, value != 1])
+        and assert_equal(32, kept.fold(0, digits)) and assert_equal(312, values.fold(0, digits)).
 
 @test
 pub enumerable_map_yields_values(): Bool ->

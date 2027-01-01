@@ -7,10 +7,12 @@ pub const FlagTag = "packet.flag".
  * Two alternatives with the same width and different payload types.
  * The type argument belongs to the declaring module.
  */
-pub type Packet[T] = {DataTag, String, T} | {FlagTag, String, Bool}.
-
-pub constructor Reading[T] {
-    (label: String, value: T): Packet[T] -> {DataTag, label, value}
+pub type Packet[T] = {DataTag, String, T} | {FlagTag, String, Bool} {
+    impl {
+        pub constructor Reading {
+            (label: String, value: T): Packet[T] -> {DataTag, label, value}
+        }.
+    }
 }.
 
 pub data[T](value: T): Packet[T] -> {DataTag, "value", value}.

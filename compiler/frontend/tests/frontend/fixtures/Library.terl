@@ -1,6 +1,7 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.LibraryPreparation.{Complete, LibraryPreparation, Scan}.
+import frontend.linking.LibraryPreparation.{Complete, Detach, LibraryPreparation, Scan, advance_preparation}.
 import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{Package}.
 import frontend.linking.SourceSession.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
@@ -21,10 +22,36 @@ module frontend.fixtures.Library.
 
 pub struct Library {
     session: SourceSession = SourceSession("../../std", defaults()),
+
+    impl {
+        pub program(text: String, path: String = "app/Main.terl", mode: Mode = Mode.RUN): Result[Program, Failure] ->
+            when {
+                Ok({_, package}) <- session.link(path, text)
+            } else {
+                Err(issue) -> Err(issue)
+            };
+            lower_package(package, mode).
+
+        pub rejects(text: String, code: DiagnosticCode): Bool ->
+            case program(text) {
+                Err(issue) -> issue.issue.code == code;
+                Ok(_) -> false
+            }.
+
+        pub executes(text: String): Bool ->
+            when {
+                Ok(program) <- program(text);
+                [entry] <- program.entries;
+                Ok(result) <- program.execute(entry.address, 500, 60, 4096)
+            } else {
+                _ -> false
+            };
+            result.value == BoolValue(true).
+    }
 }.
 
 prepare(state: LibraryPreparation, n: Int): Stage[Result[Library, Failure]] ->
-    case state.advance() {
+    case advance_preparation(state) {
         Ok(Complete(session)) -> Ready(() -> Ok(Library(session)));
         Ok(next) -> Pending(n, () -> prepare(next, n + 1));
         Err(issue) -> Ready(() -> Err(issue))
@@ -41,11 +68,36 @@ pub from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
         Err(issue) -> Ready(() -> Err(issue))
     }.
 
+/**
+ * Keep the original application, including its resolved calls and effect
+ * plans, for tests that consume a checked package before lowering.
+ */
+check_application(state: LibraryPreparation, n: Int): Stage[Result[Package, Failure]] ->
+    case state {
+        Detach(checks) -> Ready(() -> checks.checked_package());
+        _ -> case advance_preparation(state) {
+            Ok(next) -> Pending(n, () -> check_application(next, n + 1));
+            Err(issue) -> Ready(() -> Err(issue))
+        }
+    }.
+
+pub from_application(text: String, kind: String): Stage[Result[Package, Failure]] ->
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=" + kind);
+            Ready(() -> case Library().session.link(path, text) {
+                Ok({_, package}) -> Ok(package);
+                Err(issue) -> Err(issue)
+            })
+    };
+    case SourceSession("../../std", defaults()).start_library(path, text) {
+        Ok(start) -> check_application(Scan(start), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
 pub environment(): Stage[Result[Library, Failure]] ->
     from_seed("import std.system.Environment. module app.Seed.", "environment").
-
-pub completed(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.core.Result. import std.core.{Task, Error}. module app.Seed.", "completed").
 
 pub data_json(): Stage[Result[Library, Failure]] ->
     from_seed("import std.data.Json. module app.Seed.", "data_json").
@@ -56,14 +108,11 @@ pub tagged_json(): Stage[Result[Library, Failure]] ->
 pub integer_json(): Stage[Result[Library, Failure]] ->
     with_integers("import std.collections.List. import std.data.Json. ", "integer_json").
 
-pub list_json(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.collections.List. import std.data.Json. module app.Seed.", "list_json").
-
 pub shrink(): Stage[Result[Library, Failure]] ->
     from_seed("import std.core.Option. import std.test.Gen. module app.Seed. use(x: Bool) -> x.is_false().", "shrink").
 
 pub git_errors(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.core.Result. import std.io.File. import std.vcs.GitInput. module app.Seed.", "git_errors").
+    with_integers("import std.core.Result. import std.io.File. import std.vcs.GitInput. ", "git_errors").
 
 pub digest_prefix(): Stage[Result[Library, Failure]] ->
     with_integers("import std.core.Result. import std.io.File. import std.vm.Bytes. import std.crypto.FileDigest. ", "digest_prefix").
@@ -80,12 +129,36 @@ pub buffers(): Stage[Result[Library, Failure]] ->
 pub lists(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use[T](xs: List[T]) -> xs.length().", "list").
 
+pub singletons(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. type Empty.", "singletons").
+
+pub tagged_lists(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.List. module app.Seed. type Empty.", "tagged_lists").
+
+/** Type adds the reflection and number providers to the ordered list imports. */
+pub tagged_type_lists(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.List. module app.Seed. type Empty. struct Query {item:Type}.", "tagged_type_lists").
+
 pub floats(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use(x: Float) -> x.sqrt().", "float").
 
 pub mapping(): Stage[Result[Library, Failure]] ->
     let imports = "import std.collections.Map. import std.core.Option.{Some, None}. ";
     from_seed(imports + "module app.Main. pub main(): Bool -> Map({1,true}).size() == 1.", "map").
+
+pub sets(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.Set. module app.Seed.", "sets").
+
+pub maps_and_sets(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.{Map, Set}. import std.core.Option.{None, Some}. module app.Seed.", "maps_and_sets").
+
+// A list literal loads List before explicit Map and Set imports. Their
+// module addresses must agree with the application for tables to be shared.
+pub list_maps(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.{List, Map}. module app.Seed.", "list_maps").
+
+pub list_maps_and_sets(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.{List, Map, Set}. module app.Seed.", "list_maps_and_sets").
 
 /**
  * Prepare the same ordered library roots that discovery sees on a
@@ -98,11 +171,19 @@ with_integers(imports: String, kind: String): Stage[Result[Library, Failure]] ->
 pub results(): Stage[Result[Library, Failure]] ->
     from_seed("import std.core.{Result, Option}. module app.Seed.", "results").
 
+pub type_queries(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use(x: Int): Type -> type_of(x).", "type_queries").
+
 pub reflection(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use(x: Number): Bool -> is_type(x, Int).", "reflection").
 
+// IndexSet returns Unit, which discovery loads before the explicit import.
+// A read-only implementation can start directly at Index.
 pub indexing(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.collections.Index.{IndexGet, IndexSet}. module app.Seed. use(x: Bool) -> x.is_false().", "indexing").
+    from_seed("import std.collections.Index.{IndexGet, IndexSet}. import std.core.Unit. module app.Seed.", "indexing").
+
+pub index_reads(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.Index.{IndexGet}. module app.Seed.", "index_reads").
 
 pub booleans(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use(x: Bool) -> x.is_false().", "booleans").
@@ -120,7 +201,7 @@ pub directories(): Stage[Result[Library, Failure]] ->
     with_integers("import std.io.{Directory, File}. ", "directories").
 
 pub files(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.io.File. module app.Seed.", "files").
+    from_seed("import std.io.File. module app.Seed. use(path: String) -> path.length().", "files").
 
 pub bit_strings(): Stage[Result[Library, Failure]] ->
     with_integers("import std.vm.BitString. ", "bit_strings").
@@ -132,40 +213,37 @@ pub ranges(): Stage[Result[Library, Failure]] ->
     with_integers("import std.range.Range. ", "ranges").
 
 pub objects(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.Object. ", "objects").
+    from_seed("import std.core.Object. module app.Seed.", "objects").
+
+pub typed_objects(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Object. ", "typed_objects").
 
 pub file_digest(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.crypto.FileDigest. import std.core.Result. module app.Seed.", "file_digest").
+    with_integers("import std.crypto.FileDigest. import std.core.Result.{Ok, Err}. ", "file_digest").
 
 pub file_bytes(): Stage[Result[Library, Failure]] ->
     with_integers("import std.io.File. ", "file_bytes").
 
 pub effects(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.Effect. ", "effects").
+    from_seed("import std.core.Effect. module app.Seed.", "effects").
 
 pub task_mail(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.Task. import std.vm.{Message, Process}. ", "task_mail").
+    from_seed("import std.core.Task. import std.vm.{Message, Process}. module app.Seed.", "task_mail").
 
 pub mailboxes(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.vm.{Message, Process}. ", "mailboxes").
+    from_seed("import std.vm.{Message, Process}. module app.Seed.", "mailboxes").
 
 pub assertions(): Stage[Result[Library, Failure]] ->
     with_integers("import std.test.Test. ", "assertions").
-
-pub list_ranges(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.range.Range. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_ranges").
 
 pub arguments(): Stage[Result[Library, Failure]] ->
     from_seed("import std.system.Arguments. module app.Seed.", "arguments").
 
 pub file_clock(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.io.File. import std.time.Clock. module app.Seed.", "file_clock").
+    with_integers("import std.io.File. import std.time.Clock. ", "file_clock").
 
 pub yielding_tasks(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.Task. import std.vm.Process. ", "yielding_tasks").
-
-pub yielding_json(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.data.Json. import std.vm.Process. ", "yielding_json").
+    from_seed("import std.core.Result.{Ok}. import std.core.Task. import std.vm.Process. module app.Seed.", "yielding_tasks").
 
 pub json_effects(): Stage[Result[Library, Failure]] ->
     with_integers("import std.data.Json. import std.core.Effect. ", "json_effects").
@@ -174,13 +252,13 @@ pub list_memory(): Stage[Result[Library, Failure]] ->
     from_seed("import std.core.Memory. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_memory").
 
 pub timed_tasks(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.Task. import std.time.Clock. import std.vm.Process. ", "timed_tasks").
+    from_seed("import std.core.Task. import std.core.Result.{Ok}. import std.time.Clock. import std.vm.Process. module app.Seed.", "timed_tasks").
 
 pub cancellation(): Stage[Result[Library, Failure]] ->
-    with_integers("import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. ", "cancellation").
+    from_seed("import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. module app.Seed.", "cancellation").
 
 pub waiting(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.core.Task. import std.vm.Process. module app.Seed. use(x: Bool) -> x.is_false().", "waiting").
+    from_seed("import std.core.Task. import std.vm.Process. module app.Seed.", "waiting").
 
 pub processes(): Stage[Result[Library, Failure]] ->
     from_seed("import std.vm.Process. module app.Seed.", "processes").
@@ -188,35 +266,8 @@ pub processes(): Stage[Result[Library, Failure]] ->
 pub conditions(): Stage[Result[Library, Failure]] ->
     from_seed("import std.test.Test. module app.Seed. use(x: Bool) -> x.is_false().", "conditions").
 
-pub console(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.core.Unit. import std.io.Console. module app.Seed.", "console").
-
 pub list_files(): Stage[Result[Library, Failure]] ->
-    from_seed("import std.io.File. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_files").
+    from_seed("import std.io.File. module app.Seed. use(flag: Bool) -> flag.is_false().", "list_files").
 
 pub isolation(): Stage[Result[Library, Failure]] ->
     with_integers("import std.vm.{Bytes, Execution}. ", "isolation").
-
-pub (library: Library) program(text: String, path: String = "app/Main.terl", mode: Mode = Mode.RUN): Result[Program, Failure] ->
-    when {
-        Ok({_, package}) <- library.session.link(path, text)
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    lower_package(package, mode).
-
-pub (library: Library) rejects(text: String, code: DiagnosticCode): Bool ->
-    case library.program(text) {
-        Err(issue) -> issue.issue.code == code;
-        Ok(_) -> false
-    }.
-
-pub (library: Library) executes(text: String): Bool ->
-    when {
-        Ok(program) <- library.program(text);
-        [entry] <- program.entries;
-        Ok(result) <- program.execute(entry.address, 500, 60, 4096)
-    } else {
-        _ -> false
-    };
-    result.value == BoolValue(true).

@@ -1,0 +1,42 @@
+import frontend.fixtures.Executable.{revisions}.
+import frontend.linking.Modules.{Failure}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+module frontend.runtime.VoluntaryYieldTest.
+
+yield_pair(): Stage[Result[List[Program], Failure]] ->
+    let head = "import std.core.Unit. import std.vm.Process. module app.Main. "
+        + "loop(left: Int, state: Int): Int -> when { true <- left > 0 } else { state }; _ <- ";
+    let tail = "; loop(left - 1, state + 1). pub main(): Int -> loop(64, 9).";
+    revisions([head + "Unit" + tail, head + "Process.yield_now()" + tail]).
+
+/**
+ * A lone actor keeps one live continuation through every voluntary
+ * yield. Use the same recursive body with an ordinary Unit value as a
+ * control for the exact instruction and allocation charges.
+ */
+@test
+pub repeated_yields_preserve_state_without_charging_preemption(): Bool ->
+    verify(yield_pair(), (input) ->
+        let launch = Launch([], profile = true);
+        when {
+            Ok([control, program]) <- input;
+            [plain] <- control.entries;
+            Ok(base) <- control.run_entry(plain, launch);
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            run <- program.run_sliced(entry.address, launch, base.steps, 128, base.allocated_bytes, base.steps, None);
+            Ok(done) <- run.result;
+            saved <- copy.run_sliced(entry.address, launch, base.steps, 128, base.allocated_bytes, base.steps, None)
+        } else { _ -> false };
+        done.value == IntValue(73) and run.slices == 65 and saved == run
+            and done.steps == base.steps and done.allocated_bytes == base.allocated_bytes
+            and done.profile.last.count == 0 and done.profile.uninterrupted() == done.profile.resumes).

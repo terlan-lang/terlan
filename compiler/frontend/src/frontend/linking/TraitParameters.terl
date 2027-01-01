@@ -1,18 +1,18 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.linking.Declarations.{Constraint, Definition, Implementation, Layout, parameter_bound}.
-import frontend.linking.ImplementationHead.
-import frontend.linking.Marker.
+import frontend.linking.Declarations.{Constraint, Definition, Implementation, Layout, constraints, parameter_bound}.
 import frontend.linking.Modules.{Failure, Source}.
-import frontend.linking.ScopeReuse.
 import frontend.linking.Scopes.{Scope}.
+import frontend.linking.{ImplementationHead, Marker, ScopeReuse}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Substitutions.{align_receiver}.
-import frontend.typing.ValueTypes.{Context, ValueType, parts, provider, type_at}.
+import frontend.typing.ValueTypes.{Context, ValueType, owns_receiver, type_at}.
+import frontend.typing.{FieldOrder, StructuralBounds}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import vm.executable.Provider.{Provider}.
+import std.vm.Execution.
 
 /**
  * Resolve trait annotations once, after all imports are linked. A parameter
@@ -21,48 +21,96 @@ import vm.executable.Provider.{Provider}.
  */
 module frontend.linking.TraitParameters.
 
-parameters(context: Context, ids: List[Int], position: Int, found: List[Constraint]): List[Constraint] ->
-    case ids {
-        [] -> found;
-        [id | more] ->
-            let doc = context.sources[context.current].doc;
-            let typed = id - 1;
+/**
+ * A contract stores only its independent variables. Check each annotation
+ * at the point where it enters the evidence table, including unused bodies.
+ */
+check_arguments(context: Context, id: Int, origin: Int, declaration: Int): Result[Unit, Failure] ->
+    let source = context.sources[context.current];
+    when {
+        Some(data) <- context.sources[origin].data.get(declaration);
+        Some(_) <- data.contract;
+        actual <- source.doc.type_arguments(id).length();
+        required <- data.variables.length();
+        true <- actual != required
+    } else { _ -> Ok(Unit) };
+    Err(source.type_argument_error(id, actual, required, DiagnosticCode.LOWER_GENERIC)).
+
+parameters(context: Context, declared: List[Constraint], ids: List[Int], position: Int, found: List[Constraint])
+    : Result[List[Constraint], Failure] ->
+    let doc = context.sources[context.current].doc;
+    case declared {
+        [bound | more] ->
+            let id = bound.annotation;
             when {
-                Kind.PARAM <- doc.tree.nodes[id].kind;
-                Kind.PARAM_TYPE <- doc.tree.nodes[typed].kind;
-                Some(owner) <- type_at(context, context.current, typed).owner;
-                Kind.TRAIT_DECL <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind
+                false <- StructuralBounds.structural(doc, id) and FieldOrder.slots(doc, doc.children(id)) == None
+            } else { _ -> Err(context.sources[context.current].failure(id, DiagnosticCode.LOWER_GENERIC)) };
+            when {
+                false <- StructuralBounds.structural(doc, id);
+                Some(owner) <- type_at(context, context.current, id).owner;
+                Ok(_) <- check_arguments(context, id, owner.module_id, owner.declaration)
             } else {
-                _ -> parameters(context, more, position + 1, found)
+                Err(issue) -> Err(issue);
+                _ -> parameters(context, more, ids, position, found)
             };
-            let _found = found.push(parameter_bound(typed, position));
-            parameters(context, more, position + 1, found)
+            parameters(context, more, ids, position, found);
+        [] -> case ids {
+            [] -> Ok(found);
+            [id | more] ->
+                when {
+                    Kind.PARAM <- doc.tree.nodes[id].kind;
+                    Some(typed) <- doc.formal_annotation(id);
+                    Some(owner) <- type_at(context, context.current, typed).owner;
+                    Kind.TRAIT_DECL <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind;
+                    Ok(_) <- check_arguments(context, typed, owner.module_id, owner.declaration)
+                } else {
+                    Err(issue) -> Err(issue);
+                    _ -> parameters(context, [], more, position + 1, found)
+                };
+                let _found = found.push(parameter_bound(typed, position));
+                parameters(context, [], more, position + 1, found)
+        }
     }.
+
+type Bounds = Map[Int, List[Constraint]].
 
 // Trait members live in the contract, outside the free declaration index.
-// Their argument evidence is supplied by each invocation, independently
-// of the implementation selected for the receiver.
-members(context: Context, items: List[Definition], index: Map[Int, List[Constraint]]): Map[Int, List[Constraint]] ->
+members(context: Context, items: List[Definition], index: Bounds): Result[Bounds, Failure] ->
     case items {
-        [] -> index;
-        [item | more] -> members(context, more, add(context, item, index))
+        [] -> Ok(index);
+        [item | more] -> case add(context, item, index) {
+            Ok(next) -> members(context, more, next);
+            Err(issue) -> Err(issue)
+        }
     }.
 
-add(context: Context, item: Definition, index: Map[Int, List[Constraint]]): Map[Int, List[Constraint]] ->
+add(context: Context, item: Definition, index: Bounds): Result[Bounds, Failure] ->
     when {
         Some(head) <- item.signature;
-        bounds <- parameters(context, head.parameters, 0, head.constraints);
+        Ok(bounds) <- parameters(context, head.constraints, head.parameters, 0, head.constraints);
         false <- bounds.is_empty()
     } else {
+        Err(issue) -> Err(issue);
+        _ where context.sources[context.current].doc.tree.nodes[item.node].kind == Kind.STRUCTURE ->
+            let source = context.sources[context.current];
+            when {
+                Some(data) <- source.data.get(item.node);
+                false <- data.variables.is_empty();
+                declared <- constraints(source.doc, data.variables, 0, [], []);
+                false <- declared.is_empty();
+                Ok(checked) <- parameters(context, declared, [], 0, declared)
+            } else { Err(issue) -> Err(issue); _ -> Ok(index) };
+            let _stored = index.put(item.node, checked);
+            Ok(index);
         _ where context.sources[context.current].doc.tree.nodes[item.node].kind == Kind.TRAIT_DECL -> when {
             Some(data) <- context.sources[context.current].data.get(item.node);
             Some(contract) <- data.contract
-        } else { _ -> index };
+        } else { _ -> Ok(index) };
         members(context, contract.ordered, index);
-        _ -> index
+        _ -> Ok(index)
     };
     let _saved = index.put(item.node, bounds);
-    index.
+    Ok(index).
 
 /**
  * A different owner can satisfy a receiver through a union arm or an
@@ -82,7 +130,7 @@ implementation_head(context: Context, subject: Int, interface: Int): Implementat
     let origin = context.current;
     let target = type_at(context, origin, subject);
     let contract = type_at(context, origin, interface);
-    let arity = parts(context.sources[origin].doc, interface).length();
+    let arity = context.sources[origin].doc.type_arguments(interface).length();
     let parameters = if {
         arity == 0 -> [];
         _ -> align_receiver(context, origin, contract, contract, InferenceMode.SIGNATURE).entries()
@@ -109,16 +157,19 @@ declared_headers(context: Context, markers: List[Marker], headers: Map[Int, Impl
             declared_headers(context, more, headers)
     }.
 
-methods(context: Context, items: List[Implementation], index: Map[Int, List[Constraint]],
-    headers: Map[Int, ImplementationHead]): {Map[Int, List[Constraint]], Map[Int, ImplementationHead]} ->
+methods(context: Context, items: List[Implementation], index: Bounds,
+    headers: Map[Int, ImplementationHead]): Result[{Bounds, Map[Int, ImplementationHead]}, Failure] ->
     case items {
-        [] -> {index, headers};
+        [] -> Ok({index, headers});
         [item | more] ->
             let _header = if {
                 headers.contains_key(item.interface) -> Unit;
                 _ -> headers.put(item.interface, implementation_head(context, item.subject, item.interface))
             };
-            methods(context, more, add(context, item.method, index), headers)
+            case add(context, item.method, index) {
+                Ok(next) -> methods(context, more, next, headers);
+                Err(issue) -> Err(issue)
+            }
     }.
 
 /**
@@ -136,50 +187,67 @@ check_receiver(context: Context, item: Definition): Result[Unit, Failure] ->
         _ -> Ok(Unit)
     };
     let value = type_at(context, context.current, annotation);
-    let local = case value.owner {
-        Some(owner) -> owner.module_id == context.current;
-        None ->
-            let scalar = provider(context, value);
-            scalar == Provider.ORDINARY or scalar == source.provider
-    };
     if {
-        local -> Ok(Unit);
+        owns_receiver(context, context.current, value) -> Ok(Unit);
         _ -> Err(source.failure(annotation, DiagnosticCode.RECEIVER_OWNER))
     }.
 
 declarations(context: Context, groups: Iterator[{Int, List[Definition]}], current: List[Definition],
-    index: Map[Int, List[Constraint]]): Result[Map[Int, List[Constraint]], Failure] ->
+    index: Bounds): Result[Bounds, Failure] ->
     case current {
-        [item | more] -> case check_receiver(context, item) {
-            Err(issue) -> Err(issue);
-            Ok(_) -> declarations(context, groups, more, add(context, item, index))
-        };
+        [item | more] ->
+            when {
+                Ok(_) <- check_receiver(context, item);
+                Ok(updated) <- add(context, item, index)
+            } else { Err(issue) };
+            declarations(context, groups, more, updated);
         [] -> case groups.next() {
             None -> Ok(index);
-            Some({value: {_, items}, next}) -> declarations(context, next, items, index)
+            Some(Step({_, items}, next)) -> declarations(context, next, items, index)
         }
     }.
 
 pub link_scope(context: Context): Result[Scope, Failure] ->
     let source = context.sources[context.current];
-    let {local, headers} = methods(context, source.implementations, Map[Int, List[Constraint]](), declared_headers(context, source.markers, Map[Int, ImplementationHead]()));
-    when { Ok(bounds) <- declarations(context, source.definitions.iterator(), [], local) } else {
-        Err(issue) -> Err(issue)
-    };
+    let initial = declared_headers(context, source.markers, Map[Int, ImplementationHead]());
+    when {
+        Ok({local, headers}) <- methods(context, source.implementations, Map[Int, List[Constraint]](), initial);
+        Ok(bounds) <- declarations(context, source.definitions.iterator(), [], local)
+    } else { Err(issue) };
     let scope = context.scopes[context.current];
     Ok(scope {bounds, headers}).
 
-pub link_parameters(sources: List[Source], scopes: List[Scope], layouts: Map[{Int, Int}, Layout], index: Int, reuse: ScopeReuse, linked: List[Scope]): Result[List[Scope], Failure] ->
+/** Only struct constraints can impose obligations inside type annotations.
+ * Check the linked bound index once per graph, including reused scopes.
+ * A method or constructor with a bound does not constrain its owner. */
+has_layout_bounds(sources: List[Source], scopes: List[Scope]): Bool ->
+    case {sources, scopes} {
+        {[source | more], [scope | rest]} ->
+            not [id | {id, _} <- scope.bounds.entries(),
+                source.doc.tree.nodes[id].kind == Kind.STRUCTURE].is_empty()
+                or has_layout_bounds(more, rest);
+        _ -> false
+    }.
+
+pub checked_context(context: Context, scopes: List[Scope]): Context ->
+    context {scopes, layout_bounds: has_layout_bounds(context.sources, scopes)}.
+
+/**
+ * All modules read the same visible scopes. Keep the resolved prefix
+ * separate so a checkpoint cannot publish partially resolved bounds.
+ */
+pub link_parameters(sources: List[Source], scopes: List[Scope], layouts: Map[{Int, Int}, Layout],
+    reuse: ScopeReuse, linked: List[Scope], reserve: Int = 0): Result[List[Scope], Failure] ->
+    let index = linked.length();
     if {
         index >= sources.length() -> Ok(linked);
+        reserve > 0 and Execution.remaining_fuel() < reserve -> Ok(linked);
         _ -> when {
             Ok(scope) <- if {
                 reuse.contains(index) -> Ok(scopes[index]);
                 _ -> link_scope(Context(sources, index, scopes, layouts))
             }
-        } else {
-            Err(issue) -> Err(issue)
-        };
+        } else { Err(issue) };
             linked.push(scope);
-            link_parameters(sources, scopes, layouts, index + 1, reuse, linked)
+            link_parameters(sources, scopes, layouts, reuse, linked, reserve)
     }.

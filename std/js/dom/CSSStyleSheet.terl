@@ -22,79 +22,81 @@ module std.js.Dom.CSSStyleSheet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet)
  */
-pub opaque type CSSStyleSheet.
+pub opaque type CSSStyleSheet {
+    impl {
+        /**
+         * The read-only CSSStyleSheet property **`cssRules`** returns a live CSSRuleList which provides a real-time, up-to-date list of every CSS rule which comprises the stylesheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/cssRules)
+         */
+        @compiler.intrinsic
+        pub css_rules(): CSSRuleList.
 
-/**
- * The read-only CSSStyleSheet property **`cssRules`** returns a live CSSRuleList which provides a real-time, up-to-date list of every CSS rule which comprises the stylesheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/cssRules)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) css_rules(): CSSRuleList.
+        /**
+         * The read-only CSSStyleSheet property **`ownerRule`** returns the CSSImportRule corresponding to the @import at-rule which imported the stylesheet into the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/ownerRule)
+         */
+        @compiler.intrinsic
+        pub owner_rule(): Option[std.js.Dom.CSSRule].
 
-/**
- * The read-only CSSStyleSheet property **`ownerRule`** returns the CSSImportRule corresponding to the @import at-rule which imported the stylesheet into the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/ownerRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) owner_rule(): Option[std.js.Dom.CSSRule].
+        /**
+         * **`rules`** is a _deprecated_ _legacy property_ of the CSSStyleSheet interface.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/rules)
+         */
+        @compiler.intrinsic
+        pub rules(): CSSRuleList.
 
-/**
- * **`rules`** is a _deprecated_ _legacy property_ of the CSSStyleSheet interface.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/rules)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) rules(): CSSRuleList.
+        /**
+         * The obsolete CSSStyleSheet interface's **`addRule()`** _legacy method_ adds a new rule to the stylesheet.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/addRule)
+         */
+        @compiler.intrinsic
+        pub add_rule(selector: Option[JsString], style: Option[JsString], index: Option[JsNumber]): JsNumber.
 
-/**
- * The obsolete CSSStyleSheet interface's **`addRule()`** _legacy method_ adds a new rule to the stylesheet.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/addRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) add_rule(selector: Option[JsString], style: Option[JsString], index: Option[JsNumber]): JsNumber.
+        /**
+         * The CSSStyleSheet method **`deleteRule()`** removes a rule from the stylesheet object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/deleteRule)
+         */
+        @compiler.intrinsic
+        pub delete_rule(index: JsNumber): Unit.
 
-/**
- * The CSSStyleSheet method **`deleteRule()`** removes a rule from the stylesheet object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/deleteRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) delete_rule(index: JsNumber): Unit.
+        /**
+         * The **`CSSStyleSheet.insertRule()`** method inserts a new CSS rule into the current style sheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/insertRule)
+         */
+        @compiler.intrinsic
+        pub insert_rule(rule: JsString, index: Option[JsNumber]): JsNumber.
 
-/**
- * The **`CSSStyleSheet.insertRule()`** method inserts a new CSS rule into the current style sheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/insertRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) insert_rule(rule: JsString, index: Option[JsNumber]): JsNumber.
+        /**
+         * The obsolete CSSStyleSheet method **`removeRule()`** removes a rule from the stylesheet object.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/removeRule)
+         */
+        @compiler.intrinsic
+        pub remove_rule(index: Option[JsNumber]): Unit.
 
-/**
- * The obsolete CSSStyleSheet method **`removeRule()`** removes a rule from the stylesheet object.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/removeRule)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) remove_rule(index: Option[JsNumber]): Unit.
+        /**
+         * The **`replace()`** method of the CSSStyleSheet interface asynchronously replaces the content of the stylesheet with the content passed into it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replace)
+         */
+        @compiler.intrinsic
+        pub replace(text: JsString): std.js.Promise[CSSStyleSheet].
 
-/**
- * The **`replace()`** method of the CSSStyleSheet interface asynchronously replaces the content of the stylesheet with the content passed into it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replace)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) replace(text: JsString): std.js.Promise[CSSStyleSheet].
-
-/**
- * The **`replaceSync()`** method of the CSSStyleSheet interface synchronously replaces the content of the stylesheet with the content passed into it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replaceSync)
- */
-@compiler.intrinsic
-pub (receiver: CSSStyleSheet) replace_sync(text: JsString): Unit.
+        /**
+         * The **`replaceSync()`** method of the CSSStyleSheet interface synchronously replaces the content of the stylesheet with the content passed into it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replaceSync)
+         */
+        @compiler.intrinsic
+        pub replace_sync(text: JsString): Unit.
+    }
+}.

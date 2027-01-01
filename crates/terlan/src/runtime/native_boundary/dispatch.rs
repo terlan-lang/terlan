@@ -10,14 +10,10 @@ use crate::terlan_native::{json, path, postgres, regex, toml};
 /// Maximum caller-supplied bound accepted by the regular file read operations.
 pub(crate) const MAXIMUM_BOUNDED_READ_BYTES: usize = 1_073_741_824;
 
-mod archive;
 mod args;
 mod arity;
 mod error;
 mod filesystem;
-mod git;
-#[path = "dispatch/hash.rs"]
-mod hash;
 mod io;
 #[path = "dispatch/json.rs"]
 mod json_dispatch;
@@ -29,28 +25,11 @@ mod process;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod tcp;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) use manifest::validate_native_boundary_dispatch;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) use process::port::io::Progress as PortProgress;
-pub use process::port::ProcessPort;
-pub use process::stream::ProcessStream;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use tcp::Progress as TcpProgress;
 
 /// Operations using the VM process capability and its worker admission policy.
 pub(crate) fn is_process_operation(operation: &str) -> bool {
-    matches!(
-        operation,
-        "std.system.process.run"
-            | "std.system.process.run_many"
-            | "std.system.process.run_length_framed"
-            | "std.system.process.open_stream"
-            | "std.system.process.stream_step"
-            | "std.vm.port.open"
-            | "std.vm.port.close"
-            | "std.vm.port.read"
-            | "std.vm.port.write"
-    )
+    operation == "std.system.process.run"
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -70,9 +49,8 @@ use args::{
 };
 pub use arity::{operation_arity, validate_operation_arity};
 use filesystem::{
-    copy_directory_tree_excluding, create_directory_symbolic_link, create_temporary_directory,
-    directory_entries, directory_files_recursive, directory_find_named_recursive_excluding,
-    directory_tree_usage, dispatch_direct_file_operation, dispatch_directory_error,
+    create_directory_symbolic_link, create_temporary_directory, directory_entries,
+    directory_files_recursive, dispatch_direct_file_operation, dispatch_directory_error,
     dispatch_file_error, expect_text_list, normalized_host_path, text_files_recursive,
     text_files_recursive_matching,
 };
@@ -198,47 +176,6 @@ pub fn dispatch(
             let text = expect_text(operation, args, 0)?;
             Ok(NativeBoundaryValue::Text(regex::escape(text)))
         }
-        "std.crypto.hash.sha256_file" => {
-            let path = expect_text(operation, args, 0)?;
-            hash::sha256_file(operation, path).map(NativeBoundaryValue::Text)
-        }
-        "std.crypto.hash.verify_sha256_manifest" => {
-            let root = expect_text(operation, args, 0)?;
-            let manifest = expect_text(operation, args, 1)?;
-            hash::verify_sha256_manifest(operation, root, manifest).map(NativeBoundaryValue::Bool)
-        }
-        "std.crypto.hash.sha256_tree" => {
-            let root = expect_text(operation, args, 0)?;
-            hash::sha256_tree(operation, root).map(NativeBoundaryValue::Text)
-        }
-        "std.crypto.hash.sha256_selected_files" => {
-            let root = expect_text(operation, args, 0)?;
-            let relative_paths = filesystem::expect_text_list(operation, args, 1)?;
-            hash::sha256_selected_files(operation, root, &relative_paths)
-                .map(NativeBoundaryValue::Text)
-        }
-        "std.crypto.hash.sha256_labeled_file_digests" => {
-            hash::sha256_labeled_file_digests(operation, args).map(NativeBoundaryValue::Text)
-        }
-        "std.crypto.hash.sha256_labeled_file_contents" => {
-            hash::sha256_labeled_file_contents(operation, args).map(NativeBoundaryValue::Text)
-        }
-        "std.crypto.hash.audit_labeled_files" => {
-            let forbidden_fragments = filesystem::expect_text_list(operation, args, 1)?;
-            hash::audit_labeled_files(operation, args, &forbidden_fragments)
-        }
-        "std.crypto.hash.audit_labeled_file_patterns" => {
-            let root = expect_text(operation, args, 0)?;
-            let forbidden_fragments = filesystem::expect_text_list(operation, args, 2)?;
-            hash::audit_labeled_file_patterns(operation, root, args, &forbidden_fragments)
-        }
-        "std.vcs.git.source_tree_identity" => {
-            let root = expect_text(operation, args, 0)?;
-            git::source_tree_identity(operation, root)
-        }
-        operation @ ("std.io.archive.create" | "std.io.archive.extract") => {
-            archive::dispatch(operation, args)
-        }
         "std.io.console.println" => {
             let text = expect_text(operation, args, 0)?;
             crate::runtime::console::stdout(format_args!("{text}\n")).map_err(|error| {
@@ -267,27 +204,6 @@ pub fn dispatch(
         | "std.io.file.copy_many"
         | "std.io.file.write_bytes_many"
         | "std.io.file.write_text_many") => dispatch_direct_file_operation(operation, args),
-        "std.io.file.read_text_many" => {
-            let paths = expect_text_list(operation, args, 0)?;
-            paths
-                .into_iter()
-                .map(|path| {
-                    std::fs::read_to_string(path)
-                        .map(|contents| NativeBoundaryValue::Record {
-                            name: "TextFile".to_string(),
-                            fields: vec![
-                                (
-                                    "path".to_string(),
-                                    NativeBoundaryValue::Text(path.to_string()),
-                                ),
-                                ("contents".to_string(), NativeBoundaryValue::Text(contents)),
-                            ],
-                        })
-                        .map_err(|error| dispatch_file_error(operation, path, error))
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map(NativeBoundaryValue::List)
-        }
         "std.io.file.read_text_directory" => {
             let directory = expect_text(operation, args, 0)?;
             let mut paths = std::fs::read_dir(directory)
@@ -392,27 +308,7 @@ pub fn dispatch(
                 .map(|()| NativeBoundaryValue::Unit)
                 .map_err(|error| dispatch_file_error(operation, value, error))
         }
-        "std.system.environment.contains" => {
-            let key = expect_text(operation, args, 0)?;
-            Ok(NativeBoundaryValue::Bool(std::env::var(key).is_ok()))
-        }
-        "std.system.environment.get" => {
-            let key = expect_text(operation, args, 0)?;
-            Ok(NativeBoundaryValue::OptionalText(std::env::var(key).ok()))
-        }
-        "std.system.environment.current_directory" => std::env::current_dir()
-            .map(|path| NativeBoundaryValue::Text(path.to_string_lossy().into_owned()))
-            .map_err(|error| {
-                DispatchError::new(
-                    "system.environment.current_directory",
-                    format!("Current directory is unavailable: {error}"),
-                    0,
-                )
-            }),
-        "std.system.process.limits" => Ok(process::process_limits()),
         "std.system.process.run" => process::run_process(args, None),
-        "std.system.process.run_many" => process::run_process_many(args, None),
-        "std.system.process.run_length_framed" => process::run_process_length_framed(args, None),
         "std.io.directory.entries" => {
             let path = expect_text(operation, args, 0)?;
             directory_entries(path).map(NativeBoundaryValue::List)
@@ -425,24 +321,6 @@ pub fn dispatch(
             let path = expect_text(operation, args, 0)?;
             let exclusions = expect_text_list(operation, args, 1)?;
             directory_files_recursive(path, &exclusions).map(NativeBoundaryValue::List)
-        }
-        "std.io.directory.find_named_recursive_excluding" => {
-            let path = expect_text(operation, args, 0)?;
-            let name = expect_text(operation, args, 1)?;
-            let exclusions = expect_text_list(operation, args, 2)?;
-            directory_find_named_recursive_excluding(path, name, &exclusions)
-                .map(NativeBoundaryValue::List)
-        }
-        "std.io.directory.tree_usage" => {
-            let path = expect_text(operation, args, 0)?;
-            directory_tree_usage(path)
-        }
-        "std.io.directory.copy_tree_excluding" => {
-            let source = expect_text(operation, args, 0)?;
-            let destination = expect_text(operation, args, 1)?;
-            let exclusions = expect_text_list(operation, args, 2)?;
-            copy_directory_tree_excluding(source, destination, &exclusions)
-                .map(|()| NativeBoundaryValue::Unit)
         }
         "std.io.directory.create_symbolic_link" => {
             let target = expect_text(operation, args, 0)?;

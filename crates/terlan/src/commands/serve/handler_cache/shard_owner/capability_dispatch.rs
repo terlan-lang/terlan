@@ -135,24 +135,17 @@ impl GeneratedCapabilityDispatcher {
             && !crate::std_native_packages::value_operation_requires_worker(
                 &pending.wait.request().operation,
             )
-            && matches!(
-                pending.wait.request().capability.as_str(),
-                "package-native" | "system.environment"
-            )
+            && pending.wait.request().capability == "package-native"
         {
             let request = pending.wait.request();
-            let outcome = if request.capability == "package-native" {
-                self.helpers
-                    .call(
-                        pending.owner.as_u64(),
-                        request,
-                        pending.wait.admitted_atoms(),
-                    )
-                    .and_then(repl_value_to_boundary_term)
-                    .map(NativeBoundaryReplyTerm::Ok)
-            } else {
-                crate::runtime::vm::package_native_helper::dispatch_vm_capability_with_program_arguments(request, &[])
-            };
+            let outcome = self.helpers
+                .call(
+                    pending.owner.as_u64(),
+                    request,
+                    pending.wait.admitted_atoms(),
+                )
+                .and_then(repl_value_to_boundary_term)
+                .map(NativeBoundaryReplyTerm::Ok);
             match outcome {
                 Ok(outcome) => {
                     self.resource_owners

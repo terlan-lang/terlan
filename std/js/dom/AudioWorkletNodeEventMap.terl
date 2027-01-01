@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AudioWorkletNodeEventMap.
 
-pub opaque type AudioWorkletNodeEventMap.
-
-@compiler.intrinsic
-pub (receiver: AudioWorkletNodeEventMap) processorerror(): std.js.Dom.ErrorEvent.
+pub opaque type AudioWorkletNodeEventMap {
+    impl {
+        @compiler.intrinsic
+        pub processorerror(): std.js.Dom.ErrorEvent.
+    }
+}.

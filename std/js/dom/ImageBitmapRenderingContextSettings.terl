@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ImageBitmapRenderingContextSettings.
 
-pub opaque type ImageBitmapRenderingContextSettings.
-
-@compiler.intrinsic
-pub (receiver: ImageBitmapRenderingContextSettings) alpha(): std.core.Option[Bool].
+pub opaque type ImageBitmapRenderingContextSettings {
+    impl {
+        @compiler.intrinsic
+        pub alpha(): std.core.Option[Bool].
+    }
+}.

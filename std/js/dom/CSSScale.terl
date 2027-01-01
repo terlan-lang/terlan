@@ -19,28 +19,30 @@ module std.js.Dom.CSSScale.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale)
  */
-pub opaque type CSSScale.
+pub opaque type CSSScale {
+    impl {
+        /**
+         * The **`x`** property of the translating vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/x)
+         */
+        @compiler.intrinsic
+        pub x(): CSSNumberish.
 
-/**
- * The **`x`** property of the translating vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/x)
- */
-@compiler.intrinsic
-pub (receiver: CSSScale) x(): CSSNumberish.
+        /**
+         * The **`y`** property of the translating vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/y)
+         */
+        @compiler.intrinsic
+        pub y(): CSSNumberish.
 
-/**
- * The **`y`** property of the translating vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/y)
- */
-@compiler.intrinsic
-pub (receiver: CSSScale) y(): CSSNumberish.
-
-/**
- * The **`z`** property of the vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/z)
- */
-@compiler.intrinsic
-pub (receiver: CSSScale) z(): CSSNumberish.
+        /**
+         * The **`z`** property of the vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSScale/z)
+         */
+        @compiler.intrinsic
+        pub z(): CSSNumberish.
+    }
+}.

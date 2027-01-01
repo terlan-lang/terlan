@@ -14,13 +14,15 @@ import std.core.{Option, Unit}.
  */
 module std.js.Dom.UnderlyingDefaultSource.
 
-pub opaque type UnderlyingDefaultSource[R].
+pub opaque type UnderlyingDefaultSource[R] {
+    impl {
+        @compiler.intrinsic
+        pub cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingDefaultSource[R]) cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback].
+        @compiler.intrinsic
+        pub pull(): Option[(std.js.Dom.ReadableStreamDefaultController[R]) -> (std.js.PromiseLike[Unit] | Unit)].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingDefaultSource[R]) pull(): Option[(std.js.Dom.ReadableStreamDefaultController[R]) -> (std.js.PromiseLike[Unit] | Unit)].
-
-@compiler.intrinsic
-pub (receiver: UnderlyingDefaultSource[R]) type_(): Option[std.js.Undefined].
+        @compiler.intrinsic
+        pub type_(): Option[std.js.Undefined].
+    }
+}.

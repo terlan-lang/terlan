@@ -1,0 +1,41 @@
+import std.collections.List.
+import std.vm.Bytes.
+import vm.backend.NativeLink.
+import vm.backend.amd64.Assembler.
+import vm.executable.AtomName.
+import vm.image.Writer.
+import vm.runtime.RuntimeValue.{BytesValue, symbol}.
+
+/**
+ * Seal only reachable permissions and the corresponding error vocabulary.
+ * Assign atom IDs through the executable's own literal pool. Neither helper
+ * paths nor a runtime grant are part of the linked data.
+ */
+module vm.backend.amd64.NativePolicy.
+
+codes(out: Assembler, data: Writer, names: List[AtomName]): {Assembler, Writer} ->
+    case names {
+        [] -> {out, data};
+        [name | more] ->
+            let {next, ordinal} = out.intern(symbol(name));
+            codes(next, data.text(name.text).number(ordinal), more)
+    }.
+
+groups(out: Assembler, data: Writer, entries: List[{String, List[AtomName]}]): {Assembler, Bytes} ->
+    case entries {
+        [] -> {out, data.finish()};
+        [{namespace, names} | more] ->
+            let {next, written} = codes(out, data.text(namespace).number(names.length()), names);
+            groups(next, written, more)
+    }.
+
+pub prepare(out: Assembler, link: NativeLink): Assembler ->
+    let header = Writer().number(1).number(link.permissions.size());
+    let calls = link.permissions.fold(header, (writer, entry) ->
+        let {signature, mode} = entry;
+        writer.text(signature).number(mode));
+    let {next, data} = groups(out, calls.number(link.errors.size()), link.errors.entries());
+    let {sealed, id} = next.intern(BytesValue(data));
+    // First positional parameter in the existing process entry frame.
+    let address = sealed.branch([0x48, 0x8d, 0x05], {-12, id}).emit([0x4c, 0x29, 0xe0]);
+    address.emit([0x48, 0x89, 0x04, 0x24, 0x48, 0xc7, 0x44, 0x24, 8, 6, 0, 0, 0]).

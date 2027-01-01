@@ -12,7 +12,9 @@
  */
 module std.js.ArrayBufferConstructor.
 
-pub opaque type ArrayBufferConstructor.
-
-@compiler.intrinsic
-pub (receiver: ArrayBufferConstructor) prototype(): std.js.ArrayBuffer.
+pub opaque type ArrayBufferConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.ArrayBuffer.
+    }
+}.

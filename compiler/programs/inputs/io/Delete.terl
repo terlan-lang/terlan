@@ -1,0 +1,20 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+
+/** Exercise deletion of a final link separately from a link in its parent path. */
+module io.Delete.
+
+pub main(): Bool ->
+    when { Some(path) <- Arguments.get(0) } else { _ -> false };
+    let choice = Arguments.get(1);
+    case File.delete(path) {
+        Ok(_) -> choice == Some("remove");
+        Err(issue) -> issue.path == path and case issue.code {
+            File.InvalidPath -> choice == Some("invalid");
+            File.NotFound -> choice == Some("missing");
+            File.PermissionDenied -> choice == Some("denied");
+            _ -> false
+        }
+    }.

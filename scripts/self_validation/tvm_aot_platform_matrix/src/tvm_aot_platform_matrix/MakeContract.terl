@@ -17,16 +17,19 @@ failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[make_contract]: ", message));
     false.
 
+/** Concrete Make targets use only ASCII letters, digits, dot, underscore and hyphen. */
 @pure
-allowed_target_characters(values: List[String]): Bool ->
-    case values {
-        [] -> true;
-        [value | rest] ->
-            String.contains(
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-",
-                value,
-            )
-                and allowed_target_characters(rest)
+allowed_target_characters(name: String, at: Int): Bool ->
+    if {
+        at == name.byte_size() -> true;
+        _ ->
+            let byte = name.utf8_byte_at(at);
+            if {
+                (byte >= 97 and byte <= 122) or (byte >= 65 and byte <= 90)
+                    or (byte >= 48 and byte <= 57) or byte == 46 or byte == 95 or byte == 45 ->
+                    allowed_target_characters(name, at + 1);
+                _ -> false
+            }
     }.
 
 /**
@@ -43,7 +46,7 @@ pub target_name(line: String): Option[String] ->
             Some({raw_name, _declaration}) ->
                 let name = String.trim(raw_name);
                 if {
-                    name == "" or not allowed_target_characters(String.characters(name)) -> None;
+                    name == "" or not allowed_target_characters(name, 0) -> None;
                     _ -> Some(name)
                 };
             None -> None
@@ -190,11 +193,27 @@ pub concrete_targets_test(): Bool ->
         and target_exists("vm-check:\n\ttrue\n", "vm-check")
         and not target_exists("prefix-vm-check:\n\ttrue\n", "vm-check").
 
+@test
+pub concrete_names_keep_the_exact_ascii_alphabet(): Bool ->
+    target_name("aAzZ09._-: build") == Some("aAzZ09._-")
+        and target_name("check-1.0_dev: build") == Some("check-1.0_dev")
+        and target_name("δ: build") == None
+        and target_name("name/: build") == None
+        and target_name("a@: build") == None
+        and target_name("a[: build") == None
+        and target_name("a`: build") == None
+        and target_name("a{: build") == None
+        and target_name("check%: build") == None
+        and target_name("two names: build") == None
+        and target_name(" : build") == None
+        and target_name(": build") == None.
+
 pub self_test(): Bool ->
     if {
         not single_line_prerequisites_test() -> failure("single-line prerequisite parsing failed");
         not continued_prerequisites_test() -> failure("continued prerequisite parsing failed");
         not missing_target_test() -> failure("missing-target rejection failed");
         not concrete_targets_test() -> failure("concrete target parsing failed");
+        not concrete_names_keep_the_exact_ascii_alphabet() -> failure("concrete target alphabet changed");
         _ -> true
     }.

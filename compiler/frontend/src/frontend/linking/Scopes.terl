@@ -1,12 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.
-import frontend.linking.Declarations.{Constraint, Definition, Implementation}.
-import frontend.linking.ImplementationHead.
+import frontend.linking.Declarations.{Constraint, Data, Definition, Implementation, binder_names, single_head}.
 import frontend.linking.Imports.{Dependencies, Link}.
-import frontend.linking.Marker.
 import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.{ImplementationHead, Marker, Owner}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Syntax.{Token, helpers}.
+import frontend.syntax.Syntax.{Symbol, Token, helpers}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -41,6 +40,9 @@ pub struct Methods {
 }.
 
 pub struct Scope {
+    variants: Map[Int, Map[Owner, Int]] = Map[Int, Map[Owner, Int]](),
+    direct: Map[Int, Owner] = Map[Int, Owner](),
+    renderer: Option[Int] = None,
     platform: Bool = false, // Only modules supplied by the platform can expose runtime layouts.
     // Import aliases share the same defining module and symbol.
     imported: Set[{Int, Int}] = Set[{Int, Int}](),
@@ -51,6 +53,19 @@ pub struct Scope {
     core: Map[Provider, Int],
     names: Map[Int, Binding],
     wildcards: List[Int],
+    ambiguous: Set[Int] = Set[Int](),
+
+    impl {
+        /** Resolve a local import spelling to its declaring module and token.
+         * The first declaration supplies only the name, never the overload. */
+        pub imported_name(sources: List[Source], key: Int): Option[{Int, Token}] ->
+            when {
+                Some(binding) <- names.get(key);
+                Some(member) <- binding.member;
+                Some([entry | _]) <- sources[binding.target].definitions.get(member)
+            } else { _ -> None };
+            Some({binding.target, entry.name}).
+    }
 }.
 
 visible(group: List[Definition]): Bool ->
@@ -270,7 +285,7 @@ assertion_bindings(sources: List[Source], source: Source, target: Int, tokens: L
         [] -> names;
         [token | more] ->
             let _bind = if {
-                names.contains_key(token.symbol) or source.definitions.contains_key(token.symbol) -> Unit;
+                names.contains_key(token.symbol) or source.module_definitions(token.symbol) != None -> Unit;
                 _ -> case member(source.doc.text, token, sources[target]) {
                     Ok(symbol) -> names.put(token.symbol, Binding {target: target, member: Some(symbol)});
                     Err(_) -> Unit
@@ -279,12 +294,131 @@ assertion_bindings(sources: List[Source], source: Source, target: Int, tokens: L
             assertion_bindings(sources, source, target, more, names)
     }.
 
+/**
+ * A wildcard exposes each public spelling through the same binding
+ * used by explicit imports. Resolve only identifiers in this document.
+ * Local and explicit names win regardless of import order. Multiple
+ * distinct owners stay ambiguous until the name is used.
+ */
+candidate(sources: List[Source], source: Source, token: Token, ids: List[Int], found: Option[Binding]): Result[Option[Binding], Unit] ->
+    case ids {
+        [] -> Ok(found);
+        [index | more] -> case member(source.doc.text, token, sources[index]) {
+            Err(_) -> candidate(sources, source, token, more, found);
+            Ok(symbol) -> case found {
+                Some(previous) where previous.target != index -> Err(Unit);
+                _ -> candidate(sources, source, token, more, Some(Binding {target: index, member: Some(symbol)}))
+            }
+        }
+    }.
+
+open_names(sources: List[Source], source: Source, words: List[{Int, Symbol}], scope: Scope): Scope ->
+    case words {
+        [] -> scope;
+        [{_, word} | more] ->
+            let key = word.id;
+            let names = scope.names;
+            if {
+                names.contains_key(key) or source.module_definitions(key) != None -> open_names(sources, source, more, scope);
+                _ ->
+                    let token = Token(word.tag, word.start, word.stop, key);
+                    let next = case candidate(sources, source, token, scope.wildcards, None) {
+                        Ok(None) -> scope;
+                        Ok(Some(binding)) -> (names.put(key, binding); scope {names});
+                        Err(_) ->
+                            let ambiguous = scope.ambiguous;
+                            (ambiguous.add(key); scope {ambiguous})
+                    };
+                    open_names(sources, source, more, next)
+            }
+    }.
+
+/**
+ * Index only declarations whose owner is independent of the call and
+ * the current generic binders. Qualified and transparent aliases still
+ * need the complete scope graph. A local definition wins over an import.
+ */
+direct_owner(source: Source, origin: Int, index: Int, symbol: Int, local: Int, found: Map[Int, Owner]): Map[Int, Owner] ->
+    when {
+        Some(target) <- source.definition_owner(origin, index, symbol);
+        nodes <- source.doc.tree.nodes;
+        false <- nodes[target.declaration].has_named_target(nodes, target.declaration)
+    } else { found };
+    let _record = found.put(local, target);
+    found.
+
+direct_imports(sources: List[Source], origin: Int, entries: List[{Int, Binding}], found: Map[Int, Owner]): Map[Int, Owner] ->
+    case entries {
+        [] -> found;
+        [{key, binding} | more] ->
+            let source = sources[binding.target];
+            let next = if {
+                sources[origin].definitions.contains_key(key) -> found;
+                _ -> case binding.member {
+                    Some(symbol) -> direct_owner(source, origin, binding.target, symbol, key, found);
+                    None -> direct_owner(source, origin, binding.target, source.doc.tree.nodes[source.declaration - 1].anchor.symbol, key, found)
+                }
+            };
+            direct_imports(sources, origin, more, next)
+    }.
+
+direct_types(source: Source, origin: Int, ids: List[{Int, Data}], found: Map[Int, Owner]): Map[Int, Owner] ->
+    case ids {
+        [] -> found;
+        [{id, _} | more] ->
+            let nodes = source.doc.tree.nodes;
+            let key = nodes[nodes[id].first].anchor.symbol;
+            direct_types(source, origin, more, direct_owner(source, origin, origin, key, key, found))
+    }.
+
+/**
+ * An arm's owner can be fixed even when its payload depends on the
+ * union's parameters. Keep the source node for later substitution.
+ * Aliases, qualified names, repeated owners and parameter heads still
+ * require resolution in the complete typing context.
+ */
+named_arms(sources: List[Source], source: Source, direct: Map[Int, Owner], ids: List[Int],
+    parameters: Set[Int], arms: Map[Owner, Int]): Option[Map[Owner, Int]] ->
+    case ids {
+        [] -> Some(arms);
+        [id | more] -> when {
+            node <- source.doc.tree.nodes[id];
+            true <- (node.kind == Kind.TYPE_NAME and node.first == id)
+                or (node.kind == Kind.TYPE_APPLY and single_head(source.doc, node.first, id - 1));
+            key <- source.doc.tree.nodes[node.first].anchor.symbol;
+            false <- parameters.contains(key);
+            Some(target) <- direct.get(key);
+            Some(data) <- sources[target.module_id].data.get(target.declaration);
+            None <- data.expansion;
+            true <- data.alternatives.is_empty();
+            false <- arms.contains_key(target)
+        } else { _ -> None };
+        (arms.put(target, id); named_arms(sources, source, direct, more, parameters, arms))
+    }.
+
+index_unions(sources: List[Source], source: Source, direct: Map[Int, Owner], entries: List[{Int, Data}],
+    result: Map[Int, Map[Owner, Int]]): Map[Int, Map[Owner, Int]] ->
+    case entries {
+        [] -> result;
+        [{id, data} | more] ->
+            let _added = if {
+                not data.alternatives.is_empty() ->
+                    let parameters = binder_names(source.doc, data.variables, Set[Int]());
+                    case named_arms(sources, source, direct, data.alternatives, parameters, Map[Owner, Int]()) {
+                        Some(arms) -> result.put(id, arms);
+                        None -> Unit
+                    };
+                _ -> Unit
+            };
+            index_unions(sources, source, direct, more, result)
+    }.
+
 pub build(sources: List[Source], index: Int, deps: Dependencies): Result[Scope, Failure] ->
     let source = sources[index];
     let empty = Methods {markers: [], named: Map[Int, List[Candidate]](), visible: []};
     let groups = extensions(source, source, index, source.implementations, None, true,
         markers(source, index, source.markers, None, true, empty));
-    let initial = Scope {bounds: Map[Int, List[Constraint]](), aliases: Map[Int, Binding](), extensions: groups, names: Map[Int, Binding](), wildcards: [], core: deps.core};
+    let initial = Scope {renderer: deps.renderer, bounds: Map[Int, List[Constraint]](), aliases: Map[Int, Binding](), extensions: groups, names: Map[Int, Binding](), wildcards: [], core: deps.core};
     case bindings(sources, source, deps.links, initial) {
         Err(issue) -> Err(issue);
         Ok(scope) ->
@@ -292,5 +426,17 @@ pub build(sources: List[Source], index: Int, deps: Dependencies): Result[Scope, 
                 Some(target) -> assertion_bindings(sources, source, target, source.assertions, scope.names);
                 None -> scope.names
             };
-            Ok(prelude(source, scope, helpers(), names))
+            let visible = prelude(source, scope, helpers(), names);
+            let linked = if {
+                scope.wildcards.is_empty() -> visible;
+                _ -> open_names(sources, source, source.doc.scan.symbols.entries(), visible)
+            };
+            let entries = source.data.entries();
+            let local = direct_types(source, index, entries, linked.direct);
+            let direct = direct_imports(sources, index, linked.names.entries(), local);
+            let variants = if {
+                source.unions.is_empty() -> linked.variants;
+                _ -> index_unions(sources, source, direct, entries, linked.variants)
+            };
+            Ok(linked {direct, variants})
     }.

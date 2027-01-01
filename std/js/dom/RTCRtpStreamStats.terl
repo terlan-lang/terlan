@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCRtpStreamStats.
 
-pub opaque type RTCRtpStreamStats.
+pub opaque type RTCRtpStreamStats {
+    impl {
+        @compiler.intrinsic
+        pub codec_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCRtpStreamStats) codec_id(): Option[JsString].
+        @compiler.intrinsic
+        pub kind(): JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpStreamStats) kind(): JsString.
+        @compiler.intrinsic
+        pub ssrc(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCRtpStreamStats) ssrc(): std.js.Number.JsNumber.
-
-@compiler.intrinsic
-pub (receiver: RTCRtpStreamStats) transport_id(): Option[JsString].
+        @compiler.intrinsic
+        pub transport_id(): Option[JsString].
+    }
+}.

@@ -17,12 +17,14 @@ module std.js.Dom.CanvasPattern.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasPattern)
  */
-pub opaque type CanvasPattern.
-
-/**
- * The **`CanvasPattern.setTransform()`** method uses a DOMMatrix object as the pattern's transformation matrix and invokes it on the pattern.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasPattern/setTransform)
- */
-@compiler.intrinsic
-pub (receiver: CanvasPattern) set_transform(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): std.core.Unit.
+pub opaque type CanvasPattern {
+    impl {
+        /**
+         * The **`CanvasPattern.setTransform()`** method uses a DOMMatrix object as the pattern's transformation matrix and invokes it on the pattern.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasPattern/setTransform)
+         */
+        @compiler.intrinsic
+        pub set_transform(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): std.core.Unit.
+    }
+}.

@@ -14,34 +14,36 @@ import std.js.Dom.{SVGAnimatedLength}.
  */
 module std.js.Dom.SVGFilterPrimitiveStandardAttributes.
 
-pub opaque type SVGFilterPrimitiveStandardAttributes.
+pub opaque type SVGFilterPrimitiveStandardAttributes {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): SVGAnimatedLength.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/height)
- */
-@compiler.intrinsic
-pub (receiver: SVGFilterPrimitiveStandardAttributes) height(): SVGAnimatedLength.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/result)
+         */
+        @compiler.intrinsic
+        pub result(): std.js.Dom.SVGAnimatedString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/result)
- */
-@compiler.intrinsic
-pub (receiver: SVGFilterPrimitiveStandardAttributes) result(): std.js.Dom.SVGAnimatedString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): SVGAnimatedLength.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/width)
- */
-@compiler.intrinsic
-pub (receiver: SVGFilterPrimitiveStandardAttributes) width(): SVGAnimatedLength.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLength.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGFilterPrimitiveStandardAttributes) x(): SVGAnimatedLength.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGFilterPrimitiveStandardAttributes) y(): SVGAnimatedLength.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEBlendElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLength.
+    }
+}.

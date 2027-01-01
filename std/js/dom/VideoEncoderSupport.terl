@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.VideoEncoderSupport.
 
-pub opaque type VideoEncoderSupport.
+pub opaque type VideoEncoderSupport {
+    impl {
+        @compiler.intrinsic
+        pub config(): Option[std.js.Dom.VideoEncoderConfig].
 
-@compiler.intrinsic
-pub (receiver: VideoEncoderSupport) config(): Option[std.js.Dom.VideoEncoderConfig].
-
-@compiler.intrinsic
-pub (receiver: VideoEncoderSupport) supported(): Option[Bool].
+        @compiler.intrinsic
+        pub supported(): Option[Bool].
+    }
+}.

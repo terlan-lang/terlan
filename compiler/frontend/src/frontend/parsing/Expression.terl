@@ -4,8 +4,9 @@ import frontend.parsing.SequenceContext.{SequenceContext}.
 import frontend.parsing.{Cursor, Forms}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node, Token}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.Tag.
 import std.collections.List.
+import std.core.Option.{Some}.
 
 module frontend.parsing.Expression.
 
@@ -86,20 +87,21 @@ separated(p: Cursor, close: Tag, token: Token, rest: List[Token], nodes: List[No
         true <- literal or Forms.name(token.tag) or token.tag == Tag.WILD
     } else {
         _ where stop == p.stop -> p;
-        _ -> Cursor(token, rest, stop, nodes, p.errors, p.skipped, peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch)
+        _ -> Cursor(token, rest, stop, nodes, p.errors, p.skipped, peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch, p.members, p.updates, p.field_default)
     };
     let kind = if { literal -> Kind.LITERAL; _ -> Kind.REF };
     let _slot = nodes.push(Node(kind, nodes.length(), token.start, token.stop, token));
     if {
         separator.tag == close ->
-            Cursor(separator, remaining, token.stop, nodes, p.errors, p.skipped, peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch);
+            Cursor(separator, remaining, token.stop, nodes, p.errors, p.skipped, peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch, p.members, p.updates, p.field_default);
         _ -> separated(p, close, next, tail, nodes, separator.stop, peak)
     }.
 
 members(start: Cursor, close: Tag, depth: Int, container: Kind): Cursor ->
     let following = start.next_tag();
     let p = if {
-        container != Kind.RECORD and depth <= start.limits.depth and (following == Tag.COMMA or following == close) ->
+        container != Kind.RECORD and depth <= start.limits.depth and (following == Tag.COMMA or following == close)
+            and start.members.is_empty() ->
             let peak = if { depth > start.peak -> depth; _ -> start.peak };
             separated(start, close, start.current, start.rest, start.nodes, start.stop, peak);
         _ -> start
@@ -111,6 +113,14 @@ members(start: Cursor, close: Tag, depth: Int, container: Kind): Cursor ->
             let base = if { container == Kind.RECORD -> p.take(Tag.HASH); _ -> p };
             let mode = if { container == Kind.LIST -> Tag.LB; _ -> close };
             let first = if {
+                // The field label and the implicit selection have distinct
+                // roles, just as in an explicitly labelled record entry.
+                container == Kind.RECORD and (base.next_tag() == Tag.COMMA or base.next_tag() == Tag.RC)
+                    and Tag.local_name(base.current.tag)
+                    and ((p.at(Tag.HASH) and not base.members.is_empty())
+                        or base.members.get(base.current.symbol) == Some(Tag.NAME)) ->
+                    let key = (base {stop: base.current.stop}).emit(Kind.REF, base, base.current);
+                    member_reference(key {current: p.current}, key);
                 container == Kind.APPLY and close == Tag.RP and Forms.name(base.current.tag)
                     and base.next_tag() == Tag.ASSIGN ->
                     pratt(base.advance().advance(), depth, mode).emit(Kind.NAMED_ARGUMENT, base, base.current);
@@ -122,7 +132,7 @@ members(start: Cursor, close: Tag, depth: Int, container: Kind): Cursor ->
 
 finish_member(first: Cursor, p: Cursor, base: Cursor, close: Tag, depth: Int, container: Kind): Cursor ->
     let item = if {
-        container == Kind.RECORD and Forms.name(base.current.tag) and not Forms.upper(base.current.tag)
+        container == Kind.RECORD and Tag.local_name(base.current.tag)
             and (base.next_tag() == Tag.COMMA or base.next_tag() == Tag.RC) ->
             first.emit(Kind.PAIR, p, base.current);
         first.at(Tag.COLON) ->
@@ -166,10 +176,11 @@ formals(p: Cursor, depth: Int): Cursor ->
             let entry = p.enter(depth);
             let slot = if {
                 entry.at(Tag.END) -> entry;
+                Tag.local_name(entry.current.tag) and Forms.shadows_field(entry) -> entry.reject(DiagnosticCode.FIELD_SHADOW).advance();
                 (Forms.name(entry.current.tag) or entry.at(Tag.WILD)) and entry.next_tag() == Tag.COLON ->
                     let name = entry.leaf(Kind.BINDING);
                     Forms.annotation(name, Kind.PARAM, depth).emit(Kind.PARAM, entry, entry.current);
-                entry.at(Tag.WILD) or (Forms.name(entry.current.tag) and not Forms.upper(entry.current.tag)
+                entry.at(Tag.WILD) or (Tag.local_name(entry.current.tag)
                     and (entry.next_tag() == Tag.COMMA or entry.next_tag() == Tag.RP)) -> entry.leaf(Kind.PARAM);
                 _ -> Forms.pattern(entry, depth)
             };
@@ -185,9 +196,21 @@ group(p: Cursor, depth: Int, mode: Tag): Cursor ->
     let result = if {
         tag == Tag.LP and mode != Tag.ARROW and p.suffix() == Tag.ARROW ->
             formals(p.advance(), depth + 1);
-        _ -> members(p.advance(), tag.closing(), depth + 1, kind)
+        _ -> members(p.advance(), Tag.closing(tag), depth + 1, kind)
     };
-    finish_group(result, p, depth, mode, kind).
+    // A cons may have several heads. A generator projects exactly one
+    // expression, even when the fast member scan consumed a prefix.
+    if {
+        kind == Kind.LIST and result.nodes.length() > p.nodes.length() ->
+            let last = result.nodes[result.nodes.length() - 1];
+            let checked = if {
+                last.kind == Kind.COMPREHENSION and last.first != p.nodes.length() ->
+                    Cursor.reject_span(result, DiagnosticCode.EXPR_PROJECTION, last.anchor.start, last.anchor.stop);
+                _ -> result
+            };
+            finish_group(checked, p, depth, mode, kind);
+        _ -> finish_group(result, p, depth, mode, kind)
+    }.
 
 finish_group(result: Cursor, p: Cursor, depth: Int, mode: Tag, kind: Kind): Cursor ->
     let lambda = mode != Tag.ARROW and p.at(Tag.LP) and result.at(Tag.ARROW);
@@ -211,9 +234,51 @@ patterns(p: Cursor, depth: Int): Cursor ->
         _ -> item
     }.
 
-arms(p: Cursor, conditional: Bool, depth: Int): Cursor ->
+/**
+ * Reuse the pattern's tokens for the ordinary constructor call. Its
+ * payload bindings stay local to the arm, while its result is checked
+ * against the continuation's type, which can have a different success type.
+ */
+reference(p: Cursor, name: Token): Cursor ->
+    let value = (p {stop: name.stop}).emit(Kind.REF, p {current: name}, name);
+    value {stop: p.stop}.
+
+forward_arguments(p: Cursor, index: Int, end: Int, start: Cursor, open: Token): Cursor ->
     if {
-        p.at(Tag.RC) -> p.advance();
+        index == end -> p.emit(Kind.APPLY, start, open);
+        p.nodes[index].kind != Kind.BINDING -> p.reject(DiagnosticCode.ARM_ARROW);
+        _ ->
+            let next = reference(p, p.nodes[index].anchor);
+            if {
+                next.nodes.length() == p.nodes.length() -> next;
+                _ -> forward_arguments(next, index + 1, end, start, open)
+            }
+    }.
+
+forward_variant(p: Cursor, lhs: Cursor): Cursor ->
+    let end = lhs.nodes.length() - 1;
+    let first = p.nodes.length();
+    when {
+        true <- end >= first and Forms.upper(p.current.tag);
+        variant <- lhs.nodes[end];
+        true <- variant.kind == Kind.VARIANT and variant.first == first and variant.anchor == p.current
+    } else { _ -> lhs.reject(DiagnosticCode.ARM_ARROW) };
+    let callee = reference(lhs, variant.anchor);
+    if {
+        first == end -> callee;
+        _ ->
+            let group = lhs.nodes[end - 1];
+            forward_arguments(callee, first, end - 1, lhs {current: p.current}, group.anchor)
+    }.
+
+arms(p: Cursor, owner: Tag, depth: Int, first_arm: Bool = true): Cursor ->
+    let conditional = owner == Tag.IF;
+    if {
+        p.at(Tag.RC) -> if {
+            not first_arm or owner == Tag.CASE -> p.advance();
+            conditional -> p.reject(DiagnosticCode.EXPR_EXPECTED).advance();
+            _ -> p.reject(DiagnosticCode.PATTERN_EXPECTED).advance()
+        };
         p.at(Tag.END) or p.at(Tag.DOT) -> p.reject(DiagnosticCode.ARM_CLOSE);
         _ ->
             let lhs = if {
@@ -227,16 +292,19 @@ arms(p: Cursor, conditional: Bool, depth: Int): Cursor ->
                         conditional -> statements(first, first, depth, Tag.END, SequenceContext.BRANCH);
                         _ -> parse(first, depth)
                     };
+                owner == Tag.WHEN and (lhs.at(Tag.RC) or lhs.at(Tag.SEMI)) -> forward_variant(p, lhs);
                 _ -> lhs.reject(DiagnosticCode.ARM_ARROW).synchronize(Tag.RC, Tag.SEMI)
             };
-            let node = rhs.emit(Kind.ARM, p, lhs.current);
+            let token = p.current;
+            let arrow = if { lhs.at(Tag.ARROW) -> lhs.current; _ -> token {tag: Tag.ARROW} };
+            let node = rhs.emit(Kind.ARM, p, arrow);
             if {
-                node.at(Tag.SEMI) -> arms(node.advance(), conditional, depth);
+                node.at(Tag.SEMI) -> arms(node.advance(), owner, depth, false);
                 node.at(Tag.RC) -> node.advance();
                 _ ->
                     let boundary = node.reject(DiagnosticCode.ARM_SEPARATOR).synchronize(Tag.RC, Tag.SEMI);
                     if {
-                        boundary.at(Tag.SEMI) -> arms(boundary.advance(), conditional, depth);
+                        boundary.at(Tag.SEMI) -> arms(boundary.advance(), owner, depth, false);
                         _ -> boundary.take(Tag.RC)
                     }
             }
@@ -247,7 +315,7 @@ match_expr(p: Cursor, depth: Int): Cursor ->
     let subject = if { conditional -> p.advance(); _ -> pratt(p.advance(), depth + 1, Tag.CASE) };
     let kind = if { conditional -> Kind.CONDITIONAL; _ -> Kind.MATCH };
     if {
-        subject.at(Tag.LC) -> arms(subject.advance(), conditional, depth + 1).emit(kind, p, p.current);
+        subject.at(Tag.LC) -> arms(subject.advance(), p.current.tag, depth + 1).emit(kind, p, p.current);
         _ -> subject.reject(DiagnosticCode.ARM_OPEN)
     }.
 
@@ -262,12 +330,26 @@ clauses(p: Cursor, depth: Int): Cursor ->
         _ -> item.take(Tag.SEMI).expect(Tag.RC, DiagnosticCode.WHEN_CLOSE)
     }.
 
+/**
+ * A lone local name in the entire else block denotes an existing
+ * value. It never binds the failed subject or introduces a new local.
+ */
+fallback_arms(p: Cursor, depth: Int): Cursor ->
+    if {
+        Tag.local_name(p.current.tag) and (p.next_tag() == Tag.RC
+            or (p.next_tag() == Tag.SEMI and p.advance().next_tag() == Tag.RC)) ->
+            let token = p.current;
+            let pattern = p.advance().emit(Kind.WILDCARD, p, token {tag: Tag.WILD});
+            reference(pattern, p.current).emit(Kind.ARM, p, token {tag: Tag.ARROW}).take(Tag.SEMI).take(Tag.RC);
+        _ -> arms(p, Tag.WHEN, depth)
+    }.
+
 binding(p: Cursor, depth: Int): {Cursor, DiagnosticCode} ->
     if {
         p.at(Tag.WHEN) ->
             let conditions = clauses(p.advance().expect(Tag.LC, DiagnosticCode.WHEN_OPEN), depth + 1);
             let fallback = conditions.expect(Tag.ELSE, DiagnosticCode.WHEN_ELSE).expect(Tag.LC, DiagnosticCode.WHEN_ELSE_OPEN);
-            let guard = arms(fallback, false, depth + 1).emit(Kind.GUARD, p, p.current);
+            let guard = fallback_arms(fallback, depth + 1).emit(Kind.GUARD, p, p.current);
             {guard, DiagnosticCode.WHEN_CONTINUATION};
         p.at(Tag.LET) ->
             let lhs = Forms.pattern(p.advance(), depth + 1);
@@ -316,9 +398,14 @@ statements(p: Cursor, start: Cursor, depth: Int, mode: Tag, scope: SequenceConte
         scope == SequenceContext.EXPRESSION and entry.current.start == start.current.start ->
             operand(entry, 1, depth, mode, []);
         _ ->
-            let item = operand(entry, 1, depth, mode, []);
+            let item = if {
+                scope == SequenceContext.SCRIPT and entry.next_tag() == Tag.ASSIGN and Tag.local_name(entry.current.tag) ->
+                    let rhs = pratt(entry.leaf(Kind.BINDING).advance(), depth + 1, Tag.END);
+                    rhs.emit(Kind.LET_BINDING, entry, entry.current);
+                _ -> operand(entry, 1, depth, mode, [])
+            };
             if {
-                item.at(Tag.SEMI) and (scope == SequenceContext.BLOCK
+                item.at(Tag.SEMI) and (scope == SequenceContext.BLOCK or scope == SequenceContext.SCRIPT
                     or (scope == SequenceContext.CONSTRUCTOR and not overload(item))
                     or (scope == SequenceContext.BRANCH and item.next_tag() != Tag.RC and item.suffix() != Tag.ARROW)) ->
                     statements(item.advance(), start, depth, Tag.END, scope);
@@ -348,7 +435,7 @@ pub embedded(p: Cursor, start: Cursor, depth: Int, kind: Kind): Cursor ->
     let parsed = if {
         first.at(Tag.EMBED_MIDDLE) or first.at(Tag.EMBED_TAIL) ->
             let code = if { sql -> DiagnosticCode.SQL_EMPTY; _ -> DiagnosticCode.TEMPLATE_EMPTY };
-            first.reject_span(code, p.current.stop - 2, first.current.start + 1);
+            Cursor.reject_span(first, code, p.current.stop - 2, first.current.start + 1);
         _ -> pratt(first, depth, Tag.END).emit(kind, first, first.current)
     };
     if {
@@ -358,6 +445,30 @@ pub embedded(p: Cursor, start: Cursor, depth: Int, kind: Kind): Cursor ->
         _ -> parsed.reject(DiagnosticCode.TEMPLATE_VALUE)
     }.
 
+/**
+ * Lower a field read to the ordinary checked selection path. Its base
+ * has no spelling in the user's symbol table. Keep the written byte span
+ * on the selection, including the private marker for a private field.
+ */
+member_reference(start: Cursor, field: Cursor): Cursor ->
+    let name = field.current;
+    let base = Token(Tag.IMPL, name.start, name.stop, 0);
+    let subject = (field {stop: name.stop}).emit(Kind.REF, field, base);
+    let kind = if { start.at(Tag.HASH) -> Kind.PRIVATE_SELECT; _ -> Kind.SELECT };
+    subject.advance().emit(kind, start, name).
+
+/**
+ * A method field has a selection as its base. Keep that selection intact
+ * when parsing the same copy syntax as a local name. In a case subject
+ * the first brace belongs to the arms unless a second brace follows.
+ */
+named_value(start: Cursor, base: Cursor, depth: Int, mode: Tag): Cursor ->
+    when {
+        true <- base.at(Tag.LC) and (mode != Tag.CASE or base.suffix() == Tag.LC)
+    } else { _ -> base };
+    let kind = if { Forms.upper(start.current.tag) -> Kind.RECORD; _ -> Kind.RECORD_UPDATE };
+    members(base.advance(), Tag.RC, depth + 1, Kind.RECORD).emit(kind, start, start.current).
+
 prefix(p: Cursor, depth: Int, mode: Tag): Cursor ->
     let tag = p.current.tag;
     if {
@@ -365,12 +476,19 @@ prefix(p: Cursor, depth: Int, mode: Tag): Cursor ->
             Forms.layout(p, depth);
         tag == Tag.ATOM and p.next_tag() == Tag.LB -> p.reject(DiagnosticCode.SINGLETON_DECL);
         tag == Tag.TEXT_HEAD -> interpolation(p, p, depth + 1);
-        Forms.name(tag) -> if {
-            p.next_tag() == Tag.LC and (mode != Tag.CASE or p.advance().suffix() == Tag.LC) ->
-                let kind = if { Forms.upper(tag) -> Kind.RECORD; _ -> Kind.RECORD_UPDATE };
-                members(p.leaf(Kind.REF).advance(), Tag.RC, depth + 1, Kind.RECORD).emit(kind, p, p.current);
-            _ -> p.leaf(Kind.REF)
-        };
+        tag == Tag.HASH and Tag.local_name(p.next_tag()) and p.field_default ->
+            let slot = p.advance();
+            let token = slot.current;
+            let read = slot.advance().emit(Kind.REF, p, token {tag: Tag.HASH});
+            named_value(p, read, depth, mode);
+        tag == Tag.HASH and Tag.local_name(p.next_tag()) and not p.members.is_empty() ->
+            named_value(p, member_reference(p, p.advance()), depth, mode);
+        Tag.local_name(tag) and p.next_tag() != Tag.COLON and not p.members.is_empty()
+            and (p.members.get(p.current.symbol) == Some(Tag.NAME)
+                or ((p.next_tag() == Tag.LP or (p.next_tag() == Tag.LB and p.advance().suffix() == Tag.LP))
+                    and p.members.get(p.current.symbol) == Some(Tag.IMPL))) ->
+            named_value(p, member_reference(p, p), depth, mode);
+        Forms.name(tag) -> named_value(p, p.leaf(Kind.REF), depth, mode);
         tag == Tag.WILD -> p.leaf(Kind.REF);
         Forms.literal(tag) -> p.leaf(Kind.LITERAL);
         tag == Tag.HASH and p.next_tag() == Tag.LB ->
@@ -391,8 +509,9 @@ postfix(p: Cursor, start: Cursor, depth: Int): Cursor ->
             let suffix = p.suffix();
             if {
                 suffix == Tag.RAW or suffix == Tag.EMBED_HEAD ->
-                    let result = Forms.type_expr(p.advance(), depth + 1);
-                    let block = result.expect(Tag.RB, DiagnosticCode.SQL_TYPE);
+                    let row = p.advance();
+                    let result = Forms.type_expr(row, depth + 1).emit(Kind.TYPE_ARGUMENT, row, row.current);
+                    let block = result.expect(Tag.RB, DiagnosticCode.SQL_TYPE).emit(Kind.TYPE_ARGUMENTS, p, p.current);
                     if {
                         block.at(Tag.RAW) or block.at(Tag.EMBED_HEAD) ->
                             let body = if {
@@ -536,6 +655,9 @@ resume_expression(p: Cursor, depth: Int, pending: List[PrattStep]): Cursor ->
 pub before_arrow(p: Cursor, depth: Int): Cursor -> pratt(p, depth, Tag.ARROW).
 
 pub parse(p: Cursor, depth: Int): Cursor -> pratt(p, depth, Tag.END).
+
+pub script(p: Cursor): Cursor ->
+    statements(p, p, 1, Tag.END, SequenceContext.SCRIPT).
 
 pub sequence(p: Cursor, depth: Int): Cursor ->
     statements(p, p, depth, Tag.END, SequenceContext.BLOCK).

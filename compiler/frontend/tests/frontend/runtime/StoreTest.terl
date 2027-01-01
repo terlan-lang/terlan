@@ -1,13 +1,10 @@
-import frontend.fixtures.Executable.{from_input}.
-import frontend.linking.Modules.{Failure}.
-import frontend.lowering.Mode.{Mode}.
+import frontend.fixtures.Executable.{Images, from_text, input_images}.
 import std.collections.Set.
-import std.core.Option.{Some}.
-import std.core.Result.{Ok, Result}.
-import std.test.Fixture.{Stage, run as verify}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.test.Fixture.{Ready, Stage, run as verify}.
 import std.vm.Execution.
-import vm.executable.Program.
-import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.Launch.
 
@@ -18,14 +15,14 @@ import vm.runtime.Launch.
  */
 module frontend.runtime.StoreTest.
 
-recovery(input: Result[Program, Failure], prefix: String, leaf: String): Bool ->
+recovery(input: Option[Images], prefix: String, leaf: String): Bool ->
     let wrong = Launch([], Set({FilePermission.TEMPORARY, prefix}, {FilePermission.TEMPORARY_STORE, prefix + "/other"}));
     let granted = Launch([], Set({FilePermission.TEMPORARY, prefix}, {FilePermission.TEMPORARY_STORE, prefix + "/" + leaf}));
     when {
-        Ok(program) <- input;
+        Some(images) <- input;
+        program <- images.program;
+        copy <- images.copy;
         [entry] <- program.entries;
-        Some(bytes) <- ImageEncoder.encode(program, true);
-        Some({copy, true}) <- ImageDecoder.decode(bytes);
         [saved] <- copy.entries;
         Ok(denied) <- program.execute(entry.address, 10000, 64, 65536);
         Ok(other) <- copy.execute_with(saved.address, wrong, 10000, 64, 65536);
@@ -38,16 +35,95 @@ recovery(input: Result[Program, Failure], prefix: String, leaf: String): Bool ->
             _ -> not done.passed_test() and done == other
         }.
 
-journal(): Stage[Result[Program, Failure]] ->
-    from_input("../../tests/language/VmSupervisorRuntimeTest.terl", "actor_journal", Mode.TEST).
+journal(): Stage[Option[Images]] ->
+    input_images("../../tests/language/VmSupervisorRuntimeTest.terl", "actor_journal", tests = true).
 
 @test
 pub restarted_child_restores_its_checkpoint_and_ordered_events(): Bool ->
     verify(journal(), (input) -> recovery(input, "terlan-supervision-", "counter.log")).
 
-inventory(): Stage[Result[Program, Failure]] ->
-    from_input("../../tests/language/VmTypedPersistenceTest.terl", "actor_inventory", Mode.TEST).
+admission(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/store/AdmissionTest.terl", "actor_binding", hosts = true, tests = true).
+
+@test
+pub only_the_current_child_can_acquire_the_declared_store(): Bool ->
+    verify(admission(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        images.matching_hosts() and recovery(input, "terlan-bind-", "stock")).
+
+inventory(): Stage[Option[Images]] ->
+    input_images("../../tests/language/VmTypedPersistenceTest.terl", "actor_inventory", hosts = true, tests = true).
 
 @test
 pub restarted_child_restores_the_original_typed_inventory(): Bool ->
-    verify(inventory(), (input) -> recovery(input, "terlan-typed-recovery-", "stock.log")).
+    verify(inventory(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        images.matching_hosts() and recovery(input, "terlan-typed-recovery-", "stock.log")).
+
+typed_interop(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/store/TypedInteropTest.terl", "typed_interop", hosts = true, tests = true).
+
+@test
+pub typed_interop_preserves_layouts_and_rejects_an_ungranted_store(): Bool ->
+    verify(typed_interop(), (input) ->
+        when {
+            Some(images) <- input;
+            true <- images.matching_hosts();
+            [entry] <- images.program.entries;
+            [saved] <- images.copy.entries;
+            Ok(denied) <- images.program.execute_with(entry.address, Launch([]), 10000, 64, 65536);
+            Ok(other) <- images.copy.execute_with(saved.address, Launch([]), 10000, 64, 65536)
+        } else { _ -> false };
+        not denied.passed_test() and denied == other).
+
+/**
+ * Run the same supervisors without a filesystem grant. Use a name that
+ * cannot be a regular file. Only the launch holding the exact local
+ * journal can commit, restart and restore its replacement child.
+ */
+local_actor(path: String, entry: String, hosts: Bool = false): Stage[Option[Images]] ->
+    when { Ok(source) <- File.read_text_bounded(path, 8192) } else { _ -> Ready(() -> None) };
+    let main = "\npub main(): Bool -> " + entry + "(\"/dev/null/recovery\").";
+    from_text(path, source + main, "local_" + entry, hosts).
+
+local_journal(): Stage[Option[Images]] ->
+    local_actor("../../tests/language/VmSupervisorRuntimeTest.terl", "durable_restart", hosts = true).
+
+local_inventory(): Stage[Option[Images]] ->
+    local_actor("../../tests/language/VmTypedPersistenceTest.terl", "restart").
+
+local_recovery(input: Option[Images]): Bool ->
+    let launch = Launch([], local_stores = Set("/dev/null/recovery"));
+    when {
+        Some(images) <- input;
+        [entry] <- images.program.entries;
+        [saved] <- images.copy.entries;
+        Ok(done) <- images.program.execute_with(entry.address, launch, 10000, 64, 65536);
+        Ok(replayed) <- images.copy.run_sliced(saved.address, launch, 10000, 64, 65536, 7, None).result
+    } else { _ -> false };
+    done.passed_test() and done == replayed.
+
+@test
+pub local_journal_survives_child_replacement_and_suspension(): Bool ->
+    verify(local_journal(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        images.matching_hosts() and local_recovery(input)).
+
+@test
+pub local_typed_state_survives_child_replacement_and_suspension(): Bool ->
+    verify(local_inventory(), (input) -> local_recovery(input)).
+
+@test
+pub local_journal_grants_are_exact_and_exclusive(): Bool ->
+    verify(local_journal(), (input) ->
+        let name = "/dev/null/recovery";
+        let other = Launch([], local_stores = Set(name + "-other"));
+        let both = Launch([], Set({FilePermission.STORE, name}), local_stores = Set(name));
+        when {
+            Some(images) <- input;
+            [entry] <- images.program.entries;
+            Ok(denied) <- images.program.execute(entry.address, 10000, 64, 65536);
+            Ok(wrong) <- images.program.execute_with(entry.address, other, 10000, 64, 65536);
+            Ok(conflict) <- images.program.execute_with(entry.address, both, 10000, 64, 65536)
+        } else { _ -> false };
+        not denied.passed_test() and wrong == denied and conflict == denied).

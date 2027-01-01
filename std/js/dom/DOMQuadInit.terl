@@ -15,16 +15,18 @@ import std.js.Dom.{DOMPointInit}.
  */
 module std.js.Dom.DOMQuadInit.
 
-pub opaque type DOMQuadInit.
+pub opaque type DOMQuadInit {
+    impl {
+        @compiler.intrinsic
+        pub p1(): Option[DOMPointInit].
 
-@compiler.intrinsic
-pub (receiver: DOMQuadInit) p1(): Option[DOMPointInit].
+        @compiler.intrinsic
+        pub p2(): Option[DOMPointInit].
 
-@compiler.intrinsic
-pub (receiver: DOMQuadInit) p2(): Option[DOMPointInit].
+        @compiler.intrinsic
+        pub p3(): Option[DOMPointInit].
 
-@compiler.intrinsic
-pub (receiver: DOMQuadInit) p3(): Option[DOMPointInit].
-
-@compiler.intrinsic
-pub (receiver: DOMQuadInit) p4(): Option[DOMPointInit].
+        @compiler.intrinsic
+        pub p4(): Option[DOMPointInit].
+    }
+}.

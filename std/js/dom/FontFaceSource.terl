@@ -12,10 +12,12 @@
  */
 module std.js.Dom.FontFaceSource.
 
-pub opaque type FontFaceSource.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fonts)
- */
-@compiler.intrinsic
-pub (receiver: FontFaceSource) fonts(): std.js.Dom.FontFaceSet.
+pub opaque type FontFaceSource {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/fonts)
+         */
+        @compiler.intrinsic
+        pub fonts(): std.js.Dom.FontFaceSet.
+    }
+}.

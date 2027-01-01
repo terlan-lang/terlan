@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.KeyframeAnimationOptions.
 
-pub opaque type KeyframeAnimationOptions.
+pub opaque type KeyframeAnimationOptions {
+    impl {
+        @compiler.intrinsic
+        pub id(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: KeyframeAnimationOptions) id(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: KeyframeAnimationOptions) timeline(): Option[std.js.Dom.AnimationTimeline].
+        @compiler.intrinsic
+        pub timeline(): Option[std.js.Dom.AnimationTimeline].
+    }
+}.

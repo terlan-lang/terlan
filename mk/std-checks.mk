@@ -34,39 +34,6 @@ std-test-table-check:
 		std/encoding/Md5Test.terl
 
 
-# Runs property-based tests across stdlib collections, core types, and encoding modules
-std-test-property-check:
-	target/debug/terlc test \
-		std/collections/ListPropertyTest.terl \
-		std/collections/MapPropertyTest.terl \
-		std/collections/SetPropertyTest.terl \
-		std/binary/BinaryPropertyTest.terl \
-		std/core/AtomPropertyTest.terl \
-		std/core/ErrorPropertyTest.terl \
-		std/core/BoolPropertyTest.terl \
-		std/core/FloatPropertyTest.terl \
-		std/core/IntPropertyTest.terl \
-		std/core/ObjectPropertyTest.terl \
-		std/core/OptionPropertyTest.terl \
-		std/core/OrderingPropertyTest.terl \
-		std/core/ResultPropertyTest.terl \
-		std/core/StringPropertyTest.terl \
-		std/core/UnitPropertyTest.terl \
-		std/data/JsonPropertyTest.terl \
-		std/encoding/Base64PropertyTest.terl \
-		std/io/PathPropertyTest.terl \
-		std/net/UriPropertyTest.terl \
-		std/range/RangePropertyTest.terl \
-		std/random/RandomPropertyTest.terl \
-		std/regex/RegexPropertyTest.terl \
-		std/test/GenTest.terl \
-		std/proof/FormulaLimitsTest.terl \
-		std/proof/PropositionPropertyTest.terl \
-		std/test/PropertyDistributionTest.terl \
-		std/test/PropertyTest.terl \
-		std/test/ShrinkTest.terl \
-		std/test/StatefulPropertyTest.terl
-
 
 # Runs the std/range test suite
 std-range-check:

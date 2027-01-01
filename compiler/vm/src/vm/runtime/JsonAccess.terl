@@ -7,14 +7,12 @@ import std.data.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode
 import std.data.json.Snapshot.{Fields, Scalar, Sequence, Snapshot, View}.
 import std.data.json.{ObjectFields, Outcome, Parser, Rendering}.
 import std.vm.ExecutionLimits.{slot_bytes}.
-import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{AtomName, Binding, Instruction, JsonRead, ResultTags}.
+import vm.executable.{AtomName, Binding, Instruction, JsonRead, Primitive, ResultTags}.
 import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, JsonHandle, ListValue, MapValue, RecordValue, RuntimeValue, StringValue, symbol, tagged}.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.
-import vm.runtime.{ListRoot, State}.
+import vm.runtime.{ManagedList, State}.
 
 /**
  * Handles are local to one execution. Aliases name the same slot while
@@ -35,33 +33,249 @@ pub struct JsonAccess {
     address: {Int, Int},
     item: Instruction,
     binding: Binding,
+
+    impl {
+        lookup(state: State, fields: List[{String, JsonNode}], key: String): Result[State, Trap] ->
+            let cost = key.byte_size() + 1;
+            when { true <- state.fuel >= cost } else { _ -> Err(failure(state, TrapCode.FUEL)) };
+            let ready = State.charge(state, cost, 0);
+            case fields {
+                [{name, child} | _] where name == key -> project(ready, child);
+                [{name, _} | rest] where name < key -> lookup(ready, rest, key);
+                _ where key.byte_size() > ready.bytes -> Err(failure(ready, TrapCode.LIMIT));
+                _ -> problem(ready, AtomName("json.key_not_found"), "JSON object does not contain key `" + key + "`.")
+            }.
+
+        read(state: State, node: JsonNode, args: List[RuntimeValue]): Result[State, Trap] ->
+            case {binding.operation, args, node} {
+                {Primitive.JSON_SCALAR, [], _} -> project(state, node);
+                {Primitive.JSON_LENGTH, [], JsonArray(items)} -> success(state, IntValue(items.length()));
+                {Primitive.JSON_OBJECT_LENGTH, [], JsonObject(fields)} -> success(state, IntValue(fields.length()));
+                {Primitive.JSON_KEYS, [], JsonObject(fields)} ->
+                    let count = fields.length();
+                    when { true <- count <= state.fuel } else { _ -> Err(failure(state, TrapCode.FUEL)) };
+                    case reserve(state, count) {
+                        Err(issue) -> Err(issue);
+                        Ok(ready) -> Ok(State.charge(ready, count, 0).with_value(result(ListValue(keys(fields, ManagedList[RuntimeValue]())))))
+                    };
+                {op, [StringValue(key)], JsonObject(fields)} where op == Primitive.JSON_GET or op == Primitive.JSON_FIELD_LENGTH ->
+                    lookup(state, fields, key);
+                {Primitive.JSON_AT, [IntValue(i)], _} where i < 0 ->
+                    problem(state, AtomName("json.index_out_of_bounds"), "JSON array index must be non-negative.");
+                {Primitive.JSON_AT, [IntValue(i)], JsonArray(items)} -> if {
+                    i >= items.length() -> problem(state, AtomName("json.index_out_of_bounds"),
+                        "JSON array does not contain index `" + i.to_string() + "`.");
+                    // The immutable list indexes one slot directly. The preceding
+                    // elements are neither visited nor copied during a page read.
+                    state.fuel < 1 -> Err(failure(state, TrapCode.FUEL));
+                    _ -> project(State.charge(state, 1, 0), items[i])
+                };
+                {op, _, _} where op == Primitive.JSON_AT or op == Primitive.JSON_LENGTH ->
+                    problem(state, AtomName("json.not_array"), "JSON value is not an array.");
+                _ -> problem(state, AtomName("json.not_object"), "JSON value is not an object.")
+            }.
+
+        pub execute(state: State, args: List[RuntimeValue]): Result[State, Trap] ->
+            let op = binding.operation;
+            case {op, args} {
+                {Primitive.JSON_ENCODE, [input]} -> case snapshot(state, input) {
+                    Ok({ready, node}) -> create(ready, node);
+                    Err(issue) -> Err(issue)
+                };
+                {Primitive.JSON_NULL, []} -> create(state, JsonNull);
+                {Primitive.JSON_BOOL, [BoolValue(b)]} -> create(state, JsonBool(b));
+                {Primitive.JSON_INT, [IntValue(n)]} -> create(state, JsonInt(n));
+                {Primitive.JSON_FLOAT, [FloatValue(f)]} -> create(state, JsonFloat(f));
+                {Primitive.JSON_PARSE, [StringValue(text)]} -> parse(state, text);
+                {Primitive.JSON_STRING, [StringValue(text)]} -> create(state, JsonText(text));
+                {Primitive.JSON_OBJECT, []} -> create(state, JsonObject([]));
+                {Primitive.JSON_ARRAY, []} -> create(state, JsonArray([]));
+                {_, [JsonHandle(id) | rest]} -> case state.json.get(id) {
+                    None -> Err(invalid(address));
+                    Some(node) -> case {op, rest, node} {
+                        {Primitive.JSON_PUT, [StringValue(key), value], JsonObject(fields)} ->
+                            case snapshot(state, value) {
+                                Err(issue) -> Err(issue);
+                                Ok({ready, child}) -> member(ready, id, fields, key, Some(child))
+                            };
+                        {Primitive.JSON_REMOVE, [StringValue(key)], JsonObject(fields)} ->
+                            member(state, id, fields, key, None);
+                        {Primitive.JSON_IS_NULL, [], _} -> Ok(state.with_value(BoolValue(node == JsonNull)));
+                        {_, _, _} where Primitive.json_read(op) -> read(state, node, rest);
+                        {Primitive.JSON_STRINGIFY, [], _} -> stringify(state, node);
+                        {Primitive.JSON_PRETTY, [], _} -> stringify(state, node);
+                        {Primitive.JSON_TEXT, [], _} -> stringify(state, node);
+                        {Primitive.JSON_PUSH, [value], JsonArray(items)} -> update(state, id, items, value, None);
+                        {Primitive.JSON_EXTEND, [value], JsonArray(items)} -> update(state, id, items, value, None);
+                        {Primitive.JSON_SET, [IntValue(index), value], JsonArray(items)} -> update(state, id, items, value, Some(index));
+                        _ -> Err(failure(state, TrapCode.JSON))
+                    }
+                };
+                _ -> Err(invalid(address))
+            }.
+
+        failure(state: State, code: TrapCode): Trap ->
+            state.failure(address, item, code).
+
+        result(value: RuntimeValue): RuntimeValue ->
+            case binding.result {
+                Some(tags) -> tagged(tags.success, [value]);
+                None -> value
+            }.
+
+        reserve(state: State, slots: Int): Result[State, Trap] ->
+            let extra = case binding.result { Some(_) -> 1; None -> 0 };
+            state.reserve_slots(address, item, slots + extra).
+
+        publish(state: State, id: Int, node: JsonNode): Result[State, Trap] ->
+            let json = state.json;
+            let _saved = json.put(id, node);
+            Ok(state {json, value: result(JsonHandle(id))}).
+
+        create(state: State, node: JsonNode): Result[State, Trap] ->
+            case reserve(state, 2) {
+                Err(issue) -> Err(issue);
+                Ok(ready) -> publish(ready, ready.json.size(), node)
+            }.
+
+        snapshot(state: State, input: RuntimeValue): Result[{State, JsonNode}, Trap] ->
+            let slots = state.bytes div slot_bytes();
+            let roots = state.json;
+            let source = Snapshot[RuntimeValue, Pair]((value) -> view(roots, value), entry);
+            complete(state, source.capture(input, state.fuel, slots)).
+
+        complete(state: State, done: Outcome): Result[{State, JsonNode}, Trap] ->
+            let slots = state.bytes div slot_bytes();
+            let ready = State.charge(state, state.fuel - done.fuel, (slots - done.slots) * slot_bytes());
+            case done.result {
+                Ok(node) -> Ok({ready, node});
+                Err(code) -> Err(failure(ready, trap(code)))
+            }.
+
+        update(before: State, id: Int, items: List[JsonNode], input: RuntimeValue, position: Option[Int]): Result[State, Trap] ->
+            when { Ok({state, value}) <- snapshot(before, input) } else { Err(issue) };
+            case position {
+                Some(index) where index < 0 or index >= items.length() -> Err(failure(state, TrapCode.INDEX));
+                Some(index) where index >= state.fuel -> Err(failure(state, TrapCode.FUEL));
+                Some(index) -> case reserve(state, index + 1) {
+                    Err(issue) -> Err(issue);
+                    Ok(ready) -> publish(State.charge(ready, index + 1, 0), id, JsonArray(ObjectFields.replace(items, index, value, [])))
+                };
+                None where binding.operation == Primitive.JSON_EXTEND -> case value {
+                    JsonArray(additions) -> if {
+                        additions.length() > state.fuel -> Err(failure(state, TrapCode.FUEL));
+                        _ -> case reserve(state, additions.length()) {
+                            Err(issue) -> Err(issue);
+                            Ok(ready) -> publish(State.charge(ready, additions.length(), 0), id, JsonArray(items.concat(additions)))
+                        }
+                    };
+                    _ -> Err(failure(state, TrapCode.JSON))
+                };
+                None -> case reserve(state, 1) {
+                    Err(issue) -> Err(issue);
+                    Ok(ready) -> (items.push(value); publish(ready, id, JsonArray(items)))
+                }
+            }.
+
+        stringify(state: State, node: JsonNode): Result[State, Trap] ->
+            when { Ok(ready) <- reserve(state, 0) } else { Err(issue) };
+            case Rendering(ready.fuel, ready.bytes, pretty = binding.operation == Primitive.JSON_PRETTY).render(node) {
+                Err(code) -> Err(failure(ready, trap(code)));
+                Ok(out) -> Ok(ready {fuel: out.fuel, bytes: out.bytes, value: result(StringValue(out.text()))})
+            }.
+
+        member(state: State, id: Int, fields: List[{String, JsonNode}], key: String,
+            value: Option[JsonNode]): Result[State, Trap] ->
+            let slots = state.bytes div slot_bytes();
+            let edit = ObjectFields.change(fields, key, value, state.fuel, slots);
+            case complete(state, edit) {
+                Ok({ready, node}) -> publish(ready, id, node);
+                Err(issue) -> Err(issue)
+            }.
+
+        /**
+         * Preserve the linked Err constructor and the JsonError record on every
+         * recoverable failure. A guest cannot turn an arbitrary key into an atom.
+         */
+        problem(state: State, code: AtomName, message: String): Result[State, Trap] ->
+            problem_at(state, code, message, 0).
+
+        problem_at(state: State, code: AtomName, message: String, offset: Int): Result[State, Trap] ->
+            when {
+                Some(tags) <- binding.result;
+                Some(read) <- binding.json
+            } else {
+                _ -> Err(invalid(address))
+            };
+            case reserve(state, 3) {
+                Err(issue) -> Err(issue);
+                Ok(ready) where message.byte_size() > ready.bytes -> Err(failure(ready, TrapCode.LIMIT));
+                Ok(ready) ->
+                    let row = RecordValue(read.error, [symbol(code), StringValue(message), IntValue(offset)]);
+                    let problem = tagged(tags.failure, [row]);
+                    Ok(ready.allocated(problem, message.byte_size()))
+            }.
+
+        success(state: State, value: RuntimeValue): Result[State, Trap] ->
+            case reserve(state, 0) {
+                Err(issue) -> Err(issue);
+                Ok(ready) -> Ok(ready.with_value(result(value)))
+            }.
+
+        /**
+         * Subtree reads allocate an independent handle. Scalar reads share
+         * immutable payloads and widen integers only for a Float projection.
+         */
+        project(state: State, node: JsonNode): Result[State, Trap] ->
+            when { Some(read) <- binding.json } else { _ -> Err(invalid(address)) };
+            when { false <- binding.operation == Primitive.JSON_FIELD_LENGTH } else {
+                _ -> case node {
+                    JsonArray(items) -> success(state, IntValue(items.length()));
+                    _ -> problem(state, AtomName("json.not_array"), "JSON value is not an array.")
+                }
+            };
+            case {read.provider, node} {
+                {Provider.ORDINARY, _} -> create(state, node);
+                {Provider.BOOL, JsonBool(value)} -> success(state, BoolValue(value));
+                {Provider.STRING, JsonText(value)} -> success(state, StringValue(value));
+                {Provider.INTEGER, JsonInt(value)} -> success(state, IntValue(value));
+                {Provider.FLOAT, JsonFloat(value)} -> success(state, FloatValue(value));
+                {Provider.FLOAT, JsonInt(value)} -> success(state, FloatValue(value * 1.0));
+                {Provider.BOOL, _} -> problem(state, AtomName("json.not_bool"), "JSON value is not a boolean.");
+                {Provider.STRING, _} -> problem(state, AtomName("json.not_string"), "JSON value is not a string.");
+                {Provider.INTEGER, _} -> problem(state, AtomName("json.not_int"), "JSON value is not an integer.");
+                {Provider.FLOAT, _} -> problem(state, AtomName("json.not_float"), "JSON value is not a number.");
+                _ -> Err(invalid(address))
+            }.
+
+        /**
+         * Admit the complete input before scanning. Its byte length bounds decoded
+         * key and string storage. The parser debits member slots and ordering work
+         * separately. A syntax error returns a record without publishing a handle.
+         */
+        parse(state: State, text: String): Result[State, Trap] ->
+            let size = text.byte_size();
+            if {
+                size > state.fuel -> Err(failure(state, TrapCode.FUEL));
+                size > state.bytes -> Err(failure(state, TrapCode.LIMIT));
+                _ ->
+                    let start = State.charge(state, size, size);
+                    let budget = Parser(start.fuel, start.bytes div slot_bytes());
+                    case budget.parse(text) {
+                        Err(code) -> Err(failure(start, trap(code)));
+                        Ok(parsed) ->
+                            let remaining = parsed.remaining;
+                            let ready = State.charge(start, budget.fuel - remaining.fuel, (budget.slots - remaining.slots) * slot_bytes());
+                            case parsed.value {
+                                Some(node) -> create(ready, node);
+                                None -> problem_at(ready, AtomName("json.parse"), "Invalid JSON text.", parsed.offset)
+                            }
+                    }
+            }.
+    }
 }.
 
-(access: JsonAccess) failure(state: State, code: TrapCode): Trap ->
-    state.failure(access.address, access.item, code).
-
-(access: JsonAccess) result(value: RuntimeValue): RuntimeValue ->
-    case access.binding.result {
-        Some(tags) -> tagged(tags.success, [value]);
-        None -> value
-    }.
-
-(access: JsonAccess) reserve(state: State, slots: Int): Result[State, Trap] ->
-    let extra = case access.binding.result { Some(_) -> 1; None -> 0 };
-    state.reserve_slots(access.address, access.item, slots + extra).
-
-(access: JsonAccess) publish(state: State, id: Int, node: JsonNode): Result[State, Trap] ->
-    let json = state.json;
-    let _saved = json.put(id, node);
-    Ok(state {json, value: access.result(JsonHandle(id))}).
-
-(access: JsonAccess) create(state: State, node: JsonNode): Result[State, Trap] ->
-    case access.reserve(state, 2) {
-        Err(issue) -> Err(issue);
-        Ok(ready) -> access.publish(ready, ready.json.size(), node)
-    }.
-
-type Pair = {RuntimeValue, ValueFields}.
+type Pair = {RuntimeValue, List[RuntimeValue]}.
 
 view(roots: Map[Int, JsonNode], input: RuntimeValue): Option[View[RuntimeValue, Pair]] ->
     case input {
@@ -74,239 +288,25 @@ view(roots: Map[Int, JsonNode], input: RuntimeValue): Option[View[RuntimeValue, 
         FloatValue(f) -> Some(Scalar(JsonFloat(f)));
         StringValue(text) -> Some(Scalar(JsonText(text)));
         ListValue(root) -> Some(Sequence(root.snapshot()));
-        MapValue(data) -> Some(Fields(data.entries.size(), data.entries.iterator()));
+        MapValue(data) -> Some(Fields(data.size(), data.iterator()));
         _ -> None
     }.
 
 entry(pair: Pair): Result[{String, RuntimeValue}, CodecIssue] ->
     case pair {
-        {StringValue(key), data} -> case data.fields {
+        {StringValue(key), data} -> case data {
             [_, child] -> Ok({key, child});
             _ -> Err(CodecIssue.INVALID)
         };
         _ -> Err(CodecIssue.VALUE)
     }.
 
-(access: JsonAccess) snapshot(state: State, input: RuntimeValue): Result[{State, JsonNode}, Trap] ->
-    let slots = state.bytes div slot_bytes();
-    let roots = state.json;
-    let source = Snapshot[RuntimeValue, Pair]((value) -> view(roots, value), entry);
-    access.complete(state, source.capture(input, state.fuel, slots)).
-
-(access: JsonAccess) complete(state: State, done: Outcome): Result[{State, JsonNode}, Trap] ->
-    let slots = state.bytes div slot_bytes();
-    let ready = state.charge(state.fuel - done.fuel, (slots - done.slots) * slot_bytes());
-    case done.result {
-        Ok(node) -> Ok({ready, node});
-        Err(code) -> Err(access.failure(ready, trap(code)))
-    }.
-
-(access: JsonAccess) update(before: State, id: Int, items: List[JsonNode], input: RuntimeValue, position: Option[Int]): Result[State, Trap] ->
-    when { Ok({state, value}) <- access.snapshot(before, input) } else { Err(issue) -> Err(issue) };
-    case position {
-        Some(index) where index < 0 or index >= items.length() -> Err(access.failure(state, TrapCode.INDEX));
-        Some(index) where index >= state.fuel -> Err(access.failure(state, TrapCode.FUEL));
-        Some(index) -> case access.reserve(state, index + 1) {
-            Err(issue) -> Err(issue);
-            Ok(ready) -> access.publish(ready.charge(index + 1, 0), id, JsonArray(ObjectFields.replace(items, index, value, [])))
-        };
-        None where access.binding.operation == Primitive.JSON_EXTEND -> case value {
-            JsonArray(additions) -> if {
-                additions.length() > state.fuel -> Err(access.failure(state, TrapCode.FUEL));
-                _ -> case access.reserve(state, additions.length()) {
-                    Err(issue) -> Err(issue);
-                    Ok(ready) -> access.publish(ready.charge(additions.length(), 0), id, JsonArray(items.concat(additions)))
-                }
-            };
-            _ -> Err(access.failure(state, TrapCode.JSON))
-        };
-        None -> case access.reserve(state, 1) {
-            Err(issue) -> Err(issue);
-            Ok(ready) -> (items.push(value); access.publish(ready, id, JsonArray(items)))
-        }
-    }.
-
-(access: JsonAccess) stringify(state: State, node: JsonNode): Result[State, Trap] ->
-    when { Ok(ready) <- access.reserve(state, 0) } else { Err(issue) -> Err(issue) };
-    case Rendering(ready.fuel, ready.bytes, pretty = access.binding.operation == Primitive.JSON_PRETTY).render(node) {
-        Err(code) -> Err(access.failure(ready, trap(code)));
-        Ok(out) -> Ok(ready {fuel: out.fuel, bytes: out.bytes, value: access.result(StringValue(out.text()))})
-    }.
-
-(access: JsonAccess) member(state: State, id: Int, fields: List[{String, JsonNode}], key: String,
-    value: Option[JsonNode]): Result[State, Trap] ->
-    let slots = state.bytes div slot_bytes();
-    let edit = ObjectFields.change(fields, key, value, state.fuel, slots);
-    case access.complete(state, edit) {
-        Ok({ready, node}) -> access.publish(ready, id, node);
-        Err(issue) -> Err(issue)
-    }.
-
-/**
- * Preserve the linked Err constructor and the JsonError record on every
- * recoverable failure. A guest cannot turn an arbitrary key into an atom.
- */
-(access: JsonAccess) problem(state: State, code: AtomName, message: String): Result[State, Trap] ->
-    access.problem_at(state, code, message, 0).
-
-(access: JsonAccess) problem_at(state: State, code: AtomName, message: String, offset: Int): Result[State, Trap] ->
-    when {
-        Some(tags) <- access.binding.result;
-        Some(read) <- access.binding.json
-    } else {
-        _ -> Err(invalid(access.address))
-    };
-    case access.reserve(state, 3) {
-        Err(issue) -> Err(issue);
-        Ok(ready) where message.byte_size() > ready.bytes -> Err(access.failure(ready, TrapCode.LIMIT));
-        Ok(ready) ->
-            let fields = ValueFields([symbol(code), StringValue(message), IntValue(offset)]);
-            let problem = tagged(tags.failure, [RecordValue(read.error, fields)]);
-            Ok(ready.allocated(problem, message.byte_size()))
-    }.
-
-(access: JsonAccess) success(state: State, value: RuntimeValue): Result[State, Trap] ->
-    case access.reserve(state, 0) {
-        Err(issue) -> Err(issue);
-        Ok(ready) -> Ok(ready.with_value(access.result(value)))
-    }.
-
-/**
- * Subtree reads allocate an independent handle. Scalar reads share
- * immutable payloads and widen integers only for a Float projection.
- */
-(access: JsonAccess) project(state: State, node: JsonNode): Result[State, Trap] ->
-    when { Some(read) <- access.binding.json } else { _ -> Err(invalid(access.address)) };
-    when { false <- access.binding.operation == Primitive.JSON_FIELD_LENGTH } else {
-        _ -> case node {
-            JsonArray(items) -> access.success(state, IntValue(items.length()));
-            _ -> access.problem(state, AtomName("json.not_array"), "JSON value is not an array.")
-        }
-    };
-    case {read.provider, node} {
-        {Provider.ORDINARY, _} -> access.create(state, node);
-        {Provider.BOOL, JsonBool(value)} -> access.success(state, BoolValue(value));
-        {Provider.STRING, JsonText(value)} -> access.success(state, StringValue(value));
-        {Provider.INTEGER, JsonInt(value)} -> access.success(state, IntValue(value));
-        {Provider.FLOAT, JsonFloat(value)} -> access.success(state, FloatValue(value));
-        {Provider.FLOAT, JsonInt(value)} -> access.success(state, FloatValue(value * 1.0));
-        {Provider.BOOL, _} -> access.problem(state, AtomName("json.not_bool"), "JSON value is not a boolean.");
-        {Provider.STRING, _} -> access.problem(state, AtomName("json.not_string"), "JSON value is not a string.");
-        {Provider.INTEGER, _} -> access.problem(state, AtomName("json.not_int"), "JSON value is not an integer.");
-        {Provider.FLOAT, _} -> access.problem(state, AtomName("json.not_float"), "JSON value is not a number.");
-        _ -> Err(invalid(access.address))
-    }.
-
-(access: JsonAccess) lookup(state: State, fields: List[{String, JsonNode}], key: String): Result[State, Trap] ->
-    let cost = key.byte_size() + 1;
-    when { true <- state.fuel >= cost } else { _ -> Err(access.failure(state, TrapCode.FUEL)) };
-    let ready = state.charge(cost, 0);
-    case fields {
-        [{name, child} | _] where name == key -> access.project(ready, child);
-        [{name, _} | rest] where name < key -> access.lookup(ready, rest, key);
-        _ where key.byte_size() > ready.bytes -> Err(access.failure(ready, TrapCode.LIMIT));
-        _ -> access.problem(ready, AtomName("json.key_not_found"), "JSON object does not contain key `" + key + "`.")
-    }.
-
 /**
  * Object keys already have canonical order. Share immutable strings and
  * reserve the list slots and Result tag before constructing the root.
  */
-keys(fields: List[{String, JsonNode}], root: ListRoot): ListRoot ->
+keys(fields: List[{String, JsonNode}], root: ManagedList[RuntimeValue]): ManagedList[RuntimeValue] ->
     case fields {
         [] -> root;
         [{name, _} | more] -> keys(more, root.appended(StringValue(name)))
-    }.
-
-(access: JsonAccess) read(state: State, node: JsonNode, args: List[RuntimeValue]): Result[State, Trap] ->
-    case {access.binding.operation, args, node} {
-        {Primitive.JSON_SCALAR, [], _} -> access.project(state, node);
-        {Primitive.JSON_LENGTH, [], JsonArray(items)} -> access.success(state, IntValue(items.length()));
-        {Primitive.JSON_OBJECT_LENGTH, [], JsonObject(fields)} -> access.success(state, IntValue(fields.length()));
-        {Primitive.JSON_KEYS, [], JsonObject(fields)} ->
-            let count = fields.length();
-            when { true <- count <= state.fuel } else { _ -> Err(access.failure(state, TrapCode.FUEL)) };
-            case access.reserve(state, count) {
-                Err(issue) -> Err(issue);
-                Ok(ready) -> Ok(ready.charge(count, 0).with_value(access.result(ListValue(keys(fields, ListRoot())))))
-            };
-        {op, [StringValue(key)], JsonObject(fields)} where op == Primitive.JSON_GET or op == Primitive.JSON_FIELD_LENGTH ->
-            access.lookup(state, fields, key);
-        {Primitive.JSON_AT, [IntValue(i)], _} where i < 0 ->
-            access.problem(state, AtomName("json.index_out_of_bounds"), "JSON array index must be non-negative.");
-        {Primitive.JSON_AT, [IntValue(i)], JsonArray(items)} -> if {
-            i >= items.length() -> access.problem(state, AtomName("json.index_out_of_bounds"),
-                "JSON array does not contain index `" + i.to_string() + "`.");
-            // The immutable list indexes one slot directly. The preceding
-            // elements are neither visited nor copied during a page read.
-            state.fuel < 1 -> Err(access.failure(state, TrapCode.FUEL));
-            _ -> access.project(state.charge(1, 0), items[i])
-        };
-        {op, _, _} where op == Primitive.JSON_AT or op == Primitive.JSON_LENGTH ->
-            access.problem(state, AtomName("json.not_array"), "JSON value is not an array.");
-        _ -> access.problem(state, AtomName("json.not_object"), "JSON value is not an object.")
-    }.
-
-/**
- * Admit the complete input before scanning. Its byte length bounds decoded
- * key and string storage. The parser debits member slots and ordering work
- * separately. A syntax error returns a record without publishing a handle.
- */
-(access: JsonAccess) parse(state: State, text: String): Result[State, Trap] ->
-    let size = text.byte_size();
-    if {
-        size > state.fuel -> Err(access.failure(state, TrapCode.FUEL));
-        size > state.bytes -> Err(access.failure(state, TrapCode.LIMIT));
-        _ ->
-            let start = state.charge(size, size);
-            let budget = Parser(start.fuel, start.bytes div slot_bytes());
-            case budget.parse(text) {
-                Err(code) -> Err(access.failure(start, trap(code)));
-                Ok(parsed) ->
-                    let remaining = parsed.remaining;
-                    let ready = start.charge(budget.fuel - remaining.fuel, (budget.slots - remaining.slots) * slot_bytes());
-                    case parsed.value {
-                        Some(node) -> access.create(ready, node);
-                        None -> access.problem_at(ready, AtomName("json.parse"), "Invalid JSON text.", parsed.offset)
-                    }
-            }
-    }.
-
-pub (access: JsonAccess) execute(state: State, args: List[RuntimeValue]): Result[State, Trap] ->
-    let op = access.binding.operation;
-    case {op, args} {
-        {Primitive.JSON_ENCODE, [input]} -> case access.snapshot(state, input) {
-            Ok({ready, node}) -> access.create(ready, node);
-            Err(issue) -> Err(issue)
-        };
-        {Primitive.JSON_NULL, []} -> access.create(state, JsonNull);
-        {Primitive.JSON_BOOL, [BoolValue(b)]} -> access.create(state, JsonBool(b));
-        {Primitive.JSON_INT, [IntValue(n)]} -> access.create(state, JsonInt(n));
-        {Primitive.JSON_FLOAT, [FloatValue(f)]} -> access.create(state, JsonFloat(f));
-        {Primitive.JSON_PARSE, [StringValue(text)]} -> access.parse(state, text);
-        {Primitive.JSON_STRING, [StringValue(text)]} -> access.create(state, JsonText(text));
-        {Primitive.JSON_OBJECT, []} -> access.create(state, JsonObject([]));
-        {Primitive.JSON_ARRAY, []} -> access.create(state, JsonArray([]));
-        {_, [JsonHandle(id) | rest]} -> case state.json.get(id) {
-            None -> Err(invalid(access.address));
-            Some(node) -> case {op, rest, node} {
-                {Primitive.JSON_PUT, [StringValue(key), value], JsonObject(fields)} ->
-                    case access.snapshot(state, value) {
-                        Err(issue) -> Err(issue);
-                        Ok({ready, child}) -> access.member(ready, id, fields, key, Some(child))
-                    };
-                {Primitive.JSON_REMOVE, [StringValue(key)], JsonObject(fields)} ->
-                    access.member(state, id, fields, key, None);
-                {Primitive.JSON_IS_NULL, [], _} -> Ok(state.with_value(BoolValue(node == JsonNull)));
-                {_, _, _} where op.json_read() -> access.read(state, node, rest);
-                {Primitive.JSON_STRINGIFY, [], _} -> access.stringify(state, node);
-                {Primitive.JSON_PRETTY, [], _} -> access.stringify(state, node);
-                {Primitive.JSON_TEXT, [], _} -> access.stringify(state, node);
-                {Primitive.JSON_PUSH, [value], JsonArray(items)} -> access.update(state, id, items, value, None);
-                {Primitive.JSON_EXTEND, [value], JsonArray(items)} -> access.update(state, id, items, value, None);
-                {Primitive.JSON_SET, [IntValue(index), value], JsonArray(items)} -> access.update(state, id, items, value, Some(index));
-                _ -> Err(access.failure(state, TrapCode.JSON))
-            }
-        };
-        _ -> Err(invalid(access.address))
     }.

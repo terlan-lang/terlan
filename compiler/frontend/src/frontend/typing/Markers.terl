@@ -1,11 +1,11 @@
-import frontend.linking.Marker.
+import frontend.linking.{Marker, Owner}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.JsonCalls.
-import frontend.typing.Unification.{merge}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, parts, provider, substitute, type_at, variable}.
+import frontend.typing.Unification.{empty_list, merge}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, provider, substitute, type_at, variable}.
+import frontend.typing.{JsonCalls, RecordFields}.
 import std.collections.{List, Map, Set}.
-import vm.executable.Provider.Provider.
 import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
 
 /**
  * A methodless bound still needs positive evidence. Match declaration
@@ -21,7 +21,7 @@ pub forwarded(context: Context, contract: Owner, origin: Int, ids: List[Int]): B
             let kind = doc.tree.nodes[id].kind;
             if {
                 (kind == Kind.CONSTRAINT or kind == Kind.PARAM_TYPE) and type_at(context, origin, id).owner == Some(contract)
-                    and parts(doc, id).is_empty() -> true;
+                    and doc.type_arguments(id).is_empty() -> true;
                 _ -> forwarded(context, contract, origin, more)
             }
     }.
@@ -34,7 +34,7 @@ matches(context: Context, contract: Owner, receiver: ValueType, entries: List[{I
             true <- published == None or (published == Some(origin) and entry.exported);
             false <- seen.contains({origin, entry.interface});
             true <- type_at(context, origin, entry.interface).owner == Some(contract);
-            true <- parts(context.sources[origin].doc, entry.interface).is_empty();
+            true <- context.sources[origin].doc.type_arguments(entry.interface).is_empty();
             subject <- type_at(context, origin, entry.subject);
             true <- if {
                 context.sources[origin].doc.tree.nodes[entry.subject].declares_contracts() -> subject.owner == receiver.owner and receiver.owner != None;
@@ -63,9 +63,12 @@ pub proven(context: Context, contract: Owner, receiver: ValueType, argument: Boo
 encodable(context: Context, contract: Owner, receiver: ValueType, depth: Int, records: Bool): Bool ->
     if {
         depth > 128 -> false;
+        // A snapshot of an empty literal never needs an element codec.
+        // Named generic witnesses still require an actual element type.
+        records and empty_list(context, receiver) -> true;
         _ -> case JsonCalls.collection_value(context, receiver) {
             Some(item) -> encodable(context, contract, item, depth + 1, records);
-            None -> case JsonCalls.fields(context, receiver) {
+            None -> case RecordFields.fields(context, receiver) {
                 Some(fields) -> records and encodable_fields(context, contract, fields, depth + 1);
                 None -> scalar_union(context, contract, receiver)
             }

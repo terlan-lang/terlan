@@ -1,0 +1,34 @@
+import frontend.driver.Command.
+import frontend.sql.Verifier.{open}.
+import frontend.sql.Wasm.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+
+module frontend.sql.WasmTest.
+
+@test
+pub a_wasm_host_is_explicit_exclusive_and_schema_bound(): Bool ->
+    let args = ["--package", "--sql-schema", "db", "--sql-schema-sha256", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"];
+    when {
+        Some(checked) <- Command.parse(args.concat(["--sql-wasm-host", "/tools/host", "src"]));
+        Some(run) <- Command.parse(["--run", "src", "--", "--sql-wasm-host", "/tools/host"])
+    } else { _ -> false };
+    checked.sql_wasm_host == Some("/tools/host") and checked.sql_verifier == None and run.sql_wasm_host == None
+        and Command.parse(["--package", "--sql-wasm-host", "/tools/host", "src"]) == None
+        and Command.parse(args.concat(["--sql-wasm-host", "host", "src"])) == None
+        and Command.parse(args.concat(["--sql-wasm-host", "/a", "--sql-wasm-host", "/b", "src"])) == None
+        and Command.parse(args.concat(["--sql-verifier", "/a", "--sql-wasm-host", "/b", "src"])) == None
+        and Command.parse(args.concat(["--sql-wasm-host", "/a", "--sql-verifier", "/b", "src"])) == None
+        and open("/tools/host", None, None, true).is_err().
+
+@test
+pub a_guest_must_return_exactly_one_plan_or_diagnostic(): Bool ->
+    let plan = Json.object().put("query_kind", "select");
+    let ok = Json.object().put("ok", plan);
+    when { Ok(decoded) <- Wasm.response(ok.to_string()) } else { _ -> false };
+    decoded.get[String]("query_kind") == Ok("select") and decoded.object_length() == Ok(1)
+        and Wasm.response("{\"error\":\"unknown column\"}") == Err("[sql.verifier] unknown column")
+        and Wasm.response(ok.put("error", "also").to_string()).is_err()
+        and Wasm.response("{\"error\":7}").is_err() and Wasm.response("[]").is_err()
+        and Wasm.response("{\"wrong\":{}}").is_err() and Wasm.response("{").is_err().

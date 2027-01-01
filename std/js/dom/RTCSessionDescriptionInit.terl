@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCSessionDescriptionInit.
 
-pub opaque type RTCSessionDescriptionInit.
-
-@compiler.intrinsic
-pub (receiver: RTCSessionDescriptionInit) sdp(): std.core.Option[std.js.String.JsString].
+pub opaque type RTCSessionDescriptionInit {
+    impl {
+        @compiler.intrinsic
+        pub sdp(): std.core.Option[std.js.String.JsString].
+    }
+}.

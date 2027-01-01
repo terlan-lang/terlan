@@ -1,0 +1,37 @@
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+/**
+ * Canonical IPv4 addresses for the network grant and socket boundary.
+ * The integer uses the most significant octet first.
+ */
+module std.system.Ipv4.
+
+decimal(text: String, maximum: Int): Option[Int] ->
+    when {
+        Some(n) <- Int.from_string(text);
+        true <- n >= 0 and n <= maximum and n.to_string() == text
+    } else { _ -> None };
+    Some(n).
+
+pub address(host: String): Option[Int] ->
+    when { false <- host == "localhost" } else { _ -> Some(0x7f000001) };
+    when {
+        true <- host.byte_size() <= 15;
+        [a, b, c, d] <- host.split(".");
+        Some(first) <- decimal(a, 255);
+        Some(second) <- decimal(b, 255);
+        Some(third) <- decimal(c, 255);
+        Some(last) <- decimal(d, 255)
+    } else { _ -> None };
+    Some(first * 16777216 + second * 65536 + third * 256 + last).
+
+pub endpoint(text: String): Option[{Int, Int}] ->
+    when {
+        true <- text.byte_size() <= 21;
+        Some({host, digits}) <- text.split_once(":");
+        Some(ip) <- address(host);
+        Some(port) <- decimal(digits, 65535)
+    } else { _ -> None };
+    Some({ip, port}).

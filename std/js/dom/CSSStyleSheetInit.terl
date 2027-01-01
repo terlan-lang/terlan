@@ -15,13 +15,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CSSStyleSheetInit.
 
-pub opaque type CSSStyleSheetInit.
+pub opaque type CSSStyleSheetInit {
+    impl {
+        @compiler.intrinsic
+        pub base_url(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: CSSStyleSheetInit) base_url(): Option[JsString].
+        @compiler.intrinsic
+        pub disabled(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CSSStyleSheetInit) disabled(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CSSStyleSheetInit) media(): Option[std.js.Dom.MediaList | JsString].
+        @compiler.intrinsic
+        pub media(): Option[std.js.Dom.MediaList | JsString].
+    }
+}.

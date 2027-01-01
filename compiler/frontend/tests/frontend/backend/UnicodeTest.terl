@@ -1,6 +1,6 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Executable.{from_input}.
-import frontend.fixtures.Library.{Library, bit_strings, scalar}.
+import frontend.fixtures.Executable.{from_input, from_source}.
+import frontend.fixtures.Library.{Library, bit_strings}.
 import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Option, Some}.
@@ -64,24 +64,27 @@ byte_search(): Stage[Result[Program, Failure]] ->
 pub native_search_finds_ascii_at_byte_offsets(): Bool ->
     verify(byte_search(), (input) -> check_program(input, None)).
 
-invalid_search(library: Library, expression: String): Bool ->
+invalid_search(expression: String): Stage[Result[Program, Failure]] ->
     let head = "import std.core.String. module output.ByteSearch. pub main(): Int -> ";
-    check(library, "output/ByteSearch.terl", head + expression + ".", Some(TrapCode.BYTE_SEARCH)).
+    from_source("output/ByteSearch.terl", head + expression + ".", "invalid_search").
+
+non_ascii(): Stage[Result[Program, Failure]] ->
+    invalid_search("\"abc\".utf8_find_any_byte(0, \"aβ\")").
 
 @test
 pub native_search_rejects_non_ascii_even_after_an_early_match(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        invalid_search(library, "\"abc\".utf8_find_any_byte(0, \"aβ\")")).
+    verify(non_ascii(), (input) -> check_program(input, Some(TrapCode.BYTE_SEARCH))).
+
+negative_offset(): Stage[Result[Program, Failure]] ->
+    invalid_search("\"\".utf8_find_any_byte(-1, \"\")").
 
 @test
 pub native_search_checks_offsets_before_empty_candidates(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        invalid_search(library, "\"\".utf8_find_any_byte(-1, \"\")")).
+    verify(negative_offset(), (input) -> check_program(input, Some(TrapCode.BYTE_SEARCH))).
+
+past_end(): Stage[Result[Program, Failure]] ->
+    invalid_search("\"x\".utf8_find_any_byte(2, \"\")").
 
 @test
 pub native_search_rejects_offsets_past_the_end_before_empty_candidates(): Bool ->
-    verify(scalar(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        invalid_search(library, "\"x\".utf8_find_any_byte(2, \"\")")).
+    verify(past_end(), (input) -> check_program(input, Some(TrapCode.BYTE_SEARCH))).

@@ -1,0 +1,196 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, ErrorCode, Int, String, Unit}.
+import std.data.Json.
+import std.system.Child.{Event, Pending, Stdout}.
+import std.system.FrameReader.{FrameReader, reader}.
+import std.system.{Child, Environment}.
+import std.vm.Process.{Process, current, yield_now}.
+
+/**
+ * A provider runs for the lifetime of one actor-owned pool. The launch
+ * environment selects its absolute path. Only stdin carries the connection
+ * URL, SQL and bound parameter values.
+ */
+module std.db.postgres.Driver.
+
+pub type Request: Int =
+    OPEN = 1 // Validate the URL without making a network connection.
+    | QUERY = 2 // Return text-format rows with PostgreSQL type identifiers.
+    | EXECUTE = 3 // Return the number of affected rows.
+    | BATCH = 4 // Submit trusted statements as one batch.
+    | BEGIN = 5 // Reserve a transaction connection.
+    | COMMIT = 6 // Commit and invalidate the reservation.
+    | ROLLBACK = 7. // Roll back and invalidate the reservation.
+
+(kind: Request) wire(): String ->
+    case kind {
+        Request.OPEN -> "open";
+        Request.QUERY -> "query";
+        Request.EXECUTE -> "execute";
+        Request.BATCH -> "batch";
+        Request.BEGIN -> "begin";
+        Request.COMMIT -> "commit";
+        Request.ROLLBACK -> "rollback"
+    }.
+
+struct Endpoint {
+    owner: Process[Unit],
+    serial: Int,
+    lease: Int = 0,
+
+    impl {
+        response(frame: FrameReader, event: Event): Result[Json, Error] ->
+            let data = case event {
+                Pending(bytes) -> Some(bytes);
+                Stdout(bytes) -> Some(bytes);
+                _ -> None
+            };
+            when {
+                Some(bytes) <- data;
+                Ok(next) <- frame.feed(bytes)
+            } else { _ -> lost() };
+            case next.frames {
+                // A peer may hold the row lock this request needs. Give it a turn
+                // between bounded polls and keep the original provider deadline.
+                [] ->
+                    let _turn = yield_now();
+                    response(next, Child.event(Child.channel_step(serial, 0, false)));
+                [text] where next.complete() ->
+                    when {
+                        Ok(doc) <- Json.parse(text);
+                        Ok(version) <- doc.get[Int]("version");
+                        true <- version == 1;
+                        Ok(outcome) <- doc.get[String]("status")
+                    } else { _ -> lost() };
+                    case outcome {
+                        "ok" -> Ok(doc);
+                        "invalid_url" -> Err(Error(InvalidUrl, "Invalid PostgreSQL URL"));
+                        "invalid_input" -> Err(Error(InvalidInput, "PostgreSQL text cannot contain a zero byte"));
+                        "expired" -> Err(Error(Expired, "Expired PostgreSQL connection"));
+                        "error" -> Err(Error(operation_code(doc), "PostgreSQL operation failed"));
+                        _ -> lost()
+                    };
+                _ -> lost()
+            }.
+
+        lost(): Result[Json, Error] ->
+            let _closed = Child.channel_step(serial, -1, true);
+            Err(Error(Indeterminate, "PostgreSQL provider lost or returned an invalid response")).
+    }
+}.
+
+pub opaque type Session = Endpoint.
+
+const InvalidUrl = "postgres.invalid_url".
+const Operation = "postgres.operation".
+const Indeterminate = "postgres.indeterminate".
+const Expired = "postgres.expired".
+const InvalidInput = "postgres.parameters.bind".
+const Unavailable = "postgres.unavailable".
+const Limit = 16_777_216.
+
+const State23502 = "postgres.sqlstate.23502".
+const State23503 = "postgres.sqlstate.23503".
+const State23505 = "postgres.sqlstate.23505".
+const State23514 = "postgres.sqlstate.23514".
+const State23P01 = "postgres.sqlstate.23P01".
+const State25P02 = "postgres.sqlstate.25P02".
+const State40001 = "postgres.sqlstate.40001".
+const State40P01 = "postgres.sqlstate.40P01".
+const State55P03 = "postgres.sqlstate.55P03".
+
+/** Expose a finite set of typed PostgreSQL failures. Unknown states stay generic. */
+operation_code(doc: Json): ErrorCode ->
+    case doc.get[String]("sqlstate") {
+        Ok("23502") -> State23502;
+        Ok("23503") -> State23503;
+        Ok("23505") -> State23505;
+        Ok("23514") -> State23514;
+        Ok("23P01") -> State23P01;
+        Ok("25P02") -> State25P02;
+        Ok("40001") -> State40001;
+        Ok("40P01") -> State40P01;
+        Ok("55P03") -> State55P03;
+        _ -> Operation
+    }.
+
+(session: Session) endpoint(): Endpoint -> session.
+
+field(text: String): String -> text.byte_size().to_string() + ":" + text.
+
+parameters(values: List[Json], parts: List[String]): Result[String, Error] ->
+    case values {
+        [] -> Ok(String.concat(parts));
+        [value | more] ->
+            let encoded = if {
+                value.is_null() -> Ok("-1:");
+                _ -> case value.as_string() {
+                    Ok(text) -> Ok(field(text));
+                    _ -> case value.stringify() {
+                        Ok(text) -> Ok(field(text));
+                        _ -> Err(Error(InvalidInput, "Invalid PostgreSQL parameter"))
+                    }
+                }
+            };
+            when { Ok(part) <- encoded } else { Err(issue) -> Err(issue) };
+            let _added = parts.push(part);
+            parameters(more, parts)
+    }.
+
+pub (session: Session) request(kind: Request, text: String, values: List[Json]): Result[Json, Error] ->
+    let driver = session.endpoint();
+    when { true <- driver.owner == current[Unit]() } else {
+        _ -> Err(Error(Operation, "PostgreSQL session belongs to another actor"))
+    };
+    let header = "TPG1 " + kind.wire() + " " + driver.lease.to_string() + " " + values.length().to_string() + "\n";
+    when { Ok(input) <- parameters(values, [header, field(text)]) } else { Err(issue) -> Err(issue) };
+    when { true <- input.byte_size() <= 1_048_576 and values.length() <= 65_535 } else {
+        _ -> Err(Error(InvalidInput, "PostgreSQL request exceeds transport limits"))
+    };
+    when {
+        Some(frame) <- reader("Content-Length", Limit)
+    } else { _ -> driver.lost() };
+    driver.response(frame, Child.event(Child.channel_send(driver.serial, input, false))).
+
+pub open(url: String): Result[Session, Error] ->
+    when { true <- url.starts_with("postgres://") or url.starts_with("postgresql://") } else {
+        _ -> Err(Error(InvalidUrl, "Expected a PostgreSQL URL"))
+    };
+    when {
+        Some(path) <- Environment.get("TERLAN_POSTGRES_PROVIDER");
+        serial <- Child.postgres_channel(path);
+        true <- serial > 0
+    } else { _ -> Err(Error(Unavailable, "PostgreSQL provider unavailable")) };
+    let session = Session(Endpoint(current[Unit](), serial));
+    case session.request(Request.OPEN, url, []) {
+        Ok(_) -> Ok(session);
+        Err(issue) ->
+            let _closed = Child.channel_step(serial, -1, true);
+            Err(issue)
+    }.
+
+/** Only the owning actor can release the provider, and only through the pool handle. */
+pub (session: Session) close(): Result[Unit, Error] ->
+    let driver = session.endpoint();
+    when {
+        true <- driver.owner == current[Unit]() and driver.lease == 0
+    } else { _ -> Err(Error(Operation, "Only the PostgreSQL pool owner can close its provider")) };
+    case Child.channel_step(driver.serial, -1, true) {
+        {259, _} -> Ok(Unit);
+        _ -> Err(Error(Expired, "PostgreSQL provider already unavailable"))
+    }.
+
+pub (session: Session) begin(): Result[Session, Error] ->
+    when { Ok(doc) <- session.request(Request.BEGIN, "", []) } else { Err(issue) -> Err(issue) };
+    let driver = session.endpoint();
+    when {
+        Ok(lease) <- doc.get[Int]("lease");
+        true <- lease > 0
+    } else {
+        _ ->
+            let _closed = Child.channel_step(driver.serial, -1, true);
+            Err(Error(Indeterminate, "Invalid PostgreSQL transaction reply"))
+    };
+    Ok(Session(driver {lease})).

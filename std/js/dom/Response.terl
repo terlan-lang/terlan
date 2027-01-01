@@ -19,60 +19,62 @@ module std.js.Dom.Response.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response)
  */
-pub opaque type Response.
+pub opaque type Response {
+    impl {
+        /**
+         * The **`headers`** read-only property of the with the response.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/headers)
+         */
+        @compiler.intrinsic
+        pub headers(): std.js.Dom.Headers.
 
-/**
- * The **`headers`** read-only property of the with the response.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/headers)
- */
-@compiler.intrinsic
-pub (receiver: Response) headers(): std.js.Dom.Headers.
+        /**
+         * The **`ok`** read-only property of the Response interface contains a Boolean stating whether the response was successful (status in the range 200-299) or not.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/ok)
+         */
+        @compiler.intrinsic
+        pub ok(): Bool.
 
-/**
- * The **`ok`** read-only property of the Response interface contains a Boolean stating whether the response was successful (status in the range 200-299) or not.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/ok)
- */
-@compiler.intrinsic
-pub (receiver: Response) ok(): Bool.
+        /**
+         * The **`redirected`** read-only property of the Response interface indicates whether or not the response is the result of a request you made which was redirected.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/redirected)
+         */
+        @compiler.intrinsic
+        pub redirected(): Bool.
 
-/**
- * The **`redirected`** read-only property of the Response interface indicates whether or not the response is the result of a request you made which was redirected.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/redirected)
- */
-@compiler.intrinsic
-pub (receiver: Response) redirected(): Bool.
+        /**
+         * The **`status`** read-only property of the Response interface contains the HTTP status codes of the response.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)
+         */
+        @compiler.intrinsic
+        pub status(): std.js.Number.JsNumber.
 
-/**
- * The **`status`** read-only property of the Response interface contains the HTTP status codes of the response.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)
- */
-@compiler.intrinsic
-pub (receiver: Response) status(): std.js.Number.JsNumber.
+        /**
+         * The **`statusText`** read-only property of the Response interface contains the status message corresponding to the HTTP status code in Response.status.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/statusText)
+         */
+        @compiler.intrinsic
+        pub status_text(): JsString.
 
-/**
- * The **`statusText`** read-only property of the Response interface contains the status message corresponding to the HTTP status code in Response.status.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/statusText)
- */
-@compiler.intrinsic
-pub (receiver: Response) status_text(): JsString.
+        /**
+         * The **`url`** read-only property of the Response interface contains the URL of the response.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/url)
+         */
+        @compiler.intrinsic
+        pub url(): JsString.
 
-/**
- * The **`url`** read-only property of the Response interface contains the URL of the response.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/url)
- */
-@compiler.intrinsic
-pub (receiver: Response) url(): JsString.
-
-/**
- * The **`clone()`** method of the Response interface creates a clone of a response object, identical in every way, but stored in a different variable.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/clone)
- */
-@compiler.intrinsic
-pub (receiver: Response) clone(): Response.
+        /**
+         * The **`clone()`** method of the Response interface creates a clone of a response object, identical in every way, but stored in a different variable.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/clone)
+         */
+        @compiler.intrinsic
+        pub clone(): Response.
+    }
+}.

@@ -1,0 +1,125 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.runtime.WildcardTest.
+
+check(imports: String, declarations: String, body: String, rejected: Bool = false): Bool ->
+    let app = imports + " module app.Main. " + declarations + " pub main(): Bool -> " + body + ".";
+    when {
+        Ok(source) <- read("Main.terl", app, defaults());
+        Ok(a) <- read("A.terl", "module lib.A. pub struct Row {id: Int}. pub number(): Int -> 1. hidden(): Bool -> true.", defaults());
+        Ok(b) <- read("B.terl", "module lib.B. pub struct Row {label: String}. pub number(): Int -> 2.", defaults())
+    } else { _ -> false };
+    when {
+        Ok(package) <- assemble([source, a, b])
+    } else {
+        Err(problem) -> rejected and problem.path == "Main.terl"
+            and problem.issue.code == DiagnosticCode.LOWER_CALL
+    };
+    when {
+        false <- rejected;
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 200, 32, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub methods_do_not_reserve_module_names_or_break_wildcard_ties(): Bool ->
+    let owner = "struct Counter {value:Int, impl {pub number():Int -> value.}}. ";
+    let call = "number() == 1 and Counter(7).number() == 7";
+    check("import lib.A.{*}.", owner, call)
+        and check("import lib.A.{number}.", owner, call)
+        and check("import lib.A.{*}. import lib.B.{*}.", owner, "number() == 1", true).
+
+@test
+pub a_free_declaration_still_shadows_imports_in_both_source_orders(): Bool ->
+    let owner = "struct Counter {value:Int, impl {pub number():Int -> value.}}. ";
+    let local = "number():Int -> 3. ";
+    let call = "number() == 3 and Counter(7).number() == 7";
+    check("import lib.A.{*}.", local + owner, call)
+        and check("import lib.A.{*}.", owner + local, call).
+
+@test
+pub explicit_and_local_names_take_precedence_over_stars(): Bool ->
+    let both = "import lib.A.{*}. import lib.B.{*}. ";
+    let selected = "import lib.A.{Row, number}. ";
+    let call = "Row(number()).id == 1";
+    check(both + selected, "", call) and check(selected + both, "", call)
+        and check(both, "number(): Int -> 3.", "number() == 3")
+        and check(both + "import lib.A.Row as Entry.", "", "Entry(7).id == 7").
+
+@test
+pub stars_never_pick_an_ambiguous_or_private_declaration(): Bool ->
+    let both = "import lib.A.{*}. import lib.B.{*}. ";
+    check("import lib.A.{*}. import lib.A.{*}.", "", "Row(number()).id == 1")
+        and check(both, "", "number() == 1 or number() == 2", true)
+        and check(both, "", "Row(1).id == 1", true)
+        and check(both, "unused(): Int -> number().", "true", true)
+        and check(both, "unused(): Int -> Row(1).id.", "true", true)
+        and check("import lib.A.{*}.", "", "hidden()", true).
+
+@test
+pub wildcard_union_owners_survive_annotation_construction_and_matching(): Bool ->
+    let lib = "module lib.Values. pub type Hit[T](value: T). pub type Miss. pub type Maybe[T] = Hit[T] | Miss.";
+    let app = "import lib.Values.{*}. module app.Main. pick(): Maybe[String] -> Hit(\"ok\"). "
+        + "pub main(): Bool -> case pick() { Hit(value) -> value == \"ok\"; Miss -> false }.";
+    when {
+        Ok(source) <- read("Main.terl", app, defaults());
+        Ok(values) <- read("Values.terl", lib, defaults());
+        Ok(package) <- assemble([source, values]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 200, 32, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub qualified_singletons_keep_their_owner_in_unions_and_patterns(): Bool ->
+    let lib = "module lib.Codes. pub type First. pub type Last. pub struct Parent {value: Int}.";
+    let app = "import lib.Codes as Code. module app.Main. type Choice = Code.First | Code.Last. "
+        + "struct Child includes Code.Parent. pick():Choice -> Code.Last. "
+        + "pub main():Bool -> case pick() { Code.First -> false; Code.Last -> Child(3).value == 3 }.";
+    when {
+        Ok(source) <- read("Main.terl", app, defaults());
+        Ok(codes) <- read("Codes.terl", lib, defaults());
+        Ok(package) <- assemble([source, codes]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 200, 32, 4096)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub qualified_names_cannot_expose_private_values_or_unimported_modules(): Bool ->
+    let lib = "module lib.Codes. pub type Visible. type Hidden.";
+    let app = "import lib.Codes as Code. module app.Main. pub main(): Bool -> ";
+    when {
+        Ok(hidden) <- read("Hidden.terl", app + "Code.Hidden == Code.Visible.", defaults());
+        Ok(stale) <- read("Stale.terl", app + "Codes.Visible == Code.Visible.", defaults());
+        Ok(codes) <- read("Codes.terl", lib, defaults());
+        Err(private_issue) <- assemble([hidden, codes]);
+        Err(alias_issue) <- assemble([stale, codes])
+    } else { _ -> false };
+    private_issue.issue.code == DiagnosticCode.IMPORT_PRIVATE and alias_issue.issue.code == DiagnosticCode.LOWER_BINDING.
+
+@test
+pub qualified_payload_patterns_respect_exports_and_aliases(): Bool ->
+    let lib = "module lib.Items. pub type Hit(item: Int). type Secret(item: Int). pub type Reply = Hit | Secret.";
+    let app = "import lib.Items as Rows. module app.Main. pub main(): Bool -> case Rows.Hit(7) { ";
+    let arm = "(n) -> n == 7; _ -> false }.";
+    when {
+        Ok(hidden) <- read("Hidden.terl", app + "Rows.Secret" + arm, defaults());
+        Ok(stale) <- read("Stale.terl", app + "Items.Hit" + arm, defaults());
+        Ok(items) <- read("Items.terl", lib, defaults());
+        Err(private_issue) <- assemble([hidden, items]);
+        Err(alias_issue) <- assemble([stale, items])
+    } else { _ -> false };
+    private_issue.issue.code == DiagnosticCode.LOWER_PATTERN and alias_issue.issue.code == DiagnosticCode.LOWER_PATTERN
+        and private_issue.issue.start == app.byte_size() and alias_issue.issue.start == app.byte_size().

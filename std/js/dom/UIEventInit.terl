@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.UIEventInit.
 
-pub opaque type UIEventInit.
+pub opaque type UIEventInit {
+    impl {
+        @compiler.intrinsic
+        pub detail(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: UIEventInit) detail(): Option[JsNumber].
+        @compiler.intrinsic
+        pub view(): Option[std.js.Dom.Window].
 
-@compiler.intrinsic
-pub (receiver: UIEventInit) view(): Option[std.js.Dom.Window].
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: UIEventInit) which(): Option[JsNumber].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub which(): Option[JsNumber].
+    }
+}.

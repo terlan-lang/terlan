@@ -1,0 +1,71 @@
+import std.collections.List.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import vm.release.Toolchain.{RELEASE}.
+
+/**
+ * Check stable compiler releases before opening a package's source roots.
+ * Requirements are intersections of comparisons on full numeric versions.
+ */
+module frontend.packages.CompilerVersion.
+
+struct CompilerVersion {
+    major: Int,
+    minor: Int,
+    patch: Int,
+
+    impl {
+        earlier(other: CompilerVersion): Bool ->
+            if {
+                major != other.major -> major < other.major;
+                minor != other.minor -> minor < other.minor;
+                _ -> patch < other.patch
+            }.
+
+        matches(text: String): Bool ->
+            let size = if {
+                text.starts_with(">=") or text.starts_with("<=") -> 2;
+                text.starts_with(">") or text.starts_with("<") or text.starts_with("=")
+                    or text.starts_with("^") or text.starts_with("~") -> 1;
+                _ -> 0
+            };
+            when { Some(bound) <- version(text.utf8_slice(size, text.byte_size() - size).trim_start()) } else { _ -> false };
+            let same = major == bound.major and minor == bound.minor and patch == bound.patch;
+            case text.utf8_slice(0, size) {
+                ">=" -> not earlier(bound);
+                "<=" -> same or earlier(bound);
+                ">" -> not same and not earlier(bound);
+                "<" -> earlier(bound);
+                "=" -> same;
+                "~" -> major == bound.major and minor == bound.minor and patch >= bound.patch;
+                // A bare requirement has the same compatibility range as a caret.
+                _ -> major == bound.major and not earlier(bound)
+                    and (bound.major > 0 or (minor == bound.minor and (bound.minor > 0 or patch == bound.patch)))
+            }.
+    }
+}.
+
+component(raw: String): Option[Int] ->
+    when {
+        Some(n) <- Int.from_string(raw);
+        true <- n >= 0 and n.to_string() == raw
+    } else { _ -> None };
+    Some(n).
+
+version(text: String): Option[CompilerVersion] ->
+    when {
+        [first, second, third] <- text.split(".");
+        Some(major) <- component(first);
+        Some(minor) <- component(second);
+        Some(patch) <- component(third)
+    } else { _ -> None };
+    Some(CompilerVersion {major, minor, patch}).
+
+pub accepts(requirement: String): Bool ->
+    when {
+        true <- requirement.byte_size() <= 1024;
+        Some(current) <- version(RELEASE);
+        bounds <- requirement.split(",");
+        true <- not bounds.is_empty()
+    } else { _ -> false };
+    [bound | bound <- bounds, not current.matches(bound.trim())].is_empty().

@@ -1,4 +1,5 @@
 import release_promotion.{CandidateEvidence, CandidateFiles, PublishableDocs}.
+import release_reports.ReportContract.
 import std.collections.List.{List, is_empty}.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
@@ -42,7 +43,7 @@ pub struct Inputs {
 
 @pure
 identity_present(version: String, revision: String, target: String): Bool ->
-    version != "" and revision != "" and target != "".
+    version != "" and ReportContract.revision_valid(revision) and target != "".
 
 identity_fields(fields: List[String], expected: String): Result[Identity, String] ->
     when {
@@ -51,7 +52,7 @@ identity_fields(fields: List[String], expected: String): Result[Identity, String
         _ -> Err("release metadata fields have an unsupported shape")
     };
     if {
-        not identity_present(version, revision, target) -> Err("release metadata has an empty version, revision or target");
+        not identity_present(version, revision, target) -> Err("release metadata has an invalid version, revision or target");
         expected != "" and expected != version -> Err("release version does not match the requested candidate");
         _ -> Ok(
             Identity(

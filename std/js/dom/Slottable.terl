@@ -12,10 +12,12 @@
  */
 module std.js.Dom.Slottable.
 
-pub opaque type Slottable.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/assignedSlot)
- */
-@compiler.intrinsic
-pub (receiver: Slottable) assigned_slot(): std.core.Option[std.js.Dom.HTMLSlotElement].
+pub opaque type Slottable {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/assignedSlot)
+         */
+        @compiler.intrinsic
+        pub assigned_slot(): std.core.Option[std.js.Dom.HTMLSlotElement].
+    }
+}.

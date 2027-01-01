@@ -1,11 +1,8 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.LabelTable.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
-import vm.backend.linux.ChildProcess.
-import vm.backend.linux.Process.
+import vm.backend.amd64.{LabelTable, Storage, Value}.
+import vm.backend.linux.{ChildProcess, Process}.
 import vm.executable.CoveragePlan.
 import vm.runtime.RuntimeValue.{StringValue}.
 
@@ -28,7 +25,7 @@ pub slots(items: List[{{Int, Int}, String}], table: LabelTable, index: Int): Lab
  * becomes a value in the guest. The kernel drops it on process exit.
  */
 pub prepare(out: Assembler, size: Int): Assembler ->
-    when { true <- size > 0 } else { _ -> out };
+    when { true <- size > 0 } else { out };
     let mapped = ChildProcess.shared(out, size);
     mapped.emit([0x49, 0x89, 0x84, 0x24]).emit(little(Storage.mapped(out), 4)).
 

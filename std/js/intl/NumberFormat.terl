@@ -16,13 +16,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Intl.NumberFormat.
 
-pub opaque type NumberFormat.
+pub opaque type NumberFormat {
+    impl {
+        @compiler.intrinsic
+        pub format(value: JsNumber): JsString.
 
-@compiler.intrinsic
-pub (receiver: NumberFormat) format(value: JsNumber): JsString.
-
-@compiler.intrinsic
-pub (receiver: NumberFormat) resolved_options(): ResolvedNumberFormatOptions.
+        @compiler.intrinsic
+        pub resolved_options(): ResolvedNumberFormatOptions.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

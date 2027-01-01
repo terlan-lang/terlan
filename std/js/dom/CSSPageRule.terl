@@ -17,20 +17,22 @@ module std.js.Dom.CSSPageRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSPageRule)
  */
-pub opaque type CSSPageRule.
+pub opaque type CSSPageRule {
+    impl {
+        /**
+         * The **`selectorText`** property of the CSSPageRule interface gets and sets the selectors associated with the `CSSPageRule`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSPageRule/selectorText)
+         */
+        @compiler.intrinsic
+        pub selector_text(): std.js.String.JsString.
 
-/**
- * The **`selectorText`** property of the CSSPageRule interface gets and sets the selectors associated with the `CSSPageRule`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSPageRule/selectorText)
- */
-@compiler.intrinsic
-pub (receiver: CSSPageRule) selector_text(): std.js.String.JsString.
-
-/**
- * The **`style`** read-only property of the CSSPageRule interface returns a CSSPageDescriptors object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSPageRule/style)
- */
-@compiler.intrinsic
-pub (receiver: CSSPageRule) style(): std.js.Dom.CSSStyleDeclaration.
+        /**
+         * The **`style`** read-only property of the CSSPageRule interface returns a CSSPageDescriptors object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSPageRule/style)
+         */
+        @compiler.intrinsic
+        pub style(): std.js.Dom.CSSStyleDeclaration.
+    }
+}.

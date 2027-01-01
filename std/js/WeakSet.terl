@@ -12,23 +12,25 @@
  */
 module std.js.WeakSet.
 
-pub opaque type WeakSet[T].
+pub opaque type WeakSet[T] {
+    impl {
+        /**
+         * Appends a new value to the end of the WeakSet.
+         */
+        @compiler.intrinsic
+        pub add(value: T): WeakSet[T].
 
-/**
- * Appends a new value to the end of the WeakSet.
- */
-@compiler.intrinsic
-pub (receiver: WeakSet[T]) add(value: T): WeakSet[T].
+        /**
+         * Removes the specified element from the WeakSet.
+         * @returns Returns true if the element existed and has been removed, or false if the element does not exist.
+         */
+        @compiler.intrinsic
+        pub delete(value: T): Bool.
 
-/**
- * Removes the specified element from the WeakSet.
- * @returns Returns true if the element existed and has been removed, or false if the element does not exist.
- */
-@compiler.intrinsic
-pub (receiver: WeakSet[T]) delete(value: T): Bool.
-
-/**
- * @returns a boolean indicating whether a value exists in the WeakSet or not.
- */
-@compiler.intrinsic
-pub (receiver: WeakSet[T]) has(value: T): Bool.
+        /**
+         * @returns a boolean indicating whether a value exists in the WeakSet or not.
+         */
+        @compiler.intrinsic
+        pub has(value: T): Bool.
+    }
+}.

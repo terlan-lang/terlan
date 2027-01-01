@@ -26,7 +26,6 @@ const MAP_LENGTH: u8 = 14;
 const MAP_GET_OPTION: u8 = 15;
 const MAP_PUT: u8 = 16;
 const MAP_REMOVE: u8 = 17;
-const MAP_CLEAR: u8 = 18;
 const MAP_TAKE: u8 = 19;
 const MAP_ITERATOR: u8 = 20;
 const MAP_FROM_ENTRY_LIST: u8 = 21;
@@ -34,8 +33,7 @@ const ITERATOR_NEXT: u8 = 22;
 const LIST_GET: u8 = 23;
 const LIST_APPEND: u8 = 24;
 const LIST_CONCAT: u8 = 25;
-const LIST_SUBTRACT: u8 = 26;
-const LIST_CLEAR: u8 = 27;
+// Tags 26 and 27 are retired.
 const SET_FROM_LIST: u8 = 28;
 const SET_CONTAINS: u8 = 29;
 const SET_EMPTY: u8 = 30;
@@ -43,7 +41,6 @@ const SET_IS_EMPTY: u8 = 31;
 const SET_LENGTH: u8 = 32;
 const SET_ADD: u8 = 33;
 const SET_REMOVE: u8 = 34;
-const SET_CLEAR: u8 = 35;
 const SET_ITERATOR: u8 = 36;
 const OPERATION_BYTES: usize = HEADER_BYTES + 16;
 const OPTION_OPERATION_BYTES: usize = HEADER_BYTES + 32;
@@ -71,16 +68,6 @@ pub fn encode_list_append_operation(semantic: SemanticTypeId) -> Vec<u8> {
 /// Encodes persistent concatenation of two lists with the same schema.
 pub fn encode_list_concat_operation(semantic: SemanticTypeId) -> Vec<u8> {
     operation(LIST_CONCAT, semantic)
-}
-
-/// Encodes structural subtraction of one list from another.
-pub fn encode_list_subtract_operation(semantic: SemanticTypeId) -> Vec<u8> {
-    operation(LIST_SUBTRACT, semantic)
-}
-
-/// Encodes replacement of a checked list by an empty list of the same schema.
-pub fn encode_list_clear_operation(semantic: SemanticTypeId) -> Vec<u8> {
-    operation(LIST_CLEAR, semantic)
 }
 
 /// Encodes construction of the identified map from alternating key/value words.
@@ -172,11 +159,6 @@ pub fn encode_map_remove_operation(semantic: SemanticTypeId) -> Vec<u8> {
     operation(MAP_REMOVE, semantic)
 }
 
-/// Encodes removal of every entry from the identified map.
-pub fn encode_map_clear_operation(semantic: SemanticTypeId) -> Vec<u8> {
-    operation(MAP_CLEAR, semantic)
-}
-
 /// Encodes atomic lookup-and-removal with explicit option and result layouts.
 pub fn encode_map_take_operation(
     map_semantic: SemanticTypeId,
@@ -257,11 +239,6 @@ pub fn encode_set_remove_operation(semantic: SemanticTypeId) -> Vec<u8> {
     operation(SET_REMOVE, semantic)
 }
 
-/// Encodes replacement of a checked set by an empty set of the same schema.
-pub fn encode_set_clear_operation(semantic: SemanticTypeId) -> Vec<u8> {
-    operation(SET_CLEAR, semantic)
-}
-
 /// Encodes deterministic set iteration into a managed list.
 pub fn encode_set_iterator_operation(
     set_semantic: SemanticTypeId,
@@ -280,14 +257,11 @@ pub(super) fn collection_operation_result_is_reference(encoded: &[u8]) -> bool {
                     | LIST_PREPEND
                     | LIST_APPEND
                     | LIST_CONCAT
-                    | LIST_SUBTRACT
-                    | LIST_CLEAR
                     | MAP_FROM_ENTRIES
                     | MAP_EMPTY
                     | MAP_GET_OPTION
                     | MAP_PUT
                     | MAP_REMOVE
-                    | MAP_CLEAR
                     | MAP_TAKE
                     | MAP_ITERATOR
                     | MAP_FROM_ENTRY_LIST
@@ -296,7 +270,6 @@ pub(super) fn collection_operation_result_is_reference(encoded: &[u8]) -> bool {
                     | SET_EMPTY
                     | SET_ADD
                     | SET_REMOVE
-                    | SET_CLEAR
                     | SET_ITERATOR
             )
         )
@@ -362,40 +335,6 @@ pub(super) fn execute_collection_operation(
                 reference_word(*right)?.cast(),
             )
             .map(TvmRef::encoded_abi_word)
-        }
-        LIST_SUBTRACT => {
-            let [left, right] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            let descriptor = collection
-                .list_descriptor()
-                .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            heap.list_subtract(
-                descriptor,
-                reference_word(*left)?.cast(),
-                reference_word(*right)?.cast(),
-                |heap, left, right| {
-                    super::equality::managed_field_values_equal(
-                        heap,
-                        layouts,
-                        descriptor.element_type(),
-                        left,
-                        right,
-                    )
-                },
-            )
-            .map(TvmRef::encoded_abi_word)
-        }
-        LIST_CLEAR => {
-            let [list] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            let descriptor = collection
-                .list_descriptor()
-                .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            heap.list_length(descriptor, reference_word(*list)?.cast())?;
-            heap.list_from_elements(descriptor, &[])
-                .map(TvmRef::encoded_abi_word)
         }
         MAP_FROM_ENTRIES => {
             if !words.len().is_multiple_of(2) {
@@ -599,16 +538,6 @@ pub(super) fn execute_collection_operation(
             )
             .map(TvmRef::encoded_abi_word)
         }
-        MAP_CLEAR => {
-            let [map] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            let descriptor = collection
-                .map_descriptor()
-                .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            heap.map_clear(descriptor, reference_word(*map)?.cast())
-                .map(TvmRef::encoded_abi_word)
-        }
         MAP_TAKE => {
             let [map, key] = words else {
                 return Err(ManagedMemoryError::InvalidAggregateArity);
@@ -802,16 +731,6 @@ pub(super) fn execute_collection_operation(
                 )?
             };
             Ok(updated.encoded_abi_word())
-        }
-        SET_CLEAR => {
-            let [set] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            let descriptor = collection
-                .set_descriptor()
-                .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            heap.set_clear(descriptor, reference_word(*set)?.cast())
-                .map(TvmRef::encoded_abi_word)
         }
         SET_ITERATOR => {
             let [set] = words else {

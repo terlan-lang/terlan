@@ -5,6 +5,7 @@ import frontend.linking.Scopes.{Scope}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.typing.Calls.{Table}.
 import frontend.typing.MailboxPlan.{MailboxEdges}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
@@ -24,23 +25,33 @@ pub struct LinkedLibrary {
     mail: Option[MailboxEdges] = None,
     generated: Option[Map[Int, List[Node]]] = None,
     layouts: Map[{Int, Int}, Layout] = Map[{Int, Int}, Layout](),
+
+    impl {
+        /**
+         * The caller may define layouts of its own. Copy only library entries,
+         * whose field origins and type applications still have the same slots.
+         */
+        pub with_layouts(entries: Iterator[{{Int, Int}, Layout}]): LinkedLibrary ->
+            LinkedLibrary {
+                start, outgoing, scopes, calls, mail, generated,
+                layouts: selected_layouts(entries, start, layouts),
+            }.
+    }
 }.
 
-/**
- * The caller may define layouts of its own. Copy only library entries,
- * whose field origins and type applications still have the same slots.
- */
-pub (library: LinkedLibrary) with_layouts(entries: Iterator[{{Int, Int}, Layout}]): LinkedLibrary ->
+selected_layouts(
+    entries: Iterator[{{Int, Int}, Layout}],
+    start: Int,
+    selected: Map[{Int, Int}, Layout],
+): Map[{Int, Int}, Layout] ->
     case entries.next() {
-        None -> library;
-        Some({value: {{module_id, record}, layout}, next}) ->
-            let selected = library.layouts;
+        None -> selected;
+        Some(Step({{module_id, record}, layout}, next)) ->
             let _slot = if {
-                module_id >= library.start -> selected.put({module_id, record}, layout);
+                module_id >= start -> selected.put({module_id, record}, layout);
                 _ -> Unit
             };
-            let updated = library {layouts: selected};
-            updated.with_layouts(next)
+            selected_layouts(next, start, selected)
     }.
 
 /**
@@ -67,7 +78,7 @@ pub additions(raw: List[Source], prepared: List[Source], index: Int, saved: Map[
             let start = before.doc.tree.nodes.length();
             let nodes = after.doc.tree.nodes;
             when {
-                true <- before.path == after.path and before.doc.text == after.doc.text;
+                true <- before.same_origin(after) and before.doc.text == after.doc.text;
                 true <- after.doc.tree.redirects.is_empty() and start <= nodes.length();
                 true <- if {
                     start == nodes.length() -> before.doc.tree.nodes == nodes;

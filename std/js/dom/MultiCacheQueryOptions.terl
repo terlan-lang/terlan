@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MultiCacheQueryOptions.
 
-pub opaque type MultiCacheQueryOptions.
-
-@compiler.intrinsic
-pub (receiver: MultiCacheQueryOptions) cache_name(): std.core.Option[std.js.String.JsString].
+pub opaque type MultiCacheQueryOptions {
+    impl {
+        @compiler.intrinsic
+        pub cache_name(): std.core.Option[std.js.String.JsString].
+    }
+}.

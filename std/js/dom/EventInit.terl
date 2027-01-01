@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.EventInit.
 
-pub opaque type EventInit.
+pub opaque type EventInit {
+    impl {
+        @compiler.intrinsic
+        pub bubbles(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: EventInit) bubbles(): Option[Bool].
+        @compiler.intrinsic
+        pub cancelable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: EventInit) cancelable(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: EventInit) composed(): Option[Bool].
+        @compiler.intrinsic
+        pub composed(): Option[Bool].
+    }
+}.

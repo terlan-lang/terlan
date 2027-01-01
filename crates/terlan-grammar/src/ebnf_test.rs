@@ -1,5 +1,4 @@
 use super::*;
-use serde::{Deserialize, Serialize};
 
 /// Verifies that basic EBNF rules parse into a contract.
 #[test]
@@ -82,23 +81,6 @@ fn compiles_ebnf_to_spanned_contract() {
     ));
 }
 
-/// Verifies the canonical grammar contract summary remains stable.
-#[test]
-fn canonical_terlan_ebnf_contract_matches_golden_summary() {
-    let output = compile_ebnf_contract(include_str!(
-        "../../../docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"
-    ))
-    .expect("compile canonical Terlan EBNF contract");
-
-    let actual = ContractSummary::from_contract(&output);
-    let expected = serde_json::from_str::<ContractSummary>(include_str!(
-        "../../../docs/grammar/fixtures/contract/terlan_syntax_spec_contract_summary.json"
-    ))
-    .expect("parse golden contract summary");
-
-    assert_eq!(actual, expected);
-}
-
 /// Verifies EBNF contracts serialize to JSON.
 #[test]
 fn compiles_ebnf_to_json() {
@@ -149,113 +131,4 @@ fn reports_missing_rule_dot() {
         panic!("expected parse error");
     };
     assert_eq!(message, "expected '.' after EBNF rule");
-}
-
-/// Stable summary fixture for canonical EBNF contract tests.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct ContractSummary {
-    format_version: u32,
-    entry_rule: String,
-    rule_count: usize,
-    key_rules: Vec<RuleSummary>,
-}
-
-/// Stable per-rule summary fixture for canonical EBNF contract tests.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct RuleSummary {
-    name: String,
-    id: String,
-    expr_id: String,
-    kind: String,
-}
-
-impl ContractSummary {
-    /// Builds a stable summary from a full grammar contract.
-    ///
-    /// Inputs:
-    /// - `contract`: compiled grammar contract.
-    ///
-    /// Output:
-    /// - Compact summary containing selected key rules.
-    ///
-    /// Transformation:
-    /// - Extracts deterministic metadata for the rules that protect the
-    ///   public syntax contract.
-    fn from_contract(contract: &EbnfGrammarContract) -> Self {
-        let key_rules = [
-            Rule::SyntaxSpec,
-            Rule::Declaration,
-            Rule::DeclarationCore,
-            Rule::Annotation,
-            Rule::AnnotationBlock,
-            Rule::AnnotationItem,
-            Rule::AnnotationEntry,
-            Rule::AnnotationValue,
-            Rule::AnnotationSchemaDecl,
-            Rule::ShapeDecl,
-            Rule::StructuralParameterPattern,
-            Rule::Expr,
-            Rule::OrExpr,
-            Rule::AndExpr,
-            Rule::PostfixExpr,
-            Rule::PrimaryExpr,
-            Rule::Pattern,
-            Rule::ListPattern,
-            Rule::FunCallSuffix,
-            Rule::FieldSuffix,
-            Rule::RawMacroExpr,
-            Rule::ConfigDecl,
-            Rule::MetadataBlock,
-            Rule::TypeRef,
-        ]
-        .into_iter()
-        .map(|name| {
-            let rule = contract
-                .rule(name)
-                .unwrap_or_else(|| panic!("missing rule {name}"));
-            RuleSummary {
-                name: rule.name.to_string(),
-                id: rule.id.clone(),
-                expr_id: rule.expr.id.clone(),
-                kind: expr_kind_name(&rule.expr).to_string(),
-            }
-        })
-        .collect();
-
-        Self {
-            format_version: contract.format_version,
-            entry_rule: contract
-                .entry_rule
-                .clone()
-                .expect("canonical grammar has entry rule")
-                .to_string(),
-            rule_count: contract.rules.len(),
-            key_rules,
-        }
-    }
-}
-
-/// Returns the stable fixture name for an expression kind.
-///
-/// Inputs:
-/// - `expr`: grammar expression to classify.
-///
-/// Output:
-/// - Snake-case kind name used in contract summaries.
-///
-/// Transformation:
-/// - Maps enum variants to their serialized fixture spelling.
-fn expr_kind_name(expr: &EbnfGrammarExpr) -> &'static str {
-    match &expr.kind {
-        EbnfGrammarExprKind::Nonterminal { .. } => "nonterminal",
-        EbnfGrammarExprKind::Terminal { .. } => "terminal",
-        EbnfGrammarExprKind::CharacterClass { .. } => "character_class",
-        EbnfGrammarExprKind::Special { .. } => "special",
-        EbnfGrammarExprKind::Sequence { .. } => "sequence",
-        EbnfGrammarExprKind::Alternation { .. } => "alternation",
-        EbnfGrammarExprKind::Optional { .. } => "optional",
-        EbnfGrammarExprKind::Repetition { .. } => "repetition",
-        EbnfGrammarExprKind::Group { .. } => "group",
-        EbnfGrammarExprKind::OneOrMore { .. } => "one_or_more",
-    }
 }

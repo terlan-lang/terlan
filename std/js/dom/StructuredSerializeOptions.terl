@@ -12,7 +12,9 @@
  */
 module std.js.Dom.StructuredSerializeOptions.
 
-pub opaque type StructuredSerializeOptions.
-
-@compiler.intrinsic
-pub (receiver: StructuredSerializeOptions) transfer(): std.core.Option[std.js.Array[std.js.Dom.Transferable]].
+pub opaque type StructuredSerializeOptions {
+    impl {
+        @compiler.intrinsic
+        pub transfer(): std.core.Option[std.js.Array[std.js.Dom.Transferable]].
+    }
+}.

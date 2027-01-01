@@ -14,13 +14,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AudioDecoderConfig.
 
-pub opaque type AudioDecoderConfig.
+pub opaque type AudioDecoderConfig {
+    impl {
+        @compiler.intrinsic
+        pub codec(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: AudioDecoderConfig) codec(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub number_of_channels(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioDecoderConfig) number_of_channels(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: AudioDecoderConfig) sample_rate(): JsNumber.
+        @compiler.intrinsic
+        pub sample_rate(): JsNumber.
+    }
+}.

@@ -1,14 +1,19 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{Images, compare, from_text, replay}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.executable.Program.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
-/** Exercise the lowering rule independently of the standard Result owners. */
+/**
+ * Exercise the lowering rule independently of the standard Result owners.
+ */
 module frontend.runtime.RefutableBindingTest.
 
 compile(binding: String, result: String, entry: String): Result[Program, Failure] ->
@@ -17,8 +22,38 @@ compile(binding: String, result: String, entry: String): Result[Program, Failure
     when {
         Ok(source) <- read("app/Main.terl", types + body + "pub main(): Bool -> " + entry + ".", defaults());
         Ok(package) <- assemble([source])
-    } else { Err(issue) -> Err(issue) };
+    } else { Err(issue) };
     lower_package(package, Mode.RUN).
+
+@test
+pub fallback_resolves_an_imported_value_with_an_inferred_type(): Bool ->
+    let provider = "module lib.Defaults. value():Int -> 3. pub const limit = value().";
+    let header = "import lib.Defaults.{limit}. module app.Main. ";
+    let body = "choose(ok:Bool):Int -> when { true <- ok } else { limit }; 9. ";
+    let entry = "pub main():Bool -> choose(false) == 3 and choose(true) == 9.";
+    when {
+        Ok(source) <- read("lib/Defaults.terl", provider, defaults());
+        Ok(client) <- read("app/Main.terl", header + body + entry, defaults());
+        Ok(package) <- assemble([client, source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+template_program(): Stage[Option[Images]] ->
+    let header = "module app.Main. template Label {name:String} -> text {" + "$" + "{name}}. ";
+    let body = "choose(name:String, ok:Bool):String -> when { true <- ok } else { name }; \"changed\". ";
+    let entry = "pub main():Bool -> Label(choose(\"keep\", false)) == \"keep\" and Label(choose(\"keep\", true)) == \"changed\".";
+    from_text("app/Main.terl", header + body + entry, "fallback").
+
+@test
+pub template_argument_retains_the_fallback_type_after_replay(): Bool ->
+    verify(template_program(), (input) ->
+        when {
+            Some(images) <- input;
+            Some(done) <- compare(images.program, images.copy)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
 
 @test
 pub propagate_the_original_union_member_and_skip_the_continuation(): Bool ->

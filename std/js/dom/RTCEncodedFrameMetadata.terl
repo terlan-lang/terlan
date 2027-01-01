@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.RTCEncodedFrameMetadata.
 
-pub opaque type RTCEncodedFrameMetadata.
+pub opaque type RTCEncodedFrameMetadata {
+    impl {
+        @compiler.intrinsic
+        pub contributing_sources(): Option[std.js.Array[JsNumber]].
 
-@compiler.intrinsic
-pub (receiver: RTCEncodedFrameMetadata) contributing_sources(): Option[std.js.Array[JsNumber]].
+        @compiler.intrinsic
+        pub mime_type(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCEncodedFrameMetadata) mime_type(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub payload_type(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCEncodedFrameMetadata) payload_type(): Option[JsNumber].
+        @compiler.intrinsic
+        pub rtp_timestamp(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCEncodedFrameMetadata) rtp_timestamp(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCEncodedFrameMetadata) synchronization_source(): Option[JsNumber].
+        @compiler.intrinsic
+        pub synchronization_source(): Option[JsNumber].
+    }
+}.

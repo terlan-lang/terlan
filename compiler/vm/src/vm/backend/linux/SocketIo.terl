@@ -1,0 +1,366 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.
+import vm.backend.linux.ChildPipe.
+import vm.executable.Primitive.
+
+/**
+ * Nonblocking Linux IPv4 sockets. Reuse the actor-owned channel registry
+ * and its cancellation hook. Kind 3 is a listener and kind 4 a stream.
+ * The descriptor and scratch buffer stay in the private mapping.
+ */
+module vm.backend.linux.SocketIo.
+
+pub request(out: Assembler, operation: Primitive): Option[Assembler] ->
+    let code = case operation {
+        Primitive.TCP_LISTEN -> 1;
+        Primitive.TCP_CONNECT -> 2;
+        Primitive.TCP_PORT -> 3;
+        Primitive.TCP_ACCEPT -> 4;
+        Primitive.TCP_CONNECTED -> 5;
+        Primitive.TCP_WRITE -> 6;
+        Primitive.TCP_READ -> 7;
+        Primitive.TCP_CLOSE -> 8;
+        _ -> 0
+    };
+    when { true <- code > 0 } else { _ -> None };
+    // Match the channel supervisor's three tagged argument slots.
+    let frame = case Primitive.socket_arity(operation) {
+        1 -> out.emit([0x6a, 0, 0x6a, 0, 0x6a, 0, 0x6a, 0]);
+        2 -> out.emit([0x6a, 0, 0x6a, 0]);
+        _ -> out
+    };
+    let entry = {-246, 1};
+    let resume = {-246, 0};
+    let call = frame.emit([0x41, 0xb9, code, 0, 0, 0]).branch([0xe8], entry);
+    let returned = if {
+        out.defined(entry) -> call;
+        _ ->
+            let start = ChildPipe.install(call.branch([0xe9], resume));
+            outcomes(stream(listening(opening(dispatch(start))))).label(resume)
+    };
+    if {
+        operation == Primitive.TCP_READ -> ChildPipe.event(returned);
+        _ -> Some(returned.emit([0x31, 0xd2, 0x48, 0x83, 0xc4, 48]))
+    }.
+
+dispatch(out: Assembler): Assembler ->
+    let to_entry = {-246, 1};
+    let to_bad_type = {-2, 73};
+    let to_tag = {-246, 2};
+    let to_opening = {-246, 7};
+    let to_search = {-246, 3};
+    let to_failed = {-246, 23};
+    let to_found = {-246, 4};
+    let to_closing = {-246, 6};
+    let to_stream = {-246, 5};
+    let to_port = {-246, 12};
+    let to_accept = {-246, 13};
+    let to_connected = {-246, 17};
+    let to_write = {-246, 18};
+    let to_read = {-246, 19};
+    let to_unlink = {-237, 31};
+    let to_returned = {-237, 11};
+    let code1 = out.label(to_entry);
+    // Match the channel return frame and check the three operand tags before I/O.
+    // push rbp | push rbx | push r14 | push r15 | mov ebp, r9d | cmp qword ptr [rsp+80],0
+    let code2 = code1.emit([0x55, 0x53, 0x41, 0x56, 0x41, 0x57, 0x44, 0x89, 0xcd, 0x48, 0x83, 0x7c, 0x24, 0x50, 0x00]);
+    let code3 = code2.branch([0x0f, 0x85], to_bad_type);
+    // cmp qword ptr [rsp+48],0
+    let code4 = code3.emit([0x48, 0x83, 0x7c, 0x24, 0x30, 0x00]);
+    let code5 = code4.branch([0x0f, 0x85], to_bad_type);
+    // xor edx,edx | cmp ebp,6
+    let code6 = code5.emit([0x31, 0xd2, 0x83, 0xfd, 0x06]);
+    let code7 = code6.branch([0x0f, 0x85], to_tag);
+    // mov edx,6
+    let code8 = code7.emit([0xba, 0x06, 0x00, 0x00, 0x00]);
+    let code9 = code8.label(to_tag);
+    // cmp qword ptr [rsp+64],rdx
+    let code10 = code9.emit([0x48, 0x39, 0x54, 0x24, 0x40]);
+    let code11 = code10.branch([0x0f, 0x85], to_bad_type);
+    // mov rax,[rsp+72] | mov r14,[rsp+56] | mov r15,[rsp+40]
+    let code12 = code11.emit([0x48, 0x8b, 0x44, 0x24, 0x48, 0x4c, 0x8b, 0x74, 0x24, 0x38, 0x4c, 0x8b, 0x7c, 0x24, 0x28]);
+    // cmp ebp,2
+    let code13 = code12.emit([0x83, 0xfd, 0x02]);
+    let code14 = code13.branch([0x0f, 0x86], to_opening);
+    // Search by monotonic serial. R10 points to the link for atomic unlink.
+    // lea r10,[r12-280]
+    let code15 = code14.emit([0x4d, 0x8d, 0x94, 0x24, 0xe8, 0xfe, 0xff, 0xff]);
+    let code16 = code15.label(to_search);
+    // mov rbx,[r10] | test rbx,rbx
+    let code17 = code16.emit([0x49, 0x8b, 0x1a, 0x48, 0x85, 0xdb]);
+    let code18 = code17.branch([0x0f, 0x84], to_failed);
+    // cmp [rbx+416],rax
+    let code19 = code18.emit([0x48, 0x39, 0x83, 0xa0, 0x01, 0x00, 0x00]);
+    let code20 = code19.branch([0x0f, 0x84], to_found);
+    // lea r10,[rbx+400]
+    let code21 = code20.emit([0x4c, 0x8d, 0x93, 0x90, 0x01, 0x00, 0x00]);
+    let code22 = code21.branch([0xe9], to_search);
+    let code23 = code22.label(to_found);
+    // mov rax,[r12-72] | cmp [rbx+408],rax
+    let code24 = code23.emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x48, 0x39, 0x83, 0x98, 0x01, 0x00, 0x00]);
+    let code25 = code24.branch([0x0f, 0x85], to_failed);
+    // movzx edx,byte ptr [rbx+496] | cmp edx,3
+    let code26 = code25.emit([0x0f, 0xb6, 0x93, 0xf0, 0x01, 0x00, 0x00, 0x83, 0xfa, 0x03]);
+    let code27 = code26.branch([0x0f, 0x82], to_failed);
+    // cmp ebp,8
+    let code28 = code27.emit([0x83, 0xfd, 0x08]);
+    let code29 = code28.branch([0x0f, 0x84], to_closing);
+    // mov edi,[rbx] | cmp edx,3
+    let code30 = code29.emit([0x8b, 0x3b, 0x83, 0xfa, 0x03]);
+    let code31 = code30.branch([0x0f, 0x85], to_stream);
+    // cmp ebp,3
+    let code32 = code31.emit([0x83, 0xfd, 0x03]);
+    let code33 = code32.branch([0x0f, 0x84], to_port);
+    // cmp ebp,4
+    let code34 = code33.emit([0x83, 0xfd, 0x04]);
+    let code35 = code34.branch([0x0f, 0x84], to_accept);
+    let code36 = code35.branch([0xe9], to_failed);
+    let code37 = code36.label(to_stream);
+    // cmp ebp,5
+    let code38 = code37.emit([0x83, 0xfd, 0x05]);
+    let code39 = code38.branch([0x0f, 0x84], to_connected);
+    // cmp ebp,6
+    let code40 = code39.emit([0x83, 0xfd, 0x06]);
+    let code41 = code40.branch([0x0f, 0x84], to_write);
+    // cmp ebp,7
+    let code42 = code41.emit([0x83, 0xfd, 0x07]);
+    let code43 = code42.branch([0x0f, 0x84], to_read);
+    let code44 = code43.branch([0xe9], to_failed);
+    let code45 = code44.label(to_closing);
+    let code46 = code45.branch([0xe8], to_unlink);
+    // xor eax,eax
+    let code47 = code46.emit([0x31, 0xc0]);
+    let code48 = code47.branch([0xe9], to_returned);
+    code48.
+
+opening(out: Assembler): Assembler ->
+    let to_opening = {-246, 7};
+    let to_failed = {-246, 23};
+    let to_backlog = {-246, 8};
+    let to_address = {-246, 9};
+    let to_no_socket = {-246, 10};
+    let to_connect = {-246, 11};
+    let to_discard = {-246, 16};
+    let to_register_fd = {-246, 15};
+    let to_publish_stream = {-246, 14};
+    let code1 = out.label(to_opening);
+    // The registry limit applies to every new listener, stream and accepted peer.
+    // cmp qword ptr [r12-304],64
+    let code2 = code1.emit([0x49, 0x83, 0xbc, 0x24, 0xd0, 0xfe, 0xff, 0xff, 0x40]);
+    let code3 = code2.branch([0x0f, 0x83], to_failed);
+    // mov edx,eax | cmp rax,rdx
+    let code4 = code3.emit([0x89, 0xc2, 0x48, 0x39, 0xd0]);
+    let code5 = code4.branch([0x0f, 0x85], to_failed);
+    // cmp r14,65535
+    let code6 = code5.emit([0x49, 0x81, 0xfe, 0xff, 0xff, 0x00, 0x00]);
+    let code7 = code6.branch([0x0f, 0x87], to_failed);
+    // cmp ebp,1
+    let code8 = code7.emit([0x83, 0xfd, 0x01]);
+    let code9 = code8.branch([0x0f, 0x84], to_backlog);
+    // test r14,r14
+    let code10 = code9.emit([0x4d, 0x85, 0xf6]);
+    let code11 = code10.branch([0x0f, 0x84], to_failed);
+    let code12 = code11.branch([0xe9], to_address);
+    let code13 = code12.label(to_backlog);
+    // test r15,r15
+    let code14 = code13.emit([0x4d, 0x85, 0xff]);
+    let code15 = code14.branch([0x0f, 0x8e], to_failed);
+    // cmp r15,2147483647
+    let code16 = code15.emit([0x49, 0x81, 0xff, 0xff, 0xff, 0xff, 0x7f]);
+    let code17 = code16.branch([0x0f, 0x87], to_failed);
+    let code18 = code17.label(to_address);
+    // Construct sockaddr_in in network byte order. No user pointer reaches the kernel.
+    // bswap edx | shl rdx,32 | movzx eax,r14w | xchg al,ah | shl eax,16
+    let code19 = code18.emit([0x0f, 0xca, 0x48, 0xc1, 0xe2, 0x20, 0x41, 0x0f, 0xb7, 0xc6, 0x86, 0xe0, 0xc1, 0xe0, 0x10]);
+    // or eax,2 | or rdx,rax | push 0 | push rdx
+    let code20 = code19.emit([0x83, 0xc8, 0x02, 0x48, 0x09, 0xc2, 0x6a, 0x00, 0x52]);
+    // socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)
+    // mov edi,2 | mov esi,0x80801 | xor edx,edx
+    let code21 = code20.emit([0xbf, 0x02, 0x00, 0x00, 0x00, 0xbe, 0x01, 0x08, 0x08, 0x00, 0x31, 0xd2]);
+    // mov eax,41 | syscall | test rax,rax
+    let code22 = code21.emit([0xb8, 0x29, 0x00, 0x00, 0x00, 0x0f, 0x05, 0x48, 0x85, 0xc0]);
+    let code23 = code22.branch([0x0f, 0x88], to_no_socket);
+    // mov r14,rax | mov edi,eax | mov rsi,rsp | mov edx,16
+    let code24 = code23.emit([0x49, 0x89, 0xc6, 0x89, 0xc7, 0x48, 0x89, 0xe6, 0xba, 0x10, 0x00, 0x00, 0x00]);
+    // cmp ebp,1
+    let code25 = code24.emit([0x83, 0xfd, 0x01]);
+    let code26 = code25.branch([0x0f, 0x85], to_connect);
+    // mov eax,49 | syscall | add rsp,16 | test rax,rax
+    let code27 = code26.emit([0xb8, 0x31, 0x00, 0x00, 0x00, 0x0f, 0x05, 0x48, 0x83, 0xc4, 0x10, 0x48, 0x85, 0xc0]);
+    let code28 = code27.branch([0x0f, 0x88], to_discard);
+    // mov edi,r14d | mov esi,r15d | mov eax,50 | syscall
+    let code29 = code28.emit([0x44, 0x89, 0xf7, 0x44, 0x89, 0xfe, 0xb8, 0x32, 0x00, 0x00, 0x00, 0x0f, 0x05]);
+    // test rax,rax
+    let code30 = code29.emit([0x48, 0x85, 0xc0]);
+    let code31 = code30.branch([0x0f, 0x88], to_discard);
+    // mov ebp,3
+    let code32 = code31.emit([0xbd, 0x03, 0x00, 0x00, 0x00]);
+    let code33 = code32.branch([0xe9], to_register_fd);
+    let code34 = code33.label(to_no_socket);
+    // add rsp,16
+    let code35 = code34.emit([0x48, 0x83, 0xc4, 0x10]);
+    let code36 = code35.branch([0xe9], to_failed);
+    let code37 = code36.label(to_connect);
+    // An in-progress connection stays registered until poll completes or the owner exits.
+    // mov eax,42 | syscall | add rsp,16 | cmp rax,-115
+    let code38 = code37.emit([0xb8, 0x2a, 0x00, 0x00, 0x00, 0x0f, 0x05, 0x48, 0x83, 0xc4, 0x10, 0x48, 0x83, 0xf8, 0x8d]);
+    let code39 = code38.branch([0x0f, 0x84], to_publish_stream);
+    // test rax,rax
+    let code40 = code39.emit([0x48, 0x85, 0xc0]);
+    let code41 = code40.branch([0x0f, 0x88], to_discard);
+    let code42 = code41.branch([0xe9], to_publish_stream);
+    code42.
+
+listening(out: Assembler): Assembler ->
+    let to_port = {-246, 12};
+    let to_failed = {-246, 23};
+    let to_returned = {-237, 11};
+    let to_accept = {-246, 13};
+    let to_retry = {-246, 20};
+    let to_publish_stream = {-246, 14};
+    let to_register_fd = {-246, 15};
+    let to_allocate = {-221, 29};
+    let to_discard = {-246, 16};
+    let to_publish = {-237, 4};
+    let code1 = out.label(to_port);
+    // getsockname(fd, address, length)
+    // sub rsp,24 | mov qword ptr [rsp+16],16
+    let code2 = code1.emit([0x48, 0x83, 0xec, 0x18, 0x48, 0xc7, 0x44, 0x24, 0x10, 0x10, 0x00, 0x00, 0x00]);
+    // mov rsi,rsp | lea rdx,[rsp+16] | mov eax,51 | syscall
+    let code3 = code2.emit([0x48, 0x89, 0xe6, 0x48, 0x8d, 0x54, 0x24, 0x10, 0xb8, 0x33, 0x00, 0x00, 0x00, 0x0f, 0x05]);
+    // movzx edx,word ptr [rsp+2] | add rsp,24 | test rax,rax
+    let code4 = code3.emit([0x0f, 0xb7, 0x54, 0x24, 0x02, 0x48, 0x83, 0xc4, 0x18, 0x48, 0x85, 0xc0]);
+    let code5 = code4.branch([0x0f, 0x88], to_failed);
+    // mov eax,edx | xchg al,ah
+    let code6 = code5.emit([0x89, 0xd0, 0x86, 0xe0]);
+    let code7 = code6.branch([0xe9], to_returned);
+    let code8 = code7.label(to_accept);
+    // cmp qword ptr [r12-304],64
+    let code9 = code8.emit([0x49, 0x83, 0xbc, 0x24, 0xd0, 0xfe, 0xff, 0xff, 0x40]);
+    let code10 = code9.branch([0x0f, 0x83], to_failed);
+    // xor esi,esi | xor edx,edx | mov r10d,0x80800 | mov eax,288
+    let code11 = code10.emit([0x31, 0xf6, 0x31, 0xd2, 0x41, 0xba, 0x00, 0x08, 0x08, 0x00, 0xb8, 0x20, 0x01, 0x00, 0x00]);
+    // syscall | test rax,rax
+    let code12 = code11.emit([0x0f, 0x05, 0x48, 0x85, 0xc0]);
+    let code13 = code12.branch([0x0f, 0x88], to_retry);
+    // mov r14,rax
+    let code14 = code13.emit([0x49, 0x89, 0xc6]);
+    let code15 = code14.label(to_publish_stream);
+    // mov ebp,4
+    let code16 = code15.emit([0xbd, 0x04, 0x00, 0x00, 0x00]);
+    let code17 = code16.label(to_register_fd);
+    // Allocate a private row with room for one bounded chunk. Publish only after success.
+    // mov esi,66048
+    let code18 = code17.emit([0xbe, 0x00, 0x02, 0x01, 0x00]);
+    let code19 = code18.branch([0xe8], to_allocate);
+    // test rax,rax
+    let code20 = code19.emit([0x48, 0x85, 0xc0]);
+    let code21 = code20.branch([0x0f, 0x88], to_discard);
+    // mov rbx,rax | mov [rbx],r14d | mov [rbx+496],bpl
+    let code22 = code21.emit([0x48, 0x89, 0xc3, 0x44, 0x89, 0x33, 0x40, 0x88, 0xab, 0xf0, 0x01, 0x00, 0x00]);
+    let code23 = code22.branch([0xe9], to_publish);
+    let code24 = code23.label(to_discard);
+    // mov edi,r14d | mov eax,3 | syscall
+    let code25 = code24.emit([0x44, 0x89, 0xf7, 0xb8, 0x03, 0x00, 0x00, 0x00, 0x0f, 0x05]);
+    let code26 = code25.branch([0xe9], to_failed);
+    code26.
+
+stream(out: Assembler): Assembler ->
+    let to_connected = {-246, 17};
+    let to_retry = {-246, 20};
+    let to_pending = {-246, 21};
+    let to_failed = {-246, 23};
+    let to_returned = {-237, 11};
+    let to_write = {-246, 18};
+    let to_read = {-246, 19};
+    let to_eof = {-246, 22};
+    let to_event = {-246, 25};
+    let code1 = out.label(to_connected);
+    // poll(POLLOUT, 0). POLLERR, POLLHUP and POLLNVAL all fail the connection.
+    // push 0 | mov [rsp],edi | mov word ptr [rsp+4],4 | mov rdi,rsp
+    let code2 = code1.emit([0x6a, 0x00, 0x89, 0x3c, 0x24, 0x66, 0xc7, 0x44, 0x24, 0x04, 0x04, 0x00, 0x48, 0x89, 0xe7]);
+    // mov esi,1 | xor edx,edx | mov eax,7 | syscall
+    let code3 = code2.emit([0xbe, 0x01, 0x00, 0x00, 0x00, 0x31, 0xd2, 0xb8, 0x07, 0x00, 0x00, 0x00, 0x0f, 0x05]);
+    // movzx edx,word ptr [rsp+6] | add rsp,8 | test rax,rax
+    let code4 = code3.emit([0x0f, 0xb7, 0x54, 0x24, 0x06, 0x48, 0x83, 0xc4, 0x08, 0x48, 0x85, 0xc0]);
+    let code5 = code4.branch([0x0f, 0x88], to_retry);
+    let code6 = code5.branch([0x0f, 0x84], to_pending);
+    // test dl,0x38
+    let code7 = code6.emit([0xf6, 0xc2, 0x38]);
+    let code8 = code7.branch([0x0f, 0x85], to_failed);
+    // test dl,4
+    let code9 = code8.emit([0xf6, 0xc2, 0x04]);
+    let code10 = code9.branch([0x0f, 0x84], to_pending);
+    // mov eax,1
+    let code11 = code10.emit([0xb8, 0x01, 0x00, 0x00, 0x00]);
+    let code12 = code11.branch([0xe9], to_returned);
+    let code13 = code12.label(to_write);
+    // Check the offset against the byte length before forming a span.
+    // mov rdx,[r12+r14] | sub rdx,r15
+    let code14 = code13.emit([0x4b, 0x8b, 0x14, 0x34, 0x4c, 0x29, 0xfa]);
+    let code15 = code14.branch([0x0f, 0x82], to_failed);
+    // mov rsi,[r12+r14+8] | add rsi,r12 | add rsi,r15
+    let code16 = code15.emit([0x4b, 0x8b, 0x74, 0x34, 0x08, 0x4c, 0x01, 0xe6, 0x4c, 0x01, 0xfe]);
+    // mov r10d,0x4040 | xor r8d,r8d | xor r9d,r9d
+    let code17 = code16.emit([0x41, 0xba, 0x40, 0x40, 0x00, 0x00, 0x45, 0x31, 0xc0, 0x45, 0x31, 0xc9]);
+    // mov eax,44 | syscall | test rax,rax
+    let code18 = code17.emit([0xb8, 0x2c, 0x00, 0x00, 0x00, 0x0f, 0x05, 0x48, 0x85, 0xc0]);
+    let code19 = code18.branch([0x0f, 0x88], to_retry);
+    let code20 = code19.branch([0xe9], to_returned);
+    let code21 = code20.label(to_read);
+    // test r14,r14
+    let code22 = code21.emit([0x4d, 0x85, 0xf6]);
+    let code23 = code22.branch([0x0f, 0x8e], to_failed);
+    // cmp r14,65536
+    let code24 = code23.emit([0x49, 0x81, 0xfe, 0x00, 0x00, 0x01, 0x00]);
+    let code25 = code24.branch([0x0f, 0x87], to_failed);
+    // lea rsi,[rbx+512] | mov rdx,r14 | xor eax,eax | syscall
+    let code26 = code25.emit([0x48, 0x8d, 0xb3, 0x00, 0x02, 0x00, 0x00, 0x4c, 0x89, 0xf2, 0x31, 0xc0, 0x0f, 0x05]);
+    // test rax,rax
+    let code27 = code26.emit([0x48, 0x85, 0xc0]);
+    let code28 = code27.branch([0x0f, 0x88], to_retry);
+    let code29 = code28.branch([0x0f, 0x84], to_eof);
+    // mov rcx,rax
+    let code30 = code29.emit([0x48, 0x89, 0xc1]);
+    let code31 = code30.branch([0xe9], to_event);
+    code31.
+
+outcomes(out: Assembler): Assembler ->
+    let to_retry = {-246, 20};
+    let to_pending = {-246, 21};
+    let to_failed = {-246, 23};
+    let to_empty = {-246, 24};
+    let to_eof = {-246, 22};
+    let to_returned = {-237, 11};
+    let to_event = {-246, 25};
+    let code1 = out.label(to_retry);
+    // EINTR and EAGAIN resume in Terlan under the original deadline.
+    // cmp rax,-4
+    let code2 = code1.emit([0x48, 0x83, 0xf8, 0xfc]);
+    let code3 = code2.branch([0x0f, 0x84], to_pending);
+    // cmp rax,-11
+    let code4 = code3.emit([0x48, 0x83, 0xf8, 0xf5]);
+    let code5 = code4.branch([0x0f, 0x85], to_failed);
+    let code6 = code5.label(to_pending);
+    // xor eax,eax
+    let code7 = code6.emit([0x31, 0xc0]);
+    let code8 = code7.branch([0xe9], to_empty);
+    let code9 = code8.label(to_eof);
+    // mov rax,-1
+    let code10 = code9.emit([0x48, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff]);
+    let code11 = code10.branch([0xe9], to_empty);
+    let code12 = code11.label(to_failed);
+    // mov rax,-2
+    let code13 = code12.emit([0x48, 0xc7, 0xc0, 0xfe, 0xff, 0xff, 0xff]);
+    let code14 = code13.label(to_empty);
+    // cmp ebp,7
+    let code15 = code14.emit([0x83, 0xfd, 0x07]);
+    let code16 = code15.branch([0x0f, 0x85], to_returned);
+    // xor ecx,ecx | xor esi,esi
+    let code17 = code16.emit([0x31, 0xc9, 0x31, 0xf6]);
+    let code18 = code17.label(to_event);
+    // ChildPipe.event copies the span before another operation may reuse it.
+    // mov [rsp+40],rax | mov [rsp+56],rsi | mov [rsp+72],rcx
+    let code19 = code18.emit([0x48, 0x89, 0x44, 0x24, 0x28, 0x48, 0x89, 0x74, 0x24, 0x38, 0x48, 0x89, 0x4c, 0x24, 0x48]);
+    let code20 = code19.branch([0xe9], to_returned);
+    code20.

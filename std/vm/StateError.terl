@@ -1,0 +1,15 @@
+/**
+ * Invalid state operations fail in the calling actor.
+ */
+module std.vm.StateError.
+
+pub type StateError: Int =
+    SCOPE = 1 // The namespace or key is empty.
+    | VERSION = 2 // The sequence or writer identity is invalid.
+    | POLICY = 3 // The conflict policy is unknown.
+    | OWNER = 4 // A write has no owner identity.
+    | FOREIGN = 5 // A store or snapshot belongs to another actor.
+    | MISSING = 6 // No entry exists for this key.
+    | OUTCOME = 7 // Only a rejected write has conflict details.
+    | UNAVAILABLE = 8 // The store stopped before replying.
+    | CHECKPOINT = 9. // A logical value or checkpoint exceeds its bounds.

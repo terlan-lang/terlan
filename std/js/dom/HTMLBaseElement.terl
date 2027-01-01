@@ -21,34 +21,36 @@ module std.js.Dom.HTMLBaseElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLBaseElement)
  */
-pub opaque type HTMLBaseElement.
+pub opaque type HTMLBaseElement {
+    impl {
+        /**
+         * The **`href`** property of the HTMLBaseElement interface contains a string that is the URL to use as the base for relative URLs.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLBaseElement/href)
+         */
+        @compiler.intrinsic
+        pub href(): JsString.
 
-/**
- * The **`href`** property of the HTMLBaseElement interface contains a string that is the URL to use as the base for relative URLs.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLBaseElement/href)
- */
-@compiler.intrinsic
-pub (receiver: HTMLBaseElement) href(): JsString.
+        /**
+         * The `target` property of the HTMLBaseElement interface is a string that represents the default target tab to show the resulting output for hyperlinks and form elements.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLBaseElement/target)
+         */
+        @compiler.intrinsic
+        pub target_(): JsString.
 
-/**
- * The `target` property of the HTMLBaseElement interface is a string that represents the default target tab to show the resulting output for hyperlinks and form elements.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLBaseElement/target)
- */
-@compiler.intrinsic
-pub (receiver: HTMLBaseElement) target_(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLBaseElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLBaseElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -22,66 +22,68 @@ module std.js.Dom.WebSocket.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket)
  */
-pub opaque type WebSocket.
+pub opaque type WebSocket {
+    impl {
+        /**
+         * The **`WebSocket.bufferedAmount`** read-only property returns the number of bytes of data that have been queued using calls to `send()` but not yet transmitted to the network.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/bufferedAmount)
+         */
+        @compiler.intrinsic
+        pub buffered_amount(): JsNumber.
 
-/**
- * The **`WebSocket.bufferedAmount`** read-only property returns the number of bytes of data that have been queued using calls to `send()` but not yet transmitted to the network.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/bufferedAmount)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) buffered_amount(): JsNumber.
+        /**
+         * The **`WebSocket.extensions`** read-only property returns the extensions selected by the server.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)
+         */
+        @compiler.intrinsic
+        pub extensions(): JsString.
 
-/**
- * The **`WebSocket.extensions`** read-only property returns the extensions selected by the server.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) extensions(): JsString.
+        /**
+         * The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the `protocols` parameter when creating the WebSocket object, or the empty string if no connection is established.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)
+         */
+        @compiler.intrinsic
+        pub protocol(): JsString.
 
-/**
- * The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the `protocols` parameter when creating the WebSocket object, or the empty string if no connection is established.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) protocol(): JsString.
+        /**
+         * The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)
+         */
+        @compiler.intrinsic
+        pub ready_state(): JsNumber.
 
-/**
- * The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) ready_state(): JsNumber.
+        /**
+         * The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)
+         */
+        @compiler.intrinsic
+        pub url(): JsString.
 
-/**
- * The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) url(): JsString.
+        /**
+         * The **`WebSocket.close()`** method closes the already `CLOSED`, this method does nothing.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
+         */
+        @compiler.intrinsic
+        pub close(code: Option[JsNumber], reason: Option[JsString]): Unit.
 
-/**
- * The **`WebSocket.close()`** method closes the already `CLOSED`, this method does nothing.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
- */
-@compiler.intrinsic
-pub (receiver: WebSocket) close(code: Option[JsNumber], reason: Option[JsString]): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: WebSocket) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: WebSocket) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

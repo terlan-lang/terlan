@@ -1,0 +1,93 @@
+import frontend.diagnostics.ConstructorParameter.{UnknownParameter}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{discover_parsed}.
+import frontend.packages.Discovery.{Plan}.
+import frontend.packages.Lockfile.{Locked}.
+import frontend.packages.{Checkout, GitPin, SourceRoot}.
+import frontend.syntax.Syntax.{ArgumentTypes, Limits, defaults}.
+import frontend.transfer.RootPlan.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Bytes.
+import vm.image.Writer.
+
+module frontend.transfer.RootPlanTest.
+
+/**
+ * All four roots are absent on disk. A second directory listing must
+ * fail even if the snapshot happened to contain no selected files.
+ */
+@test
+pub plan_retains_entry_boundary_and_namespace_after_transfer(): Bool ->
+    let dep = SourceRoot("missing", Some("lib"), Some(Ok(["missing/lib/Value.terl", "missing/README"])));
+    let empty = SourceRoot("no-files", None, Some(Ok([])));
+    let app = SourceRoot("local", None, Some(Ok(["local/Main.terl"])));
+    let original = Plan([empty, dep], [dep, app]);
+    let data = RootPlan.encode(Ok(original));
+    when {
+        Some(Ok(plan)) <- RootPlan.decode(data);
+        true <- original == plan;
+        Ok(files) <- discover_parsed(plan, None, defaults(),
+            (path: String, limits: Limits) -> read(path, if {
+                path == "missing/lib/Value.terl" -> "module lib.Value.";
+                _ -> "module app.Main."
+            }, limits));
+        [dependency, main] <- files.sources;
+        Err(problem) <- discover_parsed(plan, None, defaults(),
+            (path: String, limits: Limits) -> read(path, "module other.Value.", limits))
+    } else { _ -> false };
+    files.entry_start == 1 and files.scans == 2 and dependency.path == "missing/lib/Value.terl"
+        and main.path == "local/Main.terl" and problem.issue.code == DiagnosticCode.PACKAGE_NAMESPACE.
+
+@test
+pub manifest_diagnostics_preserve_utf8_ranges_and_paths(): Bool ->
+    let error = Failure("bad/terlan.toml", "xπ", 1, DiagnosticCode.MANIFEST_SYNTAX);
+    let frame = RootPlan.encode(Err(error));
+    let original = error.issue;
+    let named = original {constructor_parameter: Some(UnknownParameter("other"))};
+    let root = SourceRoot("missing-root-for-plan-transfer", None);
+    when {
+        Some(Err(issue)) <- RootPlan.decode(frame);
+        true <- RootPlan.encode(Err(error {issue: named})).length() == 0;
+        true <- RootPlan.encode(Err(error {issue: original {type_detail: Some(ArgumentTypes("Left", "Right"))}})).length() == 0;
+        true <- RootPlan.encode(Err(error {issue: original {persistent_layout: true}})).length() == 0;
+        Some(Ok(saved)) <- RootPlan.decode(RootPlan.encode(Ok(Plan([], [root]))));
+        [failed] <- saved.application;
+        Err(absent) <- failed.files();
+        None <- RootPlan.decode(frame.slice(0, frame.length() - 1));
+        None <- RootPlan.decode(frame.concat(frame))
+    } else { _ -> false };
+    issue == error and issue.issue.stop == 3 and absent.path == root.path
+        and absent.issue.code == DiagnosticCode.PACKAGE_ROOT.
+
+@test
+pub incomplete_and_foreign_root_plans_are_rejected(): Bool ->
+    let prefix = Writer().number(1).number(0).number(1).text("src");
+    let head = prefix.number(0).number(0).number(0).number(1);
+    let frame = head.text("src/App.terl").number(0).number(0).number(0).finish();
+    let app = SourceRoot("src", None, Some(Ok(["src/App.terl"])));
+    RootPlan.decode(Bytes.from_utf8("")) == None
+        and RootPlan.decode(frame) == Some(Ok(Plan([], [app])))
+        and RootPlan.decode(Bytes.from_list([2])) == None
+        and RootPlan.decode(prefix.number(2).finish()) == None
+        and RootPlan.decode(head.text("").finish()) == None
+        and RootPlan.decode(head.finish()) == None
+        and RootPlan.decode(frame.concat(frame)) == None
+        and RootPlan.decode(frame.slice(0, frame.length() - 1)) == None.
+
+@test
+pub transfer_preserves_the_locked_checkout_and_query_policy(): Bool ->
+    let revision = "0123456789abcdef0123456789abcdef01234567";
+    let pin = GitPin("db", "https://example.test/db.git", revision);
+    let entry = Locked(pin, "driver", "abcdef0123456789abcdef0123456789abcdef01");
+    let path = ".terlan/packages/git/" + revision;
+    let cache = Checkout(path, entry);
+    let dependency = SourceRoot(path + "/src", Some("driver"), Some(Ok([])), Some(cache));
+    let owner = SourceRoot("src", Some("app"), Some(Ok([])), sql_verifier = Some(pin));
+    let valid = Plan([dependency], [owner]);
+    let foreign = dependency {path: path + "/../outside"};
+    let bad = owner {sql_verifier: Some(pin {revision: "main"})};
+    RootPlan.decode(RootPlan.encode(Ok(valid))) == Some(Ok(valid))
+        and RootPlan.decode(RootPlan.encode(Ok(Plan([foreign], [owner])))) == None
+        and RootPlan.decode(RootPlan.encode(Ok(Plan([dependency], [bad])))) == None.

@@ -1,0 +1,91 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.net.Uri.
+
+module std.net.UriNormalizationTest.
+
+fails(input: String, message: String): Bool ->
+    case Uri.parse(input) {
+        Err(reason) -> reason.message == message and reason.offset == 0;
+        Ok(_) -> false
+    }.
+
+@test
+pub parse_errors_preserve_the_rejected_component(): Bool ->
+    fails("/relative", "relative URL without a base")
+        and fails("https://%C2%AD/", "empty host")
+        and fails("ftp://[::1", "invalid IPv6 address")
+        and fails("https://127.1.1.256", "invalid IPv4 address")
+        and fails("http://x:65536", "invalid port number")
+        and fails("http://x%2fy", "invalid international domain name")
+        and fails("app://x y", "invalid domain character").
+
+renders(input: String, expected: String): Bool ->
+    when {
+        Ok(uri) <- Uri.parse(input);
+        Ok(copy) <- Uri.parse(expected)
+    } else { _ -> false };
+    uri.to_string() == expected and uri == copy.
+
+@test
+pub credentials_do_not_change_host_or_path(): Bool ->
+    when { Ok(uri) <- Uri.parse("HTTP://me@you:p:a@EXAMPLE.COM:080/a/../b") } else { _ -> false };
+    uri.host() == Some("example.com") and uri.path() == "/b"
+        and uri.to_string() == "http://me%40you:p%3Aa@example.com/b".
+
+@test
+pub malformed_authorities_are_errors(): Bool ->
+    Uri.parse("http://x:65536").is_err() and Uri.parse("https://x:+1").is_err()
+        and Uri.parse("http://host%2fother").is_err() and Uri.parse("https://%ff/").is_err()
+        and Uri.parse("http://[1::2::3]/").is_err() and Uri.parse("http://[::127.00.0.1]/").is_err()
+        and Uri.parse("http://1.256.17.1").is_err() and Uri.parse("http://4294967296").is_err()
+        and Uri.parse("http://08").is_err() and Uri.parse("file://user@host/").is_err().
+
+@test
+pub numeric_hosts_are_canonical(): Bool ->
+    renders("http://0x7f.01:000080", "http://127.0.0.1/")
+        and renders("ftp://[0:0:1:0:0:1:0:00]:21", "ftp://[::1:0:0:1:0:0]/")
+        and renders("ws://[::ffff:192.0.2.1]:8080", "ws://[::ffff:c000:201]:8080/")
+        and renders("https://2130706433", "https://127.0.0.1/").
+
+@test
+pub encoded_path_separators_stay_in_the_segment(): Bool ->
+    renders("https://example.com/a/%2e./b%2Fc/./d/..", "https://example.com/b%2Fc/")
+        and renders("http:\\\\EXAMPLE.COM\\a b", "http://example.com/a%20b")
+        and renders("\tHTTPS://example.COM/a\nb?x='#a?b#c ", "https://example.com/ab?x=%27#a?b#c").
+
+@test
+pub opaque_paths_keep_dot_segments_and_empty_delimiters(): Bool ->
+    when { Ok(uri) <- Uri.parse("URN:example:a/../x?#") } else { _ -> false };
+    uri.path() == "example:a/../x" and uri.host() == None
+        and uri.query() == Some("") and uri.fragment() == Some("")
+        and renders("app://EXAMPLE/π?q='", "app://EXAMPLE/%CF%80?q='").
+
+@test
+pub file_paths_distinguish_hosts_and_drive_letters(): Bool ->
+    renders("file://localhost////tmp/data", "file:///tmp/data")
+        and renders("file://C|/x/../y", "file:///C:/y")
+        and renders("file:///C|/a", "file:///C|/a")
+        and renders("file:/C:/../a", "file:///C:/a").
+
+@test
+pub unicode_labels_normalize_before_serialization(): Bool ->
+    renders("https://ＦＡß。DE/", "https://xn--fa-hia.de/")
+        and renders("https://你好你好/π", "https://xn--6qqa088eba/%CF%80")
+        and renders("https://%e2%98%83/", "https://xn--n3h/")
+        and renders("https://%3E%CC%B81.。ß/", "https://xn--1-ogo..xn--zca/")
+        and Uri.parse("https://%3E1.。ß/").is_err()
+        and renders("https://bu%CC%88cher.de", "https://xn--bcher-kva.de/").
+
+@test
+pub invalid_encoded_labels_and_contexts_fail(): Bool ->
+    Uri.parse("https://xn--/").is_err() and Uri.parse("https://xn--abc-/").is_err()
+        and Uri.parse("https://xn--pokxncvks/").is_err() and Uri.parse("https://aא/").is_err()
+        and Uri.parse("https://%CC%88abc/").is_err() and Uri.parse("https://a%E2%80%8Cb/").is_err()
+        and Uri.parse("https://a%E2%80%8Db/").is_err().
+
+@test
+pub bidirectional_labels_and_joining_contexts(): Bool ->
+    renders("https://مثال.org/", "https://xn--mgbh0fb.org/")
+        and Uri.parse("https://ب%E2%80%8Cب.example/").is_ok()
+        and Uri.parse("https://א.0/").is_err().

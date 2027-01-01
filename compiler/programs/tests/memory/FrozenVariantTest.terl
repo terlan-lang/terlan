@@ -1,0 +1,70 @@
+import std.collections.List.
+import std.core.Memory.{retained_size, shallow_size}.
+import std.core.Option.{Some}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process, Storage}.
+
+/**
+ * Hold both layouts across repeated collections. Two payloads share a
+ * child. The enclosing tag and each field must survive independently.
+ */
+module memory.FrozenVariantTest.
+
+type Small(low: Int, ready: Bool, child: List[Int], empty: Unit, high: Int).
+type Large(low: Int, delta: Float, child: List[Int], high: Int).
+type Text(value: String).
+type Payload = Small | Large | Text.
+
+struct Envelope implements ActorMessage {
+    small: Payload,
+    large: Payload,
+    text: Payload,
+}.
+
+envelope(id: Int): Envelope ->
+    let shared = [id, -id];
+    Envelope(Small(-2_147_483_648, true, shared, Unit, 2_147_483_647),
+        Large(-2_147_483_649, -1.25, shared, 2_147_483_648), Text("λ")).
+
+collect(items: List[Envelope], left: Int): List[Envelope] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push(envelope(left)); collect(items, left - 1))
+    }.
+
+matches(item: Envelope, id: Int): Bool ->
+    when {
+        Small(low, ready, first, empty, high) <- item.small;
+        Large(minimum, delta, second, maximum) <- item.large;
+        Text(text) <- item.text
+    } else { _ -> false };
+    low == -2_147_483_648 and ready and high == 2_147_483_647 and empty == Unit
+        and minimum == -2_147_483_649 and delta == -1.25 and maximum == 2_147_483_648
+        and first == [id, -id] and second == first and text == "λ".
+
+@test
+pub variants_keep_aliases_identity_and_logical_sizes(): Bool ->
+    let values = collect([], 9000);
+    let first = values[0];
+    when {
+        Small(_, _, left, _, _) <- first.small;
+        Large(_, _, right, _) <- first.large;
+        Some(item) <- Some(first)
+    } else { _ -> false };
+    matches(item, 9000) and matches(values[8999], 1)
+        and first == envelope(9000) and envelope(9000) == first and first != values[8999]
+        and Storage.same_allocation(left, right) and Storage.same_allocation(item.small, first.small)
+        and shallow_size(first.small) == 80 and retained_size(first) == 242.
+
+@test
+pub variants_retain_payloads_across_the_mailbox(): Bool ->
+    let items = collect([], 6000);
+    let receiver = Process.current[Envelope]();
+    _ <- receiver.send(Message.wrap[Envelope](items[0]));
+    let received = Process.receive[Envelope]().unwrap();
+    matches(received, 6000) and received == items[0].
+
+pub main(): Bool ->
+    variants_keep_aliases_identity_and_logical_sizes()
+        and variants_retain_payloads_across_the_mailbox().

@@ -16,15 +16,17 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.NonElementParentNode.
 
-pub opaque type NonElementParentNode.
-
-/**
- * Returns the first element within node's descendants whose ID is elementId.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementById)
- */
-@compiler.intrinsic
-pub (receiver: NonElementParentNode) get_element_by_id(element_id: JsString): Option[Element].
+pub opaque type NonElementParentNode {
+    impl {
+        /**
+         * Returns the first element within node's descendants whose ID is elementId.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementById)
+         */
+        @compiler.intrinsic
+        pub get_element_by_id(element_id: JsString): Option[Element].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

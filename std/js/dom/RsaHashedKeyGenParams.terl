@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RsaHashedKeyGenParams.
 
-pub opaque type RsaHashedKeyGenParams.
-
-@compiler.intrinsic
-pub (receiver: RsaHashedKeyGenParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
+pub opaque type RsaHashedKeyGenParams {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.HashAlgorithmIdentifier.
+    }
+}.

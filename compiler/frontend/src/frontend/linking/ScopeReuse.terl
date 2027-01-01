@@ -8,7 +8,9 @@ module frontend.linking.ScopeReuse.
 pub struct ScopeReuse {
     start: Int,
     stop: Int,
-}.
 
-pub (reuse: ScopeReuse) contains(index: Int): Bool ->
-    index >= reuse.start and index < reuse.stop.
+    impl {
+        pub contains(index: Int): Bool ->
+            index >= start and index < stop.
+    }
+}.

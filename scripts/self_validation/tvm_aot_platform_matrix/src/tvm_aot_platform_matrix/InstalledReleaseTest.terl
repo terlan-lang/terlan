@@ -1,6 +1,7 @@
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
+import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Platform.
@@ -60,9 +61,11 @@ inspect(root: String, platform: ReleasePlatform, linked: Bool): Bool ->
         and InstalledRelease.snapshot(root, platform) == None.
 
 verify(os: String, linked: Bool): Bool ->
+    // Claim a fresh root so the runner can grant only the exact paths below.
+    let root = ".terlan-release-snapshot-" + os;
     when {
         Some(platform) <- ReleasePlatform.resolve(os, "x86_64");
-        Ok(root) <- Directory.create_temporary("terlan-release-snapshot.")
+        Ok(Unit) <- Directory.create_new(root)
     } else {
         _ -> false
     };
@@ -77,22 +80,75 @@ pub detects_changes_through_published_share_links(): Bool ->
 pub detects_changes_in_windows_layout(): Bool ->
     verify("windows", false).
 
+candidate(revision: String): Json ->
+    let triple = "x86_64-unknown-linux-gnu";
+    let id = Hash.sha256_nul_separated(["1.2.3", revision, triple]);
+    Json.object()
+        .put("schema", Json.string("terlan.release-artifact.v1"))
+        .put("package", Json.string("terlan"))
+        .put("version", Json.string("1.2.3"))
+        .put("source_revision", Json.string(revision))
+        .put("target_triple", Json.string(triple))
+        .put("release_candidate_id", Json.string(id)).
+
+@test
+pub rejects_unbound_or_substituted_candidates(): Bool ->
+    let revision = "123456789abcdef0123456789abcdef012345678";
+    when {
+        Some(host) <- ReleasePlatform.resolve("linux", "x86_64");
+        Some(other) <- ReleasePlatform.resolve("linux", "aarch64")
+    } else { _ -> false };
+    let wrong_package = candidate(revision).put("package", Json.string("other"));
+    let wrong_id = candidate(revision).put("release_candidate_id", Json.string("other"));
+    ReleaseMetadata.identity_valid(candidate(revision), host, "1.2.3", revision)
+        and not ReleaseMetadata.identity_valid(candidate(revision), host, "1.2.3", "123456789abcdef0123456789abcdef012345679")
+        and not ReleaseMetadata.identity_valid(candidate("123456789abc"), host, "1.2.3", "123456789abc")
+        and not ReleaseMetadata.identity_valid(candidate(revision), host, "1.2.4", revision)
+        and not ReleaseMetadata.identity_valid(candidate(revision), other, "1.2.3", revision)
+        and not ReleaseMetadata.identity_valid(wrong_package, host, "1.2.3", revision)
+        and not ReleaseMetadata.identity_valid(wrong_id, host, "1.2.3", revision)
+        and not ReleaseMetadata.identity_valid(candidate("unknown"), host, "1.2.3", "unknown")
+        and not ReleaseMetadata.identity_valid(candidate(""), host, "1.2.3", "").
+
+// Json.put updates its receiver. Give every mutation a fresh, valid document.
+rejects_component(source: String, platform: ReleasePlatform, index: Int, row: Json): Bool ->
+    when {
+        Ok(metadata) <- Json.parse(source);
+        true <- ReleaseSmoke.build_contract_valid(metadata, platform);
+        Ok(binaries) <- metadata.get("binaries");
+        Ok(previous) <- binaries.at(index);
+        Ok(before) <- previous.stringify();
+        Ok(after) <- row.stringify();
+        true <- before != after
+    } else { _ -> false };
+    not ReleaseSmoke.build_contract_valid(metadata.put("binaries", binaries.set(index, row)), platform).
+
 component_features(os: String, expected: List[String]): Bool ->
     when {
         Some(platform) <- ReleasePlatform.resolve(os, "x86_64");
         Some(metadata) <- ReleaseMetadata.value(".", platform, [], []);
         true <- ReleaseSmoke.build_contract_valid(metadata, platform);
+        Ok(source) <- metadata.stringify();
         Ok(binaries) <- metadata.get("binaries");
-        Ok(core) <- binaries.at(0);
+        Ok(compiler) <- binaries.at(0);
+        Ok(vm) <- binaries.at(1);
+        Ok(worker) <- binaries.at(2);
+        Ok(empty) <- compiler.get("cargo_features");
+        Ok(0) <- empty.length();
+        Ok(worker_features) <- worker.get("cargo_features");
+        Ok(count) <- worker_features.length();
+        true <- count > 0;
         Ok(editor) <- binaries.at(3);
         Ok(editor_features) <- editor.get("cargo_features")
     } else {
         _ -> false
     };
-    let wrong = core.put("cargo_features", editor_features);
-    let modified = metadata.put("binaries", binaries.set(0, wrong));
     platform.release_features() == expected
-        and not ReleaseSmoke.build_contract_valid(modified, platform).
+        and rejects_component(source, platform, 0, compiler.put("cargo_features", editor_features))
+        and rejects_component(source, platform, 1, vm.put("builder", Json.string("cargo")))
+        and rejects_component(source, platform, 2, worker.put("cargo_features", empty))
+        and ReleaseSmoke.build_contract_valid(metadata, platform)
+        and not ReleaseSmoke.build_contract_valid(metadata.put("target_triple", Json.string("wrong")), platform).
 
 @test
 pub release_components_preserve_platform_features(): Bool ->

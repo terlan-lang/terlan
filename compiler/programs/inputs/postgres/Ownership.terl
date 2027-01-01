@@ -1,0 +1,107 @@
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, Unit}.
+import std.db.Postgres.{Config, Connection, Pool, connect}.
+import std.system.Environment.
+import std.vm.Process.{PeerDown}.
+import std.vm.{Message, Process}.
+
+/**
+ * A second session must be able to lock the unchanged row after either
+ * the actor or its database worker disappears during a transaction.
+ */
+module postgresprobe.Ownership.
+
+const Missing = "missing".
+const Indeterminate = "postgres.indeterminate".
+
+pub spawn_75(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    when {
+        Some(url) <- Environment.get("TEST_URL");
+        Ok(pool) <- connect(Config(url))
+    } else { _ -> parent.send(Message.wrap[Bool](false)) };
+    let _outcome = pool.transaction((connection: Connection) -> hold(connection, parent));
+    parent.send(Message.wrap[Bool](false)).
+
+hold(connection: Connection, parent: Process[Bool]): Result[Unit, Error] ->
+    when { Ok(1) <- connection.execute("UPDATE ownership SET n=2", []) } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Error(Missing, "Missing row"))
+    };
+    _ <- parent.send(Message.wrap[Bool](true));
+    _ <- Process.receive[Process[Bool]]();
+    Ok(Unit).
+
+lose_connection(connection: Connection): Result[Unit, Error] ->
+    when {
+        Ok(1) <- connection.execute("UPDATE ownership SET n=3", []);
+        Ok(_) <- connection.execute("SELECT pg_terminate_backend(pg_backend_pid())", [])
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Error(Missing, "Missing row"))
+    };
+    Ok(Unit).
+
+unchanged(pool: Pool): Bool ->
+    when {
+        Ok(Some(row)) <- pool.query_one("SELECT n FROM ownership FOR UPDATE", [])
+    } else { _ -> false };
+    row.int("n") == Ok(1).
+
+/** The waiting actor must yield so its peer can release the row lock. */
+pub spawn_76(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    when {
+        Some(url) <- Environment.get("TEST_URL");
+        Ok(pool) <- connect(Config(url));
+        Ok(_) <- pool.batch_execute("SET lock_timeout='3s'")
+    } else { _ -> parent.send(Message.wrap[Bool](false)) };
+    parent.send(Message.wrap[Bool](unchanged(pool))).
+
+waiting(connection: Connection, remaining: Int): Bool ->
+    when {
+        true <- remaining > 0;
+        Ok(Some(row)) <- connection.query_one(
+            "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS blocked", []);
+        Ok(blocked) <- row.bool("blocked")
+    } else { _ -> false };
+    if {
+        blocked -> true;
+        _ ->
+            let _turn = Process.yield_now();
+            waiting(connection, remaining - 1)
+    }.
+
+release_lock(connection: Connection): Result[Bool, Error] ->
+    when {
+        Ok(Some(_)) <- connection.query_one("SELECT n FROM ownership FOR UPDATE", [])
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Error(Missing, "Missing row"))
+    };
+    let other = Process.entry[Process[Bool]](76).spawn();
+    _ <- other.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    Ok(waiting(connection, 100)).
+
+pub main(): Bool ->
+    when {
+        Some(url) <- Environment.get("TEST_URL");
+        Ok(pool) <- connect(Config(url));
+        Ok(_) <- pool.batch_execute("SET lock_timeout='3s'; CREATE TABLE ownership(n int); INSERT INTO ownership VALUES(1)");
+        Ok(true) <- pool.transaction(release_lock);
+        true <- Process.receive[Bool]().unwrap();
+        actor <- Process.entry[Process[Bool]](75).spawn();
+        watch <- actor.monitor();
+        _ <- actor.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+        true <- Process.receive[Bool]().unwrap();
+        _ <- actor.cancel();
+        Err(PeerDown) <- watch.receive_reply[Bool](8, (_value: Bool) -> true);
+        true <- unchanged(pool);
+        Ok(other) <- connect(Config(url));
+        Err(issue) <- other.transaction(lose_connection);
+        true <- issue.code == Indeterminate and unchanged(pool);
+        Ok(_) <- pool.execute("DROP TABLE ownership", [])
+    } else { _ -> false };
+    true.

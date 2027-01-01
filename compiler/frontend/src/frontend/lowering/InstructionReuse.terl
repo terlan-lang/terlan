@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -39,8 +40,8 @@ rules(items: List[Rule]): Bool ->
  * carry an additional code map, so keep their original representation.
  */
 eligible(item: Instruction): Bool ->
-    scalar(item.constant) and rules(item.clauses) and rules(item.arms)
-        and case item.intrinsic { Some(binding) -> binding.file == None; None -> true }.
+    scalar(item.constant) and rules(item.clauses()) and rules(item.arms())
+        and case item.intrinsic() { Some(binding) -> binding.file == None; None -> true }.
 
 /**
  * Keep the whole key and instruction pair when it is safe to share.
@@ -52,10 +53,10 @@ share(items: Iterator[{Int, Instruction}], before: Iterator[{Int, Instruction}],
     output: List[{Int, Instruction}]): Map[Int, Instruction] ->
     case items.next() {
         None -> output.to_map();
-        Some({value: pair, next}) ->
+        Some(Step(pair, next)) ->
             case before.next() {
                 None -> (output.push(pair); share(next, before, output));
-                Some({value: old, next: more}) ->
+                Some(Step(old, more)) ->
                     let {_, item} = pair;
                     let selected = if { pair == old and eligible(item) -> old; _ -> pair };
                     let _slot = output.push(selected);
@@ -66,7 +67,7 @@ share(items: Iterator[{Int, Instruction}], before: Iterator[{Int, Instruction}],
 safe(items: Iterator[{Int, Instruction}]): Bool ->
     case items.next() {
         None -> true;
-        Some({value: {_, item}, next}) -> eligible(item) and safe(next)
+        Some(Step({_, item}, next)) -> eligible(item) and safe(next)
     }.
 
 /**

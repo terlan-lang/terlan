@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.ShareData.
 
-pub opaque type ShareData.
+pub opaque type ShareData {
+    impl {
+        @compiler.intrinsic
+        pub files(): Option[std.js.Array[std.js.Dom.File]].
 
-@compiler.intrinsic
-pub (receiver: ShareData) files(): Option[std.js.Array[std.js.Dom.File]].
+        @compiler.intrinsic
+        pub text(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ShareData) text(): Option[JsString].
+        @compiler.intrinsic
+        pub title(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ShareData) title(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: ShareData) url(): Option[JsString].
+        @compiler.intrinsic
+        pub url(): Option[JsString].
+    }
+}.

@@ -1,0 +1,15 @@
+import std.collections.List.
+import std.core.Result.{Ok}.
+import std.core.{String, Task}.
+import std.vm.Process.
+
+module release_validation.Main.
+
+check_collections(): Bool ->
+    let values = ["release", "native", "image"];
+    values.length() == 3 and String.concat(values) == "releasenativeimage".
+
+pub main(): Bool ->
+    let work = Task.spawn(check_collections);
+    _ <- Process.timer(1).sleep();
+    work.result() == Ok(true).

@@ -1,4 +1,4 @@
-import vm.executable.AtomName.
+import vm.executable.{AtomName, Primitive}.
 
 /**
  * Preserve the successful result shape across the image boundary.
@@ -10,3 +10,27 @@ pub type FileScalar. // A direct scalar or a list of strings.
 pub type FileUnit(name: AtomName). // The program's Unit symbol.
 pub type FileRecord(owner: {Int, Int}). // The program's record identity.
 pub type FilePayload = FileScalar | FileUnit | FileRecord.
+
+/**
+ * Validate the linked success shape and argument count together. Both
+ * image directions use this contract before an instruction can run.
+ */
+pub accepts(payload: FilePayload, op: Primitive, count: Int): Bool ->
+    case payload {
+        FileUnit(_) -> Primitive.file_unit(op) and count == Primitive.publication_arity(op);
+        FileRecord(_) -> Primitive.file_record(op) and count == if {
+            op == Primitive.TEXT_PAGE -> 6;
+            op == Primitive.SCAN_BENEATH -> 4;
+            op == Primitive.SCAN_FILE or op == Primitive.DIGEST_BENEATH -> 3;
+            op == Primitive.FILE_DIGEST or op == Primitive.TEXT_TREE -> 2;
+            _ -> 1
+        };
+        FileScalar -> if {
+            op == Primitive.READ_TEXT or op == Primitive.READ_BYTES -> count == 1 or count == 2;
+            op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TEMPORARY_DIRECTORY -> count == 1;
+            Primitive.directory_listing(op) -> count == if { op == Primitive.FILES_EXCLUDING -> 2; _ -> 1 };
+            op == Primitive.GIT_TRACKED or op == Primitive.APPEND_BENEATH -> count == 4;
+            op == Primitive.EXTEND_DIGEST -> count == 3;
+            _ -> Primitive.binary_input(op) and count == 2
+        }
+    }.

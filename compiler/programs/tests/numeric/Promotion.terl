@@ -1,0 +1,19 @@
+import std.core.Float.FloatOverflow.
+import std.core.Int.
+import std.core.Option.Some.
+import std.core.Result.Err.
+
+module numeric.Promotion.
+
+scaled(input: String, prefix: List[Float]): List[Float] ->
+    when { Some(level) <- Int.from_string(input) } else { _ -> [] };
+    prefix.concat([level / 10000.0]).
+
+@test
+pub concatenation_preserves_mixed_division(): Bool ->
+    scaled("250", []) == [0.025] and scaled("-250", [0.5]) == [0.5, -0.025]
+        and scaled("invalid", [0.5]) == [].
+
+@test
+pub checked_power_reports_unrepresentable_results(): Bool ->
+    (10.0).checked_pow(400.0) == Err(FloatOverflow).

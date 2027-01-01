@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.AuthenticationExtensionsLargeBlobOutputs.
 
-pub opaque type AuthenticationExtensionsLargeBlobOutputs.
+pub opaque type AuthenticationExtensionsLargeBlobOutputs {
+    impl {
+        @compiler.intrinsic
+        pub blob(): Option[std.js.ArrayBuffer].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) blob(): Option[std.js.ArrayBuffer].
+        @compiler.intrinsic
+        pub supported(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) supported(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) written(): Option[Bool].
+        @compiler.intrinsic
+        pub written(): Option[Bool].
+    }
+}.

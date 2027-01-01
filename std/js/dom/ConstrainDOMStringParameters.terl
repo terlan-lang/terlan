@@ -16,10 +16,12 @@ import std.js.{Array}.
  */
 module std.js.Dom.ConstrainDOMStringParameters.
 
-pub opaque type ConstrainDOMStringParameters.
+pub opaque type ConstrainDOMStringParameters {
+    impl {
+        @compiler.intrinsic
+        pub exact(): Option[Array[JsString] | JsString].
 
-@compiler.intrinsic
-pub (receiver: ConstrainDOMStringParameters) exact(): Option[Array[JsString] | JsString].
-
-@compiler.intrinsic
-pub (receiver: ConstrainDOMStringParameters) ideal(): Option[Array[JsString] | JsString].
+        @compiler.intrinsic
+        pub ideal(): Option[Array[JsString] | JsString].
+    }
+}.

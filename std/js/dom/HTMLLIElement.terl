@@ -21,32 +21,34 @@ module std.js.Dom.HTMLLIElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLIElement)
  */
-pub opaque type HTMLLIElement.
+pub opaque type HTMLLIElement {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub type_(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLLIElement) type_(): JsString.
+        /**
+         * The **`value`** property of the HTMLLIElement interface indicates the ordinal position of the _list element_ inside a given ol.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLIElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): std.js.Number.JsNumber.
 
-/**
- * The **`value`** property of the HTMLLIElement interface indicates the ordinal position of the _list element_ inside a given ol.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLIElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLLIElement) value(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLLIElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLLIElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -17,26 +17,28 @@ module std.js.Dom.RTCEncodedAudioFrame.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame)
  */
-pub opaque type RTCEncodedAudioFrame.
+pub opaque type RTCEncodedAudioFrame {
+    impl {
+        /**
+         * The **`data`** property of the RTCEncodedAudioFrame interface returns a buffer containing the data for an encoded frame.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/data)
+         */
+        @compiler.intrinsic
+        pub data(): std.js.ArrayBuffer.
 
-/**
- * The **`data`** property of the RTCEncodedAudioFrame interface returns a buffer containing the data for an encoded frame.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/data)
- */
-@compiler.intrinsic
-pub (receiver: RTCEncodedAudioFrame) data(): std.js.ArrayBuffer.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/timestamp)
+         */
+        @compiler.intrinsic
+        pub timestamp(): std.js.Number.JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/timestamp)
- */
-@compiler.intrinsic
-pub (receiver: RTCEncodedAudioFrame) timestamp(): std.js.Number.JsNumber.
-
-/**
- * The **`getMetadata()`** method of the RTCEncodedAudioFrame interface returns an object containing the metadata associated with the frame.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/getMetadata)
- */
-@compiler.intrinsic
-pub (receiver: RTCEncodedAudioFrame) get_metadata(): std.js.Dom.RTCEncodedAudioFrameMetadata.
+        /**
+         * The **`getMetadata()`** method of the RTCEncodedAudioFrame interface returns an object containing the metadata associated with the frame.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCEncodedAudioFrame/getMetadata)
+         */
+        @compiler.intrinsic
+        pub get_metadata(): std.js.Dom.RTCEncodedAudioFrameMetadata.
+    }
+}.

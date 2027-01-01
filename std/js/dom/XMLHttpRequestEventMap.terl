@@ -12,7 +12,9 @@
  */
 module std.js.Dom.XMLHttpRequestEventMap.
 
-pub opaque type XMLHttpRequestEventMap.
-
-@compiler.intrinsic
-pub (receiver: XMLHttpRequestEventMap) readystatechange(): std.js.Dom.Event.
+pub opaque type XMLHttpRequestEventMap {
+    impl {
+        @compiler.intrinsic
+        pub readystatechange(): std.js.Dom.Event.
+    }
+}.

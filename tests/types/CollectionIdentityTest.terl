@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.{Message, Process}.
@@ -34,7 +35,7 @@ pub element_identity_in_optional_results(): Bool ->
 @test
 pub iterator_step_bindings(): Bool ->
     case [1].iterator().next() {
-        Some({value: x, next: rest}) -> type_of(x) == Int and type_of(rest) == type_of(iterate());
+        Some(Step(x, rest)) -> type_of(x) == Int and type_of(rest) == type_of(iterate());
         None -> false
     }.
 

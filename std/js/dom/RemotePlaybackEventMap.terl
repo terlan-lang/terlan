@@ -14,13 +14,15 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.RemotePlaybackEventMap.
 
-pub opaque type RemotePlaybackEventMap.
+pub opaque type RemotePlaybackEventMap {
+    impl {
+        @compiler.intrinsic
+        pub connect(): Event.
 
-@compiler.intrinsic
-pub (receiver: RemotePlaybackEventMap) connect(): Event.
+        @compiler.intrinsic
+        pub connecting(): Event.
 
-@compiler.intrinsic
-pub (receiver: RemotePlaybackEventMap) connecting(): Event.
-
-@compiler.intrinsic
-pub (receiver: RemotePlaybackEventMap) disconnect(): Event.
+        @compiler.intrinsic
+        pub disconnect(): Event.
+    }
+}.

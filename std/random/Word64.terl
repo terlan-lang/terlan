@@ -1,0 +1,59 @@
+/**
+ * Unsigned generator arithmetic in two 32-bit halves. All intermediate
+ * products fit checked Int, including when a range spans zero.
+ */
+module std.random.Word64.
+
+const Mask = 0xffffffff.
+const Base = 4294967296.
+
+pub struct Word64 {
+    low: Int,
+    high: Int,
+
+    impl {
+        pub plus(other: Word64): Word64 ->
+            let local_low = low + other.low;
+            Word64(local_low & Mask, (high + other.high + (local_low >> 32)) & Mask).
+
+        pub signed(): Int ->
+            // Flip the sign bit and subtract its bias. Either sign costs the
+            // same number of VM steps, even when the seed comes from the OS.
+            let upper = (high ^ 0x80000000) - 0x80000000;
+            upper * Base + low.
+
+        pub negative(): Word64 ->
+            Word64(low ^ Mask, high ^ Mask).plus(Word64(1, 0)).
+
+        pub greater(other: Word64): Bool ->
+            high > other.high or (high == other.high and low > other.low).
+
+        /**
+         * Return the lower and upper halves of the full 128-bit product.
+         * A range draw needs both to decide whether to consume another word.
+         */
+        pub product(b: Word64): {Word64, Word64} ->
+            let first = multiply(low, b.low);
+            let left = multiply(high, b.low);
+            let right = multiply(low, b.high);
+            let last = multiply(high, b.high);
+            let middle = first.high + left.low + right.low;
+            let upper = last.low + left.high + right.high + (middle >> 32);
+            {Word64(first.low, middle & Mask), Word64(upper & Mask, last.high + (upper >> 32))}.
+    }
+}.
+
+pub bits(value: Int): Word64 ->
+    Word64(value & Mask, (value >> 32) & Mask).
+
+/**
+ * Multiply two unsigned 32-bit words. Only the cross terms need
+ * splitting before the final shift.
+ */
+pub multiply(a: Int, b: Int): Word64 ->
+    let x = a & 65535;
+    let y = b & 65535;
+    let cross = x * (b >> 16) + y * (a >> 16);
+    let low = x * y + ((cross & 65535) << 16);
+    let high = (a >> 16) * (b >> 16) + (cross >> 16) + (low >> 32);
+    Word64(low & Mask, high).

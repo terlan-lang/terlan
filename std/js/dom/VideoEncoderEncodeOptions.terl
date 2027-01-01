@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.VideoEncoderEncodeOptions.
 
-pub opaque type VideoEncoderEncodeOptions.
+pub opaque type VideoEncoderEncodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub avc(): Option[std.js.Dom.VideoEncoderEncodeOptionsForAvc].
 
-@compiler.intrinsic
-pub (receiver: VideoEncoderEncodeOptions) avc(): Option[std.js.Dom.VideoEncoderEncodeOptionsForAvc].
-
-@compiler.intrinsic
-pub (receiver: VideoEncoderEncodeOptions) key_frame(): Option[Bool].
+        @compiler.intrinsic
+        pub key_frame(): Option[Bool].
+    }
+}.

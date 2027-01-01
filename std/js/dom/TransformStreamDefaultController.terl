@@ -19,28 +19,30 @@ module std.js.Dom.TransformStreamDefaultController.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController)
  */
-pub opaque type TransformStreamDefaultController[O].
+pub opaque type TransformStreamDefaultController[O] {
+    impl {
+        /**
+         * The **`desiredSize`** read-only property of the TransformStreamDefaultController interface returns the desired size to fill the queue of the associated ReadableStream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/desiredSize)
+         */
+        @compiler.intrinsic
+        pub desired_size(): Option[std.js.Number.JsNumber].
 
-/**
- * The **`desiredSize`** read-only property of the TransformStreamDefaultController interface returns the desired size to fill the queue of the associated ReadableStream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/desiredSize)
- */
-@compiler.intrinsic
-pub (receiver: TransformStreamDefaultController[O]) desired_size(): Option[std.js.Number.JsNumber].
+        /**
+         * The **`enqueue()`** method of the TransformStreamDefaultController interface enqueues the given chunk in the readable side of the stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/enqueue)
+         */
+        @compiler.intrinsic
+        pub enqueue(chunk: Option[O]): Unit.
 
-/**
- * The **`enqueue()`** method of the TransformStreamDefaultController interface enqueues the given chunk in the readable side of the stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/enqueue)
- */
-@compiler.intrinsic
-pub (receiver: TransformStreamDefaultController[O]) enqueue(chunk: Option[O]): Unit.
-
-/**
- * The **`terminate()`** method of the TransformStreamDefaultController interface closes the readable side and errors the writable side of the stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/terminate)
- */
-@compiler.intrinsic
-pub (receiver: TransformStreamDefaultController[O]) terminate(): Unit.
+        /**
+         * The **`terminate()`** method of the TransformStreamDefaultController interface closes the readable side and errors the writable side of the stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TransformStreamDefaultController/terminate)
+         */
+        @compiler.intrinsic
+        pub terminate(): Unit.
+    }
+}.

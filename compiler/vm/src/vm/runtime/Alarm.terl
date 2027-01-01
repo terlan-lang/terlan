@@ -11,7 +11,7 @@ pub type Restart(owner: Int, name: Int, id: Int, previous: Int).
 pub type Expire(owner: Int, name: Int).
 pub type Alarm = Wake | Restart | Expire.
 
-pub (alarm: Alarm) belongs_to(actor: Int): Bool ->
+pub belongs_to(alarm: Alarm, actor: Int): Bool ->
     case alarm {
         Wake(job) -> job.actor == actor;
         Restart(owner, _, _, previous) -> actor == owner or actor == previous;

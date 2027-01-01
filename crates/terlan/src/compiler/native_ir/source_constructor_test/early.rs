@@ -206,30 +206,6 @@ pub type Direction: Int = FORWARD = 1 | REVERSE = -1.
 }
 
 #[test]
-fn tuple_option_patterns_retain_scalar_payloads_in_boolean_bindings() {
-    check_sources(&[
-        r#"
-module tuple_option_payload.
-import std.collections.List.
-import std.core.Option.{None, Some}.
-pub check(): Bool ->
-    let values = List(1, 2, 1, 3);
-    let result = values.subtract(List(1, 3));
-    case {result.first(), values.first()} {
-        {None, _} -> false;
-        {_, None} -> false;
-        {Some(result_first), Some(source_first)} ->
-            let result_is_expected = result.length() == 2 and result_first == 2;
-            let source_is_unchanged = values.length() == 4 and source_first == 1;
-            result_is_expected and source_is_unchanged
-    }.
-"#,
-        include_str!("../../../../../../std/core/Option.terl"),
-        include_str!("../../../../../../std/collections/List.terl"),
-    ]);
-}
-
-#[test]
 fn qualified_list_parameters_share_literal_and_rest_storage() {
     check_sources(&[
         r#"

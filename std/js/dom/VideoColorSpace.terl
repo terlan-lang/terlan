@@ -17,20 +17,22 @@ module std.js.Dom.VideoColorSpace.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VideoColorSpace)
  */
-pub opaque type VideoColorSpace.
+pub opaque type VideoColorSpace {
+    impl {
+        /**
+         * The **`fullRange`** read-only property of the VideoColorSpace interface returns `true` if full-range color values are used.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VideoColorSpace/fullRange)
+         */
+        @compiler.intrinsic
+        pub full_range(): std.core.Option[Bool].
 
-/**
- * The **`fullRange`** read-only property of the VideoColorSpace interface returns `true` if full-range color values are used.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VideoColorSpace/fullRange)
- */
-@compiler.intrinsic
-pub (receiver: VideoColorSpace) full_range(): std.core.Option[Bool].
-
-/**
- * The **`toJSON()`** method of the VideoColorSpace interface is a _serializer_ that returns a JSON representation of the `VideoColorSpace` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VideoColorSpace/toJSON)
- */
-@compiler.intrinsic
-pub (receiver: VideoColorSpace) to_json(): std.js.Dom.VideoColorSpaceInit.
+        /**
+         * The **`toJSON()`** method of the VideoColorSpace interface is a _serializer_ that returns a JSON representation of the `VideoColorSpace` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VideoColorSpace/toJSON)
+         */
+        @compiler.intrinsic
+        pub to_json(): std.js.Dom.VideoColorSpaceInit.
+    }
+}.

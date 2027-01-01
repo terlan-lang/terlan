@@ -19,25 +19,27 @@ module std.js.Dom.VTTRegion.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/VTTRegion)
  */
-pub opaque type VTTRegion.
+pub opaque type VTTRegion {
+    impl {
+        @compiler.intrinsic
+        pub id(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) id(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub lines(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) lines(): JsNumber.
+        @compiler.intrinsic
+        pub region_anchor_x(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) region_anchor_x(): JsNumber.
+        @compiler.intrinsic
+        pub region_anchor_y(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) region_anchor_y(): JsNumber.
+        @compiler.intrinsic
+        pub viewport_anchor_x(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) viewport_anchor_x(): JsNumber.
+        @compiler.intrinsic
+        pub viewport_anchor_y(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VTTRegion) viewport_anchor_y(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: VTTRegion) width(): JsNumber.
+        @compiler.intrinsic
+        pub width(): JsNumber.
+    }
+}.

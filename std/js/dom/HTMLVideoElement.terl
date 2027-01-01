@@ -22,101 +22,103 @@ module std.js.Dom.HTMLVideoElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement)
  */
-pub opaque type HTMLVideoElement.
+pub opaque type HTMLVideoElement {
+    impl {
+        /**
+         * The HTMLVideoElement **`disablePictureInPicture`** property reflects the HTML attribute indicating whether the picture-in-picture feature is disabled for the current element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/disablePictureInPicture)
+         */
+        @compiler.intrinsic
+        pub disable_picture_in_picture(): Bool.
 
-/**
- * The HTMLVideoElement **`disablePictureInPicture`** property reflects the HTML attribute indicating whether the picture-in-picture feature is disabled for the current element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/disablePictureInPicture)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) disable_picture_in_picture(): Bool.
+        /**
+         * The **`height`** property of the HTMLVideoElement interface returns an integer that reflects the `height` attribute of the video element, specifying the displayed height of the resource in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The **`height`** property of the HTMLVideoElement interface returns an integer that reflects the `height` attribute of the video element, specifying the displayed height of the resource in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/height)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) height(): JsNumber.
+        @compiler.intrinsic
+        pub plays_inline(): Bool.
 
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) plays_inline(): Bool.
+        /**
+         * The **`poster`** property of the HTMLVideoElement interface is a string that reflects the URL for an image to be shown while no video data is available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/poster)
+         */
+        @compiler.intrinsic
+        pub poster(): JsString.
 
-/**
- * The **`poster`** property of the HTMLVideoElement interface is a string that reflects the URL for an image to be shown while no video data is available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/poster)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) poster(): JsString.
+        /**
+         * The HTMLVideoElement interface's read-only **`videoHeight`** property indicates the intrinsic height of the video, expressed in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/videoHeight)
+         */
+        @compiler.intrinsic
+        pub video_height(): JsNumber.
 
-/**
- * The HTMLVideoElement interface's read-only **`videoHeight`** property indicates the intrinsic height of the video, expressed in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/videoHeight)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) video_height(): JsNumber.
+        /**
+         * The HTMLVideoElement interface's read-only **`videoWidth`** property indicates the intrinsic width of the video, expressed in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/videoWidth)
+         */
+        @compiler.intrinsic
+        pub video_width(): JsNumber.
 
-/**
- * The HTMLVideoElement interface's read-only **`videoWidth`** property indicates the intrinsic width of the video, expressed in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/videoWidth)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) video_width(): JsNumber.
+        /**
+         * The **`width`** property of the HTMLVideoElement interface returns an integer that reflects the `width` attribute of the video element, specifying the displayed width of the resource in CSS pixels.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
 
-/**
- * The **`width`** property of the HTMLVideoElement interface returns an integer that reflects the `width` attribute of the video element, specifying the displayed width of the resource in CSS pixels.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/width)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) width(): JsNumber.
+        /**
+         * The **`cancelVideoFrameCallback()`** method of the HTMLVideoElement interface cancels a previously-registered video frame callback.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/cancelVideoFrameCallback)
+         */
+        @compiler.intrinsic
+        pub cancel_video_frame_callback(handle: JsNumber): Unit.
 
-/**
- * The **`cancelVideoFrameCallback()`** method of the HTMLVideoElement interface cancels a previously-registered video frame callback.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/cancelVideoFrameCallback)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) cancel_video_frame_callback(handle: JsNumber): Unit.
+        /**
+         * The **HTMLVideoElement** method **`getVideoPlaybackQuality()`** creates and returns a frames have been lost.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/getVideoPlaybackQuality)
+         */
+        @compiler.intrinsic
+        pub get_video_playback_quality(): std.js.Dom.VideoPlaybackQuality.
 
-/**
- * The **HTMLVideoElement** method **`getVideoPlaybackQuality()`** creates and returns a frames have been lost.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/getVideoPlaybackQuality)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) get_video_playback_quality(): std.js.Dom.VideoPlaybackQuality.
+        /**
+         * The **HTMLVideoElement** method **`requestPictureInPicture()`** issues an asynchronous request to display the video in picture-in-picture mode.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/requestPictureInPicture)
+         */
+        @compiler.intrinsic
+        pub request_picture_in_picture(): std.js.Promise[std.js.Dom.PictureInPictureWindow].
 
-/**
- * The **HTMLVideoElement** method **`requestPictureInPicture()`** issues an asynchronous request to display the video in picture-in-picture mode.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/requestPictureInPicture)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) request_picture_in_picture(): std.js.Promise[std.js.Dom.PictureInPictureWindow].
+        /**
+         * The **`requestVideoFrameCallback()`** method of the HTMLVideoElement interface registers a callback function that runs when a new video frame is sent to the compositor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback)
+         */
+        @compiler.intrinsic
+        pub request_video_frame_callback(callback: std.js.Dom.VideoFrameRequestCallback): JsNumber.
 
-/**
- * The **`requestVideoFrameCallback()`** method of the HTMLVideoElement interface registers a callback function that runs when a new video frame is sent to the compositor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback)
- */
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) request_video_frame_callback(callback: std.js.Dom.VideoFrameRequestCallback): JsNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLVideoElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

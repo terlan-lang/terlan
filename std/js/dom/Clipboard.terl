@@ -23,39 +23,41 @@ module std.js.Dom.Clipboard.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard)
  */
-pub opaque type Clipboard.
+pub opaque type Clipboard {
+    impl {
+        /**
+         * The **`read()`** method of the Clipboard interface requests a copy of the clipboard's contents, fulfilling the returned Promise with the data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/read)
+         */
+        @compiler.intrinsic
+        pub read(): Promise[ClipboardItems].
 
-/**
- * The **`read()`** method of the Clipboard interface requests a copy of the clipboard's contents, fulfilling the returned Promise with the data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/read)
- */
-@compiler.intrinsic
-pub (receiver: Clipboard) read(): Promise[ClipboardItems].
+        /**
+         * The **`readText()`** method of the Clipboard interface returns a Promise which fulfills with a copy of the textual contents of the system clipboard.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/readText)
+         */
+        @compiler.intrinsic
+        pub read_text(): Promise[JsString].
 
-/**
- * The **`readText()`** method of the Clipboard interface returns a Promise which fulfills with a copy of the textual contents of the system clipboard.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/readText)
- */
-@compiler.intrinsic
-pub (receiver: Clipboard) read_text(): Promise[JsString].
+        /**
+         * The **`write()`** method of the Clipboard interface writes arbitrary ClipboardItem data such as images and text to the clipboard, fulfilling the returned Promise on completion.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/write)
+         */
+        @compiler.intrinsic
+        pub write(data: ClipboardItems): Promise[Unit].
 
-/**
- * The **`write()`** method of the Clipboard interface writes arbitrary ClipboardItem data such as images and text to the clipboard, fulfilling the returned Promise on completion.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/write)
- */
-@compiler.intrinsic
-pub (receiver: Clipboard) write(data: ClipboardItems): Promise[Unit].
-
-/**
- * The **`writeText()`** method of the Clipboard interface writes the specified text to the system clipboard, returning a Promise that is resolved once the system clipboard has been updated.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/writeText)
- */
-@compiler.intrinsic
-pub (receiver: Clipboard) write_text(data: JsString): Promise[Unit].
+        /**
+         * The **`writeText()`** method of the Clipboard interface writes the specified text to the system clipboard, returning a Promise that is resolved once the system clipboard has been updated.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Clipboard/writeText)
+         */
+        @compiler.intrinsic
+        pub write_text(data: JsString): Promise[Unit].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

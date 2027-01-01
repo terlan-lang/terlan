@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ConstantSourceOptions.
 
-pub opaque type ConstantSourceOptions.
-
-@compiler.intrinsic
-pub (receiver: ConstantSourceOptions) offset(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type ConstantSourceOptions {
+    impl {
+        @compiler.intrinsic
+        pub offset(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

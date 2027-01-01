@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AuthenticatorSelectionCriteria.
 
-pub opaque type AuthenticatorSelectionCriteria.
-
-@compiler.intrinsic
-pub (receiver: AuthenticatorSelectionCriteria) require_resident_key(): std.core.Option[Bool].
+pub opaque type AuthenticatorSelectionCriteria {
+    impl {
+        @compiler.intrinsic
+        pub require_resident_key(): std.core.Option[Bool].
+    }
+}.

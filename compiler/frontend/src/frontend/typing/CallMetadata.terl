@@ -1,0 +1,19 @@
+import frontend.typing.{Call, ExplicitArguments, FieldDefault, FieldWitness, Witness}.
+import std.collections.List.
+import std.core.Option.{Option}.
+
+/**
+ * Supplemental facts for calls that need more than a selected target,
+ * an instantiation and operand positions. Grouped calls are stored in
+ * evaluation order. Each result replaces its first input.
+ */
+module frontend.typing.CallMetadata.
+
+pub struct CallMetadata {
+    explicit: Option[ExplicitArguments],
+    open_receiver: Bool,
+    defaults: List[FieldDefault],
+    witnesses: List[Witness],
+    readers: List[FieldWitness],
+    groups: List[Call],
+}.

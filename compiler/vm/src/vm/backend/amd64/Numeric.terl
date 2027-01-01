@@ -1,5 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.{Assembler, Floating, Scalar, Value}.
+import vm.backend.amd64.{Assembler, Equality, Floating, Scalar, Value}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Provider.{Provider}.
 
@@ -53,6 +53,13 @@ pub binary(out: Assembler, op: Operator, lhs: Provider, rhs: Provider, result: P
             } else { _ -> None };
             Some(floating.label(done))
     };
+    // An erased union can hold a non-number. Test both runtime tags
+    // before selecting a conversion, just as Frame.equivalent does.
+    when {
+        false <- (op == Operator.EQUAL or op == Operator.UNEQUAL) and (erased(lhs) or erased(rhs))
+    } else {
+        true -> Value.result(Equality.compare(out, op == Operator.UNEQUAL, true), result)
+    };
     let floating = lhs == Provider.FLOAT or rhs == Provider.FLOAT;
     when {
         Some(value) <- if {
@@ -66,3 +73,6 @@ pub binary(out: Assembler, op: Operator, lhs: Provider, rhs: Provider, result: P
         _ -> Provider.INTEGER
     };
     Value.result(value, kind).
+
+erased(kind: Provider): Bool ->
+    kind == Provider.ORDINARY or kind == Provider.DYNAMIC or kind == Provider.TERM.

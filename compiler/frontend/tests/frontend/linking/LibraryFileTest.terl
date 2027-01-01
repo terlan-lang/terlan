@@ -1,5 +1,4 @@
-import frontend.linking.LibraryFile.
-import frontend.linking.SourceSession.
+import frontend.linking.{LibraryFile, SourceSession}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.

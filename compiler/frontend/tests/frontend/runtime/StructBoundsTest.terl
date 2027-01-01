@@ -1,0 +1,250 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{replay}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{PrivateAccess, defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Exercise the same bound through layout construction, explicit fields,
+ * inherited defaults and the signatures that expose the constructed type.
+ */
+module frontend.runtime.StructBoundsTest.
+
+compile(body: String): Result[Program, Failure] ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + body, defaults());
+        Ok(package) <- assemble([source])
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+accepts(body: String): Bool ->
+    when {
+        Ok(program) <- compile(body);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+rejects(body: String, code: DiagnosticCode = DiagnosticCode.LOWER_GENERIC): Bool ->
+    when { Err(problem) <- compile(body) } else { _ -> false };
+    problem.issue.code == code.
+
+printable(): String ->
+    "trait Printable[T] { (value:T) print():String. }. "
+        + "struct Number {n:Int}. impl Printable for Number { (value:Number) print():String -> \"number\". }. "
+        + "struct Text {s:String}. impl Printable for Text { (value:Text) print():String -> value.s. }. "
+        + "struct Missing {}. ".
+
+description(): String ->
+    printable() + "struct Description[T: Printable] { value:T, text:String = value.print() }. ".
+
+@test
+pub each_construction_selects_its_own_trait_implementation(): Bool ->
+    accepts(description() + "pub main():Bool -> Description(Number(3)).text == \"number\" "
+        + "and Description(Text(\"East\")).text == \"East\".").
+
+@test
+pub bounded_wrapper_forwards_evidence_to_each_omitted_field(): Bool ->
+    accepts(printable() + "struct Pair[T: Printable] {value:T, a:String=value.print(), b:String=value.print()}. "
+        + "wrap[U: Printable](v:U):Pair[U] -> Pair {value:v}. "
+        + "pub main():Bool -> let p = wrap(Text(\"East\")); p.a == \"East\" and p.b == p.a.").
+
+@test
+pub explicit_field_overrides_a_bounded_default(): Bool ->
+    accepts(description() + "pub main():Bool -> Description {value:Number(3), text:\"custom\"}.text == \"custom\".").
+
+@test
+pub complete_literal_cannot_skip_a_struct_bound(): Bool ->
+    rejects(description() + "pub main():Bool -> Description {value:Missing(), text:\"custom\"}.text == \"custom\".").
+
+@test
+pub positional_override_cannot_skip_a_struct_bound(): Bool ->
+    rejects(description() + "pub main():Bool -> Description(Missing(), \"custom\").text == \"custom\".").
+
+@test
+pub omitted_field_requires_a_concrete_implementation(): Bool ->
+    rejects(description() + "pub main():Bool -> Description(Missing()).text == \"custom\".").
+
+@test
+pub unbounded_parameter_cannot_forward_missing_evidence(): Bool ->
+    rejects(description() + "wrap[U](v:U):Description[U] -> Description(v). pub main():Bool -> true.").
+
+@test
+pub inherited_layout_keeps_bounds_when_every_field_is_supplied(): Bool ->
+    rejects(description() + "struct Invalid includes Description[Missing]. "
+        + "pub main():Bool -> Invalid(Missing(), \"custom\").text == \"custom\".").
+
+@test
+pub declared_argument_requires_valid_struct_parameters(): Bool ->
+    rejects(description() + "bad(v:Description[Missing]):String -> v.text. pub main():Bool -> true.").
+
+@test
+pub declared_result_requires_valid_struct_parameters(): Bool ->
+    rejects(description() + "bad():Description[Missing] -> bad(). pub main():Bool -> true.").
+
+@test
+pub nested_parameters_keep_the_enclosing_generic_evidence(): Bool ->
+    accepts(description() + "struct Box[T] {x:T}. "
+        + "read[T:Printable](v:Box[Description[T]]):String -> v.x.text. "
+        + "pub main():Bool -> read(Box(Description(Number(1)))) == \"number\".").
+
+@test
+pub unused_container_cannot_hide_an_invalid_application(): Bool ->
+    rejects(description() + "struct Box[T] {x:T}. "
+        + "bad(v:Box[Description[Missing]]):String -> v.x.text. pub main():Bool -> true.").
+
+@test
+pub unused_tuple_result_checks_each_declared_slot(): Bool ->
+    rejects(description() + "bad():{Int,Description[Missing]} -> bad(). pub main():Bool -> true.").
+
+@test
+pub callback_parameter_types_require_struct_evidence(): Bool ->
+    rejects(description() + "bad(f:(Description[Missing])->Int):Int -> 1. pub main():Bool -> true.").
+
+@test
+pub lambda_parameter_types_require_struct_evidence(): Bool ->
+    rejects(description() + "bad():Int -> let f=(v:Description[Missing]) -> 3; 1. pub main():Bool -> true.").
+
+@test
+pub optional_parameters_cannot_bypass_struct_evidence(): Bool ->
+    rejects(description() + "bad(v:Description[Missing] = bad()):Description[Number] -> Description(Number(1)). "
+        + "pub main():Bool -> true.").
+
+@test
+pub payloads_require_struct_evidence_before_construction(): Bool ->
+    rejects(description() + "type Wrapped(d:Description[Missing]). pub main():Bool -> true.").
+
+@test
+pub an_inherited_parameter_must_forward_the_bound(): Bool ->
+    rejects(description() + "struct Invalid[T] includes Description[T]. pub main():Bool -> true.").
+
+@test
+pub a_generic_alias_defers_the_bound_until_applied(): Bool ->
+    accepts(description() + "type Wrap[T] = Description[T]. good(v:Wrap[Number]):String -> v.text. "
+        + "pub main():Bool -> good(Description(Number(1))) == \"number\".").
+
+@test
+pub a_concrete_receiver_cannot_hide_a_missing_implementation(): Bool ->
+    rejects(description() + "pub (v:Description[Missing]) get():String -> v.text. pub main():Bool -> true.").
+
+@test
+pub open_receiver_is_checked_when_constructed(): Bool ->
+    accepts(description() + "pub (v:Description[T]) get():String -> v.text. "
+        + "pub main():Bool -> Description(Number(2)).get() == \"number\".").
+
+@test
+pub aliases_check_closed_slots_even_with_unused_parameters(): Bool ->
+    rejects(description() + "type Closed[T] = Description[Missing]. pub main():Bool -> true.").
+
+@test
+pub applied_aliases_check_their_nested_arguments(): Bool ->
+    rejects(description() + "struct Box[T] {x:T}. type Nest[T] = Box[Description[T]]. "
+        + "bad(x:Box[Nest[Missing]]):Int -> 1. pub main():Bool -> true.").
+
+@test
+pub callback_aliases_keep_the_parameter_bound(): Bool ->
+    rejects(description() + "type F[T] = (Description[T])->String. f(t:F[Missing]):Int -> 0. pub main():Bool -> true.").
+
+@test
+pub imported_alias_checks_the_application_in_the_callers_scope(): Bool ->
+    let model = "module lib.Score. pub trait Printable[T] { (v:T) print():String. }. "
+        + "pub struct Box[T] {x:T}. pub struct Label[T:Printable] {value:T, text:String=value.print()}. "
+        + "pub type Row[T] = Box[Label[T]].";
+    let client = "import lib.Score.Row. module app.Main. struct Missing {}. bad(x:Row[Missing]):Int -> 0.";
+    when {
+        Ok(one) <- read("lib/Score.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", client, defaults());
+        Err(problem) <- assemble([one, two])
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_GENERIC
+        and client.utf8_slice(problem.issue.start, problem.issue.stop - problem.issue.start) == "Row[Missing]".
+
+@test
+pub trait_method_result_must_match_the_declared_field_type(): Bool ->
+    rejects(printable() + "struct Invalid[T: Printable] {value:T, text:Bool=value.print()}. "
+        + "pub main():Bool -> Invalid(Number(3)).text.", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub unused_initializer_cannot_invoke_an_undeclared_method(): Bool ->
+    rejects(printable() + "struct Broken[T:Printable] {value:T, text:String=value.mistake()}. "
+        + "pub main():Bool -> true.", DiagnosticCode.LOWER_CALL).
+
+@test
+pub unused_generic_body_requires_the_called_method_on_its_bound(): Bool ->
+    rejects(printable() + "bad[T:Printable](v:T):String -> v.mistake(). pub main():Bool -> true.",
+        DiagnosticCode.LOWER_CALL).
+
+@test
+pub explicit_constructor_preserves_its_bound_in_partial_literals(): Bool ->
+    accepts(printable() + "struct Description[T: Printable] {value:T, text:String=value.print(), impl {constructor(x:T) -> Description {value:x}. } }. "
+        + "pub main():Bool -> Description(Text(\"East\")).text == \"East\".").
+
+@test
+pub layout_callback_supplies_its_default_witness(): Bool ->
+    accepts(description() + "apply(f:(Number) -> Description[Number], n:Number):Description[Number] -> f(n). "
+        + "pub main():Bool -> apply(Description, Number(3)).text == \"number\".").
+
+@test
+pub struct_parameters_require_every_declared_trait(): Bool ->
+    rejects(printable() + "trait Extra[T] {}. struct Both[T: Printable + Extra] {value:T}. "
+        + "pub main():Bool -> Both(Number(3)).value.n == 3.").
+
+bindings(): String ->
+    "trait Binding[S, F[_,_,_]] { (state:S) attach[T,P](item:T, presence:P):F[S,T,P]. }. "
+        + "struct Insert {id:Int}. struct Match {column:String}. "
+        + "struct Field[S,T,P] {owner:S, value:T, required:P}. "
+        + "struct Selector[S,T,P] {row:S, key:T, present:P}. "
+        + "impl Binding[Field] for Insert { (state:Insert) attach[T,P](item:T, presence:P):Field[Insert,T,P] "
+        + "-> Field(state, item, presence). }. "
+        + "impl Binding[Selector] for Match { (state:Match) attach[T,P](item:T, presence:P):Selector[Match,T,P] "
+        + "-> Selector(state, item, presence). }. ".
+
+fields(): String ->
+    bindings() + "attach_field[S: Binding[F], F[_,_,_], T, P](state:S, item:T, presence:P):F[S,T,P] "
+        + "-> state.attach(item, presence). "
+        + "struct Values[S: Binding[F], F[_,_,_]] {#state:S, "
+        + "label:F[S,String,Bool] = attach_field(#state, \"Central\", true)}. ".
+
+@test
+pub inherited_state_selects_the_correct_field_constructor(): Bool ->
+    accepts(fields() + "struct Warehouse includes Values[Insert,Field] {#state=Insert(3)}. "
+        + "struct Filters includes Values[Match,Selector] {#state=Match(\"warehouse\")}. "
+        + "pub main():Bool -> let w = Warehouse(); let m = Filters(); "
+        + "w.label.value == \"Central\" and w.label.owner.id == 3 and m.label.key == \"Central\" "
+        + "and m.label.row.column == \"warehouse\".").
+
+@test
+pub partial_literal_infers_the_unapplied_constructor_from_the_bound(): Bool ->
+    accepts(bindings() + "struct Values[S: Binding[F], F[_,_,_]] {#state:S, "
+        + "label:F[S,String,Bool] = #state.attach(\"Central\", true)}. "
+        + "pub main():Bool -> Values {#state:Insert(3)}.label.value == \"Central\".").
+
+@test
+pub inherited_state_rejects_a_foreign_field_constructor(): Bool ->
+    rejects(fields() + "struct Invalid includes Values[Insert,Selector] {#state=Insert(3)}. "
+        + "pub main():Bool -> Invalid().label.present.").
+
+@test
+pub inherited_default_does_not_publish_the_private_state(): Bool ->
+    let model = "module lib.Score. pub trait Printable[T] { (v:T) print():String. }. "
+        + "pub struct Name {value:String}. pub impl Printable for Name { (v:Name) print():String -> v.value. }. "
+        + "pub struct Base[T: Printable] {#state:T, text:String=#state.print()}. "
+        + "pub struct Child includes Base[Name] {#state=Name(\"East\")}.";
+    let client = "import lib.Score.Child. module app.Main. pub main():Bool -> Child().";
+    when {
+        Ok(one) <- read("lib/Score.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", client + "#state.value == \"East\".", defaults());
+        Err(denied) <- assemble([one, two]);
+        DiagnosticCode.LOWER_TYPE <- denied.issue.code;
+        Some(PrivateAccess("state")) <- denied.issue.type_detail;
+        Ok(allowed) <- read("app/Main.terl", client + "text == \"East\".", defaults());
+        Ok(other) <- assemble([one, allowed]);
+        Ok(program) <- lower_package(other, Mode.RUN);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).

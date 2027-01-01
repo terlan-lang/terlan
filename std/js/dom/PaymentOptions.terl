@@ -14,16 +14,18 @@ import std.core.{Option}.
  */
 module std.js.Dom.PaymentOptions.
 
-pub opaque type PaymentOptions.
+pub opaque type PaymentOptions {
+    impl {
+        @compiler.intrinsic
+        pub request_payer_email(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PaymentOptions) request_payer_email(): Option[Bool].
+        @compiler.intrinsic
+        pub request_payer_name(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PaymentOptions) request_payer_name(): Option[Bool].
+        @compiler.intrinsic
+        pub request_payer_phone(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: PaymentOptions) request_payer_phone(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: PaymentOptions) request_shipping(): Option[Bool].
+        @compiler.intrinsic
+        pub request_shipping(): Option[Bool].
+    }
+}.

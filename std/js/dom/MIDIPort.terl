@@ -23,66 +23,68 @@ module std.js.Dom.MIDIPort.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort)
  */
-pub opaque type MIDIPort.
+pub opaque type MIDIPort {
+    impl {
+        /**
+         * The **`id`** read-only property of the MIDIPort interface returns the unique ID of the port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/id)
+         */
+        @compiler.intrinsic
+        pub id(): JsString.
 
-/**
- * The **`id`** read-only property of the MIDIPort interface returns the unique ID of the port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/id)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) id(): JsString.
+        /**
+         * The **`manufacturer`** read-only property of the MIDIPort interface returns the manufacturer of the port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/manufacturer)
+         */
+        @compiler.intrinsic
+        pub manufacturer(): Option[JsString].
 
-/**
- * The **`manufacturer`** read-only property of the MIDIPort interface returns the manufacturer of the port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/manufacturer)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) manufacturer(): Option[JsString].
+        /**
+         * The **`name`** read-only property of the MIDIPort interface returns the system name of the port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/name)
+         */
+        @compiler.intrinsic
+        pub name(): Option[JsString].
 
-/**
- * The **`name`** read-only property of the MIDIPort interface returns the system name of the port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/name)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) name(): Option[JsString].
+        /**
+         * The **`version`** read-only property of the MIDIPort interface returns the version of the port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/version)
+         */
+        @compiler.intrinsic
+        pub version(): Option[JsString].
 
-/**
- * The **`version`** read-only property of the MIDIPort interface returns the version of the port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/version)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) version(): Option[JsString].
+        /**
+         * The **`close()`** method of the MIDIPort interface makes the access to the MIDI device connected to this `MIDIPort` unavailable.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/close)
+         */
+        @compiler.intrinsic
+        pub close(): Promise[MIDIPort].
 
-/**
- * The **`close()`** method of the MIDIPort interface makes the access to the MIDI device connected to this `MIDIPort` unavailable.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/close)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) close(): Promise[MIDIPort].
+        /**
+         * The **`open()`** method of the MIDIPort interface makes the MIDI device connected to this `MIDIPort` explicitly available.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/open)
+         */
+        @compiler.intrinsic
+        pub open(): Promise[MIDIPort].
 
-/**
- * The **`open()`** method of the MIDIPort interface makes the MIDI device connected to this `MIDIPort` explicitly available.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIPort/open)
- */
-@compiler.intrinsic
-pub (receiver: MIDIPort) open(): Promise[MIDIPort].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: MIDIPort) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: MIDIPort) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

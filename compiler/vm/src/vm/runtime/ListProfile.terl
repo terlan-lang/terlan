@@ -1,0 +1,7 @@
+module vm.runtime.ListProfile.
+
+pub type ListProfile: Int =
+    EMPTY = 0       // The root has no elements.
+    | INLINE = 1    // All values fit in the root.
+    | REGULAR = 2   // Blocks have a fixed indexing stride.
+    | RELAXED = 3.  // Uneven blocks need cumulative lengths.

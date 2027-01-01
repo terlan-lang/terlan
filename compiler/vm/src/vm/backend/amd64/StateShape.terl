@@ -1,0 +1,126 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.{CompactIndex, StateScalar, Storage}.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode}.
+
+/**
+ * Visit each schema edge in declaration order. The native stack retains
+ * only the enclosing value and loop cursor while a child routine runs.
+ */
+module vm.backend.amd64.StateShape.
+
+fields(out: Assembler, group: Int, ids: List[Int], slot: Int, save: Bool): Assembler ->
+    case ids {
+        [] -> if { save -> out.emit([0x58]); _ -> Storage.restore(out) };
+        [id | more] ->
+            let start = if { save -> Storage.field(out.emit([0x48, 0x8b, 0x04, 0x24]), slot); _ -> out };
+            let child = start.branch([0xe8], {group, id});
+            let next = if { save -> child; _ -> Storage.initialize(child, slot) };
+            fields(next, group, more, slot + 1, save)
+    }.
+
+record(out: Assembler, group: Int, ids: List[Int], tag: Int, save: Bool, pair: Bool): Option[Assembler] ->
+    let count = ids.length();
+    when {
+        Some(root) <- if {
+            save ->
+                let typed = StateScalar.require(out, tag);
+                let shape = typed.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(count, 4)).branch([0x0f,0x85], {-550, 1});
+                let head = if { pair -> shape; _ -> StateScalar.prefix(shape, count) };
+                Some(head.emit([0x50]));
+            _ -> Storage.fresh(if { pair -> out; _ -> StateScalar.expect(out, count) }, tag, count)
+        }
+    } else { _ -> None };
+    Some(fields(root, group, ids, 0, save)).
+
+element(out: Assembler, group: Int, node: StateNode, save: Bool): Option[Assembler] ->
+    case node.fields {
+        [_, _] where node.kind == StateKind.MAP -> record(out, group, node.fields, 3, save, true);
+        [child] where node.kind != StateKind.MAP -> Some(out.branch([0xe8], {group, child}));
+        _ -> None
+    }.
+
+width(out: Assembler, node: StateNode): Assembler ->
+    if {
+        node.kind == StateKind.ARRAY -> out.emit([0x48, 0x81, 0xf9]).emit(little(node.width, 4)).branch([0x0f,0x85], {-550, 1});
+        _ -> out
+    }.
+
+write_items(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    let loop = {-557, out.position};
+    let done = {-558, out.position};
+    let tag = case node.kind { StateKind.MAP -> 9; StateKind.SET -> 10; _ -> 4 };
+    let source = StateScalar.require(out, tag).emit([0x49, 0x8b, 0x0c, 0x04, 0x49, 0x8b, 0x74, 0x04, 0x08, 0x4c, 0x01, 0xe6]);
+    let head = width(source, node).emit([0x48, 0x89, 0xc8]).branch([0xe8], {-550, 10});
+    let body = head.emit([0x48, 0x85, 0xc0]).branch([0x0f,0x84], done).emit([0x50, 0x56]);
+    let value = body.label(loop).emit([0x48, 0x8b, 0x34, 0x24, 0x48, 0x8b, 0x06, 0x48, 0x8b, 0x56, 0x08]);
+    when { Some(item) <- element(value, group, node, true) } else { _ -> None };
+    let next = item.emit([0x48, 0x83, 0x04, 0x24, 0x10, 0x48, 0xff, 0x4c, 0x24, 0x08]).branch([0x0f,0x85], loop);
+    Some(next.emit([0x48, 0x83, 0xc4, 0x10]).label(done)).
+
+// An element consumes at least one byte. Bound the allocation before
+// multiplying by the slot width. Reject duplicate map keys and set items.
+read_items(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    let loop = {-559, out.position};
+    let done = {-560, out.position};
+    let length = out.branch([0xe8], {-550, 11}).emit([0x48, 0x8b, 0x4d, 0x08, 0x48, 0x29, 0xd9, 0x48, 0x39, 0xc8]).branch([0x0f,0x87], {-550, 1});
+    let size = width(length.emit([0x48, 0x89, 0xc1]), node);
+    let root = Storage.allocate(size, true).emit([0x4b, 0xc7, 0x44, 0x2c, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x50, 0x51, 0x57]);
+    let start = root.emit([0x48, 0x85, 0xc9]).branch([0x0f,0x84], done);
+    when { Some(item) <- element(start.label(loop), group, node, false) } else { _ -> None };
+    let stored = item.emit([0x48, 0x8b, 0x3c, 0x24, 0x48, 0x89, 0x07, 0x48, 0x89, 0x57, 0x08, 0x48, 0x83, 0x04, 0x24, 0x10])
+        .emit([0x48, 0xff, 0x4c, 0x24, 0x08]);
+    let list = stored.branch([0x0f,0x85], loop).label(done).emit([0x48, 0x83, 0xc4, 0x10, 0x58, 0xba, 0x04, 0x00, 0x00, 0x00]);
+    if {
+        node.kind == StateKind.MAP or node.kind == StateKind.SET ->
+            let kind = if { node.kind == StateKind.MAP -> IndexKind.MAP; _ -> IndexKind.SET };
+            let index = CompactIndex.from_list(list.emit([0x53, 0x41, 0xff, 0x34, 0x04]), kind);
+            Some(index.emit([0x59, 0x5b, 0x49, 0x39, 0x0c, 0x04]).branch([0x0f,0x85], {-550, 1}));
+        _ -> Some(list)
+    }.
+
+/**
+ * Nested alternatives can share their outer shape. Rewind the partial
+ * output, input value and depth on mismatch, retaining all fuel charges.
+ * During restore the encoded ordinal selects exactly one branch.
+ */
+alternatives(out: Assembler, group: Int, ids: List[Int], index: Int, save: Bool, done: {Int, Int}): Assembler ->
+    case ids {
+        [] -> out.branch([0xe9], {-550, 1});
+        [id | more] ->
+            let retry = {-561, out.position};
+            let next = if {
+                save ->
+                    let saved = out.emit([0x55, 0x41, 0x56, 0x41, 0x55, 0x53, 0x52, 0x50]);
+                    let handler = saved.branch([0x48, 0x8d, 0x35], retry).emit([0x56, 0x48, 0x89, 0xe5]);
+                    let call = StateScalar.prefix(handler, index).branch([0xe8], {group, id});
+                    let success = call.emit([0x48, 0x83, 0xc4, 0x30, 0x5d]).branch([0xe9], done);
+                    success.label(retry).emit([0x58, 0x5a, 0x5b, 0x41, 0x5d, 0x41, 0x5e, 0x5d]);
+                _ ->
+                    let choice = out.emit([0x48, 0x3d]).emit(little(index, 4)).branch([0x0f,0x85], retry);
+                    choice.branch([0xe8], {group, id}).branch([0xe9], done).label(retry)
+            };
+            alternatives(next, group, more, index + 1, save, done)
+    }.
+
+pub emit(out: Assembler, group: Int, node: StateNode, save: Bool): Option[Assembler] ->
+    let kind = node.kind;
+    if {
+        kind == StateKind.RECORD or kind == StateKind.STRUCTURE or kind == StateKind.VARIANT ->
+            let test = if { kind == StateKind.VARIANT -> TestKind.VARIANT; _ -> TestKind.RECORD };
+            let owner = if { kind == StateKind.STRUCTURE -> None; _ -> Some(node.link) };
+            when { Some({start, tag}) <- Storage.identity(out, test, owner) } else { _ -> None };
+            record(start, group, node.fields, tag, save, false);
+        kind == StateKind.TUPLE -> record(out, group, node.fields, 3, save, false);
+        kind == StateKind.LIST or kind == StateKind.ARRAY or kind == StateKind.MAP or kind == StateKind.SET ->
+            if { save -> write_items(out, group, node); _ -> read_items(out, group, node) };
+        kind == StateKind.UNION ->
+            let done = {-562, out.position};
+            let start = if { save -> out; _ -> out.branch([0xe8], {-550, 11}) };
+            Some(alternatives(start, group, node.fields, 0, save, done).label(done));
+        _ -> StateScalar.emit(out, node, save)
+    }.

@@ -36,7 +36,7 @@ pub type Kind: Int =
     | RECORD = 33              // Named record constructed from field values.
     | TUPLE = 34               // Brace-delimited tuple or anonymous record.
     | PAIR = 35                // Field label and value, or one shared reference in a named record.
-    | LET_BINDING = 36         // Pattern and initializer introduced by let.
+    | LET_BINDING = 36         // Immutable local or top-level script binding.
     | SEQUENCE = 37            // Expressions evaluated in source order.
     | MATCH = 38               // Case expression with a subject and pattern arms.
     | CONDITIONAL = 39         // If expression with condition arms.
@@ -89,7 +89,6 @@ pub type Kind: Int =
     | TEMPLATE_FORMAT = 90     // The format identifier of an inline template.
     | TEMPLATE_FRAGMENT = 91   // A static span surrounding a template interpolation.
     | TEMPLATE_VALUE = 92      // An embedded Terlan expression in a template.
-    | PROPERTY_TYPE = 93       // The complete declared type of a template property.
     | EXPORTED = 94            // A public declaration including its annotations.
     | FUNCTION_CLAUSE = 95     // An additional clause belonging to one function.
     | CONSTRUCTOR_CLAUSE = 96  // One constructor signature and body within a named group.
@@ -110,38 +109,17 @@ pub type Kind: Int =
     | RECORD_PATTERN = 111     // Destructure named fields of an explicitly identified struct.
     | VARIANT_FIELDS = 112     // Named payload fields of a type constructor.
     | INDEX_TARGET = 113       // Subscript receiving an assignment without reading the old element.
-    | CONTRACTS = 114.         // Trait references introduced by an implements clause.
+    | CONTRACTS = 114          // Trait references introduced by an implements clause.
+    | TEMPLATE_OUTPUT = 115.   // Finish a rendered body through its format's result constructor.
 
-pub (kind: Kind) enum_literal(): Bool ->
+pub enum_literal(kind: Kind): Bool ->
     kind == Kind.LITERAL or kind == Kind.NEGATIVE_LITERAL.
 
 /**
  * These patterns own nested bindings. Their parent emits the match.
  */
-pub (kind: Kind) pattern_container(): Bool ->
+pub pattern_container(kind: Kind): Bool ->
     kind == Kind.VARIANT or kind == Kind.PATTERN_GROUP or kind == Kind.CONS_PATTERN or kind == Kind.RECORD_PATTERN.
 
-pub (kind: Kind) literal_pattern(): Bool ->
+pub literal_pattern(kind: Kind): Bool ->
     kind == Kind.PATTERN_LITERAL or kind == Kind.NEGATIVE_LITERAL.
-
-/**
- * Type annotations inside an executable body have no runtime slot.
- * Include nested callback results and higher-kinded arguments.
- */
-pub (kind: Kind) type_syntax(): Bool ->
-    case kind {
-        Kind.TYPE_NAME -> true;
-        Kind.TYPE_APPLY -> true;
-        Kind.TYPE_GROUP -> true;
-        Kind.TYPE_UNION -> true;
-        Kind.FUNCTION_TYPE -> true;
-        Kind.TYPE_ARGUMENTS -> true;
-        Kind.TYPE_ARGUMENT -> true;
-        Kind.TYPE_SLOT -> true;
-        Kind.TYPE_SUM -> true;
-        Kind.RETURN_TYPE -> true;
-        Kind.PROPERTY_TYPE -> true;
-        Kind.PARAM_TYPE -> true;
-        Kind.MEMBER_TYPE -> true;
-        _ -> false
-    }.

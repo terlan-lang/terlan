@@ -1,5 +1,5 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.{IndexKind, Storage}.
 
 /**
  * A bounded host-side index for repeated lookups in ordered maps.
@@ -66,7 +66,7 @@ large_page(out: Assembler, cursor: Int, ready: {Int, Int}): Assembler ->
 select_page(out: Assembler, statistics: Int, slow: {Int, Int}): Assembler ->
     let map = IndexKind.MAP;
     let reset = {-110, 0};
-    let integers = out.emit([0x48, 0x83, 0xfa, map.code()]).branch([0x0f, 0x85], slow)
+    let integers = out.emit([0x48, 0x83, 0xfa, IndexKind.code(map)]).branch([0x0f, 0x85], slow)
         .emit([0x48, 0x83, 0x7e, 8, 0]).branch([0x0f, 0x85], slow);
     let count = integers.emit([0x49, 0x8b, 0x0c, 4, 0x48, 0x83, 0xf9, 16]).branch([0x0f, 0x82], slow);
     let bounded = count.emit([0x48, 0x81, 0xf9]).emit(little(limit(), 4)).branch([0x0f, 0x87], slow);
@@ -96,9 +96,10 @@ extend(out: Assembler): Assembler ->
     let slot = charged.emit([0x4d, 0x89, 0xd3, 0x49, 0xc1, 0xe3, 4, 0x4d, 1, 0xc3, 0x4d, 1, 0xe3]);
     let tuple = slot.emit([0x49, 0x83, 0x7b, 8, 3]).branch([0x0f, 0x85], {-2, 73});
     let pair = tuple.emit([0x49, 0x8b, 3, 0x49, 0x83, 0x3c, 4, 2]).branch([0x0f, 0x85], {-2, 73});
-    let key = pair.emit([0x49, 0x8b, 0x44, 4, 8, 0x49, 0xff, 0xc2])
-        .emit([0x49, 0x83, 0x7c, 4, 8, 0]).branch([0x0f, 0x85], more);
-    let head = bucket(key.emit([0x49, 0x8b, 0x0c, 4]));
+    // Project the key while preserving the map length across the read.
+    let key = Storage.field(pair.emit([0x49, 0xff, 0xc2, 0x52]), 0);
+    let integer = key.emit([0x85, 0xd2, 0x5a]).branch([0x0f, 0x85], more);
+    let head = bucket(integer.emit([0x48, 0x89, 0xc1]));
     // Link to zero for a stale bucket. R10 is already one-based.
     let prior = head.emit([0x31, 0xc0, 0x41, 0x39, 0x74, 0xc9, 36, 0x41, 0x0f, 0x44, 0x44, 0xc9, 32]);
     let linked = prior.emit([0x43, 0x89, 0x84, 0x91]).emit(little(links() - 4, 4));
@@ -119,7 +120,7 @@ pub search(out: Assembler, statistics: Int, slow: {Int, Int}): Assembler ->
     let found = next.emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x84], missing);
     let charged = found.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
     let ordinal = charged.emit([0x49, 0xff, 0xcb, 0x4c, 0x89, 0xde, 0x48, 0xc1, 0xe6, 4]);
-    let slot = ordinal.emit([0x4c, 1, 0xc6, 0x4c, 1, 0xe6, 0x48, 0x8b, 6, 0x49, 0x8b, 0x44, 4, 8]);
-    let other = slot.emit([0x49, 0x39, 0x3c, 4]).branch([0x0f, 0x84], hit);
+    let slot = ordinal.emit([0x4c, 1, 0xc6, 0x4c, 1, 0xe6, 0x48, 0x8b, 6]);
+    let other = Storage.field(slot, 0).emit([0x48, 0x39, 0xf8]).branch([0x0f, 0x84], hit);
     let rest = other.emit([0x47, 0x8b, 0x9c, 0x99]).emit(little(links(), 4)).branch([0xe9], probe);
     rest.label(missing).emit([0x49, 0xc7, 0xc3, 255, 255, 255, 255]).label(hit).emit([0xc3]).

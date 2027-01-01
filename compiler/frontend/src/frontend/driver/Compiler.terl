@@ -1,26 +1,32 @@
-import frontend.backend.Artifact.
+import frontend.backend.{Artifact, NativeLocations}.
+import frontend.bindings.Generator.
 import frontend.diagnostics.Diagnostics.
-import frontend.driver.Action.{Action}.
-import frontend.driver.SourceRunner.
-import frontend.driver.{Command, Coverage, Formatter, PackageReport, SessionRunner}.
+import frontend.driver.{Action, Command, Coverage, Formatter, PackageReport, SessionRunner, SourceRunner}.
+import frontend.linking.LibraryProbe.{LibraryProbe}.
 import frontend.linking.Modules.{Failure, Source}.
-import frontend.linking.Package.{LinkSession, Package, PlatformScan, RootScan, begin_link, discover_parsed, project_roots}.
-import frontend.linking.{ProjectFiles, SourceSession}.
+import frontend.linking.Package.{CheckSession, LinkSession, Package, PackageBuild, PlatformScan, ProjectBindings, RootScan, bind_project, discover_parsed, project_roots}.
+import frontend.linking.{LinkIndex, ProjectFiles, SourceSession}.
 import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering, begin_selected}.
 import frontend.lowering.Exports.
 import frontend.lowering.Mode.{Mode}.
+import frontend.packages.Discovery.{Plan}.
+import frontend.sql.Verifier.
 import frontend.syntax.Syntax.{Limits, defaults}.
-import std.collections.List.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.io.Console.
+import std.system.ExitStatus.
 import std.time.Clock.
 import std.vm.Bytes.
-import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.SourceMap.{SourceMap}.
+import vm.backend.{HostImage, NativeLink, Unsupported}.
 import vm.executable.{CoveragePlan, Export, Program}.
 import vm.image.ImageEncoder.
+import vm.release.Toolchain.{RELEASE}.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.Launch.
 import vm.runtime.Timing.{nanoseconds}.
 
@@ -40,22 +46,24 @@ pub struct Publication {
     #data: Bytes,
     #profile: Bool,
     #encode_ns: Int,
-}.
 
-pub (artifact: Publication) publish(): Result[Unit, String] ->
-    let start = Clock.monotonic_time_ns();
-    case HostImage.publish(artifact.#output, artifact.#destination, artifact.#data) {
-        Err(problem) -> Err(problem.path + " " + problem.message);
-        Ok(done) ->
-            let written = Clock.monotonic_time_ns();
-            let _report = if {
-                artifact.#profile ->
-                    let data = artifact.#data;
-                    Console.eprintln("phase=published bytes=${data.length()} encode_ns=${nanoseconds(artifact.#encode_ns)} write_ns=${nanoseconds(written - start)}");
-                _ -> Unit
-            };
-            Ok(done)
-    }.
+    impl {
+        pub publish(): Result[Unit, String] ->
+            let start = Clock.monotonic_time_ns();
+            case HostImage.publish(#output, #destination, #data) {
+                Err(problem) -> Err(problem.path + " " + problem.message);
+                Ok(done) ->
+                    let written = Clock.monotonic_time_ns();
+                    let _report = if {
+                        #profile ->
+                            let data = #data;
+                            Console.eprintln("phase=published bytes=${data.length()} encode_ns=${nanoseconds(#encode_ns)} write_ns=${nanoseconds(written - start)}");
+                        _ -> Unit
+                    };
+                    Ok(done)
+            }.
+    }
+}.
 
 /**
  * A command owns the immutable input that its next stage may use.
@@ -65,18 +73,123 @@ pub struct Discovered {
     #command: Command,
     #files: Option[ProjectFiles],
     #elapsed: Int,
+
+    impl {
+        pub snapshot(): Option[ProjectFiles] -> #files.
+
+        pub bind(indexer: Option[LinkIndex] = None): Result[Bound, String] ->
+            when { Some(files) <- #files } else {
+                None -> Ok(Bound {#command: #command, #bindings: None, #elapsed: 0})
+            };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(bindings) <- bind_project(files, indexer) } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Bound {#command: #command, #bindings: Some(bindings), #elapsed: elapsed}).
+
+        pub start_link(indexer: Option[LinkIndex] = None): Result[Linking, String] ->
+            when { Ok(bound) <- bind(indexer) } else { Err(issue) };
+            bound.start_link().
+
+        pub link(indexer: Option[LinkIndex] = None): Result[Linked, String] ->
+            when { Ok(session) <- start_link(indexer) } else { Err(issue) };
+            session.finish().
+    }
 }.
 
 pub struct Linking {
     #command: Command,
     #session: Option[LinkSession],
     #elapsed: Int,
+
+    impl {
+        pub advance(transitions: Int): Result[Linking, String] ->
+            when { Some(session) <- #session } else { None -> Ok(Linking {#command, #session, #elapsed}) };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(next) <- session.advance(transitions) } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Linking {#command, #session: Some(next), #elapsed: elapsed}).
+
+        pub arena_sizes(): {Int, Int} ->
+            case #session { None -> {0, 0}; Some(session) -> session.arena_sizes() }.
+
+        pub resolution_window(fuel: Int, reserve: Int): Int ->
+            case #session { None -> 0; Some(session) -> session.staged_window(fuel, reserve) }.
+
+        pub resolved(): Bool ->
+            case #session { None -> true; Some(session) -> session.resolved() }.
+
+        pub start_checks(): Result[Checking, String] ->
+            when { Some(session) <- #session } else {
+                None -> Ok(Checking {#command: #command, #phase: ReplayOnly, #elapsed: 0})
+            };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(checks) <- session.start_checks() } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Checking {#command: #command, #phase: CheckBodies(checks), #elapsed: elapsed}).
+
+        pub finish(): Result[Linked, String] ->
+            when { Ok(checked) <- start_checks() } else { Err(issue) };
+            checked.finish().
+    }
 }.
 
 pub struct Linked {
     #command: Command,
     #package: Option[Package],
     #elapsed: Int,
+
+    impl {
+        pub start_lower(): Result[Generating, String] ->
+            let command = #command;
+            let idle = Generating {#command: command, #work: None, #package_ns: #elapsed, #lower_ns: 0};
+            when { Some(linked) <- #package } else { None -> Ok(idle) };
+            let analysis_start = Clock.monotonic_time_ns();
+            let tool = case command.sql_wasm_host { Some(host) -> Some(host); None -> command.sql_verifier };
+            when { Ok(package) <- case tool {
+                None -> Ok(linked);
+                Some(path) -> case Verifier.open(path, command.sql_schema, command.sql_digest, command.sql_wasm_host != None) {
+                    Ok(verifier) -> verifier.checked(linked);
+                    Err(issue) -> Err(issue)
+                }
+            } } else { Err(issue) };
+            let queries = package.queries.size();
+            when { true <- queries == 0 or command.action == Action.PACKAGE or command.sql_digest != None } else {
+                _ -> Err("[sql.schema] Executable SQL requires --sql-schema and --sql-schema-sha256")
+            };
+            let _analysis = if {
+                command.profile and tool != None ->
+                    Console.eprintln("phase=sql queries=${queries} analysis_ns=${nanoseconds(Clock.monotonic_time_ns() - analysis_start)}");
+                _ -> Unit
+            };
+            let elapsed = #elapsed;
+            let mode = Action.mode(command.action);
+            let _report = if {
+                command.profile or command.listing or command.pending or mode == None ->
+                    PackageReport.describe(package, command.listing, command.pending, command.profile, elapsed, command.service);
+                _ -> Unit
+            };
+            when { Some(target) <- mode } else { None -> Ok(idle) };
+            let start = Clock.monotonic_time_ns();
+            when { true <- command.exports.is_empty() } else {
+                _ -> when { Ok({roots, exports}) <- Exports.select(package, command.exports) } else { Err(issue) };
+                let library = begin_selected(package, roots, command.profile);
+                Ok(idle {#exports: exports, #work: Some({target, library}), #lower_ns: Clock.monotonic_time_ns() - start})
+            };
+            when { Ok(session) <- begin_lowering(package, target, command.profile) } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            Ok(idle {#work: Some({target, session}), #lower_ns: Clock.monotonic_time_ns() - start}).
+
+        pub finish(): Result[Unit, String] ->
+            when { Ok(session) <- start_lower() } else { Err(issue) };
+            session.finish().
+    }
 }.
 
 type Roots(scan: RootScan). // Dependency and application files in manifest order.
@@ -88,6 +201,62 @@ pub struct Discovering {
     #command: Command,
     #state: Discovery,
     #elapsed: Int,
+
+    impl {
+        pub window(): Result[Discovering, String] ->
+            when { false <- complete() } else { _ -> Ok(Discovering {#command, #state, #elapsed}) };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(state) <- step() } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Discovering {#command, #state: state, #elapsed: elapsed}).
+
+        pub complete(): Bool ->
+            case #state {
+                ReplayOnly -> true;
+                Roots(scan) -> scan.complete() and #command.platform == None;
+                Imports(scan) -> scan.complete()
+            }.
+
+        step(): Result[Discovery, Failure] ->
+            case #state {
+                ReplayOnly -> Ok(ReplayOnly);
+                Roots(scan) ->
+                    when { Ok(next) <- scan.window() } else { Err(issue) };
+                    case #command.platform {
+                        Some(root) where next.complete() -> case next.platform(root) {
+                            Err(issue) -> Err(issue);
+                            Ok(platform) -> Ok(Imports(platform))
+                        };
+                        _ -> Ok(Roots(next))
+                    };
+                Imports(scan) -> case scan.window() {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> Ok(Imports(next))
+                }
+            }.
+
+        pub finish(): Result[Discovered, String] ->
+            let command = #command;
+            let start = Clock.monotonic_time_ns();
+            let result = case #state {
+                ReplayOnly -> Ok(None);
+                Roots(scan) -> case scan.finish(command.platform) {
+                    Err(issue) -> Err(issue);
+                    Ok(files) -> Ok(Some(files))
+                };
+                Imports(scan) -> case scan.finish() {
+                    Err(issue) -> Err(issue);
+                    Ok(files) -> Ok(Some(files))
+                }
+            };
+            when { Ok(files) <- result } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Discovered {#command: command, #files: files, #elapsed: elapsed}).
+    }
 }.
 
 request(args: List[String]): Result[Command, String] ->
@@ -97,81 +266,28 @@ request(args: List[String]): Result[Command, String] ->
     Ok(command).
 
 testing(command: Command): Bool ->
-    command.action.formatting() or command.action.mode() == Some(Mode.TEST).
+    Action.formatting(command.action) or Action.mode(command.action) == Some(Mode.TEST).
 
 pub start_discovery(args: List[String]): Result[Discovering, String] ->
-    when { Ok(command) <- request(args) } else { Err(issue) -> Err(issue) };
+    when { Ok(command) <- request(args) } else { Err(issue) };
     if {
         command.action == Action.SESSION or command.action == Action.SESSION_TESTS ->
             Ok(Discovering {#command: command, #state: ReplayOnly, #elapsed: 0});
         _ ->
             let start = Clock.monotonic_time_ns();
-            when { Ok(roots) <- project_roots(command.roots, testing(command), defaults()) } else {
+            when { Ok(roots) <- project_roots(command.roots, testing(command), defaults(), command.sql_wasm_host != None, command.native_runtime) } else {
                 Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
             };
-            Ok(Discovering {#command: command, #state: Roots(roots), #elapsed: Clock.monotonic_time_ns() - start})
+            Ok(Discovering {#command: command {service: roots.service}, #state: Roots(roots), #elapsed: Clock.monotonic_time_ns() - start})
     }.
-
-pub (input: Discovering) complete(): Bool ->
-    case input.#state {
-        ReplayOnly -> true;
-        Roots(scan) -> scan.complete() and input.#command.platform == None;
-        Imports(scan) -> scan.complete()
-    }.
-
-(input: Discovering) step(): Result[Discovery, Failure] ->
-    case input.#state {
-        ReplayOnly -> Ok(ReplayOnly);
-        Roots(scan) ->
-            when { Ok(next) <- scan.window() } else { Err(issue) -> Err(issue) };
-            case input.#command.platform {
-                Some(root) where next.complete() -> case next.platform(root) {
-                    Err(issue) -> Err(issue);
-                    Ok(platform) -> Ok(Imports(platform))
-                };
-                _ -> Ok(Roots(next))
-            };
-        Imports(scan) -> case scan.window() {
-            Err(issue) -> Err(issue);
-            Ok(next) -> Ok(Imports(next))
-        }
-    }.
-
-pub (input: Discovering) window(): Result[Discovering, String] ->
-    when { false <- input.complete() } else { _ -> Ok(input) };
-    let start = Clock.monotonic_time_ns();
-    when { Ok(state) <- input.step() } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
-    Ok(input {#state: state, #elapsed: elapsed}).
-
-pub (input: Discovering) finish(): Result[Discovered, String] ->
-    let command = input.#command;
-    let start = Clock.monotonic_time_ns();
-    let result = case input.#state {
-        ReplayOnly -> Ok(None);
-        Roots(scan) -> case scan.finish(command.platform) {
-            Err(issue) -> Err(issue);
-            Ok(files) -> Ok(Some(files))
-        };
-        Imports(scan) -> case scan.finish() {
-            Err(issue) -> Err(issue);
-            Ok(files) -> Ok(Some(files))
-        }
-    };
-    when { Ok(files) <- result } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
-    Ok(Discovered {#command: command, #files: files, #elapsed: elapsed}).
 
 /**
  * A bootstrap host can supply a trusted, isolated parser. The host owns
  * prior documents while each guest handles one file. No worker or parser
  * callback crosses into linking, lowering or publication.
  */
-pub prepare_parsed(args: List[String], parse: (String, Limits) -> Result[Source, Failure]): Result[Discovered, String] ->
+pub prepare_parsed(args: List[String], planner: (List[String], Bool, Limits) -> Result[Plan, Failure],
+    parse: (String, Limits) -> Result[Source, Failure], probe: Option[LibraryProbe] = None): Result[Discovered, String] ->
     when {
         Ok(command) <- request(args);
         true <- command.action == Action.BUILD or command.action == Action.BUILD_TESTS
@@ -181,56 +297,100 @@ pub prepare_parsed(args: List[String], parse: (String, Limits) -> Result[Source,
     };
     let start = Clock.monotonic_time_ns();
     when {
-        Ok(files) <- discover_parsed(command.roots, command.platform, testing(command), defaults(), parse)
+        Ok(roots) <- planner(command.roots, testing(command), defaults());
+        Ok(files) <- discover_parsed(roots.for_sql(command.sql_wasm_host != None).with_runtime(command.native_runtime), command.platform, defaults(), parse, probe)
     } else {
         Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
     };
-    Ok(Discovered {#command: command, #files: Some(files), #elapsed: Clock.monotonic_time_ns() - start}).
-
-pub (input: Discovered) snapshot(): Option[ProjectFiles] -> input.#files.
+    Ok(Discovered {#command: command {service: roots.service}, #files: Some(files), #elapsed: Clock.monotonic_time_ns() - start}).
 
 pub prepare(args: List[String]): Result[Discovered, String] ->
-    when { Ok(input) <- start_discovery(args) } else { Err(issue) -> Err(issue) };
+    when { Ok(input) <- start_discovery(args) } else { Err(issue) };
     input.finish().
 
 /**
  * Only measure active work. A host may retain the source snapshot
  * between discovery and linking. Never reopen those paths here.
  */
-pub (input: Discovered) start_link(): Result[Linking, String] ->
-    when { Some(files) <- input.#files } else {
-        None -> Ok(Linking {#command: input.#command, #session: None, #elapsed: 0})
-    };
-    let start = Clock.monotonic_time_ns();
-    when { Ok(session) <- begin_link(files) } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
-    Ok(Linking {#command: input.#command, #session: Some(session), #elapsed: elapsed}).
+pub struct Bound {
+    #command: Command,
+    #bindings: Option[ProjectBindings],
+    #elapsed: Int,
 
-pub (input: Linking) advance(transitions: Int): Result[Linking, String] ->
-    when { Some(session) <- input.#session } else { None -> Ok(input) };
-    let start = Clock.monotonic_time_ns();
-    when { Ok(next) <- session.advance(transitions) } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
-    Ok(input {#session: Some(next), #elapsed: elapsed}).
+    impl {
+        pub start_link(): Result[Linking, String] ->
+            when { Some(bindings) <- #bindings } else {
+                None -> Ok(Linking {#command: #command, #session: None, #elapsed: 0})
+            };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(session) <- bindings.start_link() } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Linking {#command: #command, #session: Some(session), #elapsed: elapsed}).
+    }
+}.
 
-pub (input: Linking) finish(): Result[Linked, String] ->
-    when { Some(session) <- input.#session } else {
-        None -> Ok(Linked {#command: input.#command, #package: None, #elapsed: 0})
-    };
-    let start = Clock.monotonic_time_ns();
-    when { Ok(package) <- session.finish() } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
-    Ok(Linked {#command: input.#command, #package: Some(package), #elapsed: elapsed}).
+type CheckBodies(session: CheckSession).
+type PlanMailbox(build: PackageBuild).
+type CheckPhase = CheckBodies | PlanMailbox | ReplayOnly.
 
-pub (input: Discovered) link(): Result[Linked, String] ->
-    when { Ok(session) <- input.start_link() } else { Err(issue) -> Err(issue) };
-    session.finish().
+/**
+ * Each phase owns the checked graph. A caller can finish both phases
+ * immediately or pause between the effects pass and mailbox planning.
+ */
+pub struct Checking {
+    #command: Command,
+    #phase: CheckPhase,
+    #elapsed: Int,
+
+    impl {
+        pub start_package(retain_plans: Bool = true): Result[Checking, String] ->
+            when { CheckBodies(session) <- #phase } else { _ -> Ok(Checking {#command, #phase, #elapsed}) };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(build) <- session.start_package(retain_plans) } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Checking {#command, #phase: PlanMailbox(build), #elapsed: elapsed}).
+
+        /** Completion refers to the current phase. finish() also drains later phases. */
+        pub complete(): Bool ->
+            case #phase {
+                CheckBodies(session) -> session.complete();
+                PlanMailbox(build) -> build.complete();
+                ReplayOnly -> true
+            }.
+
+        pub finish(): Result[Linked, String] ->
+            let start = Clock.monotonic_time_ns();
+            let output = case #phase {
+                CheckBodies(session) -> case session.finish() {
+                    Ok(package) -> Ok(Some(package));
+                    Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+                };
+                PlanMailbox(build) -> Ok(Some(build.finish()));
+                ReplayOnly -> Ok(None)
+            };
+            when { Ok(package) <- output } else { Err(issue) };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Linked {#command: #command, #package: package, #elapsed: elapsed}).
+
+        pub advance(): Result[Checking, String] ->
+            let start = Clock.monotonic_time_ns();
+            let phase = case #phase {
+                CheckBodies(session) -> case session.advance(1) {
+                    Ok(next) -> Ok(CheckBodies(next));
+                    Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+                };
+                PlanMailbox(build) -> Ok(PlanMailbox(build.advance()));
+                ReplayOnly -> Ok(ReplayOnly)
+            };
+            when { Ok(next) <- phase } else { Err(issue) };
+            let elapsed = #elapsed + (Clock.monotonic_time_ns() - start);
+            Ok(Checking {#command, #phase: next, #elapsed: elapsed}).
+    }
+}.
 
 session_command(command: Command): Result[Unit, String] ->
     case command.platform {
@@ -239,7 +399,15 @@ session_command(command: Command): Result[Unit, String] ->
             let mode = if { command.action == Action.SESSION_TESTS -> Mode.TEST; _ -> Mode.RUN };
             let session = CompilerSession(SourceSession(root, limits), mode);
             let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
-            SessionRunner.replay(session, command.roots, limits, mode, coverage);
+            let launch = Launch([], profile = true, postgres = command.postgres).admit(command.environment);
+            when { Ok(checker) <- case command.sql_verifier {
+                None -> Ok(None);
+                Some(path) -> case Verifier.open(path, command.sql_schema, command.sql_digest) {
+                    Ok(verifier) -> Ok(Some(verifier));
+                    Err(issue) -> Err(issue)
+                }
+            } } else { Err(issue) };
+            SessionRunner.replay(session, command.roots, limits, mode, coverage, launch, checker);
         None -> Err("Expected --session --std <path> with source paths")
     }.
 
@@ -253,124 +421,168 @@ pub struct Generating {
     #work: Option[{Mode, LoweringSession}],
     #package_ns: Int,
     #lower_ns: Int,
+
+    impl {
+        pub advance(visits: Int): Result[Generating, String] ->
+            when { Some({mode, session}) <- #work } else { None -> Ok(Generating {
+                #exports, #command, #work, #package_ns, #lower_ns,
+            }) };
+            let start = Clock.monotonic_time_ns();
+            when { Ok(next) <- session.advance(visits) } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            let elapsed = #lower_ns + (Clock.monotonic_time_ns() - start);
+            Ok(Generating {#exports, #command, #package_ns, #work: Some({mode, next}), #lower_ns: elapsed}).
+
+        pub starting_nodes(): Int ->
+            case #work { None -> 0; Some({_, state}) -> state.starting_nodes() }.
+
+        pub complete(): Bool ->
+            case #work { None -> true; Some({_, state}) -> state.complete() }.
+
+        lowered(session: LoweringSession): Result[{Package, Program, Int}, String] ->
+            let start = Clock.monotonic_time_ns();
+            when { Ok({package, program}) <- session.finish() } else {
+                Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
+            };
+            Ok({package, program, #lower_ns + (Clock.monotonic_time_ns() - start)}).
+
+        executable(session: LoweringSession): Result[{Package, Program, Int, Option[NativeLink]}, String] ->
+            when { Some(path) <- #command.native_runtime } else {
+                _ -> when { Ok({package, program, elapsed}) <- lowered(session) } else { Err(issue) };
+                Ok({package, program, elapsed, None})
+            };
+            let start = Clock.monotonic_time_ns();
+            when { Ok({package, program, link}) <- session.finish_host(path, #command.native_packages) }
+            else { Err(issue) };
+            Ok({package, program, #lower_ns + (Clock.monotonic_time_ns() - start), link}).
+
+        image(): Result[ImageRequest, String] ->
+            let command = #command;
+            when {
+                Some(destination) <- command.destination;
+                Some({mode, session}) <- #work;
+                Ok({package, program, elapsed, native_link}) <- executable(session)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err("Expected a build command")
+            };
+            let _summary = if {
+                command.profile -> Console.eprintln("phase=lowered functions=${program.functions.size()} instructions=${program.instructions} lower_ns=${nanoseconds(elapsed)}");
+                _ -> Unit
+            };
+            let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
+            when { Some(plan) <- coverage.select(package) } else { None -> Err("Invalid coverage selection") };
+            let files = Map[Int, {String, String}]();
+            let selected = if {
+                command.output == OutputTarget.VM -> files;
+                _ -> binding_sources(package.sources, 0, package.platform_start, files)
+            };
+            let locations = if { command.source_map -> Some(NativeLocations.capture(package, program)); _ -> None };
+            Ok(ImageRequest {program, native_link, locations, files: selected, exports: #exports, plan, limits: command.limits, mode, output: command.output, destination, profile: command.profile}).
+
+        /** Return the lowered program to an in-memory consumer without executing it. */
+        pub program(): Result[Program, String] ->
+            when {
+                Some({_, session}) <- #work;
+                Ok({_, program, _}) <- lowered(session)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err("Expected an executable command")
+            };
+            Ok(program).
+
+        pub encode(): Result[Publication, String] ->
+            when { Ok(request) <- image() } else { Err(issue) };
+            request.encode().
+
+        work(): Result[Work, String] ->
+            let command = #command;
+            case #work {
+                None -> if { command.action == Action.PACKAGE -> Ok(Done); _ -> Ok(Replay(command)) };
+                Some(_) where command.destination != None ->
+                    when { Ok(request) <- image() } else { Err(issue) };
+                    Ok(WriteImage(request));
+                Some({mode, session}) ->
+                    when { Ok({package, program, elapsed}) <- lowered(session) } else { Err(issue) };
+                    let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
+                    let launch = Launch(command.arguments, grants = command.grants, directory_links = command.directory_links,
+                        profile = command.profile, processes = command.processes, tcp = command.tcp, postgres = command.postgres, schedulers = command.schedulers);
+                    when {
+                        Ok(context) <- launch.admit(command.environment).allow_git(command.repositories).with_native_packages(command.native_packages)
+                    } else { Err(issue) };
+                    Ok(RunSource(SourceRunner(package, program, context, mode, #package_ns, elapsed, "", coverage), command.limits))
+            }.
+
+        pub finish(): Result[Unit, String] ->
+            perform(work()).
+    }
 }.
 
-pub (input: Linked) start_lower(): Result[Generating, String] ->
-    let command = input.#command;
-    let idle = Generating {#command: command, #work: None, #package_ns: input.#elapsed, #lower_ns: 0};
-    when { Some(package) <- input.#package } else { None -> Ok(idle) };
-    let elapsed = input.#elapsed;
-    let mode = command.action.mode();
-    let _report = if {
-        command.profile or command.listing or command.pending or mode == None ->
-            PackageReport.describe(package, command.listing, command.pending, command.profile, elapsed);
-        _ -> Unit
-    };
-    when { Some(target) <- mode } else { None -> Ok(idle) };
-    let start = Clock.monotonic_time_ns();
-    when { true <- command.exports.is_empty() } else {
-        _ -> when { Ok({roots, exports}) <- Exports.select(package, command.exports) } else { Err(issue) -> Err(issue) };
-        let library = begin_selected(package, roots, command.profile);
-        Ok(idle {#exports: exports, #work: Some({target, library}), #lower_ns: Clock.monotonic_time_ns() - start})
-    };
-    when { Ok(session) <- begin_lowering(package, target, command.profile) } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    Ok(idle {#work: Some({target, session}), #lower_ns: Clock.monotonic_time_ns() - start}).
-
-pub (input: Generating) advance(visits: Int): Result[Generating, String] ->
-    when { Some({mode, session}) <- input.#work } else { None -> Ok(input) };
-    let start = Clock.monotonic_time_ns();
-    when { Ok(next) <- session.advance(visits) } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    let elapsed = input.#lower_ns + (Clock.monotonic_time_ns() - start);
-    Ok(input {#work: Some({mode, next}), #lower_ns: elapsed}).
-
-(input: Generating) lowered(session: LoweringSession): Result[{Package, Program, Int}, String] ->
-    let start = Clock.monotonic_time_ns();
-    when { Ok({package, program}) <- session.finish() } else {
-        Err(problem) -> Err(Diagnostics.render(problem.issue, problem.path, problem.text))
-    };
-    Ok({package, program, input.#lower_ns + (Clock.monotonic_time_ns() - start)}).
-
 /**
- * Only executable instructions, coverage settings and the requested
- * destination are needed by the backend. Transfer those in tail position
- * so the host can reclaim syntax arenas and resolution tables first.
+ * Retain only the source strings for package bindings. Drop syntax arenas
+ * and resolution tables before emission. Never reopen paths on failure.
  */
+binding_sources(sources: List[Source], at: Int, stop: Int, files: Map[Int, {String, String}]): Map[Int, {String, String}] ->
+    when { true <- at < stop } else { files };
+    let source = sources[at];
+    let _file = if {
+        source.analysis.bindings.is_empty() -> Unit;
+        _ -> (files.put(at, {source.path, source.doc.text}); Unit)
+    };
+    binding_sources(sources, at + 1, stop, files).
+
+image_error(files: Map[Int, {String, String}], problem: Unsupported): String ->
+    when {
+        Some({{origin, _}, start, stop}) <- problem.site;
+        Some({path, text}) <- files.get(origin)
+    } else { _ -> problem.describe() };
+    Diagnostics.render_at(path, text, start, stop, problem.message).
+
 struct ImageRequest {
+    locations: Option[SourceMap],
+    native_link: Option[NativeLink],
+    files: Map[Int, {String, String}],
     exports: List[Export],
     program: Program,
     plan: CoveragePlan,
+    limits: Option[EntryLimits],
     mode: Mode,
     output: OutputTarget,
     destination: String,
     profile: Bool,
+
+    impl {
+        encode(): Result[Publication, String] ->
+            let start = Clock.monotonic_time_ns();
+            when { Some(data) <- if {
+                exports.is_empty() -> Artifact.encode_with(program, mode, output, plan, limits, native_link, locations);
+                _ -> ImageEncoder.library(program, exports)
+            } } else {
+                None ->
+                    let local_files = files;
+                    let render = (issue: Unsupported) -> image_error(local_files, issue);
+                    Err(HostImage.encoding_error(program, output, "Cannot encode executable image", Some(render), native_link != None))
+            };
+            Ok(Publication {#output: output, #destination: destination, #data: data,
+                #profile: profile, #encode_ns: Clock.monotonic_time_ns() - start}).
+
+        write(): Result[Unit, String] ->
+            when { Ok(artifact) <- encode() } else { Err(issue) };
+            artifact.publish().
+    }
 }.
-
-(input: Generating) image(): Result[ImageRequest, String] ->
-    let command = input.#command;
-    when {
-        Some(destination) <- command.destination;
-        Some({mode, session}) <- input.#work;
-        Ok({package, program, elapsed}) <- input.lowered(session)
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Err("Expected a build command")
-    };
-    let _summary = if {
-        command.profile -> Console.eprintln("phase=lowered functions=${program.functions.size()} instructions=${program.instructions} lower_ns=${nanoseconds(elapsed)}");
-        _ -> Unit
-    };
-    let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
-    when { Some(plan) <- coverage.select(package) } else { None -> Err("Invalid coverage selection") };
-    Ok(ImageRequest {program, exports: input.#exports, plan, mode, output: command.output, destination, profile: command.profile}).
-
-(request: ImageRequest) encode(): Result[Publication, String] ->
-    let start = Clock.monotonic_time_ns();
-    when { Some(data) <- if {
-        request.exports.is_empty() -> Artifact.encode_with(request.program, request.mode, request.output, request.plan);
-        _ -> ImageEncoder.library(request.program, request.exports)
-    } } else {
-        None -> Err("Cannot encode executable image")
-    };
-    Ok(Publication {#output: request.output, #destination: request.destination, #data: data,
-        #profile: request.profile, #encode_ns: Clock.monotonic_time_ns() - start}).
-
-pub (input: Generating) encode(): Result[Publication, String] ->
-    when { Ok(request) <- input.image() } else { Err(issue) -> Err(issue) };
-    request.encode().
-
-(request: ImageRequest) write(): Result[Unit, String] ->
-    when { Ok(artifact) <- request.encode() } else { Err(issue) -> Err(issue) };
-    artifact.publish().
 
 /**
  * A command returns its remaining work before executing it. The native
  * host can then reclaim compiler temporaries at the call boundary. In
  * particular, isolated test workers never inherit the linking session.
  */
-type RunSource(runner: SourceRunner).
+type RunSource(runner: SourceRunner, limits: Option[EntryLimits]).
 type WriteImage(request: ImageRequest).
 type Replay(command: Command).
 type Done.
 type Work = RunSource | WriteImage | Replay | Done.
-
-(input: Generating) work(): Result[Work, String] ->
-    let command = input.#command;
-    case input.#work {
-        None -> if { command.action == Action.PACKAGE -> Ok(Done); _ -> Ok(Replay(command)) };
-        Some(_) where command.destination != None ->
-            when { Ok(request) <- input.image() } else { Err(issue) -> Err(issue) };
-            Ok(WriteImage(request));
-        Some({mode, session}) ->
-            when { Ok({package, program, elapsed}) <- input.lowered(session) } else { Err(issue) -> Err(issue) };
-            let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
-            let launch = Launch(command.arguments, grants = command.grants, profile = command.profile, processes = command.processes);
-            let context = launch.admit(command.environment).allow_git(command.repositories);
-            Ok(RunSource(SourceRunner(package, program, context, mode, input.#package_ns, elapsed, "", coverage)))
-    }.
 
 perform(prepared: Result[Work, String]): Result[Unit, String] ->
     case prepared {
@@ -378,28 +590,29 @@ perform(prepared: Result[Work, String]): Result[Unit, String] ->
         Ok(Done) -> Ok(Unit);
         Ok(Replay(command)) -> session_command(command);
         Ok(WriteImage(request)) -> request.write();
-        Ok(RunSource(runner)) -> if { runner.run() -> Ok(Unit); _ -> Err("Source execution failed") }
+        Ok(RunSource(runner, limits)) -> if { runner.run(limits) -> Ok(Unit); _ -> Err("Source execution failed") }
     }.
-
-pub (input: Generating) finish(): Result[Unit, String] ->
-    perform(input.work()).
-
-pub (input: Linked) finish(): Result[Unit, String] ->
-    when { Ok(session) <- input.start_lower() } else { Err(issue) -> Err(issue) };
-    session.finish().
 
 /**
  * A normal command runs every stage in the same launch and budget.
  */
 prepare_work(args: List[String]): Result[Work, String] ->
+    case args {
+        ["--version"] -> (Console.println("terlc " + RELEASE); Ok(Done));
+        ["bind" | rest] -> case Generator.run(rest) {
+            Ok(_) -> Ok(Done);
+            Err(issue) -> Err(issue)
+        };
+        _ -> source_work(args)
+    }.
+
+source_work(args: List[String]): Result[Work, String] ->
     when {
         Ok(input) <- prepare(args)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     let command = input.#command;
     when {
-        false <- command.action.formatting()
+        false <- Action.formatting(command.action)
     } else {
         _ -> case input.#files {
             Some(files) -> case Formatter.run(files, command.action == Action.FORMAT_CHECK) {
@@ -413,10 +626,22 @@ prepare_work(args: List[String]): Result[Work, String] ->
         Ok(linked) <- input.link();
         Ok(generating) <- linked.start_lower();
         Ok(work) <- generating.work()
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     Ok(work).
 
 pub execute(args: List[String]): Result[Unit, String] ->
     perform(prepare_work(args)).
+
+/** The command line forwards an application's status separately from
+ * compiler errors. Library callers still receive a checked Unit result. */
+pub run_command(args: List[String]): Result[ExitStatus, String] ->
+    case prepare_work(args) {
+        Ok(RunSource(runner, limits)) -> case runner.status(limits) {
+            Some(code) -> Ok(ExitStatus(code));
+            None -> Err("Source execution failed")
+        };
+        prepared -> case perform(prepared) {
+            Ok(_) -> Ok(ExitStatus(0));
+            Err(issue) -> Err(issue)
+        }
+    }.

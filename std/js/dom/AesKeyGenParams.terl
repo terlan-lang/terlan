@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AesKeyGenParams.
 
-pub opaque type AesKeyGenParams.
-
-@compiler.intrinsic
-pub (receiver: AesKeyGenParams) length(): std.js.Number.JsNumber.
+pub opaque type AesKeyGenParams {
+    impl {
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
+    }
+}.

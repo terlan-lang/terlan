@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.MediaSettingsRange.
 
-pub opaque type MediaSettingsRange.
+pub opaque type MediaSettingsRange {
+    impl {
+        @compiler.intrinsic
+        pub max(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaSettingsRange) max(): Option[JsNumber].
+        @compiler.intrinsic
+        pub min(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaSettingsRange) min(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: MediaSettingsRange) step(): Option[JsNumber].
+        @compiler.intrinsic
+        pub step(): Option[JsNumber].
+    }
+}.

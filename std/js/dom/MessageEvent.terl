@@ -19,44 +19,46 @@ module std.js.Dom.MessageEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent)
  */
-pub opaque type MessageEvent[T].
+pub opaque type MessageEvent[T] {
+    impl {
+        /**
+         * The **`data`** read-only property of the The data sent by the message emitter; this can be any data type, depending on what originated this event.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/data)
+         */
+        @compiler.intrinsic
+        pub data(): T.
 
-/**
- * The **`data`** read-only property of the The data sent by the message emitter; this can be any data type, depending on what originated this event.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/data)
- */
-@compiler.intrinsic
-pub (receiver: MessageEvent[T]) data(): T.
+        /**
+         * The **`lastEventId`** read-only property of the unique ID for the event.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/lastEventId)
+         */
+        @compiler.intrinsic
+        pub last_event_id(): JsString.
 
-/**
- * The **`lastEventId`** read-only property of the unique ID for the event.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/lastEventId)
- */
-@compiler.intrinsic
-pub (receiver: MessageEvent[T]) last_event_id(): JsString.
+        /**
+         * The **`origin`** read-only property of the origin of the message emitter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/origin)
+         */
+        @compiler.intrinsic
+        pub origin(): JsString.
 
-/**
- * The **`origin`** read-only property of the origin of the message emitter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/origin)
- */
-@compiler.intrinsic
-pub (receiver: MessageEvent[T]) origin(): JsString.
+        /**
+         * The **`ports`** read-only property of the containing all MessagePort objects sent with the message, in order.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/ports)
+         */
+        @compiler.intrinsic
+        pub ports(): std.js.Array[std.js.Dom.MessagePort].
 
-/**
- * The **`ports`** read-only property of the containing all MessagePort objects sent with the message, in order.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/ports)
- */
-@compiler.intrinsic
-pub (receiver: MessageEvent[T]) ports(): std.js.Array[std.js.Dom.MessagePort].
-
-/**
- * The **`source`** read-only property of the a WindowProxy, MessagePort, or a `MessageEventSource` (which can be a WindowProxy, message emitter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/source)
- */
-@compiler.intrinsic
-pub (receiver: MessageEvent[T]) source(): std.core.Option[std.js.Dom.MessageEventSource].
+        /**
+         * The **`source`** read-only property of the a WindowProxy, MessagePort, or a `MessageEventSource` (which can be a WindowProxy, message emitter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessageEvent/source)
+         */
+        @compiler.intrinsic
+        pub source(): std.core.Option[std.js.Dom.MessageEventSource].
+    }
+}.

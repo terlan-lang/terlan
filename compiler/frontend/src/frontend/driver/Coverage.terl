@@ -1,12 +1,13 @@
 import frontend.linking.Modules.{Source}.
 import frontend.linking.Package.{Package}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.Primitives.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import vm.executable.CoveragePlan.
-import vm.runtime.DeclarationHits.
 
 /**
  * Count authored executable declarations, including unreachable ones.
@@ -19,7 +20,91 @@ pub struct Coverage {
     enabled: Bool = false,
     sources: List[String] = [],
     threshold: Int = 0,
-    entered: DeclarationHits = DeclarationHits(),
+
+    impl {
+        /**
+         * A worker call gets a declaration address even without a source body.
+         * Inline VM primitives execute in the caller and have no separate entry.
+         * Look up the checked signature before reachability pruning.
+         */
+        external(package: Package, index: Int, id: Int): Bool ->
+            let source = package.sources[index];
+            when {
+                Some(binding) <- source.analysis.bindings.get(id);
+                Some(_) <- binding.native_operation()
+            } else { _ -> false };
+            if { index < package.platform_start -> true; _ ->
+                let symbol = source.doc.tree.nodes[id].anchor.symbol;
+                when {
+                    Some(group) <- source.definitions.get(symbol);
+                    [head] <- [signature | item <- group, item.node == id, Some(signature) <- [item.signature]]
+                } else { _ -> true };
+                Primitives.identify(package.sources, package.calls, package.platform_start, Target(index, id, head)) == None
+            }.
+
+        /**
+         * A declaration without a body ends at its return type. Generated
+         * forwarding functions and implicit constructors follow parsed_nodes.
+         * Lambdas are part of the surrounding declaration.
+         */
+        count(package: Package, source: Source, index: Int, id: Int, totals: Selection): Selection ->
+            let tree = source.doc.tree;
+            if {
+                id >= tree.parsed_nodes -> totals;
+                _ ->
+                    let node = tree.nodes[id];
+                    let body = node.kind == Kind.SCRIPT or ((node.kind == Kind.FUNCTION or node.kind == Kind.CONSTRUCTOR_CLAUSE)
+                        and id > node.first and (tree.nodes[id - 1].kind != Kind.RETURN_TYPE
+                            or (node.kind == Kind.FUNCTION and external(package, index, id))));
+                    if {
+                        not body -> count(package, source, index, id + 1, totals);
+                        _ ->
+                            let name = source.doc.text.utf8_slice(node.anchor.start, node.anchor.stop - node.anchor.start);
+                            let message = "uncovered=${source.path} name=${name} bytes=${node.start}..${node.stop}";
+                            let plan = totals.plan;
+                            let declarations = plan.declarations;
+                            let address = case tree.redirects.get(id) { Some(body_id) -> body_id; None -> id };
+                            declarations.push({{index, address}, message});
+                            count(package, source, index, id + 1, totals {plan: plan {declarations}})
+                    }
+            }.
+
+        /**
+         * Keep default coverage on application declarations. An explicit selection
+         * can also name a loaded standard module without reclassifying that module
+         * as application code and losing its compiler bindings.
+         */
+        modules(package: Package, index: Int, stop: Int, totals: Selection): Selection ->
+            if {
+                index >= stop -> totals;
+                _ ->
+                    let source = package.sources[index];
+                    let {selected, matched} = matches(source.path, sources, totals.matched, sources.is_empty());
+                    let next = if {
+                        selected -> count(package, source, index, 0, totals {matched});
+                        _ -> totals
+                    };
+                    modules(package, index + 1, stop, next)
+            }.
+
+        pub plan(package: Package): Result[CoveragePlan, String] ->
+            when { true <- enabled } else { _ -> Ok(CoveragePlan()) };
+            let first = if { sources.is_empty() -> package.entry_start; _ -> 0 };
+            let stop = if { sources.is_empty() -> package.platform_start; _ -> package.sources.length() };
+            let selected = modules(package, first, stop, Selection());
+            let plan = selected.plan;
+            case unmatched(sources, selected.matched) {
+                Some(root) -> Err("Unmatched coverage source ${root}");
+                None where plan.declarations.is_empty() -> Err("No executable declarations selected");
+                None -> Ok(plan {threshold: threshold})
+            }.
+
+        pub select(package: Package): Option[CoveragePlan] ->
+            case plan(package) {
+                Ok(plan) -> Some(plan);
+                Err(message) -> (Console.eprintln(message); None)
+            }.
+    }
 }.
 
 struct Selection {
@@ -38,92 +123,9 @@ matches(path: String, roots: List[String], matched: Set[String], selected: Bool)
             }
     }.
 
-/**
- * A declaration without a body ends at its return type. Generated
- * forwarding functions and implicit constructors follow parsed_nodes.
- * Lambdas are part of the surrounding declaration.
- */
-(coverage: Coverage) count(source: Source, index: Int, id: Int, totals: Selection): Selection ->
-    let tree = source.doc.tree;
-    if {
-        id >= tree.parsed_nodes -> totals;
-        _ ->
-            let node = tree.nodes[id];
-            let body = node.kind == Kind.SCRIPT or ((node.kind == Kind.FUNCTION or node.kind == Kind.CONSTRUCTOR_CLAUSE)
-                and id > node.first and tree.nodes[id - 1].kind != Kind.RETURN_TYPE);
-            if {
-                not body -> coverage.count(source, index, id + 1, totals);
-                _ ->
-                    let name = source.doc.text.utf8_slice(node.anchor.start, node.anchor.stop - node.anchor.start);
-                    let message = "uncovered=${source.path} name=${name} bytes=${node.start}..${node.stop}";
-                    let plan = totals.plan;
-                    let declarations = plan.declarations;
-                    let address = case tree.redirects.get(id) { Some(body_id) -> body_id; None -> id };
-                    declarations.push({{index, address}, message});
-                    coverage.count(source, index, id + 1, totals {plan: plan {declarations}})
-            }
-    }.
-
-/**
- * Keep default coverage on application declarations. An explicit selection
- * can also name a loaded standard module without reclassifying that module
- * as application code and losing its compiler bindings.
- */
-(coverage: Coverage) modules(package: Package, index: Int, stop: Int, totals: Selection): Selection ->
-    if {
-        index >= stop -> totals;
-        _ ->
-            let source = package.sources[index];
-            let {selected, matched} = matches(source.path, coverage.sources, totals.matched, coverage.sources.is_empty());
-            let next = if {
-                selected -> coverage.count(source, index, 0, totals {matched});
-                _ -> totals
-            };
-            coverage.modules(package, index + 1, stop, next)
-    }.
-
 unmatched(roots: List[String], matched: Set[String]): Option[String] ->
     case roots {
         [] -> None;
         [root | more] where matched.contains(root) -> unmatched(more, matched);
         [root | _] -> Some(root)
-    }.
-
-pub (coverage: Coverage) plan(package: Package): Result[CoveragePlan, String] ->
-    when { true <- coverage.enabled } else { _ -> Ok(CoveragePlan()) };
-    let first = if { coverage.sources.is_empty() -> package.entry_start; _ -> 0 };
-    let stop = if { coverage.sources.is_empty() -> package.platform_start; _ -> package.sources.length() };
-    let selected = coverage.modules(package, first, stop, Selection());
-    let plan = selected.plan;
-    case unmatched(coverage.sources, selected.matched) {
-        Some(root) -> Err("Unmatched coverage source ${root}");
-        None where plan.declarations.is_empty() -> Err("No executable declarations selected");
-        None -> Ok(plan {threshold: coverage.threshold})
-    }.
-
-pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
-    case coverage.plan(package) {
-        Ok(plan) -> Some(plan);
-        Err(message) -> (Console.eprintln(message); None)
-    }.
-
-(coverage: Coverage) hits(items: List[{{Int, Int}, String}], count: Int): Int ->
-    case items {
-        [] -> count;
-        [{address, message} | rest] -> if {
-            coverage.entered.contains(address) -> coverage.hits(rest, count + 1);
-            _ -> (Console.eprintln(message); coverage.hits(rest, count))
-        }
-    }.
-
-pub (coverage: Coverage) report(selection: Result[CoveragePlan, String]): Bool ->
-    when { Ok(plan) <- selection } else { Err(message) -> (Console.eprintln(message); false) };
-    if {
-        not coverage.enabled -> true;
-        _ ->
-            let total = plan.declarations.length();
-            let hit = coverage.hits(plan.declarations, 0);
-            let percent = hit * 100 div total;
-            let _summary = Console.eprintln("coverage declarations=${total} covered=${hit} percent=${percent} threshold=${coverage.threshold}");
-            hit >= plan.required()
     }.

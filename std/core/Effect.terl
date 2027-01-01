@@ -1,3 +1,4 @@
+import std.core.FailureReason.{FailureReason as Cause}.
 import std.core.Unit.
 
 /**
@@ -6,11 +7,8 @@ import std.core.Unit.
  */
 module std.core.Effect.
 
-/**
- * A failure retains the original VM value, including nested record and
- * variant tags. Only the execution boundary may consume this value.
- */
-pub opaque type FailureReason.
+/** The same opaque cause is exposed by monitored processes. */
+pub type FailureReason = Cause.
 
 pub type Pure[T](value: T).
 pub type Failed(error: FailureReason).
@@ -22,20 +20,24 @@ type Outcome[T] = Pure[T] | Failed | Cancelled.
  * The closure captures the input type and the matching callback together.
  * Its only public type parameter is the eventual result.
  */
-pub type Mapped[T](resume: () -> Outcome[T]).
-pub type FlatMap[T](resume: () -> Outcome[T]).
+pub type Mapped[T](resume: () -> Outcome[T]) {
+    impl {
+        pub constructor[A, B] {
+            (effect: Effect[A], mapper: (A) -> B): Mapped[B] ->
+                Mapped(() -> transform(effect, mapper))
+        }.
+    }
+}.
+pub type FlatMap[T](resume: () -> Outcome[T]) {
+    impl {
+        pub constructor[A, B] {
+            (effect: Effect[A], next: (A) -> Effect[B]): FlatMap[B] ->
+                FlatMap(() -> chain(effect, next))
+        }.
+    }
+}.
 
 pub type Effect[T] = Pure[T] | Mapped[T] | FlatMap[T] | Failed | Cancelled.
-
-pub constructor Mapped[A, B] {
-    (effect: Effect[A], mapper: (A) -> B): Mapped[B] ->
-        Mapped(() -> transform(effect, mapper))
-}.
-
-pub constructor FlatMap[A, B] {
-    (effect: Effect[A], next: (A) -> Effect[B]): FlatMap[B] ->
-        FlatMap(() -> chain(effect, next))
-}.
 
 @pure
 pub succeed[T](value: T): Effect[T] ->
@@ -93,7 +95,6 @@ exit_cancelled[T](): T.
  * Execute the plan once. Failure and cancellation terminate its owner
  * before any subsequent callback can run.
  */
-@target.vm {process_mailbox: true}
 pub (effect: Effect[T]) run(): T ->
     case effect.evaluate() {
         Pure(value) -> value;

@@ -16,42 +16,44 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.CanvasImageData.
 
-pub opaque type CanvasImageData.
+pub opaque type CanvasImageData {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createImageData)
+         */
+        @compiler.intrinsic
+        pub create_image_data(sw: JsNumber, sh: JsNumber, settings: Option[ImageDataSettings]): ImageData.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createImageData)
- */
-@compiler.intrinsic
-pub (receiver: CanvasImageData) create_image_data(sw: JsNumber, sh: JsNumber, settings: Option[ImageDataSettings]): ImageData.
+        @compiler.intrinsic
+        pub create_image_data_overload_2(image_data: ImageData): ImageData.
 
-@compiler.intrinsic
-pub (receiver: CanvasImageData) create_image_data_overload_2(image_data: ImageData): ImageData.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getImageData)
+         */
+        @compiler.intrinsic
+        pub get_image_data(
+            sx: JsNumber,
+            sy: JsNumber,
+            sw: JsNumber,
+            sh: JsNumber,
+            settings: Option[ImageDataSettings],
+        ): ImageData.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getImageData)
- */
-@compiler.intrinsic
-pub (receiver: CanvasImageData) get_image_data(
-    sx: JsNumber,
-    sy: JsNumber,
-    sw: JsNumber,
-    sh: JsNumber,
-    settings: Option[ImageDataSettings],
-): ImageData.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/putImageData)
+         */
+        @compiler.intrinsic
+        pub put_image_data(image_data: ImageData, dx: JsNumber, dy: JsNumber): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/putImageData)
- */
-@compiler.intrinsic
-pub (receiver: CanvasImageData) put_image_data(image_data: ImageData, dx: JsNumber, dy: JsNumber): Unit.
-
-@compiler.intrinsic
-pub (receiver: CanvasImageData) put_image_data_overload_2(
-    image_data: ImageData,
-    dx: JsNumber,
-    dy: JsNumber,
-    dirty_x: JsNumber,
-    dirty_y: JsNumber,
-    dirty_width: JsNumber,
-    dirty_height: JsNumber,
-): Unit.
+        @compiler.intrinsic
+        pub put_image_data_overload_2(
+            image_data: ImageData,
+            dx: JsNumber,
+            dy: JsNumber,
+            dirty_x: JsNumber,
+            dirty_y: JsNumber,
+            dirty_width: JsNumber,
+            dirty_height: JsNumber,
+        ): Unit.
+    }
+}.

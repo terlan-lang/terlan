@@ -14,16 +14,18 @@ import std.js.Dom.{SVGStringList}.
  */
 module std.js.Dom.SVGTests.
 
-pub opaque type SVGTests.
+pub opaque type SVGTests {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/requiredExtensions)
+         */
+        @compiler.intrinsic
+        pub required_extensions(): SVGStringList.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/requiredExtensions)
- */
-@compiler.intrinsic
-pub (receiver: SVGTests) required_extensions(): SVGStringList.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/systemLanguage)
- */
-@compiler.intrinsic
-pub (receiver: SVGTests) system_language(): SVGStringList.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/systemLanguage)
+         */
+        @compiler.intrinsic
+        pub system_language(): SVGStringList.
+    }
+}.

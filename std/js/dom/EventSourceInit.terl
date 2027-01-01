@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EventSourceInit.
 
-pub opaque type EventSourceInit.
-
-@compiler.intrinsic
-pub (receiver: EventSourceInit) with_credentials(): std.core.Option[Bool].
+pub opaque type EventSourceInit {
+    impl {
+        @compiler.intrinsic
+        pub with_credentials(): std.core.Option[Bool].
+    }
+}.

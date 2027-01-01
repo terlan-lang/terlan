@@ -1,0 +1,310 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Storage.
+
+/**
+ * Immutable 32-way blocks. A regular branch indexes by stride. A relaxed
+ * branch stores cumulative child lengths. Only a fresh block can add slots.
+ */
+module vm.runtime.ListBlock.
+
+pub const Width: Int = 32.
+
+pub struct ListBlock[T] {
+    count: Int,
+    height: Int = 0,
+    #stride: Int = 0,
+    #ends: List[Int] = [],
+    #children: List[ListBlock[T]] = [],
+    #slots: List[T] = [],
+
+    impl {
+        pub relaxed(): Bool -> #ends.length() != 0.
+
+        position(index: Int): {Int, Int} ->
+            if {
+                #stride > 0 -> {index div #stride, index rem #stride};
+                _ -> locate(#ends, index, 0, 0)
+            }.
+
+        pub item(index: Int): T ->
+            if {
+                height == 0 -> #slots[index];
+                _ ->
+                    let {at, inner} = position(index);
+                    #children[at].item(inner)
+            }.
+
+        copy_slots(at: Int, end: Int, output: List[T]): List[T] ->
+            if {
+                at == end -> output;
+                _ ->
+                    let _added = output.push(#slots[at]);
+                    copy_slots(at + 1, end, output)
+            }.
+
+        copy_blocks(at: Int, start: Int, remaining: Int, output: List[T]): List[T] ->
+            let child = #children[at];
+            let available = child.count - start;
+            if {
+                remaining <= available -> child.collect(start, remaining, output);
+                _ ->
+                    let next = child.collect(start, available, output);
+                    copy_blocks(at + 1, 0, remaining - available, next)
+            }.
+
+        trim_children(at: Int, start: Int, remaining: Int, kept: List[ListBlock[T]]): ListBlock[T] ->
+            let child = #children[at];
+            let available = child.count - start;
+            let size = if { remaining < available -> remaining; _ -> available };
+            let _kept = kept.push(trim(child, start, size, false));
+            if {
+                remaining == size -> branch(kept);
+                _ -> trim_children(at + 1, 0, remaining - size, kept)
+            }.
+
+        /**
+         * Remove a known live slot from a block with at least two elements.
+         * The parent discards an empty child, keeping sibling heights unchanged.
+         */
+        pub removing(index: Int): ListBlock[T] ->
+            if {
+                height == 0 -> leaf(omitted(#slots, index));
+                _ ->
+                    let {at, inner} = position(index);
+                    let child = #children[at];
+                    if {
+                        child.count == 1 -> branch(omitted(#children, at));
+                        _ -> branch(replaced(#children, at, child.removing(inner)))
+                    }
+            }.
+
+        extend(value: T, before: Bool): Option[ListBlock[T]] ->
+            if {
+                height == 0 ->
+                    let slots = #slots;
+                    when { true <- slots.length() < Width } else { _ -> None };
+                    if {
+                        before -> Some(leaf([value | slots]));
+                        _ -> (slots.push(value); Some(leaf(slots)))
+                    };
+                _ ->
+                    let children = #children;
+                    let at = if { before -> 0; _ -> children.length() - 1 };
+                    case children[at].extend(value, before) {
+                        Some(child) -> Some(branch(replaced(children, at, child)));
+                        None where children.length() == Width -> None;
+                        None ->
+                            let extra = path(height - 1, value);
+                            if {
+                                before -> Some(branch([extra | children]));
+                                _ -> (children.push(extra); Some(branch(children)))
+                            }
+                    }
+            }.
+
+        /**
+         * Walk a visible range in order. Locate its first child once per
+         * branch, then advance by entire blocks even on a relaxed tree.
+         */
+        pub collect(start: Int, length: Int, output: List[T]): List[T] ->
+            if {
+                height == 0 and start == 0 and length == count -> output.concat(#slots);
+                height == 0 -> copy_slots(start, start + length, output);
+                _ ->
+                    let {at, inner} = position(start);
+                    copy_blocks(at, inner, length, output)
+            }.
+
+        pub updated(index: Int, value: T): ListBlock[T] ->
+            if {
+                height == 0 -> leaf(replaced(#slots, index, value));
+                _ ->
+                    let {at, inner} = position(index);
+                    let next = #children[at].updated(inner, value);
+                    ListBlock {count, height, #stride, #ends, #children: replaced(#children, at, next), #slots}
+            }.
+
+        /**
+         * Descend just the touching edge. A full branch reports overflow to its
+         * parent. No visible values need to be traversed or reinserted.
+         */
+        attach(other: ListBlock[T], before: Bool): Option[ListBlock[T]] ->
+            when { true <- height > other.height } else { _ -> None };
+            let children = #children;
+            let size = children.length();
+            let at = if { before -> 0; _ -> size - 1 };
+            case children[at].attach(other, before) {
+                Some(edge) -> Some(branch(replaced(children, at, edge)));
+                None where size == Width -> None;
+                None ->
+                    let extra = raised(other, height - 1);
+                    if {
+                        before -> Some(branch([extra | children]));
+                        _ -> (children.push(extra); Some(branch(children)))
+                    }
+            }.
+
+        copies(previous: Option[ListBlock[T]], left_at: Int, right: Option[ListBlock[T]], right_at: Int,
+            at: Int, total: Int): Int ->
+            if {
+                at >= #children.length() -> total;
+                _ ->
+                    let child = #children[at];
+                    let added = fresh(child, previous, left_at, right, right_at);
+                    copies(previous, left_at + child.count, right, right_at + child.count, at + 1, total + added)
+            }.
+    }
+}.
+
+leaf[T](slots: List[T]): ListBlock[T] ->
+    ListBlock {count: slots.length(), #slots: slots}.
+
+branch[T](children: List[ListBlock[T]]): ListBlock[T] ->
+    let first = children[0];
+    summarize(children, 0, 0, first.count, []).
+
+summarize[T](children: List[ListBlock[T]], at: Int, total: Int, stride: Int, ends: List[Int]): ListBlock[T] ->
+    if {
+        at == children.length() ->
+            let offsets = if { stride == 0 -> ends; _ -> [] };
+            ListBlock {count: total, height: children[0].height + 1, #stride: stride, #ends: offsets, #children: children};
+        _ ->
+            let child = children[at];
+            let next = total + child.count;
+            let _added = ends.push(next);
+            let step = if { child.count == stride and not child.relaxed() -> stride; _ -> 0 };
+            summarize(children, at + 1, next, step, ends)
+    }.
+
+/**
+ * Group a nonempty sequence once per level. Full chunks are sealed as
+ * soon as they reach Width. The right edge may finish early.
+ */
+pub build[T](items: List[T]): ListBlock[T] ->
+    leaves(items, [], []).
+
+leaves[T](items: List[T], chunk: List[T], output: List[ListBlock[T]]): ListBlock[T] ->
+    case items {
+        [] ->
+            let _last = output.push(leaf(chunk));
+            level(output, [], []);
+        [value | more] where chunk.length() == Width ->
+            let _full = output.push(leaf(chunk));
+            leaves(more, [value], output);
+        [value | more] ->
+            let _added = chunk.push(value);
+            leaves(more, chunk, output)
+    }.
+
+level[T](nodes: List[ListBlock[T]], chunk: List[ListBlock[T]], output: List[ListBlock[T]]): ListBlock[T] ->
+    case nodes {
+        [one] where chunk.length() == 0 and output.length() == 0 -> one;
+        [] ->
+            let _last = output.push(branch(chunk));
+            level(output, [], []);
+        [node | more] where chunk.length() == Width ->
+            let _full = output.push(branch(chunk));
+            level(more, [node], output);
+        [node | more] ->
+            let _added = chunk.push(node);
+            level(more, chunk, output)
+    }.
+
+locate(ends: List[Int], index: Int, at: Int, start: Int): {Int, Int} ->
+    if {
+        index < ends[at] -> {at, index - start};
+        _ -> locate(ends, index, at + 1, ends[at])
+    }.
+
+/**
+ * Extract a nonempty range for a join. Only the two edges can cut
+ * through a child. Preserve sibling heights below the new root and
+ * collapse a chain of single children at the top.
+ */
+pub section[T](node: ListBlock[T], start: Int, count: Int): ListBlock[T] ->
+    trim(node, start, count, true).
+
+trim[T](node: ListBlock[T], start: Int, count: Int, root: Bool): ListBlock[T] ->
+    if {
+        start == 0 and count == node.count -> node;
+        node.height == 0 -> leaf(node.copy_slots(start, start + count, []));
+        _ ->
+            let {at, inner} = node.position(start);
+            let first = node.#children[at];
+            if {
+                root and count <= first.count - inner -> section(first, inner, count);
+                _ -> node.trim_children(at, inner, count, [])
+            }
+    }.
+
+pub replaced[T](slots: List[T], index: Int, value: T): List[T] ->
+    case slots {
+        [] -> [];
+        [_ | more] where index == 0 -> [value | more];
+        [first | more] -> [first | replaced(more, index - 1, value)]
+    }.
+
+pub omitted[T](slots: List[T], index: Int): List[T] ->
+    case slots {
+        [] -> [];
+        [_ | more] where index == 0 -> more;
+        [head | more] -> [head | omitted(more, index - 1)]
+    }.
+
+path[T](height: Int, value: T): ListBlock[T] ->
+    if {
+        height == 0 -> leaf([value]);
+        _ -> branch([path(height - 1, value)])
+    }.
+
+/**
+ * Keep the original block as a child if its right edge is full.
+ */
+pub appended[T](node: ListBlock[T], value: T): ListBlock[T] ->
+    case node.extend(value, false) {
+        Some(next) -> next;
+        None -> branch([node, path(node.height, value)])
+    }.
+
+pub prepended[T](node: ListBlock[T], value: T): ListBlock[T] ->
+    case node.extend(value, true) {
+        Some(next) -> next;
+        None -> branch([path(node.height, value), node])
+    }.
+
+/**
+ * Raise the shorter tree only when all nearer edge slots are full.
+ */
+raised[T](node: ListBlock[T], height: Int): ListBlock[T] ->
+    if { node.height == height -> node; _ -> raised(branch([node]), height) }.
+
+pub joined[T](left: ListBlock[T], right: ListBlock[T]): ListBlock[T] ->
+    let before = left.height < right.height;
+    let outer = if { before -> right; _ -> left };
+    let inner = if { before -> left; _ -> right };
+    case outer.attach(inner, before) {
+        Some(join) -> join;
+        None -> branch([raised(left, outer.height), raised(right, outer.height)])
+    }.
+
+/**
+ * A cut can shift the first child or remove a whole level. Match a
+ * retained subtree by its position in the input sequence and actual
+ * allocation identity. Logical equality alone cannot prove sharing.
+ */
+retained[T](old: ListBlock[T], node: ListBlock[T], start: Int): Bool ->
+    if {
+        old.height == node.height -> Storage.same_allocation(old, node);
+        old.height < node.height or start < 0 or start >= old.count -> false;
+        _ ->
+            let {at, inner} = old.position(start);
+            retained(old.#children[at], node, inner)
+    }.
+
+pub fresh[T](node: ListBlock[T], previous: Option[ListBlock[T]], left_at: Int, right: Option[ListBlock[T]], right_at: Int): Int ->
+    case {previous, right} {
+        {Some(old), _} where retained(old, node, left_at) -> 0;
+        {_, Some(other)} where retained(other, node, right_at) -> 0;
+        _ -> node.copies(previous, left_at, right, right_at, 0, 1)
+    }.

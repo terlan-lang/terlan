@@ -1,0 +1,246 @@
+import frontend.analysis.Origin.{Origin}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
+import frontend.analysis.TemplateSlots.{Markup, attribute_key, attribute_slot, tag_end}.
+import frontend.analysis.Templates.{Property, Template}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.ByteClass.{space}.
+import frontend.lexing.Lexer.{same_bytes}.
+import frontend.parsing.{Cursor, Expression}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A file fragment can contain component boundaries and attribute names.
+ * Keep their original offsets. Expressions and component calls use the
+ * same arena, name lookup and argument checking as ordinary calls.
+ */
+module frontend.parsing.HtmlBody.
+
+struct Page {
+    text: String,
+    components: Map[String, Template],
+    format: Token,
+}.
+
+struct State {
+    p: Cursor,
+    slots: Map[Int, TemplateSlot],
+
+    impl {
+        value(page: Page, mark: Markup, start: Int, stop: Int, depth: Int): {State, Bool} ->
+            let local_p = p;
+            let first = local_p.advance();
+            when { Some({kind, key, last}) <- slot(page.text, mark, start, stop) } else {
+                _ -> {State {slots, p: first.reject(DiagnosticCode.TEMPLATE_CONTEXT)}, false}
+            };
+            let attribute = key < stop;
+            let prefix = fragment(local_p, start, if { attribute -> key - 1; _ -> stop }).advance();
+            let input = if { attribute -> fragment(prefix, key, last); _ -> prefix };
+            let parsed = expression(input, depth);
+            if {
+                not parsed.errors.is_empty() -> {State {slots, p: parsed}, false};
+                attribute and not boundary(page.text, parsed.current, mark.quote) ->
+                    {State {slots, p: first.reject(DiagnosticCode.TEMPLATE_CONTEXT)}, false};
+                _ ->
+                    let local_slots = slots;
+                    let _save = local_slots.put(parsed.nodes.length(), kind);
+                    {State(parsed.emit(Kind.TEMPLATE_VALUE, prefix, first.current), local_slots), attribute and mark.quote != 0}
+            }.
+
+        nested_body(page: Page, tag: String, child: Int, depth: Int, key: Token): {State, Int} ->
+            let local_p = p;
+            let body = local_p {current: Token(Tag.RAW, child - 1, child, 0)};
+            let {nested, after} = content(page, body, child, Markup(), tag, depth);
+            when { [] <- nested.p.errors } else { _ -> {nested, after} };
+            let output = nested.p.emit(Kind.TEMPLATE_OUTPUT, body, page.format);
+            {nested {p: output.emit(Kind.NAMED_ARGUMENT, body, key)}, after}.
+
+        component(page: Page, tag: String, at: Int, last: Int, depth: Int): {State, Int} ->
+            let local_p = p.enter(depth);
+            when {
+                [] <- local_p.errors;
+                Some(item) <- page.components.get(tag)
+            } else { _ -> {State {slots, p: Cursor.reject_span(local_p, DiagnosticCode.TEMPLATE_BODY, at, last)}, last} };
+            let reference = at_span(local_p, Kind.REF, at, last, item.name);
+            let {args, child} = arguments(reference, page.text, last, item, depth, Set[Int]());
+            when { [] <- args.errors } else { _ -> {State {slots, p: args}, child} };
+            let supplied = State {slots, p: args};
+            let {nested, after} = case item.child {
+                Some(key) -> supplied.nested_body(page, tag, child, depth, key);
+                None -> {supplied, child}
+            };
+            when { [] <- nested.p.errors } else { _ -> {nested, after} };
+            let output = nested.p;
+            let open = local_p {current: Token(Tag.RAW, at, last, 0)};
+            let call = (output {stop: after}).emit(Kind.APPLY, open, open.current);
+            let local_slots = nested.slots;
+            let _save = local_slots.put(call.nodes.length(), TemplateSlot.HTML);
+            {State(call.emit(Kind.TEMPLATE_VALUE, open, open.current), local_slots), after}.
+
+        content(page: Page, body: Cursor, at: Int, mark: Markup, close: String, depth: Int): {State, Int} ->
+            let local_p = p;
+            let text = page.text;
+            let stop = local_p.current.fragment_end(text);
+            let next = mark.through(text, at, stop, true, page.components);
+            if {
+                next.component >= 0 ->
+                    let tag = next.component;
+                    let closing = text.utf8_byte_at(tag + 1) == 47;
+                    let start = if { closing -> tag + 2; _ -> tag + 1 };
+                    let last = tag_end(text, start, stop);
+                    let name = text.utf8_slice(start, last - start);
+                    let prefix = fragment(local_p, at, tag);
+                    if {
+                        closing and name == close and last < stop and text.utf8_byte_at(last) == 62 ->
+                            {State {slots, p: prefix.emit(Kind.RAW_BLOCK, body, body.current)}, last + 1};
+                        closing -> {State {
+                            slots,
+                            p: Cursor.reject_span(prefix, DiagnosticCode.TEMPLATE_BODY, tag, last)}, last};
+                        _ ->
+                            let {result, after} = (State {slots, p: prefix}).component(page, name, tag, last, depth + 1);
+                            if {
+                                not result.p.errors.is_empty() -> {result, after};
+                                _ -> result.content(page, body, after, Markup(), close, depth)
+                            }
+                    };
+                local_p.at(Tag.RAW) or local_p.at(Tag.EMBED_TAIL) ->
+                    let done = fragment(local_p, at, stop).advance();
+                    if {
+                        close != "" -> {State {
+                            slots,
+                            p: Cursor.reject_span(done, DiagnosticCode.TEMPLATE_BODY, stop, stop)}, stop};
+                        _ -> {State {slots, p: done.emit(Kind.RAW_BLOCK, body, body.current)}, stop}
+                    };
+                _ ->
+                    let {result, quoted} = value(page, next, at, stop, depth);
+                    if {
+                        not result.p.errors.is_empty() -> {result, stop};
+                        quoted -> result.content(page, body, result.p.current.start + 2, next {quote: 0, attribute: -1}, close, depth);
+                        _ -> result.content(page, body, result.p.current.start + 1, next, close, depth)
+                    }
+            }.
+    }
+}.
+
+basename(text: String, at: Int, limit: Int): Int ->
+    if { at <= limit or text.utf8_byte_at(at - 1) == 47 -> at; _ -> basename(text, at - 1, limit) }.
+
+pub components(text: String, items: List[Template], names: Map[String, Template]): Map[String, Template] ->
+    case items {
+        [] -> names;
+        [item | more] ->
+            let path = item.selector;
+            let end = path.stop - 1;
+            let _index = if {
+                item.origin == Origin.FILE and end - path.start > 11 and same_bytes(text, end - 10, ".terl.html", 0, 10) ->
+                    let start = basename(text, end - 10, path.start + 1);
+                    let tag = text.utf8_slice(start, end - 10 - start);
+                    if { tag.contains("-") -> names.put(tag, item); _ -> Unit };
+                _ -> Unit
+            };
+            components(text, more, names)
+    }.
+
+at_span(p: Cursor, kind: Kind, start: Int, stop: Int, anchor: Token): Cursor ->
+    let mark = p {current: Token(Tag.RAW, start, stop, 0)};
+    (p {stop}).emit(kind, mark, anchor).
+
+fragment(p: Cursor, start: Int, stop: Int): Cursor ->
+    at_span(p, Kind.TEMPLATE_FRAGMENT, start - 1, stop + 1, Token(Tag.RAW, start - 1, stop + 1, 0)).
+
+boundary(text: String, token: Token, quote: Int): Bool ->
+    let at = token.start + if { quote == 0 -> 1; _ -> 2 };
+    let stop = token.fragment_end(text);
+    if {
+        at >= stop -> false;
+        quote != 0 and text.utf8_byte_at(at - 1) != quote -> false;
+        _ ->
+            let byte = text.utf8_byte_at(at);
+            space(byte) or byte == 62 or (byte == 47 and at + 1 < stop and text.utf8_byte_at(at + 1) == 62)
+    }.
+
+/**
+ * Keep ordinary text fragments inside their original quotes. A URL,
+ * flag or token attribute must give its renderer the entire value,
+ * including both delimiters when the author supplied them.
+ */
+slot(text: String, mark: Markup, start: Int, stop: Int): Option[{TemplateSlot, Int, Int}] ->
+    case mark.interpolation(text, TemplateSlot.HTML_TEXT) {
+        Some(kind) -> Some({kind, stop, stop});
+        None where mark.tag < 0 or (mark.quote != 0 and mark.attribute + 1 != stop) -> None;
+        _ ->
+            let end = if { mark.quote == 0 -> stop; _ -> mark.attribute };
+            let {key, last, name} = attribute_key(text, mark.tag, end);
+            when {
+                true <- key > start and space(text.utf8_byte_at(key - 1));
+                Some(kind) <- attribute_slot(name)
+            } else { _ -> None };
+            Some({kind, key, last})
+    }.
+
+expression(p: Cursor, depth: Int): Cursor ->
+    if {
+        p.at(Tag.EMBED_TAIL) or p.at(Tag.EMBED_MIDDLE) -> p.reject(DiagnosticCode.TEMPLATE_EMPTY);
+        _ ->
+            let parsed = Expression.parse(p, depth);
+            if {
+                parsed.at(Tag.EMBED_MIDDLE) or parsed.at(Tag.EMBED_TAIL) -> parsed;
+                _ -> parsed.reject(DiagnosticCode.TEMPLATE_VALUE)
+            }
+    }.
+
+spaces(text: String, at: Int, stop: Int): Int ->
+    if { at >= stop or not space(text.utf8_byte_at(at)) -> at; _ -> spaces(text, at + 1, stop) }.
+
+label(text: String, at: Int, stop: Int, properties: List[Property]): Option[Token] ->
+    case properties {
+        [] -> None;
+        [prop | more] ->
+            let key = prop.name;
+            let last = at + key.stop - key.start;
+            if {
+                not prop.private and last < stop and (space(text.utf8_byte_at(last)) or text.utf8_byte_at(last) == 61)
+                    and same_bytes(text, at, text, key.start, last - at) -> Some(key {start: at, stop: last});
+                _ -> label(text, at, stop, more)
+            }
+    }.
+
+/**
+ * Emit labelled arguments in source order. The ordinary call binder
+ * supplies omitted defaults after evaluating the explicit arguments.
+ */
+arguments(p: Cursor, text: String, at: Int, item: Template, depth: Int, seen: Set[Int]): {Cursor, Int} ->
+    let stop = p.current.fragment_end(text);
+    let start = spaces(text, at, stop);
+    if {
+        start < stop and text.utf8_byte_at(start) == 62 and item.child != None -> {p, start + 1};
+        start + 2 <= stop and same_bytes(text, start, "/>", 0, 2) and item.child == None -> {p, start + 2};
+        _ ->
+            when {
+                true <- start > at and start < stop;
+                Some(key) <- label(text, start, stop, item.properties);
+                equals <- spaces(text, key.stop, stop);
+                true <- equals < stop and text.utf8_byte_at(equals) == 61 and spaces(text, equals + 1, stop) == stop;
+                true <- p.at(Tag.EMBED_HEAD) or p.at(Tag.EMBED_MIDDLE)
+            } else { _ -> {Cursor.reject_span(p, DiagnosticCode.TEMPLATE_PROPERTY, start, stop), stop} };
+            when { false <- seen.contains(key.symbol) } else {
+                _ -> {Cursor.reject_span(p, DiagnosticCode.TEMPLATE_DUPLICATE, key.start, key.stop), stop}
+            };
+            let _use = seen.add(key.symbol);
+            let value = expression(p.advance(), depth);
+            let arg = value.emit(Kind.NAMED_ARGUMENT, p {current: key}, key);
+            if {
+                not arg.errors.is_empty() -> {arg, stop};
+                _ -> arguments(arg, text, arg.current.start + 1, item, depth, seen)
+            }
+    }.
+
+pub parse(format: Cursor, text: String, tags: Map[String, Template], slots: Map[Int, TemplateSlot]): {Cursor, Map[Int, TemplateSlot]} ->
+    let block = format.leaf(Kind.TEMPLATE_FORMAT).emit(Kind.RETURN_TYPE, format, format.current);
+    when { [] <- block.errors } else { _ -> {block, slots} };
+    let page = Page(text, tags, format.current);
+    let {result, _} = State(block, slots).content(page, block, block.current.start + 1, Markup(), "", 1);
+    {result.p.emit(Kind.TEMPLATE_OUTPUT, block, format.current), result.slots}.

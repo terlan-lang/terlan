@@ -1,6 +1,4 @@
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Assembler, Storage, Value}.
 
 /**
  * All list roots retain their length and data offset. Each backing

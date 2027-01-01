@@ -1,6 +1,7 @@
 import frontend.syntax.Document.{Document, integer, integer_value}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType}.
 import std.core.Option.{None, Option, Some}.
 
 /**
@@ -15,6 +16,17 @@ pub position(doc: Document, id: Int): Option[Int] ->
 /** Array bounds include signed expressions. Leave tuple selection unchanged. */
 pub array_position(doc: Document, id: Int): Option[Int] ->
     evaluate(doc, id, doc.tree.limits.depth, true).
+
+/** A symbolic width still excludes every negative position. */
+pub outside_array(doc: Document, item: ValueType, index: Int): Bool ->
+    when {
+        Some(FixedArray(size, _)) <- item.fixed();
+        Some(position) <- array_position(doc, index)
+    } else { _ -> false };
+    position < 0 or case size {
+        KnownWidth(length) -> position >= length;
+        _ -> false
+    }.
 
 evaluate(doc: Document, id: Int, depth: Int, signed: Bool): Option[Int] ->
     let node = doc.tree.nodes[id];

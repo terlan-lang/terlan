@@ -1,0 +1,129 @@
+import std.core.Option.{None, Option, Some}.
+import std.vm.ExecutionLimits.{entry_bytes}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Variants.
+
+/**
+ * Live relations are private to a launch. The header below R12 holds
+ * the last monitor reference (-176), active list (-184) and free list
+ * (-192). Each node stores its successor, owner row, peer row and
+ * reference and terminal cause. Zero denotes a bidirectional link. Monitor handles carry
+ * only the owner's ID and an immutable correlation number.
+ */
+module vm.backend.amd64.ActorLifecycle.
+
+pub reset(out: Assembler): Assembler ->
+    // Keep the counter monotone across fork. Old references must never
+    // become valid again when a child builds a fresh relation table.
+    out.emit([0x31, 0xc0, 0x49, 0x89, 0x84, 0x24, 0x48, 0xff, 0xff, 0xff, 0x49, 0x89, 0x84, 0x24, 0x40, 0xff, 0xff, 0xff]).
+
+current(out: Assembler): Assembler ->
+    out.emit([0x49, 0x8b, 0xb4, 0x24, 0x70, 0xff, 0xff, 0xff, 0x49, 3, 0x74, 0x24, 0xb8]).
+
+// Resolve the peer only after checking its tag and issued row boundary.
+peer(out: Assembler): Assembler ->
+    let valid = out.emit([0x83, 0xfa, Storage.process_tag()]).branch([0x0f, 0x85], {-2, 73});
+    let index = valid.emit([0x49, 0x8b, 0x7c, 4, 0x10, 0x49, 0x3b, 0x7c, 0x24, 0xb0]).branch([0x0f, 0x87], {-2, 73});
+    current(index.emit([0x49, 3, 0xbc, 0x24, 0x70, 0xff, 0xff, 0xff, 0x31, 0xc9])).
+
+// Return the reference in RCX even after demonitoring.
+pub reference(out: Assembler): Assembler ->
+    let valid = out.emit([0x83, 0xfa, Storage.monitor_tag()]).branch([0x0f, 0x85], {-2, 73});
+    let owner = valid.emit([0x49, 0x8b, 0x4c, 4, 0x10, 0x49, 0x3b, 0x4c, 0x24, 0xb8]).branch([0x0f, 0x85], {-2, 73});
+    current(owner.emit([0x49, 0x8b, 0x4c, 4, 0x20])).
+
+// RSI holds the pinned arena offset of the original checked pair.
+payload(out: Assembler): Assembler ->
+    out.emit([0x49, 0x8b, 4, 0x34, 0x49, 0x8b, 0x54, 0x34, 8]).
+
+pub failure(out: Assembler, tags: Variants): Option[Assembler] ->
+    let absent = {-422, 100 + out.position};
+    let node = reference(out).branch([0xe8], {-422, 4}).emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], absent);
+    // Only negative causes encode values. Trap codes and normal exits are untyped.
+    let saved = node.emit([0x48, 0x8b, 0x70, 0x20, 0x48, 0x85, 0xf6]).branch([0x0f, 0x89], absent);
+    Storage.optional(saved.emit([0x48, 0xf7, 0xd6]), tags, absent, payload).
+
+pub operation(out: Assembler, op: Primitive): Option[Assembler] ->
+    case op {
+        Primitive.PROCESS_MONITOR ->
+            let issued = peer(out).emit([0x49, 0xff, 0x84, 0x24, 0x50, 0xff, 0xff, 0xff, 0x49, 0x8b, 0x8c, 0x24, 0x50, 0xff, 0xff, 0xff]).branch([0xe8], {-422, 1});
+            when { Some(root) <- Storage.fresh(issued, Storage.monitor_tag(), 2) } else { _ -> None };
+            let owner = Storage.initialize(root.emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x31, 0xd2]), 0);
+            Some(Storage.restore(Storage.initialize(owner.emit([0x49, 0x8b, 0x84, 0x24, 0x50, 0xff, 0xff, 0xff]), 1)));
+        Primitive.MONITOR_ID -> Some(reference(out).emit([0x48, 0x89, 0xc8, 0x31, 0xd2]));
+        Primitive.PROCESS_DEMONITOR -> Some(reference(out).branch([0xe8], {-422, 8}));
+        Primitive.PROCESS_LINK -> Some(peer(out).branch([0xe8], {-422, 9}));
+        Primitive.PROCESS_UNLINK -> Some(peer(out).branch([0xe8], {-422, 8}));
+        Primitive.PROCESS_CANCEL -> Some(peer(out).branch([0xe8], {-422, 10}));
+        _ -> None
+    }.
+
+/**
+ * Reuse released nodes first. New nodes grow downward with saved
+ * continuations and must leave room for the entire last actor row.
+ */
+insert(out: Assembler): Assembler ->
+    let free = out.label({-422, 1}).emit([0x49, 0x8b, 0x84, 0x24, 0x40, 0xff, 0xff, 0xff, 0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-422, 2});
+    let reused = free.emit([0x48, 0x8b, 0x10, 0x49, 0x89, 0x94, 0x24, 0x40, 0xff, 0xff, 0xff]).branch([0xe9], {-422, 3});
+    let next = reused.label({-422, 2}).emit([0x49, 0x8b, 0x54, 0x24, 0x90, 0x48, 0x83, 0xc2, 0x30, 0x49, 0x8b, 0x44, 0x24, 0xb0, 0x48, 1, 0xd0]);
+    let check = next.emit([0x48, 0x3d]).emit(little(entry_bytes() - 128, 4)).branch([0x0f, 0x87], {-2, 75});
+    let base = check.emit([0x49, 0x89, 0x54, 0x24, 0x90, 0x49, 0x8b, 0x84, 0x24, 0x70, 0xff, 0xff, 0xff]).emit([0x48, 5]).emit(little(entry_bytes(), 4));
+    let node = base.emit([0x48, 0x29, 0xd0]).label({-422, 3});
+    let cleared = node.emit([0x48, 0xc7, 0x40, 0x20, 0, 0, 0, 0]);
+    let fields = cleared.emit([0x48, 0x89, 0x70, 8, 0x48, 0x89, 0x78, 0x10, 0x48, 0x89, 0x48, 0x18]);
+    fields.emit([0x49, 0x8b, 0x94, 0x24, 0x48, 0xff, 0xff, 0xff, 0x48, 0x89, 0x10, 0x49, 0x89, 0x84, 0x24, 0x48, 0xff, 0xff, 0xff, 0xc3]).
+
+// RAX is the matching node or zero. RDX points to the slot naming it.
+find(out: Assembler): Assembler ->
+    let start = out.label({-422, 4}).emit([0x49, 0x8d, 0x94, 0x24, 0x48, 0xff, 0xff, 0xff]);
+    let next = start.label({-422, 5}).emit([0x48, 0x8b, 2, 0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-422, 7});
+    let work = next.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let id = work.emit([0x48, 0x39, 0x48, 0x18]).branch([0x0f, 0x85], {-422, 6});
+    let direct = id.emit([0x48, 0x39, 0x70, 8]).branch([0x0f, 0x85], {-422, 11});
+    let monitor = direct.emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x85], {-422, 7});
+    let match = monitor.emit([0x48, 0x39, 0x78, 0x10]).branch([0x0f, 0x84], {-422, 7}).branch([0xe9], {-422, 6});
+    let reverse = match.label({-422, 11}).emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x85], {-422, 6});
+    let other = reverse.emit([0x48, 0x39, 0x70, 0x10]).branch([0x0f, 0x85], {-422, 6});
+    let found = other.emit([0x48, 0x39, 0x78, 8]).branch([0x0f, 0x84], {-422, 7});
+    found.label({-422, 6}).emit([0x48, 0x89, 0xc2]).branch([0xe9], {-422, 5}).label({-422, 7}).emit([0xc3]).
+
+release(out: Assembler): Assembler ->
+    let drop = out.label({-422, 12}).emit([0x48, 0x8b, 8, 0x48, 0x89, 0xa, 0x49, 0x8b, 0x8c, 0x24, 0x40, 0xff, 0xff, 0xff, 0x48, 0x89, 8, 0x49, 0x89, 0x84, 0x24, 0x40, 0xff, 0xff, 0xff, 0xc3]);
+    let remove = drop.label({-422, 8}).branch([0xe8], {-422, 4}).emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-422, 13});
+    let changed = remove.branch([0xe8], {-422, 12}).emit([0xb8, 1, 0, 0, 0]);
+    changed.label({-422, 13}).emit([0xba, 1, 0, 0, 0, 0xc3]).
+
+connect(out: Assembler): Assembler ->
+    let link = out.label({-422, 9}).emit([0x48, 0x39, 0xf7]).branch([0x0f, 0x84], {-422, 7});
+    let live = link.emit([0x48, 0x83, 0x7f, 0x30, 0]).branch([0x0f, 0x85], {-2, 81});
+    let existing = live.branch([0xe8], {-422, 4}).emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x85], {-422, 7});
+    let cancel = existing.branch([0xe9], {-422, 1}).label({-422, 10}).emit([0x41, 0xba, 82, 0, 0, 0]);
+    let closed = current(cancel.branch([0xe8], {-401, 40}));
+    closed.emit([0x48, 0x83, 0x7e, 0x30, 0]).branch([0x0f, 0x85], {-401, 7}).emit([0xc3]).
+
+/**
+ * Retain monitors of a dead peer until their owners consume them.
+ * Remove both ends of a link before propagating an abnormal exit.
+ * R8 holds the closing row and R11 the pending retirement list.
+ */
+disconnect(out: Assembler): Assembler ->
+    let start = out.label({-422, 14}).emit([0x49, 0x89, 0xf8, 0x49, 0x8d, 0x94, 0x24, 0x48, 0xff, 0xff, 0xff]);
+    let next = start.label({-422, 15}).emit([0x48, 0x8b, 2, 0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-422, 20});
+    let fuel = next.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    let edge = fuel.emit([0x48, 0x8b, 0x78, 0x10, 0x4c, 0x39, 0x40, 8]).branch([0x0f, 0x84], {-422, 16});
+    let peer = edge.emit([0x4c, 0x39, 0xc7]).branch([0x0f, 0x85], {-422, 17});
+    let watch = peer.emit([0x48, 0x83, 0x78, 0x18, 0]).branch([0x0f, 0x84], {-422, 21});
+    // R10 follows the entire linked exit traversal, including suspended peers.
+    let delivered = watch.emit([0x4c, 0x89, 0x50, 0x20]).branch([0xe9], {-422, 17});
+    let reverse = delivered.label({-422, 21}).emit([0x48, 0x8b, 0x78, 8]);
+    let removed = reverse.label({-422, 16}).emit([0x4c, 0x8b, 0x48, 0x18]).branch([0xe8], {-422, 12});
+    let ignore = removed.emit([0x4d, 0x85, 0xc9]).branch([0x0f, 0x85], {-422, 15});
+    let normal = ignore.emit([0x4d, 0x85, 0xd2]).branch([0x0f, 0x84], {-422, 15});
+    let mark = normal.branch([0xe8], {-401, 44}).branch([0xe9], {-422, 15});
+    let skip = mark.label({-422, 17}).emit([0x48, 0x89, 0xc2]).branch([0xe9], {-422, 15});
+    skip.label({-422, 20}).emit([0x4c, 0x89, 0xc7, 0xc3]).
+
+pub routine(out: Assembler): Assembler ->
+    disconnect(connect(release(find(insert(out))))).

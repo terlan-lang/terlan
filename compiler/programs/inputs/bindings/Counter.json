@@ -1,0 +1,39 @@
+{
+  "schema": "terlan.c-abi.binding.v1",
+  "package": {
+    "namespace": "counter",
+    "adapter": "c-abi",
+    "crate_name": "counter-native",
+    "terlan_module_extensions": {"counter.Api": "CounterMethods.terl"}
+  },
+  "c_metadata": {
+    "schema": "terlan.c.metadata.v1",
+    "abi_version": 1,
+    "symbols": [
+      {"id":"record.counter","c_name":"Counter","kind":"opaque_struct","status":"bind",
+       "ownership":"owned","thread_safety":"thread_confined","destructor_symbol":"function.drop"},
+      {"id":"function.open","c_name":"counter_open","kind":"function","status":"bind",
+       "returns":"int32_t","error_model":"status_code","success_code":0,
+       "parameters":[{"name":"initial","c_type":"int64_t","direction":"input","ownership":"value"},
+                     {"name":"out","c_type":"Counter **","direction":"output","ownership":"transfer_full"}]},
+      {"id":"function.value","c_name":"counter_value","kind":"function","status":"bind",
+       "returns":"int64_t","error_model":"infallible",
+       "parameters":[{"name":"counter","c_type":"Counter *","direction":"input","ownership":"borrowed_call"},
+                     {"name":"unit","c_type":"int64_t","direction":"input","ownership":"value"}]},
+      {"id":"function.drop","c_name":"counter_drop","kind":"function","status":"bind",
+       "returns":"void","error_model":"infallible",
+       "parameters":[{"name":"counter","c_type":"Counter *","direction":"input","ownership":"transfer_full"}]}
+    ]
+  },
+  "modules": [
+    {"module":"counter.Api","types":[{"name":"Counter","c_symbol":"record.counter"}],
+     "functions":[
+       {"name":"open","operation":"counter.open","c_symbol":"function.open","role":"constructor",
+        "blocking":"fast","resource":"opaque_handle","args":[{"name":"initial","ty":"Int","default":"1"}],"returns":"Counter"},
+       {"name":"value","operation":"counter.value","c_symbol":"function.value","role":"immutable_method",
+        "blocking":"fast","resource":"borrowed_handle","args":[{"name":"counter","ty":"Counter"},{"name":"unit","ty":"Scale"}],"returns":"Int"},
+       {"name":"dispose","operation":"counter.drop","c_symbol":"function.drop","role":"dispose",
+        "blocking":"fast","resource":"dispose_handle","args":[{"name":"counter","ty":"Counter"}],"returns":"Unit"}
+     ]}
+  ]
+}

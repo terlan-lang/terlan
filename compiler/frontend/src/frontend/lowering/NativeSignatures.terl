@@ -1,0 +1,306 @@
+import frontend.linking.Declarations.{Constraint, binder}.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.{Marker, Owner}.
+import frontend.lowering.Emission.{Build, Frame, emit, is_unit, mutable_receiver, output, parameters}.
+import frontend.lowering.Intrinsics.{field, result_owners, variants}.
+import frontend.lowering.LiteralDecoder.{decoded}.
+import frontend.lowering.RuntimeTypes.{Shape, payload, representation, shape}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.RecordFields.
+import frontend.typing.ValueTypes.{ValueType, arguments, atom_name, element, type_at}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
+import vm.executable.NativeImport.{CopiedRecord, NativeBinding, NativeImport, NativeResult, descriptor, linked, text_type}.
+import vm.executable.Op.{Op}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Binding, ResultTags, Variants}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/** Resolve each reachable package declaration in its defining module.
+ * A named annotation never selects a platform primitive by spelling.
+ */
+module frontend.lowering.NativeSignatures.
+
+word(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+path(doc: Document, id: Int): String ->
+    String.join([word(doc, part) | part <- doc.children(id)], ".").
+
+pub qualified(source: Source, owner: Owner): String ->
+    let doc = source.doc;
+    String.concat([path(doc, source.declaration), ".", word(doc, doc.tree.nodes[owner.declaration].first)]).
+
+struct WireType {
+    name: String,
+    wrapper: Option[{String, {Int, Int}}] = None,
+    optional: Option[Variants] = None,
+}.
+
+// Only a closed union of declared atoms can travel as a choice. Keep the
+// owner and declaration order in the signature checked by the host.
+choices(frame: Frame, origin: Int, ids: List[Int], names: List[String]): Option[String] ->
+    case ids {
+        [] -> Some(String.join(names, ","));
+        [id | more] -> when {
+            Some(target) <- type_at(frame.context, origin, id).owner;
+            Some(key) <- atom_name(frame.context, target)
+        } else { _ -> None };
+        (names.push(key.text); choices(frame, origin, more, names))
+    }.
+
+enum_codes(doc: Document, entries: List[{Int, Int}], codes: List[String]): Option[String] ->
+    case entries {
+        [] -> Some(String.join(codes, ","));
+        [{_, id} | more] -> when { Some(IntValue(n)) <- decoded(doc, id) } else { _ -> None };
+        (codes.push(n.to_string()); enum_codes(doc, more, codes))
+    }.
+
+pub enum_signature(doc: Document, name: String, entries: List[{Int, Int}]): Option[String] ->
+    when { Some(codes) <- enum_codes(doc, entries, []) } else { _ -> None };
+    Some(String.concat(["EnumInt[", name, ":", codes, "]"])).
+
+copied_fields(frame: Frame, items: List[{String, ValueType}], out: List[{String, String}]): Option[List[{String, String}]] ->
+    case items {
+        [] -> Some(out);
+        [{name, item} | more] -> when {
+            kind <- shape(frame.context, item);
+            true <- kind.exact == None and out.length() < 64;
+            Some(scalar) <- case kind.primitive {
+                Provider.INTEGER -> Some("Int");
+                Provider.FLOAT -> Some("Float");
+                Provider.BOOL -> Some("Bool");
+                _ -> None
+            }
+        } else { _ -> None };
+        (out.push({name, scalar}); copied_fields(frame, more, out))
+    }.
+
+/** Distinguish unrepresented handles from tagged strings and schema records. */
+resource_type(frame: Frame, item: ValueType, target: Owner): Option[WireType] ->
+    let source = frame.package.sources[target.module_id];
+    when {
+        opaque <- source.doc.tree.nodes[target.declaration].is_opaque();
+        Some(data) <- source.data.get(target.declaration);
+        true <- data.variables.is_empty();
+        name <- qualified(source, target)
+    } else { _ -> None };
+    if {
+        not opaque and target.module_id < frame.package.platform_start and not data.constants.is_empty() -> when {
+            Some(key) <- enum_signature(source.doc, name, data.constants.entries())
+        } else { _ -> None };
+        Some(WireType(key, Some({key, {target.module_id, target.declaration}})));
+        not opaque and target.module_id < frame.package.platform_start and not data.alternatives.is_empty() -> when {
+            Some(options) <- choices(frame, target.module_id, data.alternatives, [])
+        } else { _ -> None };
+        Some(WireType(String.concat(["Atoms[", name, ":", options, "]"])));
+        not opaque and target.module_id < frame.package.platform_start
+            and frame.context.record_size(item) == Some(2)
+            and field(frame.context, item, "name", 0, Provider.STRING)
+            and field(frame.context, item, "data_type", 1, Provider.STRING) ->
+            let key = String.concat(["Column[", name, "]"]);
+            Some(WireType(key, Some({key, {target.module_id, target.declaration}})));
+        not opaque and target.module_id < frame.package.platform_start -> when {
+            true <- source.doc.tree.nodes[target.declaration].kind == Kind.STRUCTURE;
+            Some(items) <- RecordFields.fields(frame.context, item);
+            Some(fields) <- copied_fields(frame, items, []);
+            false <- fields.is_empty()
+        } else { _ -> None };
+        let key = CopiedRecord(name, fields).descriptor();
+        Some(WireType(key, Some({key, {target.module_id, target.declaration}})));
+        target.module_id < frame.package.platform_start and data.representation == None -> Some(WireType(name));
+        target.module_id < frame.package.platform_start -> when {
+            Some(part) <- representation(frame.context, item);
+            true <- part.primitive == Provider.STRING and part.exact == None
+        } else { _ -> None };
+        let key = String.concat(["Text[", name, "]"]);
+        Some(WireType(key, Some({key, {target.module_id, target.declaration}})));
+        opaque and name == "std.vm.Bytes.Bytes" -> Some(WireType("Bytes"));
+        _ -> None
+    }.
+
+value_type(frame: Frame, kind: Shape, lists: Int): Option[WireType] ->
+    when {
+        true <- kind.exact == None and kind.parts.is_empty() and kind.callback.is_empty() and kind.variable == None
+    } else { _ -> None };
+    case kind.primitive {
+        Provider.INTEGER -> Some(WireType("Int"));
+        Provider.FLOAT -> Some(WireType("Float"));
+        Provider.STRING -> Some(WireType("String"));
+        Provider.BOOL -> Some(WireType("Bool"));
+        Provider.UNIT -> Some(WireType("Unit"));
+        _ where is_unit(frame.package, kind) -> Some(WireType("Unit"));
+        _ -> when { Some(item) <- kind.applied; Some(owner) <- item.owner } else { _ -> None };
+            case element(frame.context, item) {
+                Some(part) where lists > 0 -> case value_type(frame, shape(frame.context, part), lists - 1) {
+                    Some(value) -> Some(value {name: String.concat(["List[", value.name, "]"])});
+                    None -> None
+                };
+                None where owner.module_id >= frame.package.platform_start and
+                        qualified(frame.package.sources[owner.module_id], owner) == "std.core.Option.Option" -> when {
+                    source <- frame.package.sources[owner.module_id];
+                    Some(data) <- source.data.get(owner.declaration);
+                    [variable] <- data.variables;
+                    Some(arg) <- arguments(frame.context, item, owner, data.variables).get(binder(source.doc, variable));
+                    Some(inner) <- value_type(frame, shape(frame.context, arg), 0);
+                    true <- inner.optional == None and inner.wrapper == None;
+                    Some(tags) <- variants(frame.context, kind, None)
+                } else { _ -> None };
+                Some(WireType("Option[" + inner.name + "]", None, Some(tags)));
+                None -> resource_type(frame, item, owner);
+                _ -> None
+            }
+    }.
+
+// A constrained input can use a finite set of atom implementations and
+// one opaque String implementation from the declaring module. The signature
+// enumerates this exact set. Other implementations cannot cross the ABI.
+choices_for(frame: Frame, contract: Owner, members: List[Marker], atoms: List[String],
+    text: Option[{String, {Int, Int}}]): Option[WireType] ->
+    let origin = frame.module_id;
+    case members {
+        [] -> when {
+            Some({name, tag}) <- text;
+            false <- atoms.is_empty()
+        } else { _ -> None };
+        let key = String.concat(["Choice[", qualified(frame.source, contract), ":", name, ":", String.join(atoms, ","), "]"]);
+        Some(WireType(key, Some({"Text[" + name + "]", tag})));
+        [member | rest] -> when {
+            true <- member.exported and type_at(frame.context, origin, member.interface).owner == Some(contract)
+        } else { _ -> choices_for(frame, contract, rest, atoms, text) };
+        when {
+            true <- frame.source.doc.type_arguments(member.interface).is_empty();
+            item <- type_at(frame.context, origin, member.subject);
+            Some(owner) <- item.owner;
+            true <- owner.module_id == origin
+        } else { _ -> None };
+        case atom_name(frame.context, owner) {
+            Some(key) -> (atoms.push(key.text); choices_for(frame, contract, rest, atoms, text));
+            None -> when {
+                true <- text == None;
+                Some(wire) <- resource_type(frame, item, owner);
+                Some(name) <- text_type(wire.name)
+            } else { _ -> None };
+            choices_for(frame, contract, rest, atoms, Some({name, {origin, owner.declaration}}))
+        }
+    }.
+
+generic_inputs(frame: Frame, ids: List[Int], constraints: List[Constraint], known: Map[{Int, Int}, WireType])
+    : Option[Map[{Int, Int}, WireType]] ->
+    case {ids, constraints} {
+        {[], []} -> Some(known);
+        {[id], []} where known.is_empty() ->
+            (known.put({frame.module_id, id}, WireType("Scalar")); Some(known));
+        {[id | more], [bound | rest]} -> when {
+            true <- bound.key == binder(frame.source.doc, id) and bound.argument == None;
+            Some(trait_owner) <- type_at(frame.context, frame.module_id, bound.annotation).owner;
+            true <- trait_owner.module_id == frame.module_id and frame.source.doc.tree.nodes[trait_owner.declaration].kind == Kind.TRAIT_DECL;
+            Some(name) <- choices_for(frame, trait_owner, frame.source.markers, [], None)
+        } else { _ -> None };
+        (known.put({frame.module_id, id}, name); generic_inputs(frame, more, rest, known));
+        _ -> None
+    }.
+
+// A generic can occur only as one direct argument, never in a result.
+inputs(frame: Frame, build: Build, ids: List[Int], names: List[WireType], generic: Map[{Int, Int}, WireType])
+    : Option[List[WireType]] ->
+    case ids {
+        [] -> if { generic.is_empty() -> Some(names); _ -> None };
+        [id | more] ->
+            let kind = output(build, id);
+            case kind.variable {
+                Some(key) -> when { {Some(value), rest} <- generic.take(key) } else { _ -> None };
+                    (names.push(value); inputs(frame, build, more, names, rest));
+                None -> when { Some(name) <- value_type(frame, kind, 2) } else { _ -> None };
+                    (names.push(name); inputs(frame, build, more, names, generic))
+            }
+    }.
+
+// Tuple returns are checked slot by slot. The ABI only supports owned
+// resources here, so the descriptor validator excludes scalar products.
+tuple_result(frame: Frame, parts: List[Shape], names: List[String]): Option[WireType] ->
+    case parts {
+        [] -> Some(WireType("Tuple[" + String.join(names, ",") + "]"));
+        [part | rest] -> when { Some(kind) <- value_type(frame, part, 0) } else { _ -> None };
+            (names.push(kind.name); tuple_result(frame, rest, names))
+    }.
+
+reply(frame: Frame, kind: Shape): Option[{WireType, Option[NativeResult]}] ->
+    let context = frame.context;
+    when { true <- kind.parts.is_empty() } else {
+        _ -> when { Some(product) <- tuple_result(frame, kind.parts, []) } else { _ -> None };
+        Some({product, None})
+    };
+    when {
+        Some(item) <- kind.applied;
+        Some({ok, err}) <- result_owners(context, item)
+    } else {
+        _ -> case value_type(frame, kind, 2) {
+            Some(name) -> Some({name, None});
+            None -> None
+        }
+    };
+    when {
+        true <- ok.module_id >= frame.package.platform_start;
+        Some([value]) <- payload(context, kind, ok);
+        Some([issue]) <- payload(context, kind, err);
+        Some(record) <- issue.applied;
+        Some(error) <- record.owner;
+        true <- error.module_id >= frame.package.platform_start;
+        true <- qualified(context.sources[error.module_id], error) == "std.core.Error.Error";
+        Some(2) <- context.record_size(record);
+        true <- field(context, record, "code", 0, Provider.ATOM) and field(context, record, "message", 1, Provider.STRING);
+        Some(name) <- value_type(frame, value, 2)
+    } else { _ -> None };
+    let tags = ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration});
+    Some({name, Some(NativeResult(tags, {error.module_id, error.declaration}))}).
+
+type_tags(types: List[WireType], tags: Map[String, {Int, Int}]): Map[String, {Int, Int}] ->
+    case types {
+        [] -> tags;
+        [head | more] ->
+            let _slot = case head.wrapper {
+                Some({name, key}) -> tags.put(name, key);
+                None -> Unit
+            };
+            type_tags(more, tags)
+    }.
+
+option_tags(names: List[WireType]): Option[Variants] ->
+    case names {
+        [] -> None;
+        [first | rest] where first.optional == None -> option_tags(rest);
+        [first | _] -> first.optional
+    }.
+
+pub lower(frame: Frame, target: Target, expected: Shape, build: Build): Option[Build] ->
+    let source = frame.source;
+    let doc = source.doc;
+    let id = target.function;
+    let head = target.signature;
+    when {
+        Kind.FUNCTION <- doc.tree.nodes[id].kind;
+        true <- head.result == Some(id - 1) and doc.tree.nodes[id - 1].kind == Kind.RETURN_TYPE;
+        true <- head.generics.length() <= 2 and not head.variadic;
+        Some(generic) <- generic_inputs(frame, head.generics, head.constraints, Map[{Int, Int}, WireType]());
+        true <- mutable_receiver(frame.package, target) == None;
+        Some(binding) <- source.analysis.bindings.get(id);
+        // Explicit package operations, including those in std, still require
+        // an exact host grant. Bare platform intrinsics have no operation path.
+        Some(operation) <- binding.native_operation();
+        ids <- parameters(head);
+        Some(names) <- inputs(frame, build, ids, [], generic);
+        Some({returned, result}) <- reply(frame, expected);
+        declaration <- NativeImport(path(doc, source.declaration), word(doc, id), head.receiver != None,
+            path(doc, operation), [value.name | value <- names], returned.name, result != None);
+        all <- [returned | names];
+        external <- NativeBinding(declaration, result, type_tags(all, Map[String, {Int, Int}]()), option_tags(all));
+        true <- external.linked()
+    } else { _ -> None };
+    let call = Binding(Primitive.NATIVE_CALL, None, None, None, None);
+    Some(emit(frame, build, id - 1, Op.INTRINSIC, expected, ids, None, None, [], [], [], Some(call {external: Some(external)}))).

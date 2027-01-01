@@ -1,5 +1,5 @@
 import std.collections.{List, Set}.
-import std.core.Functional.{Apply, Functor, Monad, ResultFunctor, ResultMonad}.
+import std.core.Functional.{Apply, Arguments, Functor, Monad, NamedArgument, ResultFunctor, ResultMonad}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Test.{assert_equal}.
@@ -7,6 +7,35 @@ import std.test.Test.{assert_equal}.
 module std.core.FunctionalTest.
 
 type Problem.
+
+struct Input[T] { value: T,
+
+    impl {
+        group[B](second: Input[B]): Input[Arguments[T, B]] ->
+            Input(Arguments(value, second.value)).
+
+        decode[M](construct: (T) -> M): M ->
+            construct(value).
+    }
+}.
+struct Pair { id: Int, label: String }.
+struct Details { id: Int, label: String, active: Bool, price: {Int, String}, stock: Option[Int] }.
+
+@test
+pub grouped_constructor_arguments_keep_tuple_and_nullable_values(): Bool ->
+    let pair = Input(7).group(Input("cup"));
+    let data = pair.group(Input(true).group(Input({3, "USD"}))).group(Input(Some(5)));
+    pair.decode(Pair) == Pair(7, "cup")
+        and data.decode(Details) == Details(7, "cup", true, {3, "USD"}, Some(5)).
+
+struct Address { street: String, city: String, number: Int }.
+
+@test
+pub named_inputs_follow_constructor_parameters(): Bool ->
+    let city = Input(NamedArgument["city", String]("Riga"));
+    let number = Input(NamedArgument["number", Int](7));
+    let street = Input(NamedArgument["street", String]("Main"));
+    city.group(number.group(street)).decode(Address) == Address("Main", "Riga", 7).
 
 pub increment(value: Int): Int ->
     value + 1.
@@ -75,11 +104,11 @@ pub list_monad_flat_map_flattens_callback_lists(): Bool ->
 
 @test
 pub result_functor_map_transforms_success(): Bool ->
-    assert_equal(Ok(1).map(increment), Ok(2)).
+    assert_equal[Result[Int, Problem]](Ok(1).map(increment), Ok(2)).
 
 @test
 pub result_functor_map_error_transforms_error(): Bool ->
-    assert_equal(Err(Problem).map_error(result_error_text), Err("problem")).
+    assert_equal[Result[Int, String]](Err(Problem).map_error(result_error_text), Err("problem")).
 
 @test
 pub result_monad_flat_map_chains_success(): Bool ->

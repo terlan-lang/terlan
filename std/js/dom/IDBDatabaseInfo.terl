@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.IDBDatabaseInfo.
 
-pub opaque type IDBDatabaseInfo.
+pub opaque type IDBDatabaseInfo {
+    impl {
+        @compiler.intrinsic
+        pub name(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: IDBDatabaseInfo) name(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: IDBDatabaseInfo) version(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub version(): Option[std.js.Number.JsNumber].
+    }
+}.

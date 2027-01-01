@@ -19,28 +19,30 @@ module std.js.Dom.CSSTranslate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate)
  */
-pub opaque type CSSTranslate.
+pub opaque type CSSTranslate {
+    impl {
+        /**
+         * The **`x`** property of the translating vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/x)
+         */
+        @compiler.intrinsic
+        pub x(): CSSNumericValue.
 
-/**
- * The **`x`** property of the translating vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/x)
- */
-@compiler.intrinsic
-pub (receiver: CSSTranslate) x(): CSSNumericValue.
+        /**
+         * The **`y`** property of the translating vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/y)
+         */
+        @compiler.intrinsic
+        pub y(): CSSNumericValue.
 
-/**
- * The **`y`** property of the translating vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/y)
- */
-@compiler.intrinsic
-pub (receiver: CSSTranslate) y(): CSSNumericValue.
-
-/**
- * The **`z`** property of the vector.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/z)
- */
-@compiler.intrinsic
-pub (receiver: CSSTranslate) z(): CSSNumericValue.
+        /**
+         * The **`z`** property of the vector.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTranslate/z)
+         */
+        @compiler.intrinsic
+        pub z(): CSSNumericValue.
+    }
+}.

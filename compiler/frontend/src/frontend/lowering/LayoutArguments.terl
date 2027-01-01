@@ -1,0 +1,143 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Emission.{Build, Frame, instruction, is_unit, record_slot, synthetic}.
+import frontend.lowering.RuntimeTypes.{Shape, complete, scalar, shape}.
+import frontend.lowering.StateLayout.
+import frontend.syntax.Syntax.{Node}.
+import frontend.typing.Call.
+import frontend.typing.LayoutDemand.{Checkpoint, Fingerprint, LayoutDemand, Physical}.
+import frontend.typing.Primitives.{managed_container}.
+import frontend.typing.ValueTypes.{ValueType, atom_value, provider, type_at}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.AtomName.
+import vm.executable.Op.{Op}.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{BytesValue, IntValue, RuntimeValue, StringValue, symbol}.
+import vm.runtime.StateSchema.
+
+/**
+ * Supply layouts before type erasure. A concrete call builds the evidence
+ * once. Generic calls forward it like other hidden arguments, including
+ * when the caller captures a layout in a callback.
+ */
+module frontend.lowering.LayoutArguments.
+
+opaque_resource(frame: Frame, item: ValueType): Bool ->
+    when {
+        Some(owner) <- item.owner;
+        source <- frame.package.sources[owner.module_id];
+        node <- source.doc.tree.nodes[owner.declaration];
+        true <- node.is_opaque()
+    } else {
+        _ -> false
+    };
+    owner.module_id < frame.package.platform_start or not managed_container(source, owner.symbol).
+
+layout_field(frame: Frame, build: Build, node: Node, kind: Shape, value: RuntimeValue): {Build, Int} ->
+    let slot = synthetic(frame, build);
+    let item = instruction(frame, node, Op.CONSTANT, kind, [], Some(value), None, [], [], [], None);
+    {record_slot(build, slot, item, kind, build.lambdas, build.dependencies), slot}.
+
+physical(frame: Frame, build: Build, id: Int, kind: Shape, item: ValueType, direct: Bool): Option[{Build, Int}] ->
+    when {
+        subject <- shape(frame.context, item);
+        true <- subject.variable == None and complete(frame.context, subject, 0);
+        Some(layout) <- kind.applied;
+        Some(3) <- frame.context.record_size(layout)
+    } else { _ -> None };
+    let family = provider(frame.context, item);
+    let {size, alignment, storage} = if {
+        is_unit(frame.package, subject) or family == Provider.UNIT -> {0, 1, AtomName("Inline")};
+        family == Provider.BOOL -> {1, 1, AtomName("Inline")};
+        family == Provider.INTEGER or family == Provider.FLOAT -> {8, 8, AtomName("Inline")};
+        family == Provider.ATOM or atom_value(frame.context, item) -> {4, 4, AtomName("Inline")};
+        opaque_resource(frame, item) -> {0, 1, AtomName("Opaque")};
+        _ -> {8, 8, AtomName("Managed")}
+    };
+    let node = frame.source.doc.tree.nodes[id];
+    let {first, width} = layout_field(frame, build, node, scalar(Provider.INTEGER), IntValue(size));
+    let {second, boundary} = layout_field(frame, first, node, scalar(Provider.INTEGER), IntValue(alignment));
+    let {last, category} = layout_field(frame, second, node, scalar(Provider.ATOM), symbol(storage));
+    let slot = if { direct -> id; _ -> synthetic(frame, last) };
+    let record = instruction(frame, node, Op.RECORD, kind, [width, boundary, category], None, kind.address(), [], [], [0, 1, 2], None);
+    Some({record_slot(last, slot, record, kind, last.lambdas, last.dependencies), slot}).
+
+/** Report a storage failure only after a concrete checkpoint request reaches the encoder. */
+pub resolve(frame: Frame, build: Build, id: Int, request: LayoutDemand, direct: Bool): Result[{Build, Int}, Failure] ->
+    let node = frame.source.doc.tree.nodes[id];
+    let kind = case request.representation {
+        Checkpoint -> scalar(Provider.BINARY);
+        Fingerprint -> scalar(Provider.STRING);
+        Physical(origin, result) -> shape(frame.context, type_at(frame.context, origin, result))
+    };
+    case request.parameter(frame.context) {
+        Some(key) ->
+            when { Some(local) <- frame.package.mailboxes.layouts.local(key, request) } else {
+                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+            };
+            let slot = if { direct -> id; _ -> synthetic(frame, build) };
+            let load = instruction(frame, node, Op.LOCAL, kind, [local], None, None, [], [], [], None);
+            Ok({record_slot(build, slot, load, kind, build.lambdas, build.dependencies), slot});
+        None -> case request.representation {
+            Physical(_, _) -> case physical(frame, build, id, kind, request.subject, direct) {
+                Some(result) -> Ok(result);
+                None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+            };
+            _ ->
+                when { Some(bytes) <- StateLayout.encode(frame.context, request.subject) } else {
+                    _ ->
+                        let issue = frame.source.doc.issue(id, DiagnosticCode.LOWER_GENERIC);
+                        Err(frame.source.diagnostic(issue {persistent_layout: true}))
+                };
+                // The portable identity excludes the image-local declaration links.
+                when { Fingerprint <- request.representation } else {
+                    _ -> Ok(layout_field(frame, build, node, kind, BytesValue(bytes)))
+                };
+                when { Some(schema) <- StateSchema.decode(bytes) } else {
+                    _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+                };
+                let slot = if { direct -> id; _ -> synthetic(frame, build) };
+                let field = instruction(frame, node, Op.CONSTANT, kind, [], Some(StringValue(schema.identity)), None, [], [], [], None);
+                Ok({record_slot(build, slot, field, kind, build.lambdas, build.dependencies), slot})
+        }
+    }.
+
+pub supply(frame: Frame, build: Build, id: Int, call: Call, requests: List[{LayoutDemand, Int}], args: List[Int]): Result[{Build, List[Int]}, Failure] ->
+    case requests {
+        [] -> Ok({build, args});
+        [{request, _} | more] -> when {
+            Some(instance) <- call.instance;
+            Some(actual) <- request.specialize(frame.context, instance.bindings);
+            Ok({next, input}) <- resolve(frame, build, id, actual, false)
+        } else {
+            Err(issue) -> Err(issue);
+            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+        };
+        let _arg = args.push(input);
+        supply(frame, next, id, call, more, args)
+    }.
+
+pub parameters(requests: List[{LayoutDemand, Int}], params: List[Int]): List[Int] ->
+    case requests {
+        [] -> params;
+        [{_, slot} | more] -> (params.push(slot); parameters(more, params))
+    }.
+
+pub capture(frame: Frame, call: Call, seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
+    when { Some(target) <- call.decision.target } else { _ -> {seen, slots} };
+    locals(frame, call, frame.package.mailboxes.requests(target), seen, slots).
+
+locals(frame: Frame, call: Call, requests: List[{LayoutDemand, Int}], seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
+    case requests {
+        [] -> {seen, slots};
+        [{request, _} | more] -> when {
+            Some(instance) <- call.instance;
+            Some(actual) <- request.specialize(frame.context, instance.bindings);
+            Some(key) <- actual.parameter(frame.context);
+            Some(slot) <- frame.package.mailboxes.layouts.local(key, actual);
+            false <- seen.contains(slot)
+        } else { _ -> locals(frame, call, more, seen, slots) };
+        (seen.add(slot); slots.push(slot); locals(frame, call, more, seen, slots))
+    }.

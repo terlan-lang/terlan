@@ -1,0 +1,202 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import vm.runtime.ListProfile.
+import vm.runtime.ManagedList.{ManagedList, concat as join, fresh_objects, from_items}.
+
+module vm.ManagedListTest.
+
+range(at: Int, stop: Int, out: List[Int]): List[Int] ->
+    if {
+        at == stop -> out;
+        _ ->
+            let _item = out.push(at);
+            range(at + 1, stop, out)
+    }.
+
+@test
+pub managed_blocks_preserve_inline_roots_across_promotion(): Bool ->
+    let empty = ManagedList[Int]();
+    let a = from_items(range(0, 8, []));
+    let b = a.appended(8);
+    when {
+        Some(changed) <- a.updated(7, 42);
+        Some(view) <- changed.slice(5, 2);
+        Some(reset) <- view.slice(1, 0)
+    } else { _ -> false };
+    empty.profile() == ListProfile.EMPTY and a.profile() == ListProfile.INLINE
+        and b.profile() == ListProfile.REGULAR and reset.length() == 0
+        and a.get(7) == Some(7) and b.get(8) == Some(8) and changed.get(7) == Some(42)
+        and a.get(8) == None and a.get(-1) == None and b.updated(9, -1) == None
+        and view.prefix(1) == [5] and view.prefix(3) == [5, 6] and view.prefix(-1).is_empty()
+        and view.prefix(0).is_empty() and b.prefix(4) == [0, 1, 2, 3] and view.snapshot() == [5, 6]
+        and view.appended(7).snapshot() == [5, 6, 7] and a.slice(7, 2) == None
+        and fresh_objects(a, empty, empty) == 1 and fresh_objects(join(a, empty), a, empty) == 0
+        and fresh_objects(join(empty, a), empty, a) == 0.
+
+@test
+pub managed_blocks_copy_only_the_changed_path(): Bool ->
+    let empty = ManagedList[Int]();
+    let full = from_items(range(0, 1024, []));
+    let next = full.appended(1024);
+    when {
+        Some(edited) <- full.updated(777, -1);
+        Some(view) <- next.slice(1018, 7);
+        Some(last) <- view.updated(6, -2)
+    } else { _ -> false };
+    full.profile() == ListProfile.REGULAR and next.profile() == ListProfile.RELAXED
+        and full.get(777) == Some(777) and edited.get(777) == Some(-1)
+        and fresh_objects(edited, full, empty) == 3 and fresh_objects(next, full, empty) == 4
+        and view.appended(9).get(7) == Some(9) and view.get(6) == Some(1024)
+        and last.get(6) == Some(-2) and next.length() == 1025.
+
+@test
+pub deleting_a_slot_keeps_shifted_siblings_shared(): Bool ->
+    let empty = ManagedList[Int]();
+    let full = from_items(range(0, 1024, []));
+    let head = full.removing(0);
+    let middle = full.removing(511);
+    let end = full.removing(1023);
+    when { Some(view) <- full.slice(32, 960) } else { _ -> false };
+    let shortened = view.removing(32);
+    fresh_objects(head, full, empty) == 3 and fresh_objects(middle, full, empty) == 3
+        and fresh_objects(end, full, empty) == 3 and fresh_objects(shortened, view, empty) == 3
+        and fresh_objects(head.prepended(0), head, empty) == 3
+        and head.get(0) == Some(1) and middle.get(511) == Some(512)
+        and end.get(1023) == None and shortened.get(32) == Some(65)
+        and view.get(32) == Some(64) and full.get(511) == Some(511).
+
+@test
+pub managed_blocks_share_full_inputs_and_retain_slice_boundaries(): Bool ->
+    let left = from_items(range(0, 1024, []));
+    let right = from_items(range(1024, 2048, []));
+    let both = join(left, right);
+    when {
+        Some(middle) <- both.slice(1023, 3);
+        Some(other) <- both.slice(2046, 2)
+    } else { _ -> false };
+    fresh_objects(both, left, right) == 2 and middle.snapshot() == [1023, 1024, 1025]
+        and join(middle, other).snapshot() == [1023, 1024, 1025, 2046, 2047]
+        and middle.appended(-1).snapshot() == [1023, 1024, 1025, -1]
+        and both.get(1026) == Some(1026) and both.length() == 2048.
+
+@test
+pub managed_blocks_seal_the_uneven_right_edge(): Bool ->
+    let empty = ManagedList[Int]();
+    let values = range(0, 2050, []);
+    let tree = from_items(values);
+    let next = tree.appended(2050);
+    tree.profile() == ListProfile.RELAXED and fresh_objects(tree, empty, empty) == 70
+        and tree.snapshot() == values and next.length() == 2051
+        and next.get(2049) == Some(2049) and next.get(2050) == Some(2050)
+        and tree.get(2050) == None.
+
+@test
+pub managed_blocks_keep_typed_payloads_when_a_partial_branch_grows(): Bool ->
+    let first = from_items([Some("kept"), None, Some("tail")]);
+    let all = join(join(first, first), first);
+    let more = join(join(join(all, all), all), all);
+    when {
+        Some(changed) <- more.updated(32, Some("new"))
+    } else { _ -> false };
+    more.get(32) == Some(Some("tail")) and changed.get(32) == Some(Some("new"))
+        and more.get(34) == Some(None) and more.get(35) == Some(Some("tail"))
+        and more.get(36) == None and more.appended(None).get(36) == Some(None).
+
+@test
+pub interior_appends_copy_one_path_and_never_expose_the_hidden_tail(): Bool ->
+    let empty = ManagedList[Int]();
+    let original = from_items(range(0, 2050, []));
+    when {
+        Some(outer) <- original.slice(20, 2000);
+        Some(view) <- outer.slice(12, 991)
+    } else { _ -> false };
+    let a = view.appended(-1);
+    let b = a.appended(-2);
+    let other = view.appended(-3);
+    when { Some(last) <- b.slice(990, 3) } else { _ -> false };
+    fresh_objects(a, view, empty) == 4 and fresh_objects(b, a, empty) == 4
+        and view.length() == 991 and view.get(991) == None and a.get(992) == None
+        and b.length() == 993 and b.get(993) == None and b.get(0) == Some(32)
+        and last.snapshot() == [1022, -1, -2] and other.get(991) == Some(-3)
+        and original.get(1023) == Some(1023) and original.get(1024) == Some(1024).
+
+@test
+pub unequal_joins_share_both_edges_when_a_branch_overflows(): Bool ->
+    let large = from_items(range(0, 1024, []));
+    let small = from_items(range(1024, 1040, []));
+    let right = join(large, small);
+    let left = join(small, large);
+    let more = join(right, small);
+    let prefix = join(small, left);
+    when {
+        Some(boundary) <- right.slice(1022, 4);
+        Some(other) <- left.slice(14, 4);
+        Some(change) <- more.updated(1040, -1)
+    } else { _ -> false };
+    fresh_objects(right, large, small) == 3 and fresh_objects(left, small, large) == 3
+        and fresh_objects(more, right, small) == 3 and fresh_objects(prefix, small, left) == 3
+        and boundary.snapshot() == [1022, 1023, 1024, 1025]
+        and other.snapshot() == [1038, 1039, 0, 1]
+        and prefix.get(32) == Some(0) and prefix.length() == 1056
+        and more.get(1040) == Some(1024) and change.get(1040) == Some(-1)
+        and small.get(0) == Some(1024) and large.get(1023) == Some(1023).
+
+@test
+pub short_joins_preserve_nested_tree_edges_and_inline_ranges(): Bool ->
+    let large = from_items(range(0, 2050, []));
+    when { Some(tiny) <- from_items([-3, -2, -1, 0]).slice(1, 2) } else { _ -> false };
+    let front = join(tiny, large);
+    let back = join(large, tiny);
+    when {
+        Some(a) <- front.slice(0, 4);
+        Some(b) <- back.slice(2048, 4)
+    } else { _ -> false };
+    a.snapshot() == [-2, -1, 0, 1] and b.snapshot() == [2048, 2049, -2, -1]
+        and front.length() == 2052 and back.length() == 2052
+        and fresh_objects(front, tiny, large) == 4 and fresh_objects(back, large, tiny) == 4
+        and tiny.snapshot() == [-2, -1] and large.get(2049) == Some(2049).
+
+/**
+ * Materialize a deep relaxed join and a partial view under the ordinary
+ * guest budget. Repeating the root search per item exhausted that budget.
+ */
+@test
+pub consecutive_ranges_cross_relaxed_branches_without_repeated_searches(): Bool ->
+    let left = from_items(range(0, 2049, []));
+    let right = from_items(range(2049, 4098, []));
+    let joined = join(left, right);
+    let next = joined.appended(-11);
+    when {
+        Some(view) <- next.slice(1366, 2049);
+        Some(recovered) <- joined.slice(2049, 2049);
+        Some(edited) <- next.updated(2049, -9)
+    } else { _ -> false };
+    let final = join(view.appended(-7), right);
+    joined.length() == 4098 and joined.get(4098) == None and next.get(4098) == Some(-11)
+        and edited.get(2049) == Some(-9) and next.get(2049) == Some(2049)
+        and joined.snapshot() == range(0, 4098, []) and recovered.snapshot() == right.snapshot()
+        and final.length() == 4099 and final.get(2049) == Some(-7)
+        and final.snapshot() == range(1366, 3415, []).concat([-7]).concat(range(2049, 4098, []))
+        and left.length() == 2049 and right.length() == 2049.
+
+@test
+pub slice_joins_retain_whole_blocks_and_copy_only_cut_edges(): Bool ->
+    let original = from_items(range(0, 4096, []));
+    when {
+        Some(first) <- original.slice(1024, 1024);
+        Some(second) <- original.slice(2048, 1024);
+        Some(a) <- first.slice(1, 1022);
+        Some(b) <- second.slice(1, 1022)
+    } else { _ -> false };
+    let aligned = join(second, first);
+    let trimmed = join(b, a);
+    when {
+        Some(seam) <- trimmed.slice(1020, 4);
+        Some(edited) <- trimmed.updated(1022, -1)
+    } else { _ -> false };
+    fresh_objects(aligned, second, first) == 2 and fresh_objects(trimmed, b, a) == 8
+        and aligned.length() == 2048 and aligned.get(1023) == Some(3071)
+        and trimmed.snapshot() == range(2049, 3071, []).concat(range(1025, 2047, []))
+        and seam.snapshot() == [3069, 3070, 1025, 1026] and edited.get(1022) == Some(-1)
+        and trimmed.get(1022) == Some(1025) and trimmed.get(2044) == None
+        and trimmed.appended(-2).get(2044) == Some(-2) and original.get(1025) == Some(1025).

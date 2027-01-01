@@ -17,12 +17,14 @@ module std.js.Dom.FormDataEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormDataEvent)
  */
-pub opaque type FormDataEvent.
-
-/**
- * The `formData` read-only property of the FormDataEvent interface contains the FormData object representing the data contained in the form when the event was fired.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormDataEvent/formData)
- */
-@compiler.intrinsic
-pub (receiver: FormDataEvent) form_data(): std.js.Dom.FormData.
+pub opaque type FormDataEvent {
+    impl {
+        /**
+         * The `formData` read-only property of the FormDataEvent interface contains the FormData object representing the data contained in the form when the event was fired.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormDataEvent/formData)
+         */
+        @compiler.intrinsic
+        pub form_data(): std.js.Dom.FormData.
+    }
+}.

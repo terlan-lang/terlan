@@ -1,0 +1,26 @@
+import std.core.Result.{Ok}.
+import std.io.{Directory, File}.
+import std.system.Arguments.
+import std.core.Option.Some.
+
+/**
+ * Leave both roots live at the last instruction. The scheduler must
+ * release them even if the guest cannot execute another instruction.
+ */
+module io.TemporaryTrap.
+
+countdown(n: Int): Bool ->
+    if { n == 0 -> true; _ -> countdown(n - 1) }.
+
+pub main(): Bool ->
+    when {
+        Ok(first) <- Directory.create_temporary("lease-");
+        Ok(second) <- Directory.create_temporary("lease-");
+        Some(marker) <- Arguments.get(0);
+        Ok(_) <- File.write_text_many([
+            File.TextWritePlan(first + "/nested/data", "first"),
+            File.TextWritePlan(second + "/data", "second"),
+            File.TextWritePlan(marker, first + "\n" + second),
+        ])
+    } else { _ -> false };
+    countdown(10000).

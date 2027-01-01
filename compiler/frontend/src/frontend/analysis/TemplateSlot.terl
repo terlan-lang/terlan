@@ -1,0 +1,14 @@
+module frontend.analysis.TemplateSlot.
+
+pub type TemplateSlot: Int =
+    TEXT = 1          // Render through the expression's Show implementation.
+    | HTML = 2        // Permit a trusted fragment in HTML text.
+    | MARKUP = 3      // Escape text in XML and quoted attributes.
+    | MARKDOWN = 4    // Escape Markdown punctuation in prose.
+    | YAML = 5        // Preserve typed scalars and flow collections.
+    | ATTRIBUTE = 6   // Omit absent values and quote present scalar attributes.
+    | FLAG = 7        // Render a Boolean attribute by presence.
+    | URL = 8         // Check a complete destination before quoting it.
+    | TOKENS = 9      // Accept one string or a list of separate attribute tokens.
+    | HTML_TEXT = 10  // Escape file text while retaining trusted fragments.
+    | URL_QUERY = 11. // Percent-encode a value in a local URL's query.

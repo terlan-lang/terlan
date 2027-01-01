@@ -1,7 +1,13 @@
 import std.collections.List.
+import std.core.Effect.{Failed}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err}.
+import std.core.{Effect, Unit}.
 import std.test.Test.{assert_equal}.
-import std.vm.Scheduler.
+import std.vm.Process.{PeerDown}.
 import std.vm.Scheduler.{Node}.
+import std.vm.SchedulerError.{SchedulerError}.
+import std.vm.{Message, Process, Scheduler}.
 
 module std.vm.SchedulerTest.
 
@@ -141,3 +147,140 @@ pub placement_preserves_original_plan_and_event_replay(): Bool ->
         and assert_equal(0, original.events_after(0).length())
         and assert_equal(1, updated.events_after(0).length())
         and assert_equal(updated.events_after(0), updated.events_after(0)).
+
+@test
+pub active_membership_is_sorted_and_load_survives_refresh(): Bool ->
+    let a = Scheduler.node("a", "active");
+    let b = Scheduler.node("b", "active");
+    let nodes = [b, Scheduler.node("c", "left"), a, Scheduler.node("d", "fenced")];
+    let plan = Scheduler(nodes);
+    let first = plan.place("first", Scheduler.round_robin());
+    let loaded = plan.update_load("a", 9).refresh([b, a]);
+    let second = loaded.place("second", Scheduler.least_connections());
+    let third = plan.place("third", Scheduler.least_connections());
+    first.placement().placement_node_id() == "a" and second.placement().placement_node_id() == "b"
+        and third.placement().placement_node_id() == "a".
+
+@test
+pub cached_shards_preserve_rotation_and_group_falls_back_to_route(): Bool ->
+    let plan = Scheduler(active_nodes());
+    let shard = Scheduler.shard_affinity("tenant", "reject");
+    let first = plan.place("one", shard);
+    let second = first.placement_scheduler().place("two", shard);
+    let next = second.placement_scheduler().place("three", Scheduler.round_robin());
+    let policy = Scheduler.pinned("node-b");
+    let route = plan.declare_route_policy("route", policy).declare_route_policy("route", policy);
+    let group = route.place_for_actor_group("member", "route", "other", Scheduler.round_robin());
+    first.placement().placement_fallback_used() and not second.placement().placement_fallback_used()
+        and second.placement().placement_node_id() == "node-a" and next.placement().placement_node_id() == "node-b"
+        and group.placement().placement_node_id() == "node-b".
+
+@test
+pub replay_keeps_migration_and_event_sequences_independent(): Bool ->
+    let plan = Scheduler(active_nodes());
+    let first = plan.request_migration("actor", "node-b", "node-a", false);
+    let before = first.migration_scheduler();
+    let next = before.advance_migration(first.migration(), "snapshotting");
+    let advanced = next.migration_scheduler();
+    let outcome = advanced.abort_migration(next.migration(), "lost");
+    let done = outcome.outcome_scheduler();
+    let replay = done.abort_migration(next.migration(), "lost");
+    let other = done.request_migration("actor", "node-a", "node-b", true);
+    when { [one, two, three] <- done.events_after(0) } else { _ -> false };
+    plan.events_after(0) == [] and before.events_after(0) == [one] and advanced.events_after(0) == [one, two]
+        and done.events_after(1) == [two, three] and done.events_after(3) == []
+        and replay == outcome and other.migration().migration_sequence() == 2
+        and other.migration_scheduler().events_after(0).length() == 4.
+
+fill_tick(plan: Scheduler, left: Int): Scheduler ->
+    when { true <- left > 0 } else { plan };
+    let requested = plan.request_migration("actor", "a", "b", false);
+    let stopped = requested.migration_scheduler().abort_migration(requested.migration(), "retry");
+    fill_tick(stopped.outcome_scheduler(), left - 1).
+
+pub spawn_9646(): Unit ->
+    let scenario = Process.receive[Int]().unwrap();
+    let a = Scheduler.node("a", "active");
+    let b = Scheduler.node("b", "active");
+    let plan = Scheduler([a, b]);
+    let first = plan.request_migration("actor", "a", "b", true);
+    let current = first.migration_scheduler();
+    let intent = first.migration();
+    case scenario {
+        1 -> (_ <- Scheduler.pinned(""); Unit);
+        2 -> (_ <- Scheduler.node("a", "unknown"); Unit);
+        3 -> (_ <- Scheduler([a, Scheduler.node("a", "left")]); Unit);
+        4 -> (_ <- plan.update_load("a", -1); Unit);
+        5 -> (_ <- Scheduler.shard_affinity("tenant", "other"); Unit);
+        6 ->
+            let policy = Scheduler.shard_affinity("tenant", "reject");
+            let cached = plan.place("one", policy).placement_scheduler();
+            _ <- cached.refresh([b]).place("two", policy);
+            Unit;
+        7 ->
+            let route = plan.declare_route_policy("route", Scheduler.pinned("a"));
+            _ <- route.declare_route_policy("route", Scheduler.pinned("b"));
+            Unit;
+        8 -> (_ <- current.request_migration("actor", "a", "b", false); Unit);
+        9 ->
+            let advanced = current.advance_migration(intent, "snapshotting").migration_scheduler();
+            _ <- advanced.advance_migration(intent, "transferring");
+            Unit;
+        10 -> (_ <- current.commit_migration(intent); Unit);
+        11 -> (_ <- plan.events_after(-1); Unit);
+        12 ->
+            let aborted = current.abort_migration(intent, "first").outcome_scheduler();
+            _ <- aborted.abort_migration(intent, "different");
+            Unit;
+        13 -> (_ <- plan.refresh([Scheduler.node("a", "unreachable")]); Unit);
+        15 ->
+            let other = plan.request_migration("actor", "b", "a", true);
+            let aborted = current.abort_migration(intent, "lost").outcome_scheduler();
+            _ <- aborted.abort_migration(other.migration(), "lost");
+            Unit;
+        16 ->
+            let exhausted = fill_tick(plan, 1024);
+            when { 2048 <- exhausted.events_after(0).length() } else { _ -> Unit };
+            _ <- exhausted.request_migration("actor", "a", "b", true);
+            Unit;
+        _ -> (_ <- current.advance_migration(intent, "resuming"); Unit)
+    }.
+
+rejected(scenario: Int, expected: SchedulerError): Bool ->
+    let child = Process.entry[Int](9646).spawn();
+    let watch = child.monitor();
+    let done = child.monitor();
+    _ <- child.send(Message.wrap[Int](scenario));
+    // Building the full 1,024-request plan crosses many scheduling slices.
+    let attempts = if { scenario == 16 -> 256; _ -> 16 };
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](attempts, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[SchedulerError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor().
+
+@test
+pub invalid_membership_and_overrides_fail_the_owner(): Bool ->
+    rejected(1, SchedulerError.EMPTY_ID) and rejected(2, SchedulerError.STATE)
+        and rejected(3, SchedulerError.MEMBERSHIP) and rejected(4, SchedulerError.LOAD)
+        and rejected(5, SchedulerError.FALLBACK) and rejected(6, SchedulerError.INACTIVE)
+        and rejected(7, SchedulerError.CONFLICT) and rejected(13, SchedulerError.MEMBERSHIP).
+
+@test
+pub stale_descriptors_and_conflicting_replays_fail_the_owner(): Bool ->
+    rejected(8, SchedulerError.REQUEST) and rejected(9, SchedulerError.STALE)
+        and rejected(10, SchedulerError.PHASE) and rejected(11, SchedulerError.CURSOR)
+        and rejected(12, SchedulerError.STALE) and rejected(14, SchedulerError.PHASE)
+        and rejected(15, SchedulerError.STALE).
+
+@test
+pub the_last_request_in_the_tick_can_still_finish(): Bool ->
+    let plan = Scheduler([Scheduler.node("a", "active"), Scheduler.node("b", "active")]);
+    let before = fill_tick(plan, 1023);
+    let last = before.request_migration("actor", "a", "b", false);
+    let result = last.migration_scheduler().abort_migration(last.migration(), "done");
+    result.outcome().outcome_sequence() == 1024 and result.outcome_scheduler().events_after(2046).length() == 2.
+
+@test
+pub completing_migrations_does_not_refill_the_tick(): Bool ->
+    rejected(16, SchedulerError.PRESSURE).

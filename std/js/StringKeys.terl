@@ -3,7 +3,9 @@ module std.js.StringKeys.
 /**
  * A JavaScript string drawn from the declared keys of Shape.
  */
-pub opaque type StringKeys[Shape].
-
-@compiler.intrinsic
-pub (key: StringKeys[Shape]) as_string(): std.js.String.JsString.
+pub opaque type StringKeys[Shape] {
+    impl {
+        @compiler.intrinsic
+        pub as_string(): std.js.String.JsString.
+    }
+}.

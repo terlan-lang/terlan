@@ -19,37 +19,45 @@ module std.collections.List.
  * Transformation: hides the selected backend representation behind the
  * portable `std.collections.List` API.
  */
-pub opaque type List[T] implements Enumerable, Iterable[T], Functor, Apply, Monad.
+pub opaque type List[T] implements Enumerable, Iterable[T], Functor, Apply, Monad {
+    impl {
+        /**
+         * Constructs a list from positional values.
+         *
+         * Input: zero or more values of the same element type `T`.
+         * Output: a `List[T]` containing the supplied values in source order.
+         * Transformation: uses constructor varargs to pack positional values into the
+         * portable list representation.
+         */
+        pub constructor {
+            (...items: T): List[T] ->
+                items
+        }.
 
-/**
- * Constructs a list from positional values.
- *
- * Input: zero or more values of the same element type `T`.
- * Output: a `List[T]` containing the supplied values in source order.
- * Transformation: uses constructor varargs to pack positional values into the
- * portable list representation.
- */
-pub constructor List[T] {
-    (...items: T): List[T] ->
-        items
+        /**
+         * Returns true when the list has no entries.
+         */
+        pub is_empty(): Bool -> length() == 0.
+
+        /**
+         * Returns the number of values in a list.
+         *
+         * Input: one `List[T]`.
+         * Output: the number of values currently visible in the list.
+         * Transformation: lowers through the compiler-owned `core.list.length`
+         * intrinsic and observes the receiver without changing its contents.
+         */
+        @pure
+        @compiler.intrinsic
+        pub length(): Int.
+
+        /**
+         * Append to the persistent storage without changing any prior root.
+         */
+        @compiler.intrinsic
+        appended(value: T): List[T].
+    }
 }.
-
-/**
- * Returns true when the list has no entries.
- */
-pub (list: List[T]) is_empty(): Bool -> list.length() == 0.
-
-/**
- * Returns the number of values in a list.
- *
- * Input: one `List[T]`.
- * Output: the number of values currently visible in the list.
- * Transformation: lowers through the compiler-owned `core.list.length`
- * intrinsic and observes the receiver without changing its contents.
- */
-@pure
-@compiler.intrinsic
-pub (list: List[T]) length(): Int.
 
 /**
  * Returns the first element, or None for an empty list.
@@ -82,12 +90,6 @@ reverse_into[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 /**
- * Append to the persistent storage without changing any prior root.
- */
-@compiler.intrinsic
-(list: List[T]) appended(value: T): List[T].
-
-/**
  * Return the two lists in order. An empty operand reuses the other root.
  */
 pub (list: List[T]) concat(other: List[T]): List[T] ->
@@ -97,16 +99,40 @@ pub (list: List[T]) concat(other: List[T]): List[T] ->
     }.
 
 /**
- * Bisect the input range so call depth grows logarithmically. Each leaf
- * appends one element without rebuilding the accumulated prefix.
+ * Tail transfer releases the previous prefix before the next append.
+ * The right operand remains a snapshot, including when a list is
+ * concatenated with itself or a slice of its own storage.
  */
-(list: List[T]) extend(other: List[T], start: Int, stop: Int): List[T] ->
+(list: List[T]) extend(other: List[T], index: Int, stop: Int): List[T] ->
     if {
-        start == stop -> list;
-        start + 1 == stop -> list.appended(other[start]);
+        index == stop -> list;
+        _ -> list.appended(other[index]).extend(other, index + 1, stop)
+    }.
+
+/**
+ * Stable merge sort. A strict comparison keeps equal items in input order.
+ * Split by index so recursive calls share the original list.
+ */
+pub (values: List[T]) sorted_by(before: (T, T) -> Bool): List[T] ->
+    values.order_range(0, values.length(), before).
+
+(values: List[T]) order_range(first: Int, end: Int, before: (T, T) -> Bool): List[T] ->
+    if {
+        first == end -> [];
+        first + 1 == end -> [values[first]];
         _ ->
-            let middle = start + (stop - start) div 2;
-            list.extend(other, start, middle).extend(other, middle, stop)
+            let mid = first + (end - first) div 2;
+            let left = values.order_range(first, mid, before);
+            let right = values.order_range(mid, end, before);
+            left.merge_ordered(right, before, [])
+    }.
+
+(left: List[T]) merge_ordered(right: List[T], before: (T, T) -> Bool, result: List[T]): List[T] ->
+    case {left, right} {
+        {[], _} -> result.concat(right);
+        {_, []} -> result.concat(left);
+        {[a | _], [b | rest]} where before(b, a) -> (result.push(b); left.merge_ordered(rest, before, result));
+        {[a | rest], _} -> (result.push(a); rest.merge_ordered(right, before, result))
     }.
 
 /**

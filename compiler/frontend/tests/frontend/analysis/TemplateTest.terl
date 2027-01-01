@@ -1,5 +1,6 @@
 import frontend.analysis.Checks.{check}.
 import frontend.analysis.Origin.{Origin}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
@@ -98,3 +99,75 @@ pub duplicate_properties_fail_at_the_second_name(): Bool ->
             and text.utf8_slice(issue.start - 1, 1) == "#";
         _ -> false
     }.
+
+unsafe_position(body: String): Bool ->
+    let doc = parse("html", body);
+    case check(doc).errors {
+        [issue] -> issue.code == DiagnosticCode.TEMPLATE_CONTEXT
+            and doc.text.utf8_slice(issue.start, issue.stop - issue.start) == "title";
+        _ -> false
+    }.
+
+@test
+pub markup_rejects_unquoted_attributes_tag_names_and_script_values(): Bool ->
+    let value = island("title");
+    unsafe_position("<a title=" + value + ">") and unsafe_position("<" + value + ">")
+        and unsafe_position("<a onclick=\"" + value + "\">")
+        and unsafe_position("<script>" + value + "</script>")
+        and unsafe_position("<!--" + value + "-->")
+        and check(parse("html", "<script>if (x < y) act()</SCRIPT><!--ok--><p>" + value + "</p>")).errors == []
+        and check(parse("html", "<div title = '" + value + "'>" + value + "</div>")).errors == [].
+
+@test
+pub query_values_preserve_the_literal_destination_and_end_at_the_quote(): Bool ->
+    let value = island("title");
+    let link = "<link href='/app.css?v=" + value + "&amp;lang=" + value + "' title='" + value + "'>";
+    let script = "<script src=\"/js/app.min.js?v=" + value + "\"></script>";
+    let checked = check(parse("html", link + script + value));
+    when {
+        [{_, TemplateSlot.URL_QUERY}, {_, TemplateSlot.URL_QUERY}, {_, TemplateSlot.MARKUP},
+            {_, TemplateSlot.URL_QUERY}, {_, TemplateSlot.HTML}] <- checked.slots.entries()
+    } else { _ -> false };
+    checked.errors.is_empty().
+
+@test
+pub a_question_mark_cannot_open_an_unsafe_interpolation_site(): Bool ->
+    let value = island("title");
+    unsafe_position("<a href='//elsewhere/?q=" + value + "'>")
+        and unsafe_position("<a href='/x#?q=" + value + "'>")
+        and unsafe_position("<a href='javascript:bad?q=" + value + "'>")
+        and unsafe_position("<a onclick='/?q=" + value + "'>")
+        and unsafe_position("<a href='/?q=x#" + value + "'>")
+        and unsafe_position("<script src='/x.js?v=1'>" + value + "</script>").
+
+@test
+pub html_text_modes_end_only_at_a_complete_matching_tag(): Bool ->
+    let value = island("title");
+    unsafe_position("<style>" + value + "</style>")
+        and unsafe_position("<script></scripted>" + value)
+        and unsafe_position("<noframes>" + value)
+        and unsafe_position("<plaintext></plaintext>" + value)
+        and unsafe_position("<textarea></text" + value + ">")
+        and unsafe_position("<title></title " + value + ">")
+        and unsafe_position("<title></title\n><style>" + value)
+        and check(parse("html", "<SCRIPT></sCRipt\t >" + value)).errors == []
+        and check(parse("html", "<textarea>" + value + "</textarea>" + value)).errors == [].
+
+@test
+pub markdown_fences_require_matching_markers_width_and_line_boundaries(): Bool ->
+    let literal = island("literal");
+    let title = island("title");
+    let body = "   ````terlan\r\n```\r\n~~~~\r\n```` extra\r\n" + literal + "\r\n  ````` \t\r\n" + title;
+    matches("md", body, ["md", "title"])
+        and matches("markdown", "~~~\n" + literal + "\n~~~", ["markdown"])
+        and matches("md", title + " ``` " + literal + " ``` " + title, ["md", "title", "title"])
+        and matches("md", "    ~~~\n" + title, ["md", "title"]).
+
+@test
+pub markdown_spans_do_not_capture_prose_after_unmatched_or_escaped_runs(): Bool ->
+    let title = island("title");
+    matches("md", "`literal\n" + island("x") + "` " + title, ["md", "title"])
+        and matches("md", "\\` " + title + " `", ["md", "title"])
+        and matches("md", "``unmatched " + title + "\n\n``", ["md", "title"])
+        and matches("md", "\\" + island("literal") + title, ["md", "title"])
+        and matches("md", "before ` " + title, ["md", "title"]).

@@ -26,9 +26,9 @@ pub struct Child {
 pub decode(policy: RuntimeValue, declaration: RuntimeValue): Option[Child] ->
     when {
         VariantValue(_, supervisor) <- policy;
-        [IntValue(name), _, IntValue(limit), IntValue(window)] <- supervisor.fields;
+        [IntValue(name), _, IntValue(limit), IntValue(window)] <- supervisor;
         VariantValue(_, spec) <- declaration;
-        [IntValue(id), EntryHandle(address, channel), _, IntValue(order), IntValue(initial), IntValue(maximum), IntValue(shutdown)] <- spec.fields;
+        [IntValue(id), EntryHandle(address, channel), _, IntValue(order), IntValue(initial), IntValue(maximum), IntValue(shutdown)] <- spec;
         true <- limit >= 0 and limit <= 100_000 and window > 0 and initial >= 0 and maximum >= initial and shutdown >= 0
     } else { _ -> None };
     Some(Child {name, id, policy, declaration, address, channel, limit, window, order, initial, maximum, shutdown}).

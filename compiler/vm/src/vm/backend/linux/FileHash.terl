@@ -1,17 +1,19 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.{Sha256Blocks, Storage}.
+import vm.backend.linux.FragmentScan.
 
 /**
  * Hash an already checked regular file. The descriptor stays private
  * until close. RBX holds the descriptor, RBP the running byte count,
  * R8 the byte limit, R10 the occupied part of the 16 KiB buffer.
  * Scratch space is 288 bytes of state and schedule, one buffer and
- * 128 bytes for padding. No file data enters the managed arena.
+ * 128 bytes for padding. A digest stream reserves 4096 more bytes for
+ * fragment overlap. No file data enters the managed arena.
  */
 module vm.backend.linux.FileHash.
 
-blocks(out: Assembler, loop: {Int, Int}, compress: {Int, Int}): Assembler ->
-    let base = out.emit([0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24, 32, 1, 0, 0]);
+blocks(out: Assembler, loop: {Int, Int}, compress: {Int, Int}, offset: Int): Assembler ->
+    let base = out.emit([0x48, 0x89, 0xe7, 0x48, 0x8d, 0xb4, 0x24]).emit(little(offset, 4));
     compress_range(base, loop, compress).
 
 compress_range(base: Assembler, loop: {Int, Int}, compress: {Int, Int}): Assembler ->
@@ -30,27 +32,35 @@ consume(out: Assembler, continued: Bool, compress: {Int, Int}, finish: {Int, Int
     let pad = {group, 3};
     let initial = if { continued -> out.branch([0xe9], read); _ -> out };
     let start = initial.label(chunk).emit([0x45, 0x31, 0xd2]).label(read);
-    let target = start.emit([0x89, 0xdf, 0x4a, 0x8d, 0xb4, 0x14, 32, 1, 0, 0, 0xba, 0, 64, 0, 0, 0x4c, 0x29, 0xd2]);
+    let offset = if { continued -> 288; _ -> 4384 };
+    let target = start.emit([0x89, 0xdf, 0x4a, 0x8d, 0xb4, 0x14]).emit(little(offset, 4)).emit([0xba, 0, 64, 0, 0, 0x4c, 0x29, 0xd2]);
     let count = target.emit([0x49, 0x8d, 0x40, 1, 0x48, 0x29, 0xe8, 0x48, 0x39, 0xc2, 0x48, 0x0f, 0x47, 0xd0]);
     let call = count.emit([0x31, 0xc0, 0x0f, 5, 0x48, 0x83, 0xf8, 252]).branch([0x0f, 0x84], read);
     let received = call.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], finish).branch([0x0f, 0x84], eof);
     let total = received.emit([0x48, 1, 0xc5, 0x4c, 0x39, 0xc5]).branch([0x0f, 0x87], large);
     let room = total.emit([0x49, 1, 0xc2, 0x41, 0x81, 0xfa, 0, 64, 0, 0]).branch([0x0f, 0x82], read);
     let cost = room.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], exhausted);
-    let next = blocks(cost, {group, 4}, compress).branch([0xe9], chunk);
-    let partial = next.label(eof).emit([0x4d, 0x85, 0xd2]).branch([0x0f, 0x84], pad);
-    partial.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], exhausted).label(pad).
+    let checked = if { continued -> cost; _ -> FragmentScan.check(cost, exhausted) };
+    let next = blocks(checked, {group, 4}, compress, offset).branch([0xe9], chunk);
+    // Charge ceil(file bytes / 16384). A checkpoint tail can fill a block
+    // early. Only charge the partial buffer if it contains the first byte
+    // of a new file chunk, i.e. (file bytes - 1) % 16384 < occupied.
+    let last = next.label(eof).emit([0x8d, 0x45, 255, 0x25, 255, 63, 0, 0]);
+    let partial = last.emit([0x44, 0x39, 0xd0]).branch([0x0f, 0x83], pad);
+    let charged = partial.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], exhausted);
+    let scanned = if { continued -> charged; _ -> FragmentScan.check(charged, exhausted) };
+    scanned.label(pad).
 
 /**
  * Include 0x80 and the original bit count in the final whole blocks.
  * Round (occupied + 9) up to a multiple of 64 before storing the length.
  */
-finalize(out: Assembler, compress: {Int, Int}, group: Int): Assembler ->
-    let tail = out.emit([0xb9, 128, 0, 0, 0, 0x4a, 0x8d, 0xbc, 0x14, 32, 1, 0, 0, 0x31, 0xc0, 0xf3, 0xaa]);
-    let marker = tail.emit([0x42, 0xc6, 0x84, 0x14, 32, 1, 0, 0, 128, 0x41, 0x83, 0xc2, 72, 0x41, 0x83, 0xe2, 0xc0]);
+finalize(out: Assembler, compress: {Int, Int}, group: Int, offset: Int): Assembler ->
+    let tail = out.emit([0xb9, 128, 0, 0, 0, 0x4a, 0x8d, 0xbc, 0x14]).emit(little(offset, 4)).emit([0x31, 0xc0, 0xf3, 0xaa]);
+    let marker = tail.emit([0x42, 0xc6, 0x84, 0x14]).emit(little(offset, 4)).emit([128, 0x41, 0x83, 0xc2, 72, 0x41, 0x83, 0xe2, 0xc0]);
     let bits = marker.emit([0x48, 0x89, 0xe8, 0x48, 0xc1, 0xe0, 3, 0x48, 0x0f, 0xc8]);
-    let padded = bits.emit([0x4a, 0x89, 0x84, 0x14, 24, 1, 0, 0]);
-    blocks(padded, {group, 5}, compress).emit([0x31, 0xc0]).
+    let padded = bits.emit([0x4a, 0x89, 0x84, 0x14]).emit(little(offset - 8, 4));
+    blocks(padded, {group, 5}, compress, offset).emit([0x31, 0xc0]).
 
 /**
  * Convert each little-endian word to big-endian hex using byte index
@@ -70,7 +80,7 @@ initialize(saved: Assembler, initial: {Int, Int}): Assembler ->
     saved.branch([0x48, 0x8d, 0x35], initial).emit([0x48, 0x89, 0xe7, 0xb9, 8, 0, 0, 0, 0xf3, 0xa5]).
 
 tables(result: Assembler, digits: {Int, Int}, compress: {Int, Int}, initial: {Int, Int}): Assembler ->
-    when { false <- result.defined(digits) } else { _ -> result };
+    when { false <- result.defined(digits) } else { result };
     let table = result.label(digits).emit([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]);
     Sha256Blocks.routine(table, compress, initial).
 
@@ -88,7 +98,7 @@ pub snapshot(out: Assembler): Assembler ->
     let compress = {-151, 8};
     let digits = {-151, 13};
     let called = Storage.reserve(out, 80).branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> called };
+    when { false <- out.defined(entry) } else { called };
     let saved = called.branch([0xe9], done).label(entry).emit([0x53, 0x55, 0x48, 0x81, 0xec, 0xe0, 1, 0, 0]);
     let view = saved.emit([0x49, 0x8b, 0x2c, 4, 0x49, 0x8b, 0x5c, 4, 8, 0x4c, 1, 0xe3]);
     let chunks = view.emit([0x48, 0x8d, 0x8d, 255, 63, 0, 0, 0x48, 0xc1, 0xe9, 14]);
@@ -97,7 +107,7 @@ pub snapshot(out: Assembler): Assembler ->
     let full = pointers.emit([0x49, 0x89, 0xea, 0x49, 0x83, 0xe2, 0xc0]).branch([0x0f, 0x84], tail);
     let partial = compress_range(full, {-257, 4}, compress).label(tail).emit([0x41, 0x89, 0xea, 0x41, 0x83, 0xe2, 63]);
     let copied = partial.emit([0x44, 0x89, 0xd1, 0x48, 0x8d, 0xbc, 0x24, 32, 1, 0, 0, 0xf3, 0xa4]);
-    let result = publish(finalize(copied, compress, -257), digits, -257);
+    let result = publish(finalize(copied, compress, -257, 288), digits, -257);
     let restored = result.emit([0x48, 0x81, 0xc4, 0xe0, 1, 0, 0, 0x5d, 0x5b, 0xc3]);
     tables(restored, digits, compress, initial).label(done).
 
@@ -109,16 +119,18 @@ pub stream(out: Assembler): Assembler ->
     let large = {-151, 11};
     let done = {-151, 12};
     let digits = {-151, 13};
-    let saved = out.emit([0x53, 0x55, 0x89, 0xfb, 0x31, 0xed, 0x48, 0x81, 0xec, 0xa0, 0x41, 0, 0]);
-    let state = initialize(saved, initial);
+    let saved = out.emit([0x53, 0x55, 0x89, 0xfb, 0x31, 0xed, 0x48, 0x81, 0xec, 0xc0, 0x51, 0, 0]);
+    let scan = saved.emit([0x4c, 0x89, 0x8c, 0x24, 0xa0, 0x51, 0, 0, 0x48, 0x89, 0xac, 0x24, 0xa8, 0x51, 0, 0]);
+    let state = initialize(scan, initial);
     let data = consume(state, false, compress, finish, large, exhausted);
-    let success = finalize(data, compress, -151).branch([0xe9], finish);
+    let success = finalize(data, compress, -151, 4384).branch([0xe9], finish);
     let fuel = success.label(exhausted).emit([0x89, 0xdf, 0xb8, 3, 0, 0, 0, 0x0f, 5]).branch([0xe9], {-2, 71});
     let overflow = fuel.label(large).emit([0xb8, 229, 255, 255, 255]);
     // Prefer a read error over a close error. Never retry close.
     let closed = overflow.label(finish).emit([0x89, 0xdf, 0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x59]);
     let ok = closed.emit([0x85, 0xc9, 0x0f, 0x45, 0xc1, 0x85, 0xc0]).branch([0x0f, 0x85], done);
-    let result = publish(ok, digits, -151).label(done).emit([0x48, 0x81, 0xc4, 0xa0, 0x41, 0, 0, 0x5d, 0x5b, 0xc3]);
+    let matched = publish(ok, digits, -151).emit([0x4c, 0x8b, 0x8c, 0x24, 0xa8, 0x51, 0, 0]);
+    let result = matched.label(done).emit([0x48, 0x81, 0xc4, 0xc0, 0x51, 0, 0, 0x5d, 0x5b, 0xc3]);
     tables(result, digits, compress, initial).
 
 /**
@@ -126,18 +138,22 @@ pub stream(out: Assembler): Assembler ->
  * state words and at most 63 pending bytes. Validate both the header
  * and the exact tail size before addressing the pending data.
  */
-restore(out: Assembler, invalid: {Int, Int}): Assembler ->
+restore(out: Assembler, invalid: {Int, Int}, framed: Bool): Assembler ->
     let handle = out.emit([0x48, 0x8b, 0x84, 0x24, 152, 0, 0, 0]);
     let size = handle.emit([0x49, 0x8b, 0x0c, 4, 0x48, 0x83, 0xe9, 40, 0x48, 0x83, 0xf9, 63]).branch([0x0f, 0x87], invalid);
     let data = size.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 0x01, 0xe6, 0x48, 0xad, 0x48, 0x0f, 0xc8]);
     let tail = data.emit([0x49, 0x89, 0xc2, 0x41, 0x83, 0xe2, 63, 0x49, 0x39, 0xca]).branch([0x0f, 0x85], invalid);
     // The descriptor's checked size bounds both reads and the total bit length.
-    let length = tail.emit([0x4c, 0x8b, 0x44, 0x24, 56, 0x48, 0xb9]).emit(little(0x1ffffffffffffff7, 8));
+    let width = if { framed -> 8; _ -> 0 };
+    let length = tail.emit([0x4c, 0x8b, 0x44, 0x24, 56, 0x48, 0xb9]).emit(little(0x1fffffffffffffff - width, 8));
     let safe = length.emit([0x4c, 0x29, 0xc1]).branch([0x0f, 0x82], invalid).emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x87], invalid);
-    let saved = safe.emit([0x53, 0x55, 0x89, 0xfb, 0x31, 0xed, 0x4a, 0x8d, 0x44, 0, 8, 0x50]);
+    let saved = safe.emit([0x53, 0x55, 0x89, 0xfb, 0x31, 0xed, 0x4a, 0x8d, 0x44, 0, width, 0x50]);
     let buffer = saved.emit([0x48, 0x81, 0xec, 0xa0, 0x41, 0, 0, 0x48, 0x89, 0xe7, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xa5]);
     let partial = buffer.emit([0x48, 0x81, 0xc7, 0, 1, 0, 0, 0x4c, 0x89, 0xd1, 0xf3, 0xa4]);
-    partial.emit([0x4c, 0x89, 0xc0, 0x48, 0x0f, 0xc8, 0x48, 0xab, 0x49, 0x83, 0xc2, 8]).
+    if {
+        framed -> partial.emit([0x4c, 0x89, 0xc0, 0x48, 0x0f, 0xc8, 0x48, 0xab, 0x49, 0x83, 0xc2, 8]);
+        _ -> partial
+    }.
 
 checkpoint(out: Assembler, compress: {Int, Int}): Assembler ->
     let loop = {-220, 5};
@@ -152,12 +168,12 @@ checkpoint(out: Assembler, compress: {Int, Int}): Assembler ->
     copied.emit([0x4c, 0x89, 0xe8, 0x4c, 0x29, 0xe7, 0x49, 0x89, 0xfd, 0xba, 6, 0, 0, 0]).
 
 /**
- * Both the patch descriptor and ordinary files enter here. The first
- * chunk starts with the previous tail and the new length frame. Require
+ * The first chunk starts with the previous tail and an optional length
+ * frame. Both paths use the same streaming and cleanup code. Require
  * exactly the announced byte count, including a final check for growth.
  */
-pub extend(out: Assembler): Assembler ->
-    let entry = {-220, 7};
+pub extend(out: Assembler, framed: Bool): Assembler ->
+    let entry = if { framed -> {-220, 7}; _ -> {-220, 13} };
     let compress = {-151, 8};
     when { false <- out.defined(entry) } else { _ -> out.branch([0xe9], entry) };
     let invalid = {-220, 8};
@@ -165,8 +181,10 @@ pub extend(out: Assembler): Assembler ->
     let overflow = {-220, 10};
     let exhausted = {-220, 11};
     let done = {-220, 12};
-    let active = restore(out.label(entry), invalid);
-    let consumed = consume(active, true, compress, finish, overflow, exhausted);
+    let stream = {-220, 14};
+    let active = restore(out.label(entry), invalid, framed);
+    when { false <- out.defined(stream) } else { _ -> active.branch([0xe9], stream) };
+    let consumed = consume(active.label(stream), true, compress, finish, overflow, exhausted);
     let exact = consumed.emit([0x4c, 0x39, 0xc5]).branch([0x0f, 0x85], overflow);
     let success = exact.emit([0x31, 0xc0]).branch([0xe9], finish);
     let fuel = success.label(exhausted).emit([0x89, 0xdf, 0xb8, 3, 0, 0, 0, 0x0f, 5]).branch([0xe9], {-2, 71});

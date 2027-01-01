@@ -181,7 +181,7 @@ impl NativeType {
             CoreType::Named(name) if standard_abi::bytes(name) => Some(NativeType::BytesRef),
             CoreType::Named(name) if standard_abi::binary(name) => Some(NativeType::BinaryRef),
             CoreType::Apply { constructor, args }
-                if standard_abi::process_handle(constructor) && args.len() == 1 =>
+                if standard_abi::mailbox_handle(constructor) && args.len() == 1 =>
             {
                 Some(NativeType::Int)
             }
@@ -254,13 +254,12 @@ fn closed_managed_type(core: &CoreType) -> bool {
                         | "Error"
                         | "Timer"
                         | "ExitReason"
-                        | "SchedulingClass"
                 ))
         }
         CoreType::Apply { constructor, .. } => {
             !(constructor.contains('.')
                 || scalar_types::managed_aggregate_constructor(constructor)
-                || standard_abi::process_handle(constructor)
+                || standard_abi::mailbox_handle(constructor)
                 || standard_abi::message(constructor))
         }
         CoreType::Struct { name, .. } => !(name.contains('.') || name.starts_with("Apply(")),

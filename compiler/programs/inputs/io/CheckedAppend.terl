@@ -1,0 +1,30 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.Arguments.
+
+/** Verify descriptor identity independently of the VM's temporary-root grants. */
+module io.CheckedAppend.
+
+pub main(): Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Ok(parent) <- Directory.entry_info("root")
+    } else { _ -> false };
+    let device = parent.device;
+    let inode = parent.inode;
+    case Arguments.get(1) {
+        Some("refuse") -> case File.append_text_checked(path, device, inode, "bad") {
+            Err(issue) -> issue.path == path;
+            Ok(_) -> false
+        };
+        _ -> when {
+            Err(first) <- File.append_text_checked(path, -1, inode, "wrong");
+            Err(second) <- File.append_text_checked(path, device, -1, "wrong");
+            false <- File.exists(path);
+            Ok(_) <- File.append_text_checked(path, device, inode, "one");
+            Ok(_) <- File.append_text_checked(path, device, inode, "δ")
+        } else { _ -> false };
+        first.code == File.PermissionDenied and second.code == File.PermissionDenied
+            and first.path == path and second.path == path and File.read_text(path) == Ok("oneδ")
+    }.

@@ -22,66 +22,68 @@ module std.js.Dom.AudioEncoder.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder)
  */
-pub opaque type AudioEncoder.
+pub opaque type AudioEncoder {
+    impl {
+        /**
+         * The **`encodeQueueSize`** read-only property of the AudioEncoder interface returns the number of pending encode requests in the queue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/encodeQueueSize)
+         */
+        @compiler.intrinsic
+        pub encode_queue_size(): std.js.Number.JsNumber.
 
-/**
- * The **`encodeQueueSize`** read-only property of the AudioEncoder interface returns the number of pending encode requests in the queue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/encodeQueueSize)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) encode_queue_size(): std.js.Number.JsNumber.
+        /**
+         * The **`close()`** method of the AudioEncoder interface ends all pending work and releases system resources.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/close)
+         */
+        @compiler.intrinsic
+        pub close(): Unit.
 
-/**
- * The **`close()`** method of the AudioEncoder interface ends all pending work and releases system resources.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/close)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) close(): Unit.
+        /**
+         * The **`configure()`** method of the AudioEncoder interface enqueues a control message to configure the audio encoder for encoding chunks.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/configure)
+         */
+        @compiler.intrinsic
+        pub configure(config: std.js.Dom.AudioEncoderConfig): Unit.
 
-/**
- * The **`configure()`** method of the AudioEncoder interface enqueues a control message to configure the audio encoder for encoding chunks.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/configure)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) configure(config: std.js.Dom.AudioEncoderConfig): Unit.
+        /**
+         * The **`encode()`** method of the AudioEncoder interface enqueues a control message to encode a given AudioData object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/encode)
+         */
+        @compiler.intrinsic
+        pub encode(data: std.js.Dom.AudioData): Unit.
 
-/**
- * The **`encode()`** method of the AudioEncoder interface enqueues a control message to encode a given AudioData object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/encode)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) encode(data: std.js.Dom.AudioData): Unit.
+        /**
+         * The **`flush()`** method of the AudioEncoder interface returns a Promise that resolves once all pending messages in the queue have been completed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/flush)
+         */
+        @compiler.intrinsic
+        pub flush(): std.js.Promise[Unit].
 
-/**
- * The **`flush()`** method of the AudioEncoder interface returns a Promise that resolves once all pending messages in the queue have been completed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/flush)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) flush(): std.js.Promise[Unit].
+        /**
+         * The **`reset()`** method of the AudioEncoder interface resets all states including configuration, control messages in the control message queue, and all pending callbacks.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/reset)
+         */
+        @compiler.intrinsic
+        pub reset(): Unit.
 
-/**
- * The **`reset()`** method of the AudioEncoder interface resets all states including configuration, control messages in the control message queue, and all pending callbacks.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioEncoder/reset)
- */
-@compiler.intrinsic
-pub (receiver: AudioEncoder) reset(): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioEncoder) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: AudioEncoder) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

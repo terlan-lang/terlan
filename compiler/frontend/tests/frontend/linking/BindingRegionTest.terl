@@ -9,8 +9,7 @@ import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Op.{Op}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -40,6 +39,46 @@ duplicate(head: String, tail: String): Bool ->
     };
     problem == paused and problem.issue.code == DiagnosticCode.SAME_REGION
         and problem.issue.start == prefix.byte_size() and problem.issue.stop == prefix.byte_size() + 1.
+
+/**
+ * Name resolution must agree even if the linker yields after each step.
+ * The failing name owns the diagnostic independently of its enclosing use.
+ */
+unknown(prefix: String, suffix: String, call: Bool = false): Bool ->
+    let head = "module app.Main. probe():Bool -> " + prefix;
+    let site = if { call -> "absent()"; _ -> "absent" };
+    let code = if { call -> DiagnosticCode.LOWER_CALL; _ -> DiagnosticCode.LOWER_BINDING };
+    when {
+        Ok(source) <- read("app/Main.terl", head + site + suffix + ". pub main():Bool -> true.", defaults());
+        Err(problem) <- assemble([source]);
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Err(paused) <- drain(start)
+    } else { _ -> false };
+    problem == paused and problem.issue.code == code and problem.issue.start == head.byte_size()
+        and problem.issue.stop == head.byte_size() + site.byte_size().
+
+@test
+pub reject_missing_guard_inputs_before_entry_selection(): Bool ->
+    unknown("if { ", " -> true; _ -> false }")
+        and unknown("case true { x where ", " -> x; _ -> false }")
+        and unknown("when { true <- ", " } else { _ -> false }; true").
+
+@test
+pub reject_missing_operands_before_entry_selection(): Bool ->
+    unknown("not ", "") and unknown("", " and true") and unknown("", " == true")
+        and unknown("case ", " { true -> true; _ -> false }").
+
+@test
+pub reject_missing_aggregate_members_before_entry_selection(): Bool ->
+    unknown("let xs = [true, ", "]; true")
+        and unknown("let xs = [true, ", " | [true]]; true")
+        and unknown("let row = {label: ", "}; true")
+        and unknown("", ".field").
+
+@test
+pub reject_missing_calls_before_entry_selection(): Bool ->
+    unknown("", "", true) and unknown("let f = ", "; f(3)")
+        and unknown("let f = (x) -> true; f(", ")").
 
 @test
 pub duplicate_names_report_the_second_token_in_the_same_region(): Bool ->
@@ -103,3 +142,31 @@ shadow(name: String): Bool ->
 @test
 pub inner_and_outer_reads_keep_distinct_optimized_slots(): Bool ->
     shadow("x") and shadow("renamed").
+
+@test
+pub annotations_do_not_enter_the_executable_value_table(): Bool ->
+    let head = "module app.Main. annotation info {version: Int}. @info {version: ";
+    let tail = "} pub main(): Bool -> keep(true). keep(value: Bool): Bool -> value.";
+    when {
+        Err(bad) <- read("app/Main.terl", head + "false" + tail, defaults());
+        true <- bad.issue.code == DiagnosticCode.ANNOTATION_TYPE;
+        Ok(source) <- read("app/Main.terl", head + "1" + tail, defaults());
+        doc <- source.doc;
+        [_, _, root, _] <- doc.roots();
+        [marker, function] <- doc.children(root - 1);
+        [_, setting] <- doc.children(marker);
+        Ok(package) <- assemble([source]);
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Ok(end) <- drain(start);
+        Ok(warm) <- end.finish();
+        true <- warm.calls == package.calls;
+        None <- warm.calls[0].values.get(setting - 1);
+        Some(_) <- warm.calls[0].sites.get(function - 1);
+        Ok(program) <- lower_package(warm, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true)
+        and duplicate("@info {version: 1} pub main(): Bool -> let x = 1; let ", " = 2; true. annotation info {version: Int}.").

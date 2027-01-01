@@ -20,28 +20,30 @@ module std.js.Dom.PerformanceObserverEntryList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList)
  */
-pub opaque type PerformanceObserverEntryList.
+pub opaque type PerformanceObserverEntryList {
+    impl {
+        /**
+         * The **`getEntries()`** method of the PerformanceObserverEntryList interface returns a list of explicitly observed PerformanceEntry objects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntries)
+         */
+        @compiler.intrinsic
+        pub get_entries(): PerformanceEntryList.
 
-/**
- * The **`getEntries()`** method of the PerformanceObserverEntryList interface returns a list of explicitly observed PerformanceEntry objects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntries)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserverEntryList) get_entries(): PerformanceEntryList.
+        /**
+         * The **`getEntriesByName()`** method of the PerformanceObserverEntryList interface returns a list of explicitly observed PerformanceEntry objects for a given PerformanceEntry.name and PerformanceEntry.entryType.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntriesByName)
+         */
+        @compiler.intrinsic
+        pub get_entries_by_name(name: JsString, type_: std.core.Option[JsString]): PerformanceEntryList.
 
-/**
- * The **`getEntriesByName()`** method of the PerformanceObserverEntryList interface returns a list of explicitly observed PerformanceEntry objects for a given PerformanceEntry.name and PerformanceEntry.entryType.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntriesByName)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserverEntryList) get_entries_by_name(name: JsString, type_: std.core.Option[JsString]): PerformanceEntryList.
-
-/**
- * The **`getEntriesByType()`** method of the PerformanceObserverEntryList returns a list of explicitly _observed_ PerformanceEntry objects for a given PerformanceEntry.entryType.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntriesByType)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceObserverEntryList) get_entries_by_type(type_: JsString): PerformanceEntryList.
+        /**
+         * The **`getEntriesByType()`** method of the PerformanceObserverEntryList returns a list of explicitly _observed_ PerformanceEntry objects for a given PerformanceEntry.entryType.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceObserverEntryList/getEntriesByType)
+         */
+        @compiler.intrinsic
+        pub get_entries_by_type(type_: JsString): PerformanceEntryList.
+    }
+}.

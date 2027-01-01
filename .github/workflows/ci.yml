@@ -38,10 +38,18 @@ jobs:
         env:
           EXPECTED_REVISION: ${{ inputs.expected_revision }}
         run: test "$(git rev-parse HEAD)" = "${EXPECTED_REVISION:-$GITHUB_SHA}"
-      - name: Fetch the pinned self-hosted seed
+      - name: Verify self-hosted seed ${{ vars.TERLAN_SEED_SHA256 }}
         env:
           SEED_URL: ${{ vars.TERLAN_SEED_URL }}
           TERLAN_SEED_SHA256: ${{ vars.TERLAN_SEED_SHA256 }}
         run: bash scripts/ci/fetch_seed.sh
-      - name: Rebuild once and test native and saved-image execution
-        run: make test test-image
+      - name: Build the plan and test native and saved-image execution
+        run: make ci-plan test test-image
+      - name: Require the tested plan to be unchanged
+        run: sha256sum --check --strict compiler/frontend/_build/candidate-plan.sha256
+      - name: Retain the exact compiler candidate plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/quality/release-candidate-plan.json
+          if-no-files-found: error

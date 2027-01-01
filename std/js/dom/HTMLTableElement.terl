@@ -22,211 +22,213 @@ module std.js.Dom.HTMLTableElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement)
  */
-pub opaque type HTMLTableElement.
+pub opaque type HTMLTableElement {
+    impl {
+        /**
+         * The **`HTMLTableElement.align`** property represents the alignment of the table.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/align)
+         */
+        @compiler.intrinsic
+        pub align(): JsString.
 
-/**
- * The **`HTMLTableElement.align`** property represents the alignment of the table.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/align)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) align(): JsString.
+        /**
+         * The **`bgcolor`** property of the HTMLTableElement represents the background color of the table.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/bgColor)
+         */
+        @compiler.intrinsic
+        pub bg_color(): JsString.
 
-/**
- * The **`bgcolor`** property of the HTMLTableElement represents the background color of the table.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/bgColor)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) bg_color(): JsString.
+        /**
+         * The **`HTMLTableElement.border`** property represents the border width of the table element.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/border)
+         */
+        @compiler.intrinsic
+        pub border(): JsString.
 
-/**
- * The **`HTMLTableElement.border`** property represents the border width of the table element.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/border)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) border(): JsString.
+        /**
+         * The **`HTMLTableElement.caption`** property represents the table caption.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/caption)
+         */
+        @compiler.intrinsic
+        pub caption(): Option[HTMLTableCaptionElement].
 
-/**
- * The **`HTMLTableElement.caption`** property represents the table caption.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/caption)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) caption(): Option[HTMLTableCaptionElement].
+        /**
+         * The **`HTMLTableElement.cellPadding`** property represents the padding around the individual cells of the table.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/cellPadding)
+         */
+        @compiler.intrinsic
+        pub cell_padding(): JsString.
 
-/**
- * The **`HTMLTableElement.cellPadding`** property represents the padding around the individual cells of the table.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/cellPadding)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) cell_padding(): JsString.
+        /**
+         * While you should instead use the CSS interface's **`cellSpacing`** property represents the spacing around the individual th and td elements representing a table's cells.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/cellSpacing)
+         */
+        @compiler.intrinsic
+        pub cell_spacing(): JsString.
 
-/**
- * While you should instead use the CSS interface's **`cellSpacing`** property represents the spacing around the individual th and td elements representing a table's cells.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/cellSpacing)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) cell_spacing(): JsString.
+        /**
+         * The HTMLTableElement interface's **`frame`** property is a string that indicates which of the table's exterior borders should be drawn.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/frame)
+         */
+        @compiler.intrinsic
+        pub frame(): JsString.
 
-/**
- * The HTMLTableElement interface's **`frame`** property is a string that indicates which of the table's exterior borders should be drawn.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/frame)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) frame(): JsString.
+        /**
+         * The read-only HTMLTableElement property **`rows`** returns a live contained within any thead, tfoot, and Although the property itself is read-only, the returned object is live and allows the modification of its content.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/rows)
+         */
+        @compiler.intrinsic
+        pub rows(): HTMLCollectionOf[HTMLTableRowElement].
 
-/**
- * The read-only HTMLTableElement property **`rows`** returns a live contained within any thead, tfoot, and Although the property itself is read-only, the returned object is live and allows the modification of its content.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/rows)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) rows(): HTMLCollectionOf[HTMLTableRowElement].
+        /**
+         * The **`HTMLTableElement.rules`** property indicates which cell borders to render in the table.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/rules)
+         */
+        @compiler.intrinsic
+        pub rules(): JsString.
 
-/**
- * The **`HTMLTableElement.rules`** property indicates which cell borders to render in the table.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/rules)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) rules(): JsString.
+        /**
+         * The **`HTMLTableElement.summary`** property represents the table description.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/summary)
+         */
+        @compiler.intrinsic
+        pub summary(): JsString.
 
-/**
- * The **`HTMLTableElement.summary`** property represents the table description.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/summary)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) summary(): JsString.
+        /**
+         * The **`HTMLTableElement.tBodies`** read-only property returns a live HTMLCollection of the bodies in a table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tBodies)
+         */
+        @compiler.intrinsic
+        pub t_bodies(): HTMLCollectionOf[HTMLTableSectionElement].
 
-/**
- * The **`HTMLTableElement.tBodies`** read-only property returns a live HTMLCollection of the bodies in a table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tBodies)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) t_bodies(): HTMLCollectionOf[HTMLTableSectionElement].
+        /**
+         * The **`HTMLTableElement.tFoot`** property represents the `null` if there is no such element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tFoot)
+         */
+        @compiler.intrinsic
+        pub t_foot(): Option[HTMLTableSectionElement].
 
-/**
- * The **`HTMLTableElement.tFoot`** property represents the `null` if there is no such element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tFoot)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) t_foot(): Option[HTMLTableSectionElement].
+        /**
+         * The **`HTMLTableElement.tHead`** represents the `null` if there is no such element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tHead)
+         */
+        @compiler.intrinsic
+        pub t_head(): Option[HTMLTableSectionElement].
 
-/**
- * The **`HTMLTableElement.tHead`** represents the `null` if there is no such element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/tHead)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) t_head(): Option[HTMLTableSectionElement].
+        /**
+         * The **`HTMLTableElement.width`** property represents the desired width of the table.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsString.
 
-/**
- * The **`HTMLTableElement.width`** property represents the desired width of the table.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/width)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) width(): JsString.
+        /**
+         * The **`HTMLTableElement.createCaption()`** method returns the If no `<caption>` element exists on the table, this method creates it, and then returns it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createCaption)
+         */
+        @compiler.intrinsic
+        pub create_caption(): HTMLTableCaptionElement.
 
-/**
- * The **`HTMLTableElement.createCaption()`** method returns the If no `<caption>` element exists on the table, this method creates it, and then returns it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createCaption)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) create_caption(): HTMLTableCaptionElement.
+        /**
+         * The **`createTBody()`** method of ```js-nolint createTBody() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTBody)
+         */
+        @compiler.intrinsic
+        pub create_t_body(): HTMLTableSectionElement.
 
-/**
- * The **`createTBody()`** method of ```js-nolint createTBody() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTBody)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) create_t_body(): HTMLTableSectionElement.
+        /**
+         * The **`createTFoot()`** method of associated with a given table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTFoot)
+         */
+        @compiler.intrinsic
+        pub create_t_foot(): HTMLTableSectionElement.
 
-/**
- * The **`createTFoot()`** method of associated with a given table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTFoot)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) create_t_foot(): HTMLTableSectionElement.
+        /**
+         * The **`createTHead()`** method of associated with a given table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTHead)
+         */
+        @compiler.intrinsic
+        pub create_t_head(): HTMLTableSectionElement.
 
-/**
- * The **`createTHead()`** method of associated with a given table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/createTHead)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) create_t_head(): HTMLTableSectionElement.
+        /**
+         * The **`HTMLTableElement.deleteCaption()`** method removes the `<caption>` element associated with the table, this method does nothing.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteCaption)
+         */
+        @compiler.intrinsic
+        pub delete_caption(): Unit.
 
-/**
- * The **`HTMLTableElement.deleteCaption()`** method removes the `<caption>` element associated with the table, this method does nothing.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteCaption)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) delete_caption(): Unit.
+        /**
+         * The **`HTMLTableElement.deleteRow()`** method removes a specific row (tr) from a given table.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteRow)
+         */
+        @compiler.intrinsic
+        pub delete_row(index: JsNumber): Unit.
 
-/**
- * The **`HTMLTableElement.deleteRow()`** method removes a specific row (tr) from a given table.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteRow)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) delete_row(index: JsNumber): Unit.
+        /**
+         * The **`HTMLTableElement.deleteTFoot()`** method removes the ```js-nolint deleteTFoot() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteTFoot)
+         */
+        @compiler.intrinsic
+        pub delete_t_foot(): Unit.
 
-/**
- * The **`HTMLTableElement.deleteTFoot()`** method removes the ```js-nolint deleteTFoot() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteTFoot)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) delete_t_foot(): Unit.
+        /**
+         * The **`HTMLTableElement.deleteTHead()`** removes the ```js-nolint deleteTHead() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteTHead)
+         */
+        @compiler.intrinsic
+        pub delete_t_head(): Unit.
 
-/**
- * The **`HTMLTableElement.deleteTHead()`** removes the ```js-nolint deleteTHead() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/deleteTHead)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) delete_t_head(): Unit.
+        /**
+         * The **`insertRow()`** method of the HTMLTableElement interface inserts a new row (tr) in a given table, and returns a reference to the new row.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/insertRow)
+         */
+        @compiler.intrinsic
+        pub insert_row(index: Option[JsNumber]): HTMLTableRowElement.
 
-/**
- * The **`insertRow()`** method of the HTMLTableElement interface inserts a new row (tr) in a given table, and returns a reference to the new row.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTableElement/insertRow)
- */
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) insert_row(index: Option[JsNumber]): HTMLTableRowElement.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLTableElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

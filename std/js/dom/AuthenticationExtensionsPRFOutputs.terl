@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.AuthenticationExtensionsPRFOutputs.
 
-pub opaque type AuthenticationExtensionsPRFOutputs.
+pub opaque type AuthenticationExtensionsPRFOutputs {
+    impl {
+        @compiler.intrinsic
+        pub enabled(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsPRFOutputs) enabled(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsPRFOutputs) results(): Option[std.js.Dom.AuthenticationExtensionsPRFValues].
+        @compiler.intrinsic
+        pub results(): Option[std.js.Dom.AuthenticationExtensionsPRFValues].
+    }
+}.

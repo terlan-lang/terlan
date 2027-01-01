@@ -1,8 +1,8 @@
 import frontend.lexing.Lexer.
 import frontend.linking.Declarations.{Definition}.
 import frontend.linking.Initializers.{labelled}.
-import frontend.linking.Modules.{Failure, Source}.
-import frontend.linking.Scopes.{Scope}.
+import frontend.linking.Modules.{Failure, Source, with_helpers}.
+import frontend.linking.Scopes.{Scope, member}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Diagnostic, Node, Token}.
@@ -50,21 +50,107 @@ pub split(doc: Document, ids: List[Int], values: List[Int], labels: List[Token])
             split(doc, more, values, labels)
     }.
 
-request(sources: List[Source], doc: Document, scope: Scope, callee: Int, args: List[Int]): Request ->
+/**
+ * A selector can name a method on the actual receiver or use an import
+ * alias. Prepare both possible spellings before receiver types are known.
+ * Overload selection still checks visibility, owner and argument labels.
+ */
+request(sources: List[Source], doc: Document, scope: Scope, callee: Int, args: List[Int]): {Request, Option[Request]} ->
     let node = doc.tree.nodes[callee];
     let {values, labels} = split(doc, args, [], []);
-    let count = values.length() - labels.length();
+    let written = Request(doc.text, doc.text, node.anchor, values.length() - labels.length(), labels);
     when {
-        Kind.REF <- node.kind;
-        Some(binding) <- scope.names.get(node.anchor.symbol);
-        Some(member) <- binding.member;
-        remote <- sources[binding.target];
-        Some([first | _]) <- remote.definitions.get(member)
-    } else {
-        _ -> Request {text: doc.text, name_text: doc.text, name: node.anchor, prefix: count, labels: labels}
-    };
-    Request {text: doc.text, name_text: remote.doc.text, name: first.name,
-        prefix: count, labels: labels}.
+        true <- node.kind == Kind.REF or node.kind == Kind.SELECT;
+        Some({index, name}) <- scope.imported_name(sources, node.anchor.symbol);
+        text <- sources[index].doc.text;
+        false <- Lexer.same_spelling(doc.text, node.anchor, text, name)
+    } else { _ -> {written, None} };
+    let original = written {name_text: text, name};
+    if { node.kind == Kind.SELECT -> {written, Some(original)}; _ -> {original, None} }.
+
+/**
+ * A named call can use the spelling of a local binding rather than the
+ * method. Visit preceding siblings only, skipping each initializer as a
+ * unit. This supplies candidate labels, never authority to call a method.
+ */
+local_initializer(doc: Document, id: Int, symbol: Int): Option[Int] ->
+    when { true <- id >= 0 } else { _ -> None };
+    let node = doc.tree.nodes[id];
+    let first = node.first;
+    if {
+        node.kind == Kind.LET_BINDING and doc.tree.nodes[first].kind == Kind.BINDING
+            and doc.tree.nodes[first].anchor.symbol == symbol -> Some(id - 1);
+        node.kind == Kind.FUNCTION or node.kind == Kind.CONSTRUCTOR_CLAUSE or node.kind == Kind.CONSTANT -> None;
+        _ -> local_initializer(doc, first - 1, symbol)
+    }.
+
+constant_body(sources: List[Source], origin: Int, key: Int, external: Bool): Option[{Int, Int}] ->
+    let source = sources[origin];
+    when {
+        Some([definition]) <- source.definitions.get(key);
+        true <- not external or definition.exported;
+        Kind.CONSTANT <- source.doc.tree.nodes[definition.node].kind
+    } else { _ -> None };
+    Some({origin, definition.node - 1}).
+
+/**
+ * Follow plain aliases and parentheses to the selector that created a
+ * callback. A branch or a function parameter has no single such origin.
+ */
+pub selector(sources: List[Source], scopes: List[Scope], origin: Int, id: Int, visited: List[{Int, Int}]): Option[{Int, Int}] ->
+    let doc = sources[origin].doc;
+    let node = doc.tree.nodes[id];
+    let scope = scopes[origin];
+    if {
+        node.kind == Kind.GROUP and node.first < id and doc.tree.nodes[id - 1].first == node.first ->
+            selector(sources, scopes, origin, id - 1, visited);
+        node.kind != Kind.REF and node.kind != Kind.SELECT -> None;
+        _ ->
+            let qualified = node.kind == Kind.SELECT;
+            let name = if { qualified -> doc.tree.nodes[id - 1]; _ -> node };
+            let fallback = if { qualified -> Some({origin, id}); _ -> None };
+            when { Kind.REF <- name.kind } else { fallback };
+            let key = name.anchor.symbol;
+            when { None <- local_initializer(doc, name.first - 1, key) } else {
+                Some(local) -> if { qualified -> fallback; _ -> selector(sources, scopes, origin, local, visited) }
+            };
+            when {
+                Some({index, body}) <- case scope.names.get(key) {
+                    Some(binding) where qualified and binding.qualified -> case member(doc.text, node.anchor, sources[binding.target]) {
+                        Ok(remote) -> constant_body(sources, binding.target, remote, true);
+                        _ -> None
+                    };
+                    _ where qualified -> None;
+                    Some(binding) -> case binding.member {
+                        Some(remote) -> constant_body(sources, binding.target, remote, true);
+                        _ -> None
+                    };
+                    None -> constant_body(sources, origin, key, false)
+                };
+                true <- [pair | pair <- visited, pair == {index, body}].is_empty()
+            } else { fallback };
+            selector(sources, scopes, index, body, [{index, body} | visited])
+    }.
+
+/**
+ * Preserve the requested order for exported constants and local aliases
+ * alike. The selector can itself name an imported method alias.
+ */
+bound_request(sources: List[Source], scopes: List[Scope], at: Int, callee: Int, call: Request, found: List[Request]): List[Request] ->
+    when {
+        Some({index, id}) <- selector(sources, scopes, at, callee, []);
+        true <- index != at or id != callee;
+        doc <- sources[index].doc;
+        name <- doc.tree.nodes[id].anchor
+    } else { found };
+    let _written = found.push(call {name_text: doc.text, name});
+    when {
+        Some({target, original}) <- scopes[index].imported_name(sources, name.symbol);
+        text <- sources[target].doc.text;
+        false <- Lexer.same_spelling(doc.text, name, text, original)
+    } else { found };
+    let _alias = found.push(call {name_text: text, name: original});
+    found.
 
 requests(sources: List[Source], scopes: List[Scope], at: Int, sites: List[Int], found: List[Request]): List[Request] ->
     case sites {
@@ -72,76 +158,81 @@ requests(sources: List[Source], scopes: List[Scope], at: Int, sites: List[Int], 
         [] -> requests(sources, scopes, at + 1, sources[at + 1].doc.tree.checks, found);
         [id | more] ->
             let doc = sources[at].doc;
-            let _call = if {
-                doc.tree.nodes[id].kind != Kind.APPLY -> Unit;
+            let next = if {
+                doc.tree.nodes[id].kind != Kind.APPLY -> found;
                 _ -> case doc.children(id) {
                     [callee | args] ->
                         let actual = case args {
                             [first | rest] where doc.tree.nodes[first].kind == Kind.TYPE_ARGUMENTS -> rest;
                             _ -> args
                         };
-                        found.push(request(sources, doc, scopes[at], callee, actual));
-                    _ -> Unit
+                        let {call, alias} = request(sources, doc, scopes[at], callee, actual);
+                        let _primary = found.push(call);
+                        let _alias = case alias { Some(other) -> found.push(other); None -> Unit };
+                        bound_request(sources, scopes, at, callee, call, found);
+                    _ -> found
                 }
             };
-            requests(sources, scopes, at, more, found)
+            requests(sources, scopes, at, more, next)
     }.
 
 struct Expansion {
     doc: Document,
     nodes: List[Node],
     seen: Set[{Int, Int, List[Int]}],
-}.
 
-/**
- * Generated constructor parameters carry only their type. The original
- * structure retains the defaults and private field markers. Explicit
- * constructors always bind against their own clause instead.
- */
-(state: Expansion) add(group: List[Definition], prefix: Int, keys: List[Int], structure: Option[Int]): Result[Expansion, Diagnostic] ->
-    case group {
-        [] -> Ok(state);
-        [item | more] ->
-            let node = state.doc.tree.nodes[item.node];
-            // An overload group shares its name token. A clause and
-            // its default forwarders share the clause's source start.
-            let key = {node.start, prefix, keys};
-            if {
-                node.kind == Kind.STRUCTURE -> state.add(more, prefix, keys, Some(item.node));
-                (node.kind != Kind.FUNCTION and node.kind != Kind.CONSTRUCTOR_CLAUSE) or state.seen.contains(key) ->
-                    state.add(more, prefix, keys, structure);
-                _ ->
-                    let seen = state.seen;
-                    let _seen = seen.add(key);
-                    let formals = case structure {
-                        Some(id) where item.node >= state.doc.tree.parsed_nodes and node.kind == Kind.CONSTRUCTOR_CLAUSE -> id;
-                        _ -> item.node
-                    };
-                    case labelled(state.doc, item, formals, prefix, keys, state.nodes) {
-                        Err(issue) -> Err(issue);
-                        Ok(nodes) ->
-                            let next = Expansion {doc: state.doc, nodes: nodes, seen: seen};
-                            next.add(more, prefix, keys, structure)
+    impl {
+        /**
+         * Generated constructor parameters carry only their type. The original
+         * structure retains the defaults and private field markers. Explicit
+         * constructors always bind against their own clause instead.
+         */
+        add(group: List[Definition], prefix: Int, keys: List[Int], structure: Option[Int]): Result[Expansion, Diagnostic] ->
+            case group {
+                [] -> Ok(Expansion {doc, nodes, seen});
+                [item | more] ->
+                    let node = doc.tree.nodes[item.node];
+                    // An overload group shares its name token. A clause and
+                    // its default forwarders share the clause's source start.
+                    let key = {node.start, prefix, keys};
+                    if {
+                        node.kind == Kind.STRUCTURE -> add(more, prefix, keys, Some(item.node));
+                        (node.kind != Kind.FUNCTION and node.kind != Kind.CONSTRUCTOR_CLAUSE) or seen.contains(key) ->
+                            add(more, prefix, keys, structure);
+                        _ ->
+                            let local_seen = seen;
+                            let _seen = local_seen.add(key);
+                            let formals = case structure {
+                                Some(id) where item.node >= doc.tree.parsed_nodes and node.kind == Kind.CONSTRUCTOR_CLAUSE -> id;
+                                _ -> item.node
+                            };
+                            case labelled(doc, item, formals, prefix, keys, nodes) {
+                                Err(issue) -> Err(issue);
+                                Ok(local_nodes) ->
+                                    let next = Expansion {doc: doc, nodes: local_nodes, seen: local_seen};
+                                    next.add(more, prefix, keys, structure)
+                            }
                     }
-            }
-    }.
+            }.
 
-(state: Expansion) expand(source: Source, pending: List[Request]): Result[Source, Failure] ->
-    case pending {
-        [] where state.nodes.length() == state.doc.tree.nodes.length() -> Ok(source);
-        [] -> Ok(source.with_declarations(state.doc.with_nodes(state.nodes)));
-        [call | more] -> when {
-            Some(name) <- Lexer.lookup(call.name_text, call.name, state.doc.text, state.doc.scan.symbols);
-            Some(group) <- source.definitions.get(name.id);
-            Some(keys) <- symbols(call.text, call.labels, state.doc, [])
-        } else {
-            _ -> state.expand(source, more)
-        };
-        case state.add(group, call.prefix, keys, None) {
-            Err(issue) -> Err(source.diagnostic(issue));
-            Ok(next) -> next.expand(source, more)
-        }
-    }.
+        expand(source: Source, pending: List[Request]): Result[Source, Failure] ->
+            case pending {
+                [] where nodes.length() == doc.tree.nodes.length() -> Ok(source);
+                [] -> Ok(with_helpers(source, doc.with_nodes(nodes)));
+                [call | more] -> when {
+                    Some(name) <- Lexer.lookup(call.name_text, call.name, doc.text, doc.scan.symbols);
+                    Some(group) <- source.definitions.get(name.id);
+                    Some(keys) <- symbols(call.text, call.labels, doc, [])
+                } else {
+                    _ -> expand(source, more)
+                };
+                case add(group, call.prefix, keys, None) {
+                    Err(issue) -> Err(source.diagnostic(issue));
+                    Ok(next) -> next.expand(source, more)
+                }
+            }.
+    }
+}.
 
 expand_all(sources: List[Source], calls: List[Request], result: List[Source]): Result[List[Source], Failure] ->
     case sources {

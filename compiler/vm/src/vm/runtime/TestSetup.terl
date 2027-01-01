@@ -3,6 +3,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.Execution.
 import vm.runtime.Prepared.{Prepared, Stored}.
+import vm.runtime.StageCost.{MaximumStages}.
 import vm.runtime.Trap.{Trap, invalid, unmetered}.
 import vm.runtime.TrapCode.{TrapCode}.
 import vm.runtime.{Launch, StageCost}.
@@ -32,11 +33,7 @@ pub struct TestSetup {
  */
 advance(saved: Stored, address: {Int, Int}, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, limit: Int): Result[{Stored, Bool, List[StageCost], Int}, Trap] ->
     if {
-        isolate ->
-            when { Some(group) <- saved.checkpoint_group(ordinal, launch, steps, limit) } else {
-                _ -> Err(unmetered(address, TrapCode.WORKER))
-            };
-            Ok(group);
+        isolate -> saved.checkpoint_group(ordinal, launch, steps, limit);
         _ ->
             when {
                 Some(entry) <- saved.open();
@@ -46,12 +43,12 @@ advance(saved: Stored, address: {Int, Int}, launch: Launch, ordinal: Int, isolat
                 _ -> Err(unmetered(address, TrapCode.WORKER))
             };
             let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
-            Ok({next.store(), ready, [cost], 0})
+            Ok({Stored(next), ready, [cost], 0})
     }.
 
 prepare(saved: Stored, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, limit: Int, groups: List[Group]): TestSetup ->
     let {address, copyable} = saved.position(limit);
-    when { true <- ordinal <= 128 } else { _ -> TestSetup(groups, Err(invalid(address))) };
+    when { true <- ordinal <= MaximumStages } else { _ -> TestSetup(groups, Err(unmetered(address, TrapCode.STAGE_LIMIT))) };
     when {
         Ok({next, ready, costs, bytes}) <- advance(saved, address, launch, ordinal, isolate and copyable, steps, limit)
     } else { Err(issue) -> TestSetup(groups, Err(issue)) };
@@ -72,6 +69,6 @@ pub start(entry: Prepared, launch: Launch, steps: Int, capture_limit: Int): Test
     };
     let checked = if { Execution.supports_isolation() -> entry.checked_initializer(); _ -> None };
     case checked {
-        Some(worker) -> prepare(worker.store(), launch, 1, true, steps, capture_limit, []);
-        None -> prepare(entry.store(), launch, 1, false, steps, capture_limit, [])
+        Some(worker) -> prepare(Stored(worker), launch, 1, true, steps, capture_limit, []);
+        None -> prepare(Stored(entry), launch, 1, false, steps, capture_limit, [])
     }.

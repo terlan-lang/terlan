@@ -1,0 +1,41 @@
+import frontend.fixtures.Executable.{from_input}.
+import frontend.linking.Modules.{Failure}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok, Result}.
+import std.data.Json.
+import std.test.Fixture.{Stage, run as verify}.
+import std.vm.Bytes.
+import vm.executable.Program.
+import vm.image.ImageEncoder.
+import vm.release.ReleaseImage.
+
+module frontend.backend.ReleaseImageTest.
+
+probe(): Stage[Result[Program, Failure]] ->
+    from_input("../programs/inputs/release_validation/Main.terl", "release_probe").
+
+@test
+pub native_probe_binds_timer_return_addresses_and_source_records(): Bool ->
+    verify(probe(), (result) ->
+        when {
+            Ok(program) <- result;
+            Some(input) <- ImageEncoder.encode(program, false);
+            Some(image) <- ReleaseImage.prepare(input);
+            Some(verified) <- ReleaseImage.admit(image.bytes);
+            true <- verified.matches(image.metadata);
+            false <- verified.matches(image.metadata.put("entry", Json.string("other")));
+            true <- verified.support.stringify() == image.support.stringify();
+            true <- verified.bytes == image.bytes;
+            Ok(records) <- image.metadata.get[Json]("native_debug_records");
+            Ok(returns) <- image.metadata.get[Json]("continuation_ids");
+            Ok(first) <- returns.at(0);
+            Ok(offset) <- first.as_int()
+        } else { _ -> false };
+        image.metadata.get[String]("target_triple") == Ok(ReleaseImage.target())
+            and image.metadata.get[String]("path") == Ok(ReleaseImage.path())
+            and records.length() == Ok(program.functions.size())
+            and returns.length() == Ok(1)
+            and offset >= 5 and offset < image.bytes.length()
+            and image.bytes.read_uint_be((offset - 5) * 8, 8) == 0xe8
+            and ReleaseImage.admit(Bytes.from_utf8("truncated")) == None
+            and ReleaseImage.admit(Bytes.from_utf8("X").concat(image.bytes.slice(1, image.bytes.length() - 1))) == None).

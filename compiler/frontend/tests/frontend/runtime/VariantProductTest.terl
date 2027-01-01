@@ -1,0 +1,51 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{replay}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/** Match full rows of a variant, keeping constraints on siblings together. */
+module frontend.runtime.VariantProductTest.
+
+check(source: String, complete: Bool): Bool ->
+    when { Ok(unit) <- read("app/Main.terl", "module app.Main. " + source, defaults()) } else { _ -> false };
+    when { Ok(package) <- assemble([unit]) } else {
+        Err(issue) -> not complete and issue.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE
+    };
+    when {
+        true <- complete;
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub nested_tags_complete_the_last_column_of_one_member(): Bool ->
+    let head = "type Open. type Shut. type State = Open | Shut. "
+        + "type Pair(first:Int,second:Int). type Row(x:Int,y:Int,z:Int,state:State). type Item = Pair | Row. "
+        + "pick(item:Item):Int -> case item { Pair(a,_) -> a; Row(x,_,_,Open) -> x";
+    let tail = " }. pub main():Bool -> pick(Pair(3,4))==3 and pick(Row(5,6,7,Open))==5 and pick(Row(5,6,7,Shut))==6.";
+    check(head + "; Row(_,y,_,Shut) -> y" + tail, true)
+        and check(head + tail, false)
+        and check(head + "; Row(_,y,_,Shut) where y>0 -> y" + tail, false).
+
+@test
+pub correlated_fields_cannot_prove_missing_combinations(): Bool ->
+    let head = "type Row(a:Bool,b:Bool). test(x:Row):Bool -> case x { Row(true,true) -> true; Row(false,false) -> true";
+    let tail = " }. pub main():Bool -> test(Row(true,true)) and test(Row(false,false)) "
+        + "and not test(Row(false,true)) and not test(Row(true,false)).";
+    check(head + tail, false)
+        and check(head + "; Row(true,false) -> false; Row(false,true) -> false" + tail, true).
+
+@test
+pub sibling_tags_cannot_cover_each_others_missing_fields(): Bool ->
+    let head = "type Left(n:Int,flag:Bool). type Right(n:Int,flag:Bool). type Both = Left | Right. "
+        + "pick(x:Both):Int -> case x { Left(n,true) -> n; Right(n,false) -> n";
+    let tail = " }. pub main():Bool -> pick(Left(1,true))==1 and pick(Right(2,false))==2.";
+    check(head + tail, false)
+        and check(head + "; Left(_,false) -> 0; Right(_,true) -> 0" + tail, true).

@@ -15,7 +15,19 @@ import std.vm.Process.{ActorMessage}.
 module mail.Payloads.
 
 struct Position {x: Int, y: Int}.
-struct Packet[T] implements ActorMessage {value: T}.
+struct Packet[T] implements ActorMessage {
+    value: T,
+
+    impl {
+        // The channel descriptor depends on the enclosing type parameter.
+        round_trip(): Bool ->
+            let target = Process.current[Packet[T]]();
+            let child = Process.fork[Packet[T]](() ->
+                target.send(Process.receive[Packet[T]]()));
+            _ <- child.send(Message.wrap[Packet[T]](Packet(value)));
+            Process.receive[Packet[T]]().unwrap().value == value.
+    }
+}.
 
 later[T](target: Process[Packet[T]], value: T): Task[Unit] ->
     Task.spawn(() -> (
@@ -27,127 +39,127 @@ later[T](target: Process[Packet[T]], value: T): Task[Unit] ->
 pub integer_message(): Bool ->
     let sender = later[Int](Process.current[Packet[Int]](), 42);
     let received = Process.receive[Packet[Int]]().unwrap();
-    received.value == 42 and sender.result() == Ok(Unit) and exchange(received).
+    received.value == 42 and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub float_message(): Bool ->
     let sender = later[Float](Process.current[Packet[Float]](), -1.25);
     let received = Process.receive[Packet[Float]]().unwrap();
-    received.value == -1.25 and sender.result() == Ok(Unit) and exchange(received).
+    received.value == -1.25 and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub boolean_message(): Bool ->
     let sender = later[Bool](Process.current[Packet[Bool]](), true);
     let received = Process.receive[Packet[Bool]]().unwrap();
-    received.value == true and sender.result() == Ok(Unit) and exchange(received).
+    received.value == true and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub text_message(): Bool ->
     let sender = later[String](Process.current[Packet[String]](), "row");
     let received = Process.receive[Packet[String]]().unwrap();
-    received.value == "row" and sender.result() == Ok(Unit) and exchange(received).
+    received.value == "row" and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub unit_message(): Bool ->
     let sender = later[Unit](Process.current[Packet[Unit]](), Unit);
     let received = Process.receive[Packet[Unit]]().unwrap();
-    received.value == Unit and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Unit and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub record_message(): Bool ->
     let sender = later[Position](Process.current[Packet[Position]](), Position {x: 4, y: 1});
     let received = Process.receive[Packet[Position]]().unwrap();
-    received.value == Position {x: 4, y: 1} and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Position {x: 4, y: 1} and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub enumeration_message(): Bool ->
     let sender = later[Side](Process.current[Packet[Side]](), Side.UP);
     let received = Process.receive[Packet[Side]]().unwrap();
-    received.value == Side.UP and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Side.UP and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub tuple_message(): Bool ->
     let sender = later[{Int, Bool}](Process.current[Packet[{Int, Bool}]](), {1, true});
     let received = Process.receive[Packet[{Int, Bool}]]().unwrap();
-    received.value == {1, true} and sender.result() == Ok(Unit) and exchange(received).
+    received.value == {1, true} and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub nested_tuple_message(): Bool ->
     let sender = later[{String, {Int, Bool}}](Process.current[Packet[{String, {Int, Bool}}]](), {"v", {2, true}});
     let received = Process.receive[Packet[{String, {Int, Bool}}]]().unwrap();
-    received.value == {"v", {2, true}} and sender.result() == Ok(Unit) and exchange(received).
+    received.value == {"v", {2, true}} and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub integers_message(): Bool ->
     let sender = later[List[Int]](Process.current[Packet[List[Int]]](), [1, 2]);
     let received = Process.receive[Packet[List[Int]]]().unwrap();
-    received.value == [1, 2] and sender.result() == Ok(Unit) and exchange(received).
+    received.value == [1, 2] and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub flags_message(): Bool ->
     let sender = later[List[Bool]](Process.current[Packet[List[Bool]]](), [true]);
     let received = Process.receive[Packet[List[Bool]]]().unwrap();
-    received.value == [true] and sender.result() == Ok(Unit) and exchange(received).
+    received.value == [true] and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub strings_message(): Bool ->
     let sender = later[List[String]](Process.current[Packet[List[String]]](), ["a"]);
     let received = Process.receive[Packet[List[String]]]().unwrap();
-    received.value == ["a"] and sender.result() == Ok(Unit) and exchange(received).
+    received.value == ["a"] and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub nested_lists_message(): Bool ->
     let sender = later[List[List[Int]]](Process.current[Packet[List[List[Int]]]](), [[1, 2]]);
     let received = Process.receive[Packet[List[List[Int]]]]().unwrap();
-    received.value == [[1, 2]] and sender.result() == Ok(Unit) and exchange(received).
+    received.value == [[1, 2]] and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub records_message(): Bool ->
     let sender = later[List[Position]](Process.current[Packet[List[Position]]](), [Position {x: 1, y: 2}]);
     let received = Process.receive[Packet[List[Position]]]().unwrap();
-    received.value == [Position {x: 1, y: 2}] and sender.result() == Ok(Unit) and exchange(received).
+    received.value == [Position {x: 1, y: 2}] and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub dictionary_message(): Bool ->
     let sender = later[Map[Int, Bool]](Process.current[Packet[Map[Int, Bool]]](), Map[Int, Bool]({1, true}));
     let received = Process.receive[Packet[Map[Int, Bool]]]().unwrap();
-    received.value == Map[Int, Bool]({1, true}) and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Map[Int, Bool]({1, true}) and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub set_message(): Bool ->
     let sender = later[Set[Int]](Process.current[Packet[Set[Int]]](), Set[Int](3, 1));
     let received = Process.receive[Packet[Set[Int]]]().unwrap();
-    received.value == Set[Int](3, 1) and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Set[Int](3, 1) and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub present_message(): Bool ->
     let sender = later[Option[Bool]](Process.current[Packet[Option[Bool]]](), Some(true));
     let received = Process.receive[Packet[Option[Bool]]]().unwrap();
-    received.value == Some(true) and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Some(true) and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub absent_message(): Bool ->
     let sender = later[Option[Int]](Process.current[Packet[Option[Int]]](), None);
     let received = Process.receive[Packet[Option[Int]]]().unwrap();
-    received.value == None and sender.result() == Ok(Unit) and exchange(received).
+    received.value == None and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub success_message(): Bool ->
     let sender = later[Result[Bool, Int]](Process.current[Packet[Result[Bool, Int]]](), Ok(false));
     let received = Process.receive[Packet[Result[Bool, Int]]]().unwrap();
-    received.value == Ok(false) and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Ok(false) and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub failure_message(): Bool ->
     let sender = later[Result[Int, String]](Process.current[Packet[Result[Int, String]]](), Err("bad"));
     let received = Process.receive[Packet[Result[Int, String]]]().unwrap();
-    received.value == Err("bad") and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Err("bad") and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 @test
 pub optional_record_message(): Bool ->
     let sender = later[Option[Position]](Process.current[Packet[Option[Position]]](), Some(Position {x: 9, y: 4}));
     let received = Process.receive[Packet[Option[Position]]]().unwrap();
-    received.value == Some(Position {x: 9, y: 4}) and sender.result() == Ok(Unit) and exchange(received).
+    received.value == Some(Position {x: 9, y: 4}) and sender.result() == Ok(Unit) and exchange(received) and received.round_trip().
 
 struct Other implements ActorMessage {value: Int}.
 

@@ -1,0 +1,65 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, Supervisor}.
+import std.vm.{Message, Process, Supervisor}.
+
+module store.AdmissionTest.
+
+policy(): Supervisor -> Supervisor(761, OneForOne, 3, 1000).
+
+bound(): Bool ->
+    when {
+        Err(_) <- Supervisor(760, OneForOne, 3, 1000).persistence(Supervisor.persistent_schema[Int]("Stock", 2));
+        Err(_) <- policy().persistence(Supervisor.persistent_schema[Int]("Other", 2));
+        Err(_) <- policy().persistence(Supervisor.persistent_schema[Int]("Stock", 1));
+        Ok(_) <- policy().persistence(Supervisor.persistent_schema[Int]("Stock", 2))
+    } else { _ -> false };
+    true.
+
+pub spawn_761(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    _ <- parent.send(Message.wrap[Int](if { bound() -> 1; _ -> 0 }));
+    Process.exit_reason(7).fail().
+
+pub spawn_762(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    _ <- parent.send(Message.wrap[Int](if { bound() -> 2; _ -> 0 }));
+    _ <- Process.receive[Process[Int]]();
+    let schema = Supervisor.persistent_schema[Int]("Stock", 2);
+    _ <- parent.send(Message.wrap[Int](if { policy().persistence(schema).is_err() -> 3; _ -> 0 }));
+    _ <- Process.receive[Process[Int]]();
+    Unit.
+
+run(dir: String): Bool ->
+    let path = dir + "/stock";
+    let entry = Process.entry[Process[Int]](761);
+    let next = Process.entry[Process[Int]](762);
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    let other = ChildSpec(2, entry, Permanent, 0, 0, 0, 0);
+    let plan = Recovery(path, "Stock", 2, next);
+    let parent = Process.current[Int]();
+    when {
+        false <- bound();
+        Err(_) <- policy().start_persistent_child(spec, Recovery(path + ".wrong", "Stock", 2, next));
+        Ok(first) <- policy().start_persistent_child(spec, plan);
+        Err(_) <- policy().start_persistent_child(other, plan)
+    } else { _ -> false };
+    _ <- first.send(Message.wrap[Process[Int]](parent));
+    let a = Process.receive[Int]().unwrap();
+    when { Ok(replacement) <- policy().current_child(spec) } else { _ -> false };
+    _ <- replacement.send(Message.wrap[Process[Int]](parent));
+    let b = Process.receive[Int]().unwrap();
+    // The replacement stays alive while its root loses authority.
+    when { Ok(_) <- Directory.remove_all(dir) } else { _ -> false };
+    _ <- replacement.send(Message.wrap[Process[Int]](parent));
+    let c = Process.receive[Int]().unwrap();
+    _ <- policy().stop_child(spec);
+    first != replacement and a == 1 and b == 2 and c == 3.
+
+@test
+pub acquire_after_restart(): Bool ->
+    when { Ok(dir) <- Directory.create_temporary("terlan-bind-") } else { _ -> false };
+    if {
+        run(dir) -> true;
+        _ -> (Directory.remove_all(dir); false)
+    }.

@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.CacheQueryOptions.
 
-pub opaque type CacheQueryOptions.
+pub opaque type CacheQueryOptions {
+    impl {
+        @compiler.intrinsic
+        pub ignore_method(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CacheQueryOptions) ignore_method(): Option[Bool].
+        @compiler.intrinsic
+        pub ignore_search(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CacheQueryOptions) ignore_search(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CacheQueryOptions) ignore_vary(): Option[Bool].
+        @compiler.intrinsic
+        pub ignore_vary(): Option[Bool].
+    }
+}.

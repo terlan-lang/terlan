@@ -1,886 +1,260 @@
-import std.collections.List.{List, length}.
-import std.core.Option.{None, Some}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option, String, Unit}.
+import std.core.{String, Unit}.
+import std.crypto.Hash.
 import std.data.Json.
-import std.io.Console.{eprintln, println}.
-import std.io.Directory.{copy_tree_excluding, create_all, create_temporary, files_recursive, remove_all}.
-import std.io.File.{copy, delete, exists, read_text, write_text}.
+import std.io.{Console, Directory, File}.
 import std.system.Process.Output.
 import std.system.{Arguments, Environment, Platform, Process}.
 
 /**
- * Exercises native TVM image admission through archive and installed layouts.
- *
- * The checker owns its package fixture and every adversarial mutation through
- * typed standard-library capabilities.
+ * Exercise the distributed commands as an independent consumer. Use the
+ * release probe source, but never import the VM or its metadata encoder.
  */
 module scripts.self_validation.TvmPackageInstallConsumerMain.
 
-struct HostAbi {
-    valid: Bool,
-    object_format: String,
-    architecture: String,
-    operating_system: String,
-    calling_convention: String,
+const SOURCE: String = "compiler/programs/inputs/release_validation/Main.terl".
+const IMAGE: String = "runtime/release-self-test.tvm".
+const MANIFEST: String = "terlan-release.json".
+
+struct Tools {
+    root: String,
+    compiler: String,
+    vm: String,
 }.
 
-struct ImageFixture {
-    image: String,
+struct Probe {
+    path: String,
     metadata: Json,
 }.
 
-package_image_path(): String -> "runtime/release-self-test.tvm".
-
-entry_name(): String -> "release_validation.Main.main".
-
-child(parent: String, name: String): String ->
-    if {
-        parent == "." -> name;
-        String.ends_with(parent, "/") -> String.append(parent, name);
-        _ -> String.append(parent, String.append("/", name))
-    }.
-
-failure(code: String, message: String): Bool ->
-    let _printed =
-        eprintln(
-            String.append(
-                "error[tvm_package_install_consumer.",
-                String.append(code, String.append("]: ", message)),
-            ),
-        );
+failure(message: String): Bool ->
+    let _printed = Console.eprintln("error[tvm_package_install_consumer] ${message}");
     false.
 
-fixture_failure(code: String, message: String): Option[ImageFixture] ->
-    let _failed = failure(code, message);
-    None.
+tools(): Tools ->
+    let root = Environment.current_directory();
+    let local = root + "/compiler/frontend/_build/native/";
+    let compiler = case Environment.get("TERLAN_BOOTSTRAP_COMPILER") {
+        Some(path) -> path;
+        None -> local + "Compile"
+    };
+    let vm = case Environment.get("TERLAN_BOOTSTRAP_VM") {
+        Some(path) -> path;
+        None -> local + "RunImage"
+    };
+    Tools {root, compiler, vm}.
 
-output_failure(code: String, message: String): Option[Output] ->
-    let _failed = failure(code, message);
-    None.
+(owner: Tools) invoke(program: String, args: List[String], expected: Int): Option[Output] ->
+    let command = Process.command(program).with_arguments(args).with_working_directory(owner.root)
+        .with_timeout_ms(120000).with_output_limit_bytes(4194304);
+    case command.run() {
+        Ok(out) where out.status == expected -> Some(out);
+        Ok(out) -> (failure("${program} returned ${out.status}, expected ${expected}\n${out.stdout}${out.stderr}"); None);
+        Err(issue) -> (failure("Cannot run ${program} ${issue.message}"); None)
+    }.
 
-host_abi(): HostAbi ->
+(owner: Tools) rejected(args: List[String], code: String): Bool ->
+    when { Some(out) <- owner.invoke(owner.vm, args, 80) } else { _ -> false };
+    if {
+        out.stdout == "" and out.stderr.starts_with(code + ":") -> true;
+        _ -> failure("Expected ${code}, received ${out.stdout}${out.stderr}")
+    }.
+
+metadata_matches_host(metadata: Json): Bool ->
     let host = Platform.current();
-    let architecture =
-        if {
-            host.architecture == "amd64" or host.architecture == "x86_64" -> "x86_64";
-            host.architecture == "arm64" or host.architecture == "aarch64" -> "aarch64";
-            _ -> ""
-        };
-    let object_format =
-        if {
-            host.operating_system == "linux" -> "elf";
-            host.operating_system == "darwin" or host.operating_system == "macos" -> "mach-o";
-            host.operating_system == "windows" -> "pe";
-            _ -> ""
-        };
-    let operating_system =
-        if {
-            host.operating_system == "macos" -> "darwin";
-            _ -> host.operating_system
-        };
-    let calling_convention =
-        if {
-            operating_system == "windows" -> "windows_fastcall";
-            operating_system == "darwin" and architecture == "aarch64" -> "apple_aarch64";
-            _ -> "system_v"
-        };
-    HostAbi(
-        valid = architecture != ""
-            and object_format != ""
-            and (operating_system == "linux"
-                or operating_system == "darwin"
-                or operating_system == "windows"),
-        object_format = object_format,
-        architecture = architecture,
-        operating_system = operating_system,
-        calling_convention = calling_convention,
-    ).
-
-repository_root(): String ->
-    Environment.current_directory().
-
-target_directory(root: String): String ->
-    case Environment.get("CARGO_TARGET_DIR") {
-        Some(value) -> value;
-        None -> child(root, "target")
-    }.
-
-compiler_path(root: String): String ->
-    case Environment.get("TERLAN_BOOTSTRAP_COMPILER") {
-        Some(value) -> value;
-        None ->
-            let host = Platform.current();
-            child(target_directory(root), String.append("debug/terlc", host.executable_suffix))
-    }.
-
-vm_path(root: String): String ->
-    case Environment.get("TERLAN_BOOTSTRAP_VM") {
-        Some(value) -> value;
-        None ->
-            let host = Platform.current();
-            child(target_directory(root), String.append("debug/terlan-vm", host.executable_suffix))
-    }.
-
-bounded_command(
-    root: String,
-    program: String,
-    arguments: List[String],
-): std.system.Process.Command ->
-    Process.command(program)
-        .with_arguments(arguments)
-        .with_working_directory(root)
-        .with_timeout_ms(120_000)
-        .with_output_limit_bytes(4_194_304).
-
-run_success(root: String, program: String, arguments: List[String]): Option[Output] ->
-    case bounded_command(root, program, arguments).run() {
-        Err(error) ->
-            output_failure(
-                "process",
-                String.append(
-                    "cannot run `",
-                    String.append(program, String.append("`: ", error.message)),
-                ),
-            );
-        Ok(output) ->
-            if {
-                output.status == 0 -> Some(output);
-                _ -> output_failure(
-                    "command",
-                    String.concat(["command failed: ", program, "\n", output.stdout, output.stderr]),
-                )
-            }
-    }.
-
-run_failure(root: String, program: String, arguments: List[String]): Option[Output] ->
-    case bounded_command(root, program, arguments).run() {
-        Err(error) ->
-            output_failure(
-                "process",
-                String.append(
-                    "cannot run `",
-                    String.append(program, String.append("`: ", error.message)),
-                ),
-            );
-        Ok(output) ->
-            if {
-                output.status != 0 -> Some(output);
-                _ -> output_failure(
-                    "command",
-                    String.append("command unexpectedly succeeded: ", program),
-                )
-            }
-    }.
-
-json_value(value: Json, field: String): Option[Json] ->
-    case value.get(field) {
-        Ok(member) -> Some(member);
-        Err(_reason) -> None
-    }.
-
-json_string(value: Json, field: String): Option[String] ->
-    when {
-        Some(member) <- json_value(value, field);
-        Ok(text) <- member.as_string()
-    } else {
-        _ -> None
+    let arch = case host.architecture {
+        "amd64" -> "x86_64";
+        "arm64" -> "aarch64";
+        other -> other
     };
-    Some(text).
-
-json_int(value: Json, field: String): Option[Int] ->
-    when {
-        Some(member) <- json_value(value, field);
-        Ok(number) <- member.as_int()
-    } else {
-        _ -> None
+    let os = if { host.operating_system == "macos" -> "darwin"; _ -> host.operating_system };
+    let format = case os {
+        "linux" -> "elf";
+        "windows" -> "pe";
+        "darwin" -> "mach-o";
+        _ -> ""
     };
-    Some(number).
-
-json_bool(value: Json, field: String): Option[Bool] ->
-    when {
-        Some(member) <- json_value(value, field);
-        Ok(flag) <- member.as_bool()
-    } else {
-        _ -> None
+    let convention = if {
+        os == "windows" -> "windows_fastcall";
+        os == "darwin" and arch == "aarch64" -> "apple_aarch64";
+        _ -> "system_v"
     };
-    Some(flag).
-
-parse_output(output: Output, context: String): Option[Json] ->
-    case Json.parse(String.trim(output.stdout)) {
-        Ok(value) -> Some(value);
-        Err(_reason) ->
-            let _failed = failure("json", String.append("cannot parse ", context));
-            None
-    }.
-
-write_json(path: String, value: Json): Bool ->
     when {
-        Ok(rendered) <- Json.stringify_pretty(value);
-        Ok(_written) <- write_text(path, String.append(rendered, "\n"))
-    } else {
-        _ ->
-            failure(
-                "json",
-                String.append("cannot write canonical JSON `", String.append(path, "`")),
-            )
-    };
-    true.
+        true <- format != "" and (arch == "x86_64" or arch == "aarch64");
+        Ok("main") <- metadata.get[String]("entry");
+        Ok(continuations) <- metadata.get[Json]("continuation_ids");
+        Ok(count) <- continuations.length();
+        Ok(records) <- metadata.get[Json]("native_debug_records");
+        Ok(debug) <- metadata.get[Int]("native_debug_record_count")
+    } else { _ -> false };
+    count > 0 and debug >= 2 and records.length() == Ok(debug)
+        and metadata.get[String]("path") == Ok(IMAGE)
+        and metadata.get[String]("architecture") == Ok(arch)
+        and metadata.get[String]("operating_system") == Ok(os)
+        and metadata.get[String]("object_format") == Ok(format)
+        and metadata.get[String]("calling_convention") == Ok(convention).
 
-metadata_matches_host(metadata: Json, abi: HostAbi): Bool ->
+(owner: Tools) compile_probe(temp: String): Option[Probe] ->
+    let portable = temp + "/probe.bin";
+    let path = temp + "/probe.tvm";
     when {
-        Some(object_format) <- json_string(metadata, "object_format");
-        Some(architecture) <- json_string(metadata, "architecture");
-        Some(operating_system) <- json_string(metadata, "operating_system");
-        Some(calling_convention) <- json_string(metadata, "calling_convention");
-        Some(continuations) <- json_value(metadata, "continuation_ids");
-        Ok(continuation_count) <- continuations.length();
-        Some(debug_count) <- json_int(metadata, "native_debug_record_count")
-    } else {
-        _ -> failure("metadata", "package fixture metadata is incomplete")
-    };
-    if {
-        object_format != abi.object_format -> failure("metadata", "package fixture object format drifted");
-        architecture != abi.architecture -> failure("metadata", "package fixture architecture drifted");
-        operating_system != abi.operating_system -> failure("metadata", "package fixture operating system drifted");
-        calling_convention != abi.calling_convention -> failure("metadata", "package fixture calling convention drifted");
-        continuation_count == 0 -> failure("metadata", "package fixture omitted continuation metadata");
-        debug_count < 2 -> failure("metadata", "package fixture omitted native debug records");
-        _ -> true
-    }.
+        Some(_) <- owner.invoke(owner.compiler, ["--build", "--std", "std", portable, SOURCE], 0);
+        Some(out) <- owner.invoke(owner.vm, ["--emit-release", portable, path], 0);
+        Ok(metadata) <- Json.parse(out.stdout);
+        true <- metadata_matches_host(metadata);
+        Ok(image_hash) <- Hash.sha256_file(portable);
+        Ok(checksum) <- Hash.sha256_file(path);
+        true <- metadata.get[String]("image_sha256") == Ok(image_hash);
+        true <- metadata.get[String]("sha256") == Ok(checksum)
+    } else { _ -> (failure("Cannot verify the probe and its host metadata"); None) };
+    Some(Probe {path, metadata}).
 
-fixture_source(): String ->
-    String.concat(
-        [
-            "module release_validation.Main.\n\n",
-            "pub main(): Bool ->\n",
-            "    let _yielded = std.vm.Process.yield_now();\n",
-            "    true.\n",
-        ],
-    ).
-
-pub fixture_has_reachable_silent_continuation(): Bool ->
-    let fixture = fixture_source();
-    fixture.contains("std.vm.Process.yield_now()") and not fixture.contains("println").
-
-is_tvm(path: String): Bool ->
-    String.ends_with(path, ".tvm").
-
-reverse_strings(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_strings(rest, [value | reversed])
-    }.
-
-tvm_images(paths: List[String], reversed: List[String]): List[String] ->
-    case paths {
-        [] -> reverse_strings(reversed, []);
-        [path | rest] ->
-            if {
-                is_tvm(path) -> tvm_images(rest, [path | reversed]);
-                _ -> tvm_images(rest, reversed)
-            }
-    }.
-
-compile_image(
-    root: String,
-    temporary: String,
-    compiler: String,
-    vm: String,
-): Option[ImageFixture] ->
-    let source_directory = child(temporary, "source");
-    let source = child(source_directory, "Main.terl");
-    let build = child(temporary, "build");
-    when {
-        Ok(_source_directory) <- create_all(source_directory);
-        Ok(_source) <- write_text(source, fixture_source());
-        Some(_build) <-
-            run_success(
-                root,
-                compiler,
-                ["--out-dir", build, "build", source, "--target", "terlan-vm"],
-            );
-        Ok(discovered) <- files_recursive(child(build, "vm"))
-    } else {
-        _ -> fixture_failure("fixture", "cannot compile the release native-image fixture")
-    };
-    let images = tvm_images(discovered, []);
-    case images {
-        [image | rest] ->
-            if {
-                length(rest) != 0 -> fixture_failure(
-                    "fixture",
-                    String.append(
-                        "expected exactly one compiler-emitted image, found ",
-                        Int.to_string(length(images)),
-                    ),
-                );
-                _ -> when {
-                    Some(metadata_output) <-
-                        run_success(
-                            root,
-                            vm,
-                            [
-                                "package-image-metadata",
-                                image,
-                                "--entry",
-                                entry_name(),
-                                "--package-path",
-                                package_image_path(),
-                            ],
-                        );
-                    Some(metadata) <- parse_output(metadata_output, "package-image-metadata output")
-                } else {
-                    _ -> fixture_failure("metadata", "cannot inspect the compiled package fixture")
-                };
-                if {
-                    metadata_matches_host(metadata, host_abi()) -> Some(ImageFixture(image = image, metadata = metadata));
-                    _ -> None
-                }
-            };
-        _ ->
-            fixture_failure(
-                "fixture",
-                String.append(
-                    "expected exactly one compiler-emitted image, found ",
-                    Int.to_string(length(images)),
-                ),
-            )
-    }.
-
-support_value_ok(left: Json, right: Json): Bool ->
-    when {
-        Some(schema) <- json_string(left, "schema");
-        Some(native) <- json_value(left, "nativeImage");
-        Some(compiler) <- json_string(right, "compiler");
-        Some(build) <- json_string(right, "build");
-        Some(package) <- json_string(right, "package");
-        Some(module_name) <- json_string(right, "module");
-        Some(identity) <- json_string(native, "imageIdentity");
-        Some(descriptor_digest) <- json_string(right, "descriptor_digest");
-        Some(bundle_digest) <- json_string(native, "descriptorDigest");
-        Some(continuations) <- json_value(right, "continuation_ids");
-        Some(bundle_continuations) <- json_value(native, "continuationIds");
-        Ok(continuation_text) <- Json.stringify(continuations);
-        Ok(bundle_continuation_text) <- Json.stringify(bundle_continuations);
-        Some(generation) <- json_int(native, "generationEpoch");
-        Some(quiescent) <- json_bool(native, "generationQuiescent");
-        Ok(rendered) <- Json.stringify(left)
-    } else {
-        _ -> failure("support_bundle", "native support bundle is incomplete")
-    };
-    let expected_identity = String.concat([compiler, ":", build, ":", package, ":", module_name]);
-    if {
-        schema != "terlan.vm.native-support-bundle.v1" -> failure("support_bundle", "unsupported support-bundle schema");
-        identity != expected_identity -> failure("support_bundle", "native image identity drifted");
-        bundle_digest != descriptor_digest -> failure("support_bundle", "native descriptor digest drifted");
-        bundle_continuation_text != continuation_text -> failure("support_bundle", "native continuation identity drifted");
-        generation != 1 -> failure("support_bundle", "admitted generation is missing");
-        not quiescent -> failure("support_bundle", "idle generation is not quiescent");
-        rendered.contains("coreIr") -> failure("support_bundle", "support bundle leaked coreIr");
-        rendered.contains("coreIR") -> failure("support_bundle", "support bundle leaked coreIR");
-        rendered.contains("instructions") -> failure("support_bundle", "support bundle leaked instructions");
-        rendered.contains("executableBytes") -> failure("support_bundle", "support bundle leaked executable bytes");
-        rendered.contains("sourcePath") -> failure("support_bundle", "support bundle leaked source paths");
-        _ -> true
-    }.
-
-check_support_bundle(root: String, vm: String, fixture: ImageFixture, temporary: String): Bool ->
-    let arguments = ["support-bundle", fixture.image];
-    when {
-        Some(first) <- run_success(root, vm, arguments);
-        Some(second) <- run_success(root, vm, arguments);
-        Some(bundle) <- parse_output(first, "native support bundle")
-    } else {
-        _ -> false
-    };
-    let renamed = child(temporary, "renamed-support-bundle.tvm");
-    let deterministic = first.stdout == second.stdout;
-    let bundle_valid = support_value_ok(bundle, fixture.metadata);
-    let rejection =
-        case write_text(renamed, "{}\n") {
-            Err(_reason) -> failure("support_bundle", "cannot stage renamed JSON rejection");
-            Ok(_written) ->
-                case run_failure(root, vm, ["support-bundle", renamed]) {
-                    Some(output) -> output.stderr.contains("tvm.image.native_format");
-                    None -> false
-                }
-        };
-    if {
-        not deterministic -> failure("support_bundle", "support bundle changed across identical captures");
-        not bundle_valid -> false;
-        not rejection -> failure("support_bundle", "support-bundle consumer accepted renamed JSON");
-        _ -> true
-    }.
-
-replace_tvm_suffix(path: String, replacement: String): String ->
-    let total = String.length(path);
-    if {
-        total < 4 -> String.append(path, replacement);
-        _ -> String.append(String.utf8_slice(path, 0, total - 4), replacement)
-    }.
-
-remove_file(path: String): Bool ->
-    if {
-        not exists(path) -> true;
-        _ -> case delete(path) {
-            Ok(_unit) -> true;
-            Err(_reason) ->
-                failure("cleanup", String.append("cannot remove `", String.append(path, "`")))
-        }
-    }.
-
-check_sidecars(root: String, vm: String, image: String, sidecars: List[String]): Bool ->
-    case sidecars {
-        [] -> true;
-        [sidecar | rest] ->
-            case write_text(sidecar, "{}\n") {
-                Err(_reason) ->
-                    failure("sidecar", String.append("cannot stage `", String.append(sidecar, "`")));
-                Ok(_written) ->
-                    let rejected =
-                        case run_failure(
-                            root,
-                            vm,
-                            ["run", image, "--entry", entry_name(), "--test-eval"],
-                        ) {
-                            Some(output) -> output.stderr.contains("tvm.image.sidecar");
-                            None -> false
-                        };
-                    let removed = remove_file(sidecar);
-                    if {
-                        not rejected -> failure(
-                            "sidecar",
-                            String.append(
-                                "direct image admitted mutable sidecar `",
-                                String.append(sidecar, "`"),
-                            ),
-                        );
-                        not removed -> false;
-                        _ -> check_sidecars(root, vm, image, rest)
-                    }
-            }
-    }.
-
-check_direct_admission_rejections(
-    root: String,
-    vm: String,
-    image: String,
-    temporary: String,
-): Bool ->
-    let sidecars =
-        [
-            replace_tvm_suffix(image, ".json"),
-            String.append(image, ".json"),
-            String.append(image, ".reuse"),
-        ];
-    let third_party = child(temporary, "third-party.tvm");
-    if {
-        not check_sidecars(root, vm, image, sidecars) -> false;
-        _ -> when {
-            Ok(_copied) <- copy(vm, third_party);
-            Some(output) <- run_failure(root, vm, ["run", third_party, "--entry", entry_name(), "--test-eval"])
-        } else {
-            _ -> failure("native_format", "cannot stage unrelated executable rejection")
-        };
-        if {
-            output.stderr.contains("tvm.image.descriptor_section") -> true;
-            _ -> failure("native_format", "direct image consumer admitted an unrelated executable")
-        }
-    }.
-
-release_metadata(metadata: Json): Option[Json] ->
-    case json_string(metadata, "target_triple") {
-        None -> None;
-        Some(target) ->
-            Some(
-                Json.object()
-                    .put("schema", Json.string("terlan.release-artifact.v1"))
-                    .put("target_triple", Json.string(target))
-                    .put("native_self_test", metadata),
-            )
-    }.
-
-write_archive_package(temporary: String, image: String, metadata: Json): Option[String] ->
-    let package = child(temporary, "archive");
-    let destination = child(package, String.append("share/terlan/", package_image_path()));
-    let parent = child(package, "share/terlan/runtime");
-    when {
-        Ok(_parent) <- create_all(parent);
-        Ok(_image) <- copy(image, destination);
-        Some(release) <- release_metadata(metadata)
-    } else {
-        _ -> None
-    };
-    if {
-        write_json(child(package, "terlan-release.json"), release) -> Some(package);
-        _ -> None
-    }.
-
-validate_success(root: String, vm: String, package: String): Bool ->
-    when {
-        Some(output) <- run_success(root, vm, ["validate-package", package]);
-        Some(report) <- parse_output(output, "validate-package output");
-        Some(entry) <- json_string(report, "entry")
-    } else {
-        _ -> false
-    };
-    if {
-        entry == entry_name() -> true;
-        _ -> failure("validation", "package validation returned the wrong entry")
-    }.
-
-expect_rejection(root: String, vm: String, package: String, diagnostic: String): Bool ->
-    case run_failure(root, vm, ["validate-package", package]) {
-        None -> false;
-        Some(output) ->
-            if {
-                output.stderr.contains(diagnostic) -> true;
-                _ -> failure(
-                    "rejection",
-                    String.concat(
-                        ["expected `", diagnostic, "`, received:\n", output.stdout, output.stderr],
-                    ),
-                )
-            }
-    }.
-
-clone_package(source: String, temporary: String, name: String): Option[String] ->
-    let destination = child(temporary, name);
-    case copy_tree_excluding(source, destination, []) {
-        Ok(_copied) -> Some(destination);
-        Err(_reason) ->
-            let _failed =
-                failure(
-                    "fixture",
-                    String.append("cannot clone package case `", String.append(name, "`")),
-                );
-            None
-    }.
-
-load_release(package: String): Option[Json] ->
-    let path = child(package, "terlan-release.json");
-    when {
-        Ok(source) <- read_text(path);
-        Ok(value) <- Json.parse(source)
-    } else {
-        _ -> None
-    };
-    Some(value).
-
-mutate_native_field(package: String, field: String, value: String): Bool ->
-    when {
-        Some(release) <- load_release(package);
-        Some(native) <- json_value(release, "native_self_test")
-    } else {
-        _ -> failure("fixture", "cannot load native self-test metadata")
-    };
-    let changed_native = native.put(field, Json.string(value));
-    let changed_release = release.put("native_self_test", changed_native);
-    write_json(child(package, "terlan-release.json"), changed_release).
-
-mutate_release_field(package: String, field: String, value: String): Bool ->
-    case load_release(package) {
-        Some(release) ->
-            write_json(
-                child(package, "terlan-release.json"),
-                release.put(field, Json.string(value)),
-            );
-        None -> failure("fixture", "cannot load release metadata")
-    }.
-
-check_installed_layout(archive: String, temporary: String, root: String, vm: String): Bool ->
-    let installed = child(temporary, "installed");
-    when {
-        Ok(_tree) <- copy_tree_excluding(child(archive, "share/terlan"), installed, []);
-        Ok(_release) <- copy(child(archive, "terlan-release.json"), child(installed, "terlan-release.json"))
-    } else {
-        _ -> failure("installed", "cannot stage installed package layout")
-    };
-    validate_success(root, vm, installed).
-
-check_native_mutation(
-    archive: String,
-    temporary: String,
-    root: String,
-    vm: String,
-    name: String,
-    field: String,
-    value: String,
-): Bool ->
-    case clone_package(archive, temporary, name) {
-        None -> false;
-        Some(package) ->
-            mutate_native_field(package, field, value)
-                and expect_rejection(root, vm, package, "tvm.package.metadata_drift")
-    }.
-
-check_forged_abi_fields(
-    archive: String,
-    temporary: String,
-    root: String,
-    vm: String,
-    fields: List[String],
-): Bool ->
+same_fields(bundle: Json, metadata: Json, fields: List[String]): Bool ->
     case fields {
         [] -> true;
-        [field | rest] ->
-            check_native_mutation(
-                archive,
-                temporary,
-                root,
-                vm,
-                String.append("forged-", field),
-                field,
-                String.append("forged-", field),
-            )
-                and check_forged_abi_fields(archive, temporary, root, vm, rest)
+        [field | more] ->
+            when {
+                Ok(left) <- bundle.get[Json](field);
+                Ok(right) <- metadata.get[Json](field);
+                Ok(text) <- left.stringify()
+            } else { _ -> false };
+            right.stringify() == Ok(text) and same_fields(bundle, metadata, more)
     }.
 
-check_negative_packages(archive: String, temporary: String, root: String, vm: String): Bool ->
-    let stale =
-        check_native_mutation(
-            archive,
-            temporary,
-            root,
-            vm,
-            "stale",
-            "sha256",
-            "0000000000000000000000000000000000000000000000000000000000000000",
-        );
-    let incompatible =
-        case clone_package(archive, temporary, "incompatible") {
-            Some(package) ->
-                mutate_release_field(package, "target_triple", "incompatible-unknown-target")
-                    and expect_rejection(root, vm, package, "tvm.package.release_target");
-            None -> false
-        };
-    let sidecar =
-        case clone_package(archive, temporary, "sidecar") {
-            Some(package) ->
-                let image = child(package, String.append("share/terlan/", package_image_path()));
-                case write_text(String.append(image, ".json"), "{}\n") {
-                    Ok(_written) -> expect_rejection(root, vm, package, "tvm.package.sidecar");
-                    Err(_reason) -> failure("fixture", "cannot stage package sidecar")
-                };
-            None -> false
-        };
-    let renamed_json =
-        case clone_package(archive, temporary, "renamed-json") {
-            Some(package) ->
-                let image = child(package, String.append("share/terlan/", package_image_path()));
-                case write_text(image, "{}\n") {
-                    Ok(_written) -> expect_rejection(root, vm, package, "tvm.image.native_format");
-                    Err(_reason) -> failure("fixture", "cannot stage renamed JSON package")
-                };
-            None -> false
-        };
-    let stale_descriptor =
-        check_native_mutation(
-            archive,
-            temporary,
-            root,
-            vm,
-            "stale-descriptor",
-            "descriptor_digest",
-            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-        );
-    stale
-        and incompatible
-        and sidecar
-        and renamed_json
-        and stale_descriptor
-        and check_forged_abi_fields(
-            archive,
-            temporary,
-            root,
-            vm,
-            ["object_format", "architecture", "operating_system", "calling_convention"],
-        ).
+/**
+ * The ten fields form an allowlist. Code, absolute paths and arbitrary
+ * manifest extensions must never appear in a support report.
+ */
+(probe: Probe) valid_report(report: Json): Bool ->
+    when {
+        Ok(10) <- report.object_length();
+        Ok("terlan.vm.native-support-bundle.v2") <- report.get[String]("schema");
+        Ok("timer") <- report.get[String]("last_handoff");
+        Ok(steps) <- report.get[Int]("steps");
+        Ok(resumes) <- report.get[Int]("resumes");
+        Ok(handoffs) <- report.get[Int]("handoffs")
+    } else { _ -> false };
+    steps > 0 and resumes > 0 and handoffs > 0
+        and same_fields(report, probe.metadata, ["image_sha256", "sha256", "descriptor_digest", "continuation_ids", "native_debug_records"]).
 
-finish_temporary(temporary: String, passed: Bool): Bool ->
-    case remove_all(temporary) {
-        Ok(_unit) -> report_check(passed);
-        Err(_reason) -> failure("cleanup", "cannot remove temporary package workspace")
+(owner: Tools) check_sidecars(image: String, files: List[String]): Bool ->
+    case files {
+        [] -> true;
+        [path | more] ->
+            when { Ok(_) <- File.write_text(path, "{}\n") } else { _ -> failure("Cannot create ${path}") };
+            let denied = owner.rejected(["support-bundle", image], "tvm.image.sidecar");
+            File.delete(path) == Ok(Unit) and denied and owner.check_sidecars(image, more)
     }.
 
-after_negative_packages(temporary: String, passed: Bool): Bool ->
-    finish_temporary(temporary, passed).
+(owner: Tools) check_report(probe: Probe, temp: String): Bool ->
+    let args = ["support-bundle", probe.path];
+    let unrelated = temp + "/unrelated.tvm";
+    let renamed = temp + "/renamed.tvm";
+    when {
+        Some(first) <- owner.invoke(owner.vm, args, 0);
+        true <- owner.check_sidecars(probe.path, [temp + "/probe.json", probe.path + ".json", probe.path + ".reuse"]);
+        Some(second) <- owner.invoke(owner.vm, args, 0);
+        true <- first.stderr == "" and second.stderr == "" and first.stdout == second.stdout;
+        Ok(bundle) <- Json.parse(first.stdout);
+        true <- probe.valid_report(bundle);
+        Ok(_) <- File.copy(owner.vm, unrelated);
+        Ok(_) <- File.write_text(renamed, "{}\n")
+    } else { _ -> failure("Support report or standalone sidecar check failed") };
+    owner.rejected(["support-bundle", unrelated], "tvm.image.native_format")
+        and owner.rejected(["support-bundle", renamed], "tvm.image.native_format").
 
-run_negative_packages(archive: String, temporary: String, root: String, vm: String): Bool ->
-    let passed = check_negative_packages(archive, temporary, root, vm);
-    after_negative_packages(temporary, passed).
+(probe: Probe) manifest(): Option[Json] ->
+    when { Ok(target) <- probe.metadata.get[String]("target_triple") } else { _ -> None };
+    Some(Json.object().put("schema", Json.string("terlan.release-artifact.v1"))
+        .put("target_triple", Json.string(target)).put("native_self_test", probe.metadata)).
 
-after_installed_layout(
-    archive: String,
-    temporary: String,
-    root: String,
-    vm: String,
-    passed: Bool,
-): Bool ->
-    if {
-        not passed -> finish_temporary(temporary, false);
-        _ -> run_negative_packages(archive, temporary, root, vm)
+write_manifest(root: String, manifest: Json): Bool ->
+    when { Ok(text) <- manifest.stringify_pretty() } else { _ -> false };
+    File.write_text(root + "/" + MANIFEST, text + "\n") == Ok(Unit).
+
+(owner: Tools) validate(root: String): Bool ->
+    when { Some(out) <- owner.invoke(owner.vm, ["validate-package", root], 0) } else { _ -> false };
+    out.stdout == "" and out.stderr == "".
+
+(owner: Tools) reject_manifest(root: String, manifest: Json, code: String): Bool ->
+    write_manifest(root, manifest) and owner.rejected(["validate-package", root], code).
+
+// JSON aliases share a mutable root. Snapshot it so each rejection
+// changes exactly one field of a known-good manifest.
+changed(manifest: Json, field: String, value: Json): Json ->
+    Json.encode(manifest).put(field, value).
+
+(owner: Tools) reject_fields(root: String, manifest: Json, fields: List[String]): Bool ->
+    case fields {
+        [] -> true;
+        [field | more] ->
+            when { Ok(original) <- manifest.get[Json]("native_self_test") } else { _ -> false };
+            let value = if {
+                field == "sha256" or field == "image_sha256" or field == "descriptor_digest" ->
+                    "0000000000000000000000000000000000000000000000000000000000000000";
+                _ -> "forged-" + field
+            };
+            let altered = original.put(field, Json.string(value));
+            let forged = changed(manifest, "native_self_test", altered);
+            owner.reject_manifest(root, forged, "tvm.package.metadata_drift")
+                and owner.reject_fields(root, manifest, more)
     }.
 
-run_installed_layout(archive: String, temporary: String, root: String, vm: String): Bool ->
-    let passed = check_installed_layout(archive, temporary, root, vm);
-    after_installed_layout(archive, temporary, root, vm, passed).
+(owner: Tools) check_packages(probe: Probe, temp: String): Bool ->
+    let root = temp + "/archive";
+    let share = root + "/share/terlan";
+    let path = share + "/" + IMAGE;
+    let sidecar = path + ".json";
+    let args = ["validate-package", root];
+    when {
+        Some(manifest) <- probe.manifest();
+        Ok(_) <- Directory.create_all(share + "/runtime");
+        Ok(_) <- File.copy(probe.path, path);
+        true <- write_manifest(root, manifest) and owner.validate(root);
+        true <- owner.reject_fields(root, manifest, ["entry", "path", "target_triple", "object_format", "architecture",
+            "operating_system", "calling_convention", "sha256", "image_sha256", "descriptor_digest"]);
+        true <- owner.reject_manifest(root, changed(manifest, "target_triple", Json.string("wrong-target")), "tvm.package.release_target");
+        true <- write_manifest(root, manifest) and owner.validate(root);
+        Ok(_) <- File.write_text(sidecar, "{}\n");
+        true <- owner.rejected(args, "tvm.package.sidecar");
+        Ok(_) <- File.delete(sidecar);
+        Ok(_) <- File.write_text(path, "{}\n");
+        true <- owner.rejected(args, "tvm.image.native_format");
+        Ok(_) <- File.delete(path);
+        Ok(_) <- File.copy(probe.path, path);
+        Ok(_) <- File.copy(root + "/" + MANIFEST, share + "/" + MANIFEST);
+        Ok(_) <- File.delete(root + "/" + MANIFEST)
+    } else { _ -> failure("Release package mutation failed") };
+    owner.validate(root) and owner.validate(share).
 
-after_archive_validation(
-    archive: String,
-    temporary: String,
-    root: String,
-    vm: String,
-    passed: Bool,
-): Bool ->
-    if {
-        not passed -> finish_temporary(temporary, false);
-        _ -> run_installed_layout(archive, temporary, root, vm)
-    }.
-
-run_archive_validation(archive: String, temporary: String, root: String, vm: String): Bool ->
-    let passed = validate_success(root, vm, archive);
-    after_archive_validation(archive, temporary, root, vm, passed).
-
-after_archive_written(
-    archive: Option[String],
-    temporary: String,
-    root: String,
-    vm: String,
-): Bool ->
-    case archive {
-        Some(package) -> run_archive_validation(package, temporary, root, vm);
-        None -> finish_temporary(temporary, false)
-    }.
-
-write_and_validate_archive(
-    fixture: ImageFixture,
-    temporary: String,
-    root: String,
-    vm: String,
-): Bool ->
-    let archive = write_archive_package(temporary, fixture.image, fixture.metadata);
-    after_archive_written(archive, temporary, root, vm).
-
-after_support_bundle(
-    fixture: ImageFixture,
-    temporary: String,
-    root: String,
-    vm: String,
-    passed: Bool,
-): Bool ->
-    if {
-        not passed -> finish_temporary(temporary, false);
-        _ -> write_and_validate_archive(fixture, temporary, root, vm)
-    }.
-
-run_support_bundle(fixture: ImageFixture, temporary: String, root: String, vm: String): Bool ->
-    let passed = check_support_bundle(root, vm, fixture, temporary);
-    after_support_bundle(fixture, temporary, root, vm, passed).
-
-after_direct_admission(
-    fixture: ImageFixture,
-    temporary: String,
-    root: String,
-    vm: String,
-    passed: Bool,
-): Bool ->
-    if {
-        not passed -> finish_temporary(temporary, false);
-        _ -> run_support_bundle(fixture, temporary, root, vm)
-    }.
-
-run_direct_admission(fixture: ImageFixture, temporary: String, root: String, vm: String): Bool ->
-    let passed = check_direct_admission_rejections(root, vm, fixture.image, temporary);
-    after_direct_admission(fixture, temporary, root, vm, passed).
-
-after_compile(fixture: Option[ImageFixture], temporary: String, root: String, vm: String): Bool ->
-    case fixture {
-        Some(value) -> run_direct_admission(value, temporary, root, vm);
-        None -> finish_temporary(temporary, false)
-    }.
-
-run_temporary(temporary: String, root: String, compiler: String, vm: String): Bool ->
-    let fixture = compile_image(root, temporary, compiler, vm);
-    after_compile(fixture, temporary, root, vm).
-
-start_temporary(root: String, compiler: String, vm: String): Bool ->
-    case create_temporary("terlan-tvm-package-consumer.") {
-        Ok(temporary) -> run_temporary(temporary, root, compiler, vm);
-        Err(_reason) -> failure("temporary", "cannot create package-consumer workspace")
-    }.
-
-after_host_abi(root: String, compiler: String, vm: String, abi: HostAbi): Bool ->
-    if {
-        not abi.valid -> failure("platform", "unsupported host ABI");
-        _ -> start_temporary(root, compiler, vm)
-    }.
-
-check_host_abi(root: String, compiler: String, vm: String): Bool ->
-    let abi = host_abi();
-    after_host_abi(root, compiler, vm, abi).
-
-after_vm_exists(root: String, compiler: String, vm: String, available: Bool): Bool ->
-    if {
-        not available -> failure("binary", String.append("required VM is missing: ", vm));
-        _ -> check_host_abi(root, compiler, vm)
-    }.
-
-check_vm_exists(root: String, compiler: String, vm: String): Bool ->
-    let available = exists(vm);
-    after_vm_exists(root, compiler, vm, available).
-
-after_compiler_exists(root: String, compiler: String, vm: String, available: Bool): Bool ->
-    if {
-        not available -> failure("binary", String.append("required compiler is missing: ", compiler));
-        _ -> check_vm_exists(root, compiler, vm)
-    }.
-
-check_compiler_exists(root: String, compiler: String, vm: String): Bool ->
-    let available = exists(compiler);
-    after_compiler_exists(root, compiler, vm, available).
+(owner: Tools) check(temp: String): Bool ->
+    when { Some(probe) <- owner.compile_probe(temp) } else { _ -> false };
+    owner.check_report(probe, temp) and owner.check_packages(probe, temp).
 
 run_check(): Bool ->
-    let root = repository_root();
-    let compiler = compiler_path(root);
-    let vm = vm_path(root);
-    check_compiler_exists(root, compiler, vm).
+    when { Ok(temp) <- Directory.create_temporary("terlan-tvm-package-consumer.") } else {
+        _ -> failure("Cannot create package staging directory")
+    };
+    let passed = tools().check(temp);
+    when { Ok(_) <- Directory.remove_all(temp) } else { _ -> failure("Cannot remove ${temp}") };
+    passed.
 
 self_test(): Bool ->
-    let abi = host_abi();
-    let sample =
-        Json.object()
-            .put("schema", Json.string("terlan.vm.native-support-bundle.v1"))
-            .put("generationEpoch", Json.int(1));
+    let owner = tools();
     when {
-        Ok(encoded) <- Json.stringify(sample);
-        Ok(decoded) <- Json.parse(encoded);
-        Some(schema) <- json_string(decoded, "schema");
-        Some(epoch) <- json_int(decoded, "generationEpoch")
-    } else {
-        _ -> failure("self_test", "JSON helper round trip failed")
-    };
-    if {
-        not abi.valid -> failure("self_test", "host ABI normalization failed");
-        schema != "terlan.vm.native-support-bundle.v1" -> failure("self_test", "JSON string projection failed");
-        epoch != 1 -> failure("self_test", "JSON integer projection failed");
-        replace_tvm_suffix("fixture.tvm", ".json") != "fixture.json" -> failure("self_test", "suffix replacement failed");
-        not fixture_has_reachable_silent_continuation() -> failure("self_test", "fixture continuation contract failed");
-        _ -> true
-    }.
-
-report_check(passed: Bool): Bool ->
-    if {
-        not passed -> false;
-        _ -> let _printed = println("TVM package/install consumer check passed");
-        true
-    }.
+        true <- File.exists(owner.compiler) and File.exists(owner.vm);
+        Ok(source) <- File.read_text(SOURCE);
+        true <- source.contains("Task.spawn(") and source.contains("Process.timer(1).sleep()");
+        false <- source.contains("println(");
+        Some(version) <- owner.invoke(owner.vm, ["--version"], 0)
+    } else { _ -> failure("Missing release tools or timer fixture") };
+    version.stdout.starts_with("terlan-vm ").
 
 pub run(): Bool ->
-    case Arguments.get(0) {
-        Some("self-test") -> self_test();
-        Some("check") -> run_check();
-        Some(value) -> failure("arguments", String.append("unsupported argument: ", value));
-        None -> failure("arguments", "expected check or self-test")
+    case {Arguments.get(0), Arguments.get(1)} {
+        {Some("self-test"), None} -> self_test();
+        {Some("check"), None} -> run_check();
+        _ -> failure("Expected check or self-test")
     }.

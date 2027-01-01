@@ -22,34 +22,36 @@ module std.js.Dom.AudioScheduledSourceNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioScheduledSourceNode)
  */
-pub opaque type AudioScheduledSourceNode.
+pub opaque type AudioScheduledSourceNode {
+    impl {
+        /**
+         * The `start()` method on AudioScheduledSourceNode schedules a sound to begin playback at the specified time.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioScheduledSourceNode/start)
+         */
+        @compiler.intrinsic
+        pub start(when_: Option[JsNumber]): Unit.
 
-/**
- * The `start()` method on AudioScheduledSourceNode schedules a sound to begin playback at the specified time.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioScheduledSourceNode/start)
- */
-@compiler.intrinsic
-pub (receiver: AudioScheduledSourceNode) start(when_: Option[JsNumber]): Unit.
+        /**
+         * The `stop()` method on AudioScheduledSourceNode schedules a sound to cease playback at the specified time.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioScheduledSourceNode/stop)
+         */
+        @compiler.intrinsic
+        pub stop(when_: Option[JsNumber]): Unit.
 
-/**
- * The `stop()` method on AudioScheduledSourceNode schedules a sound to cease playback at the specified time.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioScheduledSourceNode/stop)
- */
-@compiler.intrinsic
-pub (receiver: AudioScheduledSourceNode) stop(when_: Option[JsNumber]): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: AudioScheduledSourceNode) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: AudioScheduledSourceNode) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

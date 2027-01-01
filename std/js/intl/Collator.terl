@@ -16,13 +16,15 @@ import std.js.String.{JsString}.
  */
 module std.js.Intl.Collator.
 
-pub opaque type Collator.
+pub opaque type Collator {
+    impl {
+        @compiler.intrinsic
+        pub compare(x: JsString, y: JsString): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: Collator) compare(x: JsString, y: JsString): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: Collator) resolved_options(): ResolvedCollatorOptions.
+        @compiler.intrinsic
+        pub resolved_options(): ResolvedCollatorOptions.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

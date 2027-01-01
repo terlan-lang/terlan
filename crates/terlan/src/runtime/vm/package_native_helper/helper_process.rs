@@ -1,14 +1,14 @@
 //! Package-worker process lifecycle and bounded, correlated request transport.
 
 use std::ffi::OsStr;
-use std::io::BufReader;
+use std::io::{self, BufRead, BufReader};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 
 use super::{
-    encode_argument, legacy_reply, package_helper_environment, transport,
+    decode_reply, encode_argument, package_helper_environment, protocol, transport,
     PureNativeCapabilityRequest, ReplValue, VmRuntimeResult,
 };
 
@@ -118,7 +118,7 @@ impl VmPackageNativeHelper {
             LIMITS,
         )
         .map_err(|error| format!("error[native_helper_io]: {error}").into())
-        .and_then(|()| legacy_reply::read_reply(&mut self.output, self.next_request_id, LIMITS));
+        .and_then(|()| read_reply(&mut self.output, self.next_request_id, LIMITS));
         if result.as_ref().is_err_and(|error| {
             let message = error.to_string();
             message.contains("error[native_helper_protocol]")
@@ -136,5 +136,30 @@ impl Drop for VmPackageNativeHelper {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+pub(super) fn read_reply(
+    input: &mut impl BufRead,
+    request_id: u64,
+    limits: Limits,
+) -> VmRuntimeResult<ReplValue> {
+    let message =
+        transport::read_message(input, transport::Direction::Reply, Some(request_id), limits)
+            .map_err(reply_error)?
+            .ok_or_else(missing_reply)?;
+    decode_reply(&message, request_id)
+}
+
+/// A closed pipe before the first byte means the worker failed to answer.
+fn missing_reply() -> super::VmRuntimeError {
+    "error[native_helper_io]: helper exited without replying".into()
+}
+
+/// Once a frame starts, malformed data and truncation violate the protocol.
+fn reply_error(error: io::Error) -> super::VmRuntimeError {
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => protocol(error),
+        _ => format!("error[native_helper_io]: {error}").into(),
     }
 }

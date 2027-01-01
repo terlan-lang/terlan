@@ -7,7 +7,7 @@ import vm.executable.Instruction.
 import vm.runtime.RuntimeValue.{IntValue, RuntimeValue}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{Checkpoint, ExecutionProfile, Remaining}.
+import vm.runtime.{Checkpoint, ExecutionProfile, Remaining, TemporaryRoot}.
 
 module vm.runtime.State.
 
@@ -18,44 +18,57 @@ pub struct State {
     value: RuntimeValue = IntValue(0),
     profile: ExecutionProfile = ExecutionProfile(),
     json: Map[Int, JsonNode] = Map[Int, JsonNode](),
-    temporary: Map[String, String] = Map[String, String](),
+    temporary: Map[String, TemporaryRoot] = Map[String, TemporaryRoot](),
     actor: Int = 0, // A task shares the mailbox of its spawning actor.
+    // First root per granted deletion prefix. Cleanup leaves an empty
+    // value so even reuse of the same path cannot reacquire the grant.
+    deletion_roots: Map[String, String] = Map[String, String](),
+
+    impl {
+        pub sample(enabled: Bool, address: {Int, Int}, item: Instruction, size: Option[Int]): State ->
+            if {
+                not enabled -> State {
+                    fuel, bytes, locals, value, profile, json, temporary, actor, deletion_roots,
+                };
+                _ -> record(Checkpoint(address, item.start, size, Remaining(fuel, bytes)))
+            }.
+
+        pub with_value(item: RuntimeValue): State ->
+            State {fuel, bytes, locals, profile, json, temporary, actor, deletion_roots, value: item}.
+
+        pub allocated(item: RuntimeValue, size: Int): State ->
+            State {
+                fuel, locals, profile, json, temporary, actor, deletion_roots,
+                value: item, bytes: bytes - size}.
+
+        pub record(point: Checkpoint): State ->
+            State {
+                fuel, bytes, locals, value, json, temporary, actor, deletion_roots,
+                profile: profile.record(point)}.
+
+        pub failure(address: {Int, Int}, item: Instruction, code: TrapCode): Trap ->
+            Trap(address, TrapIssue(code, item.start, item.stop), Remaining(fuel, bytes), profile).
+
+        /**
+         * Admit the complete payload before writing a field or publishing a root.
+         * The cumulative byte budget belongs to the guest, independently of
+         * temporary host storage, allocator capacity and collection timing.
+         */
+        pub reserve_slots(address: {Int, Int}, item: Instruction, slots: Int): Result[State, Trap] ->
+            let width = slot_bytes();
+            if {
+                slots < 0 -> Err(failure(address, item, TrapCode.INVALID));
+                slots > bytes div width -> Err(failure(address, item, TrapCode.LIMIT));
+                _ -> Ok(State {
+                    fuel, locals, value, profile, json, temporary, actor, deletion_roots,
+                    bytes: bytes - slots * width,
+                })
+            }.
+    }
 }.
 
-pub (state: State) with_value(item: RuntimeValue): State ->
-    state {value: item}.
-
-/**
- * Admit the complete payload before writing a field or publishing a root.
- * The cumulative byte budget belongs to the guest, independently of
- * temporary host storage, allocator capacity and collection timing.
- */
-pub (state: State) reserve_slots(address: {Int, Int}, item: Instruction, slots: Int): Result[State, Trap] ->
-    let width = slot_bytes();
-    if {
-        slots < 0 -> Err(state.failure(address, item, TrapCode.INVALID));
-        slots > state.bytes div width -> Err(state.failure(address, item, TrapCode.LIMIT));
-        slots == 0 -> Ok(state);
-        _ -> Ok(state.charge(0, slots * width))
-    }.
-
-pub (state: State) allocated(item: RuntimeValue, size: Int): State ->
-    state {value: item, bytes: state.bytes - size}.
-
-pub (state: State) with_locals(locals: Map[Int, RuntimeValue]): State ->
+pub with_locals(state: State, locals: Map[Int, RuntimeValue]): State ->
     state {locals}.
 
-pub (state: State) charge(fuel: Int, bytes: Int): State ->
+pub charge(state: State, fuel: Int, bytes: Int): State ->
     state {fuel: state.fuel - fuel, bytes: state.bytes - bytes}.
-
-pub (state: State) record(point: Checkpoint): State ->
-    state {profile: state.profile.record(point)}.
-
-pub (state: State) failure(address: {Int, Int}, item: Instruction, code: TrapCode): Trap ->
-    Trap(address, TrapIssue(code, item.start, item.stop), Remaining(state.fuel, state.bytes), state.profile).
-
-pub (state: State) sample(enabled: Bool, address: {Int, Int}, item: Instruction, size: Option[Int]): State ->
-    if {
-        not enabled -> state;
-        _ -> state.record(Checkpoint(address, item.start, size, Remaining(state.fuel, state.bytes)))
-    }.

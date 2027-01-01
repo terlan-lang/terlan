@@ -21,42 +21,44 @@ module std.js.Dom.SVGCircleElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement)
  */
-pub opaque type SVGCircleElement.
+pub opaque type SVGCircleElement {
+    impl {
+        /**
+         * The **`cx`** read-only property of the SVGCircleElement interface reflects the cx attribute of a circle element and by that defines the x-coordinate of the circle's center.< If unspecified, the effect is as if the value is set to `0`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cx)
+         */
+        @compiler.intrinsic
+        pub cx(): SVGAnimatedLength.
 
-/**
- * The **`cx`** read-only property of the SVGCircleElement interface reflects the cx attribute of a circle element and by that defines the x-coordinate of the circle's center.< If unspecified, the effect is as if the value is set to `0`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cx)
- */
-@compiler.intrinsic
-pub (receiver: SVGCircleElement) cx(): SVGAnimatedLength.
+        /**
+         * The **`cy`** read-only property of the SVGCircleElement interface reflects the cy attribute of a circle element and by that defines the y-coordinate of the circle's center.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cy)
+         */
+        @compiler.intrinsic
+        pub cy(): SVGAnimatedLength.
 
-/**
- * The **`cy`** read-only property of the SVGCircleElement interface reflects the cy attribute of a circle element and by that defines the y-coordinate of the circle's center.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cy)
- */
-@compiler.intrinsic
-pub (receiver: SVGCircleElement) cy(): SVGAnimatedLength.
+        /**
+         * The **`r`** read-only property of the SVGCircleElement interface reflects the r attribute of a circle element and by that defines the radius of the circle.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/r)
+         */
+        @compiler.intrinsic
+        pub r(): SVGAnimatedLength.
 
-/**
- * The **`r`** read-only property of the SVGCircleElement interface reflects the r attribute of a circle element and by that defines the radius of the circle.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/r)
- */
-@compiler.intrinsic
-pub (receiver: SVGCircleElement) r(): SVGAnimatedLength.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGCircleElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGCircleElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

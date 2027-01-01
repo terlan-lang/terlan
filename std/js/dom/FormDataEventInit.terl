@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FormDataEventInit.
 
-pub opaque type FormDataEventInit.
-
-@compiler.intrinsic
-pub (receiver: FormDataEventInit) form_data(): std.js.Dom.FormData.
+pub opaque type FormDataEventInit {
+    impl {
+        @compiler.intrinsic
+        pub form_data(): std.js.Dom.FormData.
+    }
+}.

@@ -1,0 +1,12 @@
+/**
+ * Reading the payload uses no method parameters. Its sibling has a
+ * separate type parameter, so building the whole trait dictionary must
+ * preserve the caller's parameters as well as the method's own binder.
+ */
+module generics.Projection.
+
+pub trait Projection[Owner, Item] {
+    (owner: Owner) projected(): Item -> owner.current_item().
+    (owner: Owner) current_item(): Item.
+    (owner: Owner) preserve[K](argument: K): K -> argument.
+}.

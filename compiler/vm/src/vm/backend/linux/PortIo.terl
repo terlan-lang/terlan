@@ -1,0 +1,77 @@
+import vm.backend.amd64.Assembler.
+
+/**
+ * Raw Linux I/O for the actor-owned child supervisor. The registry has
+ * already verified the serial and owner before dispatch. No descriptor
+ * or data pointer crosses the calling actor's boundary.
+ */
+module vm.backend.linux.PortIo.
+
+/**
+ * A port exposes stdout alone. An unread stderr pipe could stall the
+ * child indefinitely. Only channel slots have a header beyond byte 287.
+ */
+pub redirect(out: Assembler, failed: {Int, Int}): Assembler ->
+    let done = {-237, 41};
+    // cmp byte [rbx+280],3 | jne done | cmp byte [rbx+496],2 | jne done
+    let port = out.emit([0x80, 0xbb, 0x18, 1, 0, 0, 3]).branch([0x0f, 0x85], done)
+        .emit([0x80, 0xbb, 0xf0, 1, 0, 0, 2]).branch([0x0f, 0x85], done);
+    // open("/dev/null", O_WRONLY | O_CLOEXEC)
+    let path = port.emit([0x6a, 0x6c, 0x48, 0xb8, 0x2f, 0x64, 0x65, 0x76, 0x2f, 0x6e, 0x75, 0x6c, 0x50]);
+    let opened = path.emit([0x48, 0x89, 0xe7, 0xbe, 1, 0, 8, 0, 0xb8, 2, 0, 0, 0, 0x0f, 5, 0x48, 0x83, 0xc4, 16, 0x85, 0xc0])
+        .branch([0x0f, 0x88], failed);
+    // dup2(fd, STDERR_FILENO)
+    opened.emit([0x89, 0xc7, 0xbe, 2, 0, 0, 0, 0xb8, 33, 0, 0, 0, 0x0f, 5, 0x85, 0xc0])
+        .branch([0x0f, 0x88], failed).label(done).
+
+pub dispatch(out: Assembler): Assembler ->
+    let invalid = {-237, 24};
+    let channel = {-237, 42};
+    // cmp byte [rbx+496],2 | jne channel
+    let port = out.emit([0x80, 0xbb, 0xf0, 1, 0, 0, 2]).branch([0x0f, 0x85], channel);
+    // cmp r9d,3 | je send | cmp r9d,2 | je receive
+    let close = port.emit([0x41, 0x83, 0xf9, 3]).branch([0x0f, 0x84], {-237, 43})
+        .emit([0x41, 0x83, 0xf9, 2]).branch([0x0f, 0x84], {-237, 44});
+    // Only the shared close operation is valid for both kinds of handle.
+    // test r11d,r11d | jne invalid | cmp qword [rsp+56],-1 | je unlink
+    let checked = close.emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x85], invalid)
+        .emit([0x48, 0x83, 0x7c, 0x24, 56, 0xff]).branch([0x0f, 0x84], {-237, 23}).branch([0xe9], invalid);
+    receive_chunk(send_prefix(checked)).label(channel).emit([0x41, 0x83, 0xf9, 2]).branch([0x0f, 0x83], invalid).
+
+send_prefix(out: Assembler): Assembler ->
+    let invalid = {-237, 24};
+    let status = {-237, 25};
+    let retry = {-237, 45};
+    // mov rax,[rsp+56] | mov rcx,[rsp+40] | mov rdx,[r12+rax] | sub rdx,rcx
+    // An unsigned borrow rejects negative offsets as well as overrun.
+    let length = out.label({-237, 43}).emit([0x48, 0x8b, 0x44, 0x24, 56, 0x48, 0x8b, 0x4c, 0x24, 40,
+        0x49, 0x8b, 0x14, 4, 0x48, 0x29, 0xca]).branch([0x0f, 0x82], invalid).branch([0x0f, 0x84], retry);
+    // mov rsi,[r12+rax+8] | add rsi,r12 | add rsi,rcx | mov edi,[rbx]
+    let span = length.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x48, 1, 0xce, 0x8b, 0x3b]);
+    // sendto(fd, span, remaining, MSG_DONTWAIT | MSG_NOSIGNAL, NULL, 0)
+    let sent = span.emit([0x45, 0x31, 0xc0, 0x45, 0x31, 0xc9, 0x41, 0xba, 0x40, 0x40, 0, 0, 0xb8, 44, 0, 0, 0,
+        0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x89], status);
+    // EAGAIN or EINTR returns zero without advancing the caller's cursor.
+    sent.emit([0x83, 0xf8, 0xf5]).branch([0x0f, 0x84], retry)
+        .emit([0x83, 0xf8, 0xfc]).branch([0x0f, 0x85], invalid)
+        .label(retry).emit([0x31, 0xc0]).branch([0xe9], status).
+
+receive_chunk(out: Assembler): Assembler ->
+    let invalid = {-237, 24};
+    let pending = {-237, 46};
+    // mov rdx,[rsp+56] | dec rdx | cmp rdx,65535
+    let bounded = out.label({-237, 44}).emit([0x48, 0x8b, 0x54, 0x24, 56, 0x48, 0xff, 0xca, 0x48, 0x81, 0xfa, 0xff, 0xff, 0, 0])
+        .branch([0x0f, 0x87], invalid);
+    // poll(&stdout, 1, 0). This actor is the only reader.
+    let ready = bounded.emit([0x48, 0x8d, 0x7b, 40, 0xbe, 1, 0, 0, 0, 0x31, 0xd2, 0xb8, 7, 0, 0, 0, 0x0f, 5,
+        0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], pending).emit([0x85, 0xc0])
+        .branch([0x0f, 0x84], pending).branch([0x0f, 0x88], invalid);
+    // read(stdout, slot + 512, capacity). The caller copies the returned span.
+    let received = ready.emit([0x8b, 0x7b, 8, 0x48, 0x8d, 0xb3, 0, 2, 0, 0, 0x48, 0x8b, 0x54, 0x24, 56, 0x31, 0xc0,
+        0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-237, 47}).branch([0x0f, 0x88], {-237, 48});
+    // mov rcx,rax | mov eax,256 | jmp return_span
+    let data = received.emit([0x48, 0x89, 0xc1, 0xb8, 0, 1, 0, 0]).branch([0xe9], {-237, 26});
+    let idle = data.label({-237, 48}).emit([0x83, 0xf8, 0xf5]).branch([0x0f, 0x84], pending)
+        .emit([0x83, 0xf8, 0xfc]).branch([0x0f, 0x85], invalid);
+    idle.label(pending).emit([0xb8, 2, 1, 0, 0]).branch([0xe9], {-237, 25})
+        .label({-237, 47}).emit([0x48, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff]).branch([0xe9], {-237, 25}).

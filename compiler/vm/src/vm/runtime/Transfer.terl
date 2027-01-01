@@ -1,9 +1,10 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.runtime.Closure.
 import vm.runtime.Ownership.{payload_items}.
-import vm.runtime.RuntimeValue.{ClosureValue, EntryHandle, JsonHandle, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle}.
+import vm.runtime.RuntimeValue.{ClosureValue, EntryHandle, JsonHandle, MonitorHandle, NativeHandle, ProcessHandle, RuntimeValue, TaskHandle}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 /**
@@ -20,6 +21,17 @@ pub check_transfer(value: RuntimeValue, fuel: Int, rejected: TrapCode): Result[I
     }.
 
 /**
+ * An actor starts in the same image and may use nested callbacks and
+ * reply addresses. Visit the entire environment before publishing a PID.
+ * Messages and isolated preparations retain their stricter policies.
+ */
+pub check_launch(callback: Closure, fuel: Int): Result[Int, TrapCode] ->
+    case inspect([ClosureValue(callback)], [], fuel, 0, TrapCode.CAPTURE, true) {
+        Ok(cost) -> Ok(cost);
+        Err({code, _}) -> Err(code)
+    }.
+
+/**
  * Only the outer callback is callable across launches. Inspect all its
  * free slots against the same remaining allowance, including map keys.
  */
@@ -29,31 +41,37 @@ pub check_captures(callback: Closure, fuel: Int): Result[Int, {TrapCode, Int}] -
 captures(items: Iterator[{Int, RuntimeValue}], fuel: Int, cost: Int): Result[Int, {TrapCode, Int}] ->
     case items.next() {
         None -> Ok(cost);
-        Some({value: {_, item}, next}) -> case inspect([item], [], fuel, cost, TrapCode.CAPTURE) {
+        Some(Step({_, item}, next)) -> case inspect([item], [], fuel, cost, TrapCode.CAPTURE) {
             Err(issue) -> Err(issue);
             Ok(total) -> captures(next, fuel, total)
         }
     }.
 
-inspect(items: List[RuntimeValue], pending: List[List[RuntimeValue]], fuel: Int, cost: Int, rejected: TrapCode): Result[Int, {TrapCode, Int}] ->
+inspect(items: List[RuntimeValue], pending: List[List[RuntimeValue]], fuel: Int, cost: Int,
+    rejected: TrapCode, launch: Bool = false): Result[Int, {TrapCode, Int}] ->
     case items {
         [] -> case pending {
             [] -> Ok(cost);
-            [next | rest] -> inspect(next, rest, fuel, cost, rejected)
+            [next | rest] -> inspect(next, rest, fuel, cost, rejected, launch)
         };
         [_ | _] where cost >= fuel -> Err({TrapCode.FUEL, cost});
         [JsonHandle(_) | _] -> Err({rejected, cost + 1});
+        [NativeHandle(_, _) | _] -> Err({rejected, cost + 1});
         [EntryHandle(_, _) | _] -> Err({rejected, cost + 1});
-        // Reply addresses stay inside this launch. Captures and exit
-        // reasons can leave it and must still reject process handles.
-        [ProcessHandle(_, _) | _] where rejected != TrapCode.MESSAGE_VALUE -> Err({rejected, cost + 1});
+        [ProcessHandle(_, _) | _] where not launch and rejected != TrapCode.MESSAGE_VALUE -> Err({rejected, cost + 1});
         [MonitorHandle(_, _) | _] -> Err({rejected, cost + 1});
-        [TaskHandle(_) | _] -> Err({rejected, cost + 1});
-        [ClosureValue(_) | _] -> Err({rejected, cost + 1});
+        [TaskHandle(_, _) | _] -> Err({rejected, cost + 1});
+        [ClosureValue(callback) | more] ->
+            if {
+                not launch -> Err({rejected, cost + 1});
+                callback.captures.size() >= fuel - cost -> Err({TrapCode.FUEL, fuel});
+                _ -> inspect([value | {_, value} <- callback.captures.entries()], [more | pending],
+                    fuel, cost + 1, rejected, launch)
+            };
         [item | more] ->
             let children = payload_items(item, fuel - cost);
             case children {
-                [] -> inspect(more, pending, fuel, cost + 1, rejected);
-                _ -> inspect(children, [more | pending], fuel, cost + 1, rejected)
+                [] -> inspect(more, pending, fuel, cost + 1, rejected, launch);
+                _ -> inspect(children, [more | pending], fuel, cost + 1, rejected, launch)
             }
     }.

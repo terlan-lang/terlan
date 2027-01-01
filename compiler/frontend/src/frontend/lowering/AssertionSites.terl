@@ -1,0 +1,73 @@
+import frontend.analysis.Suite.{Entry}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.linking.Modules.{Source, assertion_helpers}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.typing.Calls.{Table}.
+import std.collections.{List, Set}.
+import std.core.Option.{Some}.
+
+/**
+ * Only discarded assertions and the script result own a failure exit.
+ * Let initializers, predicates, arguments and ordinary function results
+ * keep the Boolean returned by the linked standard helper.
+ */
+module frontend.lowering.AssertionSites.
+
+test_body(entries: List[Entry], id: Int): Bool ->
+    case entries {
+        [] -> false;
+        [entry | more] -> (entry.function == id and entry.marker == Annotation.TEST) or test_body(more, id)
+    }.
+
+helper(names: List[String], name: String): Bool ->
+    case names {
+        [] -> false;
+        [item | more] -> item == name or helper(more, name)
+    }.
+
+// Resolve by declaration so aliases and qualified calls behave identically.
+assertion(library: Source, calls: Table, module_id: Int, id: Int): Bool ->
+    when {
+        Some(call) <- calls.sites.get(id);
+        Some(target) <- call.decision.target;
+        true <- target.module_id == module_id
+    } else {
+        _ -> false
+    };
+    let token = library.doc.tree.nodes[target.function].anchor;
+    helper(assertion_helpers(), library.doc.text.utf8_slice(token.start, token.stop - token.start)).
+
+children(source: Source, library: Source, calls: Table, module_id: Int, parent: Kind, ids: List[Int], checked: Bool, sites: Set[Int]): Set[Int] ->
+    case ids {
+        [] -> sites;
+        [id | more] ->
+            let doc = source.doc;
+            let kind = doc.tree.nodes[id].kind;
+            let guard = if {
+                parent == Kind.SEQUENCE -> checked or not more.is_empty();
+                parent == Kind.MATCH or parent == Kind.CONDITIONAL -> checked and kind == Kind.ARM;
+                parent == Kind.ARM or parent == Kind.GROUP -> checked and more.is_empty();
+                parent == Kind.SCRIPT -> checked;
+                _ -> false
+            };
+            let _guarded = if {
+                guard and kind == Kind.APPLY and assertion(library, calls, module_id, id) -> sites.add(id);
+                _ -> Unit
+            };
+            let next = children(source, library, calls, module_id, kind, doc.children(id), guard, sites);
+            children(source, library, calls, module_id, parent, more, checked, next)
+    }.
+
+pub sites(package: Package, index: Int, end: Int, entry: Bool): Set[Int] ->
+    case package.outgoing[index].assertions {
+        Some(target) where target >= package.platform_start ->
+            let source = package.sources[index];
+            if {
+                source.doc.kind == SourceKind.SCRIPT or test_body(source.analysis.entries, end + 1) ->
+                    children(source, package.sources[target], package.calls[index], target, Kind.SCRIPT, [end], entry, Set[Int]());
+                _ -> Set[Int]()
+            };
+        _ -> Set[Int]()
+    }.

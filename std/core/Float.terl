@@ -94,10 +94,7 @@ pub (left: Float) max(right: Float): Float ->
  * ```
  */
 pub (value: Float) abs(): Float ->
-    case value < 0.0 {
-        true -> 0.0 - value;
-        false -> value
-    }.
+    if { value < 0.0 -> 0.0 - value; _ -> value }.
 
 /**
  * Compares two supported finite `Float` values using numeric ordering.
@@ -547,18 +544,18 @@ quarter_max(): Float -> 4.4942328371557893e307.
  * Adds finite inputs. Returns FloatOverflow if the rounded sum is infinite.
  */
 pub (left: Float) checked_add(right: Float): Result[Float, FloatArithmeticError] ->
-    case (left * 0.5 + right * 0.5).abs() > half_max() {
-        true -> Err(FloatOverflow);
-        false -> Ok(left + right)
+    if {
+        (left * 0.5 + right * 0.5).abs() > half_max() -> Err(FloatOverflow);
+        _ -> Ok(left + right)
     }.
 
 /**
  * Subtracts finite inputs. Returns FloatOverflow on either sign of overflow.
  */
 pub (left: Float) checked_sub(right: Float): Result[Float, FloatArithmeticError] ->
-    case (left * 0.5 - right * 0.5).abs() > half_max() {
-        true -> Err(FloatOverflow);
-        false -> Ok(left - right)
+    if {
+        (left * 0.5 - right * 0.5).abs() > half_max() -> Err(FloatOverflow);
+        _ -> Ok(left - right)
     }.
 
 /**
@@ -568,12 +565,15 @@ pub (left: Float) checked_sub(right: Float): Result[Float, FloatArithmeticError]
  */
 pub (left: Float) checked_mul(right: Float): Result[Float, FloatArithmeticError] ->
     let factor = right.abs();
-    let scaled = left.abs() * 0.25;
     if {
         factor <= 1.0 -> Ok(left * right);
-        scaled > half_max() / factor -> Err(FloatOverflow);
-        scaled * factor > quarter_max() -> Err(FloatOverflow);
-        _ -> Ok(left * right)
+        _ ->
+            let scaled = left.abs() * 0.25;
+            if {
+                scaled > half_max() / factor -> Err(FloatOverflow);
+                scaled * factor > quarter_max() -> Err(FloatOverflow);
+                _ -> Ok(left * right)
+            }
     }.
 
 /**
@@ -583,14 +583,17 @@ pub (left: Float) checked_mul(right: Float): Result[Float, FloatArithmeticError]
  */
 pub (left: Float) checked_div(right: Float): Result[Float, FloatArithmeticError] ->
     let divisor = right.abs();
-    let scaled = left.abs() * 0.25;
     if {
+        divisor >= 1.0 -> Ok(left / right);
         divisor == 0.0 and left == 0.0 -> Err(FloatDomainError);
         divisor == 0.0 -> Err(FloatPole);
-        divisor >= 1.0 -> Ok(left / right);
-        scaled > half_max() * divisor -> Err(FloatOverflow);
-        scaled / divisor > quarter_max() -> Err(FloatOverflow);
-        _ -> Ok(left / right)
+        _ ->
+            let scaled = left.abs() * 0.25;
+            if {
+                scaled > half_max() * divisor -> Err(FloatOverflow);
+                scaled / divisor > quarter_max() -> Err(FloatOverflow);
+                _ -> Ok(left / right)
+            }
     }.
 
 /**

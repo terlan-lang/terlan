@@ -24,12 +24,14 @@ such as `Timeout` do not themselves require runtime services.
 - `std.vm.Timeout`: source-owned finite and unbounded timeout values.
 - `std.vm.Tcp`: TCP contracts awaiting native lowering.
 - `std.vm.Port`: external OS process and runtime port lifecycle operations.
-- `std.vm.Cluster`: VM-owned cluster profile, membership, and distributed
-  transport session descriptors.
-- `std.vm.DistributedState`: VM-owned state scope, version, conflict-policy,
-  write-outcome, and checkpoint descriptors.
-- `std.vm.DistributedStorage`: VM-owned checkpoint storage mode, policy,
-  adapter, snapshot, lifecycle-outcome, and capability descriptors.
+- `std.vm.Cluster` provides actor-owned profiles, immutable membership views
+  and bounded local transport sessions. Callers supply peers and ticks.
+  Sessions construct and classify frames without opening network connections.
+- `std.vm.DistributedState` provides actor-owned state, conflict policies,
+  ordered snapshots and bounded logical checkpoint encoding.
+- `std.vm.DistributedStorage` provides volatile checkpoints, transactional
+  appends, schema changes and compaction. Only local storage is available
+  in the self-hosted runtime.
 - `std.vm.ModelSync`: VM-owned model key, optimistic version, write/delete,
   conflict, and adapter capability descriptors.
 - `std.vm.PersistentActor`: Terlan-owned persistent actor ID, typed snapshot schema
@@ -69,26 +71,32 @@ The private value stores an optional non-negative millisecond count. Finite
 construction returns `None` for a negative duration, and a negative elapsed
 count never wakes a timeout. Deadline checks compare counts directly, including
 at the largest `Int`, without clock reads or sleeps.
-This value model does not schedule timers. Native lowering for TCP and
-port byte I/O remains unavailable.
+This value model does not schedule timers. Native lowering for TCP remains
+unavailable.
 
 Import `Command` and `EnvVar` from `std.vm.Port`. Use
-`Command(executable, arguments, environment).open()` in trusted
-VM scripts to start a child. The opening actor owns its opaque handle.
+`Command(executable, arguments, environment).open()` to start a child on
+Linux x86-64. Interpreted programs require `--allow-process`. Grant it
+only to trusted programs. The opening actor owns the opaque handle.
+Writes send the entire byte buffer. Reads return up to 64 KiB from stdout.
+A timeout leaves the port open. The child’s stderr goes to `/dev/null`.
 Call `port.close()` to stop and reap the child before continuing. Actor
-exit also releases outstanding ports. The VM owns the process group on
-Linux and macOS. Invalid commands and launch failures return
+exit also releases outstanding ports. Invalid commands and launch failures return
 `InvalidCommand` and `PortSpawnFailed` respectively in `Error.code`.
-Run `terlc test std/vm/PortTest.terl` on a POSIX host to check the lifecycle.
+The compiler’s `check_ports` suite exercises ownership, cancellation and
+byte I/O in native and interpreted programs.
 
 For bounded one-shot child commands with live output, use
-[`std.system.Process`](../system/Process.terl) on Linux or macOS.
+[`std.system.Process`](../system/Process.terl) on Linux x86-64.
 `command.stream(4096)` starts a child with the configured stdin, deadline
 and combined byte limit. Read `next_chunk()` until the source is `exit`,
 checking for cancellation on `pending`. Handle `stdout` and `stderr` as
 separate byte sequences. Call `close()` on every path, including after exit.
 The [process tests](../system/ProcessTest.terl) exercise partial reads and
 the [ownership test](../system/ProcessStreamTest.terl) checks actor isolation.
+The [process tree tests](../system/ProcessTreeTest.terl) cover detached
+workers on close, actor exit, deadline, overflow and command completion.
+The supervisor requires procfs and Linux pidfd support.
 
 Run `terlc test std/vm/TimeoutTest.terl` for the source deadline checks.
 The Rust `timeout_source_test` integration tests additionally verify explicit
@@ -111,6 +119,12 @@ Important invariants:
 
 - VM-only APIs stay under `std.vm`.
 - Process protocols are typed at the Terlan boundary.
+- A monitor installed before a failure can read the original sealed
+  `Effect.FailureReason` with `watch.failure()`. Linked exits preserve the
+  same reason. Normal completion, cancellation and a live peer all return
+  `None`, so use the reply protocol to determine whether the peer is down.
+  Only the owner can inspect a watch. Reading is repeatable until
+  `demonitor`, `receive_reply` or `receive_until` consumes it.
 - Use `Port` for child process ownership and `std.system.Process` for bounded
   child I/O. TCP and port byte operations cannot yet run on the VM.
 
@@ -176,17 +190,19 @@ select that earlier reply.
 
 `DistributedState.Scope`, `DistributedState.Version`, `DistributedState.Policy`,
 `DistributedState.Store`, `DistributedState.Entry`, `DistributedState.Outcome`,
-`DistributedState.Conflict`, `DistributedState.Snapshot`
-: Runtime-owned distributed state descriptors for explicit write outcomes,
-  deterministic version handling, conflict capture, and checkpoint restore.
+`DistributedState.Conflict`, `DistributedState.Snapshot`, `DistributedState.Checkpoint`
+: A store serializes writes through an actor. A snapshot can restore an
+  independent store or encode its sorted entries as a logical checkpoint.
+  The encoding retains the declared schema of each value, including empty
+  containers. Only the creating actor can read or restore the checkpoint.
 
 `DistributedStorage.Mode`, `DistributedStorage.Policy`,
 `DistributedStorage.Adapter`, `DistributedStorage.Snapshot`,
 `DistributedStorage.Outcome`
-: Runtime-owned distributed storage descriptors for force-local, durable, and
-  cluster checkpoint adapter lifecycle outcomes, including append, flush,
-  cluster replication, compaction, checksum validation, unavailable backend,
-  and unsupported capability paths.
+: Use `DistributedStorage.force_local().adapter()` for an actor-owned journal.
+  Closing and reopening the same adapter preserves its sequence watermark.
+  Exiting the owner releases the journal. A local flush acknowledges memory
+  only. Requesting a durable or cluster policy grants no host authority.
 
 `ModelSync.Key`, `ModelSync.Version`, `ModelSync.Write`, `ModelSync.Delete`,
 `ModelSync.Conflict`, `ModelSync.Capability`, `ModelSync.AdapterContract`,

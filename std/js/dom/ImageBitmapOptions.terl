@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ImageBitmapOptions.
 
-pub opaque type ImageBitmapOptions.
+pub opaque type ImageBitmapOptions {
+    impl {
+        @compiler.intrinsic
+        pub resize_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ImageBitmapOptions) resize_height(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ImageBitmapOptions) resize_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub resize_width(): Option[JsNumber].
+    }
+}.

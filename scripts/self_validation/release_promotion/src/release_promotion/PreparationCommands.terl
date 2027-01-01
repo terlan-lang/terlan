@@ -12,9 +12,9 @@ pub run(root: String, command: String, first: String, second: String, third: Str
             Some(PreparationReadinessTest.self_test(root, first, second));
         "prepare-readiness" -> Some(PrepareReadiness.run_locked(root, first, second, third));
         "prepare-staged-distribution" ->
-            Some(PrepareStagedDistribution.run_locked(root, first, second));
+            Some(PrepareStagedDistribution.run_locked(root, first));
         "preparation-staged-distribution-self-test" ->
-            Some(PreparationStagedDistributionTest.self_test(root, first, second));
+            Some(PreparationStagedDistributionTest.self_test(root, first));
         "prepare-release-reports" -> Some(PrepareReleaseReports.run_locked(root, first, second));
         "preparation-release-reports-self-test" ->
             Some(PreparationReleaseReportsTest.self_test(root, first, second));

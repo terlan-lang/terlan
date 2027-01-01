@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.PaymentDetailsUpdate.
 
-pub opaque type PaymentDetailsUpdate.
+pub opaque type PaymentDetailsUpdate {
+    impl {
+        @compiler.intrinsic
+        pub error(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsUpdate) error(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub shipping_address_errors(): Option[std.js.Dom.AddressErrors].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsUpdate) shipping_address_errors(): Option[std.js.Dom.AddressErrors].
-
-@compiler.intrinsic
-pub (receiver: PaymentDetailsUpdate) total(): Option[std.js.Dom.PaymentItem].
+        @compiler.intrinsic
+        pub total(): Option[std.js.Dom.PaymentItem].
+    }
+}.

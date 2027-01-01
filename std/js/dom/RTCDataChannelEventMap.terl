@@ -14,22 +14,24 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.RTCDataChannelEventMap.
 
-pub opaque type RTCDataChannelEventMap.
+pub opaque type RTCDataChannelEventMap {
+    impl {
+        @compiler.intrinsic
+        pub bufferedamountlow(): Event.
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) bufferedamountlow(): Event.
+        @compiler.intrinsic
+        pub close(): Event.
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) close(): Event.
+        @compiler.intrinsic
+        pub closing(): Event.
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) closing(): Event.
+        @compiler.intrinsic
+        pub error(): std.js.Dom.RTCErrorEvent.
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) error(): std.js.Dom.RTCErrorEvent.
+        @compiler.intrinsic
+        pub message(): std.js.Dom.MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) message(): std.js.Dom.MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: RTCDataChannelEventMap) open(): Event.
+        @compiler.intrinsic
+        pub open(): Event.
+    }
+}.

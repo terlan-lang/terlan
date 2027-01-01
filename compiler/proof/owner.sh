@@ -81,13 +81,13 @@ for runner in native image; do
     if [[ $runner == native ]]; then producer=$(digest "$tools/Compile")
     else producer=$(digest "$tools/compiler.bin"); fi
     original=$tmp/$runner-original.bin
-    for mode in original dead dead_nested unused spare helper forward shadow dependency threshold payload; do
+    for mode in original unused spare helper forward shadow dependency threshold payload; do
         root=$tmp/$mode
         if [[ $mode == original ]]; then root=$fixture; fi
         artifact=$tmp/$runner-$mode.bin
         build_image "$root" std "$artifact"
         case $mode in
-            dead|dead_nested|unused|spare) cmp "$original" "$artifact" ;;
+            unused|spare) cmp "$original" "$artifact" ;;
             helper|forward|shadow|threshold|payload) if cmp -s "$original" "$artifact"; then exit 1; fi ;;
         esac
         if [[ $mode != payload ]]; then
@@ -100,7 +100,9 @@ for runner in native image; do
         check_sites "$mode" "$root" "$artifact"
     done
     check_sites damage "$fixture" "$original"
-    for mode in raw nested; do
+    # A raw value is rejected at link time even if the body would never
+    # appear in the image. Compare both producer and reachability pairs.
+    for mode in dead dead_nested raw nested; do
         rejected=$tmp/$runner-$mode.bin
         rc=0
         # Run the compiler directly to distinguish a rejected build from
@@ -112,15 +114,24 @@ for runner in native image; do
         timeout 90s "${command[@]}" --build-tests --std std "$rejected" "$tmp/$mode" \
             >"$tmp/diagnostic" 2>&1 || rc=$?
         cat "$tmp/diagnostic"
-        [[ $rc == 80 && ! -e $rejected ]]
+        if [[ $rc != 80 || -e $rejected ]]; then
+            echo "owner/$runner/$mode expected rejection without an image, got exit $rc" >&2
+            exit 1
+        fi
         if [[ $runner == image ]]; then require_execution "$tmp/diagnostic" "owner/$mode" 1 rejection; fi
         line=$(wc -l <"$tmp/$mode/admission/Positive.terl")
-        grep -F "Positive.terl:$line:" "$tmp/diagnostic" | grep -Fq '[lower.type]'
+        issue=$tmp/$runner-$mode.issue
+        grep -F "Positive.terl:$line:" "$tmp/diagnostic" | grep -F '[lower.type]' |
+            sed 's|^.*/admission/Positive\.terl:|Positive.terl:|' >"$issue"
+        [[ $(wc -l <"$issue") == 1 ]]
+        if [[ $runner == image ]]; then cmp "$tmp/native-$mode.issue" "$issue"; fi
         completed+=("$runner/$mode")
     done
+    cmp "$tmp/$runner-dead.issue" "$tmp/$runner-raw.issue"
+    cmp "$tmp/$runner-dead_nested.issue" "$tmp/$runner-nested.issue"
 done
 [[ "$source_id" == "$(snapshot "$fixture")" && "$import_id" == "$(snapshot std)" ]]
 [[ "$inputs" == "$(checker_inputs)" ]]
-printf '%s\n' {native,image}/{original,dead,dead_nested,unused,spare,helper,forward,shadow,dependency,threshold,payload,damage,raw,nested} >"$tmp/required"
+printf '%s\n' {native,image}/{original,unused,spare,helper,forward,shadow,dependency,threshold,payload,damage,dead,dead_nested,raw,nested} >"$tmp/required"
 printf '%s\n' "${completed[@]}" | diff -u "$tmp/required" -
 echo "owner cases=${#completed[@]}"

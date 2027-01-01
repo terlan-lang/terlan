@@ -18,15 +18,17 @@ module std.js.Dom.Worklet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Worklet)
  */
-pub opaque type Worklet.
-
-/**
- * The **`addModule()`** method of the adds it to the current `Worklet`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Worklet/addModule)
- */
-@compiler.intrinsic
-pub (receiver: Worklet) add_module(
-    module_url: std.js.Dom.URL | std.js.String.JsString,
-    options: std.core.Option[std.js.Dom.WorkletOptions],
-): std.js.Promise[std.core.Unit].
+pub opaque type Worklet {
+    impl {
+        /**
+         * The **`addModule()`** method of the adds it to the current `Worklet`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Worklet/addModule)
+         */
+        @compiler.intrinsic
+        pub add_module(
+            module_url: std.js.Dom.URL | std.js.String.JsString,
+            options: std.core.Option[std.js.Dom.WorkletOptions],
+        ): std.js.Promise[std.core.Unit].
+    }
+}.

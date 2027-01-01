@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.LockInfo.
 
-pub opaque type LockInfo.
+pub opaque type LockInfo {
+    impl {
+        @compiler.intrinsic
+        pub client_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: LockInfo) client_id(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: LockInfo) name(): Option[JsString].
+        @compiler.intrinsic
+        pub name(): Option[JsString].
+    }
+}.

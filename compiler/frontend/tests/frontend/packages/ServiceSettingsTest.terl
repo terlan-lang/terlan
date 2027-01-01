@@ -1,0 +1,79 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.packages.Discovery.{Plan}.
+import frontend.packages.{HealthCheck, Manifest, ServiceSettings, SourceRoot}.
+import frontend.transfer.RootPlan.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.packages.ServiceSettingsTest.
+
+project(): String ->
+    "[package]\nname='app'\n[build]\nsource_roots=['src']\n".
+
+rejects(settings: String, expected: DiagnosticCode): Bool ->
+    let text = project() + settings;
+    when {
+        Err(problem) <- Manifest.parse("terlan.toml", text);
+        Some(Err(copy)) <- RootPlan.decode(RootPlan.encode(Err(problem)))
+    } else { _ -> false };
+    copy == problem and problem.issue.code == expected and problem.issue.start >= project().byte_size().
+
+@test
+pub explicit_zero_survives_sql_runtime_and_transfer(): Bool ->
+    let settings = "[serve]\nmax_body_bytes = 0 # no uploads\nmax_request_bytes = 16384\n"
+        + "[deploy.health]\npath='/ready'\ntimeout_secs=3\ninterval_secs=17\n";
+    when {
+        Ok(info) <- Manifest.parse("terlan.toml", project() + settings);
+        plan <- Plan([], [], info.service);
+        runtime <- "absent-service-test-runtime";
+        active <- plan.for_sql(true).with_runtime(Some(runtime));
+        data <- RootPlan.encode(Ok(active));
+        Some(Ok(copy)) <- RootPlan.decode(data);
+        None <- RootPlan.decode(data.slice(0, data.length() - 1))
+    } else { _ -> false };
+    let captured = SourceRoot(runtime, Some("vm"), Some(Err(Failure(runtime, DiagnosticCode.PACKAGE_ROOT))));
+    copy == Plan([captured], [], info.service) and plan == plan.for_sql(false).with_runtime(None)
+        and copy.service == ServiceSettings(Some(16384), Some(0), Some(HealthCheck("/ready", 17, 3))).
+
+@test
+pub absent_settings_and_default_probe_timing_are_distinct(): Bool ->
+    when {
+        Ok(empty) <- Manifest.parse("terlan.toml", project());
+        Ok(health) <- Manifest.parse("terlan.toml", project() + "[deploy.health]\npath='/health'");
+        Ok(limits) <- Manifest.parse("terlan.toml", project() + "[serve]\nmax_request_bytes=42\nmax_body_bytes=42")
+    } else { _ -> false };
+    empty.service == ServiceSettings()
+        and health.service == ServiceSettings(None, None, Some(HealthCheck("/health", 10, 2)))
+        and limits.service == ServiceSettings(Some(42), Some(42), None).
+
+@test
+pub invalid_request_limits_never_become_unbounded(): Bool ->
+    let bad = ["-1", "01", "1_0", "1.5", "9223372036854775808", "'0'", "10000000000000000000"];
+    let key = "[serve]\nmax_body_bytes=";
+    [value | value <- bad, not rejects(key + value, DiagnosticCode.MANIFEST_SYNTAX)].is_empty()
+        and rejects("[serve]\nmax_request_bytes=0", DiagnosticCode.MANIFEST_LIMITS)
+        and rejects(key + "25\nmax_request_bytes=24", DiagnosticCode.MANIFEST_LIMITS)
+        and rejects(key + "0\nmax_body_bytes=2", DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejects("[serve]\nmax_body=1", DiagnosticCode.MANIFEST_UNSUPPORTED).
+
+@test
+pub invalid_probes_are_rejected_before_deployment(): Bool ->
+    let bad = ["", "path='relative'", "path='/ready?x'", "path='/ready#fragment'",
+        "path='/ready'\ntimeout_secs=0", "path='/ready'\ninterval_secs=2", "path='/ready'\ntimeout_secs=11"];
+    let section = "[deploy.health]\n";
+    [value | value <- bad, not rejects(section + value, DiagnosticCode.MANIFEST_HEALTH)].is_empty()
+        and rejects(section + "interval=3", DiagnosticCode.MANIFEST_UNSUPPORTED)
+        and rejects(section + section, DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejects("[deploy.other]\npath='/'", DiagnosticCode.MANIFEST_UNSUPPORTED).
+
+@test
+pub transferred_settings_are_validated_without_reopening_the_manifest(): Bool ->
+    let invalid = [
+        ServiceSettings(Some(2), Some(3), None),
+        ServiceSettings(None, Some(-1), None),
+        ServiceSettings(Some(0), None, None),
+        ServiceSettings(None, None, Some(HealthCheck("/health", 1, 1))),
+        ServiceSettings(None, None, Some(HealthCheck("invalid"))),
+    ];
+    [item | item <- invalid, RootPlan.decode(RootPlan.encode(Ok(Plan([], [], item)))) != None].is_empty().

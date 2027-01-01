@@ -1,11 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.lexing.Lexer.
-import frontend.linking.Declarations.{Definition, declaration}.
+import frontend.linking.Declarations.{Definition, constructor_generics, declaration}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Diagnostic, Node, Token}.
-import frontend.syntax.Tag.{Tag}.
-import std.collections.{List, Set}.
+import frontend.syntax.Tag.
+import std.collections.List.
+import std.collections.Set.{Set, ToSet}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 
@@ -29,6 +29,274 @@ struct Initializer {
     generics: List[Int],
     fields: List[Member],
     exported: Bool,
+
+    impl {
+        copy(nodes: List[Node], at: Int, stop: Int, shift: Int): List[Node] ->
+            if {
+                at >= stop or nodes.length() >= doc.tree.limits.nodes -> nodes;
+                _ ->
+                    let node = doc.tree.nodes[at];
+                    let _copy = nodes.push(Node(node.kind, node.first + shift, node.start, node.stop, node.anchor));
+                    copy(nodes, at + 1, stop, shift)
+            }.
+
+        generics_into(nodes: List[Node], ids: List[Int], applying: Bool): List[Node] ->
+            case ids {
+                [] -> nodes;
+                _ where nodes.length() >= doc.tree.limits.nodes -> nodes;
+                [id | more] ->
+                    let node = doc.tree.nodes[id];
+                    let first = nodes.length();
+                    let next = if {
+                        applying ->
+                            let base = doc.tree.nodes[node.first];
+                            let token = if { base.kind == Kind.VARIANCE -> doc.tree.nodes[node.first + 1].anchor; _ -> base.anchor };
+                            let arg = leaf(nodes, Kind.TYPE_NAME, token);
+                            let _argument = arg.push(Node(Kind.TYPE_ARGUMENT, first, token.start, token.stop, token));
+                            arg;
+                        _ -> copy(nodes, node.first, id + 1, first - node.first)
+                    };
+                    generics_into(next, more, applying)
+            }.
+
+        arguments(nodes: List[Node], supplied: Int, at: Int): List[Node] ->
+            if {
+                at >= supplied or nodes.length() >= doc.tree.limits.nodes -> nodes;
+                _ -> arguments(leaf(nodes, Kind.REF, fields[at].node.anchor), supplied, at + 1)
+            }.
+
+        /** Only earlier fields are parameters of the initializer. Check
+         * private spelling before turning their references into local reads. */
+        check_reads(previous: List[Member], at: Int, stop: Int): Result[Unit, Diagnostic] ->
+            if {
+                at >= stop -> Ok(Unit);
+                _ ->
+                    let node = doc.tree.nodes[at];
+                    let hidden = node.anchor.tag == Tag.HASH;
+                    let valid = if {
+                        node.kind != Kind.REF -> true;
+                        _ -> case find_member(previous, node.anchor.symbol) {
+                            Some(prior) -> hidden == (prior.node.start < prior.node.anchor.start);
+                            None -> not hidden
+                        }
+                    };
+                    if {
+                        valid -> check_reads(previous, at + 1, stop);
+                        _ -> Err(Diagnostic(DiagnosticCode.LOWER_BINDING, node.start, node.stop))
+                    }
+            }.
+
+        parameters(nodes: List[Node], remaining: List[Member], supplied: Int): List[Node] ->
+            case remaining {
+                [] -> nodes;
+                _ where nodes.length() >= doc.tree.limits.nodes -> nodes;
+                [field | more] where supplied <= 0 and field.initial != None -> parameters(nodes, more, 0);
+                [field | more] ->
+                    let first = nodes.length();
+                    let field_name = field.node.anchor;
+                    let part = doc.tree.nodes[field.annotation];
+                    let binding = leaf(nodes, Kind.BINDING, field_name);
+                    let args = copy(binding, part.first, field.annotation, first + 1 - part.first);
+                    let _type = args.push(Node(Kind.PARAM_TYPE, first + 1, part.start, part.stop, part.anchor));
+                    // An inherited type can precede this field or belong to a later
+                    // declaration. Keep the synthetic parameter at its use site and
+                    // preserve the type's own source range on PARAM_TYPE.
+                    let stop = if { part.start >= field_name.stop and part.stop <= field.node.stop -> part.stop; _ -> field_name.stop };
+                    let _param = args.push(Node(Kind.PARAM, first, field_name.start, stop, field_name));
+                    parameters(args, more, supplied - 1)
+            }.
+
+        initial_value(nodes: List[Node], id: Int): List[Node] ->
+            let start = doc.tree.nodes[id].first;
+            copy(nodes, start, id + 1, nodes.length() - start).
+
+        /**
+         * Only the full signature packs storage. Each shorter signature supplies
+         * one default and passes every required field through in declaration order.
+         * This makes an omitted value available exactly once to later defaults.
+         */
+        field_arguments(nodes: List[Node], at: Int, supplied: Int): List[Node] ->
+            if {
+                at >= fields.length() or nodes.length() >= doc.tree.limits.nodes -> nodes;
+                _ ->
+                    let field = fields[at];
+                    let next = case field.initial {
+                        Some(id) where at == supplied -> initial_value(nodes, id);
+                        Some(_) where at > supplied -> nodes;
+                        _ -> leaf(nodes, Kind.REF, field.node.anchor)
+                    };
+                    field_arguments(next, at + 1, supplied)
+            }.
+
+        pairs(nodes: List[Node], remaining: List[Member]): List[Node] ->
+            case remaining {
+                [] -> nodes;
+                _ where nodes.length() >= doc.tree.limits.nodes -> nodes;
+                [field | more] ->
+                    let first = nodes.length();
+                    let field_name = field.node.anchor;
+                    let next = leaf(nodes, Kind.REF, field_name);
+                    let _pair = next.push(Node(Kind.PAIR, first, field.node.start, field.node.stop, field_name));
+                    pairs(next, more)
+            }.
+
+        clause(nodes: List[Node], supplied: Int): List[Node] ->
+            let first = nodes.length();
+            let args = parameters(nodes, fields, supplied);
+            let result = args.length();
+            let typed = generics_into(leaf(args, Kind.TYPE_NAME, name), generics, true);
+            let _apply = if {
+                generics.is_empty() -> Unit;
+                _ -> typed.push(Node(Kind.TYPE_APPLY, result, name.start, name.stop, name))
+            };
+            let _type = typed.push(Node(Kind.RETURN_TYPE, result, name.start, name.stop, name));
+            let body = typed.length();
+            let full = supplied == fields.length();
+            let tuple = owner.kind == Kind.TYPE_GROUP;
+            let assembled = if {
+                tuple -> pairs(typed, fields);
+                full -> pairs(leaf(typed, Kind.REF, name), fields);
+                _ -> field_arguments(callee(typed, None), 0, supplied)
+            };
+            let kind = if { tuple -> Kind.TUPLE; full -> Kind.RECORD; _ -> Kind.APPLY };
+            let anchor = if { tuple -> owner.anchor; _ -> name };
+            let _record = assembled.push(Node(kind, body, name.start, owner.stop, anchor));
+            let _clause = assembled.push(Node(Kind.CONSTRUCTOR_CLAUSE, first, name.start, owner.stop, name));
+            assembled.
+
+        shorter(nodes: List[Node], at: Int): Result[List[Node], Diagnostic] ->
+            if {
+                at < 0 -> Ok(nodes);
+                fields[at].initial == None -> shorter(nodes, at - 1);
+                _ -> emit(nodes, at)
+            }.
+
+        emit(nodes: List[Node], supplied: Int): Result[List[Node], Diagnostic] ->
+            let first = nodes.length();
+            let named = generics_into(leaf(nodes, Kind.TYPE_NAME, name), generics, false);
+            let body = clause(named, supplied);
+            let _decl = body.push(Node(Kind.CONSTRUCTOR_DECL, first, owner.start, owner.stop, owner.anchor));
+            let _export = if {
+                exported and public_inputs(fields, supplied) -> body.push(Node(Kind.EXPORTED, first, owner.start, owner.stop, owner.anchor));
+                _ -> Unit
+            };
+            if {
+                body.length() > doc.tree.limits.nodes ->
+                    Err(Diagnostic(DiagnosticCode.LIMIT_NODES, name.start, name.stop));
+                _ -> shorter(body, supplied - 1)
+            }.
+
+        callee(nodes: List[Node], receiver: Option[Token]): List[Node] ->
+            let first = nodes.length();
+            let target = case receiver {
+                None -> leaf(nodes, Kind.REF, name);
+                Some(token) ->
+                    let base = leaf(nodes, Kind.REF, token);
+                    let _method = base.push(Node(Kind.SELECT, first, token.start, name.stop, name));
+                    base
+            };
+            if {
+                generics.is_empty() -> target;
+                _ ->
+                    let start = target.length();
+                    let typed = generics_into(target, generics, true);
+                    let _args = typed.push(Node(Kind.TYPE_ARGUMENTS, start, name.start, name.stop, name));
+                    typed
+            }.
+
+        /**
+         * Each shorter signature supplies just the next missing argument. The
+         * preceding values are already bound, so a default can use the receiver
+         * and earlier arguments without duplicating their evaluation.
+         */
+        forward(nodes: List[Node], receiver: Option[Token], result: Int, supplied: Int): Result[List[Node], Diagnostic] ->
+            when {
+                true <- supplied >= 0;
+                Some(expr) <- fields[supplied].initial
+            } else {
+                _ -> Ok(nodes)
+            };
+            let original = doc.tree.nodes;
+            let first = nodes.length();
+            let is_clause = owner.kind == Kind.CONSTRUCTOR_CLAUSE;
+            let head = if {
+                is_clause -> generics_into(leaf(nodes, Kind.TYPE_NAME, name), generics, false);
+                _ -> copy(nodes, owner.first, fields[0].node.first, first - owner.first)
+            };
+            let clause = head.length();
+            let params = parameters(head, fields, supplied);
+            let annotation = original[result].first;
+            let typed = copy(params, annotation, result + 1, params.length() - annotation);
+            let body = typed.length();
+            let args = arguments(callee(typed, receiver), supplied, 0);
+            let start = original[expr].first;
+            let call = copy(args, start, expr + 1, args.length() - start);
+            let _call = call.push(Node(Kind.APPLY, body, name.start, original[expr].stop, name));
+            let _fn = if {
+                is_clause ->
+                    let _clause = call.push(Node(Kind.CONSTRUCTOR_CLAUSE, clause, owner.start, original[expr].stop, owner.anchor));
+                    call.push(Node(Kind.CONSTRUCTOR_DECL, first, name.start, owner.stop, name));
+                _ -> call.push(Node(Kind.FUNCTION, first, owner.start, owner.stop, name))
+            };
+            let _public = if {
+                exported and (original[annotation].kind != Kind.TEMPLATE_FORMAT or public_inputs(fields, supplied)) ->
+                    call.push(Node(Kind.EXPORTED, first, owner.start, owner.stop, name));
+                _ -> Unit
+            };
+            if {
+                call.length() > doc.tree.limits.nodes ->
+                    Err(Diagnostic(DiagnosticCode.LIMIT_NODES, name.start, name.stop));
+                _ -> forward(call, receiver, result, supplied - 1)
+            }.
+
+        bind_missing(nodes: List[Node], remaining: List[Member], placed: Set[Int]): Option[List[Node]] ->
+            case remaining {
+                [] -> Some(nodes);
+                _ where nodes.length() >= doc.tree.limits.nodes -> Some(nodes);
+                [field | more] where placed.contains(field.node.anchor.symbol) -> bind_missing(nodes, more, placed);
+                [field | more] -> case field.initial {
+                    None -> None;
+                    Some(id) ->
+                        let first = nodes.length();
+                        let field_name = field.node.anchor;
+                        let bound = leaf(nodes, Kind.BINDING, field_name);
+                        let value = initial_value(bound, id);
+                        let _let = value.push(Node(Kind.LET_BINDING, first, field_name.start, field.node.stop, field_name));
+                        bind_missing(value, more, placed)
+                }
+            }.
+
+        /**
+         * A private function in the original document owns the default expression,
+         * its type variables, and its earlier field bindings. Its key is the field
+         * name's byte offset in the same private namespace as labelled functions.
+         */
+        helpers(nodes: List[Node], previous: List[Member], remaining: List[Member]): Result[List[Node], Diagnostic] ->
+            case remaining {
+                [] -> Ok(nodes);
+                [field | more] -> case field.initial {
+                    None -> (previous.push(field); helpers(nodes, previous, more));
+                    Some(id) ->
+                        let first = nodes.length();
+                        when { Ok(_) <- check_reads(previous, doc.tree.nodes[id].first, id + 1) }
+                        else { Err(issue) -> Err(issue) };
+                        let head = generics_into(nodes, generics, false);
+                        let params = parameters(head, previous, previous.length());
+                        let part = doc.tree.nodes[field.annotation];
+                        let start = params.length();
+                        let typed = copy(params, part.first, field.annotation, start - part.first);
+                        let _result = typed.push(Node(Kind.RETURN_TYPE, start, part.start, part.stop, part.anchor));
+                        let body = initial_value(typed, id);
+                        let field_name = field.node.anchor;
+                        let key = Token(field_name.tag, field_name.start, field_name.stop, labelled_group(field_name.start));
+                        let _fn = body.push(Node(Kind.FUNCTION, first, field.node.start, field.node.stop, key));
+                        if {
+                            body.length() > doc.tree.limits.nodes -> Err(Diagnostic(DiagnosticCode.LIMIT_NODES, field_name.start, field_name.stop));
+                            _ -> (previous.push(field); helpers(body, previous, more))
+                        }
+                }
+            }.
+    }
 }.
 
 explicit_names(doc: Document, roots: List[Int], names: Set[Int]): Set[Int] ->
@@ -65,155 +333,6 @@ leaf(nodes: List[Node], kind: Kind, token: Token): List[Node] ->
     nodes.push(Node(kind, nodes.length(), token.start, token.stop, token));
     nodes.
 
-(init: Initializer) copy(nodes: List[Node], at: Int, stop: Int, shift: Int): List[Node] ->
-    if {
-        at >= stop or nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        _ ->
-            let node = init.doc.tree.nodes[at];
-            let _copy = nodes.push(Node(node.kind, node.first + shift, node.start, node.stop, node.anchor));
-            init.copy(nodes, at + 1, stop, shift)
-    }.
-
-(init: Initializer) generics_into(nodes: List[Node], ids: List[Int], applying: Bool): List[Node] ->
-    case ids {
-        [] -> nodes;
-        _ where nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        [id | more] ->
-            let node = init.doc.tree.nodes[id];
-            let first = nodes.length();
-            let next = if {
-                applying ->
-                    let base = init.doc.tree.nodes[node.first];
-                    let token = if { base.kind == Kind.VARIANCE -> init.doc.tree.nodes[node.first + 1].anchor; _ -> base.anchor };
-                    let arg = leaf(nodes, Kind.TYPE_NAME, token);
-                    let _argument = arg.push(Node(Kind.TYPE_ARGUMENT, first, token.start, token.stop, token));
-                    arg;
-                _ -> init.copy(nodes, node.first, id + 1, first - node.first)
-            };
-            init.generics_into(next, more, applying)
-    }.
-
-(init: Initializer) parameters(nodes: List[Node], fields: List[Member], supplied: Int): List[Node] ->
-    case fields {
-        [] -> nodes;
-        _ where nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        [field | more] where supplied <= 0 and field.initial != None -> init.parameters(nodes, more, 0);
-        [field | more] ->
-            let first = nodes.length();
-            let name = field.node.anchor;
-            let part = init.doc.tree.nodes[field.annotation];
-            let binding = leaf(nodes, Kind.BINDING, name);
-            let args = init.copy(binding, part.first, field.annotation, first + 1 - part.first);
-            let _type = args.push(Node(Kind.PARAM_TYPE, first + 1, part.start, part.stop, part.anchor));
-            let _param = args.push(Node(Kind.PARAM, first, name.start, part.stop, name));
-            init.parameters(args, more, supplied - 1)
-    }.
-
-/**
- * A field initializer sees earlier values through self. Convert a checked
- * projection to a grouped local reference. Keeping two nodes preserves
- * every enclosing subtree offset and the original diagnostic span.
- */
-(init: Initializer) earlier(field: Member, at: Int, stop: Int, key: Int): Option[Token] ->
-    let original = init.doc.tree.nodes;
-    when {
-        true <- at + 1 < stop;
-        base <- original[at];
-        Kind.REF <- base.kind;
-        true <- base.anchor.symbol == key;
-        selection <- original[at + 1];
-        true <- selection.first == at and (selection.kind == Kind.SELECT or selection.kind == Kind.PRIVATE_SELECT);
-        Some(prior) <- find_member(init.fields, selection.anchor.symbol);
-        true <- prior.node.start < field.node.start;
-        true <- (prior.node.start < prior.node.anchor.start) == (selection.kind == Kind.PRIVATE_SELECT)
-    } else {
-        _ -> None
-    };
-    Some(selection.anchor).
-
-(init: Initializer) copy_fields(nodes: List[Node], field: Member, at: Int, stop: Int, shift: Int, key: Int): List[Node] ->
-    if {
-        at >= stop or nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        _ ->
-            let node = init.doc.tree.nodes[at];
-            case init.earlier(field, at, stop, key) {
-                Some(name) ->
-                    let first = nodes.length();
-                    let bound = leaf(nodes, Kind.REF, name);
-                    let _group = bound.push(Node(Kind.GROUP, first, node.start, name.stop, name));
-                    init.copy_fields(bound, field, at + 2, stop, shift, key);
-                None ->
-                    let _copy = nodes.push(Node(node.kind, node.first + shift, node.start, node.stop, node.anchor));
-                    init.copy_fields(nodes, field, at + 1, stop, shift, key)
-            }
-    }.
-
-(init: Initializer) initial_value(nodes: List[Node], field: Member, id: Int): List[Node] ->
-    let start = init.doc.tree.nodes[id].first;
-    let shift = nodes.length() - start;
-    when {
-        Kind.STRUCTURE <- init.owner.kind;
-        Some(key) <- Lexer.lookup("self", Token(Tag.NAME, 0, 4, 0), init.doc.text, init.doc.scan.symbols)
-    } else {
-        _ -> init.copy(nodes, start, id + 1, shift)
-    };
-    init.copy_fields(nodes, field, start, id + 1, shift, key.id).
-
-/**
- * Only the full signature packs storage. Each shorter signature supplies
- * one default and passes every required field through in declaration order.
- * This makes an omitted value available exactly once to later defaults.
- */
-(init: Initializer) field_arguments(nodes: List[Node], at: Int, supplied: Int): List[Node] ->
-    if {
-        at >= init.fields.length() or nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        _ ->
-            let field = init.fields[at];
-            let next = case field.initial {
-                Some(id) where at == supplied -> init.initial_value(nodes, field, id);
-                Some(_) where at > supplied -> nodes;
-                _ -> leaf(nodes, Kind.REF, field.node.anchor)
-            };
-            init.field_arguments(next, at + 1, supplied)
-    }.
-
-(init: Initializer) pairs(nodes: List[Node], fields: List[Member]): List[Node] ->
-    case fields {
-        [] -> nodes;
-        _ where nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        [field | more] ->
-            let first = nodes.length();
-            let name = field.node.anchor;
-            let next = leaf(nodes, Kind.REF, name);
-            let _pair = next.push(Node(Kind.PAIR, first, field.node.start, field.node.stop, name));
-            init.pairs(next, more)
-    }.
-
-(init: Initializer) clause(nodes: List[Node], supplied: Int): List[Node] ->
-    let first = nodes.length();
-    let args = init.parameters(nodes, init.fields, supplied);
-    let result = args.length();
-    let name = init.name;
-    let typed = init.generics_into(leaf(args, Kind.TYPE_NAME, name), init.generics, true);
-    let _apply = if {
-        init.generics.is_empty() -> Unit;
-        _ -> typed.push(Node(Kind.TYPE_APPLY, result, name.start, name.stop, name))
-    };
-    let _type = typed.push(Node(Kind.RETURN_TYPE, result, name.start, name.stop, name));
-    let body = typed.length();
-    let full = supplied == init.fields.length();
-    let tuple = init.owner.kind == Kind.TYPE_GROUP;
-    let fields = if {
-        tuple -> init.pairs(typed, init.fields);
-        full -> init.pairs(leaf(typed, Kind.REF, name), init.fields);
-        _ -> init.field_arguments(init.callee(typed, None), 0, supplied)
-    };
-    let kind = if { tuple -> Kind.TUPLE; full -> Kind.RECORD; _ -> Kind.APPLY };
-    let anchor = if { tuple -> init.owner.anchor; _ -> name };
-    let _record = fields.push(Node(kind, body, name.start, init.owner.stop, anchor));
-    let _clause = fields.push(Node(Kind.CONSTRUCTOR_CLAUSE, first, name.start, init.owner.stop, name));
-    fields.
-
 /**
  * A shorthand call must never expose an input for a private field.
  * Defaulted private fields may still be initialized by the owner.
@@ -225,100 +344,15 @@ public_inputs(fields: List[Member], supplied: Int): Bool ->
         [field | more] -> field.node.start == field.node.anchor.start and public_inputs(more, supplied - 1)
     }.
 
-(init: Initializer) shorter(nodes: List[Node], at: Int): Result[List[Node], Diagnostic] ->
-    if {
-        at < 0 -> Ok(nodes);
-        init.fields[at].initial == None -> init.shorter(nodes, at - 1);
-        _ -> init.emit(nodes, at)
-    }.
+// A bodyless native declaration ends at its return annotation.
+// Positional and named forwarding bodies must refer to the same signature.
+return_node(doc: Document, id: Int): Int ->
+    let last_node = doc.tree.nodes[id - 1];
+    if { last_node.kind == Kind.RETURN_TYPE -> id - 1; _ -> last_node.first - 1 }.
 
-(init: Initializer) emit(nodes: List[Node], supplied: Int): Result[List[Node], Diagnostic] ->
-    let first = nodes.length();
-    let named = init.generics_into(leaf(nodes, Kind.TYPE_NAME, init.name), init.generics, false);
-    let body = init.clause(named, supplied);
-    let _decl = body.push(Node(Kind.CONSTRUCTOR_DECL, first, init.owner.start, init.owner.stop, init.owner.anchor));
-    let _export = if {
-        init.exported and public_inputs(init.fields, supplied) -> body.push(Node(Kind.EXPORTED, first, init.owner.start, init.owner.stop, init.owner.anchor));
-        _ -> Unit
-    };
-    if {
-        body.length() > init.doc.tree.limits.nodes ->
-            Err(Diagnostic(DiagnosticCode.LIMIT_NODES, init.name.start, init.name.stop));
-        _ -> init.shorter(body, supplied - 1)
-    }.
-
-(init: Initializer) callee(nodes: List[Node], receiver: Option[Token]): List[Node] ->
-    let first = nodes.length();
-    let name = init.name;
-    let target = case receiver {
-        None -> leaf(nodes, Kind.REF, name);
-        Some(token) ->
-            let base = leaf(nodes, Kind.REF, token);
-            let _method = base.push(Node(Kind.SELECT, first, token.start, name.stop, name));
-            base
-    };
-    if {
-        init.generics.is_empty() -> target;
-        _ ->
-            let start = target.length();
-            let typed = init.generics_into(target, init.generics, true);
-            let _args = typed.push(Node(Kind.TYPE_ARGUMENTS, start, name.start, name.stop, name));
-            typed
-    }.
-
-(init: Initializer) arguments(nodes: List[Node], supplied: Int, at: Int): List[Node] ->
-    if {
-        at >= supplied or nodes.length() >= init.doc.tree.limits.nodes -> nodes;
-        _ -> init.arguments(leaf(nodes, Kind.REF, init.fields[at].node.anchor), supplied, at + 1)
-    }.
-
-/**
- * Each shorter signature supplies just the next missing argument. The
- * preceding values are already bound, so a default can use the receiver
- * and earlier arguments without duplicating their evaluation.
- */
-(init: Initializer) forward(nodes: List[Node], receiver: Option[Token], result: Int, supplied: Int): Result[List[Node], Diagnostic] ->
-    when {
-        true <- supplied >= 0;
-        Some(expr) <- init.fields[supplied].initial
-    } else {
-        _ -> Ok(nodes)
-    };
-    let original = init.doc.tree.nodes;
-    let first = nodes.length();
-    let is_clause = init.owner.kind == Kind.CONSTRUCTOR_CLAUSE;
-    let head = if {
-        is_clause -> init.generics_into(leaf(nodes, Kind.TYPE_NAME, init.name), init.generics, false);
-        _ -> init.copy(nodes, init.owner.first, init.fields[0].node.first, first - init.owner.first)
-    };
-    let clause = head.length();
-    let params = init.parameters(head, init.fields, supplied);
-    let annotation = original[result].first;
-    let typed = init.copy(params, annotation, result + 1, params.length() - annotation);
-    let body = typed.length();
-    let args = init.arguments(init.callee(typed, receiver), supplied, 0);
-    let start = original[expr].first;
-    let call = init.copy(args, start, expr + 1, args.length() - start);
-    let _call = call.push(Node(Kind.APPLY, body, init.name.start, original[expr].stop, init.name));
-    let _fn = if {
-        is_clause ->
-            let _clause = call.push(Node(Kind.CONSTRUCTOR_CLAUSE, clause, init.owner.start, original[expr].stop, init.owner.anchor));
-            call.push(Node(Kind.CONSTRUCTOR_DECL, first, init.name.start, init.owner.stop, init.name));
-        _ -> call.push(Node(Kind.FUNCTION, first, init.owner.start, init.owner.stop, init.name))
-    };
-    let _public = if {
-        init.exported -> call.push(Node(Kind.EXPORTED, first, init.owner.start, init.owner.stop, init.name));
-        _ -> Unit
-    };
-    if {
-        call.length() > init.doc.tree.limits.nodes ->
-            Err(Diagnostic(DiagnosticCode.LIMIT_NODES, init.name.start, init.name.stop));
-        _ -> init.forward(call, receiver, result, supplied - 1)
-    }.
-
-defaults(doc: Document, id: Int, name: Token, generics: List[Int], exported: Bool, nodes: List[Node]): Result[List[Node], Diagnostic] ->
+default_result(doc: Document, id: Int): Option[Int] ->
     let original = doc.tree.nodes;
-    let result = original[id - 1].first - 1;
+    let result = return_node(doc, id);
     when {
         true <- result > original[id].first;
         Kind.RETURN_TYPE <- original[result].kind;
@@ -327,6 +361,14 @@ defaults(doc: Document, id: Int, name: Token, generics: List[Int], exported: Boo
         Kind.PARAM <- original[last].kind;
         Some(annotation) <- doc.formal_annotation(last);
         true <- annotation < last - 1
+    } else { _ -> None };
+    Some(result).
+
+defaults(doc: Document, id: Int, name: Token, generics: List[Int], exported: Bool, nodes: List[Node],
+    keyword: Option[Token] = None): Result[List[Node], Diagnostic] ->
+    let original = doc.tree.nodes;
+    when {
+        Some(result) <- default_result(doc, id)
     } else {
         _ -> Ok(nodes)
     };
@@ -335,23 +377,60 @@ defaults(doc: Document, id: Int, name: Token, generics: List[Int], exported: Boo
         [first | _] where original[first].kind == Kind.RECEIVER -> Some(original[first].anchor);
         _ -> None
     };
-    let {variables, fields} = members(doc, children, generics, []);
+    let inherited = case keyword {
+        Some(token) -> constructor_generics(doc, token, children, generics);
+        None -> generics
+    };
+    let {variables, fields} = members(doc, children, inherited, []);
     let init = Initializer {doc: doc, owner: original[id], name: name,
         generics: variables, fields: fields, exported: exported};
     init.forward(nodes, receiver, result, fields.length() - 1).
 
-constructor_defaults(doc: Document, name: Token, exported: Bool, ids: List[Int], variables: List[Int], nodes: List[Node]): Result[List[Node], Diagnostic] ->
+method_defaults(doc: Document, methods: List[Int], nodes: List[Node]): Result[List[Node], Diagnostic] ->
+    case methods {
+        [] -> Ok(nodes);
+        [id | more] -> case defaults(doc, id, doc.tree.nodes[id].anchor, [], false, nodes) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> method_defaults(doc, more, next)
+        }
+    }.
+
+/** Keep shorter signatures in the same contract so a call through the
+ * receiver still dispatches to an override. Append the new slots after
+ * the authored methods and leave the source arena intact. */
+trait_defaults(doc: Document, root: Int, id: Int, nodes: List[Node]): Result[Document, Diagnostic] ->
+    let original = doc.tree.nodes;
+    let methods = [member | child <- doc.children(id), member <- [declaration(doc, child)],
+        original[member].kind == Kind.FUNCTION, default_result(doc, member) != None];
+    when { false <- methods.is_empty() } else { _ -> Ok(doc.with_nodes(nodes)) };
+    let owner = original[root];
+    let shift = nodes.length() - owner.first;
+    let init = Initializer(doc, owner, owner.anchor, [], [], false);
+    let head = init.copy(nodes, owner.first, id, shift);
+    when {
+        Ok(body) <- method_defaults(doc, methods, head)
+    } else { Err(issue) };
+    when { true <- body.length() + root - id + 1 <= doc.tree.limits.nodes } else {
+        _ -> Err(Diagnostic(DiagnosticCode.LIMIT_NODES, owner.start, owner.stop))
+    };
+    let old = if { owner.kind == Kind.EXPORTED -> root - 1; _ -> root };
+    let redirects = doc.tree.redirects;
+    let _redirect = redirects.put(old, body.length() + old - id);
+    let tree = doc.tree;
+    Ok(doc {tree: tree {nodes: init.copy(body, id, root + 1, shift), redirects}}).
+
+constructor_defaults(doc: Document, group: Node, exported: Bool, ids: List[Int], variables: List[Int], nodes: List[Node]): Result[List[Node], Diagnostic] ->
     case ids {
         [] -> Ok(nodes);
         [id | more] -> case doc.tree.nodes[id].kind {
             Kind.GENERIC ->
                 let _variable = variables.push(id);
-                constructor_defaults(doc, name, exported, more, variables, nodes);
-            Kind.CONSTRUCTOR_CLAUSE -> case defaults(doc, id, name, variables, exported, nodes) {
+                constructor_defaults(doc, group, exported, more, variables, nodes);
+            Kind.CONSTRUCTOR_CLAUSE -> case defaults(doc, id, doc.tree.nodes[group.first].anchor, variables, exported, nodes, Some(group.anchor)) {
                 Err(issue) -> Err(issue);
-                Ok(next) -> constructor_defaults(doc, name, exported, more, variables, next)
+                Ok(next) -> constructor_defaults(doc, group, exported, more, variables, next)
             };
-            _ -> constructor_defaults(doc, name, exported, more, variables, nodes)
+            _ -> constructor_defaults(doc, group, exported, more, variables, nodes)
         }
     }.
 
@@ -381,7 +460,7 @@ tuple_initializer(doc: Document, id: Int, exported: Bool, names: Set[Int]): Opti
         false <- names.contains(name.symbol);
         ids <- doc.children(id - 1);
         false <- ids.is_empty();
-        [] <- [field | field <- ids, doc.tree.nodes[field].kind != Kind.FIELD or doc.tree.nodes[field].anchor.tag != Tag.NAME];
+        [] <- [field | field <- ids, doc.tree.nodes[field].kind != Kind.FIELD or not Tag.local_name(doc.tree.nodes[field].anchor.tag)];
         children <- doc.children(id);
         {variables, _} <- members(doc, children, [], []);
         true <- children.length() == variables.length() + 2;
@@ -397,11 +476,15 @@ derive(doc: Document, roots: List[Int], names: Set[Int], nodes: List[Node]): Res
             let id = declaration(doc, root);
             let node = doc.tree.nodes[id];
             if {
+                node.kind == Kind.TRAIT_DECL -> case trait_defaults(doc, root, id, nodes) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> derive(next, more, names, next.tree.nodes)
+                };
                 node.kind == Kind.FUNCTION or node.kind == Kind.CONSTRUCTOR_DECL ->
                     let exported = doc.tree.nodes[root].kind == Kind.EXPORTED;
                     let forwarded = if {
                         node.kind == Kind.FUNCTION -> defaults(doc, id, node.anchor, [], exported, nodes);
-                        _ -> constructor_defaults(doc, doc.tree.nodes[node.first].anchor, exported, doc.children(id), [], nodes)
+                        _ -> constructor_defaults(doc, node, exported, doc.children(id), [], nodes)
                     };
                     case forwarded {
                         Err(issue) -> Err(issue);
@@ -436,7 +519,7 @@ derive(doc: Document, roots: List[Int], names: Set[Int], nodes: List[Node]): Res
  * Never synthesize a shortcut around validation or a fallible return type.
  */
 pub elaborate(doc: Document): Result[Document, Diagnostic] ->
-    let roots = doc.roots();
+    let roots = doc.declarations();
     derive(doc, roots, explicit_names(doc, roots, Set[Int]()), doc.tree.nodes).
 
 /**
@@ -474,23 +557,6 @@ inputs(fields: List[Member], prefix: Int, names: List[Int], placed: Set[Int], or
         }
     }.
 
-(init: Initializer) bind_missing(nodes: List[Node], fields: List[Member], placed: Set[Int]): Option[List[Node]] ->
-    case fields {
-        [] -> Some(nodes);
-        _ where nodes.length() >= init.doc.tree.limits.nodes -> Some(nodes);
-        [field | more] where placed.contains(field.node.anchor.symbol) -> init.bind_missing(nodes, more, placed);
-        [field | more] -> case field.initial {
-            None -> None;
-            Some(id) ->
-                let first = nodes.length();
-                let name = field.node.anchor;
-                let bound = leaf(nodes, Kind.BINDING, name);
-                let value = init.initial_value(bound, field, id);
-                let _let = value.push(Node(Kind.LET_BINDING, first, name.start, field.node.stop, name));
-                init.bind_missing(value, more, placed)
-        }
-    }.
-
 in_order(fields: List[Member], ordered: List[Member]): Bool ->
     case {fields, ordered} {
         {_, []} -> true;
@@ -507,7 +573,7 @@ pub labelled(doc: Document, item: Definition, formals: Int, prefix: Int, names: 
     let original = doc.tree.nodes;
     let id = item.node;
     let owner = original[id];
-    let result = original[id - 1].first - 1;
+    let result = return_node(doc, id);
     when {
         true <- result > owner.first;
         Kind.RETURN_TYPE <- original[result].kind;
@@ -550,7 +616,7 @@ pub labelled(doc: Document, item: Definition, formals: Int, prefix: Int, names: 
     let key = Token(name.tag, name.start, name.stop, labelled_group(owner.start));
     let _fn = args.push(Node(Kind.FUNCTION, first, owner.start, owner.stop, key));
     let _visibility = if {
-        formals != id and not public_inputs(ordered, ordered.length()) -> Unit;
+        (formals != id or original[annotation].kind == Kind.TEMPLATE_FORMAT) and not public_inputs(ordered, ordered.length()) -> Unit;
         _ -> args.push(Node(Kind.EXPORTED, first, owner.start, owner.stop, key))
     };
     if {
@@ -558,40 +624,32 @@ pub labelled(doc: Document, item: Definition, formals: Int, prefix: Int, names: 
         _ -> Ok(args)
     }.
 
-/**
- * A private function in the original document owns the default expression,
- * its type variables, and its earlier field bindings. Its key is the field
- * name's byte offset in the same private namespace as labelled functions.
- */
-(init: Initializer) helpers(nodes: List[Node], previous: List[Member], remaining: List[Member]): Result[List[Node], Diagnostic] ->
-    case remaining {
-        [] -> Ok(nodes);
-        [field | more] -> case field.initial {
-            None -> (previous.push(field); init.helpers(nodes, previous, more));
-            Some(id) ->
-                let first = nodes.length();
-                let head = init.generics_into(nodes, init.generics, false);
-                let params = init.parameters(head, previous, previous.length());
-                let part = init.doc.tree.nodes[field.annotation];
-                let start = params.length();
-                let typed = init.copy(params, part.first, field.annotation, start - part.first);
-                let _result = typed.push(Node(Kind.RETURN_TYPE, start, part.start, part.stop, part.anchor));
-                let body = init.initial_value(typed, field, id);
-                let name = field.node.anchor;
-                let key = Token(name.tag, name.start, name.stop, labelled_group(name.start));
-                let _fn = body.push(Node(Kind.FUNCTION, first, field.node.start, field.node.stop, key));
-                if {
-                    body.length() > init.doc.tree.limits.nodes -> Err(Diagnostic(DiagnosticCode.LIMIT_NODES, name.start, name.stop));
-                    _ -> (previous.push(field); init.helpers(body, previous, more))
-                }
-        }
-    }.
+/** A public field initialized from private state belongs to this
+ * instance. Follow the declaring field, including for inherited defaults. */
+pub reads_private_field(doc: Document, owner: Int, annotation: Int): Bool ->
+    when {
+        [field] <- [id | id <- doc.children(owner), doc.tree.nodes[id].kind == Kind.FIELD,
+            doc.formal_annotation(id) == Some(annotation)];
+        true <- annotation + 1 < field
+    } else { _ -> false };
+    let nodes = doc.tree.nodes;
+    not [at | at <- (annotation + 1)..(field - 1),
+        nodes[at].kind == Kind.REF, nodes[at].anchor.tag == Tag.HASH].is_empty().
+
+/** Include only inherited inputs referenced in a local default. */
+pub default_reads(doc: Document, owner: Int): Set[Int] ->
+    let nodes = doc.tree.nodes;
+    let reads = [nodes[at].anchor.symbol | field <- doc.children(owner),
+        nodes[field].kind == Kind.FIELD, Some(annotation) <- [doc.formal_annotation(field)],
+        annotation + 1 < field, at <- (annotation + 1)..(field - 1),
+        nodes[at].kind == Kind.REF];
+    reads.to_set().
 
 /**
  * Private field helpers are also needed inside explicit constructors.
  * Only derive decides whether to synthesize a callable constructor.
  */
-selected_defaults(doc: Document, ids: Set[Int], roots: List[Int], nodes: List[Node]): Result[Document, Diagnostic] ->
+selected_defaults(doc: Document, ids: Set[Int], inherited: (Int) -> List[{Int, Int}], roots: List[Int], nodes: List[Node]): Result[Document, Diagnostic] ->
     case roots {
         [] -> Ok(doc.with_nodes(nodes));
         [root | more] ->
@@ -599,18 +657,42 @@ selected_defaults(doc: Document, ids: Set[Int], roots: List[Int], nodes: List[No
             let node = doc.tree.nodes[id];
             if {
                 not ids.contains(id) ->
-                    selected_defaults(doc, ids, more, nodes);
+                    selected_defaults(doc, ids, inherited, more, nodes);
                 _ ->
                     let {variables, fields} = members(doc, doc.children(id), [], []);
+                    let prior = [Member(doc.tree.nodes[field], annotation, None) | {field, annotation} <- inherited(id)];
                     let init = Initializer {doc: doc, owner: node, name: doc.tree.nodes[node.first].anchor,
-                        generics: variables, fields: fields, exported: false};
-                    case init.helpers(nodes, [], fields) {
+                        generics: variables, fields: prior.concat(fields), exported: false};
+                    case init.helpers(nodes, prior, fields) {
                         Err(issue) -> Err(issue);
-                        Ok(next) -> selected_defaults(doc, ids, more, next)
+                        Ok(next) -> selected_defaults(doc, ids, inherited, more, next)
                     }
             }
     }.
 
-pub inherited_defaults(doc: Document, ids: Set[Int]): Result[Document, Diagnostic] ->
+pub inherited_defaults(doc: Document, ids: Set[Int], inherited: (Int) -> List[{Int, Int}]): Result[Document, Diagnostic] ->
     let roots = doc.roots();
-    selected_defaults(doc, ids, roots, doc.tree.nodes).
+    selected_defaults(doc, ids, inherited, roots, doc.tree.nodes).
+
+/** A private function value for an included layout. A partial literal
+ * lets the ordinary default helpers own evaluation, effects and scope. */
+pub layout_callback(doc: Document, id: Int, inputs: List[{Int, Int}], storage: Bool = false): Result[Document, Diagnostic] ->
+    let nodes = doc.tree.nodes;
+    let owner = nodes[id];
+    let name = nodes[owner.first].anchor;
+    let fields = [Member(nodes[field], annotation, None) | {field, annotation} <- inputs];
+    let init = Initializer(doc, owner, name, [], fields, false);
+    let first = nodes.length();
+    let params = init.parameters(nodes, fields, fields.length());
+    let result = params.length();
+    let typed = leaf(params, Kind.TYPE_NAME, name);
+    let _type = typed.push(Node(Kind.RETURN_TYPE, result, name.start, name.stop, name));
+    let body = typed.length();
+    let values = init.pairs(leaf(typed, Kind.REF, name), fields);
+    let _record = values.push(Node(Kind.RECORD, body, name.start, owner.stop, name));
+    let key = Token(name.tag, name.start, name.stop, labelled_group(if { storage -> owner.start; _ -> name.start }));
+    let _fn = values.push(Node(Kind.FUNCTION, first, owner.start, owner.stop, key));
+    if {
+        values.length() > doc.tree.limits.nodes -> Err(Diagnostic(DiagnosticCode.LIMIT_NODES, name.start, name.stop));
+        _ -> Ok(doc.with_nodes(values))
+    }.

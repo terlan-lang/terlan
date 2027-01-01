@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.PaymentValidationErrors.
 
-pub opaque type PaymentValidationErrors.
+pub opaque type PaymentValidationErrors {
+    impl {
+        @compiler.intrinsic
+        pub error(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: PaymentValidationErrors) error(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub payer(): Option[std.js.Dom.PayerErrors].
 
-@compiler.intrinsic
-pub (receiver: PaymentValidationErrors) payer(): Option[std.js.Dom.PayerErrors].
-
-@compiler.intrinsic
-pub (receiver: PaymentValidationErrors) shipping_address(): Option[std.js.Dom.AddressErrors].
+        @compiler.intrinsic
+        pub shipping_address(): Option[std.js.Dom.AddressErrors].
+    }
+}.

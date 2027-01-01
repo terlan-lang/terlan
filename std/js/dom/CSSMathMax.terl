@@ -17,12 +17,14 @@ module std.js.Dom.CSSMathMax.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMax)
  */
-pub opaque type CSSMathMax.
-
-/**
- * The CSSMathMax.values read-only property of the which contains one or more CSSNumericValue objects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMax/values)
- */
-@compiler.intrinsic
-pub (receiver: CSSMathMax) values(): std.js.Dom.CSSNumericArray.
+pub opaque type CSSMathMax {
+    impl {
+        /**
+         * The CSSMathMax.values read-only property of the which contains one or more CSSNumericValue objects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathMax/values)
+         */
+        @compiler.intrinsic
+        pub values(): std.js.Dom.CSSNumericArray.
+    }
+}.

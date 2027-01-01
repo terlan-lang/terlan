@@ -1,0 +1,181 @@
+import frontend.driver.Command.
+import frontend.fixtures.Library.{from_application}.
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Lowering.{begin_body}.
+import frontend.sql.Cardinality.{Cardinality}.
+import frontend.sql.Codec.{Codec}.
+import frontend.sql.Operation.{Operation}.
+import frontend.sql.Parameter.{Parameter}.
+import frontend.sql.Plan.{Plan, decode}.
+import frontend.sql.Query.{Column, Query}.
+import frontend.sql.Verifier.{Verifier, open}.
+import frontend.typing.CallTargets.{declaration_target}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.Json.
+import std.test.Fixture.{Stage, run as verify}.
+
+module frontend.sql.VerifierTest.
+
+type Application = Stage[Result[Package, Failure]].
+
+database(source: String): Application ->
+    let imports = "import std.collections.List. import std.core.{Error, Option, Result}. import std.db.Postgres.{Connection, Pool}. ";
+    from_application(imports + "module app.Main. " + source, "sql_verifier").
+
+reply(labels: Json, schema: Json): Json ->
+    Json.object().put("query_kind", "select").put("transaction_requirement", "autocommit_allowed")
+        .put("cardinality", "many_rows").put("projection_fields", labels).put("schema_projection", schema).
+
+output(name: String, kind: String, nullable: Bool): Json ->
+    let column = Json.object().put("userTypeSchema", "pg_catalog").put("userTypeName", kind).put("nullable", nullable);
+    Json.object().put("output_name", name).put("source_column", column).
+
+@test
+pub explicit_verifier_selection_never_comes_from_application_arguments(): Bool ->
+    when {
+        Some(checked) <- Command.parse(["--package", "--sql-schema", "snapshot.json", "--sql-verifier", "/tools/check", "src"]);
+        Some(run) <- Command.parse(["--run", "src", "--", "--sql-verifier", "/tools/check"])
+    } else { _ -> false };
+    checked.sql_schema == Some("snapshot.json") and checked.sql_verifier == Some("/tools/check")
+        and run.sql_verifier == None
+        and Command.parse(["--package", "--sql-schema", "snapshot", "src"]) == None
+        and Command.parse(["--package", "--sql-verifier", "relative", "src"]) == None
+        and Command.parse(["--package", "--sql-verifier", "/a", "--sql-verifier", "/b", "src"]) == None
+        and Command.parse(["--session", "--sql-verifier", "/a", "--std", "std", "src"]) == None.
+
+@test
+pub checked_query_installs_the_projection_and_driver_call_in_the_caller(): Bool ->
+    verify(optional_row(), (input) ->
+        let labels = Json.array().push("id").push("title");
+        let schema = Json.array().push(output("id", "int8", false)).push(output("title", "text", true));
+        let answer = reply(labels, schema).put("cardinality", "optional_one").to_string();
+        let checker = Verifier((_s: String) -> Ok(answer), schema = Some(Json.object()));
+        when {
+            Ok(linked) <- input;
+            Ok(package) <- checker.checked(linked);
+            source <- package.sources[0];
+            doc <- source.doc;
+            [last | _] <- doc.roots().reverse();
+            id <- declaration(doc, last);
+            Some(entries) <- source.definitions.get(doc.tree.nodes[id].anchor.symbol);
+            Some(target) <- declaration_target(entries, 0, id);
+            Ok(start) <- begin_body(package, target, None);
+            Ok(body) <- start.finish();
+            [_] <- body.callbacks
+        } else { _ -> false };
+        package.queries.size() == 1 and body.dependencies.length() >= 2).
+
+selection(): Application ->
+    let bind = "$" + "{";
+    let source = "struct Item { id: Int }. pub lookup(tx: Connection, key: Int): Result[List[Item], Error] -> "
+        + "tx.sql[Item] { SELECT id WHERE x = " + bind + "key} AND y = " + bind + "\"private\"} AND z = "
+        + bind + "true} AND f = " + bind + "1.25} AND k = " + bind + "key} }.";
+    database(source).
+
+@test
+pub provider_receives_types_in_slot_order_and_never_sees_values(): Bool ->
+    verify(selection(), (input) ->
+        when { Ok(package) <- input } else { _ -> false };
+        let verifier = Verifier((text: String) ->
+            when {
+                Ok(request) <- Json.parse(text);
+                Ok(sql) <- request.get[String]("sql");
+                Ok(params) <- request.get[Json]("parameters");
+                true <- sql == "SELECT id WHERE x = $1 AND y = $2 AND z = $3 AND f = $4 AND k = $5";
+                true <- params.to_string() == "[\"Int\",\"Binary\",\"Bool\",\"Float\",\"Int\"]" and not text.contains("private")
+            } else { _ -> Err("wrong request") };
+            Ok(reply(Json.array().push("id"), Json.null()).to_string()));
+        verifier.verify(package) == Ok(1)).
+
+impostor(): Application ->
+    let fake = "import std.core.{Error, Result}. module app.Main. struct Connection {id: Int}. "
+        + "pub remove(tx: Connection): Result[Int, Error] -> tx.sql[Int] { DELETE FROM posts }.";
+    from_application(fake, "sql_verifier").
+
+unsupported_parameter(): Application ->
+    let unsupported = "pub remove(tx: Connection, ids: List[Int]): Result[Int, Error] -> "
+        + "tx.sql[Int] { DELETE FROM posts WHERE id = " + "$" + "{ids} }.";
+    database(unsupported).
+
+rejected(input: Result[Package, Failure], reason: String): Bool ->
+    let verifier = Verifier((_s: String) -> Err("unexpected analysis"));
+    when {
+        Ok(package) <- input;
+        Err(issue) <- verifier.verify(package)
+    } else { _ -> false };
+    issue.contains(reason).
+
+@test
+pub unrelated_receivers_stop_before_analysis(): Bool ->
+    verify(impostor(), (input) -> rejected(input, "[sql.receiver]")).
+
+@test
+pub unbindable_values_stop_before_analysis(): Bool ->
+    verify(unsupported_parameter(), (input) -> rejected(input, "[sql.bind]")).
+
+@test
+pub provider_layout_tracks_labels_nullability_and_tuple_order(): Bool ->
+    let columns = [Column(Some("id"), Codec.INTEGER, false), Column(Some("title"), Codec.TEXT, true)];
+    let query = Query("select title, id", [], true, columns);
+    let labels = Json.array().push("title").push("id");
+    let types = Json.array().push(output("title", "text", true)).push(output("id", "int8", false));
+    let good = reply(labels, types).put("transaction_requirement", "active_transaction_required").to_string();
+    let tuple = query {columns: [Column(None, Codec.TEXT, true), Column(None, Codec.INTEGER, false)]};
+    decode(query, good, true) == Ok(Plan(Operation.SELECT, Cardinality.MANY, true, ["id", "title"]))
+        and decode(tuple, good, true) == Ok(Plan(Operation.SELECT, Cardinality.MANY, true, ["title", "id"]))
+        and decode(query {transaction: false}, good, true).is_err()
+        and decode(query, reply(labels, Json.null()).to_string(), true).is_err()
+        and decode(query, reply(Json.array().push("id").push("id"), types).to_string(), true).is_err()
+        and decode(query, reply(Json.array().push("name").push("id"), types).to_string(), true).is_err()
+        and decode(query {columns: [Column(Some("id"), Codec.BOOL, false), columns[1]]}, good, true).is_err()
+        and decode(query {columns: [columns[0], Column(Some("title"), Codec.TEXT, false)]}, good, true).is_err().
+
+optional_row(): Application ->
+    let source = "pub first(pool: Pool): Result[Option[{Int, Option[String]}], Error] -> "
+        + "pool.sql[{Int, Option[String]}] { SELECT id, title FROM posts LIMIT 1 }.";
+    database(source).
+
+@test
+pub result_wrapper_and_transaction_requirement_follow_the_provider(): Bool ->
+    verify(optional_row(), (input) ->
+        when { Ok(package) <- input } else { _ -> false };
+        let data = reply(Json.array().push("id").push("title"), Json.null());
+        let many = data.to_string();
+        let optional = data.put("cardinality", "optional_one").to_string();
+        let locked = data.put("transaction_requirement", "active_transaction_required").to_string();
+        Verifier((_s: String) -> Ok(optional)).verify(package) == Ok(1)
+            and Verifier((_s: String) -> Ok(many)).verify(package).is_err()
+            and Verifier((_s: String) -> Ok(locked)).verify(package).is_err()).
+
+deletion(): Application ->
+    let source = "pub remove(tx: Connection): Result[Int, Error] -> tx.sql[Int] { DELETE FROM posts }.";
+    database(source).
+
+@test
+pub unavailable_providers_and_corrupt_snapshots_stop_verification(): Bool ->
+    verify(deletion(), (input) ->
+        when { Ok(package) <- input } else { _ -> false };
+        when {
+            Ok(unavailable) <- open("/missing/terlan-sql-test-verifier", None)
+        } else { _ -> false };
+        let answer = reply(Json.null(), Json.null()).put("query_kind", "delete").put("cardinality", "affected_rows").to_string();
+        unavailable.verify(package).is_err() and open("/unused", Some("missing.snapshot")).is_err()
+            and Verifier((_s: String) -> Ok(answer)).verify(package) == Ok(1)).
+
+@test
+pub malformed_or_unsupported_plans_cannot_reach_the_driver(): Bool ->
+    let query = Query("select id", [Parameter.NUMBER], false, [Column(Some("id"), Codec.INTEGER, false)]);
+    let row = Json.array().push("id");
+    let schema = Json.object().put("relations", Json.array());
+    let snapshot = query.request(Some(schema));
+    let response = reply(row, Json.null());
+    snapshot.contains("\"Number\"") and snapshot.contains("\"schema\"")
+        and decode(query, "{}", false).is_err()
+        and decode(query, response.put("cardinality", "ambiguous").to_string(), false).is_err()
+        and decode(query, reply(row, Json.null()).put("query_kind", "transaction").to_string(), false).is_err()
+        and decode(query, reply(row, Json.null()).put("transaction_requirement", "vm_managed_control").to_string(), false).is_err()
+        and decode(query, reply(row, Json.array().push(output("id", "unknown", false))).to_string(), true).is_err().

@@ -1,11 +1,12 @@
 import frontend.linking.Declarations.{Slot, binder}.
+import frontend.linking.Owner.
 import frontend.lowering.LiteralDecoder.{decoded}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.JsonCalls.
-import frontend.typing.TransferTypes.
+import frontend.typing.RecordFields.
+import frontend.typing.TransferTypes.{Container, Declared, Wrapped, storage}.
 import frontend.typing.Unification.{tuple_parts}.
-import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, Owner, ValueType, arguments, declared_slot, provider, substitute}.
+import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, arguments, declared_slot, provider, substitute}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
@@ -86,15 +87,15 @@ nominal(context: Context, item: ValueType, owner: Owner): Option[Layout] ->
     let module_name = doc.children(source.declaration).fold[String]("", (base: String, part: Int) -> base + named(doc, part) + ".");
     let name = module_name + named(doc, node.first);
     let link = {origin, id};
-    let storage = TransferTypes.storage(context, owner);
     when {
         Some(data) <- context.union_data(owner);
         bindings <- arguments(context, item, owner, data.variables);
         Some(params) <- parameters(doc, data.variables, bindings, [])
     } else { _ -> None };
     let base = Layout {name, link, parameters: params, kind: StateKind.RECORD};
-    when { None <- storage } else {
-        Some(kind) -> Some(base {kind, fields: params});
+    when { Some(Declared) <- storage(context, owner, data, bindings) } else {
+        Some(Container(kind)) -> Some(base {kind, fields: params});
+        Some(Wrapped(field)) -> Some(base {kind: StateKind.VARIANT, fields: [field]});
         _ -> None
     };
     if {
@@ -123,18 +124,18 @@ inspect(context: Context, item: ValueType): Option[Layout] ->
         Provider.STRING -> Some(Layout {kind: StateKind.TEXT});
         Provider.BOOL -> Some(Layout {kind: StateKind.BOOL});
         Provider.UNIT -> Some(Layout {kind: StateKind.SYMBOL, symbol: "unit"});
-        _ -> case item.fixed {
+        _ -> case item.fixed() {
             Some(FixedArray(KnownWidth(width), element)) -> Some(Layout {kind: StateKind.ARRAY, width, fields: [element]});
             Some(_) -> None;
             None -> case item.owner {
                 Some(owner) -> nominal(context, item, owner);
-                None where not item.labels.is_empty() -> when {
-                    Some(parts) <- JsonCalls.fields(context, item)
+                None where not item.labels().is_empty() -> when {
+                    Some(parts) <- RecordFields.fields(context, item)
                 } else { _ -> None };
                 let labels = parts.map[String]((part: {String, ValueType}) -> let {label, _} = part; label);
                 let fields = parts.map[ValueType]((part: {String, ValueType}) -> let {_, field} = part; field);
                 Some(Layout {kind: StateKind.STRUCTURE, labels, fields});
-                None -> products(if { item.components.is_empty() -> tuple_parts(context, item); _ -> item.components }, [])
+                None -> products(if { item.components().is_empty() -> tuple_parts(context, item); _ -> item.components() }, [])
             }
         }
     }.

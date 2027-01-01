@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RegistrationOptions.
 
-pub opaque type RegistrationOptions.
-
-@compiler.intrinsic
-pub (receiver: RegistrationOptions) scope(): std.core.Option[std.js.String.JsString].
+pub opaque type RegistrationOptions {
+    impl {
+        @compiler.intrinsic
+        pub scope(): std.core.Option[std.js.String.JsString].
+    }
+}.

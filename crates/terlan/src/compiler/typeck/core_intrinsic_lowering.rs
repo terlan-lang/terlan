@@ -4,7 +4,6 @@ use super::*;
 mod effects;
 mod process_intrinsics;
 mod registry;
-mod return_types;
 
 #[cfg(test)]
 mod collection_test;
@@ -22,9 +21,7 @@ use process_intrinsics::{
     core_typed_message_expr_from_parts, core_typed_process_intrinsic_expr_from_parts,
 };
 pub(crate) use registry::core_primitive_intrinsic;
-use registry::core_runtime_capability;
 pub(crate) use registry::core_typed_receiver_intrinsic;
-use return_types::core_runtime_capability_return_type;
 
 /// Select local primitives and receiver intrinsics before ordinary calls.
 /// Qualified calls share argument lowering with remote functions.
@@ -45,10 +42,9 @@ pub(crate) fn core_intrinsic_is_pure(module: &str, function: &str, arity: usize)
         | ("std.vm.Message", "wrap" | "unwrap", 1)
         | (
             "std.vm.Process",
-            "entry" | "timer" | "resource_kind" | "exit_reason" | "request_id",
+            "entry" | "timer" | "exit_reason" | "request_id",
             1,
-        )
-        | ("std.vm.Process", "priority" | "normal" | "background", 0) => true,
+        ) => true,
         _ => core_primitive_intrinsic(module, function, arity)
             .is_some_and(|op| effects::primitive_effect(&op) == effects::PrimitiveEffect::Pure),
     }
@@ -143,72 +139,12 @@ pub(super) fn core_remote_intrinsic_or_args(
         "std.vm.Message" => {
             core_typed_message_expr_from_parts(module, function, types, args.clone())
         }
-        _ if args.is_empty() => core_typed_collection_intrinsic_expr_from_parts(
-            module,
-            function,
-            types,
-            Vec::new(),
-            span,
-        ),
         _ => None,
     };
     match typed {
         Some(call) => Ok(call),
         None => intrinsic_or_args(module, function, args, span),
     }
-}
-
-/// Lowers explicitly typed collection constructors without erasing their
-/// concrete element type from CoreIR.
-fn core_typed_collection_intrinsic_expr_from_parts(
-    module: &str,
-    function: &str,
-    type_args: &[crate::terlan_syntax::SyntaxTypeOutput],
-    args: Vec<CoreExpr>,
-    span: Span,
-) -> Option<CoreExpr> {
-    if function != "new" || !args.is_empty() {
-        return None;
-    }
-    let parameters = type_args
-        .iter()
-        .map(|argument| core_type_from_text(&argument.text))
-        .collect::<Option<Vec<_>>>()?;
-    let (intrinsic, return_type) = match (module, parameters.as_slice()) {
-        ("std.collections.List", [element]) => (
-            CorePrimitiveIntrinsic::ListNew,
-            CoreType::List(Box::new(element.clone())),
-        ),
-        ("std.collections.Map", [_, _]) => (
-            CorePrimitiveIntrinsic::MapNew,
-            CoreType::Apply {
-                constructor: "Map".into(),
-                args: parameters,
-            },
-        ),
-        ("std.core.Object", [element]) => (
-            CorePrimitiveIntrinsic::MapNew,
-            CoreType::Apply {
-                constructor: "Map".into(),
-                args: vec![CoreType::String, element.clone()],
-            },
-        ),
-        ("std.collections.Set", [_]) => (
-            CorePrimitiveIntrinsic::SetNew,
-            CoreType::Apply {
-                constructor: "Set".into(),
-                args: parameters,
-            },
-        ),
-        _ => return None,
-    };
-    Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
-        id: CoreIntrinsicId::Primitive(intrinsic),
-        args,
-        return_type,
-        effects: core_pure_effect_set(),
-        span,
-    }))
 }
 
 /// Lowers explicit memory introspection while retaining its concrete value type.
@@ -501,28 +437,7 @@ fn intrinsic_or_args(
         return Ok(core_primitive_expr(intrinsic, args, span));
     }
 
-    core_runtime_intrinsic_or_args(module, function, args, span)
-}
-
-/// Qualified calls and checked receivers share the same capability, result
-/// type and effects. A receiver's primitive dispatch is already decided.
-pub(super) fn core_runtime_intrinsic_or_args(
-    module: &str,
-    function: &str,
-    args: Vec<CoreExpr>,
-    span: Span,
-) -> Result<CoreExpr, Vec<CoreExpr>> {
-    let Some(capability) = core_runtime_capability(module, function, args.len()) else {
-        return Err(args);
-    };
-    let return_type = core_runtime_capability_return_type(&capability);
-    Ok(CoreExpr::Intrinsic(CoreIntrinsicCall {
-        id: CoreIntrinsicId::Runtime(capability),
-        args,
-        return_type,
-        effects: core_io_effect_set(),
-        span,
-    }))
+    Err(args)
 }
 
 /// Effects are determined by intrinsic identity for both qualified and receiver calls.
@@ -643,9 +558,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         },
         CorePrimitiveIntrinsic::ListNew
         | CorePrimitiveIntrinsic::ListConcat
-        | CorePrimitiveIntrinsic::ListSubtract
-        | CorePrimitiveIntrinsic::ListPush
-        | CorePrimitiveIntrinsic::ListClear => CoreType::List(Box::new(CoreType::Deferred)),
+        | CorePrimitiveIntrinsic::ListPush => CoreType::List(Box::new(CoreType::Deferred)),
         CorePrimitiveIntrinsic::ListIsEmpty => CoreType::Bool,
         CorePrimitiveIntrinsic::ListLength => CoreType::Int,
         CorePrimitiveIntrinsic::ListGet => CoreType::Deferred,
@@ -664,8 +577,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::MapNew
         | CorePrimitiveIntrinsic::MapFromEntries
         | CorePrimitiveIntrinsic::MapPut
-        | CorePrimitiveIntrinsic::MapRemove
-        | CorePrimitiveIntrinsic::MapClear => CoreType::Apply {
+        | CorePrimitiveIntrinsic::MapRemove => CoreType::Apply {
             constructor: "Map".into(),
             args: vec![CoreType::Deferred, CoreType::Deferred],
         },
@@ -697,8 +609,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::SetNew
         | CorePrimitiveIntrinsic::SetFromList
         | CorePrimitiveIntrinsic::SetAdd
-        | CorePrimitiveIntrinsic::SetRemove
-        | CorePrimitiveIntrinsic::SetClear => CoreType::Apply {
+        | CorePrimitiveIntrinsic::SetRemove => CoreType::Apply {
             constructor: "Set".to_string(),
             args: vec![CoreType::Deferred],
         },
@@ -728,16 +639,11 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         | CorePrimitiveIntrinsic::VmProcessSendInt
         | CorePrimitiveIntrinsic::VmProcessSendString
         | CorePrimitiveIntrinsic::VmProcessSendBytes
-        | CorePrimitiveIntrinsic::VmProcessSendBinary
-        | CorePrimitiveIntrinsic::VmProcessSendAtom
         | CorePrimitiveIntrinsic::VmProcessSleep
-        | CorePrimitiveIntrinsic::VmProcessFail
-        | CorePrimitiveIntrinsic::VmProcessSchedule => CoreType::unit(),
+        | CorePrimitiveIntrinsic::VmProcessFail => CoreType::unit(),
         CorePrimitiveIntrinsic::VmProcessReceiveInt => CoreType::Int,
         CorePrimitiveIntrinsic::VmProcessReceiveString => CoreType::String,
         CorePrimitiveIntrinsic::VmProcessReceiveBytes => CoreType::Named("Bytes".to_string()),
-        CorePrimitiveIntrinsic::VmProcessReceiveBinary => CoreType::Binary,
-        CorePrimitiveIntrinsic::VmProcessReceiveAtom => CoreType::Atom,
         CorePrimitiveIntrinsic::VmBytesFromUtf8
         | CorePrimitiveIntrinsic::VmBytesFromList
         | CorePrimitiveIntrinsic::VmBytesConcat
@@ -820,24 +726,5 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::VmTcpClose | CorePrimitiveIntrinsic::VmTcpCloseListener => {
             CoreType::unit()
         }
-        CorePrimitiveIntrinsic::VmPortOpen => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("std.vm.Port.Port".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
-        },
-        CorePrimitiveIntrinsic::VmPortWrite => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![CoreType::unit(), CoreType::Named("Error".to_string())],
-        },
-        CorePrimitiveIntrinsic::VmPortRead => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Bytes".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
-        },
-        CorePrimitiveIntrinsic::VmPortClose => CoreType::unit(),
     }
 }

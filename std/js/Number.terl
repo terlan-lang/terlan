@@ -16,7 +16,31 @@ module std.js.Number.
  * Transformation: preserves JavaScript number identity at the Terlan type
  * level while keeping portable numeric conversions explicit.
  */
-pub opaque type JsNumber.
+pub opaque type JsNumber {
+    impl {
+        /**
+         * Converts a JavaScript-native `JsNumber` into a portable Terlan `Float`.
+         *
+         * Input: one `JsNumber`.
+         * Output: one portable `Float`.
+         * Transformation: asks the JavaScript target backend to produce a portable
+         * float value from the target-native wrapper.
+         */
+        @compiler.intrinsic
+        pub to_float(): Float.
+
+        /**
+         * Returns the portable string representation of a `JsNumber`.
+         *
+         * Input: one `JsNumber`.
+         * Output: one portable UTF-8 `String`.
+         * Transformation: asks the JavaScript target backend to stringify the
+         * target-native number according to JavaScript number semantics.
+         */
+        @compiler.intrinsic
+        pub to_string(): String.
+    }
+}.
 
 /**
  * Converts a portable Terlan `Float` into a JavaScript-native `JsNumber`.
@@ -28,25 +52,3 @@ pub opaque type JsNumber.
  */
 @compiler.intrinsic
 pub from_float(value: Float): JsNumber.
-
-/**
- * Converts a JavaScript-native `JsNumber` into a portable Terlan `Float`.
- *
- * Input: one `JsNumber`.
- * Output: one portable `Float`.
- * Transformation: asks the JavaScript target backend to produce a portable
- * float value from the target-native wrapper.
- */
-@compiler.intrinsic
-pub (value: JsNumber) to_float(): Float.
-
-/**
- * Returns the portable string representation of a `JsNumber`.
- *
- * Input: one `JsNumber`.
- * Output: one portable UTF-8 `String`.
- * Transformation: asks the JavaScript target backend to stringify the
- * target-native number according to JavaScript number semantics.
- */
-@compiler.intrinsic
-pub (value: JsNumber) to_string(): String.

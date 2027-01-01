@@ -1,6 +1,7 @@
 import frontend.analysis.Suite.{Entry}.
 import frontend.annotations.Annotation.{Annotation}.
 import frontend.linking.Package.{Package}.
+import frontend.packages.ServiceSettings.
 import frontend.syntax.Document.{Document}.
 import frontend.typing.Calls.{Table}.
 import frontend.typing.Resolution.{Resolution}.
@@ -129,6 +130,22 @@ report(stream: Bool, package: Package, listing: Bool, id: Int, dependencies: Int
                 lex_ns + doc.lex_ns, index_ns + doc.index_ns, parse_ns + doc.parse_ns, elapsed)
     }.
 
-pub describe(package: Package, listing: Bool, pending: Bool, profile: Bool, elapsed: Int): Unit ->
+pub describe(package: Package, listing: Bool, pending: Bool, profile: Bool, elapsed: Int, service: ServiceSettings): Unit ->
+    let _request = case service.max_request_bytes {
+        Some(size) -> report_line(profile, "serve.max_request_bytes=${size}");
+        None -> Unit
+    };
+    let _body = case service.max_body_bytes {
+        Some(size) -> report_line(profile, "serve.max_body_bytes=${size}");
+        None -> Unit
+    };
+    let _health = case service.health {
+        Some(check) ->
+            let path = check.path;
+            let interval = check.interval_secs;
+            let timeout = check.timeout_secs;
+            report_line(profile, "deploy.health path=${path} interval_secs=${interval} timeout_secs=${timeout}");
+        None -> Unit
+    };
     let _sites = if { pending -> report_pending(profile, package, 0); _ -> Unit };
     report(profile, package, listing, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, elapsed).

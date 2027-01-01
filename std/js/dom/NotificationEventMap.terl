@@ -14,16 +14,18 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.NotificationEventMap.
 
-pub opaque type NotificationEventMap.
+pub opaque type NotificationEventMap {
+    impl {
+        @compiler.intrinsic
+        pub click(): Event.
 
-@compiler.intrinsic
-pub (receiver: NotificationEventMap) click(): Event.
+        @compiler.intrinsic
+        pub close(): Event.
 
-@compiler.intrinsic
-pub (receiver: NotificationEventMap) close(): Event.
+        @compiler.intrinsic
+        pub error(): Event.
 
-@compiler.intrinsic
-pub (receiver: NotificationEventMap) error(): Event.
-
-@compiler.intrinsic
-pub (receiver: NotificationEventMap) show(): Event.
+        @compiler.intrinsic
+        pub show(): Event.
+    }
+}.

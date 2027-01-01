@@ -1,0 +1,46 @@
+import std.core.String.
+
+/**
+ * HTTP field names are ASCII tokens. Cookie names exclude dollar signs
+ * and use the cookie codec's separate length limit.
+ */
+module std.http.HeaderSyntax.
+
+pub name(text: String): Bool ->
+    text != "" and text.byte_size() <= 32_768 and token(text, 0, false).
+
+pub cookie_name(text: String): Bool ->
+    text != "" and text.byte_size() <= 65_535 and token(text, 0, true).
+
+token(text: String, index: Int, cookie: Bool): Bool ->
+    when { true <- index < text.byte_size() } else { _ -> true };
+    let byte = text.utf8_byte_at(index);
+    if {
+        byte < 33 or byte > 126 or (cookie and byte == 36) -> false;
+        byte >= 65 and byte <= 90 -> token(text, index + 1, cookie);
+        byte >= 97 and byte <= 122 -> token(text, index + 1, cookie);
+        "()<>@,;:\\\"/[]?={}".contains(text.utf8_slice(index, 1)) -> false;
+        _ -> token(text, index + 1, cookie)
+    }.
+
+type Field: Int =
+    TEXT = 1          // An HTTP field value, including horizontal tabs.
+    | ATTRIBUTE = 2   // A cookie path or optional attribute.
+    | VALUE = 3.      // A cookie value without quotes or separators.
+
+pub value(text: String): Bool -> valid(text, 0, Field.TEXT).
+
+pub cookie_value(text: String): Bool -> valid(text, 0, Field.VALUE).
+
+pub attribute(text: String): Bool -> valid(text, 0, Field.ATTRIBUTE).
+
+valid(text: String, index: Int, field: Field): Bool ->
+    when { true <- index < text.byte_size() } else { _ -> true };
+    let byte = text.utf8_byte_at(index);
+    let allowed = if {
+        field == Field.TEXT -> byte == 9 or (byte >= 32 and byte != 127);
+        byte < 32 or byte == 127 or byte == 59 -> false;
+        field == Field.VALUE -> byte != 32 and byte != 34 and byte != 44 and byte != 92;
+        _ -> true
+    };
+    if { allowed -> valid(text, index + 1, field); _ -> false }.

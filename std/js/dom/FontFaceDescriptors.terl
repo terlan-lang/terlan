@@ -15,28 +15,30 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.FontFaceDescriptors.
 
-pub opaque type FontFaceDescriptors.
+pub opaque type FontFaceDescriptors {
+    impl {
+        @compiler.intrinsic
+        pub ascent_override(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) ascent_override(): Option[JsString].
+        @compiler.intrinsic
+        pub descent_override(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) descent_override(): Option[JsString].
+        @compiler.intrinsic
+        pub feature_settings(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) feature_settings(): Option[JsString].
+        @compiler.intrinsic
+        pub line_gap_override(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) line_gap_override(): Option[JsString].
+        @compiler.intrinsic
+        pub stretch(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) stretch(): Option[JsString].
+        @compiler.intrinsic
+        pub style(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) style(): Option[JsString].
+        @compiler.intrinsic
+        pub unicode_range(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) unicode_range(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: FontFaceDescriptors) weight(): Option[JsString].
+        @compiler.intrinsic
+        pub weight(): Option[JsString].
+    }
+}.

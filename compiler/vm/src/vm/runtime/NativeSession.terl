@@ -1,0 +1,62 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import vm.executable.NativeImport.{NativeResult}.
+import vm.image.NativeCodec.
+import vm.runtime.NativeRegistry.{Admitted, NativeRegistry, admit, fuel, invoke, result_tags, retire}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, NativeTransport}.
+
+/**
+ * Host call sites refer to immutable, image-local binding literals.
+ * Only the launcher supplies the grants. Cache admitted declarations
+ * for this launch, never channels or handles from another execution.
+ */
+module vm.runtime.NativeSession.
+
+pub struct NativeSession {
+    #launch: Launch,
+    #bindings: Map[Bytes, Admitted] = Map[Bytes, Admitted](),
+    #registry: NativeRegistry,
+
+    impl {
+        /** A pending exchange returns to the scheduler without blocking another actor. */
+        pub step(actor: Int, task: Int, site: Bytes, args: List[RuntimeValue])
+            : Result[Exchange, TrapCode] ->
+            when { Some({bindings, checked}) <- resolve(site) } else { _ -> Err(TrapCode.NATIVE_ACCESS) };
+            case #registry.invoke(actor, task, checked, args) {
+                Err(code) -> Err(code);
+                Ok(event) ->
+                    let next = NativeSession {#launch, #bindings: bindings, #registry: event.registry};
+                    Ok(Exchange(next, event.value, event.fuel(), event.bytes, event.slots, checked.result_tags()))
+            }.
+
+        /** Cancel one actor or close all workers on launch termination. */
+        pub close(actor: Option[Int]): NativeSession ->
+            NativeSession {#launch, #bindings, #registry: #registry.retire(actor)}.
+
+        pub constructor(launch: Launch, transport: Option[NativeTransport] = None) ->
+            NativeSession {#launch: launch, #registry: NativeRegistry(transport)}.
+
+        resolve(site: Bytes): Option[{Map[Bytes, Admitted], Admitted}] ->
+            let bindings = #bindings;
+            when { None <- bindings.get(site) } else { Some(found) -> Some({bindings, found}) };
+            when {
+                Some(call) <- NativeCodec.open_literal(site);
+                Some(checked) <- admit(#launch, call)
+            } else { _ -> None };
+            let _cache = bindings.put(site, checked);
+            Some({bindings, checked}).
+    }
+}.
+
+pub struct Exchange {
+    session: NativeSession,
+    value: Option[RuntimeValue],
+    fuel: Int,
+    bytes: Int,
+    slots: Int,
+    result: Option[NativeResult],
+}.

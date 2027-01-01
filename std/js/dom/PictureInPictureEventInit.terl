@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PictureInPictureEventInit.
 
-pub opaque type PictureInPictureEventInit.
-
-@compiler.intrinsic
-pub (receiver: PictureInPictureEventInit) picture_in_picture_window(): std.js.Dom.PictureInPictureWindow.
+pub opaque type PictureInPictureEventInit {
+    impl {
+        @compiler.intrinsic
+        pub picture_in_picture_window(): std.js.Dom.PictureInPictureWindow.
+    }
+}.

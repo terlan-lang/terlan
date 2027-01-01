@@ -1,0 +1,15 @@
+import std.receivers.Values.
+
+module std.receivers.Scalar.
+
+struct Box {
+    value: Int,
+
+    impl {
+        min(other: Int): Int -> value.
+    }
+}.
+
+pub first(left: Int, right: Int): Int ->
+    let value = Values.first(left, right);
+    value.min(right).

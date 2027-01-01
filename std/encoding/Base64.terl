@@ -80,12 +80,36 @@ pub encode_url_unpadded_bytes(bytes: Bytes): String ->
 pub decode_url_bytes(text: String): Result[Bytes, Base64Error] ->
     Alphabet.URL_SAFE.decode_payload(text).
 
+// A whole number of quartets. Keep the per-digit builders bounded even
+// for multi-megabyte native payloads, without padding intermediate blocks.
+const BlockDigits: Int = 32768.
+
 (alphabet: Alphabet) encode_payload(bytes: Bytes, padded: Bool): String ->
     let digits = if {
         alphabet == Alphabet.STANDARD -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         _ -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     };
-    write_digits(bytes, 0, bytes.length() * 8, digits, padded, []).
+    write_blocks(bytes, 0, bytes.length() * 8, digits, padded, []).
+
+write_blocks(
+    bytes: Bytes,
+    bit: Int,
+    remaining: Int,
+    digits: String,
+    padded: Bool,
+    blocks: List[String],
+): String ->
+    let size = BlockDigits * 6;
+    if {
+        remaining <= size ->
+            let tail = write_digits(bytes, bit, remaining, digits, padded, []);
+            when { false <- blocks.is_empty() } else { tail };
+            let _last = blocks.push(tail);
+            String.concat(blocks);
+        _ ->
+            let _block = blocks.push(write_digits(bytes, bit, size, digits, false, []));
+            write_blocks(bytes, bit + size, remaining - size, digits, padded, blocks)
+    }.
 
 write_digits(
     bytes: Bytes,
@@ -97,6 +121,14 @@ write_digits(
 ): String ->
     if {
         remaining == 0 -> String.concat(parts);
+        // Emit each complete quartet in one step. The short tail below
+        // handles the last one or two source bytes and their padding.
+        remaining >= 24 ->
+            let word = bytes.read_uint_be(bit, 24);
+            let first = digits.utf8_slice(word >> 18, 1) + digits.utf8_slice((word >> 12) & 63, 1);
+            let last = digits.utf8_slice((word >> 6) & 63, 1) + digits.utf8_slice(word & 63, 1);
+            let _quartet = parts.push(first + last);
+            write_digits(bytes, bit + 24, remaining - 24, digits, padded, parts);
         remaining >= 6 ->
             let index = bytes.read_uint_be(bit, 6);
             let _digit = parts.push(digits.utf8_slice(index, 1));
@@ -134,7 +166,21 @@ invalid(offset: Int, message: String): Result[Bytes, Base64Error] ->
                 text.utf8_byte_at(size - 2) == 61 -> size - 2;
                 _ -> size - 1
             };
-            alphabet.read_digits(text, 0, end, 0, 0, [])
+            alphabet.read_blocks(text, 0, end)
+    }.
+
+// Split on quartet boundaries, retaining absolute offsets and the first
+// decoding error. Balanced joins avoid copying a growing prefix each time.
+(alphabet: Alphabet) read_blocks(text: String, start: Int, end: Int): Result[Bytes, Base64Error] ->
+    if {
+        end - start <= BlockDigits -> alphabet.read_digits(text, start, end, 0, 0, []);
+        _ ->
+            let middle = start + ((end - start) div 8) * 4;
+            when {
+                Ok(left) <- alphabet.read_blocks(text, start, middle);
+                Ok(right) <- alphabet.read_blocks(text, middle, end)
+            } else { Err(issue) -> Err(issue) };
+            Ok(left.concat(right))
     }.
 
 /**

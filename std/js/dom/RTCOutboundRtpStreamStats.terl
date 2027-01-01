@@ -16,82 +16,84 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCOutboundRtpStreamStats.
 
-pub opaque type RTCOutboundRtpStreamStats.
+pub opaque type RTCOutboundRtpStreamStats {
+    impl {
+        @compiler.intrinsic
+        pub active(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) active(): Option[Bool].
+        @compiler.intrinsic
+        pub fir_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) fir_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) frame_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frame_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) frame_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_encoded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) frames_encoded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_per_second(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) frames_per_second(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frames_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) frames_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub header_bytes_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) header_bytes_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub huge_frames_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) huge_frames_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub key_frames_encoded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) key_frames_encoded(): Option[JsNumber].
+        @compiler.intrinsic
+        pub media_source_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) media_source_id(): Option[JsString].
+        @compiler.intrinsic
+        pub mid(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) mid(): Option[JsString].
+        @compiler.intrinsic
+        pub nack_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) nack_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub pli_count(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) pli_count(): Option[JsNumber].
+        @compiler.intrinsic
+        pub qp_sum(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) qp_sum(): Option[JsNumber].
+        @compiler.intrinsic
+        pub quality_limitation_resolution_changes(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) quality_limitation_resolution_changes(): Option[JsNumber].
+        @compiler.intrinsic
+        pub remote_id(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) remote_id(): Option[JsString].
+        @compiler.intrinsic
+        pub retransmitted_bytes_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) retransmitted_bytes_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub retransmitted_packets_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) retransmitted_packets_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub rid(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) rid(): Option[JsString].
+        @compiler.intrinsic
+        pub rtx_ssrc(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) rtx_ssrc(): Option[JsNumber].
+        @compiler.intrinsic
+        pub scalability_mode(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) scalability_mode(): Option[JsString].
+        @compiler.intrinsic
+        pub target_bitrate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) target_bitrate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_encode_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) total_encode_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_encoded_bytes_target(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) total_encoded_bytes_target(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCOutboundRtpStreamStats) total_packet_send_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_packet_send_delay(): Option[JsNumber].
+    }
+}.

@@ -1,0 +1,56 @@
+import std.core.Result.{Err, Ok}.
+import std.core.{Task, Unit}.
+import std.vm.Process.{ActorMessage, PeerDown, Resource, ResourceKind}.
+import std.vm.{Message, Process}.
+
+module actors.Resources.
+
+struct Ticket implements ActorMessage {lease: Resource[String]}.
+
+ticket_kind(tag: Int): ResourceKind[Ticket] -> Process.resource_kind(tag).
+
+@test
+pub owner_survives_a_helper_return_and_task_handoff(): Bool ->
+    let lease = ticket_kind(7).acquire();
+    let result = Task.spawn(() -> lease.release());
+    result.result() == Ok(true) and not lease.release().
+
+@test
+pub release_consumes_one_registration_across_all_copies(): Bool ->
+    let kind = Process.resource_kind[String](7);
+    let a = kind.acquire();
+    let copy = a;
+    let b = kind.acquire();
+    _ <- Process.yield_now();
+    when { true <- copy.release() } else { _ -> false };
+    let c = kind.acquire();
+    a != b and a != c and not a.release() and b.release() and c.release() and not c.release().
+
+pub spawn_9566(): Unit ->
+    let caller = Process.receive[Process[Ticket]]().unwrap();
+    let lease = Process.resource_kind[String](7).acquire();
+    _ <- caller.send(Message.wrap[Ticket](Ticket(lease)));
+    let _parked = Process.receive[Process[Ticket]]();
+    Unit.
+
+@test
+pub cancelling_an_owner_leaves_foreign_registrations_untouched(): Bool ->
+    let local = Process.resource_kind[String](7).acquire();
+    let child = Process.entry[Process[Ticket]](9566).spawn();
+    let watch = child.monitor();
+    _ <- child.send(Message.wrap[Process[Ticket]](Process.current[Ticket]()));
+    let ticket = Process.receive[Ticket]().unwrap();
+    when { false <- ticket.lease.release() } else { _ -> false };
+    _ <- child.cancel();
+    case watch.receive_reply[Int](32, (_n: Int) -> true) {
+        Err(PeerDown) -> not ticket.lease.release() and local.release();
+        _ -> false
+    }.
+
+@test
+pub releasing_an_address_cannot_consume_a_resource(): Bool ->
+    let address = Process.alias[ResourceKind[String]]();
+    let kind = Process.resource_kind[String](7);
+    let lease = kind.acquire();
+    kind != Process.resource_kind[String](8)
+        and address.revoke() and lease.release() and not address.revoke() and not lease.release().

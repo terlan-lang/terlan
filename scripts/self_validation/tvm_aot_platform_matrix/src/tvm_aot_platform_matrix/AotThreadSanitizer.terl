@@ -1,4 +1,5 @@
-import release_reports.ReportContract.
+import release_reports.PlatformMatrix.{hosted, official_repository}.
+import release_reports.{AotSanitizer, ReportContract}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
@@ -8,7 +9,7 @@ import std.io.Directory.{create_all}.
 import std.io.File.{write_text}.
 import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Platform, Process}.
-import tvm_aot_platform_matrix.Core.{json_int, json_string, official_repository, provenance, provenance_input}.
+import tvm_aot_platform_matrix.Core.{ProvenanceInput, json_int, json_string, provenance, provenance_input}.
 
 /**
  * Runs and validates the Rust-instrumented AOT ThreadSanitizer lane.
@@ -17,12 +18,6 @@ module tvm_aot_platform_matrix.AotThreadSanitizer.
 
 schema(): String ->
     ReportContract.aot_sanitizer().
-
-toolchain(): String -> "nightly-2026-07-16".
-
-pub target(): String -> "x86_64-unknown-linux-gnu".
-
-test_filter(): String -> "runtime::vm::pure_native".
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_thread_sanitizer]: ", message));
@@ -75,7 +70,7 @@ toolchain_is_installed(lines: List[String]): Bool ->
     case lines {
         [] -> false;
         [line | rest] ->
-            String.starts_with(line, String.append(toolchain(), "-"))
+            String.starts_with(line, String.append(AotSanitizer.Toolchain, "-"))
                 or toolchain_is_installed(rest)
     }.
 
@@ -85,58 +80,12 @@ local_ci_required(): Bool ->
         None -> false
     }.
 
-report_fields_valid(value: Json): Bool ->
-    when {
-        Some(report_schema) <- json_string(value, "schema");
-        Some(decision) <- json_string(value, "decision");
-        Some(host) <- json_string(value, "host");
-        Some(instrumented_target) <- json_string(value, "instrumented_target");
-        Some(instrumentation) <- json_string(value, "instrumentation");
-        Some(sanitizer) <- json_string(value, "sanitizer");
-        Some(filter) <- json_string(value, "test_filter");
-        Some(report_toolchain) <- json_string(value, "toolchain");
-        Some(revision) <- json_string(value, "source_revision");
-        Some(rustc) <- json_string(value, "rustc")
-    } else {
-        _ -> false
-    };
-    if {
-        report_schema != schema() -> false;
-        decision != "pass" -> false;
-        host != "linux-x86_64" -> false;
-        instrumented_target != target() -> false;
-        instrumentation != "rustflags-build-std" -> false;
-        sanitizer != "thread" -> false;
-        filter != test_filter() -> false;
-        report_toolchain != toolchain() -> false;
-        String.length(revision) != 40 -> false;
-        _ -> String.contains(rustc, "rustc ")
-    }.
-
-ci_fields_valid(value: Json): Bool ->
-    when {
-        Some(revision) <- json_string(value, "source_revision");
-        Some(environment) <- json_string(value, "execution_environment");
-        Some(repository) <- json_string(value, "repository");
-        Some(commit) <- json_string(value, "commit_sha");
-        Some(_run_id) <- json_int(value, "run_id");
-        Some(_run_attempt) <- json_int(value, "run_attempt")
-    } else {
-        _ -> false
-    };
-    if {
-        environment != "github-actions" -> false;
-        repository != official_repository() -> false;
-        commit != revision -> false;
-        _ -> true
-    }.
-
 pub validate_report(value: Json, require_ci: Bool): Bool ->
-    report_fields_valid(value)
-        and if {
-            require_ci -> ci_fields_valid(value);
-            _ -> true
-        }.
+    when {
+        true <- AotSanitizer.valid(value);
+        Some(revision) <- json_string(value, "source_revision")
+    } else { _ -> false };
+    not require_ci or hosted(value, revision).
 
 attach_provenance(mut report: Json, evidence: Json): Option[Json] ->
     case json_string(evidence, "execution_environment") {
@@ -168,11 +117,11 @@ base_report(revision: String, rustc: String): Json ->
         .put("schema", Json.string(schema()))
         .put("decision", Json.string("pass"))
         .put("host", Json.string("linux-x86_64"))
-        .put("instrumented_target", Json.string(target()))
+        .put("instrumented_target", Json.string(AotSanitizer.Target))
         .put("instrumentation", Json.string("rustflags-build-std"))
         .put("sanitizer", Json.string("thread"))
-        .put("test_filter", Json.string(test_filter()))
-        .put("toolchain", Json.string(toolchain()))
+        .put("test_filter", Json.string(AotSanitizer.Filter))
+        .put("toolchain", Json.string(AotSanitizer.Toolchain))
         .put("source_revision", Json.string(revision))
         .put("rustc", Json.string(rustc)).
 
@@ -275,11 +224,11 @@ finish_report(root: String, revision: String, rustc: String): Bool ->
     if {
         not validate_report(value, local_ci_required()) -> failure("generated report is invalid");
         not write_report(root, value) -> false;
-        _ -> let _printed = println(String.append("TVM AOT ThreadSanitizer passed: ", target()));
+        _ -> let _printed = println(String.append("TVM AOT ThreadSanitizer passed: ", AotSanitizer.Target));
         true
     }.
 
-current_provenance_input(): tvm_aot_platform_matrix.Core.ProvenanceInput ->
+current_provenance_input(): ProvenanceInput ->
     let actions = local_ci_required();
     let repository = environment_or_empty("GITHUB_REPOSITORY");
     let workflow_ref = environment_or_empty("GITHUB_WORKFLOW_REF");
@@ -295,7 +244,7 @@ environment_or_empty(name: String): String ->
     }.
 
 after_revision(root: String, revision: String): Bool ->
-    case command_output(root, "rustc", [String.append("+", toolchain()), "--version", "--verbose"]) {
+    case command_output(root, "rustc", [String.append("+", AotSanitizer.Toolchain), "--version", "--verbose"]) {
         Some(rustc) -> finish_report(root, revision, rustc);
         None -> false
     }.
@@ -325,7 +274,7 @@ after_test_command(root: String, output: Option[Output]): Bool ->
     }.
 
 run_tests(root: String): Bool ->
-    let selected_filter = test_filter();
+    let selected_filter = AotSanitizer.Filter;
     let flags = rustflags();
     let rustflags_entry = Process.environment_entry("RUSTFLAGS", flags);
     let tsan_entry = Process.environment_entry("TSAN_OPTIONS", "halt_on_error=1");
@@ -347,7 +296,7 @@ run_tests(root: String): Bool ->
 
 after_toolchains(root: String, installed: String): Bool ->
     if {
-        not toolchain_is_installed(String.split(installed, "\n")) -> failure(String.append("required Rust toolchain is missing: ", toolchain()));
+        not toolchain_is_installed(String.split(installed, "\n")) -> failure(String.append("required Rust toolchain is missing: ", AotSanitizer.Toolchain));
         _ -> run_tests(root)
     }.
 

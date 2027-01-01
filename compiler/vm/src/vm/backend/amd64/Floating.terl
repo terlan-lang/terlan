@@ -69,6 +69,10 @@ pub finite(out: Assembler): Assembler ->
 comparison(out: Assembler, condition: Int): Assembler ->
     out.emit([0x66, 0x0f, 0x2e, 0xc1, 0x0f, condition, 0xc0, 0x0f, 0xb6, 0xc0]).
 
+pub integer_equals_float(out: Assembler): Assembler ->
+    let integer = out.emit([0xf2, 0x48, 0x0f, 0x2a, 0xc0]);
+    comparison(integer.emit([0x66, 0x48, 0x0f, 0x6e, 0xc9]), 0x94).
+
 pub binary(out: Assembler, op: Operator, lhs: Provider, rhs: Provider): Option[Assembler] ->
     when { Some(values) <- operands(out, lhs, rhs) } else { _ -> None };
     case op {

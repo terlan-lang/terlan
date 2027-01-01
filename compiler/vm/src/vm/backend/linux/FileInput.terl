@@ -5,7 +5,7 @@ import vm.backend.amd64.{Buffers, Storage, Utf8, Value}.
 import vm.backend.linux.{FileReply, PathBuffer, ReadSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileRecord, FileScalar}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.TestKind.{TestKind}.
 
 /**
@@ -16,6 +16,13 @@ module vm.backend.linux.FileInput.
 
 pub save_path(out: Assembler): Assembler ->
     Value.push(Buffers.require_kind(out, BufferKind.TEXT)).
+
+pub save_argument(out: Assembler, op: Primitive): Assembler ->
+    if {
+        op == Primitive.DIGEST_BENEATH -> save_path(out);
+        Primitive.scans_file(op) -> Value.push(out.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73}));
+        _ -> Value.push(Buffers.require_kind(out, BufferKind.RAW))
+    }.
 
 pub exists(out: Assembler): Assembler ->
     let stat = ReadSyscall.request(PathBuffer.reserve(save_path(out)), false);
@@ -45,15 +52,42 @@ times(out: Assembler, owner: {Int, Int}, overflow: {Int, Int}): Option[Assembler
     let first = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0x31, 0xd2]), 0);
     Some(Storage.restore(Storage.initialize(first.emit([0x4c, 0x89, 0xc8]), 1))).
 
-digest(out: Assembler, owner: {Int, Int}): Option[Assembler] ->
+digest(out: Assembler, owner: {Int, Int}, scan: Bool): Option[Assembler] ->
     when {
         Some({start, tag}) <- Storage.identity(out, TestKind.RECORD, Some(owner));
-        Some(root) <- Storage.fresh(start.emit([0x49, 0x89, 0xc0]), tag, 2)
+        Some(root) <- Storage.fresh(start.emit([0x49, 0x89, 0xc0]), tag, if { scan -> 3; _ -> 2 })
     } else {
         _ -> None
     };
     let text = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0xba, 5, 0, 0, 0]), 0);
-    Some(Storage.restore(Storage.initialize(text.emit([0x4c, 0x89, 0xd0, 0x31, 0xd2]), 1))).
+    let count = Storage.initialize(text.emit([0x4c, 0x89, 0xd0, 0x31, 0xd2]), 1);
+    let fields = if {
+        scan -> Storage.initialize(count.emit([0x4c, 0x89, 0xc8, 0xba, 1, 0, 0, 0]), 2);
+        _ -> count
+    };
+    Some(Storage.restore(fields)).
+
+entry_kind(out: Assembler, mode: Int, slot: Int): Assembler ->
+    let flag = out.emit([0x81, 0xf9]).emit(little(mode, 4)).emit([0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0]);
+    Storage.initialize(flag, slot).
+
+/**
+ * Linux counts allocated storage in 512-byte blocks, including sparse files.
+ * Check multiplication before pushing the private record. It shifts every
+ * stat offset by one tagged slot until the record is complete.
+ */
+entry_info(out: Assembler, owner: {Int, Int}, overflow: {Int, Int}): Option[Assembler] ->
+    let blocks = out.emit([0x4c, 0x8b, 0x44, 0x24, 64, 0x4d, 0x69, 0xc0, 0, 2, 0, 0]).branch([0x0f, 0x80], overflow);
+    when {
+        Some({start, tag}) <- Storage.identity(blocks, TestKind.RECORD, Some(owner));
+        Some(root) <- Storage.fresh(start, tag, 7)
+    } else { _ -> None };
+    let mode = root.emit([0x8b, 0x4c, 0x24, 40, 0x81, 0xe1, 0, 240, 0, 0]);
+    let flags = entry_kind(entry_kind(entry_kind(mode, 32768, 0), 16384, 1), 40960, 2);
+    let size = Storage.initialize(flags.emit([0x48, 0x8b, 0x44, 0x24, 64, 0x31, 0xd2]), 3);
+    let allocated = Storage.initialize(size.emit([0x4c, 0x89, 0xc0]), 4);
+    let device = Storage.initialize(allocated.emit([0x48, 0x8b, 0x44, 0x24, 16]), 5);
+    Some(Storage.restore(Storage.initialize(device.emit([0x48, 0x8b, 0x44, 0x24, 24]), 6))).
 
 metadata(out: Assembler, binding: Binding, invalid: {Int, Int}, overflow: {Int, Int}): Option[Assembler] ->
     let mode = out.emit([0x8b, 0x4c, 0x24, 24, 0x89, 0xc8, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
@@ -91,30 +125,32 @@ pub request(out: Assembler, binding: Binding, bounded: Bool): Option[Assembler] 
     let overflow = {-63, out.position};
     let done = {-64, out.position};
     let op = binding.operation;
-    let read = op.binary_input() or op == Primitive.READ_TEXT;
+    let read = Primitive.binary_input(op) or op == Primitive.READ_TEXT;
     let cap = if {
         bounded -> out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
         _ -> save_path(out).emit([0xb8]).emit(little(Storage.capacity(out), 4))
     };
     let result = if {
-        op == Primitive.FILE_DIGEST -> ReadSyscall.digest(PathBuffer.reserve(Storage.reserve(cap, 160)));
-        op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+        Primitive.file_digest(op) -> ReadSyscall.digest(PathBuffer.reserve(Storage.reserve(cap, if { Primitive.scans_file(op) -> 176; _ -> 160 })), op);
+        Primitive.extends_digest(op) ->
             ReadSyscall.input(PathBuffer.reserve(Storage.reserve(cap, 160)), op);
+        op == Primitive.ENTRY_INFO -> ReadSyscall.input(PathBuffer.reserve(cap), op);
         read -> ReadSyscall.input(PathBuffer.reserve(Storage.reserve(cap, 49)), op);
         _ -> ReadSyscall.request(PathBuffer.reserve(cap), false)
     };
-    // Drop the checkpoint and any pinned revision before recovering the root.
+    // Drop extra handles before recovering the root for error reporting.
     let restored = case op {
-        Primitive.GIT_TRACKED -> result.emit([0x48, 0x83, 0xc4, 32]);
-        Primitive.EXTEND_DIGEST -> result.emit([0x48, 0x83, 0xc4, 16]);
+        _ where op == Primitive.GIT_TRACKED or op == Primitive.APPEND_BENEATH or op == Primitive.SCAN_BENEATH -> result.emit([0x48, 0x83, 0xc4, 32]);
+        _ where op == Primitive.EXTEND_DIGEST or op == Primitive.DIGEST_BENEATH or op == Primitive.SCAN_FILE -> result.emit([0x48, 0x83, 0xc4, 16]);
         _ -> result
     };
     let ok = restored.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
     when {
         Some(file) <- binding.file;
         Some(value) <- case {op, file.payload} {
-            {Primitive.FILE_DIGEST, FileRecord(owner)} -> digest(ok, owner);
-            {operation, FileScalar} where operation.binary_input() -> Some(ok);
+            {Primitive.ENTRY_INFO, FileRecord(owner)} -> entry_info(ok, owner, overflow);
+            {operation, FileRecord(owner)} where Primitive.file_digest(operation) -> digest(ok, owner, Primitive.scans_file(operation));
+            {operation, FileScalar} where Primitive.binary_input(operation) -> Some(ok);
             {Primitive.READ_TEXT, FileScalar} -> Some(decode(ok, invalid));
             _ -> metadata(ok, binding, invalid, overflow)
         };

@@ -17,12 +17,14 @@ module std.js.Dom.DragEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DragEvent)
  */
-pub opaque type DragEvent.
-
-/**
- * The **`DragEvent.dataTransfer`** read-only property holds the drag operation's data (as a DataTransfer object).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DragEvent/dataTransfer)
- */
-@compiler.intrinsic
-pub (receiver: DragEvent) data_transfer(): std.core.Option[std.js.Dom.DataTransfer].
+pub opaque type DragEvent {
+    impl {
+        /**
+         * The **`DragEvent.dataTransfer`** read-only property holds the drag operation's data (as a DataTransfer object).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DragEvent/dataTransfer)
+         */
+        @compiler.intrinsic
+        pub data_transfer(): std.core.Option[std.js.Dom.DataTransfer].
+    }
+}.

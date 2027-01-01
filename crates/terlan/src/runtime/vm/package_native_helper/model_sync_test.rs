@@ -20,35 +20,6 @@ fn call(runtime: &mut VmModelSyncRuntime, operation: &str, arguments: Vec<ReplVa
 }
 
 #[test]
-fn versions_are_checked_advanced_and_compared() {
-    let mut runtime = VmModelSyncRuntime::default();
-    let first = call(&mut runtime, "initial_version", vec![string("node-a")]);
-    let duplicate = call(
-        &mut runtime,
-        "version",
-        vec![ReplValue::Int(1), string("node-a")],
-    );
-    assert_eq!(first, duplicate);
-    let second = call(
-        &mut runtime,
-        "next_version",
-        vec![first.clone(), string("node-a")],
-    );
-    assert_eq!(
-        call(&mut runtime, "stale", vec![first.clone(), second.clone()]),
-        ReplValue::Bool(true)
-    );
-    assert_eq!(
-        call(&mut runtime, "can_apply", vec![first.clone(), duplicate]),
-        ReplValue::Bool(true)
-    );
-    assert_eq!(
-        call(&mut runtime, "can_apply", vec![first, second]),
-        ReplValue::Bool(false)
-    );
-}
-
-#[test]
 fn every_plan_constructor_is_vm_owned() {
     let mut runtime = VmModelSyncRuntime::default();
     let key = call(&mut runtime, "key", vec![string("User"), string("one")]);

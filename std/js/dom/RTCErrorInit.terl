@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.RTCErrorInit.
 
-pub opaque type RTCErrorInit.
+pub opaque type RTCErrorInit {
+    impl {
+        @compiler.intrinsic
+        pub http_request_status_code(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCErrorInit) http_request_status_code(): Option[JsNumber].
+        @compiler.intrinsic
+        pub received_alert(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCErrorInit) received_alert(): Option[JsNumber].
+        @compiler.intrinsic
+        pub sctp_cause_code(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCErrorInit) sctp_cause_code(): Option[JsNumber].
+        @compiler.intrinsic
+        pub sdp_line_number(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCErrorInit) sdp_line_number(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCErrorInit) sent_alert(): Option[JsNumber].
+        @compiler.intrinsic
+        pub sent_alert(): Option[JsNumber].
+    }
+}.

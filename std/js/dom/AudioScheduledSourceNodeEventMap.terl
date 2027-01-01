@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AudioScheduledSourceNodeEventMap.
 
-pub opaque type AudioScheduledSourceNodeEventMap.
-
-@compiler.intrinsic
-pub (receiver: AudioScheduledSourceNodeEventMap) ended(): std.js.Dom.Event.
+pub opaque type AudioScheduledSourceNodeEventMap {
+    impl {
+        @compiler.intrinsic
+        pub ended(): std.js.Dom.Event.
+    }
+}.

@@ -1,11 +1,9 @@
-//! Actor-owned nonblocking pipe and TCP I/O. Readiness is a hint, never a completion.
+//! Actor-owned nonblocking TCP I/O. Readiness is a hint, never a completion.
 //! Only the original shard can validate a parked call and resume it once.
 
 use super::*;
-use crate::runtime::native_image::control::process::Operation;
-use crate::terlan_native_boundary::dispatch::{
-    NativeBoundaryBridgeValue, PortProgress, TcpProgress,
-};
+use crate::runtime::native_image::control::tcp::Operation;
+use crate::terlan_native_boundary::dispatch::{NativeBoundaryBridgeValue, TcpProgress};
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -14,47 +12,27 @@ struct Pending {
     suspension: PureNativeSuspension,
     wait: PureNativeCapabilityWait,
     args: Vec<NativeBoundaryBridgeValue>,
-    progress: Progress,
-}
-
-enum Progress {
-    Pipe(PortProgress),
-    Tcp(Operation, TcpProgress),
+    operation: Operation,
+    progress: TcpProgress,
 }
 
 impl Pending {
-    fn remaining(&self) -> VmRuntimeResult<Option<Duration>> {
-        match &self.progress {
-            Progress::Pipe(pipe) => Ok(pipe
-                .remaining(&self.args)
-                .map_err(direct_std::dispatch_error)?),
-            Progress::Tcp(_, tcp) => Ok(tcp.remaining()),
-        }
-    }
-
     fn watch(
         &mut self,
         store: &ResourceStore,
         registry: &mio::Registry,
         token: Option<mio::Token>,
     ) -> VmRuntimeResult<()> {
-        match &mut self.progress {
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            Progress::Pipe(_) => {
-                PortProgress::watch(store, self.owner.as_u64(), &self.args, registry, token)
-            }
-            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-            Progress::Pipe(_) => Ok(()),
-            Progress::Tcp(operation, tcp) => tcp.watch(
+        self.progress
+            .watch(
                 store,
                 self.owner.as_u64(),
-                *operation,
+                self.operation,
                 &self.args,
                 registry,
                 token,
-            ),
-        }
-        .map_err(direct_std::dispatch_error)?;
+            )
+            .map_err(direct_std::dispatch_error)?;
         Ok(())
     }
 }
@@ -67,7 +45,7 @@ pub(in super::super) struct PendingIo {
 /// Keep the validated transition tag through resumption. Package operation
 /// names alone never grant access to native descriptors.
 pub(super) fn operation(suspension: &PureNativeSuspension) -> Option<Operation> {
-    Operation::parked(*suspension.arguments().first()?)
+    Operation::from_tag(*suspension.arguments().first()?)
 }
 
 fn poll_error(error: std::io::Error) -> String {
@@ -92,17 +70,13 @@ impl PendingIo {
         wait: PureNativeCapabilityWait,
     ) -> VmRuntimeResult<()> {
         let args = direct_std::io_arguments(operation, owner.as_u64(), wait.request())?;
-        let progress = if operation.capability() == "network" {
-            Progress::Tcp(operation, TcpProgress::default())
-        } else {
-            Progress::Pipe(PortProgress::default())
-        };
         self.pending.push_back(Pending {
             owner,
             suspension,
             wait,
             args,
-            progress,
+            operation,
+            progress: TcpProgress::default(),
         });
         Ok(())
     }
@@ -129,13 +103,16 @@ impl PendingIo {
                 continue;
             }
             let store = &mut helpers.direct_std_resources;
-            let Some(reply) = (match &mut pending.progress {
-                Progress::Pipe(pipe) => pipe.attempt(store, owner.as_u64(), &pending.args),
-                Progress::Tcp(operation, tcp) => {
-                    tcp.attempt(store, owner.as_u64(), *operation, &pending.args, waker)
-                }
-            })
-            .map_err(direct_std::dispatch_error)?
+            let Some(reply) = pending
+                .progress
+                .attempt(
+                    store,
+                    owner.as_u64(),
+                    pending.operation,
+                    &pending.args,
+                    waker,
+                )
+                .map_err(direct_std::dispatch_error)?
             else {
                 helpers.pending_io.pending.push_back(pending);
                 continue;
@@ -187,7 +164,7 @@ impl PendingIo {
             return Ok(());
         };
         for (index, pending) in self.pending.iter_mut().enumerate() {
-            if let Some(remaining) = pending.remaining()? {
+            if let Some(remaining) = pending.progress.remaining() {
                 limit = limit.min(remaining);
             }
             pending.watch(store, poll.registry(), Some(mio::Token(index + 1)))?;

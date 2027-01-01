@@ -20,36 +20,38 @@ module std.js.Dom.ErrorEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent)
  */
-pub opaque type ErrorEvent.
+pub opaque type ErrorEvent {
+    impl {
+        /**
+         * The **`colno`** read-only property of the ErrorEvent interface returns an integer containing the column number of the script file on which the error occurred.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/colno)
+         */
+        @compiler.intrinsic
+        pub colno(): JsNumber.
 
-/**
- * The **`colno`** read-only property of the ErrorEvent interface returns an integer containing the column number of the script file on which the error occurred.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/colno)
- */
-@compiler.intrinsic
-pub (receiver: ErrorEvent) colno(): JsNumber.
+        /**
+         * The **`filename`** read-only property of the ErrorEvent interface returns a string containing the name of the script file in which the error occurred.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/filename)
+         */
+        @compiler.intrinsic
+        pub filename(): JsString.
 
-/**
- * The **`filename`** read-only property of the ErrorEvent interface returns a string containing the name of the script file in which the error occurred.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/filename)
- */
-@compiler.intrinsic
-pub (receiver: ErrorEvent) filename(): JsString.
+        /**
+         * The **`lineno`** read-only property of the ErrorEvent interface returns an integer containing the line number of the script file on which the error occurred.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/lineno)
+         */
+        @compiler.intrinsic
+        pub lineno(): JsNumber.
 
-/**
- * The **`lineno`** read-only property of the ErrorEvent interface returns an integer containing the line number of the script file on which the error occurred.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/lineno)
- */
-@compiler.intrinsic
-pub (receiver: ErrorEvent) lineno(): JsNumber.
-
-/**
- * The **`message`** read-only property of the ErrorEvent interface returns a string containing a human-readable error message describing the problem.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/message)
- */
-@compiler.intrinsic
-pub (receiver: ErrorEvent) message(): JsString.
+        /**
+         * The **`message`** read-only property of the ErrorEvent interface returns a string containing a human-readable error message describing the problem.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ErrorEvent/message)
+         */
+        @compiler.intrinsic
+        pub message(): JsString.
+    }
+}.

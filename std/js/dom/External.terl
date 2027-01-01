@@ -17,19 +17,21 @@ module std.js.Dom.External.
 /**
  * @deprecated
  */
-pub opaque type External.
+pub opaque type External {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub add_search_provider(): Unit.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: External) add_search_provider(): Unit.
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: External) is_search_provider_installed(): Unit.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub is_search_provider_installed(): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

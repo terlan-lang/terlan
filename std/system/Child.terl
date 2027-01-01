@@ -1,4 +1,7 @@
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
 import std.vm.Bytes.
 
 /**
@@ -17,12 +20,28 @@ module std.system.Child.
 pub capture(argv: String, environment: String, directory: String, input: String, timeout_ms: Int, limit: Int): {Int, Bytes, Bytes}.
 
 /**
+ * Capture with OS ownership measurements. The last four fields are the
+ * caller PID, reaped supervisor PID and elapsed nanoseconds at fork and
+ * wait. A nonpositive supervisor PID never proves a completed launch.
+ */
+@compiler.intrinsic
+pub observe(argv: String, environment: String, directory: String, input: String, timeout_ms: Int, limit: Int): {Int, Bytes, Bytes, Int, Int, Int, Int}.
+
+/**
  * Reverse stack order lets the native supervisor consume the same
  * six arguments as capture. Each tuple is private to one launch.
  */
 pub type Request = {Int, Int, String, String, String, String}.
 
 pub type Response = {Int, Bytes, Bytes}.
+
+/**
+ * Start at most 64 children. A cancelled slot reports -7. The VM
+ * further limits total output to the remaining guest allocation.
+ * An exhausted group returns no entries after reaping all children.
+ */
+@compiler.intrinsic
+pub capture_group(commands: List[Request], fail_fast: Bool, budget: Int): List[Response].
 
 /**
  * Start a bounded channel under the calling actor. Only a positive serial
@@ -32,6 +51,45 @@ pub type Response = {Int, Bytes, Bytes}.
 pub open_channel(command: Request, chunk: Int, staged: Bool): Int.
 
 /**
+ * Binary ports share channel ownership and close. Only the caller sets
+ * read deadlines. A positive serial identifies a live port.
+ */
+@compiler.intrinsic
+pub open_port(command: Request): Int.
+
+/**
+ * Poll stdout once. Return 256 for data, 258 for pending, -1 for EOF.
+ */
+@compiler.intrinsic
+pub read_port(serial: Int, size: Int): {Int, Bytes}.
+
+/**
+ * Send from offset without blocking. Zero means no progress. A negative
+ * result means the handle, offset or underlying stream was invalid.
+ */
+@compiler.intrinsic
+pub write_port(serial: Int, input: Bytes, offset: Int): Int.
+
+/**
+ * Construct the only command admitted by a PostgreSQL grant. No arguments,
+ * environment changes, working directory or initial input are accepted.
+ */
+pub postgres_request(path: String): Option[Request] ->
+    when {
+        true <- path.starts_with("/");
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        false <- path.contains(nul)
+    } else { _ -> None };
+    Some({16_777_216, 60_000, "", "", "", path + nul}).
+
+/**
+ * Start a persistent provider. Each request gets a fresh bounded input
+ * buffer, output allowance and deadline once the prior exchange drains.
+ */
+@compiler.intrinsic
+pub open_service(command: Request, chunk: Int, staged: Bool): Int.
+
+/**
  * Release one prefix of the outstanding input and read at most one chunk.
  * A negative count of -1 closes the channel. Events 256 and 257 carry raw
  * stdout and stderr. 258 means pending, 259 means closed. Other codes
@@ -39,3 +97,48 @@ pub open_channel(command: Request, chunk: Int, staged: Bool): Int.
  */
 @compiler.intrinsic
 pub channel_step(serial: Int, count: Int, finish: Bool): {Int, Bytes}.
+
+/**
+ * Release the prefix once and wait for data, exit or failure. While
+ * the child is idle the scheduler may run peers and check cancellation.
+ */
+@compiler.intrinsic
+pub channel_wait(serial: Int, count: Int, finish: Bool): {Int, Bytes}.
+
+/**
+ * Append a request to an open staged channel after its original input
+ * has been released. Ordinary channels share one stdin limit.
+ * The event codes are the same as for channel_step.
+ */
+@compiler.intrinsic
+pub channel_send(serial: Int, input: String, finish: Bool): {Int, Bytes}.
+
+/**
+ * Start the configured provider with a fixed request and channel size.
+ * The launch still enforces the actor's provider grant.
+ */
+pub postgres_channel(path: String): Int ->
+    case postgres_request(path) {
+        Some(input) -> open_service(input, 65_536, true);
+        None -> -5
+    }.
+
+pub type Stdout(data: Bytes).
+pub type Stderr(data: Bytes).
+pub type Pending(data: Bytes).
+pub type Exited(status: Int, data: Bytes).
+pub type Failed(code: Int).
+pub type Event = Stdout | Stderr | Pending | Exited | Failed.
+
+/**
+ * Decode the channel protocol once for both command streams and services.
+ */
+pub event(reply: {Int, Bytes}): Event ->
+    let {code, data} = reply;
+    case code {
+        256 -> Stdout(data);
+        257 -> Stderr(data);
+        258 -> Pending(data);
+        _ where code >= -1 and code <= 255 -> Exited(code, data);
+        _ -> Failed(code)
+    }.

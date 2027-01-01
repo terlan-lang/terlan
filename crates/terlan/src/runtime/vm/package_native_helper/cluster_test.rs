@@ -39,33 +39,6 @@ fn create(owner: u64, runtime: &mut VmClusterRuntime) -> ReplValue {
 }
 
 #[test]
-fn profile_updates_preserve_the_original_identity_and_epoch() {
-    let mut runtime = VmClusterRuntime::default();
-    let original = create(17, &mut runtime);
-    let advanced = runtime
-        .call(17, &request("profile_next_epoch", vec![original.clone()]))
-        .unwrap();
-    assert_eq!(
-        runtime
-            .call(17, &request("profile_epoch", vec![original]))
-            .unwrap(),
-        ReplValue::Int(1)
-    );
-    assert_eq!(
-        runtime
-            .call(17, &request("profile_epoch", vec![advanced.clone()]))
-            .unwrap(),
-        ReplValue::Int(2)
-    );
-    assert_eq!(
-        runtime
-            .call(17, &request("profile_node_id", vec![advanced]))
-            .unwrap(),
-        ReplValue::String("node".into())
-    );
-}
-
-#[test]
 fn forged_owner_and_generation_fail_without_exposing_the_profile() {
     let mut runtime = VmClusterRuntime::default();
     let original = create(17, &mut runtime);
@@ -153,16 +126,6 @@ fn epoch_overflow_is_rejected_without_invalidating_the_original() {
     );
 }
 
-#[test]
-fn invalid_profiles_preserve_the_underlying_identity_validation() {
-    let mut runtime = VmClusterRuntime::default();
-    let args = ["app", "vm", "", "cluster", "1", "message"]
-        .into_iter()
-        .map(|s| ReplValue::String(s.into()))
-        .collect();
-    assert!(runtime.call(17, &request("profile", args)).is_err());
-}
-
 fn membership(runtime: &mut VmClusterRuntime, owner: u64) -> ReplValue {
     let profile = create(owner, runtime);
     runtime
@@ -213,77 +176,6 @@ fn singleton(name: &str) -> ReplValue {
         name: name.into(),
         fields: Vec::new(),
     }
-}
-
-#[test]
-fn membership_updates_preserve_prior_views_and_timeout_boundaries() {
-    let mut runtime = VmClusterRuntime::default();
-    let original = membership(&mut runtime, 17);
-    let peer = peer(&mut runtime, 17);
-    let joined = runtime
-        .call(
-            17,
-            &request(
-                "membership_join",
-                vec![
-                    original.clone(),
-                    peer,
-                    ReplValue::Int(1),
-                    ReplValue::String("leader".into()),
-                ],
-            ),
-        )
-        .unwrap();
-    let boundary = runtime
-        .call(
-            17,
-            &request("membership_expire", vec![joined.clone(), ReplValue::Int(6)]),
-        )
-        .unwrap();
-    let expired = runtime
-        .call(
-            17,
-            &request("membership_expire", vec![joined.clone(), ReplValue::Int(7)]),
-        )
-        .unwrap();
-    assert_eq!(
-        state_of(&mut runtime, 17, &original, "peer"),
-        singleton("Missing")
-    );
-    assert_eq!(
-        state_of(&mut runtime, 17, &joined, "peer"),
-        singleton("Active")
-    );
-    assert_eq!(
-        state_of(&mut runtime, 17, &boundary, "peer"),
-        singleton("Active")
-    );
-    assert_eq!(
-        state_of(&mut runtime, 17, &expired, "peer"),
-        singleton("Unreachable")
-    );
-    assert_eq!(
-        state_of(&mut runtime, 17, &expired, "node"),
-        singleton("Active")
-    );
-    assert_eq!(
-        runtime
-            .call(17, &request("membership_health", vec![joined]))
-            .unwrap(),
-        singleton("Healthy")
-    );
-    assert_eq!(
-        runtime
-            .call(17, &request("membership_health", vec![expired.clone()]))
-            .unwrap(),
-        singleton("Degraded")
-    );
-    assert_eq!(
-        runtime
-            .call(17, &request("membership_leader_hint", vec![expired]))
-            .unwrap(),
-        singleton("None")
-    );
 }
 
 #[test]

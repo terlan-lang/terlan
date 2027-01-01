@@ -1,0 +1,75 @@
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
+import std.system.Socket.
+import std.vm.Bytes.
+import vm.executable.Primitive.{Primitive}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BytesValue, IntValue, RuntimeValue, TupleValue, tuple}.
+
+/**
+ * All guest actors share a host process. Check ownership and socket
+ * kind in the scheduler before allowing access to a host serial.
+ */
+module vm.runtime.SocketRegistry.
+
+pub struct SocketRegistry {
+    #owners: Map[Int, {Int, Primitive}] = Map[Int, {Int, Primitive}](),
+
+    impl {
+        pub retire(actor: Option[Int]): SocketRegistry ->
+            let owners = #owners;
+            when { false <- owners.is_empty() } else { _ -> SocketRegistry {#owners} };
+            let remaining = owners.fold(owners, (live, entry) ->
+                let {serial, {owner, _}} = entry;
+                when { true <- actor == None or actor == Some(owner) } else { live };
+                let _closed = Socket.close(serial);
+                let _release = live.remove(serial);
+                live);
+            SocketRegistry {#owners: remaining}.
+
+        acquired(actor: Int, kind: Primitive, serial: Int): Option[{SocketRegistry, RuntimeValue, Int}] ->
+            let owners = #owners;
+            let _registered = if { serial > 0 -> owners.put(serial, {actor, kind}); _ -> Unit };
+            Some({SocketRegistry {#owners: owners}, IntValue(serial), 0}).
+
+        pub request(actor: Int, launch: Launch, operation: Primitive, args: RuntimeValue)
+            : Option[{SocketRegistry, RuntimeValue, Int}] ->
+            when { TupleValue(items) <- args } else { _ -> None };
+            let owners = #owners;
+            let listener = Some({actor, Primitive.TCP_LISTEN});
+            let stream = Some({actor, Primitive.TCP_CONNECT});
+            case {operation, items} {
+                {Primitive.TCP_LISTEN, [IntValue(ip), IntValue(port), IntValue(backlog)]} ->
+                    let serial = if { launch.tcp.contains(ip) -> Socket.listen(ip, port, backlog); _ -> -6 };
+                    acquired(actor, operation, serial);
+                {Primitive.TCP_CONNECT, [IntValue(ip), IntValue(port)]} ->
+                    let serial = if { launch.tcp.contains(ip) -> Socket.connect(ip, port); _ -> -6 };
+                    acquired(actor, operation, serial);
+                {Primitive.TCP_ACCEPT, [IntValue(serial)]} ->
+                    let child = if { owners.get(serial) == listener -> Socket.accept(serial); _ -> -2 };
+                    acquired(actor, Primitive.TCP_CONNECT, child);
+                {Primitive.TCP_PORT, [IntValue(serial)]} ->
+                    let port = if { owners.get(serial) == listener -> Socket.local_port(serial); _ -> -2 };
+                    Some({SocketRegistry {#owners}, IntValue(port), 0});
+                {Primitive.TCP_CONNECTED, [IntValue(serial)]} ->
+                    let status = if { owners.get(serial) == stream -> Socket.connected(serial); _ -> -2 };
+                    Some({SocketRegistry {#owners}, IntValue(status), 0});
+                {Primitive.TCP_WRITE, [IntValue(serial), BytesValue(data), IntValue(offset)]} ->
+                    let sent = if { owners.get(serial) == stream -> Socket.write(serial, data, offset); _ -> -2 };
+                    Some({SocketRegistry {#owners}, IntValue(sent), 0});
+                {Primitive.TCP_READ, [IntValue(serial), IntValue(capacity)]} ->
+                    let {code, data} = if {
+                        owners.get(serial) == stream -> Socket.read(serial, capacity);
+                        _ -> {-2, Bytes.from_list([])}
+                    };
+                    Some({SocketRegistry {#owners}, tuple([IntValue(code), BytesValue(data)]), data.length()});
+                {Primitive.TCP_CLOSE, [IntValue(serial)]} ->
+                    when { Some({owner, _}) <- owners.get(serial); true <- owner == actor } else {
+                        _ -> Some({SocketRegistry {#owners}, IntValue(-2), 0})
+                    };
+                    let _release = owners.remove(serial);
+                    Some({SocketRegistry {#owners: owners}, IntValue(Socket.close(serial)), 0});
+                _ -> None
+            }.
+    }
+}.

@@ -1,0 +1,78 @@
+import std.collections.List.
+import std.core.Memory.{retained_size, shallow_size}.
+import std.core.Unit.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process, Storage}.
+
+/**
+ * Keep aliases at both ends of a record and inside a collection.
+ * The first record crosses multiple collections before it is read.
+ */
+module memory.FrozenRecordTest.
+
+struct Child {id: Int, valid: Bool}.
+
+struct Envelope implements ActorMessage {
+    first: Child,
+    delta: Float,
+    items: List[Child],
+    maximum: Int,
+    older: Child,
+    active: Bool,
+    minimum: Int,
+    empty: Unit,
+    pair: {Child, Child},
+    signed: Float,
+    sequence: Int,
+    prior: Child,
+    ready: Bool,
+    weight: Float,
+    last: Child,
+}.
+
+envelope(id: Int, older: Child): Envelope ->
+    let child = Child(id, true);
+    Envelope(child, -1.25, [child, older], 9_223_372_036_854_775_807, older, false,
+        -9_223_372_036_854_775_807, Unit, {older, child}, -0.0, id, older, true, 0.125, child).
+
+collect(items: List[Envelope], older: Child, left: Int): List[Envelope] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push(envelope(left, older)); collect(items, older, left - 1))
+    }.
+
+@test
+pub frozen_references_preserve_aliases_and_independent_updates(): Bool ->
+    let older = Child(-1, false);
+    let values = collect([], older, 10000);
+    let first = values[0];
+    let fresh = envelope(10000, older);
+    let {prior, current} = first.pair;
+    let copy = first {last: older, active: true};
+    first == fresh and fresh == first and first != values[9999]
+        and first.first.id == 10000 and first.last.valid and not first.active
+        and first.delta == -1.25 and first.maximum == 9_223_372_036_854_775_807
+        and first.minimum == -9_223_372_036_854_775_807 and first.empty == Unit
+        and first.weight == 0.125 and first.ready and first.sequence == current.id
+        and Storage.same_allocation(prior, first.prior) and Storage.same_allocation(current, first.last)
+        and Storage.same_allocation(first.first, first.last)
+        and Storage.same_allocation(first.first, first.items[0])
+        and Storage.same_allocation(older, first.older)
+        and Storage.same_allocation(older, first.items[1])
+        and copy.active and copy.last == older and copy != first
+        and Storage.same_allocation(first.items, copy.items)
+        and shallow_size(first) == 240 and retained_size(first) == 368.
+
+@test
+pub frozen_references_cross_the_mailbox_with_their_original_tags(): Bool ->
+    let older = Child(0, false);
+    let values = collect([], older, 7000);
+    let receiver = Process.current[Envelope]();
+    _ <- receiver.send(Message.wrap[Envelope](values[0]));
+    let result = Process.receive[Envelope]().unwrap();
+    result == envelope(7000, older) and result.items[0] == result.last
+        and result.items[1] == result.older and not result.older.valid.
+
+pub main(): Bool ->
+    frozen_references_preserve_aliases_and_independent_updates()
+        and frozen_references_cross_the_mailbox_with_their_original_tags().

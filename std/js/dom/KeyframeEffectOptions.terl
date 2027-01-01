@@ -12,7 +12,9 @@
  */
 module std.js.Dom.KeyframeEffectOptions.
 
-pub opaque type KeyframeEffectOptions.
-
-@compiler.intrinsic
-pub (receiver: KeyframeEffectOptions) pseudo_element(): std.core.Option[std.js.String.JsString].
+pub opaque type KeyframeEffectOptions {
+    impl {
+        @compiler.intrinsic
+        pub pseudo_element(): std.core.Option[std.js.String.JsString].
+    }
+}.

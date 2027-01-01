@@ -1,5 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.{Assembler, Buffers, Storage, Utf8}.
+import vm.backend.amd64.{Assembler, Buffers, Storage, StoreGrant, Utf8}.
 import vm.backend.linux.{FileReply, LaunchArguments, RandomSuffix}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileScalar}.
@@ -92,7 +92,7 @@ routine(out: Assembler): Assembler ->
     let done = {-154, 13};
     let resume = {-154, 14};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let body = call.branch([0xe9], resume).label(entry).emit([0x53, 0x55, 0x41, 0x56, 0x48, 0x81, 0xec, 8, 16, 0, 0]);
     let path = prefix(body, invalid);
     let result = create(path, done).branch([0xe9], done);
@@ -106,7 +106,7 @@ pub request(out: Assembler, binding: Binding): Option[Assembler] ->
         Some(file) <- binding.file;
         FileScalar <- file.payload;
         result <- routine(out).emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
-        Some(ok) <- FileReply.wrap(result, file.success);
+        Some(ok) <- FileReply.wrap(StoreGrant.remember(result), file.success);
         Some(error) <- FileReply.failure(ok.branch([0xe9], done).label(failed), file)
     } else {
         _ -> None

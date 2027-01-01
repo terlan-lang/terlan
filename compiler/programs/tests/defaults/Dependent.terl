@@ -2,13 +2,13 @@ module defaults.Dependent.
 
 struct Page {
     number: Int = 2,
-    size: Int = self.number + 1,
-    last: Int = self.number + self.size,
+    size: Int = number + 1,
+    last: Int = number + size,
 }.
 
 struct Hidden {
     #denominator: Int = 4,
-    scale: Int = self.#denominator * 2,
+    scale: Int = #denominator * 2,
 }.
 
 struct Split {
@@ -19,7 +19,7 @@ struct Split {
 
 struct Override {
     number: Int = 1 div 0,
-    size: Int = self.number * 2,
+    size: Int = number * 2,
 }.
 
 @test

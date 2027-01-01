@@ -16,6 +16,19 @@ pub struct ProjectFiles {
     platform_start: Option[Int],
     scans: Int,
     checked: Option[CheckedRoot] = None,
+
+    impl {
+        pub by_path(): Map[SourcePath, Source] ->
+            index(sources, Map[SourcePath, Source]()).
+
+        /**
+         * Zero scans means every file matched its former contents. Removing
+         * or reordering roots can still change addresses and entry selection.
+         */
+        pub unchanged(previous: ProjectFiles): Bool ->
+            scans == 0 and entry_start == previous.entry_start
+                and platform_start == previous.platform_start and paths(sources, previous.sources).
+    }
 }.
 
 index(sources: List[Source], found: Map[SourcePath, Source]): Map[SourcePath, Source] ->
@@ -26,20 +39,9 @@ index(sources: List[Source], found: Map[SourcePath, Source]): Map[SourcePath, So
             index(more, found)
     }.
 
-pub (project: ProjectFiles) by_path(): Map[SourcePath, Source] ->
-    index(project.sources, Map[SourcePath, Source]()).
-
 paths(left: List[Source], right: List[Source]): Bool ->
     case {left, right} {
         {[], []} -> true;
-        {[a | more], [b | rest]} -> a.path == b.path and paths(more, rest);
+        {[a | more], [b | rest]} -> a.same_origin(b) and paths(more, rest);
         _ -> false
     }.
-
-/**
- * Zero scans means every file matched its former contents. Removing
- * or reordering roots can still change addresses and entry selection.
- */
-pub (project: ProjectFiles) unchanged(previous: ProjectFiles): Bool ->
-    project.scans == 0 and project.entry_start == previous.entry_start
-        and project.platform_start == previous.platform_start and paths(project.sources, previous.sources).

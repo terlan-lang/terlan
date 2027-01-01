@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FileSystemGetFileOptions.
 
-pub opaque type FileSystemGetFileOptions.
-
-@compiler.intrinsic
-pub (receiver: FileSystemGetFileOptions) create(): std.core.Option[Bool].
+pub opaque type FileSystemGetFileOptions {
+    impl {
+        @compiler.intrinsic
+        pub create(): std.core.Option[Bool].
+    }
+}.

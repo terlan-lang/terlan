@@ -12,11 +12,13 @@
  */
 module std.js.CallableFunction.
 
-pub opaque type CallableFunction.
-
-/**
- * Calls the function with the specified object as the this value and the elements of specified array as the arguments.
- * @param thisArg The object to be used as the this object.
- */
-@compiler.intrinsic
-pub (receiver: CallableFunction) apply[T, R](this_arg: T): R.
+pub opaque type CallableFunction {
+    impl {
+        /**
+         * Calls the function with the specified object as the this value and the elements of specified array as the arguments.
+         * @param thisArg The object to be used as the this object.
+         */
+        @compiler.intrinsic
+        pub apply[T, R](this_arg: T): R.
+    }
+}.

@@ -14,10 +14,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.WebAssembly.TableDescriptor.
 
-pub opaque type TableDescriptor.
+pub opaque type TableDescriptor {
+    impl {
+        @compiler.intrinsic
+        pub initial(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: TableDescriptor) initial(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: TableDescriptor) maximum(): std.core.Option[JsNumber].
+        @compiler.intrinsic
+        pub maximum(): std.core.Option[JsNumber].
+    }
+}.

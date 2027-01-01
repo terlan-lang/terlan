@@ -1,10 +1,9 @@
 import release_promotion.{NativeActivity, OwnerStorage}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{append}.
 import std.data.Json.
 import std.io.File.
-import std.system.Environment.{get}.
 
 /**
  * Retains failed owner logs before scratch cleanup. The caller holds its lock.
@@ -20,30 +19,8 @@ pub struct Snapshot {
     inventory: Result[Json, String],
 }.
 
-/**
- * Preserve an enclosing observation scope across the producer's env -i boundary.
- * The shared Rust owner validates, bounds, flattens and deduplicates these scopes.
- */
-pub process_scope(path: String): Result[String, String] ->
-    case get("TERLAN_PROCESS_ACTIVITY_LOG") {
-        None -> Ok(path);
-        Some(enclosing) ->
-            let values = Json.array().push(Json.string(enclosing)).push(Json.string(path));
-            case Json.stringify(values) {
-                Ok(encoded) -> Ok(append("terlan-process-scopes-v1:", encoded));
-                Err(_reason) -> Err("cannot encode nested process observation scope")
-            }
-    }.
-
 pub read_snapshot(path: String): Result[Snapshot, String] ->
-    when {
-        Ok(size) <- File.size(path);
-        true <- size <= 16_777_216;
-        Ok(source) <- File.read_text(path);
-        true <- source.byte_size() <= 16_777_216
-    } else {
-        _ -> Err("native attempt log is missing, unreadable, or oversized")
-    };
+    when { Ok(source) <- OwnerStorage.snapshot(path) } else { Err(reason) };
     Ok(Snapshot(raw = source, inventory = NativeActivity.inspect(source))).
 
 pub summary(snapshot: Result[Snapshot, String]): Result[Json, String] ->

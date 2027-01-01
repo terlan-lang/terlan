@@ -1,0 +1,92 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.db.Postgres.{TextColumn, decode_row}.
+
+module std.db.PostgresRowTest.
+
+const MissingColumn = "postgres.row.missing_column".
+const ColumnType = "postgres.column_type".
+const DecodeType = "postgres.decode.type".
+
+@test
+pub named_reads_follow_descriptors_instead_of_value_spelling(): Bool ->
+    when {
+        Ok(row) <- decode_row([
+            TextColumn("number", 23, Some("7")),
+            TextColumn("λ", 25, Some("7")),
+            TextColumn("on", 16, Some("t")),
+            TextColumn("off", 16, Some("f")),
+            TextColumn("date", 1082, Some("2025-01-02")),
+            TextColumn("empty", 1043, Some("")),
+        ]);
+        Err(missing) <- row.string("absent");
+        Err(wrong) <- row.int("λ")
+    } else { _ -> false };
+    row.bool("on") == Ok(true) and row.bool("off") == Ok(false)
+        and row.string("λ") == Ok("7") and row.int("number") == Ok(7)
+        and row.string("date") == Ok("2025-01-02") and row.string("empty") == Ok("")
+        and row.string("number").is_err() and row.bool("number").is_err() and row.json("λ").is_err()
+        and missing.code == MissingColumn and wrong.code == ColumnType.
+
+@test
+pub sql_null_is_distinct_from_json_null_and_missing(): Bool ->
+    when {
+        Ok(row) <- decode_row([TextColumn("none", 114, None), TextColumn("null", 114, Some("null"))]);
+        Ok(document) <- row.json("null");
+        Err(null_error) <- row.json("none");
+        Err(missing) <- row.json("missing")
+    } else { _ -> false };
+    document.is_null() and null_error.code == ColumnType and missing.code == MissingColumn
+        and row.int("none").is_err() and row.bool("none").is_err() and row.string("none").is_err().
+
+@test
+pub json_reads_return_independent_documents(): Bool ->
+    when {
+        Ok(row) <- decode_row([TextColumn("doc", 3802, Some("{\"k\":1}"))]);
+        Ok(first) <- row.json("doc");
+        _ <- first.put("k", 2);
+        Ok(second) <- row.json("doc")
+    } else { _ -> false };
+    first.get[Int]("k") == Ok(2) and second.get[Int]("k") == Ok(1).
+
+@test
+pub signed_and_unsigned_column_limits_are_preserved(): Bool ->
+    when {
+        Ok(row) <- decode_row([
+            TextColumn("small", 21, Some("-32768")),
+            TextColumn("regular", 23, Some("2147483647")),
+            TextColumn("large", 20, Some("-9223372036854775808")),
+            TextColumn("oid", 26, Some("4294967295")),
+        ])
+    } else { _ -> false };
+    row.int("small") == Ok(-32768) and row.int("regular") == Ok(2147483647)
+        and row.int("large") == Ok(-9223372036854775808) and row.int("oid") == Ok(4294967295).
+
+bad(oid: Int, text: String): Bool ->
+    case decode_row([TextColumn("col", oid, Some(text))]) {
+        Err(issue) -> issue.code == DecodeType;
+        Ok(_) -> false
+    }.
+
+@test
+pub malformed_driver_data_cannot_become_a_successful_read(): Bool ->
+    when {
+        Ok(row) <- decode_row([TextColumn("doc", 114, Some("{"))]);
+        Err(problem) <- row.json("doc")
+    } else { _ -> false };
+    problem.code == DecodeType and bad(0, "x") and bad(4294967296, "x")
+        and bad(16, "falsehood") and bad(21, "32768") and bad(21, "-32769")
+        and bad(23, "-2147483649") and bad(23, "2147483648") and bad(20, "9223372036854775808")
+        and bad(20, "invalid") and bad(26, "-1") and bad(26, "4294967296").
+
+@test
+pub invalid_names_never_publish_partial_rows(): Bool ->
+    let value = TextColumn("id", 23, Some("1"));
+    when {
+        Ok(empty) <- decode_row([]);
+        Err(missing) <- empty.int("id");
+        Err(other) <- empty.bool("id")
+    } else { _ -> false };
+    missing.code == MissingColumn and other.code == MissingColumn
+        and decode_row([value, TextColumn("id", 25, Some("x"))]).is_err()
+        and decode_row([value, TextColumn("", 23, None)]).is_err().

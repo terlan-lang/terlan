@@ -1,0 +1,39 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+
+/**
+ * Profile hit and miss scaling across the index threshold. Look up a
+ * compact stored key through a slice with a different backing prefix.
+ */
+module snapshots.ViewIndexTest.
+
+fill(at: Int, stop: Int, data: Map[List[Int], Int]): Map[List[Int], Int] ->
+    when { true <- at < stop } else { data };
+    let _put = data.put([at, 1], at);
+    fill(at + 1, stop, data).
+
+verify(at: Int, stop: Int, data: Map[List[Int], Int]): Bool ->
+    when { true <- at < stop } else { _ -> true };
+    when {
+        [_ | key] <- [-1, at, 1];
+        Some(n) <- data.get(key);
+        true <- n == at;
+        None <- data.get([at, 2])
+    } else { _ -> false };
+    verify(at + 1, stop, data).
+
+probe(n: Int): Bool ->
+    let data = fill(0, n, Map[List[Int], Int]());
+    verify(0, n, data) and data.size() == n.
+
+@test
+pub flat_slice_keys(): Bool -> probe(32).
+
+@test
+pub promoted_slice_keys(): Bool -> probe(128).
+
+@test
+pub slice_keys_256(): Bool -> probe(256).
+
+@test
+pub slice_keys_512(): Bool -> probe(512).

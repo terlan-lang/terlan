@@ -25,6 +25,7 @@ pub word(doc: Document, id: Int): Word ->
             "compiler" -> Word.COMPILER;
             "target" -> Word.TARGET;
             "inline" -> Word.INLINE;
+            "group" -> Word.GROUP;
             "native" -> Word.NATIVE;
             "intrinsic" -> Word.INTRINSIC;
             "vm" -> Word.VM;
@@ -111,6 +112,7 @@ pub classify(doc: Document, path: Int): Annotation ->
             let key = if { count == 2 -> word(doc, first + 1); _ -> Word.USER };
             if {
                 root == Word.COMPILER and key == Word.INLINE -> Annotation.INLINE;
+                root == Word.COMPILER and key == Word.GROUP -> Annotation.GROUP;
                 root == Word.COMPILER and (key == Word.INTRINSIC or key == Word.NATIVE) -> Annotation.BINDING;
                 root == Word.TARGET and key == Word.VM -> Annotation.VM;
                 root == Word.TARGET and key == Word.JS -> Annotation.JS;

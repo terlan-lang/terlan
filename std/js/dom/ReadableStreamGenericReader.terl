@@ -12,10 +12,12 @@
  */
 module std.js.Dom.ReadableStreamGenericReader.
 
-pub opaque type ReadableStreamGenericReader.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader/closed)
- */
-@compiler.intrinsic
-pub (receiver: ReadableStreamGenericReader) closed(): std.js.Promise[std.core.Unit].
+pub opaque type ReadableStreamGenericReader {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader/closed)
+         */
+        @compiler.intrinsic
+        pub closed(): std.js.Promise[std.core.Unit].
+    }
+}.

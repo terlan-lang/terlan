@@ -9,16 +9,16 @@ import frontend.linking.Modules.{Failure}.
 import frontend.linking.Package.{Package}.
 import frontend.lowering.Intrinsics.{result_owners}.
 import frontend.lowering.Mode.{Mode}.
+import frontend.lowering.RuntimeTypes.{payload, shape}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.typing.CallTargets.{Target, entry_target}.
 import frontend.typing.Primitives.
-import frontend.typing.ValueTypes.{Context, type_at}.
+import frontend.typing.ValueTypes.{Context, ValueType, standard, type_at}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import vm.executable.EntryPoint.
-import vm.executable.ResultTags.
+import vm.executable.{EntryPoint, ResultTags}.
 
 /**
  * Resolve entry signatures in source order before traversing dependencies.
@@ -31,7 +31,17 @@ pub struct EntrySelection {
     entries: List[EntryPoint],
 }.
 
-entry_result(package: Package, target: Target): Option[ResultTags] ->
+/** Only the linked standard type can set the process status. */
+exit_tag(context: Context, item: ValueType, platform: Int): Option[{Int, Int}] ->
+    when {
+        Some(owner) <- item.owner;
+        true <- owner.module_id >= platform;
+        Some({"ExitStatus", "ExitStatus"}) <- standard(context, owner, "system")
+    } else { _ -> None };
+    Some({owner.module_id, owner.declaration}).
+
+application(package: Package, target: Target, name: String): EntryPoint ->
+    let entry = EntryPoint({target.module_id, target.function}, name, None);
     let context = Context(package.sources, target.module_id, package.scopes, package.layouts);
     when {
         Some(item) <- case target.signature.result {
@@ -39,12 +49,20 @@ entry_result(package: Package, target: Target): Option[ResultTags] ->
             None -> package.calls[target.module_id].values.get(target.function - 1)
         };
         Some(owner) <- item.owner;
-        true <- owner.module_id >= package.platform_start;
-        Some({ok, err}) <- result_owners(context, item)
-    } else {
+        true <- owner.module_id >= package.platform_start
+    } else { entry };
+    when { Some({ok, err}) <- result_owners(context, item) } else {
+        _ -> entry {exit_tag: exit_tag(context, item, package.platform_start)}
+    };
+    let tags = ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration});
+    let status = case payload(context, shape(context, item), ok) {
+        Some([value]) -> case value.applied {
+            Some(inner) -> exit_tag(context, inner, package.platform_start);
+            None -> None
+        };
         _ -> None
     };
-    Some(ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration})).
+    entry {result: Some(tags), exit_tag: status}.
 
 /**
  * Select the linked platform declaration, independent of aliases. Only a
@@ -57,11 +75,11 @@ uses_fixture(package: Package, index: Int, id: Int): Bool ->
         Some(site) <- table.sites.get(id - 1);
         Some(target) <- site.decision.target;
         true <- target.module_id >= package.platform_start and target.owner == None;
-        true <- site.receiver == None and site.defaults.is_empty() and site.witnesses.is_empty() and site.readers.is_empty();
+        true <- site.receiver == None and site.defaults().is_empty() and not site.has_evidence();
         [input, _] <- site.arguments;
         Some(setup) <- table.sites.get(input);
-        true <- setup.arguments.is_empty() and setup.receiver == None and setup.defaults.is_empty();
-        true <- setup.witnesses.is_empty() and setup.readers.is_empty();
+        true <- setup.arguments.is_empty() and setup.receiver == None and setup.defaults().is_empty();
+        true <- not setup.has_evidence();
         Some(initializer) <- setup.decision.target;
         true <- initializer.signature.parameters.is_empty() and initializer.owner == None
             and initializer.signature.generics.is_empty();
@@ -85,8 +103,11 @@ add(package: Package, index: Int, id: Int, mode: Mode, roots: EntrySelection): R
     let entries = roots.entries;
     let targets = roots.targets;
     let name = source.doc.text.utf8_slice(token.start, token.stop - token.start);
-    let result = if { mode == Mode.RUN -> entry_result(package, target); _ -> None };
-    let _entry = entries.push(EntryPoint({index, id}, name, result, mode == Mode.TEST and uses_fixture(package, index, id)));
+    let selected = if {
+        mode == Mode.RUN -> application(package, target, name);
+        _ -> EntryPoint({index, id}, name, None, mode == Mode.TEST and uses_fixture(package, index, id))
+    };
+    let _entry = entries.push(selected);
     let _target = targets.push(target);
     Ok(EntrySelection {targets: targets, entries: entries}).
 
@@ -110,7 +131,7 @@ script_entry(package: Package, index: Int, id: Int, roots: EntrySelection): Resu
         _ -> Err(package.sources[index].failure(id, DiagnosticCode.LOWER_ENTRY))
     };
     let target = Target(index, id, script_signature());
-    let entry = EntryPoint({index, id}, "main", entry_result(package, target));
+    let entry = application(package, target, "main");
     Ok(EntrySelection {targets: [target], entries: [entry]}).
 
 main_entry(package: Package, index: Int, ids: List[Int], roots: EntrySelection): Result[EntrySelection, Failure] ->

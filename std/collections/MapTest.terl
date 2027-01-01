@@ -111,7 +111,13 @@ pub enumerable_map_preserves_keys(): Bool ->
 @test
 pub iterator_visits_every_entry_once(): Bool ->
     let values = Map({1, 10}, {2, 20}, {3, 30});
-    assert_equal({3, 66}, count_entries(values.iterator(), 0, 0)).
+    let before = values.iterator();
+    let pairs = [key + value | {key, value} <- values];
+    let _change = values.put(2, 50);
+    assert_equal({3, 66}, count_entries(before, 0, 0))
+        and assert_equal([11, 22, 33], pairs)
+        and assert_equal([11, 52, 33], [key + value | {key, value} <- values])
+        and assert_equal({3, 96}, count_entries(values.iterator(), 0, 0)).
 
 @test
 pub entry_conversion_chains_and_replaces_duplicate_keys(): Bool ->

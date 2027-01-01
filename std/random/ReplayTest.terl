@@ -1,0 +1,172 @@
+import std.collections.List.
+import std.core.Memory.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.random.Random.{Generator, RandomError}.
+import std.random.{Random, Word64}.
+import std.test.Fixture.{Ready, Stage, run as verify}.
+import std.vm.Execution.
+
+/**
+ * Independent reference draws from rand 0.9.5 StdRng on Linux x86-64.
+ * Check the cursor as well as each result by consuming the next value.
+ */
+module std.random.ReplayTest.
+
+ints(source: Generator, expected: List[Int]): Bool ->
+    case expected {
+        [] -> true;
+        [head | tail] ->
+            let {next, value} = source.int();
+            if { value == head -> ints(next, tail); _ -> false }
+    }.
+
+roll(cursor: Generator, remaining: Int, checksum: Int): {Generator, Int} ->
+    when { true <- remaining > 0 } else { _ -> {cursor, checksum} };
+    when { Ok({next, value}) <- cursor.bounded_int(0, 390) } else { _ -> {cursor, -1} };
+    roll(next, remaining - 1, (checksum * 257 + value) rem 1_000_000_007).
+
+// The two launches each use the ordinary VM budget. Keep the seed and
+// current cursor across the handoff, discarding the intermediate draws.
+prefix(): Stage[Option[{Generator, Generator, Int}]] ->
+    when { Ok(origin) <- Random.seed(71) } else { _ -> Ready(() -> None) };
+    let {cursor, sum} = roll(origin, 504, 0);
+    Ready(() -> Some({origin, cursor, sum})).
+
+@test
+pub replay_keeps_only_the_seed_and_current_block(): Bool ->
+    verify(prefix(), (input) ->
+        when { Some({origin, cursor, sum}) <- input } else { _ -> false };
+        let {baseline, _} = roll(origin, 8, 0);
+        let bytes = Memory.retained_size({origin, baseline});
+        let {branch, initial} = roll(cursor, 16, sum);
+        let {last, checksum} = roll(cursor, 496, sum);
+        let {_, first} = roll(origin, 1, 0);
+        // All three measurements end at a block boundary. Check live
+        // bytes separately from the cumulative cost of the 1,000 draws.
+        first == 84 and checksum == 682330712 and bytes > 0
+            and Memory.retained_size({origin, cursor}) == bytes
+            and Memory.retained_size({origin, last}) == bytes
+            and roll(cursor, 16, sum) == {branch, initial}).
+
+@test
+pub zero_seed_crosses_a_block_boundary(): Bool ->
+    when { Ok(source) <- Random.seed(0) } else { _ -> false };
+    ints(source, [
+        -4960082002416210049, -4178922001741158021, 476749353381333526,
+        -7670907670485403952, 4836194562707913489, -4206099195143011294,
+        4034245940868249875, -3805315070674640441, -4623889847519707220, -572997412952983468
+    ]).
+
+mixed(seed: Int, expected: Int, flag: Bool, fraction: Float, bounded: Int, index: Int, order: List[Int], last: Int): Bool ->
+    when { Ok(source) <- Random.seed(seed) } else { _ -> false };
+    let {a, first} = source.int();
+    let {b, bit} = a.bool();
+    let {c, value} = b.float();
+    let choices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+    let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    when {
+        Ok({d, n}) <- c.bounded_int(-99, 117);
+        Ok({e, choice}) <- d.choice(choices);
+        Ok({sampled, prefix}) <- e.sample(input, 3);
+        Ok({empty, nothing}) <- e.sample(input, 0)
+    } else { _ -> false };
+    let {shuffled, permutation} = e.shuffle(input);
+    first == expected and flag == bit and fraction == value and n == bounded and choice == index
+        and permutation == order and prefix == [order[0], order[1], order[2]] and nothing == []
+        and ints(shuffled, [last]) and ints(empty, [last]) and ints(sampled, [last])
+        and ints(source, [expected]).
+
+@test
+pub mixed_width_draws_do_not_skip_the_odd_word(): Bool ->
+    mixed(42, -8733474309719776094, false, 0.8684266101435584, 114, 9,
+        [9, 4, 5, 7, 13, 6, 11, 8, 14, 10, 16, 12, 3, 2, 1, 15], 7654602743214997928)
+        and mixed(7, 559256596868823998, false, 0.06072597515468625, 41, 12,
+            [5, 3, 1, 2, 16, 9, 10, 12, 7, 4, 14, 13, 8, 15, 6, 11], -7451217871595808945).
+
+const Minimum = -9223372036854775808.
+const Maximum = 9223372036854775807.
+
+struct Packet {
+    ordinal: Int,
+    rows: List[{Int, Int}],
+}.
+
+/** Measure only the draw. Construct the candidates and inspect the chosen
+ * value outside this interval so payload size cannot affect the comparison. */
+draw[T](source: Generator, items: List[T]): {Result[{Generator, T}, RandomError], Int} ->
+    let before = Execution.remaining_fuel();
+    let result = source.choice[T](items);
+    {result, before - Execution.remaining_fuel()}.
+
+compare_choices(source: Generator, ids: List[Int], expected: Int): Bool ->
+    let rows = [{n, n+1} | n <- 0..127];
+    let small = [Packet(id, [{id, id+1}]) | id <- ids];
+    let large = [Packet(id, rows) | id <- ids];
+    when {
+        {Ok({next, id}), scalar} <- draw(source, ids);
+        {Ok({after, first}), compact} <- draw(source, small);
+        {Ok({branch, second}), expanded} <- draw(source, large);
+        Ok({again, repeated}) <- source.choice(large)
+    } else { _ -> false };
+    // These power-of-two widths consume one word, like a Boolean draw.
+    // Check advancement independently of the payload and index.
+    let {one_word, _} = source.bool();
+    let {_, following} = one_word.int();
+    id == expected and first == Packet(id, [{id, id+1}]) and second == Packet(id, rows) and repeated == second
+        and scalar > 0 and scalar == compact and compact == expanded
+        and ints(next, [following]) and ints(after, [following])
+        and ints(branch, [following]) and ints(again, [following])
+        and ints(source, [-8733474309719776094]).
+
+@test
+pub choice_keeps_nested_values_and_replays_the_same_cursor(): Bool ->
+    when { Ok(source) <- Random.seed(42) } else { _ -> false };
+    compare_choices(source, [2, 4, 2, 7, 8, 2, 4, 9], 4)
+        and compare_choices(source, [i | i <- 0..127], 17).
+
+measure(word: Word64): {Int, Int} ->
+    let before = Execution.remaining_fuel();
+    let value = word.signed();
+    {value, before - Execution.remaining_fuel()}.
+
+@test
+pub converting_either_sign_costs_the_same_fuel(): Bool ->
+    let {low, negative} = measure(Word64(0, 0x80000000));
+    let {high, positive} = measure(Word64(0xffffffff, 0x7fffffff));
+    low == Minimum and high == Maximum and negative == positive and positive > 0.
+
+ranges(seed: Int, expected: List[Int]): Bool ->
+    when {
+        Ok(source) <- Random.seed(seed);
+        Ok({a, first}) <- source.bounded_int(Minimum, Maximum);
+        Ok({b, second}) <- a.bounded_int(-1, Maximum);
+        Ok({c, third}) <- b.bounded_int(Minimum, 1);
+        Ok({d, fourth}) <- c.bounded_int(-778855121751451, Maximum);
+        Ok({e, fifth}) <- d.bounded_int(1, Maximum);
+        Ok({f, sixth}) <- e.bounded_int(Minimum, -1);
+        Ok({g, seventh}) <- f.bounded_int(99, 100)
+    } else { _ -> false };
+    let {_, last} = g.int();
+    [first, second, third, fourth, fifth, sixth, seventh, last] == expected.
+
+@test
+pub wide_ranges_preserve_the_correction_draw(): Bool ->
+    ranges(42, [489897727134999714, 5870354397877803623, -5479589110278842279, 316004479750446245,
+        3827301371607498964, -2421832190887969667, 99, 59990589126097438])
+        and ranges(Maximum, [8748133532958999211, 6188064299307159486, -2986267710277110242, 4541232685821605619,
+            7059062663499418481, -7855236276571719977, 99, -5390799909830588897]).
+
+@test
+pub invalid_draws_report_stable_codes_without_advancing(): Bool ->
+    when {
+        Err(seed) <- Random.seed(-1);
+        Ok(source) <- Random.seed(42);
+        Err(bounds) <- source.bounded_int(1, 1);
+        Err(empty) <- source.choice[String]([]);
+        Err(negative) <- source.sample([1], -1);
+        Err(large) <- source.sample([1], 2)
+    } else { _ -> false };
+    seed.code.to_string() == "random.invalid_seed" and bounds.code.to_string() == "random.invalid_bounds"
+        and empty.code.to_string() == "random.empty_choice" and negative.code.to_string() == "random.invalid_sample_size"
+        and large.code.to_string() == "random.sample_too_large" and ints(source, [-8733474309719776094]).

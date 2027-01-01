@@ -1,8 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Storage.
+import vm.backend.amd64.{Assembler, BufferKind, Buffers, Storage}.
 
 /**
  * Decode the longest complete scalar prefix. RSI walks from RDI up to
@@ -77,7 +74,7 @@ pub complete_or(out: Assembler, invalid: {Int, Int}): Assembler ->
     let valid = scan(checked.emit([0x50])).emit([0x45, 0x85, 0xdb, 0x58]).branch([0x0f, 0x84], invalid);
     let full = valid.emit([0x49, 0x39, 0x34, 4]).branch([0x0f, 0x85], invalid);
     let kind = BufferKind.TEXT;
-    full.emit([0xba, kind.code(), 0, 0, 0]).
+    full.emit([0xba, BufferKind.code(kind), 0, 0, 0]).
 
 /**
  * Return {String, Bool} with the ordinary tuple layout. The String
@@ -92,6 +89,6 @@ pub prefix(out: Assembler): Option[Assembler] ->
         _ -> None
     };
     let kind = BufferKind.TEXT;
-    let text = Storage.initialize(tuple.emit([0x4c, 0x89, 0xd0, 0xba, kind.code(), 0, 0, 0]), 0);
+    let text = Storage.initialize(tuple.emit([0x4c, 0x89, 0xd0, 0xba, BufferKind.code(kind), 0, 0, 0]), 0);
     let valid = Storage.initialize(text.emit([0x4c, 0x89, 0xd8, 0xba, 1, 0, 0, 0]), 1);
     Some(Storage.restore(valid)).

@@ -1,5 +1,5 @@
 import frontend.diagnostics.Diagnostics.
-import frontend.linking.LibraryPreparation.{Complete, LibraryPreparation, Scan}.
+import frontend.linking.LibraryPreparation.{Complete, LibraryPreparation, Scan, advance_preparation}.
 import frontend.linking.SourceSession.
 import frontend.lowering.CompilerSession.
 import frontend.lowering.Mode.{Mode}.
@@ -32,7 +32,7 @@ compile(library: SourceSession): Bytes ->
     data.
 
 prepare(state: LibraryPreparation, ordinal: Int): Stage[Bytes] ->
-    case state.advance() {
+    case advance_preparation(state) {
         Ok(Complete(session)) -> Ready(() -> compile(session));
         Ok(next) -> Pending(ordinal, () -> prepare(next, ordinal + 1));
         Err(issue) -> Ready(() -> Bytes.from_utf8(Diagnostics.render(issue.issue, issue.path, issue.text)))

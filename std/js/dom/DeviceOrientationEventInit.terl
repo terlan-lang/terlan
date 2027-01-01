@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DeviceOrientationEventInit.
 
-pub opaque type DeviceOrientationEventInit.
+pub opaque type DeviceOrientationEventInit {
+    impl {
+        @compiler.intrinsic
+        pub absolute(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: DeviceOrientationEventInit) absolute(): Option[Bool].
+        @compiler.intrinsic
+        pub alpha(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DeviceOrientationEventInit) alpha(): Option[JsNumber].
+        @compiler.intrinsic
+        pub beta(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DeviceOrientationEventInit) beta(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DeviceOrientationEventInit) gamma(): Option[JsNumber].
+        @compiler.intrinsic
+        pub gamma(): Option[JsNumber].
+    }
+}.

@@ -20,15 +20,17 @@ module std.js.Dom.Permissions.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Permissions)
  */
-pub opaque type Permissions.
-
-/**
- * The **`query()`** method of the Permissions interface returns the state of a user permission on the global scope.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Permissions/query)
- */
-@compiler.intrinsic
-pub (receiver: Permissions) query(permission_desc: PermissionDescriptor): Promise[PermissionStatus].
+pub opaque type Permissions {
+    impl {
+        /**
+         * The **`query()`** method of the Permissions interface returns the state of a user permission on the global scope.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Permissions/query)
+         */
+        @compiler.intrinsic
+        pub query(permission_desc: PermissionDescriptor): Promise[PermissionStatus].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

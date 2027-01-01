@@ -1,5 +1,10 @@
 import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result, Unit}.
+import std.system.{Child, Process}.
+import std.time.Clock.
+import std.vm.Process.{yield_now}.
 import std.vm.{Bytes, Timeout}.
 
 /**
@@ -64,65 +69,80 @@ pub struct Command {
     executable: String,
     arguments: List[String],
     environment: List[EnvVar],
+
+    impl {
+        /**
+         * Start a child with binary stdin and stdout. The VM requires a process grant.
+         */
+        pub open(): Result[Port, Error] ->
+            let local_environment = environment.map((pair: EnvVar) -> Process.environment_entry(pair.key, pair.value));
+            let child = Process.command(executable).with_arguments(arguments).with_environment(local_environment);
+            when { Some(request) <- child.request() } else {
+                _ -> Err(Error(InvalidCommand, "Invalid port command or environment"))
+            };
+            let serial = Child.open_port(request);
+            if {
+                serial > 0 -> Ok(Port(serial));
+                serial == -5 -> Err(Error(InvalidCommand, "Invalid port command or environment"));
+                _ -> Err(Error(PortSpawnFailed, "Cannot start port process"))
+            }.
+    }
 }.
 
 /**
- * Port represents a running external process or runtime port.
- *
- * Input: no runtime input.
- * Output: an opaque target-owned process handle.
- * Transformation: keeps OS process identity, streams, and cleanup inside the
- * selected VM runtime while exposing a typed lifecycle handle.
+ * The actor that opens the port owns it until close or actor exit.
+ * Copies refer to the same live stream and expire together.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Port.
+pub opaque type Port = Int.
+
+(port: Port) serial(): Int -> port.
 
 /**
- * Starts an external process.
- *
- * Input: one command description.
- * Output: `Ok(Port)` when the process starts, otherwise `Err(Error)`.
- * Transformation: asks the selected VM runtime to spawn a linked external port and
- * normalize startup failures into the standard error channel.
+ * Wait until the entire buffer has been sent. Yield to peers between
+ * partial writes and sleep only when the child cannot accept more data.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (command: Command) open(): Result[Port, Error].
+pub (port: Port) write(bytes: Bytes): Result[Unit, Error] ->
+    port.write_remaining(bytes, 0).
+
+(port: Port) write_remaining(bytes: Bytes, offset: Int): Result[Unit, Error] ->
+    let sent = Child.write_port(port.serial(), bytes, offset);
+    if {
+        sent < 0 -> Err(Error(PortIoFailed, "Cannot write to port"));
+        offset + sent == bytes.length() -> Ok(Unit);
+        _ ->
+            _ <- yield_now();
+            let _wait = sent > 0 or Clock.sleep_ms(1);
+            port.write_remaining(bytes, offset + sent)
+    }.
 
 /**
- * Writes bytes to the process standard input.
- *
- * Input: a port receiver and byte buffer.
- * Output: `Ok(Unit)` on successful write, otherwise `Err(Error)`.
- * The actor waits until the entire buffer is written. Other actors may run
- * while the child drains its input. Pipe I/O requires Linux or macOS and
- * returns PortIoFailed on other targets.
+ * Read up to 64 KiB. Even a zero timeout polls once. An idle deadline
+ * leaves the stream open and preserves any later reply.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (port: Port) write(bytes: Bytes): Result[Unit, Error].
+pub (port: Port) read(max_bytes: Int, timeout: Timeout): Result[Bytes, Error] ->
+    when { true <- max_bytes > 0 } else {
+        _ -> Err(Error(InvalidPortReadSize, "Expected a positive port read size"))
+    };
+    let capacity = if { max_bytes > 65_536 -> 65_536; _ -> max_bytes };
+    port.poll(capacity, timeout, Clock.monotonic_time_ns()).
+
+(port: Port) poll(capacity: Int, timeout: Timeout, started: Int): Result[Bytes, Error] ->
+    let {status, data} = Child.read_port(port.serial(), capacity);
+    if {
+        status == 256 -> Ok(data);
+        status == -1 -> Err(Error(PortEndOfStream, "Port output closed"));
+        status != 258 -> Err(Error(PortIoFailed, "Cannot read from port"));
+        timeout.wakes_after((Clock.monotonic_time_ns() - started) div 1_000_000) ->
+            Err(Error(PortTimeout, "Port read timed out"));
+        _ ->
+            _ <- yield_now();
+            let _wait = Clock.sleep_ms(1);
+            port.poll(capacity, timeout, started)
+    }.
 
 /**
- * Reads bytes from the process standard output.
- *
- * Input: a port receiver, maximum byte count, and timeout.
- * Output: `Ok(Bytes)` when data is read, otherwise `Err(Error)`.
- * Reads at most 64 KiB per call and may return fewer bytes than requested.
- * A timeout leaves the port open. End of stream returns PortEndOfStream.
- * Pipe I/O requires Linux or macOS and returns PortIoFailed on other targets.
+ * Stop the process group and reap the child before returning.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (port: Port) read(max_bytes: Int, timeout: Timeout): Result[Bytes, Error].
-
-/**
- * Stops a running external process.
- *
- * Input: a mutable port receiver.
- * Output: `Unit`.
- * Transformation: asks the selected VM runtime to close the port and release any
- * process resources owned by the target.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (mut port: Port) close(): Unit.
+pub (port: Port) close(): Unit ->
+    let _closed = Child.channel_step(port.serial(), -1, true);
+    Unit.

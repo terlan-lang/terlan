@@ -8,6 +8,7 @@ import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, provider, type_at}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Op.{Op}.
@@ -125,7 +126,7 @@ pub returns_result(ctx: Context, item: ValueType, s: Subject): Bool ->
 calls(p: Package, s: Subject, it: Iterator[{{Int, Int}, Function}], seen: Bool): Bool ->
     case it.next() {
         None -> seen;
-        Some({value: {{m, _}, f}, next}) ->
+        Some(Step({{m, _}, f}, next)) ->
             case sites(p, s, m, f.code.iterator(), seen) {
                 None -> false;
                 Some(found) -> calls(p, s, next, found)
@@ -135,7 +136,7 @@ calls(p: Package, s: Subject, it: Iterator[{{Int, Int}, Function}], seen: Bool):
 sites(p: Package, s: Subject, m: Int, it: Iterator[{Int, Instruction}], seen: Bool): Option[Bool] ->
     case it.next() {
         None -> Some(seen);
-        Some({value: {id, ins}, next}) ->
+        Some(Step({id, ins}, next)) ->
             let selected = case p.calls[m].sites.get(id) {
                 Some(site) -> site.decision.target;
                 None -> None
@@ -193,8 +194,7 @@ resolve(p: Package, program: Program, m: Int, symbol: String): Option[Subject] -
     Some(Subject(address, {m, alias}, key(ok), key(err), slot, body)).
 
 plain(ins: Instruction): Bool ->
-    ins.intrinsic == None and ins.binary == None and ins.unit == None
-        and ins.arms.is_empty() and ins.clauses.is_empty() and ins.dispatch == None.
+    ins.metadata == None and ins.binary == None.
 
 construct(p: Package, s: Subject, id: Int, target: {Int, Int}): Option[{Int, Int, Int}] ->
     when {

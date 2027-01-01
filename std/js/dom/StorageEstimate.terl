@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.StorageEstimate.
 
-pub opaque type StorageEstimate.
+pub opaque type StorageEstimate {
+    impl {
+        @compiler.intrinsic
+        pub quota(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: StorageEstimate) quota(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: StorageEstimate) usage(): Option[JsNumber].
+        @compiler.intrinsic
+        pub usage(): Option[JsNumber].
+    }
+}.

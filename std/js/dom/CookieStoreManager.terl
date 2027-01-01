@@ -22,31 +22,33 @@ module std.js.Dom.CookieStoreManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager)
  */
-pub opaque type CookieStoreManager.
+pub opaque type CookieStoreManager {
+    impl {
+        /**
+         * The **`getSubscriptions()`** method of the CookieStoreManager interface returns a list of all the cookie change subscriptions for this ServiceWorkerRegistration.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/getSubscriptions)
+         */
+        @compiler.intrinsic
+        pub get_subscriptions(): Promise[Array[CookieStoreGetOptions]].
 
-/**
- * The **`getSubscriptions()`** method of the CookieStoreManager interface returns a list of all the cookie change subscriptions for this ServiceWorkerRegistration.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/getSubscriptions)
- */
-@compiler.intrinsic
-pub (receiver: CookieStoreManager) get_subscriptions(): Promise[Array[CookieStoreGetOptions]].
+        /**
+         * The **`subscribe()`** method of the CookieStoreManager interface subscribes a ServiceWorkerRegistration to cookie change events.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/subscribe)
+         */
+        @compiler.intrinsic
+        pub subscribe(subscriptions: Array[CookieStoreGetOptions]): Promise[Unit].
 
-/**
- * The **`subscribe()`** method of the CookieStoreManager interface subscribes a ServiceWorkerRegistration to cookie change events.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/subscribe)
- */
-@compiler.intrinsic
-pub (receiver: CookieStoreManager) subscribe(subscriptions: Array[CookieStoreGetOptions]): Promise[Unit].
-
-/**
- * The **`unsubscribe()`** method of the CookieStoreManager interface stops the ServiceWorkerRegistration from receiving previously subscribed events.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/unsubscribe)
- */
-@compiler.intrinsic
-pub (receiver: CookieStoreManager) unsubscribe(subscriptions: Array[CookieStoreGetOptions]): Promise[Unit].
+        /**
+         * The **`unsubscribe()`** method of the CookieStoreManager interface stops the ServiceWorkerRegistration from receiving previously subscribed events.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CookieStoreManager/unsubscribe)
+         */
+        @compiler.intrinsic
+        pub unsubscribe(subscriptions: Array[CookieStoreGetOptions]): Promise[Unit].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

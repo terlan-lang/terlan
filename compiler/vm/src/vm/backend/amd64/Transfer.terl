@@ -1,5 +1,5 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.{Callbacks, Storage, Value}.
+import vm.backend.amd64.{Callbacks, FrozenRecords, Storage, Value}.
 
 /**
  * Share the native slot traversal between typed mailboxes and effects.
@@ -23,9 +23,9 @@ pub fields(out: Assembler): Assembler ->
     out.emit([0x49, 0x8b, 0x3c, 4, 0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]).
 
 /**
- * Every visited slot costs one unit of fuel. R11D permits a reply
- * address only in a local message. Cells and callbacks are forbidden
- * anywhere in a message or failure, including collection keys.
+ * Every visited slot costs one unit of fuel. R11D selects a sealed
+ * value (0), local message (1) or local actor launch (2). The last two
+ * carry reply addresses. Only a launch may traverse a closure environment.
  */
 transfer(out: Assembler): Assembler ->
     let done = {-400, 7};
@@ -40,17 +40,28 @@ transfer(out: Assembler): Assembler ->
     let allowed = address.emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x85], done);
     let handle = allowed.branch([0xe9], {-2, 73}).label(ordinary);
     let transferable = handle.emit([0x83, 0xfa, Storage.entry_tag()]).branch([0x0f, 0x84], {-2, 73});
-    let cell = transferable.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0x0f, 0x84], {-2, 73});
-    let closure = cell.emit([0x81, 0xfa]).emit(little(Callbacks.first_tag(), 4)).branch([0x0f, 0x83], {-2, 73});
-    walk(fields(closure.label(inspect)), 3, 7).emit([0x41, 0xff, 0xc2, 0xc3]).
+    let local = transferable.emit([0x83, 0xfa, Storage.monitor_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let task = local.emit([0x83, 0xfa, Storage.task_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let shared = task.emit([0x83, 0xfa, Storage.native_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let cell = shared.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0x0f, 0x84], {-2, 73});
+    let callback = cell.emit([0x81, 0xfa]).emit(little(Callbacks.first_tag(), 4)).branch([0x0f, 0x82], inspect);
+    let closure = callback.emit([0x41, 0x83, 0xfb, 2]).branch([0x0f, 0x85], {-2, 73});
+    let visit = {-400, 16};
+    let ready = FrozenRecords.transfer(closure.label(inspect), visit);
+    walk(fields(ready).label(visit), 3, 7).emit([0x41, 0xff, 0xc2, 0xc3]).
 
-pub checked(out: Assembler, message: Bool): Assembler ->
+inspect_value(out: Assembler, allowed: Int): Assembler ->
     let used = {-400, 15};
     let start = if { out.defined(used) -> out; _ -> out.label(used) };
-    let allowed = if { message -> 1; _ -> 0 };
     start.emit([0x41, 0xbb, allowed, 0, 0, 0, 0x41, 0xba, 128, 0, 0, 0]).branch([0xe8], {-400, 3}).
 
-pub failure(out: Assembler): Assembler ->
+pub checked(out: Assembler, message: Bool): Assembler ->
+    inspect_value(out, if { message -> 1; _ -> 0 }).
+
+pub launch(out: Assembler): Assembler ->
+    inspect_value(Value.push(out), 2).
+
+pub seal(out: Assembler): Assembler ->
     Storage.restore(checked(Value.push(out), false)).
 
 pub routine(out: Assembler): Assembler ->

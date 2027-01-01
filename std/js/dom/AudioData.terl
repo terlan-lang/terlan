@@ -19,68 +19,70 @@ module std.js.Dom.AudioData.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData)
  */
-pub opaque type AudioData.
+pub opaque type AudioData {
+    impl {
+        /**
+         * The **`duration`** read-only property of the AudioData interface returns the duration in microseconds of this `AudioData` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/duration)
+         */
+        @compiler.intrinsic
+        pub duration(): JsNumber.
 
-/**
- * The **`duration`** read-only property of the AudioData interface returns the duration in microseconds of this `AudioData` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/duration)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) duration(): JsNumber.
+        /**
+         * The **`numberOfChannels`** read-only property of the AudioData interface returns the number of channels in the `AudioData` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/numberOfChannels)
+         */
+        @compiler.intrinsic
+        pub number_of_channels(): JsNumber.
 
-/**
- * The **`numberOfChannels`** read-only property of the AudioData interface returns the number of channels in the `AudioData` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/numberOfChannels)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) number_of_channels(): JsNumber.
+        /**
+         * The **`numberOfFrames`** read-only property of the AudioData interface returns the number of frames in the `AudioData` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/numberOfFrames)
+         */
+        @compiler.intrinsic
+        pub number_of_frames(): JsNumber.
 
-/**
- * The **`numberOfFrames`** read-only property of the AudioData interface returns the number of frames in the `AudioData` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/numberOfFrames)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) number_of_frames(): JsNumber.
+        /**
+         * The **`sampleRate`** read-only property of the AudioData interface returns the sample rate in Hz.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/sampleRate)
+         */
+        @compiler.intrinsic
+        pub sample_rate(): JsNumber.
 
-/**
- * The **`sampleRate`** read-only property of the AudioData interface returns the sample rate in Hz.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/sampleRate)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) sample_rate(): JsNumber.
+        /**
+         * The **`timestamp`** read-only property of the AudioData interface returns the timestamp of this `AudioData` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/timestamp)
+         */
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
 
-/**
- * The **`timestamp`** read-only property of the AudioData interface returns the timestamp of this `AudioData` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/timestamp)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) timestamp(): JsNumber.
+        /**
+         * The **`allocationSize()`** method of the AudioData interface returns the size in bytes required to hold the current sample as filtered by options passed into the method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/allocationSize)
+         */
+        @compiler.intrinsic
+        pub allocation_size(options: std.js.Dom.AudioDataCopyToOptions): JsNumber.
 
-/**
- * The **`allocationSize()`** method of the AudioData interface returns the size in bytes required to hold the current sample as filtered by options passed into the method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/allocationSize)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) allocation_size(options: std.js.Dom.AudioDataCopyToOptions): JsNumber.
+        /**
+         * The **`clone()`** method of the AudioData interface creates a new `AudioData` object with reference to the same media resource as the original.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/clone)
+         */
+        @compiler.intrinsic
+        pub clone(): AudioData.
 
-/**
- * The **`clone()`** method of the AudioData interface creates a new `AudioData` object with reference to the same media resource as the original.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/clone)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) clone(): AudioData.
-
-/**
- * The **`close()`** method of the AudioData interface clears all states and releases the reference to the media resource.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/close)
- */
-@compiler.intrinsic
-pub (receiver: AudioData) close(): std.core.Unit.
+        /**
+         * The **`close()`** method of the AudioData interface clears all states and releases the reference to the media resource.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioData/close)
+         */
+        @compiler.intrinsic
+        pub close(): std.core.Unit.
+    }
+}.

@@ -48,9 +48,13 @@ calculus-fragment-check:
 docs-light-check:
 	bash scripts/ci/docs_light.sh
 
+.PHONY: frontend-syntax-check
+frontend-syntax-check: build
+	bash compiler/test.sh syntax
+
 # Building and testing the compiler needs only its Terlan sources and seed.
 # Load packaging and auxiliary rules only for explicitly requested targets.
-ifneq ($(strip $(filter-out embedding embedding-check docs-light-check build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
+ifneq ($(strip $(filter-out embedding embedding-check docs-light-check frontend-syntax-check build seed ci-plan ci-verify-plan test test-image test-direct test-saved test-sources test-self-host terlan-self-validation-capabilities-check std-test-property-check stdlib-release-manifest-check stdlib-release-api-tests-check check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
 CARGO := cargo --locked
 RUST_TEST := $(CARGO) test --profile dev
 RELEASE_VERSION ?= $(shell sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -87,25 +91,22 @@ TERLAN_SELF_VALIDATION_DIR := target/self-validation/build-artifact-budget
 TERLAN_SELF_VALIDATION_IMAGE := $(TERLAN_SELF_VALIDATION_DIR)/vm/scripts_self_validation_BuildArtifactBudgetTest.tvm
 TERLAN_MAKE_RECIPE_DIR := target/self-validation/make-recipe-thinness
 TERLAN_MAKE_RECIPE_IMAGE := $(TERLAN_MAKE_RECIPE_DIR)/vm/scripts_self_validation_MakeRecipeThinness.tvm
-TERLAN_EBNF_VALIDATOR_DIR := target/self-validation/ebnf-validator
-TERLAN_EBNF_VALIDATOR_IMAGE := $(TERLAN_EBNF_VALIDATOR_DIR)/vm/scripts_self_validation_EbnfValidator.tvm
 TERLAN_SHARED_HELPER_DIR := target/self-validation/shared-helper-check
 TERLAN_SHARED_HELPER_IMAGE := $(TERLAN_SHARED_HELPER_DIR)/vm/scripts_self_validation_SharedHelperCheck.tvm
 TERLAN_EXTERNAL_PACKAGE_MATRIX_DIR := target/self-validation/external-package-matrix
 TERLAN_EXTERNAL_PACKAGE_MATRIX_IMAGE := $(TERLAN_EXTERNAL_PACKAGE_MATRIX_DIR)/vm/scripts_self_validation_ExternalPackageExecutionMatrix.tvm
 TERLAN_EXTERNAL_PACKAGE_MATRIX := $(CURDIR)/$(TERLAN_BOOTSTRAP_VM) run $(CURDIR)/$(TERLAN_EXTERNAL_PACKAGE_MATRIX_IMAGE) --script-eval --
-TERLAN_TVM_PACKAGE_CONSUMER_DIR := target/self-validation/tvm-package-install-consumer
-TERLAN_TVM_PACKAGE_CONSUMER_IMAGE := $(TERLAN_TVM_PACKAGE_CONSUMER_DIR)/vm/scripts_self_validation_TvmPackageInstallConsumer.tvm
-TERLAN_TVM_PACKAGE_CONSUMER := $(CURDIR)/$(TERLAN_BOOTSTRAP_VM) run $(CURDIR)/$(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE) --script-eval --
+TERLAN_TVM_PACKAGE_CONSUMER := bash scripts/ci/release_promotion.sh run-consumer
 TERLAN_TVM_PLATFORM_MATRIX_DIR := target/self-validation/tvm-aot-platform-matrix
-TERLAN_TVM_PLATFORM_MATRIX_IMAGE := $(TERLAN_TVM_PLATFORM_MATRIX_DIR)/vm/scripts_TvmAotPlatformMatrix.tvm
-TERLAN_TVM_PLATFORM_MATRIX := $(CURDIR)/$(TERLAN_BOOTSTRAP_VM) run $(CURDIR)/$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE) --script-eval --
+TERLAN_TVM_PLATFORM_MATRIX_IMAGE := $(TERLAN_TVM_PLATFORM_MATRIX_DIR)/matrix.bin
+TERLAN_TVM_PLATFORM_MATRIX := bash scripts/ci/release_promotion.sh run-matrix
 TERLAN_RUST_QUALITY_DIR := target/self-validation/rust-quality
 TERLAN_RUST_QUALITY_IMAGE := $(TERLAN_RUST_QUALITY_DIR)/vm/scripts_RustQuality.tvm
 TERLAN_RUST_QUALITY := $(CURDIR)/$(TERLAN_VALIDATION_VM) run $(CURDIR)/$(TERLAN_RUST_QUALITY_IMAGE) --script-eval --
 TERLAN_RELEASE_PROMOTION_DIR := target/self-validation/release-promotion
-TERLAN_RELEASE_PROMOTION_IMAGE := $(TERLAN_RELEASE_PROMOTION_DIR)/vm/scripts_ReleasePromotion.tvm
-TERLAN_RELEASE_PROMOTION := $(CURDIR)/$(TERLAN_BOOTSTRAP_VM) run $(CURDIR)/$(TERLAN_RELEASE_PROMOTION_IMAGE) --script-eval --
+TERLAN_RELEASE_PROMOTION_IMAGE := $(TERLAN_RELEASE_PROMOTION_DIR)/promotion.bin
+TERLAN_RELEASE_PROMOTION_VM := compiler/frontend/_build/native/RunImage
+TERLAN_RELEASE_PROMOTION := bash scripts/ci/release_promotion.sh run
 
 # The outer invocation owns fd 9. Reuse that file description, not a new open
 # of the same flock (which would conflict with our own invocation). A distinct
@@ -140,7 +141,7 @@ endif
 override export TERLAN_PREPARATION_CONTRACT_OWNERS := 1
 endif
 ifeq ($(TERLAN_PREPARATION_CONTRACT_OWNERS),1)
-TERLAN_TVM_CONTRACT_CHECK := $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-platform-contract "$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+TERLAN_TVM_CONTRACT_CHECK := $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-platform-contract "$(TERLAN_RELEASE_PROMOTION_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
 TERLAN_TVM_CONTRACT_BOOTSTRAP := terlan-tvm-platform-matrix-bootstrap terlan-release-promotion-bootstrap publish-preparation-lock-directory
 else
 TERLAN_TVM_CONTRACT_CHECK := $(TERLAN_TVM_PLATFORM_MATRIX)
@@ -175,7 +176,6 @@ endif
 DOCS_STATIC_RELEASE_PARITY_DIR := target/self-validation/docs-static-release-parity
 DOCS_STATIC_RELEASE_PARITY_IMAGE := $(DOCS_STATIC_RELEASE_PARITY_DIR)/vm/docs_static_release_parity_Main.tvm
 TERLAN_COMPILER_CONSUMER_GATES := \
-	terlan-self-validation-capabilities-check \
 	editor-release-parity-check \
 	docs-static-release-parity-check \
 	terlan-make-recipe-thinness-check \
@@ -184,13 +184,11 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	safe-rust-runtime-check \
 	abi1-pre-freeze-check \
 	syntax-parser-check \
-	generated-parser-contract-check \
 	tvm-aot-package-install-consumer-check \
 	tvm-aot-multicore-migration-check \
 	vm-multicore-fixed-placement-check \
 	vm-multicore-mailbox-publication-check \
 	vm-multicore-replay-observability-check \
-	vm-multicore-work-stealing-policy-check \
 	vm-actor-mutator-ownership-check \
 	runtime-aot-only-check \
 	terlan-vm-test-command-check \
@@ -222,7 +220,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	tvm-aot-runtime-workload-benchmark-check \
 	vm-float-native-arithmetic-check \
 	std-test-table-check \
-	std-test-property-check \
 	std-range-check \
 	std-random-check \
 	std-regex-check \
@@ -240,7 +237,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	stdlib-embedded-interface-contract-check \
 	stdlib-js-bindings-drift-check \
 	stdlib-js-review-surface-check \
-	stdlib-release-manifest-check \
 	stdlib-rust-backed-manifest-check \
 	stdlib-native-artifacts-check \
 	stdlib-release-tests-vm-default-check
@@ -374,7 +370,7 @@ node-security-audit-check:
 		npm audit --prefix "$$package_dir" --package-lock-only --audit-level=moderate; \
 	done
 .PHONY: tvm-aot-application-conformance-check tvm-aot-c-abi-boundary-check tvm-aot-closure-dispatch-check tvm-aot-crash-injection-check tvm-aot-image-lifetime-check tvm-aot-multicore-readiness-check tvm-aot-thread-sanitizer-check
-.PHONY: vm-stdlib-runtime-check vm-distribution-check terlan-self-validation-capabilities-check terlan-self-validation-clean-checkout-check terlan-self-validation-check editor-release-parity-check docs-static-release-parity-check
+.PHONY: vm-stdlib-runtime-check vm-distribution-check terlan-self-validation-clean-checkout-check terlan-self-validation-check editor-release-parity-check docs-static-release-parity-check
 .PHONY: tvm-aot-managed-field-projection-check tvm-aot-thread-sanitizer-contract-check tvm-aot-release-closeout-contract-check tvm-aot-release-closeout-check tvm-aot-publish-evidence-check
 .PHONY: tail-recursion-lowering-check termination-productivity-analysis-check binding-shadowing-safety-check
 .PHONY: runtime-aot-only-check
@@ -411,7 +407,6 @@ node-security-audit-check:
 .PHONY: std-generated-metadata-check
 .PHONY: std-test-honesty-check
 .PHONY: std-test-table-check
-.PHONY: std-test-property-check
 .PHONY: std-range-check
 .PHONY: std-random-check
 .PHONY: std-regex-check
@@ -423,7 +418,7 @@ node-security-audit-check:
 .PHONY: comprehension-guards-source-check comprehension-guards-rust-check
 .PHONY: syntax-parser-check release-artifacts-closeout-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
 .PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-parameters-hardening-check
-.PHONY: syntax-contract-check syntax-contract-artifacts syntax-contract-artifacts-check shape-implications-check
+.PHONY: syntax-contract-check shape-implications-check
 .PHONY: shape-synonyms-check
 .PHONY: wasm-coreir-lowering-check wasm-runtime-exec-check wasm-contract-discovery-check
 .PHONY: release-version-bump
@@ -518,7 +513,7 @@ endif
 # and aggregate targets whose parent owns this prerequisite set
 # `TERLAN_VALIDATION_BOOTSTRAPPED=1`; nested Make processes therefore trust the
 # already-verified boundary instead of repeating fingerprints and file probes.
-.PHONY: terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
+.PHONY: terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
 # A prebuilt script runner supplies only terlc and terlan-vm. Typed validators
@@ -742,7 +737,7 @@ endif
 endif
 
 # Shares the toolchain fingerprint prerequisite across all typed-validator bootstrap targets.
-terlan-make-recipe-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-release-promotion-bootstrap terlan-release-closeout-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap: terlan-typed-validator-fingerprint
+terlan-make-recipe-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-release-closeout-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap: terlan-typed-validator-fingerprint
 
 # Builds the typed BuildArtifactBudgetTest validator image used for artifact-size checks.
 terlan-artifact-measurement-bootstrap: terlan-compiler-bootstrap
@@ -766,18 +761,6 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 		scripts/self_validation/MakeRecipeThinness.terls \
 		--target terlan-vm --out-dir $(TERLAN_MAKE_RECIPE_DIR)
 	test -s $(TERLAN_MAKE_RECIPE_IMAGE)
-endif
-
-# Builds the typed EbnfValidator validator image for the terlan-vm target.
-terlan-ebnf-validator-bootstrap: terlan-compiler-bootstrap
-ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
-	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_EBNF_VALIDATOR_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/EbnfValidator.terls \
-		scripts/self_validation/EbnfValidatorMain.terl -- \
-		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
-		scripts/self_validation/EbnfValidator.terls \
-		--target terlan-vm --out-dir $(TERLAN_EBNF_VALIDATOR_DIR)
-	test -s $(TERLAN_EBNF_VALIDATOR_IMAGE)
 endif
 
 # Builds the typed SharedHelperCheck validator image for the terlan-vm target.
@@ -804,28 +787,9 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	test -s $(TERLAN_EXTERNAL_PACKAGE_MATRIX_IMAGE)
 endif
 
-# Builds the typed TvmPackageInstallConsumer validator image for the terlan-vm target.
-terlan-tvm-package-consumer-bootstrap: terlan-compiler-bootstrap
-ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
-	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/TvmPackageInstallConsumer.terls \
-		scripts/self_validation/TvmPackageInstallConsumerMain.terl -- \
-		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
-		scripts/self_validation/TvmPackageInstallConsumer.terls \
-		--target terlan-vm --out-dir $(TERLAN_TVM_PACKAGE_CONSUMER_DIR)
-	test -s $(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE)
-endif
-
-# Builds the typed TvmAotPlatformMatrix validator image for the terlan-vm target.
-terlan-tvm-platform-matrix-bootstrap: terlan-compiler-bootstrap terlan-tvm-package-consumer-bootstrap
-ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
-	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/tvm_aot_platform_matrix scripts/self_validation/release_reports -- \
-		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
-		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
-		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
-	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
-endif
+# Only target packaging consumes the separate package installation probe.
+terlan-tvm-platform-matrix-bootstrap:
+	bash scripts/ci/release_promotion.sh build-matrix
 
 .PHONY: terlan-validation-vm-bootstrap
 # Builds the release terlan-vm binary (unless prebuilt/bootstrapped) and verifies it exists.
@@ -848,16 +812,9 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	test -s $(TERLAN_RUST_QUALITY_IMAGE)
 endif
 
-# Builds the typed ReleasePromotion validator image for the terlan-vm target.
-terlan-release-promotion-bootstrap: terlan-compiler-bootstrap
-ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
-	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_RELEASE_PROMOTION_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/release_promotion scripts/self_validation/release_reports -- \
-		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
-		scripts/self_validation/release_promotion/scripts/ReleasePromotion.terls \
-		--target terlan-vm --out-dir $(TERLAN_RELEASE_PROMOTION_DIR)
-	test -s $(TERLAN_RELEASE_PROMOTION_IMAGE)
-endif
+# Use only the admitted self-hosted tools for the promotion controller.
+terlan-release-promotion-bootstrap:
+	bash scripts/ci/release_promotion.sh build
 
 .PHONY: terlan-release-closeout-bootstrap release-example-projects-check release-project-upgrade-matrix-check release-reference-app-suite-check release-compatibility-baseline-check release-notes-accuracy-check release-supply-chain-provenance-check release-security-hardening-check release-support-bundle-check release-performance-baseline-check release-adversarial-corpus-check release-mutation-check release-fault-injection-check release-readiness-attestation-check release-readiness-attestation-refresh release-staged-distribution-verification-check release-staged-distribution-verification-refresh
 ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
@@ -1016,7 +973,7 @@ ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)
 vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check vm-actor-mutator-ownership-check | terlan-release-promotion-bootstrap
 	$(TERLAN_PREPARATION_OWNER) \
 		$(TERLAN_RELEASE_PROMOTION) prepare-multicore-release-record \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+		"$(TERLAN_RELEASE_PROMOTION_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
 else
 # Re-invokes make under the hosted-coverage orchestrator outside a coverage context
 vm-multicore-publish-evidence-refresh: | terlan-release-promotion-bootstrap
@@ -1129,10 +1086,6 @@ publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-a
 # restored artifacts before the first consumer, even under parallel Make.
 publish-evidence-covered-gates: publish-staged-distribution-prepare
 release-readiness-attestation-refresh: publish-evidence-staged-inputs
-# Release-profile measurements execute under their own producer, never debug coverage.
-tvm-managed-list-profile-benchmark-check: TERLAN_MANAGED_LIST_PROFILE_RUN = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-managed-list-profile
-# Requires the promotion bootstrap and preparation lock before benchmarking
-tvm-managed-list-profile-benchmark-check: | terlan-release-promotion-bootstrap publish-preparation-lock-directory
 release-staged-distribution-verification-check: TERLAN_STAGED_DISTRIBUTION_RUN = $(TERLAN_OWNED_STAGED_DISTRIBUTION)
 release-readiness-attestation-check: TERLAN_READINESS_RUN = $(TERLAN_OWNED_READINESS)
 # Depends on staged evidence inputs and the promotion bootstrap before closeout
@@ -1149,7 +1102,7 @@ publish-evidence-staged-inputs: publish-evidence-source-prerequisites
 	TERLAN_RELEASE_ROOT="$(CURDIR)" $(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-stage "$$(git rev-parse HEAD)"
 	$(TERLAN_PREPARATION_OWNER) \
 		timeout 900s $(TERLAN_RELEASE_PROMOTION) prepare-release-reports \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+		"$(TERLAN_RELEASE_PROMOTION_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
 	timeout 900s bash scripts/download_validated_release_artifacts.sh "$$(git rev-parse HEAD)" --restore
 	timeout 900s $(TERLAN_TVM_PLATFORM_MATRIX) release-artifact-matrix
 else
@@ -1259,7 +1212,7 @@ check-experimental: check
 
 .PHONY: value-lifecycle-contract-check
 # Runs value-lifecycle/const-eval/REPL/completion Rust tests plus VM and JS target compiler tests.
-value-lifecycle-contract-check: validate-ebnf tree-sitter-cli-check editor-check
+value-lifecycle-contract-check: frontend-syntax-check tree-sitter-cli-check editor-check
 	$(RUST_TEST) -p terlan --lib value_lifecycle_test -- --nocapture
 	$(RUST_TEST) -p terlan --lib const_eval_test -- --nocapture
 	$(RUST_TEST) -p terlan --lib value_lifecycle_ -- --nocapture
@@ -1328,30 +1281,6 @@ update-terlc: upgrade-local vscode-extension-check editor-extension-install-upda
 	@printf '%s\n' "updated local terlan-native-worker at $(LOCAL_TERLAN_NATIVE_WORKER)"
 	@printf '%s\n' "validated VS Code and Tree-sitter editor package update artifacts"
 	@printf '%s\n' "reload VS Code so the Terlan extension uses the updated compiler"
-
-
-# Runs the EBNF grammar validator's self-test and strict checks.
-validate-ebnf: | terlan-ebnf-validator-bootstrap
-	TERLAN_EBNF_ROOT="$(CURDIR)" \
-	TERLAN_EBNF_COMPILER="$(CURDIR)/$(TERLAN_BOOTSTRAP_COMPILER)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(TERLAN_EBNF_VALIDATOR_IMAGE) --script-eval -- --self-test
-	TERLAN_EBNF_ROOT="$(CURDIR)" \
-	TERLAN_EBNF_COMPILER="$(CURDIR)/$(TERLAN_BOOTSTRAP_COMPILER)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(TERLAN_EBNF_VALIDATOR_IMAGE) --script-eval -- --strict
-
-
-# Regenerates the syntax contract artifacts from the compiler.
-syntax-contract-artifacts: | terlan-compiler-bootstrap
-	TERLAN_SYNTAX_ARTIFACT_ROOT="$(CURDIR)" \
-	TERLAN_SYNTAX_ARTIFACT_COMPILER="$(CURDIR)/target/debug/terlc" \
-		target/debug/terlc run scripts/ci/scripts/SyncSyntaxContractArtifacts.terls -- --write
-
-
-# Checks the syntax contract artifacts are up to date.
-syntax-contract-artifacts-check: | terlan-compiler-bootstrap
-	TERLAN_SYNTAX_ARTIFACT_ROOT="$(CURDIR)" \
-	TERLAN_SYNTAX_ARTIFACT_COMPILER="$(CURDIR)/target/debug/terlc" \
-		target/debug/terlc run scripts/ci/scripts/SyncSyntaxContractArtifacts.terls -- --check
 
 
 # Validates workspace version consistency across the repository.
@@ -1497,28 +1426,12 @@ compiler-purity-metadata-check:
 		tests/fixtures/purity_template/PurityTemplateTest.terl
 
 
-# Builds and tests recognition generated from the single authored EBNF grammar.
-generated-parser-contract-check:
-	$(POLICY_CARGO_TEST) --locked -p terlan-grammar -p terlan-parser-generator -p terlan-grammar-validation --features terlan-grammar-validation/canonical-program --lib
-
-
 # Validates production syntax, fixed AST regressions, and editor compatibility.
-syntax-parser-check: tree-sitter-package-check tree-sitter-cli-check editor-check generated-parser-contract-check
-	$(POLICY_CARGO_TEST) --locked -p terlan --lib compiler::syntax:: -- --test-threads=1
+syntax-parser-check: tree-sitter-package-check tree-sitter-cli-check editor-check frontend-syntax-check
 
-.PHONY: generated-contract-artifacts
-# Umbrella target gathering generated syntax-contract artifacts
-generated-contract-artifacts: syntax-contract-artifacts
-
-
-# Checks the syntax conformance corpus against the EBNF grammar contract
-syntax-contract-check: validate-ebnf tree-sitter-package-check tree-sitter-cli-check
-	$(TERLC_EXACT_TEST) compiler::syntax::syntax_conformance_test::shared_syntax_conformance_corpus_matches_contract -- --exact
-	grep -F 'ImplicationConstraint ::= "=>" StructuralEvidenceShape .' docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
-	grep -F 'The implication arrow is accepted only as generic-parameter shorthand' docs/grammar/README.md
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_decl_test::trait_declarations::parses_structural_implication_in_function_generic_parameter -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::formatter::formatter_test::imports_and_docs::formatter_preserves_structural_generic_implication -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::macros_and_constructors::rejects_implication_arrow_as_runtime_expression_operator -- --exact
+# Exercise the same source examples with the handwritten frontend and editor.
+syntax-contract-check: frontend-syntax-check tree-sitter-package-check tree-sitter-cli-check
+	bash compiler/test.sh syntax-contract
 
 
 typed-template-interpolation-check: shape-implications-check tree-sitter-package-check tree-sitter-cli-check

@@ -9,4 +9,5 @@ pub type Annotation: Int =
     | VM = 5         // Virtual machine metadata.
     | JS = 6         // JavaScript binding metadata.
     | RESERVED = 7   // An unrecognized path in a compiler-owned namespace.
-    | BENCHMARK = 8. // A function measured by the benchmark runner.
+    | BENCHMARK = 8  // A function measured by the benchmark runner.
+    | GROUP = 9.     // Combine a run of arguments with a typed binary function.

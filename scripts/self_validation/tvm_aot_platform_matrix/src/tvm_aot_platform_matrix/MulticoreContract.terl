@@ -1,8 +1,11 @@
+import std.collections.{Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
+import std.io.Console.
 import std.io.File.{read_text}.
-import tvm_aot_platform_matrix.Core.{child, fragments_present, occurrences, release_audit_before_platform_text_valid}.
+import std.vm.Bytes.
+import tvm_aot_platform_matrix.Core.{child, fragments_present, hosted_platform_runners, occurrences, release_audit_before_platform_text_valid}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
 
 /**
@@ -13,37 +16,103 @@ module tvm_aot_platform_matrix.MulticoreContract.
 release_target(): String ->
     "vm-multicore-release-check: vm-multicore-release-contract-check\n\t$(MAKE) $(VM_MULTICORE_RELEASE_LOCAL_GATES)\n\t$(MAKE) vm-multicore-release-record\n".
 
-pub validate_makefile(makefile: String): Bool ->
+/**
+ * Check long literals together on the composed Make source. In the first
+ * 27 bytes of any match a six-byte window starts at a multiple of 22.
+ * Index all 22 possible offsets, then sample the source at that stride.
+ * The window only selects candidates. Compare the entire literal before
+ * recording a match, including when several literals share a window.
+ */
+const WindowBytes = 6.
+const Stride = 22.
+
+type Candidate(id: Int, offset: Int, literal: Bytes).
+
+index_windows(table: Map[Int, List[Candidate]], id: Int, literal: Bytes, offset: Int): Map[Int, List[Candidate]] ->
     if {
-        not makefile.contains(release_target()) -> false;
-        not makefile
-            .contains("vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check") -> false;
-        not makefile.contains("vm-multicore-publish-check:") -> false;
-        not makefile
-            .contains(
-                "publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-aot-release-closeout-contract-check",
-            ) -> false;
-        not makefile.contains("$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify") -> false;
-        not makefile.contains("publish-evidence-plan-check:") -> false;
-        _ -> fragments_present(
-            makefile,
-            [
-                "rustup toolchain list | grep -Eq '^nightly-2026-07-16-'",
-                "rustup target list --installed --toolchain 1.96.0 2>/dev/null | grep -Fqx 'x86_64-unknown-linux-gnutsan'",
-                "error[aot.tsan]: pinned nightly ThreadSanitizer toolchain is mandatory in CI",
-                "error[vm.multicore.tsan]: pinned Rust 1.96.0 ThreadSanitizer target is mandatory in CI",
-                "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
-                "$(MAKE) --no-print-directory vm-multicore-release-record",
-                "release-hosted-publication-verifier: | terlan-tvm-platform-matrix-bootstrap",
-                "target/quality/tvm-aot-platform-matrix-verifier.tvm",
-                "target/quality/tvm-aot-platform-matrix-verifier.tvm.inputs.sha256",
-                "> tvm-aot-platform-matrix-verifier.sha256",
-                "$(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-verify",
-                "target/quality/tvm-aot-platform-matrix-report.json \"$$(git rev-parse HEAD)\"",
-                "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check release-hosted-publication-verifier",
-            ],
-        )
+        offset == Stride -> table;
+        _ ->
+            let key = literal.read_uint_be(offset * 8, WindowBytes * 8);
+            let previous = case table.get(key) { None -> []; Some(items) -> items };
+            let _added = table.put(key, [Candidate(id, offset, literal) | previous]);
+            index_windows(table, id, literal, offset + 1)
     }.
+
+record_matches(source: Bytes, at: Int, candidates: List[Candidate], found: Set[Int]): Set[Int] ->
+    case candidates {
+        [] -> found;
+        [Candidate(id, offset, literal) | rest] ->
+            let start = at - offset;
+            let size = literal.length();
+            if {
+                not found.contains(id) and start >= 0 and start <= source.length() - size
+                    and source.slice(start, size) == literal ->
+                    let _hit = found.add(id);
+                    record_matches(source, at, rest, found);
+                _ -> record_matches(source, at, rest, found)
+            }
+    }.
+
+scan_windows(source: Bytes, table: Map[Int, List[Candidate]], at: Int, found: Set[Int]): Int ->
+    if {
+        at > source.length() - WindowBytes -> found.size();
+        _ -> case table.get(source.read_uint_be(at * 8, WindowBytes * 8)) {
+            None -> scan_windows(source, table, at + Stride, found);
+            Some(items) -> scan_windows(source, table, at + Stride, record_matches(source, at, items, found))
+        }
+    }.
+
+require_literals(source: String, literals: List[String], table: Map[Int, List[Candidate]], count: Int): Bool ->
+    case literals {
+        [] -> count == 0 or scan_windows(Bytes.from_utf8(source), table, 0, Set[Int]()) == count;
+        [literal | rest] where literal.byte_size() < Stride + WindowBytes - 1 ->
+            source.contains(literal) and require_literals(source, rest, table, count);
+        [literal | rest] ->
+            require_literals(source, rest, index_windows(table, count, Bytes.from_utf8(literal), 0), count + 1)
+    }.
+
+contains_all(source: String, literals: List[String]): Bool ->
+    require_literals(source, literals, Map[Int, List[Candidate]](), 0).
+
+pub validate_makefile(makefile: String): Bool ->
+    contains_all(makefile, [
+        release_target(),
+        "vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check",
+        "vm-multicore-publish-check:",
+        "publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-aot-release-closeout-contract-check",
+        "$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify",
+        "publish-evidence-plan-check:",
+        "rustup toolchain list | grep -Eq '^nightly-2026-07-16-'",
+        "rustup target list --installed --toolchain 1.96.0 2>/dev/null | grep -Fqx 'x86_64-unknown-linux-gnutsan'",
+        "error[aot.tsan]: pinned nightly ThreadSanitizer toolchain is mandatory in CI",
+        "error[vm.multicore.tsan]: pinned Rust 1.96.0 ThreadSanitizer target is mandatory in CI",
+        "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
+        "$(MAKE) --no-print-directory vm-multicore-release-record",
+        "release-hosted-publication-verifier: | terlan-tvm-platform-matrix-bootstrap",
+        "bash scripts/ci/release_promotion.sh export-matrix",
+        "tvm-aot-platform-matrix-verifier.bin ",
+        "tvm-aot-platform-matrix-verifier.bin.inputs.sha256 ",
+        "> tvm-aot-platform-matrix-verifier.sha256",
+        "$(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-verify",
+        "target/quality/tvm-aot-platform-matrix-report.json \"$$(git rev-parse HEAD)\"",
+        "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check release-hosted-publication-verifier",
+    ]).
+
+aligned_cases(padding: String, literal: String): Bool ->
+    let source = padding + literal;
+    let tail = literal.utf8_slice(1, literal.byte_size() - 1);
+    contains_all(source, ["", tail, literal, literal, "δ"])
+        and not contains_all(source, [literal, literal + "!"])
+        and not contains_all(source, [literal, "!" + tail])
+        and (padding.byte_size() == Stride or aligned_cases(padding + ".", literal)).
+
+@test
+pub make_literals_require_a_full_match_at_every_alignment(): Bool ->
+    let literal = "abcdefghijklmnopqrstuvwxyδ";
+    aligned_cases("", literal)
+        and not contains_all("", [literal])
+        and not contains_all(literal, ["short"])
+        and contains_all(literal + "x", [literal, literal + "x"]).
 
 count_requirements(workflow: String, requirements: List[{String, Int}]): Bool ->
     case requirements {
@@ -62,13 +131,13 @@ final_check_ordered(workflow: String): Bool ->
 
 pub validate_workflow(workflow: String): Bool ->
     if {
+        not hosted_platform_runners(workflow) -> false;
         not count_requirements(
             workflow,
             [
                 {"multicore-evidence:", 0},
                 {"multicore-performance:", 0},
                 {"run: make vm-multicore-performance-check", 0},
-                {"self-hosted", 0},
                 {"Install pinned Rust ThreadSanitizer toolchain", 1},
                 {
                     "rustup toolchain install nightly-2026-07-16 --profile minimal --component rust-src",
@@ -101,8 +170,8 @@ pub validate_workflow(workflow: String): Bool ->
                 "target/quality/vm-multicore-memory-model-tsan.json",
                 "target/quality/vm-multicore-memory-model.json",
                 "target/quality/vm-multicore-release-closeout.json",
-                "target/quality/tvm-aot-platform-matrix-verifier.tvm",
-                "target/quality/tvm-aot-platform-matrix-verifier.tvm.inputs.sha256",
+                "target/quality/tvm-aot-platform-matrix-verifier.bin",
+                "target/quality/tvm-aot-platform-matrix-verifier.bin.inputs.sha256",
                 "target/quality/tvm-aot-platform-matrix-verifier.sha256",
                 "release-validation-result:",
                 "const targetUrl =",
@@ -114,14 +183,19 @@ pub validate_workflow(workflow: String): Bool ->
         _ -> final_check_ordered(workflow)
     }.
 
+missing(message: String): Bool ->
+    let _printed = Console.eprintln("error[vm.multicore.release]: " + message);
+    false.
+
 pub validate_repository(root: String): Bool ->
     when {
         Some(makefile) <- repository_make_source(root);
         Ok(workflow) <- read_text(child(root, ".github/workflows/release.yml"))
     } else {
-        _ -> false
+        _ -> missing("cannot read the composed Make rules and release workflow")
     };
     if {
-        not validate_makefile(makefile) -> false;
-        _ -> validate_workflow(workflow)
+        not validate_makefile(makefile) -> missing("the composed Make rules do not enforce multicore verification");
+        not validate_workflow(workflow) -> missing("release.yml lacks the required hosted multicore validation and evidence handoff");
+        _ -> true
     }.

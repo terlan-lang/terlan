@@ -49,7 +49,6 @@ fn native_image_transitions_execute_on_the_local_shard() {
         "send_then_receive_call",
         "spawn_then_send",
         "timer_then_true",
-        "resource_then_true",
         "schedule_priority_then_true",
         "schedule_background_then_true",
         "call_then_direct_yield_completes",

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.WebTransportCloseInfo.
 
-pub opaque type WebTransportCloseInfo.
+pub opaque type WebTransportCloseInfo {
+    impl {
+        @compiler.intrinsic
+        pub close_code(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: WebTransportCloseInfo) close_code(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: WebTransportCloseInfo) reason(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub reason(): Option[std.js.String.JsString].
+    }
+}.

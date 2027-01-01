@@ -1,0 +1,131 @@
+import branches.Qualified.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{*}.
+import std.core.Unit.
+
+/**
+ * A receiver supplies a declared tuple and the opposite arm supplies
+ * a literal. Exercise both orders without annotating the joined value.
+ */
+module branches.Joins.
+
+struct Position {x: Int, y: Int}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+struct Slot[T] {
+    value: T,
+
+    impl {
+        present(): Option[{Slot[T], Option[T]}] ->
+            Some({Slot[T](value), Some(value)}).
+
+        checked(fail: Bool): Result[{Slot[T], Option[T]}, String] ->
+            if { fail -> Err("denied"); _ -> Ok({Slot[T](value), Some(value)}) }.
+
+        read(take: Bool): Bool ->
+            when {
+                Some({next, part}) <- if {
+                    take -> present();
+                    _ -> Some({Slot[T](value), None})
+                }
+            } else { _ -> false };
+            next.value == value and case part {
+                Some(found) -> take and found == value;
+                None -> not take
+            }.
+
+        read_checked(take: Bool, fail: Bool): Bool ->
+            let result = if {
+                not take -> Ok({Slot[T](value), None});
+                _ -> checked(fail)
+            };
+            case result {
+                Err(message) -> take and fail and message == "denied";
+                Ok({next, Some(found)}) -> take and not fail and next.value == found and found == value;
+                Ok({next, None}) -> not take and next.value == value
+            }.
+    }
+}.
+
+struct Envelope[T] {id: Int, slot: Slot[Option[T]]}.
+
+preserves_path[T](envelope: Envelope[T], expected: Option[T]): Bool ->
+    case envelope.slot.value {
+        Some(found) -> Some(found) == expected and envelope.slot.value == expected;
+        None -> expected == None
+    }.
+
+check[T](value: T): Bool ->
+    let slot = Slot[T](value);
+    let packet = Qualified.packet(value);
+    packet.read() == value and slot.read(true) and slot.read(false) and slot.read_checked(false, false)
+        and slot.read_checked(true, false) and slot.read_checked(true, true) and Qualified.preserves(value)
+        and preserves_path[T](Envelope[T](1, Slot[Option[T]](Some(value))), Some(value))
+        and preserves_path[T](Envelope[T](2, Slot[Option[T]](None)), None).
+
+@test
+pub integer_join(): Bool -> check[Int](42).
+
+@test
+pub float_join(): Bool -> check[Float](-1.25).
+
+@test
+pub boolean_join(): Bool -> check[Bool](true).
+
+@test
+pub text_join(): Bool -> check[String]("row").
+
+@test
+pub unit_join(): Bool -> check[Unit](Unit).
+
+@test
+pub record_join(): Bool -> check[Position](Position(4, 1)).
+
+@test
+pub enumeration_join(): Bool -> check[Side](Side.UP).
+
+@test
+pub tuple_join(): Bool -> check[{Int, Bool}]({1, true}).
+
+@test
+pub nested_tuple_join(): Bool -> check[{String, {Int, Bool}}]({"v", {2, true}}).
+
+@test
+pub integers_join(): Bool -> check[List[Int]]([1, 2]).
+
+@test
+pub flags_join(): Bool -> check[List[Bool]]([true]).
+
+@test
+pub strings_join(): Bool -> check[List[String]](["a"]).
+
+@test
+pub nested_lists_join(): Bool -> check[List[List[Int]]]([[1, 2]]).
+
+@test
+pub records_join(): Bool -> check[List[Position]]([Position(1, 2)]).
+
+@test
+pub dictionary_join(): Bool -> check[Map[Int, Bool]](Map[Int, Bool]({1, true})).
+
+@test
+pub set_join(): Bool -> check[Set[Int]](Set[Int](3, 1)).
+
+@test
+pub present_join(): Bool -> check[Option[Bool]](Some(true)).
+
+@test
+pub absent_join(): Bool -> check[Option[Int]](None).
+
+@test
+pub success_join(): Bool -> check[Result[Bool, Int]](Ok(false)).
+
+@test
+pub failure_join(): Bool -> check[Result[Int, String]](Err("bad")).
+
+@test
+pub optional_record_join(): Bool -> check[Option[Position]](Some(Position(9, 4))).

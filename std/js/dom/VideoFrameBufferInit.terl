@@ -15,31 +15,33 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.VideoFrameBufferInit.
 
-pub opaque type VideoFrameBufferInit.
+pub opaque type VideoFrameBufferInit {
+    impl {
+        @compiler.intrinsic
+        pub coded_height(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) coded_height(): JsNumber.
+        @compiler.intrinsic
+        pub coded_width(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) coded_width(): JsNumber.
+        @compiler.intrinsic
+        pub color_space(): Option[std.js.Dom.VideoColorSpaceInit].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) color_space(): Option[std.js.Dom.VideoColorSpaceInit].
+        @compiler.intrinsic
+        pub display_height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) display_height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub display_width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) display_width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub layout(): Option[std.js.Array[std.js.Dom.PlaneLayout]].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) layout(): Option[std.js.Array[std.js.Dom.PlaneLayout]].
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) timestamp(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: VideoFrameBufferInit) visible_rect(): Option[std.js.Dom.DOMRectInit].
+        @compiler.intrinsic
+        pub visible_rect(): Option[std.js.Dom.DOMRectInit].
+    }
+}.

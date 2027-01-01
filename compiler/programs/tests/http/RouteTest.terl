@@ -1,0 +1,31 @@
+import std.core.Option.{None, Some}.
+import std.http.RoutePattern.
+
+module http.RouteTest.
+
+@test
+pub parameter_types(): Bool ->
+    when {
+        Some(found) <- RoutePattern.resolve("/{id:Int}/{ok:Bool}/:file.json", ["%2D23", "true", "a+b%2Fc.json"])
+    } else { _ -> false };
+    found.params == [{"id", "-23"}, {"ok", "true"}, {"file", "a+b/c"}]
+        and RoutePattern.resolve("/{id:Int}", ["9223372036854775808"]) == None
+        and RoutePattern.resolve("/{flag:Bool}", ["True"]) == None
+        and RoutePattern.resolve("/:file.json", [".json"]) == None
+        and RoutePattern.resolve("/:file", ["%AB"]) == None
+        and RoutePattern.resolve("/:Bad", ["x"]) == None.
+
+@test
+pub precedence(): Bool ->
+    let parts = RoutePattern.segments("/files/a/b/");
+    when {
+        Some(exact) <- RoutePattern.resolve("/files/a/b", parts);
+        Some(named) <- RoutePattern.resolve("/files/a/:id", parts);
+        Some(other) <- RoutePattern.resolve("/files/:a/:b", parts);
+        Some(wild) <- RoutePattern.resolve("/files/*", parts);
+        Some(global) <- RoutePattern.resolve("*", parts);
+        Some(empty) <- RoutePattern.resolve("/*", [])
+    } else { _ -> false };
+    exact.replaces(named) and named.replaces(other) and not other.replaces(named)
+        and other.replaces(wild) and wild.replaces(global) and named.replaces(named)
+        and empty.params == [{"*", ""}] and wild.params == [{"*", "a/b"}] and global.params == [].

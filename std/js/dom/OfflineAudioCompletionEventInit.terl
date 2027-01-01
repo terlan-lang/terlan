@@ -12,7 +12,9 @@
  */
 module std.js.Dom.OfflineAudioCompletionEventInit.
 
-pub opaque type OfflineAudioCompletionEventInit.
-
-@compiler.intrinsic
-pub (receiver: OfflineAudioCompletionEventInit) rendered_buffer(): std.js.Dom.AudioBuffer.
+pub opaque type OfflineAudioCompletionEventInit {
+    impl {
+        @compiler.intrinsic
+        pub rendered_buffer(): std.js.Dom.AudioBuffer.
+    }
+}.

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.AudioEncoderInit.
 
-pub opaque type AudioEncoderInit.
+pub opaque type AudioEncoderInit {
+    impl {
+        @compiler.intrinsic
+        pub error(): std.js.Dom.WebCodecsErrorCallback.
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderInit) error(): std.js.Dom.WebCodecsErrorCallback.
-
-@compiler.intrinsic
-pub (receiver: AudioEncoderInit) output(): std.js.Dom.EncodedAudioChunkOutputCallback.
+        @compiler.intrinsic
+        pub output(): std.js.Dom.EncodedAudioChunkOutputCallback.
+    }
+}.

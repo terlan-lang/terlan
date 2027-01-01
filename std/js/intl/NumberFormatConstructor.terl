@@ -15,13 +15,15 @@ import std.js.{Array}.
  */
 module std.js.Intl.NumberFormatConstructor.
 
-pub opaque type NumberFormatConstructor.
+pub opaque type NumberFormatConstructor {
+    impl {
+        @compiler.intrinsic
+        pub supported_locales_of(
+            locales: Array[JsString] | JsString,
+            options: std.core.Option[std.js.Intl.NumberFormatOptions],
+        ): Array[JsString].
 
-@compiler.intrinsic
-pub (receiver: NumberFormatConstructor) supported_locales_of(
-    locales: Array[JsString] | JsString,
-    options: std.core.Option[std.js.Intl.NumberFormatOptions],
-): Array[JsString].
-
-@compiler.intrinsic
-pub (receiver: NumberFormatConstructor) prototype(): std.js.Intl.NumberFormat.
+        @compiler.intrinsic
+        pub prototype(): std.js.Intl.NumberFormat.
+    }
+}.

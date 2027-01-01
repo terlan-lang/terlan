@@ -12,7 +12,9 @@
  */
 module std.js.Dom.GainOptions.
 
-pub opaque type GainOptions.
-
-@compiler.intrinsic
-pub (receiver: GainOptions) gain(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type GainOptions {
+    impl {
+        @compiler.intrinsic
+        pub gain(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

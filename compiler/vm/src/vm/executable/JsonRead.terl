@@ -1,4 +1,4 @@
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
 
 /**
@@ -10,16 +10,18 @@ module vm.executable.JsonRead.
 pub struct JsonRead {
     provider: Provider,
     error: {Int, Int},
-}.
 
-pub (read: JsonRead) valid(op: Primitive): Bool ->
-    let {origin, declaration} = read.error;
-    let kind = read.provider;
-    origin >= 0 and declaration > 0 and op.json_read() and if {
-        op == Primitive.JSON_PARSE -> kind == Provider.ORDINARY;
-        op == Primitive.JSON_KEYS -> kind == Provider.LIST;
-        op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_FIELD_LENGTH ->
-            kind == Provider.INTEGER;
-        kind == Provider.ORDINARY -> op == Primitive.JSON_GET or op == Primitive.JSON_AT;
-        _ -> kind == Provider.STRING or kind == Provider.INTEGER or kind == Provider.FLOAT or kind == Provider.BOOL
-    }.
+    impl {
+        pub valid(op: Primitive): Bool ->
+            let {origin, declaration} = error;
+            let kind = provider;
+            origin >= 0 and declaration > 0 and Primitive.json_read(op) and if {
+                op == Primitive.JSON_PARSE -> kind == Provider.ORDINARY;
+                op == Primitive.JSON_KEYS -> kind == Provider.LIST;
+                op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_FIELD_LENGTH ->
+                    kind == Provider.INTEGER;
+                kind == Provider.ORDINARY -> op == Primitive.JSON_GET or op == Primitive.JSON_AT;
+                _ -> kind == Provider.STRING or kind == Provider.INTEGER or kind == Provider.FLOAT or kind == Provider.BOOL
+            }.
+    }
+}.

@@ -17,12 +17,14 @@ module std.js.Dom.TrackEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TrackEvent)
  */
-pub opaque type TrackEvent.
-
-/**
- * The read-only **`track`** property of the TrackEvent interface specifies the media track object to which the event applies.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TrackEvent/track)
- */
-@compiler.intrinsic
-pub (receiver: TrackEvent) track(): std.core.Option[std.js.Dom.TextTrack].
+pub opaque type TrackEvent {
+    impl {
+        /**
+         * The read-only **`track`** property of the TrackEvent interface specifies the media track object to which the event applies.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TrackEvent/track)
+         */
+        @compiler.intrinsic
+        pub track(): std.core.Option[std.js.Dom.TextTrack].
+    }
+}.

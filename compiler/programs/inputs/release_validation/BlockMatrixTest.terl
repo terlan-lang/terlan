@@ -1,0 +1,143 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Storage.
+import vm.runtime.ManagedList.{ManagedList, concat as join, fresh_objects, from_items}.
+
+/**
+ * Cross a promotion, a leaf boundary and a relaxed branch with the
+ * payload families used by the compiler's generic call matrix.
+ */
+module release_validation.BlockMatrixTest.
+
+type Ready.
+struct Position {x: Int, y: Int}.
+struct Sample[T] {item: T, items: List[T]}.
+type Side: Int =
+    UP = 1        // Positive direction.
+    | DOWN = 2.   // Negative direction.
+
+/**
+ * A tail and a fresh list have different storage, including when a
+ * record hides them inside a key. Only the visible sequence is a key.
+ */
+visible[T](value: T): Bool ->
+    when { [_ | tail] <- [value, value] } else { _ -> false };
+    let fresh = [value];
+    let index = Map[Sample[T], Int]({Sample(value, tail), 1});
+    let prior = index;
+    let {miss, unchanged} = index.take(Sample(value, []));
+    let _change = index.put(Sample(value, fresh), 2);
+    let {old, rest} = index.take(Sample(value, tail));
+    let keys = Set[List[T]](fresh, tail);
+    let before = keys;
+    let _duplicate = keys.add(tail);
+    let same = Storage.same_allocation(before, keys);
+    let _remove = keys.remove(tail);
+    tail == fresh and miss == None and Storage.same_allocation(prior, unchanged)
+        and same and prior.get(Sample(value, fresh)) == Some(1)
+        and index.size() == 1 and old == Some(2) and rest.is_empty()
+        and before.size() == 1 and before.contains(tail) and keys.is_empty().
+
+/**
+ * The two integer components have the same guest hash. Fill a flat
+ * root, promote it with the second key, then take the first key through
+ * an equal view to demote again. Retain every earlier version.
+ */
+populate[T](data: Map[{Int, Sample[T]}, Int], item: Sample[T], at: Int): Map[{Int, Sample[T]}, Int] ->
+    when { true <- at < 127 } else { data };
+    let _put = data.put({at, item}, at);
+    populate(data, item, at + 1).
+
+indexed[T](value: T): Bool ->
+    when { [_ | tail] <- [value, value] } else { _ -> false };
+    let sample = Sample(value, tail);
+    let fresh = Sample(value, [value]);
+    let flat = populate(Map[{Int, Sample[T]}, Int](), sample, 0);
+    let full = flat;
+    let _promote = full.put({4311746463, sample}, -1);
+    let changed = full;
+    let _replace = changed.put({0, fresh}, 17);
+    let {old, rest} = changed.take({0, fresh});
+    let again = rest;
+    let _append = again.put({0, fresh}, 42);
+    flat.size() == 127 and flat.get({4311746463, fresh}) == None
+        and Storage.same_allocation(full.entries(), full.entries())
+        and Storage.same_allocation(flat.entries()[32], full.entries()[32])
+        and Storage.same_allocation(full.entries()[32], changed.entries()[32])
+        and not Storage.same_allocation(full.entries()[0], changed.entries()[0])
+        and Storage.same_allocation(changed.entries()[32], rest.entries()[31])
+        and Storage.same_allocation(rest.entries()[31], again.entries()[31])
+        and full.get({0, fresh}) == Some(0) and full.get({4311746463, fresh}) == Some(-1)
+        and changed.size() == 128 and old == Some(17) and rest.size() == 127
+        and rest.get({0, sample}) == None and rest.get({4311746463, fresh}) == Some(-1)
+        and again.get({0, sample}) == Some(42) and again.entries()[127] == {{0, sample}, 42}.
+
+exercise[T](item: T, replacement: T): Bool ->
+    let small = from_items([item, item, item, item, item, item, item, item]);
+    let block = join(join(join(small, small), small), small);
+    let next = block.appended(item);
+    when {
+        Some(change) <- next.updated(32, replacement);
+        Some(view) <- change.slice(31, 2);
+        Some(interior) <- change.slice(1, 30);
+        Some({head, tail}) <- next.split()
+    } else { _ -> false };
+    let expanded = interior.appended(replacement).appended(item).appended(replacement);
+    let left = join(block, change);
+    let right = join(change, block);
+    let partial = join(join(interior, view), view);
+    let restored = tail.prepended(replacement);
+    let front = block.prepended(replacement).prepended(item);
+    let cut = front.removing(1);
+    visible(item) and indexed(item) and left.length() == 65 and left.get(64) == Some(replacement) and left.get(65) == None
+        and head == item and tail.length() == 32 and tail.get(31) == Some(item)
+        and restored.length() == 33 and restored.get(0) == Some(replacement) and next.get(0) == Some(item)
+        and front.length() == 34 and front.get(1) == Some(replacement) and front.get(33) == Some(item)
+        and fresh_objects(cut, front, ManagedList[T]()) == 3
+        and cut.length() == 33 and cut.get(1) == Some(item) and cut.get(32) == Some(item)
+        and small.removing(3).length() == 7 and change.removing(32).snapshot() == block.snapshot()
+        and small.prepended(replacement).get(0) == Some(replacement)
+        and right.length() == 65 and right.get(32) == Some(replacement) and right.get(33) == Some(item)
+        and small.length() == 8 and block.length() == 32 and block.get(32) == None
+        and next.get(32) == Some(item) and change.get(32) == Some(replacement)
+        and expanded.length() == 33 and expanded.get(30) == Some(replacement)
+        and expanded.get(31) == Some(item) and expanded.get(32) == Some(replacement)
+        and change.get(31) == Some(item) and interior.get(30) == None
+        and partial.length() == 34 and partial.get(31) == Some(replacement)
+        and partial.get(32) == Some(item) and partial.get(33) == Some(replacement)
+        and partial.prefix(0).is_empty() and partial.prefix(1) == [item]
+        and view.prefix(1) == [item] and view.prefix(3) == [item, replacement]
+        and view.snapshot() == [item, replacement]
+        and view.appended(item).snapshot() == [item, replacement, item].
+
+@test
+pub typed_blocks_preserve_scalars(): Bool ->
+    exercise(42, -1) and exercise(1.25, -2.0) and exercise(true, false)
+        and exercise("λ", "row") and exercise(Unit, Unit) and exercise(Ready, Ready).
+
+@test
+pub typed_blocks_preserve_records_tags_and_tuples(): Bool ->
+    let row = Position(1, 2);
+    let other = Position(3, 4);
+    exercise(row, other)
+        and exercise(Sample(row, [row]), Sample(other, [other]))
+        and exercise(Side.UP, Side.DOWN)
+        and exercise({1, true}, {2, false})
+        and exercise({"x", {1, true}}, {"y", {2, false}}).
+
+@test
+pub typed_blocks_preserve_nested_collections(): Bool ->
+    exercise([1, 2], [3]) and exercise([true], [false]) and exercise(["a"], ["b"])
+        and exercise([[1, 2]], [[3]]) and exercise([Position(1, 2)], [Position(2, 1)])
+        and exercise(Map[Int, Bool]({1, true}), Map[Int, Bool]({2, false}))
+        and exercise(Set[Int](3, 1), Set[Int](4, 2)).
+
+@test
+pub typed_blocks_preserve_variants(): Bool ->
+    exercise[Option[Bool]](Some(true), None)
+        and exercise[Option[Int]](None, Some(2))
+        and exercise[Result[Bool, Int]](Ok(false), Err(1))
+        and exercise[Result[Int, String]](Err("bad"), Ok(1))
+        and exercise[Option[Position]](Some(Position(9, 4)), None).

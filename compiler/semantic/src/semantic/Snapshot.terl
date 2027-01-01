@@ -90,11 +90,7 @@ pub normalize_export(exported: Json, physical: String, logical: String): Result[
     let _core =
         if {
             core.is_null() -> copy;
-            _ -> when {
-                Ok(source) <- core.get("source")
-            } else {
-                _ -> copy
-            };
+            _ -> when { Ok(source) <- core.get("source") } else { copy };
             let _source_path = source.put("source_path", Json.string(logical));
             let _source = core.put("source", source);
             copy.put("core", core)

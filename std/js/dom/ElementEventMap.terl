@@ -14,10 +14,12 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.ElementEventMap.
 
-pub opaque type ElementEventMap.
+pub opaque type ElementEventMap {
+    impl {
+        @compiler.intrinsic
+        pub fullscreenchange(): Event.
 
-@compiler.intrinsic
-pub (receiver: ElementEventMap) fullscreenchange(): Event.
-
-@compiler.intrinsic
-pub (receiver: ElementEventMap) fullscreenerror(): Event.
+        @compiler.intrinsic
+        pub fullscreenerror(): Event.
+    }
+}.

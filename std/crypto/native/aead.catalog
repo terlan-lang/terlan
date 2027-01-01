@@ -1,0 +1,4 @@
+terlan.native.v1 std.crypto
+value std.crypto.Aead valid_key function std.crypto.aead.valid_key value Bool String
+value std.crypto.Aead seal function std.crypto.aead.seal value String String String String
+value std.crypto.Aead open function std.crypto.aead.open value Option[String] String String String

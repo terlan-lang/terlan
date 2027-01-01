@@ -21,58 +21,60 @@ module std.js.Dom.WebTransportDatagramDuplexStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream)
  */
-pub opaque type WebTransportDatagramDuplexStream.
+pub opaque type WebTransportDatagramDuplexStream {
+    impl {
+        /**
+         * The **`incomingHighWaterMark`** property of the WebTransportDatagramDuplexStream interface gets or sets the high water mark for incoming chunks of data — this is the maximum size, in chunks, that the incoming ReadableStream's internal queue can reach before it is considered full.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/incomingHighWaterMark)
+         */
+        @compiler.intrinsic
+        pub incoming_high_water_mark(): JsNumber.
 
-/**
- * The **`incomingHighWaterMark`** property of the WebTransportDatagramDuplexStream interface gets or sets the high water mark for incoming chunks of data — this is the maximum size, in chunks, that the incoming ReadableStream's internal queue can reach before it is considered full.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/incomingHighWaterMark)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) incoming_high_water_mark(): JsNumber.
+        /**
+         * The **`incomingMaxAge`** property of the WebTransportDatagramDuplexStream interface gets or sets the maximum age for incoming datagrams, in milliseconds.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/incomingMaxAge)
+         */
+        @compiler.intrinsic
+        pub incoming_max_age(): Option[JsNumber].
 
-/**
- * The **`incomingMaxAge`** property of the WebTransportDatagramDuplexStream interface gets or sets the maximum age for incoming datagrams, in milliseconds.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/incomingMaxAge)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) incoming_max_age(): Option[JsNumber].
+        /**
+         * The **`maxDatagramSize`** read-only property of the WebTransportDatagramDuplexStream interface returns the maximum allowable size of outgoing datagrams, in bytes, that can be written to WebTransportDatagramDuplexStream.writable.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/maxDatagramSize)
+         */
+        @compiler.intrinsic
+        pub max_datagram_size(): JsNumber.
 
-/**
- * The **`maxDatagramSize`** read-only property of the WebTransportDatagramDuplexStream interface returns the maximum allowable size of outgoing datagrams, in bytes, that can be written to WebTransportDatagramDuplexStream.writable.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/maxDatagramSize)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) max_datagram_size(): JsNumber.
+        /**
+         * The **`outgoingHighWaterMark`** property of the WebTransportDatagramDuplexStream interface gets or sets the high water mark for outgoing chunks of data — this is the maximum size, in chunks, that the outgoing WritableStream's internal queue can reach before it is considered full.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/outgoingHighWaterMark)
+         */
+        @compiler.intrinsic
+        pub outgoing_high_water_mark(): JsNumber.
 
-/**
- * The **`outgoingHighWaterMark`** property of the WebTransportDatagramDuplexStream interface gets or sets the high water mark for outgoing chunks of data — this is the maximum size, in chunks, that the outgoing WritableStream's internal queue can reach before it is considered full.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/outgoingHighWaterMark)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) outgoing_high_water_mark(): JsNumber.
+        /**
+         * The **`outgoingMaxAge`** property of the WebTransportDatagramDuplexStream interface gets or sets the maximum age for outgoing datagrams, in milliseconds.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/outgoingMaxAge)
+         */
+        @compiler.intrinsic
+        pub outgoing_max_age(): Option[JsNumber].
 
-/**
- * The **`outgoingMaxAge`** property of the WebTransportDatagramDuplexStream interface gets or sets the maximum age for outgoing datagrams, in milliseconds.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/outgoingMaxAge)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) outgoing_max_age(): Option[JsNumber].
+        /**
+         * The **`readable`** read-only property of the WebTransportDatagramDuplexStream interface returns a ReadableStream instance that can be used to unreliably read incoming datagrams from the stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/readable)
+         */
+        @compiler.intrinsic
+        pub readable(): std.js.Dom.ReadableStream.
 
-/**
- * The **`readable`** read-only property of the WebTransportDatagramDuplexStream interface returns a ReadableStream instance that can be used to unreliably read incoming datagrams from the stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/readable)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) readable(): std.js.Dom.ReadableStream.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/writable)
- */
-@compiler.intrinsic
-pub (receiver: WebTransportDatagramDuplexStream) writable(): std.js.Dom.WritableStream.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramDuplexStream/writable)
+         */
+        @compiler.intrinsic
+        pub writable(): std.js.Dom.WritableStream.
+    }
+}.

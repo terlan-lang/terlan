@@ -1,0 +1,393 @@
+import std.collections.{List, Map}.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.NativeLink.{ANSWER_CODE, ANSWER_MESSAGE, ANSWER_STATE, ANSWER_STATUS, ANSWER_VALUE, NativeLink}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{ActorSwitch, BufferKind, Floating, Regions, Storage, Value}.
+import vm.executable.AtomName.
+import vm.executable.NativeImport.{NativeBinding, NativeResult, atom_type, column_type, copied_type, element_type, enum_type, option_type, resource, selected_type, signature, text_type, tuple_types}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.TestKind.{TestKind}.
+import vm.image.NativeCodec.
+import vm.runtime.RuntimeValue.{BytesValue, IntValue, symbol, tagged}.
+
+/**
+ * Only a checked bodyless package declaration can enter the runtime.
+ * Convert its lexical parameters to the same typed values the VM uses.
+ * No guest pointer or numeric handle is accepted as a resource.
+ */
+module vm.backend.amd64.NativeCall.
+
+kind(name: String, prefix: String): Option[{Provider, Int}] ->
+    case name {
+        "Int" -> Some({Provider.INTEGER, 0});
+        "Bool" -> Some({Provider.BOOL, 1});
+        "String" -> Some({Provider.STRING, BufferKind.code(BufferKind.TEXT)});
+        "Bytes" -> Some({Provider.BINARY, BufferKind.code(BufferKind.RAW)});
+        "Float" -> Some({Provider.FLOAT, Floating.discriminator()});
+        _ where resource(name, prefix) -> Some({Provider.ORDINARY, Storage.native_tag()});
+        _ -> None
+    }.
+
+require(out: Assembler, tag: Int): Assembler ->
+    out.emit([0x81, 0xfa]).emit(little(tag, 4)).branch([0x0f, 0x85], {-2, 73}).
+
+struct Conversion {
+    link: NativeLink,
+    call: NativeBinding,
+    prefix: String,
+    space: Int,
+
+    impl {
+        /**
+         * Read the logical slice, never the backing capacity. Save the loop
+         * registers across each child conversion. A nested call's region floor
+         * lies above both arrays and their predecessors. Publish the new list
+         * after filling every slot and clearing the spare growth marker.
+         */
+        elements(out: Assembler, name: String, input: Bool): Option[Assembler] ->
+            when { Some(items) <- if {
+                input -> Some(out);
+                _ -> Storage.project(helper(out, link.unpack_list), 0, false)
+            } } else { _ -> None };
+            let loop = {-482, items.position};
+            let done = {-483, items.position};
+            // RCX = count, RSI = source slot. Allocation sets RDI to the first destination.
+            let read = require(items, 4).emit([0x49, 0x8b, 0x0c, 4, 0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]);
+            // R13 is an offset. Clear the marker at [R12 + R13 - 8].
+            let array = Storage.allocate(read, true).emit([0x4b, 0xc7, 0x44, 0x2c, 0xf8, 0, 0, 0, 0, 0xba, 4, 0, 0, 0]);
+            let first = Value.push(array).emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+            let charged = first.label(loop).emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+            let value = charged.emit([0x51, 0x56, 0x57, 0x48, 0x8b, 6, 0x48, 0x8b, 0x56, 8]);
+            when { Some(converted) <- convert(value, name, input) } else { _ -> None };
+            let saved = converted.emit([0x5f, 0x5e, 0x59, 0x48, 0x89, 7, 0x48, 0x89, 0x57, 8]);
+            let next = saved.emit([0x48, 0x83, 0xc6, 16, 0x48, 0x83, 0xc7, 16, 0x48, 0xff, 0xc9]);
+            let list = Storage.restore(next.branch([0x0f, 0x85], loop).label(done));
+            Some(if { input -> helper(list, link.pack_list); _ -> list }).
+
+        /**
+         * Keep the checked source just above the destination on the stack.
+         * Each field uses the same scalar conversion as a standalone parameter.
+         */
+        copied_fields(out: Assembler, fields: List[{String, String}], at: Int, input: Bool): Option[Assembler] ->
+            case fields {
+                [] -> Some(Storage.restore(out).emit([0x48, 0x83, 0xc4, 16]));
+                [{_, kind} | more] ->
+                    let source = out.emit([0x48, 0x8b, 0x44, 0x24, 16]);
+                    when { Some(item) <- convert(Storage.field(source, at), kind, input) } else { _ -> None };
+                    copied_fields(Storage.initialize(item, at), more, at + 1, input)
+            }.
+
+        copied(out: Assembler, name: String, fields: List[{String, String}], input: Bool): Option[Assembler] ->
+            when {
+                Some(owner) <- call.type_tags.get(name);
+                Some({start, tag}) <- Storage.identity(out, TestKind.RECORD, Some(owner));
+                Some(value) <- if {
+                    input -> Some(require(start, tag));
+                    _ -> Storage.project(helper(start, link.unpack_record), 0, false)
+                }
+            } else { _ -> None };
+            let source = if { input -> value; _ -> require(value, 4) };
+            // Check the logical length before reading any offsets in the payload.
+            let checked = source.emit([0x49, 0x81, 0x3c, 4]).emit(little(fields.length(), 4)).branch([0x0f, 0x85], {-2, 73});
+            when {
+                Some(target) <- Storage.fresh(Value.push(checked), if { input -> 4; _ -> tag }, fields.length());
+                Some(ready) <- copied_fields(target, fields, 0, input)
+            } else { _ -> None };
+            Some(if { input -> tagged_input(ready, owner, true); _ -> ready }).
+
+        /**
+         * Both sides use the same source declaration of Option. Some carries a
+         * converted value. None must match the exact singleton in the literal pool.
+         */
+        optional(out: Assembler, part: String, input: Bool): Option[Assembler] ->
+            let subject = if { input -> out; _ -> helper(out, link.unpack_optional) };
+            let present = {-486, subject.position};
+            let done = {-487, subject.position};
+            when {
+                Some(tags) <- call.optional;
+                Some({start, absent}) <- Value.literal(subject, Some(symbol(tags.absent)));
+                Some({linked, tag}) <- Storage.identity(start, TestKind.VARIANT, Some(tags.present))
+            } else { _ -> None };
+            let missing = absent.compare(linked, present);
+            let empty = if { input -> helper(missing.singleton_text(), link.pack_atom); _ -> missing };
+            let offered = empty.branch([0xe9], done).label(present);
+            when { Some(item) <- convert(Storage.field(require(offered, tag), 0), part, input) } else { _ -> None };
+            when { false <- input } else { _ -> Some(tagged_input(item, tags.present).label(done)) };
+            let saved = item.emit([0x49, 0x89, 0xc3]);
+            when {
+                Some({_, payload}) <- kind(part, prefix);
+                Some(slot) <- Storage.fresh(saved, tag, 1)
+            } else { _ -> None };
+            Some(finish(slot.emit([0x4c, 0x89, 0xd8, 0xba]).emit(little(payload, 4))).label(done)).
+
+        /** A Choice may be a singleton or the declaration's opaque text wrapper. */
+        choice(out: Assembler, text: String): Option[Assembler] ->
+            let wrapped = {-488, out.position};
+            let done = {-489, out.position};
+            let atom = out.emit([0x83, 0xfa, 2]).branch([0x0f, 0x85], wrapped);
+            let packed = helper(atom.singleton_text(), link.pack_atom);
+            when { Some(value) <- nominal(packed.branch([0xe9], done).label(wrapped), "Text[" + text + "]", true) }
+            else { _ -> None };
+            Some(value.label(done)).
+
+        /** NativeReply checked each handle's resource type and issued a unique
+         * slot. Only the outer tuple shape and the native handle tags change. */
+        handles(out: Assembler, parts: List[String]): Option[Assembler] ->
+            when {
+                [first | _] <- parts;
+                Some(items) <- elements(out, first, false);
+                Some({linked, tag}) <- Storage.identity(items, TestKind.TUPLE, None)
+            } else { _ -> None };
+            let count = linked.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(parts.length(), 4));
+            Some(count.branch([0x0f, 0x85], {-2, 73}).emit([0xba, tag, 0, 0, 0])).
+
+        /** Preserve the caller's nominal identity on both sides of the wire. */
+        nominal(out: Assembler, name: String, input: Bool): Option[Assembler] ->
+            let column = column_type(name) != None;
+            let category = if { column -> TestKind.RECORD; _ -> TestKind.VARIANT };
+            when {
+                Some(owner) <- call.type_tags.get(name);
+                Some({start, tag}) <- Storage.identity(out, category, Some(owner))
+            } else { _ -> None };
+            if {
+                input and column -> None;
+                input ->
+                    when { Some(field) <- convert(Storage.field(require(start, tag), 0), "String", true) } else { _ -> None };
+                    Some(tagged_input(field, owner));
+                column ->
+                    when { Some(pair) <- Storage.project(helper(start, link.unpack_column), 0, false) } else { _ -> None };
+                    Some(require(pair, 3).emit([0xba]).emit(little(tag, 4)));
+                _ ->
+                    when {
+                        Some(text) <- Storage.project(helper(start, link.unpack_text), 0, false);
+                        Some(slot) <- Storage.fresh(require(text, 5).emit([0x49, 0x89, 0xc3]), tag, 1)
+                    } else { _ -> None };
+                    Some(finish(slot.emit([0x4c, 0x89, 0xd8, 0xba, 5, 0, 0, 0])))
+            }.
+
+        /** A Scalar argument preserves its runtime discriminator. */
+        scalar(out: Assembler, choices: List[{Int, String}], end: {Int, Int}): Option[Assembler] ->
+            case choices {
+                [] -> Some(out.branch([0xe9], {-2, 73}).label(end));
+                [{tag, name} | more] ->
+                    let next = {-484, out.position};
+                    let tested = out.emit([0x83, 0xfa, tag]).branch([0x0f, 0x85], next);
+                    when { Some(item) <- convert(tested, name, true) } else { _ -> None };
+                    scalar(item.branch([0xe9], end).label(next), more, end)
+            }.
+
+        convert(out: Assembler, name: String, input: Bool): Option[Assembler] ->
+            when { None <- copied_type(name) } else { Some(record) -> copied(out, name, record.fields, input) };
+            when { None <- element_type(name) } else { Some(part) -> elements(out, part, input) };
+            when { None <- option_type(name) } else { Some(part) -> optional(out, part, input) };
+            when { None <- tuple_types(name) } else { Some(parts) -> handles(out, parts) };
+            when { None <- selected_type(name) } else { Some({_, text, _}) -> choice(out, text) };
+            when { None <- atom_type(name) } else { _ -> Some(helper(out.singleton_text(), link.pack_atom)) };
+            when { None <- enum_type(name) } else {
+                Some({_, codes}) ->
+                    when {
+                        Some(owner) <- call.type_tags.get(name);
+                        Some(value) <- enum_code(out, owner, codes, {-491, out.position});
+                        Some(number) <- convert(value, "Int", true)
+                    } else { _ -> None };
+                    Some(tagged_input(number, owner))
+            };
+            when { true <- text_type(name) == None and column_type(name) == None } else { _ -> nominal(out, name, input) };
+            when { false <- name == "Scalar" and input } else {
+                _ -> scalar(out, [{0, "Int"}, {1, "Bool"}, {5, "String"}, {8, "Float"}], {-485, out.position})
+            };
+            when { false <- name == "Unit" and not input } else {
+                _ -> when { Some({next, value}) <- Value.literal(out, Some(symbol(AtomName("unit")))) } else { _ -> None };
+                Some(value.load(next))
+            };
+            when {
+                Some({provider, tag}) <- kind(name, prefix);
+                Some(owner) <- link.variants.get(provider);
+                Some({start, variant}) <- Storage.identity(out, TestKind.VARIANT, Some(owner))
+            } else { _ -> None };
+            if {
+                tag == Storage.native_tag() ->
+                    let expected = if { input -> tag; _ -> variant };
+                    let result = if { input -> variant; _ -> tag };
+                    Some(require(start, expected).emit([0xba]).emit(little(result, 4)));
+                not input -> Some(require(Storage.field(require(start, variant), 0), tag));
+                _ ->
+                    let saved = require(start, tag).emit([0x49, 0x89, 0xc3]);
+                    when { Some(slot) <- Storage.fresh(saved, variant, 1) } else { _ -> None };
+                    Some(finish(slot.emit([0x4c, 0x89, 0xd8, 0xba]).emit(little(tag, 4))))
+            }.
+
+        arguments(out: Assembler, names: List[String], ids: List[Int],
+            slots: Map[Int, Int], at: Int): Option[Assembler] ->
+            case {names, ids} {
+                {[], []} -> Some(Storage.restore(out));
+                {[name | rest], [id | more]} ->
+                    when {
+                        Some(offset) <- slots.get(id);
+                        true <- offset >= 16;
+                        Some(value) <- convert(Value.read(out, offset), name, true)
+                    } else { _ -> None };
+                    arguments(Storage.initialize(value, at), rest, more, slots, at + 1);
+                _ -> None
+            }.
+
+        result(out: Assembler, name: String, tags: NativeResult): Option[Assembler] ->
+            let failure = {-480, out.position};
+            let done = {-481, out.position};
+            let flag = out.emit([0x48, 0x83, 0xf8, 1, 0x41, 0x5b, 0x5a]);
+            let valid = flag.branch([0x0f, 0x85], failure);
+            when {
+                Some(ok) <- wrap(valid, tags.tags.success, TestKind.VARIANT, 1);
+                Some(item) <- convert(answer(ok, ANSWER_VALUE), name, false);
+                Some(err) <- wrap(finish(item).branch([0xe9], done).label(failure), tags.tags.failure, TestKind.VARIANT, 1);
+                Some(record) <- wrap(err, tags.error, TestKind.RECORD, 2)
+            } else { _ -> None };
+            // The ordinal was assigned by the emitter, never by worker text.
+            let code = require(answer(record, ANSWER_CODE), 0).emit([0xba, 2, 0, 0, 0]);
+            let detail = require(answer(Storage.initialize(code, 0), ANSWER_MESSAGE), BufferKind.code(BufferKind.TEXT));
+            Some(finish(Storage.restore(Storage.initialize(detail, 1))).label(done)).
+
+        /** A nested helper call receives one already evaluated argument. */
+        helper(out: Assembler, address: {Int, Int}): Assembler ->
+            let total = space + Regions.extra(out);
+            let ready = out.emit([0x48, 0x81, 0xec]).emit(little(total - Value.width(), 4));
+            invoke(Value.push(ready), address).
+
+        invoke(args: Assembler, address: {Int, Int}): Assembler ->
+            let total = space + Regions.extra(args);
+            let entered = Regions.enter(args, space).emit([0x49, 0xff, 0xce]).branch([0xe8], address);
+            entered.emit([0x49, 0xff, 0xc6, 0x48, 0x81, 0xc4]).emit(little(total, 4)).
+
+        /** Wrap an already converted payload with the linked declaration's identity. */
+        tagged_input(value: Assembler, owner: {Int, Int}, record: Bool = false): Assembler ->
+            let total = space + Regions.extra(value);
+            let reserved = value.emit([0x48, 0x81, 0xec]).emit(little(total - 3 * Value.width(), 4));
+            let {origin, id} = owner;
+            let base = Value.push(reserved).emit([0x6a, 0, 0x68]).emit(little(origin, 4));
+            let args = base.emit([0x6a, 0, 0x68]).emit(little(id, 4));
+            invoke(args, if { record -> link.pack_record; _ -> link.pack_variant }).
+    }
+}.
+
+/**
+ * Valued enum constants are pool ordinals, never raw integers. Compare
+ * against keys that include the declaring owner before loading a code.
+ */
+enum_code(out: Assembler, owner: {Int, Int}, codes: List[String], done: {Int, Int}): Option[Assembler] ->
+    case codes {
+        [] -> Some(out.branch([0xe9], {-2, 73}).label(done));
+        [code | more] ->
+            when {
+                Some(n) <- Int.from_string(code);
+                Some({pool, key}) <- Value.literal(out, Some(tagged(owner, [IntValue(n)])));
+                Some({next, number}) <- Value.literal(pool, Some(IntValue(n)))
+            } else { _ -> None };
+            let miss = {-490, out.position};
+            let matched = number.load(key.compare(next, miss));
+            enum_code(matched.branch([0xe9], done).label(miss), owner, more, done)
+    }.
+
+/**
+ * Only one continuation may advance an actor's immutable registry at
+ * a time. Waiters yield before taking a snapshot. The other actors have
+ * independent slots and can make progress while this worker is pending.
+ */
+acquire(out: Assembler, service: Bool): Assembler ->
+    let wait = {-492, out.position};
+    let ready = {-493, out.position};
+    let loaded = {-494, out.position};
+    let slot = if {
+        not Storage.actor_sessions(out) -> Storage.current_session(out);
+        _ ->
+            let row = if { service -> Storage.service_session(out.label(wait)); _ -> Storage.current_session(out.label(wait)) };
+            let busy = row.emit([0x49, 0x83, 0x78, 16, 0]).branch([0x0f, 0x84], ready);
+            let waiting = if {
+                service -> Storage.service_turn(busy).branch([0x0f, 0x84], loaded);
+                _ -> busy
+            };
+            let charged = waiting.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+            let free = ActorSwitch.rotate(charged).branch([0xe9], wait).label(ready);
+            // A fresh actor starts with the validated grants and no workers.
+            let locked = if {
+                service ->
+                    // Keep the reservation through cooperative suspension.
+                    let task = free.emit([0x49, 0x8b, 0x84, 0x24, 0x38, 0xff, 0xff, 0xff, 0x49, 0x89, 0x40, 16]);
+                    task.emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x49, 0x89, 0x40, 24]);
+                _ -> free.emit([0x41, 0xc6, 0x40, 16, 1])
+            };
+            let taken = locked.emit([0x49, 0x83, 0x78, 8, 0]);
+            taken.branch([0x0f, 0x85], loaded).emit([0x4d, 0x8d, 0x84, 0x24]).emit(little(Storage.session_slot(out), 4)).label(loaded)
+    };
+    slot.emit([0x49, 0x8b, 0, 0x49, 0x8b, 0x50, 8]).
+
+/** Pass ordinal actor and relative continuation identities, never pointers. */
+identity(out: Assembler, service: Bool): Assembler ->
+    when { true <- Storage.actor_sessions(out) } else {
+        _ -> out.emit([0x6a, 0, 0x6a, 0, 0x6a, 0, 0x6a, 0])
+    };
+    let actor = out.emit([0x49, 0x8b, 0x44, 0x24, 0xb8, 0x48, 0xc1, 0xe8, 7, 0x6a, 0, 0x50]);
+    when { false <- service } else { _ -> actor.emit([0x6a, 0, 0x6a, 0xff]) };
+    let task = actor.emit([0x49, 0x8b, 0x84, 0x24, 0x38, 0xff, 0xff, 0xff]);
+    task.emit([0x49, 0x2b, 0x84, 0x24, 0x70, 0xff, 0xff, 0xff, 0x48, 0xff, 0xc0, 0x6a, 0, 0x50]).
+
+/** Save the returned session before exposing the result to the caller. */
+reply(out: Assembler, service: Bool, retry: {Int, Int}): Assembler ->
+    let session = Storage.field(Value.push(out), ANSWER_STATE);
+    let row = if { service -> Storage.service_session(session); _ -> Storage.current_session(session) };
+    let data = row.emit([0x49, 0x89, 0, 0x49, 0x89, 0x50, 8]);
+    let saved = if { Storage.actor_sessions(out) and not service -> data.emit([0x41, 0xc6, 0x40, 16, 0]); _ -> data };
+    let ok = Storage.field(Value.push(Storage.restore(saved)), ANSWER_STATUS);
+    let status = require(ok, 0);
+    let returned = if {
+        service ->
+            let done = {-496, out.position};
+            let pending = status.emit([0x48, 0x83, 0xf8, 3]).branch([0x0f, 0x85], done);
+            // Drop this answer before switching. Re-enter with the original
+            // evaluated argument slots and the newly published service state.
+            let turn = ActorSwitch.rotate(Storage.restore(pending)).branch([0xe9], retry);
+            Storage.service_session(turn.label(done)).emit([0x49, 0xc7, 0x40, 16, 0, 0, 0, 0]);
+        _ -> status
+    };
+    let checked = returned.emit([0x48, 0x85, 0xc0]);
+    when { true <- Storage.actor_sessions(out) } else { _ -> checked.branch([0x0f, 0x84], {-2, 80}) };
+    let valid = {-495, out.position};
+    ActorSwitch.fault(checked.branch([0x0f, 0x85], valid), 80).branch([0xe9], {-2, 80}).label(valid).
+
+/** R11 preserves the checked Answer across fixed-size reservations. */
+answer(out: Assembler, index: Int): Assembler ->
+    Storage.field(out.emit([0x4c, 0x89, 0xd8]), index).
+
+wrap(out: Assembler, owner: {Int, Int}, kind: TestKind, fields: Int): Option[Assembler] ->
+    when { Some({next, tag}) <- Storage.identity(out, kind, Some(owner)) } else { _ -> None };
+    Storage.fresh(next, tag, fields).
+
+finish(out: Assembler): Assembler ->
+    Storage.restore(Storage.initialize(out, 0)).
+
+pub emit(out: Assembler, call: NativeBinding, ids: List[Int], slots: Map[Int, Int], space: Int): Option[Assembler] ->
+    let declaration = call.declaration;
+    when {
+        Some(link) <- out.native_link;
+        Some({namespace, _}) <- declaration.owner.split_once(".");
+        Some(bytes) <- NativeCodec.literal(call);
+        Some({start, literal}) <- Value.literal(out, Some(BytesValue(bytes)))
+    } else { _ -> None };
+    let c = Conversion(link, call, namespace + ".", space);
+    let total = space + Regions.extra(out);
+    let service = link.services and link.permissions.get(declaration.signature()) == Some(3);
+    let retry = {-496, -1 - out.position};
+    let begin = if { service -> start.label(retry); _ -> start };
+    let reserved = begin.emit([0x48, 0x81, 0xec]).emit(little(total - 5 * Value.width(), 4));
+    let session = acquire(reserved, service);
+    let site = literal.load(Value.push(session));
+    when {
+        Some(list) <- Storage.fresh(Value.push(site), 4, ids.length());
+        Some(args) <- c.arguments(list, declaration.inputs, ids, slots, 0)
+    } else { _ -> None };
+    let restored = c.invoke(identity(Value.push(args), service), link.exchange);
+    let checked = reply(restored, service, retry);
+    case call.result {
+        None -> c.convert(Storage.field(Storage.restore(checked), ANSWER_VALUE), declaration.output, false);
+        Some(tags) -> c.result(checked, declaration.output, tags)
+    }.

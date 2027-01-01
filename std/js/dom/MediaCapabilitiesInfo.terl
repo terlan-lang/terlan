@@ -12,13 +12,15 @@
  */
 module std.js.Dom.MediaCapabilitiesInfo.
 
-pub opaque type MediaCapabilitiesInfo.
+pub opaque type MediaCapabilitiesInfo {
+    impl {
+        @compiler.intrinsic
+        pub power_efficient(): Bool.
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesInfo) power_efficient(): Bool.
+        @compiler.intrinsic
+        pub smooth(): Bool.
 
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesInfo) smooth(): Bool.
-
-@compiler.intrinsic
-pub (receiver: MediaCapabilitiesInfo) supported(): Bool.
+        @compiler.intrinsic
+        pub supported(): Bool.
+    }
+}.

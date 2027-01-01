@@ -10,21 +10,30 @@ struct Box[T] {
     limit: Int = 9,
 }.
 
-struct Counter {value: Int}.
+struct Counter {
+    value: Int,
 
-(mut counter: Counter) advance(delta: Int): Counter ->
-    Counter(counter.value + delta).
+    impl {
+        advance(delta: Int): Counter ->
+            value = value + delta;
+            Counter {value}.
+    }
+}.
 
 struct Pair {left: Counter, right: Counter}.
 
-struct Interval {span: Int}.
+struct Interval {
+    span: Int,
 
-constructor Interval {
-    (low: Int, middle: Int = low + 1, high: Int = middle * 2): Result[Interval, Int] ->
-        if {
-            high < middle -> Err(middle);
-            _ -> Ok(Interval {span: high - low})
-        }
+    impl {
+        constructor {
+            (low: Int, middle: Int = low + 1, high: Int = middle * 2): Result[Interval, Int] ->
+                if {
+                    high < middle -> Err(middle);
+                    _ -> Ok(Interval {span: high - low})
+                }
+        }.
+    }
 }.
 
 @test
@@ -56,7 +65,7 @@ struct Batch[T] {
     item: T,
     pending: List[T] = [],
     previous: Option[T] = None,
-    first: T = self.item,
+    first: T = item,
     limit: Int = 9,
 }.
 

@@ -202,7 +202,6 @@ crates/terlan/src/commands/static_site/docs_artifacts.rs	5	internal-helper	comma
 crates/terlan/src/commands/static_site/mod.rs	4	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/static_site/render_values.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/static_site/routes.rs	20	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/syntax_contract/mod.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/test/arguments.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/test/coverage.rs	6	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/test/coverage/explicit.rs	1	internal-helper	command-errors	0.0.9
@@ -320,9 +319,6 @@ crates/terlan/src/compiler/native_ir/structured_case/tagged_union.rs	1	internal-
 crates/terlan/src/compiler/native_ir/tail_position.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/template_values.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/template_values/render.rs	16	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/try_lowering.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/try_lowering/regions.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/try_lowering/suspended.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/union_values.rs	6	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/union_values/widen.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/syntax/string_interpolation.rs	1	internal-helper	compiler-errors	0.0.9

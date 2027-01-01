@@ -20,11 +20,11 @@ use super::{
     encode_list_get_operation, encode_list_is_empty_operation, encode_list_prepend_operation,
     encode_list_rest_operation, encode_managed_value_equal_operation,
     encode_map_contains_operation, encode_map_from_entries_operation, encode_map_get_operation,
-    encode_set_add_operation, encode_set_clear_operation, encode_set_contains_operation,
-    encode_set_empty_operation, encode_set_from_list_operation, encode_set_is_empty_operation,
-    encode_set_iterator_operation, encode_set_length_operation, encode_set_remove_operation,
-    encode_string_append_operation, encode_string_byte_size_operation,
-    encode_string_compare_operation, encode_string_concat_operation, encode_string_equal_operation,
+    encode_set_add_operation, encode_set_contains_operation, encode_set_empty_operation,
+    encode_set_from_list_operation, encode_set_is_empty_operation, encode_set_iterator_operation,
+    encode_set_length_operation, encode_set_remove_operation, encode_string_append_operation,
+    encode_string_byte_size_operation, encode_string_compare_operation,
+    encode_string_concat_operation, encode_string_equal_operation,
     encode_string_escape_html_attribute_operation, encode_string_escape_html_text_operation,
     encode_string_length_operation, encode_string_list_join_operation,
     encode_string_map_get_option_operation, encode_string_prepend_literal_operation,
@@ -296,17 +296,6 @@ fn generated_collection_values_use_admitted_persistent_schemas() {
     assert_eq!(
         execute_managed_operation(&mut heap, &layouts, &contains, &[removed as i64, 2]),
         Ok(0)
-    );
-    let cleared = execute_managed_operation(
-        &mut heap,
-        &layouts,
-        &encode_set_clear_operation(set_semantic),
-        &[removed as i64],
-    )
-    .expect("set clear");
-    assert_eq!(
-        execute_managed_operation(&mut heap, &layouts, &is_empty, &[cleared as i64]),
-        Ok(1)
     );
     let empty = execute_managed_operation(
         &mut heap,

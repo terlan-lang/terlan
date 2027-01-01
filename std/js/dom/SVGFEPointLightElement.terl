@@ -21,42 +21,44 @@ module std.js.Dom.SVGFEPointLightElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement)
  */
-pub opaque type SVGFEPointLightElement.
+pub opaque type SVGFEPointLightElement {
+    impl {
+        /**
+         * The **`x`** read-only property of the SVGFEPointLightElement interface describes the horizontal coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedNumber.
 
-/**
- * The **`x`** read-only property of the SVGFEPointLightElement interface describes the horizontal coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEPointLightElement) x(): SVGAnimatedNumber.
+        /**
+         * The **`y`** read-only property of the SVGFEPointLightElement interface describes the vertical coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedNumber.
 
-/**
- * The **`y`** read-only property of the SVGFEPointLightElement interface describes the vertical coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEPointLightElement) y(): SVGAnimatedNumber.
+        /**
+         * The **`z`** read-only property of the SVGFEPointLightElement interface describes the z-axis value of the position of an SVG filter primitive as a SVGAnimatedNumber.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/z)
+         */
+        @compiler.intrinsic
+        pub z(): SVGAnimatedNumber.
 
-/**
- * The **`z`** read-only property of the SVGFEPointLightElement interface describes the z-axis value of the position of an SVG filter primitive as a SVGAnimatedNumber.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/z)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEPointLightElement) z(): SVGAnimatedNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFEPointLightElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFEPointLightElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

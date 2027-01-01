@@ -1,0 +1,21 @@
+import std.core.Option.{None, Some}.
+import std.system.{Arguments, ExitStatus}.
+import tvm_aot_platform_matrix.{ReleaseArtifact, ReleasePackage}.
+
+/**
+ * Run the package and host checks without a bootstrap compiler or publisher.
+ * The native process must exit unsuccessfully when a check returns false.
+ */
+module release_validation.Distribution.
+
+pub main(): ExitStatus ->
+    when { None <- Arguments.get(1) } else { _ -> ExitStatus(2) };
+    let passed = case Arguments.get(0) {
+        Some("self-test") -> ReleaseArtifact.self_test();
+        Some("verify-compiler") -> ReleasePackage.verify_handoff(ReleaseArtifact.repository_root());
+        Some("package") -> ReleaseArtifact.package();
+        Some("smoke") -> ReleaseArtifact.smoke();
+        Some("matrix") -> ReleaseArtifact.matrix();
+        _ -> false
+    };
+    ExitStatus(if { passed -> 0; _ -> 1 }).

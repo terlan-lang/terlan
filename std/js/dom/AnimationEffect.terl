@@ -17,28 +17,30 @@ module std.js.Dom.AnimationEffect.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect)
  */
-pub opaque type AnimationEffect.
+pub opaque type AnimationEffect {
+    impl {
+        /**
+         * The `getComputedTiming()` method of the AnimationEffect interface returns the calculated timing properties for this animation effect.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/getComputedTiming)
+         */
+        @compiler.intrinsic
+        pub get_computed_timing(): std.js.Dom.ComputedEffectTiming.
 
-/**
- * The `getComputedTiming()` method of the AnimationEffect interface returns the calculated timing properties for this animation effect.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/getComputedTiming)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEffect) get_computed_timing(): std.js.Dom.ComputedEffectTiming.
+        /**
+         * The `AnimationEffect.getTiming()` method of the AnimationEffect interface returns an object containing the timing properties for the Animation Effect.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/getTiming)
+         */
+        @compiler.intrinsic
+        pub get_timing(): std.js.Dom.EffectTiming.
 
-/**
- * The `AnimationEffect.getTiming()` method of the AnimationEffect interface returns an object containing the timing properties for the Animation Effect.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/getTiming)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEffect) get_timing(): std.js.Dom.EffectTiming.
-
-/**
- * The `updateTiming()` method of the AnimationEffect interface updates the specified timing properties for an animation effect.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/updateTiming)
- */
-@compiler.intrinsic
-pub (receiver: AnimationEffect) update_timing(timing: std.core.Option[std.js.Dom.OptionalEffectTiming]): std.core.Unit.
+        /**
+         * The `updateTiming()` method of the AnimationEffect interface updates the specified timing properties for an animation effect.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationEffect/updateTiming)
+         */
+        @compiler.intrinsic
+        pub update_timing(timing: std.core.Option[std.js.Dom.OptionalEffectTiming]): std.core.Unit.
+    }
+}.

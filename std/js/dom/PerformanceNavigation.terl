@@ -20,22 +20,24 @@ module std.js.Dom.PerformanceNavigation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigation)
  */
-pub opaque type PerformanceNavigation.
+pub opaque type PerformanceNavigation {
+    impl {
+        /**
+         * The legacy **`PerformanceNavigation.redirectCount`** read-only property returns an `unsigned short` representing the number of REDIRECTs done before reaching the page.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigation/redirectCount)
+         */
+        @compiler.intrinsic
+        pub redirect_count(): JsNumber.
 
-/**
- * The legacy **`PerformanceNavigation.redirectCount`** read-only property returns an `unsigned short` representing the number of REDIRECTs done before reaching the page.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigation/redirectCount)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigation) redirect_count(): JsNumber.
-
-/**
- * The legacy **`PerformanceNavigation.type`** read-only property returns an `unsigned short` containing a constant describing how the navigation to this page was done.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigation/type)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceNavigation) type_(): JsNumber.
+        /**
+         * The legacy **`PerformanceNavigation.type`** read-only property returns an `unsigned short` containing a constant describing how the navigation to this page was done.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceNavigation/type)
+         */
+        @compiler.intrinsic
+        pub type_(): JsNumber.
+    }
+}.

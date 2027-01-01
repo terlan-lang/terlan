@@ -55,3 +55,25 @@ pub equal_compares_the_civil_day(): Bool ->
         None -> false
     };
     day.equal(same) and not day.equal(next).
+
+@test
+pub shifting_a_civil_date_checks_both_calendar_edges(): Bool ->
+    Date(2024, 3, 1).add_days(-1) == Some(Date(2024, 2, 29))
+        and Date(1999, 12, 31).add_days(1) == Some(Date(2000, 1, 1))
+        and Date(1, 1, 1).add_days(-1) == None
+        and Date(9999, 12, 31).add_days(1) == None
+        and Date(2023, 2, 29).add_days(0) == None
+        and Date(2000, 1, 1).add_days(9223372036854775807) == None.
+
+@test
+pub calendar_offsets_preserve_direction_and_century_rules(): Bool ->
+    let first = Date(1900, 2, 28);
+    let next = Date(1900, 3, 1);
+    let last = Date(2000, 3, 1);
+    first.add_days(1) == Some(next)
+        and first.days_between(next) == 1
+        and next.days_between(first) == -1
+        and next.days_between(last) == 36525
+        and last.days_between(last) == 0
+        and not next.is_before(first)
+        and not first.is_before(first).

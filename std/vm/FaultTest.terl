@@ -1,8 +1,13 @@
 import std.collections.List.
+import std.core.Effect.{Failed}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err}.
+import std.core.{Effect, Unit}.
 import std.test.Test.{assert_equal}.
 import std.vm.Fault.{Monitor, Transition}.
-import std.vm.{Fault, Scheduler}.
+import std.vm.FaultError.{FaultError}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Fault, Message, Process, Scheduler}.
 
 module std.vm.FaultTest.
 
@@ -207,3 +212,120 @@ pub fault_descriptor_constructors_validate_and_expose_stable_fields(): Bool ->
         and assert_equal("migration_partial_commit", Fault.failure_kind(partial))
         and assert_equal("migration_rollback_decision", Fault.failure_diagnostic_kind(partial))
         and assert_equal("stale_placement_update", Fault.failure_kind(stale)).
+
+@test
+pub cross_node_history_is_stable_across_arrival_order_and_replay(): Bool ->
+    let monitor = Fault.monitor(["b", "a", "c"], Fault.policy(2, 5, 9));
+    let alias = monitor;
+    when {
+        Some(b) <- monitor.suspect("b", 5, "late");
+        Some(c) <- alias.suspect("c", 3, "early");
+        Some(a) <- monitor.suspect("a", 5, "same tick");
+        Some(i) <- monitor.isolate("a", 6, "isolated");
+        Some(again) <- alias.suspect("a", 5, "same tick");
+        [first, second, third, fourth] <- alias.failures_after(0)
+    } else { _ -> false };
+    again == a and monitor.state_name("a") == "isolated"
+        and monitor.transitions_after(0) == [c, a, b, i] and monitor.transitions_after(5) == [i]
+        and first.failure_node_id() == "c" and second.failure_node_id() == "a"
+        and third.failure_node_id() == "b" and fourth.failure_node_id() == "a"
+        and first.failure_kind() == "heartbeat_missed" and first.failure_diagnostic_kind() == "partition_onset"
+        and fourth.failure_kind() == "partition_suspected" and fourth.failure_diagnostic_kind() == "node_role_demotion"
+        and monitor.failures_after(6) == [].
+
+@test
+pub thresholds_are_strict_and_completion_refreshes_the_heartbeat(): Bool ->
+    let monitor = Fault.monitor(["a"], Fault.policy(2, 5, 9));
+    when {
+        "duplicate_suppressed" <- monitor.record_heartbeat("a", 0);
+        None <- monitor.suspect("a", 2, "boundary");
+        Some(_) <- monitor.suspect("a", 3, "first");
+        None <- monitor.suspect("a", 4, "already suspect");
+        None <- monitor.isolate("a", 5, "boundary");
+        Some(_) <- monitor.isolate("a", 6, "partition")
+    } else { _ -> false };
+    _ <- monitor.begin_recovery("a", 7, "return");
+    let done = monitor.complete("a", 8, "ready");
+    monitor.complete("a", 8, "ready") == done and monitor.record_heartbeat("a", 8) == "duplicate_suppressed"
+        and monitor.suspect("a", 10, "new boundary") == None and monitor.suspect("a", 11, "again") != None
+        and monitor.transitions_after(7).length() == 2.
+
+@test
+pub recovery_can_start_from_degraded_and_expire_only_once(): Bool ->
+    let monitor = Fault.monitor(["a"], Fault.policy(2, 5, 9));
+    _ <- monitor.suspect("a", 3, "miss");
+    _ <- monitor.degrade("a", 4, "quorum");
+    _ <- monitor.begin_recovery("a", 5, "resync");
+    when {
+        None <- monitor.expire("a", 14, "boundary");
+        Some(expired) <- monitor.expire("a", 15, "expired");
+        Some(replay) <- monitor.expire("a", 15, "expired");
+        [failure] <- monitor.failures_after(3)
+    } else { _ -> false };
+    expired == replay and failure.failure_diagnostic_kind() == "recovery_window_expired"
+        and failure.failure_tick() == 15 and failure.failure_reason() == "expired".
+
+struct Attempt implements ActorMessage {scenario: Int, foreign: Monitor}.
+
+pub spawn_9676(): Unit ->
+    let attempt = Process.receive[Attempt]().unwrap();
+    let policy = Fault.policy(2, 5, 9);
+    let monitor = Fault.monitor(["a"], policy);
+    case attempt.scenario {
+        1 -> (_ <- Fault.policy(0, 5, 9); Unit);
+        2 -> (_ <- Fault.policy(5, 5, 9); Unit);
+        3 -> (_ <- Fault.policy(3, 5, 5); Unit);
+        4 -> (_ <- Fault.monitor([], policy); Unit);
+        5 -> (_ <- Fault.monitor(["a", "a"], policy); Unit);
+        6 -> (_ <- monitor.state_name("missing"); Unit);
+        7 -> (_ <- monitor.suspect("a", 3, ""); Unit);
+        8 -> (_ <- monitor.record_heartbeat("a", 3); _ <- monitor.record_heartbeat("a", 2); Unit);
+        9 -> (_ <- monitor.isolate("a", 6, "early"); Unit);
+        10 -> (_ <- monitor.suspect("a", 3, "first"); _ <- monitor.suspect("a", 3, "other"); Unit);
+        11 -> (_ <- monitor.suspect("a", 5, "first"); _ <- monitor.degrade("a", 4, "older"); Unit);
+        12 -> (_ <- policy.classify_heartbeat("a", 4, 2, "early"); Unit);
+        13 -> (_ <- Fault.migration_timeout("job", 1, "a", "b", "unknown", 1, "timeout"); Unit);
+        14 -> (_ <- Fault.stale_placement_update("job", "a", 3, 3, 1, "current"); Unit);
+        15 -> (_ <- attempt.foreign.state_name("a"); Unit);
+        16 -> attempt.foreign.close();
+        17 -> (_ <- monitor.close(); _ <- monitor.record_heartbeat("a", 1); Unit);
+        18 -> (_ <- monitor.transitions_after(-1); Unit);
+        19 -> (_ <- monitor.complete("a", 5, "early"); Unit);
+        20 -> (_ <- monitor.expire("a", 5, "early"); Unit);
+        22 -> (_ <- Fault.policy(2, 5, 0); Unit);
+        23 -> (_ <- monitor.suspect("a", 10, "miss"); _ <- monitor.degrade("a", 11, "quorum"); _ <- monitor.isolate("a", 10, "partition"); Unit);
+        24 -> (_ <- monitor.suspect("a", 10, "miss"); _ <- monitor.degrade("a", 11, "quorum"); _ <- monitor.isolate("a", 9, "partition"); Unit);
+        _ -> (_ <- monitor.record_heartbeat("a", 7); _ <- monitor.suspect("a", 6, "older"); Unit)
+    }.
+
+rejected(scenario: Int, expected: FaultError): Bool ->
+    let foreign = Fault.monitor(["a"], Fault.policy(2, 5, 9));
+    let peer = Process.entry[Attempt](9676).spawn();
+    let watch = peer.monitor();
+    let done = peer.monitor();
+    _ <- peer.send(Message.wrap(Attempt(scenario, foreign)));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](64, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[FaultError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor() and foreign.state_name("a") == "recovered".
+
+@test
+pub policies_membership_and_descriptors_require_valid_inputs(): Bool ->
+    rejected(1, FaultError.POLICY) and rejected(2, FaultError.POLICY) and rejected(3, FaultError.POLICY)
+        and rejected(4, FaultError.MEMBERSHIP) and rejected(5, FaultError.MEMBERSHIP)
+        and rejected(6, FaultError.NODE) and rejected(7, FaultError.TEXT) and rejected(12, FaultError.THRESHOLD)
+        and rejected(13, FaultError.MIGRATION) and rejected(14, FaultError.SEQUENCE)
+        and rejected(22, FaultError.POLICY)
+        and Fault.policy(2, 7, 9).resolve_policy(Fault.policy(3, 6, 12)) == Fault.policy(3, 7, 12).
+
+@test
+pub stale_observations_and_conflicting_replays_are_rejected(): Bool ->
+    rejected(8, FaultError.TICK) and rejected(9, FaultError.TRANSITION) and rejected(10, FaultError.CONFLICT)
+        and rejected(11, FaultError.TICK) and rejected(18, FaultError.TICK) and rejected(19, FaultError.TRANSITION)
+        and rejected(20, FaultError.TRANSITION) and rejected(21, FaultError.TICK)
+        and rejected(23, FaultError.CONFLICT) and rejected(24, FaultError.TICK).
+
+@test
+pub foreign_or_closed_monitors_cannot_be_used(): Bool ->
+    rejected(15, FaultError.FOREIGN) and rejected(16, FaultError.FOREIGN) and rejected(17, FaultError.CLOSED).

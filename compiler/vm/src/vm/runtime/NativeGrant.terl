@@ -1,0 +1,129 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import vm.executable.AtomName.
+import vm.executable.NativeImport.{NativeImport, identifier_name, owned_output, parse_signature, resource, signature, within}.
+
+/**
+ * Only the host registers package helpers. A manifest is a trusted allowlist
+ * of complete signatures, paired with a host executable for this launch.
+ * Loading an image does not load a manifest or start a process.
+ */
+module vm.runtime.NativeGrant.
+
+pub type Ownership: Int =
+    VALUE = 0
+    | OWN = 1
+    | RELEASE = 2.
+
+pub struct NativeGrant {
+    #namespace: String,
+    #helper: String,
+    #shared: Bool,
+    #entries: Map[String, Ownership],
+    #errors: Map[String, AtomName] = Map[String, AtomName](),
+
+    impl {
+        pub shared(): Bool -> #shared.
+
+        pub errors(): List[AtomName] ->
+            [name | {_, name} <- #errors.entries()].
+
+        /** Stable permission code for a declaration in a linked native host. */
+        pub permission(signature: String): Option[Int] ->
+            case #entries.get(signature) {
+                Some(Ownership.VALUE) -> if { #shared -> Some(3); _ -> Some(0) };
+                Some(Ownership.OWN) -> Some(1);
+                Some(Ownership.RELEASE) -> Some(2);
+                None -> None
+            }.
+
+        pub namespace(): String -> #namespace.
+
+        pub helper(): String -> #helper.
+
+        pub authorize(declaration: NativeImport): Option[Ownership] ->
+            #entries.get(declaration.signature()).
+
+        /** Unknown worker text cannot become a guest atom. */
+        pub error_code(name: String): Option[AtomName] -> #errors.get(name).
+    }
+}.
+
+policy(item: NativeImport, mode: String, prefix: String): Option[Ownership] ->
+    let handle = owned_output(item.output, prefix);
+    if {
+        mode == "own" and handle -> Some(Ownership.OWN);
+        mode == "release" and item.output == "Unit" and not item.fallible ->
+            case item.inputs {
+                [only] where resource(only, prefix) -> Some(Ownership.RELEASE);
+                _ -> None
+            };
+        mode == "value" and not handle -> Some(Ownership.VALUE);
+        _ -> None
+    }.
+
+register(grant: NativeGrant, rows: List[String], seen: Map[String, {NativeImport, Ownership}]): Option[NativeGrant] ->
+    case rows {
+        [] -> if { grant.#entries.is_empty() -> None; _ -> Some(grant) };
+        [line | more] where line.starts_with("error ") ->
+            when {
+                ["error", code] <- line.split(" ");
+                true <- identifier_name(code) and grant.#errors.size() < 1024;
+                false <- grant.#errors.contains_key(code)
+            } else { _ -> None };
+            let errors = grant.#errors;
+            let _key = errors.put(code, AtomName(code));
+            register(grant {#errors: errors}, more, seen);
+        [line | more] ->
+            when {
+                Some({mode, text}) <- line.split_once(" ");
+                Some(item) <- parse_signature(text);
+                prefix <- grant.#namespace.append(".");
+                true <- item.within(prefix) and not grant.#entries.contains_key(text);
+                Some(access) <- policy(item, mode, prefix);
+                true <- not grant.#shared or (access == Ownership.VALUE and scalar_inputs(item.inputs));
+                // A package may explicitly register two API names for one
+                // operation. Everything on the wire and the policy must agree.
+                true <- case seen.get(item.operation) {
+                    None -> true;
+                    Some({previous, rule}) -> rule == access and
+                        previous {owner: item.owner, member: item.member} == item
+                };
+                true <- grant.#entries.size() < 16384
+            } else { _ -> None };
+            let entries = grant.#entries;
+            let _key = seen.put(item.operation, {item, access});
+            let _value = entries.put(text, access);
+            register(grant {#entries: entries}, more, seen)
+    }.
+
+/** Use only absolute helper paths. Fail the complete grant on any bad row. */
+pub admit(helper: String, manifest: String): Option[NativeGrant] ->
+    when {
+        true <- helper.starts_with("/") and helper.byte_size() > 1 and helper.byte_size() <= 4095;
+        true <- not helper.contains("\u0000")
+    } else { _ -> None };
+    catalog(helper, manifest).
+
+/** Validate generated signatures and ownership without granting a process. */
+pub valid_catalog(manifest: String): Bool ->
+    case catalog("", manifest) { Some(_) -> true; None -> false }.
+
+// A shared worker cannot accept a handle belonging to any actor.
+scalar_inputs(types: List[String]): Bool ->
+    case types {
+        [] -> true;
+        [head | more] -> (head == "Int" or head == "Bool" or head == "String" or head == "Float" or head == "Bytes")
+            and scalar_inputs(more)
+    }.
+
+catalog(helper: String, manifest: String): Option[NativeGrant] ->
+    when {
+        true <- manifest.byte_size() <= 8388608;
+        [head | rows] <- manifest.trim_end().split("\n");
+        Some({protocol, package_name}) <- head.split_once(" ");
+        true <- protocol == "terlan.native.v1" or protocol == "terlan.service.v1";
+        true <- package_name != "" and package_name.byte_size() < 384
+    } else { _ -> None };
+    register(NativeGrant {#namespace: package_name, #helper: helper, #shared: protocol == "terlan.service.v1", #entries: Map[String, Ownership]()}, rows, Map[String, {NativeImport, Ownership}]()).

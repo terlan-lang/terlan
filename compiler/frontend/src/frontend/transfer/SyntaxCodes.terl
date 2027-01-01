@@ -1,4 +1,5 @@
 import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Tag.{Tag}.
 import vm.executable.Provider.{Provider, vocabulary}.
 import vm.image.Codebook.
@@ -10,52 +11,54 @@ import vm.image.Codebook.
 module frontend.transfer.SyntaxCodes.
 
 pub struct SyntaxCodes {
+    sources: Codebook[SourceKind],
     nodes: Codebook[Kind],
     tags: Codebook[Tag],
     providers: Codebook[Provider],
-}.
 
-pub constructor SyntaxCodes {
-    (): SyntaxCodes ->
-        SyntaxCodes {
-            nodes: Codebook[Kind]([
-            Kind.MODULE_NAME, Kind.IMPORT_PATH, Kind.FUNCTION, Kind.RECEIVER, Kind.PARAM,
-            Kind.STRUCTURE, Kind.FIELD, Kind.ALIAS, Kind.CONSTANT, Kind.TRAIT_DECL, Kind.IMPLEMENTATION,
-            Kind.CONSTRUCTOR_DECL, Kind.ANNOTATION, Kind.TYPE_NAME, Kind.TYPE_APPLY, Kind.TYPE_GROUP,
-            Kind.TYPE_UNION, Kind.FUNCTION_TYPE, Kind.GENERIC, Kind.BINDING, Kind.WILDCARD,
-            Kind.PATTERN_GROUP, Kind.CONS_PATTERN, Kind.VARIANT, Kind.LITERAL, Kind.REF, Kind.UNARY,
-            Kind.BINARY, Kind.APPLY, Kind.SELECT, Kind.GROUP, Kind.LIST, Kind.RECORD, Kind.TUPLE,
-            Kind.PAIR, Kind.LET_BINDING, Kind.SEQUENCE, Kind.MATCH, Kind.CONDITIONAL, Kind.ARM,
-            Kind.GUARD, Kind.CLAUSE, Kind.RECOVERED, Kind.INDEX, Kind.CONS, Kind.ARRAY, Kind.LAMBDA,
-            Kind.SCRIPT, Kind.PATTERN_LITERAL, Kind.INTERPOLATION, Kind.SHAPE_DECL,
-            Kind.RAW_BLOCK, Kind.TYPE_ARGUMENTS, Kind.IMPORT_ALIAS, Kind.IMPORT_ALL, Kind.INCLUDED_TYPE,
-            Kind.PRIVATE_SELECT, Kind.TEMPLATE_DECL, Kind.TYPE_SLOT, Kind.VARIANCE, Kind.CONSTRAINT,
-            Kind.CONST_PARAM, Kind.REFUTABLE, Kind.GENERATOR, Kind.COMPREHENSION,
-            Kind.SCHEMA, Kind.METADATA_NAME, Kind.METADATA_ENTRY, Kind.METADATA_LIST,
-            Kind.METADATA_OBJECT, Kind.KEY_OPTIONS, Kind.TARGET_DECL, Kind.MACHINE_DECL,
-            Kind.STATIC_DECL, Kind.SQL_QUERY, Kind.BINARY_LAYOUT, Kind.BYTE_ORDER,
-            Kind.DESCRIPTOR, Kind.SQL_PARAMETER, Kind.SQL_FRAGMENT, Kind.METADATA_PATH, Kind.ANNOTATED,
-            Kind.EXISTENTIAL, Kind.TYPE_SUM, Kind.RETURN_TYPE, Kind.TEMPLATE_FORMAT,
-            Kind.TEMPLATE_FRAGMENT, Kind.TEMPLATE_VALUE, Kind.PROPERTY_TYPE, Kind.EXPORTED,
-            Kind.FUNCTION_CLAUSE, Kind.CONSTRUCTOR_CLAUSE, Kind.REST_PARAM, Kind.PARAM_TYPE,
-            Kind.TYPE_ARGUMENT, Kind.MEMBER_TYPE, Kind.PATTERN_FIELD, Kind.RECORD_UPDATE,
-            Kind.INTERPOLATED_VALUE, Kind.LAMBDA_PARAMS, Kind.ITERABLE, Kind.PROJECTION, Kind.FILTER,
-            Kind.ENUM_PATTERN, Kind.NAMED_ARGUMENT, Kind.NEGATIVE_LITERAL, Kind.RECORD_PATTERN, Kind.VARIANT_FIELDS, Kind.INDEX_TARGET, Kind.CONTRACTS]),
-            tags: Codebook[Tag]([
-            Tag.END, Tag.BAD, Tag.NAME, Tag.UPPER, Tag.INTEGER, Tag.DECIMAL, Tag.TEXT, Tag.LP, Tag.RP,
-            Tag.LB, Tag.RB, Tag.LC, Tag.RC, Tag.DOT, Tag.COMMA, Tag.COLON, Tag.SEMI, Tag.BAR, Tag.ARROW,
-            Tag.BIND, Tag.ASSIGN, Tag.EQUAL, Tag.ADD, Tag.SUB, Tag.MUL, Tag.SHL, Tag.XOR, Tag.AMP,
-            Tag.NOT, Tag.AT, Tag.HASH, Tag.MODULE, Tag.IMPORT, Tag.PUBLIC, Tag.STRUCT,
-            Tag.TYPE, Tag.CONST, Tag.TRAIT, Tag.IMPL, Tag.FOR, Tag.CONSTRUCTOR, Tag.LET, Tag.CASE,
-            Tag.IF, Tag.WHEN, Tag.ELSE, Tag.WHERE, Tag.OR, Tag.AND, Tag.CAST, Tag.WITH, Tag.MUT,
-            Tag.OPAQUE, Tag.ELLIPSIS, Tag.RANGE, Tag.EXTENDS, Tag.IMPLEMENTS, Tag.WILD, Tag.TEXT_HEAD,
-            Tag.TEXT_MIDDLE, Tag.TEXT_TAIL, Tag.UNEQUAL, Tag.LT, Tag.GT, Tag.LE, Tag.GE, Tag.IN,
-            Tag.SHR, Tag.SLASH, Tag.QUOTIENT, Tag.MODULO, Tag.BANG, Tag.COMPLEMENT, Tag.SHAPE,
-            Tag.HTML, Tag.SQL, Tag.RAW, Tag.INCLUDES, Tag.TEMPLATE, Tag.FROM, Tag.IMPLIES,
-            Tag.ATOM, Tag.ANNOTATION, Tag.TARGET, Tag.MACHINE, Tag.STATIC, Tag.BINARY, Tag.BIG,
-            Tag.LITTLE, Tag.STD, Tag.BINARY_NS, Tag.UINT, Tag.INT_BITS, Tag.BYTES, Tag.BITS, Tag.UTF8,
-            Tag.UTF16, Tag.UTF32, Tag.REST, Tag.EMBED_HEAD, Tag.EMBED_MIDDLE, Tag.EMBED_TAIL,
-            Tag.EXISTS, Tag.BOOLEAN]),
-            providers: Codebook[Provider](vocabulary()),
-        }
+    impl {
+        pub constructor() ->
+            SyntaxCodes {
+                sources: Codebook[SourceKind]([SourceKind.MODULE, SourceKind.SCRIPT]),
+                nodes: Codebook[Kind]([
+                Kind.MODULE_NAME, Kind.IMPORT_PATH, Kind.FUNCTION, Kind.RECEIVER, Kind.PARAM,
+                Kind.STRUCTURE, Kind.FIELD, Kind.ALIAS, Kind.CONSTANT, Kind.TRAIT_DECL, Kind.IMPLEMENTATION,
+                Kind.CONSTRUCTOR_DECL, Kind.ANNOTATION, Kind.TYPE_NAME, Kind.TYPE_APPLY, Kind.TYPE_GROUP,
+                Kind.TYPE_UNION, Kind.FUNCTION_TYPE, Kind.GENERIC, Kind.BINDING, Kind.WILDCARD,
+                Kind.PATTERN_GROUP, Kind.CONS_PATTERN, Kind.VARIANT, Kind.LITERAL, Kind.REF, Kind.UNARY,
+                Kind.BINARY, Kind.APPLY, Kind.SELECT, Kind.GROUP, Kind.LIST, Kind.RECORD, Kind.TUPLE,
+                Kind.PAIR, Kind.LET_BINDING, Kind.SEQUENCE, Kind.MATCH, Kind.CONDITIONAL, Kind.ARM,
+                Kind.GUARD, Kind.CLAUSE, Kind.RECOVERED, Kind.INDEX, Kind.CONS, Kind.ARRAY, Kind.LAMBDA,
+                Kind.SCRIPT, Kind.PATTERN_LITERAL, Kind.INTERPOLATION, Kind.SHAPE_DECL,
+                Kind.RAW_BLOCK, Kind.TYPE_ARGUMENTS, Kind.IMPORT_ALIAS, Kind.IMPORT_ALL, Kind.INCLUDED_TYPE,
+                Kind.PRIVATE_SELECT, Kind.TEMPLATE_DECL, Kind.TYPE_SLOT, Kind.VARIANCE, Kind.CONSTRAINT,
+                Kind.CONST_PARAM, Kind.REFUTABLE, Kind.GENERATOR, Kind.COMPREHENSION,
+                Kind.SCHEMA, Kind.METADATA_NAME, Kind.METADATA_ENTRY, Kind.METADATA_LIST,
+                Kind.METADATA_OBJECT, Kind.KEY_OPTIONS, Kind.TARGET_DECL, Kind.MACHINE_DECL,
+                Kind.STATIC_DECL, Kind.SQL_QUERY, Kind.BINARY_LAYOUT, Kind.BYTE_ORDER,
+                Kind.DESCRIPTOR, Kind.SQL_PARAMETER, Kind.SQL_FRAGMENT, Kind.METADATA_PATH, Kind.ANNOTATED,
+                Kind.EXISTENTIAL, Kind.TYPE_SUM, Kind.RETURN_TYPE, Kind.TEMPLATE_FORMAT,
+                Kind.TEMPLATE_FRAGMENT, Kind.TEMPLATE_VALUE, Kind.TEMPLATE_OUTPUT, Kind.EXPORTED,
+                Kind.FUNCTION_CLAUSE, Kind.CONSTRUCTOR_CLAUSE, Kind.REST_PARAM, Kind.PARAM_TYPE,
+                Kind.TYPE_ARGUMENT, Kind.MEMBER_TYPE, Kind.PATTERN_FIELD, Kind.RECORD_UPDATE,
+                Kind.INTERPOLATED_VALUE, Kind.LAMBDA_PARAMS, Kind.ITERABLE, Kind.PROJECTION, Kind.FILTER,
+                Kind.ENUM_PATTERN, Kind.NAMED_ARGUMENT, Kind.NEGATIVE_LITERAL, Kind.RECORD_PATTERN, Kind.VARIANT_FIELDS, Kind.INDEX_TARGET, Kind.CONTRACTS]),
+                tags: Codebook[Tag]([
+                Tag.END, Tag.BAD, Tag.NAME, Tag.UPPER, Tag.INTEGER, Tag.DECIMAL, Tag.TEXT, Tag.LP, Tag.RP,
+                Tag.LB, Tag.RB, Tag.LC, Tag.RC, Tag.DOT, Tag.COMMA, Tag.COLON, Tag.SEMI, Tag.BAR, Tag.ARROW,
+                Tag.BIND, Tag.ASSIGN, Tag.EQUAL, Tag.ADD, Tag.SUB, Tag.MUL, Tag.SHL, Tag.XOR, Tag.AMP,
+                Tag.NOT, Tag.AT, Tag.HASH, Tag.MODULE, Tag.IMPORT, Tag.PUBLIC, Tag.STRUCT,
+                Tag.TYPE, Tag.CONST, Tag.TRAIT, Tag.IMPL, Tag.FOR, Tag.CONSTRUCTOR, Tag.LET, Tag.CASE,
+                Tag.IF, Tag.WHEN, Tag.ELSE, Tag.WHERE, Tag.OR, Tag.AND, Tag.CAST, Tag.WITH, Tag.MUT,
+                Tag.OPAQUE, Tag.ELLIPSIS, Tag.RANGE, Tag.EXTENDS, Tag.IMPLEMENTS, Tag.WILD, Tag.TEXT_HEAD,
+                Tag.TEXT_MIDDLE, Tag.TEXT_TAIL, Tag.UNEQUAL, Tag.LT, Tag.GT, Tag.LE, Tag.GE, Tag.IN,
+                Tag.SHR, Tag.SLASH, Tag.QUOTIENT, Tag.MODULO, Tag.BANG, Tag.COMPLEMENT, Tag.SHAPE,
+                Tag.HTML, Tag.SQL, Tag.RAW, Tag.INCLUDES, Tag.TEMPLATE, Tag.FROM, Tag.IMPLIES,
+                Tag.ATOM, Tag.ANNOTATION, Tag.TARGET, Tag.MACHINE, Tag.STATIC, Tag.BINARY, Tag.BIG,
+                Tag.LITTLE, Tag.STD, Tag.BINARY_NS, Tag.UINT, Tag.INT_BITS, Tag.BYTES, Tag.BITS, Tag.UTF8,
+                Tag.UTF16, Tag.UTF32, Tag.REST, Tag.EMBED_HEAD, Tag.EMBED_MIDDLE, Tag.EMBED_TAIL,
+                Tag.EXISTS, Tag.BOOLEAN]),
+                providers: Codebook[Provider](vocabulary()),
+            }.
+    }
 }.

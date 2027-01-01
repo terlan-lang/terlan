@@ -1,0 +1,18 @@
+/**
+ * Fault monitor input and lifecycle errors.
+ */
+module std.vm.FaultError.
+
+pub type FaultError: Int =
+    POLICY = 1 // The thresholds do not strictly increase from zero.
+    | MEMBERSHIP = 2 // The monitored identities are empty or duplicated.
+    | NODE = 3 // The node is unknown.
+    | TEXT = 4 // A required identity or reason is empty.
+    | TICK = 5 // Time is negative or moved backwards.
+    | TRANSITION = 6 // The requested state change is illegal.
+    | CONFLICT = 7 // A different observation already occupies this tick.
+    | THRESHOLD = 8 // The supplied gap does not justify a transition.
+    | MIGRATION = 9 // The phase, endpoints or migration sequence is invalid.
+    | SEQUENCE = 10 // The incoming sequence is negative or is not stale.
+    | FOREIGN = 11 // The monitor belongs to another actor.
+    | CLOSED = 12. // The monitoring worker has stopped.

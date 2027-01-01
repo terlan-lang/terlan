@@ -1,0 +1,41 @@
+import std.core.Option.{None, Some}.
+import std.core.Unit.
+import std.io.{Console, File}.
+import std.system.Arguments.
+
+/**
+ * Preserve an argument's type through short circuiting and tuple matching.
+ * A later declaration receives the original record through a function value.
+ */
+module system.HostCalls.
+
+type Measurement = {name: String, count: Int}.
+
+allowed(): Bool ->
+    let enabled = Arguments.count() == 1 and Arguments.get(0) == Some("--allow");
+    case {Arguments.count(), Arguments.get(0)} {
+        {0, None} -> not enabled;
+        {1, Some("--allow")} -> enabled;
+        _ -> false
+    }.
+
+visit(path: String, remaining: Int): Bool ->
+    let present = File.exists(path);
+    if {
+        remaining == 0 -> present;
+        _ -> present and visit(path, remaining - 1)
+    }.
+
+pub main(): Unit ->
+    let callback = report;
+    when {
+        true <- allowed();
+        true <- visit("marker", 1024);
+        Unit <- callback({name: "verified", count: 7})
+    } else {
+        _ -> Console.println("denied")
+    };
+    Console.println("done").
+
+report(item: Measurement): Unit ->
+    Console.println("${item.name} ${item.count}").

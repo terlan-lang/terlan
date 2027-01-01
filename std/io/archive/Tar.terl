@@ -1,0 +1,137 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.archive.Entry.{MAX_ENTRIES}.
+import std.io.archive.{Entry, Fault, Wire}.
+import std.vm.{ByteBuilder, Bytes}.
+
+/**
+ * GNU tar headers with deterministic ownership, permissions and time.
+ * A long name record immediately precedes the member it describes.
+ */
+module std.io.archive.Tar.
+
+octal(value: Int, digits: Int, tail: List[Int]): Bytes ->
+    if {
+        digits == 0 -> Bytes.from_list(tail);
+        _ -> octal(value >> 3, digits - 1, [48 + (value & 7) | tail])
+    }.
+
+sum(data: Bytes, offset: Int, end: Int, total: Int): Int ->
+    if {
+        offset >= end -> total;
+        _ -> sum(data, offset + 1, end, total + Wire.byte(data, offset))
+    }.
+
+header(name: Bytes, kind: Int, mode: Int, size: Int): Bytes ->
+    let field = if {
+        name.length() > 100 -> name.slice(0, 100);
+        _ -> name.concat(Wire.fill(0, 100 - name.length()))
+    };
+    let prefix = field.concat(octal(mode, 7, [0])).concat(octal(0, 7, [0])).concat(octal(0, 7, [0]))
+        .concat(octal(size, 11, [0])).concat(octal(0, 11, [0]));
+    let magic = Bytes.from_utf8("ustar  ");
+    let check = sum(prefix, 0, 148, 256 + kind) + sum(magic, 0, 7, 0);
+    prefix.concat(octal(check, 6, [0, 32])).concat(Bytes.from_list([kind]))
+        .concat(Wire.fill(0, 100)).concat(magic).concat(Wire.fill(0, 248)).
+
+padded(out: ByteBuilder, data: Bytes): ByteBuilder ->
+    out.append(data).append(Wire.fill(0, (512 - (data.length() & 511)) & 511)).
+
+member(out: ByteBuilder, entry: Entry): ByteBuilder ->
+    let name = Bytes.from_utf8(entry.name);
+    let start = if {
+        name.length() <= 100 -> out;
+        _ ->
+            let long = name.concat(Bytes.from_list([0]));
+            let extension = header(Bytes.from_utf8("././@LongLink"), 76, 420, long.length());
+            padded(out.append(extension), long)
+    };
+    let mode = if { entry.directory or entry.executable -> 493; _ -> 420 };
+    let kind = if { entry.directory -> 53; _ -> 48 };
+    padded(start.append(header(name, kind, mode, entry.data.length())), entry.data).
+
+pub encode(entries: List[Entry], out: ByteBuilder): Bytes ->
+    case entries {
+        [] -> out.append(Wire.fill(0, 1024)).finish();
+        [entry | more] -> encode(more, member(out, entry))
+    }.
+
+number(data: Bytes, at: Int, end: Int, value: Int): Int ->
+    if {
+        at >= end -> value;
+        _ ->
+            let byte = Wire.byte(data, at);
+            if {
+                byte == 0 or byte == 32 -> number(data, at + 1, end, value);
+                byte < 48 or byte > 55 -> -1;
+                _ -> number(data, at + 1, end, value * 8 + byte - 48)
+            }
+    }.
+
+end_of_name(data: Bytes, at: Int, end: Int): Int ->
+    if {
+        at >= end or Wire.byte(data, at) == 0 -> at;
+        _ -> end_of_name(data, at + 1, end)
+    }.
+
+text(data: Bytes, at: Int, count: Int): Option[String] ->
+    let length = end_of_name(data, at, at + count) - at;
+    case data.slice(at, length).to_utf8() { Ok(name) -> Some(name); _ -> None }.
+
+member_name(data: Bytes, at: Int, previous: Option[String]): Option[String] ->
+    when { None <- previous } else { previous };
+    when { Some(name) <- text(data, at, 100) } else { _ -> None };
+    if {
+        Wire.byte(data, at + 262) != 0 or Wire.byte(data, at + 345) == 0 -> Some(name);
+        _ -> case text(data, at + 345, 155) {
+            Some(prefix) -> Some(prefix + "/" + name);
+            _ -> None
+        }
+    }.
+
+read(data: Bytes, at: Int, long: Option[String], entries: List[Entry]): Result[List[Entry], Fault] ->
+    when { true <- at + 512 <= data.length() } else { _ -> Err(Fault.INVALID) };
+    let check = sum(data, at, at + 148, 0) + sum(data, at + 156, at + 512, 0);
+    when { true <- check > 0 } else {
+        _ -> if {
+            long == None and at + 1024 <= data.length() and sum(data, at, data.length(), 0) == 0 -> Ok(entries);
+            _ -> Err(Fault.INVALID)
+        }
+    };
+    let size = number(data, at + 124, at + 136, 0);
+    let mode = number(data, at + 100, at + 108, 0);
+    let kind = Wire.byte(data, at + 156);
+    let start = at + 512;
+    let end = start + ((size + 511) div 512) * 512;
+    when {
+        true <- number(data, at + 148, at + 156, 0) == check + 256;
+        true <- size >= 0 and mode >= 0 and end <= data.length()
+    } else { _ -> Err(Fault.INVALID) };
+    if {
+        kind == 76 ->
+            when {
+                None <- long;
+                true <- size > 1 and size <= 4096 and Wire.byte(data, start + size - 1) == 0;
+                Ok(name) <- data.slice(start, size - 1).to_utf8()
+            } else { _ -> Err(Fault.INVALID) };
+            read(data, end, Some(name), entries);
+        kind != 0 and kind != 48 and kind != 53 -> Err(Fault.UNSAFE);
+        entries.length() >= MAX_ENTRIES -> Err(Fault.UNSAFE);
+        _ ->
+            let directory = kind == 53;
+            when {
+                true <- not directory or size == 0;
+                Some(raw) <- member_name(data, at, long)
+            } else { _ -> Err(Fault.INVALID) };
+            let name = if {
+                directory and raw.ends_with("/") -> raw.utf8_slice(0, raw.byte_size() - 1);
+                _ -> raw
+            };
+            when { true <- Entry.safe(name) } else { _ -> Err(Fault.UNSAFE) };
+            let _add = entries.push(Entry(name, directory, (mode & 73) != 0, data.slice(start, size)));
+            read(data, end, None, entries)
+    }.
+
+pub decode(data: Bytes): Result[List[Entry], Fault] ->
+    if { (data.length() & 511) != 0 -> Err(Fault.INVALID); _ -> read(data, 0, None, []) }.

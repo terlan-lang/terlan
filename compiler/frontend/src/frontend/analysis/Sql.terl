@@ -1,0 +1,36 @@
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import std.collections.List.
+import std.core.String.
+
+/**
+ * The query receiver owns execution. Only direct embedded expressions
+ * contribute bindings. A nested query has its own numbering and receiver.
+ */
+module frontend.analysis.Sql.
+
+pub body(doc: Document, id: Int): Bool ->
+    id + 1 < doc.tree.nodes.length() and doc.tree.nodes[id + 1].kind == Kind.SQL_QUERY.
+
+pub parameters(doc: Document, body: Int): List[Int] ->
+    [id - 1 | id <- doc.children(body), doc.tree.nodes[id].kind == Kind.SQL_PARAMETER].
+
+fragment(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    let start = token.start + 1;
+    doc.text.utf8_slice(start, token.fragment_end(doc.text) - start).
+
+parts(doc: Document, ids: List[Int], index: Int, output: List[String]): String ->
+    case ids {
+        [] -> String.join(output, "");
+        [id | more] ->
+            let bound = doc.tree.nodes[id].kind == Kind.SQL_PARAMETER;
+            let _add = output.push(if { bound -> "$" + index.to_string(); _ -> fragment(doc, id) });
+            parts(doc, more, if { bound -> index + 1; _ -> index }, output)
+    }.
+
+pub statement(doc: Document, body: Int): String ->
+    case doc.children(body) {
+        [] -> fragment(doc, body).trim();
+        ids -> parts(doc, ids, 1, []).trim()
+    }.

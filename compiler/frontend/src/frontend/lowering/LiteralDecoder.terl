@@ -2,15 +2,14 @@ import frontend.annotations.Vocabulary.{word}.
 import frontend.annotations.Word.{Word}.
 import frontend.lexing.TextLiteral.{literal}.
 import frontend.syntax.Document.{Document, integer_value}.
-import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Token}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.{Kind, Tag}.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_name}.
 import std.collections.List.
-import std.core.Float.
 import std.core.Option.{None, Option, Some}.
-import std.core.String.
+import std.core.{Float, String}.
 import vm.executable.Provider.{Provider}.
-import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, tagged}.
+import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, symbol, tagged}.
 
 /**
  * Decode constants once while their original source spans are available.
@@ -64,7 +63,7 @@ pub decoded(doc: Document, id: Int): Option[RuntimeValue] ->
     case token.tag {
         Tag.BOOLEAN -> Some(BoolValue(word(doc, id) == Word.TRUE));
         tag where tag == Tag.INTEGER or tag == Tag.DECIMAL -> numeric(doc, token, negative);
-        tag where tag.literal_provider() == Provider.STRING -> case literal(doc.text, token) {
+        tag where Tag.literal_provider(tag) == Provider.STRING -> case literal(doc.text, token) {
             Some(s) -> Some(StringValue(s));
             _ -> None
         };
@@ -73,9 +72,17 @@ pub decoded(doc: Document, id: Int): Option[RuntimeValue] ->
 
 pub enumeration(doc: Document, index: Int, declaration: Int, id: Int): Option[RuntimeValue] ->
     if {
-        not doc.tree.nodes[id].kind.enum_literal() -> None;
+        not Kind.enum_literal(doc.tree.nodes[id].kind) -> None;
         _ -> case decoded(doc, id) {
             Some(raw) -> Some(tagged({index, declaration}, [raw]));
             None -> None
         }
+    }.
+
+/** Resolve an exact value once for both expressions and patterns. */
+pub constant(context: Context, item: ValueType): Option[RuntimeValue] ->
+    when { Some(target) <- item.owner } else { _ -> None };
+    case atom_name(context, target) {
+        Some(name) -> Some(symbol(name));
+        None -> enumeration(context.sources[item.module_id].doc, item.module_id, target.declaration, item.node)
     }.

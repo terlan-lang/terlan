@@ -1,0 +1,119 @@
+import frontend.sql.Cardinality.{Cardinality, parse as cardinality}.
+import frontend.sql.Codec.{postgres}.
+import frontend.sql.Operation.{Operation, parse as operation}.
+import frontend.sql.Query.{Column, Query}.
+import frontend.typing.ValueTypes.{ValueType}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.data.Json.
+
+/**
+ * Decode the provider's analysis once. Field names are in Terlan layout
+ * order, even when the SELECT list uses a different order.
+ */
+module frontend.sql.Plan.
+
+pub struct Checked {
+    query: Query,
+    plan: Plan,
+    row: ValueType,
+}.
+
+pub struct Plan {
+    operation: Operation,
+    cardinality: Cardinality,
+    requires_transaction: Bool,
+    fields: List[String],
+}.
+
+check_column(row: Json, name: String, column: Column): Result[Unit, String] ->
+    when {
+        Ok(label) <- row.get[String]("output_name");
+        true <- label == name;
+        Ok(source) <- row.get[Json]("source_column");
+        Ok(namespace) <- source.get[String]("userTypeSchema");
+        Ok(kind) <- source.get[String]("userTypeName");
+        Ok(nullable) <- source.get[Bool]("nullable")
+    } else { _ -> Err("[sql.schema] Invalid provider column for " + name) };
+    when { Some(codec) <- postgres(namespace, kind) } else {
+        _ -> Err("[sql.codec] Unsupported PostgreSQL column type for " + name)
+    };
+    if {
+        codec != column.codec -> Err("[sql.codec] Column type does not match field " + name);
+        nullable != column.nullable -> Err("[sql.nullable] Column nullability does not match field " + name);
+        _ -> Ok(Unit)
+    }.
+
+index_fields(labels: Json, count: Int, index: Map[String, Int]): Result[Map[String, Int], String] ->
+    let i = index.size();
+    when { true <- i < count } else { _ -> Ok(index) };
+    when {
+        Ok(label) <- labels.at[String](i);
+        true <- label != "" and not index.contains_key(label)
+    } else { _ -> Err("[sql.projection] Invalid or duplicate output column") };
+    (index.put(label, i); index_fields(labels, count, index)).
+
+project(remaining: List[Column], labels: Json, schema: Json, positions: Map[String, Int],
+    fields: List[String]): Result[List[String], String] ->
+    when { [column | more] <- remaining } else { _ -> Ok(fields) };
+    when {
+        Ok(current) <- labels.at[String](fields.length());
+        name <- case column.name { Some(field) -> field; None -> current };
+        Some(position) <- positions.get(name)
+    } else { _ -> Err("[sql.projection] Missing field in SQL projection") };
+    when { Ok(_) <- if {
+        schema.is_null() -> Ok(Unit);
+        _ -> case schema.at[Json](position) {
+            Ok(row) -> check_column(row, name, column);
+            Err(_) -> Err("[sql.schema] Missing projected column")
+        }
+    } } else { Err(issue) };
+    (fields.push(name); project(more, labels, schema, positions, fields)).
+
+pub decode(query: Query, response: String, require_schema: Bool): Result[Plan, String] ->
+    when {
+        Ok(reply) <- Json.parse(response)
+    } else { _ -> Err("[sql.analysis] Invalid or unsupported SQL provider response") };
+    projection(query, reply, require_schema).
+
+pub projection(query: Query, reply: Json, require_schema: Bool): Result[Plan, String] ->
+    when {
+        Ok(kind) <- reply.get[String]("query_kind");
+        Some(command) <- operation(kind);
+        Ok(rule) <- reply.get[String]("transaction_requirement");
+        true <- rule == "active_transaction_required" or rule == "autocommit_allowed";
+        Ok(count) <- reply.get[String]("cardinality");
+        Some(size) <- cardinality(count);
+        Ok(labels) <- reply.get[Json]("projection_fields");
+        Ok(schema) <- reply.get[Json]("schema_projection")
+    } else { _ -> Err("[sql.analysis] Invalid or unsupported SQL provider response") };
+    let required = rule == "active_transaction_required";
+    when { true <- not required or query.transaction } else {
+        _ -> Err("[sql.transaction] This statement requires an active connection")
+    };
+    if {
+        size == Cardinality.AFFECTED ->
+            if {
+                command != Operation.SELECT and query.columns.is_empty() and labels.is_null() and schema.is_null() ->
+                    Ok(Plan(command, size, required, []));
+                _ -> Err("[sql.cardinality] A write without RETURNING requires an affected row count")
+            };
+        size == Cardinality.OPTIONAL and command != Operation.SELECT ->
+            Err("[sql.cardinality] Invalid optional write result");
+        _ ->
+            when {
+                Ok(n) <- labels.length();
+                true <- n > 0 and n == query.columns.length()
+            } else { _ -> Err("[sql.projection] Expected one projected column per row field") };
+            when { true <- if {
+                schema.is_null() -> not require_schema;
+                _ -> schema.length() == Ok(n)
+            } } else { _ -> Err("[sql.schema] Expected complete projection metadata") };
+            when {
+                Ok(index) <- index_fields(labels, n, Map[String, Int]());
+                Ok(fields) <- project(query.columns, labels, schema, index, [])
+            } else { Err(issue) };
+            Ok(Plan(command, size, required, fields))
+    }.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaElementAudioSourceOptions.
 
-pub opaque type MediaElementAudioSourceOptions.
-
-@compiler.intrinsic
-pub (receiver: MediaElementAudioSourceOptions) media_element(): std.js.Dom.HTMLMediaElement.
+pub opaque type MediaElementAudioSourceOptions {
+    impl {
+        @compiler.intrinsic
+        pub media_element(): std.js.Dom.HTMLMediaElement.
+    }
+}.

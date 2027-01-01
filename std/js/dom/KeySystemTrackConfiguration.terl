@@ -12,7 +12,9 @@
  */
 module std.js.Dom.KeySystemTrackConfiguration.
 
-pub opaque type KeySystemTrackConfiguration.
-
-@compiler.intrinsic
-pub (receiver: KeySystemTrackConfiguration) robustness(): std.core.Option[std.js.String.JsString].
+pub opaque type KeySystemTrackConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub robustness(): std.core.Option[std.js.String.JsString].
+    }
+}.

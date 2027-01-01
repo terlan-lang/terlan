@@ -14,25 +14,27 @@ import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
  */
 module std.js.Dom.WindowEventMap.
 
-pub opaque type WindowEventMap.
+pub opaque type WindowEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dom_content_loaded(): Event.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) dom_content_loaded(): Event.
+        @compiler.intrinsic
+        pub devicemotion(): std.js.Dom.DeviceMotionEvent.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) devicemotion(): std.js.Dom.DeviceMotionEvent.
+        @compiler.intrinsic
+        pub deviceorientation(): DeviceOrientationEvent.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) deviceorientation(): DeviceOrientationEvent.
+        @compiler.intrinsic
+        pub deviceorientationabsolute(): DeviceOrientationEvent.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) deviceorientationabsolute(): DeviceOrientationEvent.
+        @compiler.intrinsic
+        pub gamepadconnected(): GamepadEvent.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) gamepadconnected(): GamepadEvent.
+        @compiler.intrinsic
+        pub gamepaddisconnected(): GamepadEvent.
 
-@compiler.intrinsic
-pub (receiver: WindowEventMap) gamepaddisconnected(): GamepadEvent.
-
-@compiler.intrinsic
-pub (receiver: WindowEventMap) orientationchange(): Event.
+        @compiler.intrinsic
+        pub orientationchange(): Event.
+    }
+}.

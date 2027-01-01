@@ -15,7 +15,5 @@ pub main(): Result[Unit, String] ->
         Ok(linked) <- input.link();
         Ok(work) <- linked.start_lower();
         Ok(artifact) <- work.encode()
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     artifact.publish().

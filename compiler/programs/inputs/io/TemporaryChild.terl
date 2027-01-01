@@ -1,0 +1,33 @@
+import std.core.Option.Some.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.Arguments.
+import std.vm.Process.PeerDown.
+import std.vm.{Message, Process}.
+
+/**
+ * An isolated child can fail between creating a directory and yielding.
+ * The launch still owns that directory when its supervisor resumes.
+ */
+module io.TemporaryChild.
+
+pub spawn_78(): Unit ->
+    let marker = Process.receive[String]().unwrap();
+    when {
+        Ok(path) <- Directory.create_temporary("lease-");
+        Ok(_) <- File.write_text_many([File.TextWritePlan(marker, path)])
+    } else { _ -> Unit };
+    Process.exit_reason(7).fail().
+
+pub main(): Bool ->
+    when { Some(marker) <- Arguments.get(0) } else { _ -> false };
+    let child = Process.entry[String](78).spawn();
+    let monitor = child.monitor();
+    let _sent = child.send(Message.wrap[String](marker));
+    when {
+        Err(PeerDown) <- monitor.receive_reply[Bool](4, (_value: Bool) -> true);
+        Ok(path) <- File.read_text_bounded(marker, 4096);
+        Ok(_) <- File.write_text_many([File.TextWritePlan(path + "/after", "alive")]);
+        Ok(_) <- Directory.remove_all(path)
+    } else { _ -> false };
+    not File.exists(path).

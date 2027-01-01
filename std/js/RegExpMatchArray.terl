@@ -14,16 +14,18 @@ import std.core.{Option}.
  */
 module std.js.RegExpMatchArray.
 
-pub opaque type RegExpMatchArray.
+pub opaque type RegExpMatchArray {
+    impl {
+        /**
+         * The index of the search at which the result was found.
+         */
+        @compiler.intrinsic
+        pub index(): Option[std.js.Number.JsNumber].
 
-/**
- * The index of the search at which the result was found.
- */
-@compiler.intrinsic
-pub (receiver: RegExpMatchArray) index(): Option[std.js.Number.JsNumber].
-
-/**
- * A copy of the search string.
- */
-@compiler.intrinsic
-pub (receiver: RegExpMatchArray) input(): Option[std.js.String.JsString].
+        /**
+         * A copy of the search string.
+         */
+        @compiler.intrinsic
+        pub input(): Option[std.js.String.JsString].
+    }
+}.

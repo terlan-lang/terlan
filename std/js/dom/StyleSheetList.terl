@@ -19,20 +19,22 @@ module std.js.Dom.StyleSheetList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheetList)
  */
-pub opaque type StyleSheetList.
+pub opaque type StyleSheetList {
+    impl {
+        /**
+         * The **`length`** read-only property of the StyleSheetList interface returns the number of CSSStyleSheet objects in the collection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheetList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** read-only property of the StyleSheetList interface returns the number of CSSStyleSheet objects in the collection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheetList/length)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheetList) length(): JsNumber.
-
-/**
- * The **`item()`** method of the StyleSheetList interface returns a single CSSStyleSheet object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheetList/item)
- */
-@compiler.intrinsic
-pub (receiver: StyleSheetList) item(index: JsNumber): std.core.Option[std.js.Dom.CSSStyleSheet].
+        /**
+         * The **`item()`** method of the StyleSheetList interface returns a single CSSStyleSheet object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StyleSheetList/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): std.core.Option[std.js.Dom.CSSStyleSheet].
+    }
+}.

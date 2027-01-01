@@ -8,16 +8,11 @@ static TEMPORARY_DIRECTORY_SEQUENCE: std::sync::atomic::AtomicU64 =
 
 #[path = "filesystem/bounded_read.rs"]
 mod bounded_read;
-#[path = "filesystem/directory_copy.rs"]
-mod directory_copy;
 #[path = "filesystem/text_batch.rs"]
 mod text_batch;
 #[path = "filesystem/traversal.rs"]
 mod traversal;
 use bounded_read::read_bounded_file;
-pub(super) use directory_copy::{
-    copy_directory_tree_excluding, create_directory_symbolic_link, dispatch_directory_error,
-};
 use text_batch::{write_byte_files, write_text_files};
 pub(super) use traversal::{
     expect_text_list, normalized_host_path, recursive_file_paths, text_files_recursive,
@@ -567,202 +562,79 @@ pub(super) fn directory_files_recursive(
     .map(|files| files.into_iter().map(NativeBoundaryValue::Text).collect())
 }
 
-/// Finds exact directory basenames without descending into matched trees.
-pub(super) fn directory_find_named_recursive_excluding(
-    path: &str,
-    name: &str,
-    excluded_directory_names: &[&str],
-) -> Result<Vec<NativeBoundaryValue>, DispatchError> {
-    const OPERATION: &str = "std.io.directory.find_named_recursive_excluding";
-    if name.is_empty() || matches!(name, "." | "..") || name.contains('/') || name.contains('\\') {
+/// Creates one directory symbolic link without replacing an existing entry.
+pub(super) fn create_directory_symbolic_link(
+    target_directory: &str,
+    link_path: &str,
+) -> Result<(), DispatchError> {
+    const OPERATION: &str = "std.io.directory.create_symbolic_link";
+    let target = std::fs::canonicalize(target_directory)
+        .map_err(|error| dispatch_directory_error(OPERATION, target_directory, error))?;
+    let metadata = std::fs::metadata(&target)
+        .map_err(|error| dispatch_directory_error(OPERATION, target_directory, error))?;
+    if !metadata.is_dir() {
         return Err(DispatchError::new(
             "directory.invalid_path",
-            "directory search name must be one nonempty basename",
+            "symbolic-link target must be an existing directory",
             0,
         )
-        .with_path(path));
+        .with_path(target_directory));
     }
-    let root = std::path::PathBuf::from(path);
-    let metadata = std::fs::symlink_metadata(&root)
-        .map_err(|error| dispatch_directory_error(OPERATION, path, error))?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err(DispatchError::new(
-            "directory.invalid_path",
-            "directory search root must be a directory and not a symbolic link",
-            0,
-        )
-        .with_path(path));
-    }
-
-    let mut pending = vec![root.clone()];
-    let mut matches = Vec::new();
-    while let Some(current) = pending.pop() {
-        let current_text = normalized_host_path(&current);
-        let mut entries = std::fs::read_dir(&current)
-            .map_err(|error| dispatch_directory_error(OPERATION, &current_text, error))?
-            .map(|entry| {
-                entry.map_err(|error| dispatch_directory_error(OPERATION, &current_text, error))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        entries.sort_by_key(std::fs::DirEntry::file_name);
-        for entry in entries.into_iter().rev() {
-            let entry_name = entry.file_name();
-            let Some(entry_name_text) = entry_name.to_str() else {
-                return Err(DispatchError::new(
-                    "directory.invalid_path",
-                    "directory search encountered a non-UTF-8 basename",
-                    0,
-                )
-                .with_path(normalized_host_path(&entry.path())));
-            };
-            if excluded_directory_names.contains(&entry_name_text) {
-                continue;
-            }
-            let entry_path = entry.path();
-            let metadata = std::fs::symlink_metadata(&entry_path).map_err(|error| {
-                dispatch_directory_error(OPERATION, &normalized_host_path(&entry_path), error)
-            })?;
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                continue;
-            }
-            if entry_name_text == name {
-                let relative = entry_path.strip_prefix(&root).map_err(|_| {
-                    DispatchError::new(
-                        "directory.invalid_path",
-                        "directory search result escaped its root",
-                        0,
-                    )
-                    .with_path(normalized_host_path(&entry_path))
-                })?;
-                matches.push(normalized_host_path(relative));
-            } else {
-                pending.push(entry_path);
-            }
+    match std::fs::symlink_metadata(link_path) {
+        Ok(_) => {
+            return Err(DispatchError::new(
+                "directory.invalid_path",
+                "symbolic-link destination must not already exist",
+                0,
+            )
+            .with_path(link_path));
         }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(dispatch_directory_error(OPERATION, link_path, error)),
     }
-    matches.sort();
-    Ok(matches.into_iter().map(NativeBoundaryValue::Text).collect())
-}
-
-#[derive(Default)]
-struct DirectoryTreeUsage {
-    logical_file_bytes: u64,
-    allocated_bytes: u64,
-    regular_file_count: u64,
-    directory_count: u64,
-    symbolic_link_count: u64,
-}
-
-/// Measures one directory tree without following symbolic links.
-pub(super) fn directory_tree_usage(path: &str) -> Result<NativeBoundaryValue, DispatchError> {
-    const OPERATION: &str = "std.io.directory.tree_usage";
-    let root = std::path::PathBuf::from(path);
-    let root_metadata = std::fs::symlink_metadata(&root)
-        .map_err(|error| dispatch_directory_error(OPERATION, path, error))?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
-        return Err(invalid_tree_usage_path(path));
-    }
-
-    let mut pending = vec![root];
-    let mut usage = DirectoryTreeUsage::default();
-    while let Some(current) = pending.pop() {
-        let current_text = normalized_host_path(&current);
-        let metadata = std::fs::symlink_metadata(&current)
-            .map_err(|error| dispatch_directory_error(OPERATION, &current_text, error))?;
-        add_usage(
-            &mut usage.allocated_bytes,
-            metadata_allocated_bytes(&metadata),
-            path,
-        )?;
-        if metadata.file_type().is_symlink() {
-            add_usage(&mut usage.symbolic_link_count, 1, path)?;
-            continue;
-        }
-        if metadata.is_file() {
-            add_usage(&mut usage.logical_file_bytes, metadata.len(), path)?;
-            add_usage(&mut usage.regular_file_count, 1, path)?;
-            continue;
-        }
-        if metadata.is_dir() {
-            add_usage(&mut usage.directory_count, 1, path)?;
-            let entries = std::fs::read_dir(&current)
-                .map_err(|error| dispatch_directory_error(OPERATION, &current_text, error))?;
-            for entry in entries {
-                let entry = entry
-                    .map_err(|error| dispatch_directory_error(OPERATION, &current_text, error))?;
-                pending.push(entry.path());
-            }
-        }
-    }
-
-    Ok(NativeBoundaryValue::Record {
-        name: "TreeUsage".to_string(),
-        fields: vec![
-            (
-                "logical_file_bytes".to_string(),
-                NativeBoundaryValue::Int(usage_int(usage.logical_file_bytes, path)?),
-            ),
-            (
-                "allocated_bytes".to_string(),
-                NativeBoundaryValue::Int(usage_int(usage.allocated_bytes, path)?),
-            ),
-            (
-                "regular_file_count".to_string(),
-                NativeBoundaryValue::Int(usage_int(usage.regular_file_count, path)?),
-            ),
-            (
-                "directory_count".to_string(),
-                NativeBoundaryValue::Int(usage_int(usage.directory_count, path)?),
-            ),
-            (
-                "symbolic_link_count".to_string(),
-                NativeBoundaryValue::Int(usage_int(usage.symbolic_link_count, path)?),
-            ),
-        ],
-    })
-}
-
-fn add_usage(total: &mut u64, value: u64, path: &str) -> Result<(), DispatchError> {
-    *total = total
-        .checked_add(value)
-        .ok_or_else(|| usage_overflow(path))?;
-    Ok(())
-}
-
-fn usage_int(value: u64, path: &str) -> Result<i64, DispatchError> {
-    i64::try_from(value).map_err(|_| usage_overflow(path))
-}
-
-fn usage_overflow(path: &str) -> DispatchError {
-    DispatchError::new(
-        "directory.unknown",
-        "directory tree usage exceeds the Terlan Int range",
-        0,
-    )
-    .with_path(path)
-}
-
-fn invalid_tree_usage_path(path: &str) -> DispatchError {
-    DispatchError::new(
-        "directory.invalid_path",
-        "tree usage root must be a directory and must not be a symbolic link",
-        0,
-    )
-    .with_path(path)
+    create_platform_directory_symbolic_link(&target, std::path::Path::new(link_path))
+        .map_err(|error| dispatch_directory_error(OPERATION, link_path, error))
 }
 
 #[cfg(unix)]
-fn metadata_allocated_bytes(metadata: &std::fs::Metadata) -> u64 {
-    use std::os::unix::fs::MetadataExt;
-
-    metadata.blocks().saturating_mul(512)
+fn create_platform_directory_symbolic_link(
+    target_directory: &std::path::Path,
+    link_path: &std::path::Path,
+) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target_directory, link_path)
 }
 
-#[cfg(not(unix))]
-fn metadata_allocated_bytes(metadata: &std::fs::Metadata) -> u64 {
-    if metadata.is_file() {
-        metadata.len()
-    } else {
-        0
-    }
+#[cfg(windows)]
+fn create_platform_directory_symbolic_link(
+    target_directory: &std::path::Path,
+    link_path: &std::path::Path,
+) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_dir(target_directory, link_path)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn create_platform_directory_symbolic_link(
+    _target_directory: &std::path::Path,
+    _link_path: &std::path::Path,
+) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "directory symbolic links are unsupported on this platform",
+    ))
+}
+
+pub(super) fn dispatch_directory_error(
+    operation: &str,
+    path: &str,
+    error: std::io::Error,
+) -> DispatchError {
+    let code = match error.kind() {
+        std::io::ErrorKind::NotFound => "directory.not_found",
+        std::io::ErrorKind::PermissionDenied => "directory.permission_denied",
+        std::io::ErrorKind::InvalidInput | std::io::ErrorKind::InvalidData => {
+            "directory.invalid_path"
+        }
+        _ => "directory.unknown",
+    };
+    DispatchError::new(code, format!("{operation} failed for `{path}`: {error}"), 0).with_path(path)
 }

@@ -28,6 +28,46 @@ pub struct Session {
     #identity: String,
     #pending_identity: String,
     #ttl_seconds: Int,
+
+    impl {
+        /**
+         * Reads one session value.
+         *
+         * Input: one `Session` receiver and one string key.
+         * Output: `Some(value)` when the session contains `key`, otherwise `None`.
+         * Transformation: reads VM table state owned by the session actor without
+         * exposing the backing table handle.
+         */
+        pub get(key: String): Option[String] ->
+            read(#identity, key).
+
+        /**
+         * Store a value in the session actor's table.
+         */
+        pub set(key: String, value: String): Unit ->
+            write(#identity, key, value).
+
+        /**
+         * Remove a key without changing the session identifier.
+         */
+        pub delete(key: String): Unit ->
+            remove(#identity, key).
+
+        /**
+         * Preserve table state and queue a replacement cookie after renewal.
+         */
+        pub rotate(): Session ->
+            let identity = renew(#identity, #ttl_seconds);
+            #identity = identity;
+            #pending_identity = identity;
+            Session {#identity: identity, #pending_identity: identity, #ttl_seconds: #ttl_seconds}.
+
+        /**
+         * Invalidate the session and reject subsequent use of stale handles.
+         */
+        pub expire(): Unit ->
+            invalidate(#identity).
+    }
 }.
 
 /**
@@ -82,7 +122,7 @@ pub current(request: Request): Session ->
         };
     Session {#identity: identity, #pending_identity: pending, #ttl_seconds: ttl_seconds}.
 
-@compiler.native
+@compiler.native {std.http.session.lookup}
 lookup(identity: String): Option[String].
 
 create(excluded_identity: String, ttl_seconds: Int): String ->
@@ -115,80 +155,23 @@ allocate(excluded_identity: String, ttl_seconds: Int, rotating: Bool, attempts: 
 candidate(byte_count: Int): String ->
     Base64.encode_url_unpadded_bytes(Entropy.bytes(byte_count)).
 
-@compiler.native
+@compiler.native {std.http.session.try_create}
 try_create(identity: String, ttl_seconds: Int): Bool.
-
-/**
- * Reads one session value.
- *
- * Input: one `Session` receiver and one string key.
- * Output: `Some(value)` when the session contains `key`, otherwise `None`.
- * Transformation: reads VM table state owned by the session actor without
- * exposing the backing table handle.
- */
-pub (session: Session) get(key: String): Option[String] ->
-    read(session.#identity, key).
 
 @compiler.native {std.http.session.get}
 read(identity: String, key: String): Option[String].
 
-/**
- * Writes one session value.
- *
- * Input: one mutable `Session` receiver, one string key, and one string value.
- * Output: `Unit`.
- * Transformation: updates VM table state through the session actor boundary.
- */
-pub (mut session: Session) set(key: String, value: String): Unit ->
-    let _written = write(session.#identity, key, value);
-    session.
-
 @compiler.native {std.http.session.set}
 write(identity: String, key: String, value: String): Unit.
-
-/**
- * Deletes one session value.
- *
- * Input: one mutable `Session` receiver and one string key.
- * Output: `Unit`.
- * Transformation: removes VM table state through the session actor boundary.
- */
-pub (mut session: Session) delete(key: String): Unit ->
-    let _removed = remove(session.#identity, key);
-    session.
 
 @compiler.native {std.http.session.delete}
 remove(identity: String, key: String): Unit.
 
-/**
- * Rotates the session id.
- *
- * Input: one mutable `Session` receiver.
- * Output: the same VM session actor with a new public session id.
- * Transformation: preserves actor-owned table state while requiring the HTTP
- * runtime to thread a replacement session cookie into the response.
- */
-pub (mut session: Session) rotate(): Session ->
-    let identity = renew(session.#identity, session.#ttl_seconds);
-    Session {#identity: identity, #pending_identity: identity, #ttl_seconds: session.#ttl_seconds}.
-
 renew(identity: String, ttl_seconds: Int): String ->
     allocate(identity, ttl_seconds, true, 16).
 
-@compiler.native
+@compiler.native {std.http.session.try_rotate}
 try_rotate(identity: String, replacement: String, ttl_seconds: Int): Bool.
-
-/**
- * Expires the session.
- *
- * Input: one mutable `Session` receiver.
- * Output: `Unit`.
- * Transformation: requests cleanup of the VM session actor and its owned table
- * state; future use of the stale handle must fail through runtime diagnostics.
- */
-pub (mut session: Session) expire(): Unit ->
-    let _expired = invalidate(session.#identity);
-    session.
 
 @compiler.native {std.http.session.expire}
 invalidate(identity: String): Unit.
@@ -243,5 +226,5 @@ live_identity(session: Session): Option[String] ->
         _ -> None
     }.
 
-@compiler.native
+@compiler.native {std.http.session.is_live}
 is_live(identity: String): Bool.

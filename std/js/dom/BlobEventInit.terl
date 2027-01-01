@@ -12,10 +12,12 @@
  */
 module std.js.Dom.BlobEventInit.
 
-pub opaque type BlobEventInit.
+pub opaque type BlobEventInit {
+    impl {
+        @compiler.intrinsic
+        pub data(): std.js.Dom.Blob.
 
-@compiler.intrinsic
-pub (receiver: BlobEventInit) data(): std.js.Dom.Blob.
-
-@compiler.intrinsic
-pub (receiver: BlobEventInit) timecode(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub timecode(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+    }
+}.

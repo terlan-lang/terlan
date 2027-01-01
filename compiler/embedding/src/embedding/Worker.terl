@@ -8,8 +8,9 @@ import std.io.File.
 import std.system.Arguments.
 import std.time.Clock.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.executable.{Export, FunctionTable}.
-import vm.image.{ImageDecoder, Reader}.
+import vm.image.ImageDecoder.
 import vm.runtime.RuntimeValue.{IntValue, RuntimeValue, StringValue, tuple}.
 import vm.runtime.{Launch, Prepared}.
 
@@ -24,6 +25,108 @@ struct Endpoint {
     platform: String,
     root: String,
     parent: String,
+
+    impl {
+        edit(session: Session, mode: String, arguments: List[String]): {State, Bytes} ->
+            let before = Editing(session);
+            when {
+                Ok(cell) <- File.read_text_bounded(root + "/source", defaults().bytes)
+            } else { _ -> invalid(before, "Cannot read bounded UTF-8 source") };
+            if {
+                mode == "module" -> case run_module(platform, cell, arguments) {
+                    Err(issue) -> failure(before, issue);
+                    Ok({_, value}) -> success(before, before, value, "")
+                };
+                mode == "script" -> case session.eval(cell, arguments) {
+                    Err(issue) -> failure(before, issue);
+                    Ok({next, value}) ->
+                        let saved = if { next.declarations == session.declarations -> ""; _ -> next.declarations };
+                        success(before, Editing(next), value, saved)
+                };
+                mode == "compile" or mode == "main" or mode == "capture" ->
+                    case session.prepare(cell, mode != "compile", mode == "capture") {
+                        Err(issue) -> failure(before, issue);
+                        Ok(program) -> success(before, Ready(program), Defined, "")
+                    };
+                _ -> invalid(before, "Unknown session operation")
+            }.
+
+        direct(state: State, mode: String, data: Bytes): {State, Bytes} ->
+            case state {
+                Editing(session) where mode == "bind" ->
+                    when { Ok(source) <- File.read_text_bounded(root + "/source", defaults().bytes) } else {
+                        _ -> invalid(state, "Cannot read call signature")
+                    };
+                    when {
+                        Ok(program) <- session.prepare(source, false, false);
+                        Ok(_) <- program.bind(data)
+                    } else { Err(issue) -> failure(state, issue) };
+                    success(state, Callable(program), Defined, "");
+                Callable(program) where mode == "call" ->
+                    when {
+                        Ok(bound) <- program.bind(data);
+                        Ok(value) <- bound.invoke([])
+                    } else { Err(issue) -> failure(state, issue) };
+                    success(state, state, value, "");
+                _ -> invalid(state, "Invalid direct call operation")
+            }.
+
+        respond(state: State, mode: String): {State, Bytes} ->
+            let path = root + "/input";
+            when { false <- mode == "library" or mode == "export" } else {
+                _ -> let limit = if { mode == "library" -> 67108864; _ -> 8388608 };
+                case File.read_bytes_bounded(path, limit) {
+                    Ok(data) -> library(state, mode, data);
+                    Err(_) -> invalid(state, "Cannot read library or export arguments")
+                }
+            };
+            when { false <- mode == "bind" or mode == "call" } else {
+                _ -> case File.read_bytes_bounded(path, 8388608) {
+                    Ok(data) -> direct(state, mode, data);
+                    Err(_) -> invalid(state, "Cannot read argument values")
+                }
+            };
+            when { false <- mode == "image" } else {
+                _ -> when {
+                    Editing(_) <- state;
+                    Ok(bytes) <- File.read_bytes_bounded(path, 67108864)
+                } else { _ -> invalid(state, "Cannot read Terlan application image") };
+                case load_image(bytes) {
+                    Err(issue) -> failure(state, issue);
+                    Ok(program) -> success(state, Ready(program), Defined, "")
+                }
+            };
+            when {
+                Some(arguments) <- if {
+                    not File.exists(path) -> Some([]);
+                    _ -> case File.read_text_bounded(path, 8388608) { Ok(text) -> Some([text]); Err(_) -> None }
+                }
+            } else { _ -> invalid(state, "Cannot read bounded UTF-8 data") };
+            case state {
+                Editing(session) -> edit(session, mode, arguments);
+                Ready(program) where mode == "invoke" -> case program.invoke(arguments) {
+                    Err(issue) -> failure(state, issue);
+                    Ok(value) -> success(state, state, value, "")
+                };
+                _ -> invalid(state, "Expected an invocation")
+            }.
+
+        serve(state: State, delay: Int): Result[Unit, String] ->
+            let marker = root + "/request";
+            if {
+                File.exists(marker) ->
+                    when {
+                        Ok(mode) <- File.read_text_bounded(marker, 32);
+                        Ok(_) <- File.delete(marker);
+                        {next, bytes} <- respond(state, mode);
+                        Ok(_) <- File.write_bytes(root + "/result", bytes)
+                    } else { _ -> Err("Failed to complete embedding request") };
+                    serve(next, 0);
+                not File.exists(parent) or not File.exists(root) -> Ok(Unit);
+                not Clock.sleep_ms(delay + 1) -> Err("Failed to wait for embedding request");
+                _ -> serve(state, if { delay < 15 -> delay * 2 + 1; _ -> delay })
+            }.
+    }
 }.
 
 type Editing(session: Session).
@@ -46,50 +149,6 @@ success(before: State, after: State, result: Outcome, saved: String): {State, By
     } else { _ -> invalid(before, "Result exceeds value, depth or byte limit") };
     let head = Bytes.from_utf8("TL2 ok ${saved.byte_size()} -1 -1\n" + saved);
     {after, head.concat(body)}.
-
-(endpoint: Endpoint) edit(session: Session, mode: String, arguments: List[String]): {State, Bytes} ->
-    let before = Editing(session);
-    when {
-        Ok(cell) <- File.read_text_bounded(endpoint.root + "/source", defaults().bytes)
-    } else { _ -> invalid(before, "Cannot read bounded UTF-8 source") };
-    if {
-        mode == "module" -> case run_module(endpoint.platform, cell, arguments) {
-            Err(issue) -> failure(before, issue);
-            Ok({_, value}) -> success(before, before, value, "")
-        };
-        mode == "script" -> case session.eval(cell, arguments) {
-            Err(issue) -> failure(before, issue);
-            Ok({next, value}) ->
-                let saved = if { next.declarations == session.declarations -> ""; _ -> next.declarations };
-                success(before, Editing(next), value, saved)
-        };
-        mode == "compile" or mode == "main" or mode == "capture" ->
-            case session.prepare(cell, mode != "compile", mode == "capture") {
-                Err(issue) -> failure(before, issue);
-                Ok(program) -> success(before, Ready(program), Defined, "")
-            };
-        _ -> invalid(before, "Unknown session operation")
-    }.
-
-(endpoint: Endpoint) direct(state: State, mode: String, data: Bytes): {State, Bytes} ->
-    case state {
-        Editing(session) where mode == "bind" ->
-            when { Ok(source) <- File.read_text_bounded(endpoint.root + "/source", defaults().bytes) } else {
-                _ -> invalid(state, "Cannot read call signature")
-            };
-            when {
-                Ok(program) <- session.prepare(source, false, false);
-                Ok(_) <- program.bind(data)
-            } else { Err(issue) -> failure(state, issue) };
-            success(state, Callable(program), Defined, "");
-        Callable(program) where mode == "call" ->
-            when {
-                Ok(bound) <- program.bind(data);
-                Ok(value) <- bound.invoke([])
-            } else { Err(issue) -> failure(state, issue) };
-            success(state, state, value, "");
-        _ -> invalid(state, "Invalid direct call operation")
-    }.
 
 metadata(item: Export): RuntimeValue ->
     let kinds = item.inputs.map[RuntimeValue]((kind: Int) -> IntValue(kind));
@@ -119,62 +178,6 @@ library(state: State, mode: String, data: Bytes): {State, Bytes} ->
                 _ -> success(state, state, Evaluated(done.value), "")
             };
         _ -> invalid(state, "Invalid library operation")
-    }.
-
-(endpoint: Endpoint) respond(state: State, mode: String): {State, Bytes} ->
-    let path = endpoint.root + "/input";
-    when { false <- mode == "library" or mode == "export" } else {
-        _ -> let limit = if { mode == "library" -> 67108864; _ -> 8388608 };
-        case File.read_bytes_bounded(path, limit) {
-            Ok(data) -> library(state, mode, data);
-            Err(_) -> invalid(state, "Cannot read library or export arguments")
-        }
-    };
-    when { false <- mode == "bind" or mode == "call" } else {
-        _ -> case File.read_bytes_bounded(path, 8388608) {
-            Ok(data) -> endpoint.direct(state, mode, data);
-            Err(_) -> invalid(state, "Cannot read argument values")
-        }
-    };
-    when { false <- mode == "image" } else {
-        _ -> when {
-            Editing(_) <- state;
-            Ok(bytes) <- File.read_bytes_bounded(path, 67108864)
-        } else { _ -> invalid(state, "Cannot read Terlan application image") };
-        case load_image(bytes) {
-            Err(issue) -> failure(state, issue);
-            Ok(program) -> success(state, Ready(program), Defined, "")
-        }
-    };
-    when {
-        Some(arguments) <- if {
-            not File.exists(path) -> Some([]);
-            _ -> case File.read_text_bounded(path, 8388608) { Ok(text) -> Some([text]); Err(_) -> None }
-        }
-    } else { _ -> invalid(state, "Cannot read bounded UTF-8 data") };
-    case state {
-        Editing(session) -> endpoint.edit(session, mode, arguments);
-        Ready(program) where mode == "invoke" -> case program.invoke(arguments) {
-            Err(issue) -> failure(state, issue);
-            Ok(value) -> success(state, state, value, "")
-        };
-        _ -> invalid(state, "Expected an invocation")
-    }.
-
-(endpoint: Endpoint) serve(state: State, delay: Int): Result[Unit, String] ->
-    let marker = endpoint.root + "/request";
-    if {
-        File.exists(marker) ->
-            when {
-                Ok(mode) <- File.read_text_bounded(marker, 32);
-                Ok(_) <- File.delete(marker);
-                {next, bytes} <- endpoint.respond(state, mode);
-                Ok(_) <- File.write_bytes(endpoint.root + "/result", bytes)
-            } else { _ -> Err("Failed to complete embedding request") };
-            endpoint.serve(next, 0);
-        not File.exists(endpoint.parent) or not File.exists(endpoint.root) -> Ok(Unit);
-        not Clock.sleep_ms(delay + 1) -> Err("Failed to wait for embedding request");
-        _ -> endpoint.serve(state, if { delay < 15 -> delay * 2 + 1; _ -> delay })
     }.
 
 pub main(): Result[Unit, String] ->

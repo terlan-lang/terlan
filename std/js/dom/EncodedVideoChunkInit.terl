@@ -14,10 +14,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.EncodedVideoChunkInit.
 
-pub opaque type EncodedVideoChunkInit.
+pub opaque type EncodedVideoChunkInit {
+    impl {
+        @compiler.intrinsic
+        pub duration(): std.core.Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EncodedVideoChunkInit) duration(): std.core.Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: EncodedVideoChunkInit) timestamp(): JsNumber.
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
+    }
+}.

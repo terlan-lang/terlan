@@ -1,8 +1,8 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.fixtures.Executable.{Images, compare, from_input, input_images, replay}.
 import frontend.linking.Modules.{Failure}.
 import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{Some}.
+import std.core.Option.{Option, Some}.
 import std.core.Result.{Ok, Result}.
 import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
@@ -22,12 +22,17 @@ matches(input: Result[Program, Failure]): Bool ->
     } else { _ -> false };
     done.passed_test() and host.length() > 0.
 
-fields(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/inputs/json/Fields.terl", "json_fields").
+fields(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/json/Fields.terl", "json_fields", hosts = true).
 
 @test
 pub json_mutation_preserves_included_fields_in_the_captured_map(): Bool ->
-    verify(fields(), (input) -> matches(input)).
+    verify(fields(), (input) ->
+        when {
+            Some(images) <- input;
+            Some(done) <- compare(images.program, images.copy)
+        } else { _ -> false };
+        done.passed_test() and images.matching_hosts()).
 
 negation(): Stage[Result[Program, Failure]] ->
     from_input("../programs/inputs/numeric/Negation.terl", "number_negation").

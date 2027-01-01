@@ -1,0 +1,75 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{Library, units}.
+import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{run as verify}.
+
+/**
+ * A callback's public signature must hold when it is returned, stored
+ * or passed by name. Check the original source span before execution.
+ */
+module frontend.runtime.CallbackContractTest.
+
+rejects(before: String, expression: String, after: String): Bool ->
+    let prefix = "module app.Main. " + before;
+    when {
+        Err(failure) <- Library().session.link("app/Main.terl", prefix + expression + after)
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + expression.byte_size().
+
+@test
+pub event_callback_receives_the_record_and_returns_unit(): Bool ->
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. pub type Event = {id:Int}. "
+            + "register(callback:(Event)->Unit):Unit -> callback({id:3}). "
+            + "pub main():Bool -> register((event:Event) -> Unit); true.")).
+
+@test
+pub returned_callback_preserves_its_explicit_parameter(): Bool ->
+    rejects("pub incompatible():(Int)->Int -> (", "(value:String) -> value", ").").
+
+@test
+pub constant_callback_body_cannot_hide_a_wrong_parameter(): Bool ->
+    rejects("consume(callback:(Int)->Int):Int -> callback(1). pub main():Int -> consume(",
+        "(value:String) -> 1", ").").
+
+@test
+pub returned_callback_body_must_match_its_result(): Bool ->
+    rejects("pub incompatible():(Int)->Int -> ((value:Int) -> ", "value + \"suffix\"", ").").
+
+@test
+pub branch_selection_keeps_the_callable_type_and_the_selected_body(): Bool ->
+    Library().executes("module app.Main. choose(flag:Bool):Int -> "
+        + "let operation = if {flag -> ((value:Int) -> value+1); _ -> ((value:Int) -> value-1)}; "
+        + "operation(10). pub main():Bool -> choose(true)==11 and choose(false)==9.").
+
+@test
+pub stored_callback_rejects_an_incompatible_argument(): Bool ->
+    rejects("pub main():Int -> let operation = ((value:Int) -> value+1); ", "operation(\"wrong\")", ".").
+
+@test
+pub callback_result_may_be_more_specific(): Bool ->
+    Library().executes("module app.Main. accept(callback:()->Number):Number -> callback(). "
+        + "one():Int -> 1. pub main():Bool -> accept(one)==1.").
+
+@test
+pub callback_parameter_may_be_broader(): Bool ->
+    Library().executes("module app.Main. accept(callback:(Int)->Number):Number -> callback(1). "
+        + "one(value:Number):Int -> 1. pub main():Bool -> accept(one)==1.").
+
+@test
+pub callback_parameter_must_accept_the_entire_domain(): Bool ->
+    rejects("accept(callback:(Number)->Int):Int -> callback(1). identity(value:Int):Int -> value. "
+        + "pub main():Int -> accept(", "identity", ").").
+
+@test
+pub function_references_must_match_callback_arity(): Bool ->
+    rejects("accept(callback:(Int)->Bool):Bool -> callback(1). between(value:Int,lower:Int):Bool -> value>lower. "
+        + "pub main():Bool -> accept(", "between", ").").
+
+@test
+pub discarded_call_is_checked_before_the_sequence_result(): Bool ->
+    let prefix = "accept(value:Int):Int -> value. pub main():Bool -> ";
+    Library().executes("module app.Main. " + prefix + "accept(1); true.")
+        and rejects(prefix + "accept(", "\"wrong\"", "); accept(1); true.").

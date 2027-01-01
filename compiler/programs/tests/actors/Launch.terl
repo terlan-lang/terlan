@@ -1,0 +1,74 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.Err.
+import std.core.Unit.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
+import std.vm.Process.PeerDown.
+import std.vm.{Message, Process}.
+
+/**
+ * Closures start actors inside one execution. Normal mailbox delivery
+ * still carries only transferable data.
+ */
+module actors.Launch.
+
+request(): RequestContext ->
+    RequestContext("launch", "test", "/", "handler", "test", None, Source("test", "run", "test.terl", 1), None).
+
+@test
+pub fork_keeps_captured_snapshots_and_a_private_inbox(): Bool ->
+    let caller = Process.current[Int]();
+    let values = [7];
+    let read = () -> values.length();
+    let child = Process.fork[Int](() ->
+        let input = Process.receive[Int]().unwrap();
+        caller.send(Message.wrap(input + read())));
+    _ <- values.push(9);
+    _ <- child.send(Message.wrap(41));
+    Process.receive[Int]().unwrap() == 42 and values == [7, 9] and child != caller.
+
+@test
+pub scoped_work_keeps_context_and_retires_at_return(): Bool ->
+    let result = Context.run[{Process[Int], String}](request(), () ->
+        let parent = Process.current[String]();
+        let child = Process.fork[Int](() ->
+            let name = case Context.current() {
+                Some(active) -> active.request_id;
+                None -> "missing"
+            };
+            _ <- parent.send(Message.wrap(name));
+            let _waiting = Process.receive[Int]();
+            Unit);
+        {child, Process.receive[String]().unwrap()});
+    when { Some({peer, "launch"}) <- result } else { _ -> false };
+    let watch = peer.monitor();
+    case watch.receive_reply[String](3, (_reply: String) -> true) {
+        Err(PeerDown) -> Context.current() == None;
+        _ -> false
+    }.
+
+survives(fail: Bool): Bool ->
+    let parent = Process.current[Process[Int]]();
+    let response = Process.current[Bool]();
+    let result = Context.run[Bool](request(), () ->
+        let child = Process.fork_detached[Int](() ->
+            let clean = Context.current() == None;
+            let number = Process.receive[Int]().unwrap();
+            response.send(Message.wrap(clean and number == 42 and Context.current() == None)));
+        _ <- parent.send(Message.wrap(child));
+        if {
+            fail -> _ <- Process.exit_reason(19).fail();
+            false;
+            _ -> true
+        });
+    let child = Process.receive[Process[Int]]().unwrap();
+    _ <- child.send(Message.wrap(42));
+    Process.receive[Bool]().unwrap() and result == (if { fail -> None; _ -> Some(true) }).
+
+@test
+pub detached_work_survives_normal_request_exit(): Bool ->
+    survives(false).
+
+@test
+pub detached_work_survives_failed_request_exit(): Bool ->
+    survives(true).

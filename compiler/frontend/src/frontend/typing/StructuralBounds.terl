@@ -55,19 +55,47 @@ constraint(doc: Document, ids: List[Int]): Option[Int] ->
         [id | more] -> if { structural(doc, id) -> Some(id); _ -> constraint(doc, more) }
     }.
 
+pub requirement(context: Context, actual: ValueType): Option[{Int, Int}] ->
+    when {
+        Some({origin, id}) <- variable(context, actual);
+        doc <- context.sources[origin].doc;
+        Some(bound) <- constraint(doc, doc.children(id))
+    } else { _ -> None };
+    Some({origin, bound}).
+
 pub field(context: Context, actual: ValueType, text: String, name: Token, private: Bool): Option[{Int, ValueType}] ->
     when {
         false <- private;
-        Some({origin, id}) <- variable(context, actual);
+        Some({origin, bound}) <- requirement(context, actual);
         doc <- context.sources[origin].doc;
-        Some(bound) <- constraint(doc, doc.children(id));
         Some(key) <- Lexer.lookup(text, name, doc.text, doc.scan.symbols)
     } else {
         _ -> project_field(context, actual, text, name, private)
     };
     lookup(context, origin, bound, doc.children(bound), key.id).
 
-pub check(context: Context, origin: Int, receiver: ValueType, bindings: Map[Int, ValueType],
+/** Function and implementation binders require the same field proof. */
+pub prove(context: Context, origin: Int, bindings: Map[Int, ValueType], bound: Constraint,
+    readers: List[FieldWitness]): Option[List[FieldWitness]] ->
+    when {
+        Some(receiver) <- bindings.get(bound.key);
+        doc <- context.sources[origin].doc;
+        true <- structural(doc, bound.annotation)
+    } else { _ -> None };
+    check(context, origin, receiver, bindings, doc.children(bound.annotation), Set[Int](), readers).
+
+/** Header requirements precede the method's own generic parameters. */
+pub captured(context: Context, origin: Int, bindings: Map[Int, ValueType], interface: Int,
+    bounds: List[Constraint], readers: List[FieldWitness]): Option[List[FieldWitness]] ->
+    case bounds {
+        [bound | more] where bound.annotation < interface -> when {
+            Some(next) <- prove(context, origin, bindings, bound, readers)
+        } else { _ -> None };
+        captured(context, origin, bindings, interface, more, next);
+        _ -> Some(readers)
+    }.
+
+check(context: Context, origin: Int, receiver: ValueType, bindings: Map[Int, ValueType],
     fields: List[Int], seen: Set[Int], result: List[FieldWitness]): Option[List[FieldWitness]] ->
     case fields {
         [] -> Some(result);

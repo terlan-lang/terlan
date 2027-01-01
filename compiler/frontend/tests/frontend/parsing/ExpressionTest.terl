@@ -1,7 +1,6 @@
 import frontend.diagnostics.DiagnosticCode.
 import frontend.lexing.Lexer.
-import frontend.parsing.Cursor.
-import frontend.parsing.Expression.
+import frontend.parsing.{Cursor, Expression}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Limits, defaults}.
 import frontend.syntax.Tag.{Tag}.

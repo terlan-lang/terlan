@@ -3,7 +3,7 @@
 use crate::terlan_syntax::span::Span;
 use crate::terlan_typeck::{
     CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CorePattern,
-    CorePrimitiveIntrinsic, CoreRecordExprField, CoreRuntimeCapability, CoreType,
+    CorePrimitiveIntrinsic, CoreRecordExprField, CoreType,
 };
 
 use super::lowering_coverage::{
@@ -164,8 +164,6 @@ fn managed_record_construction_is_native_lowered() {
     );
 }
 
-/// Verifies native transition intrinsics and unavailable runtime capabilities
-/// cannot be confused by the backend.
 #[test]
 fn intrinsic_families_have_explicit_lowering_dispositions() {
     assert_eq!(
@@ -175,18 +173,6 @@ fn intrinsic_families_have_explicit_lowering_dispositions() {
         .disposition,
         LoweringDisposition::NativeLowered
     );
-    for capability in [
-        CoreRuntimeCapability::FileReadText,
-        CoreRuntimeCapability::FileReadTextBounded,
-        CoreRuntimeCapability::FileReadBytes,
-        CoreRuntimeCapability::FileReadBytesBounded,
-    ] {
-        assert_eq!(
-            intrinsic_coverage(&CoreIntrinsicId::Runtime(capability)).disposition,
-            LoweringDisposition::NativeLowered
-        );
-    }
-
     let expression = CoreExpr::Intrinsic(CoreIntrinsicCall {
         id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessReceiveInt),
         args: Vec::new(),
@@ -213,7 +199,6 @@ fn intrinsic_families_have_explicit_lowering_dispositions() {
         CoreIntrinsicId::VmProcessSpawnDetached(CoreType::Int),
         CoreIntrinsicId::VmProcessLink(CoreType::Int),
         CoreIntrinsicId::VmProcessMonitor(CoreType::Int),
-        CoreIntrinsicId::VmProcessAcquireResource(CoreType::Int),
         CoreIntrinsicId::VmProcessCancel(CoreType::Int),
     ] {
         assert_eq!(

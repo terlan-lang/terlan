@@ -1,0 +1,36 @@
+import std.vm.Bytes.
+
+/**
+ * Nonblocking IPv4 operations. A positive handle is a launch-local
+ * serial owned by the current actor. Zero means pending for accept,
+ * connected and write. Negative results indicate failure.
+ */
+module std.system.Socket.
+
+@compiler.intrinsic
+pub listen(ip: Int, port: Int, backlog: Int): Int.
+
+@compiler.intrinsic
+pub local_port(listener: Int): Int.
+
+@compiler.intrinsic
+pub accept(listener: Int): Int.
+
+@compiler.intrinsic
+pub connect(ip: Int, port: Int): Int.
+
+@compiler.intrinsic
+pub connected(socket: Int): Int.
+
+@compiler.intrinsic
+pub write(socket: Int, data: Bytes, offset: Int): Int.
+
+/**
+ * The status is positive for data, zero for pending, -1 for EOF
+ * and -2 for a failed read.
+ */
+@compiler.intrinsic
+pub read(socket: Int, capacity: Int): {Int, Bytes}.
+
+@compiler.intrinsic
+pub close(serial: Int): Int.

@@ -118,7 +118,7 @@ release-fault-injection-check: release-mutation-check
 	@rg -q '"skip_reasons": \[\]' target/quality/release-fault-injection-report.json
 
 TERLAN_READINESS_RUN = $(TERLAN_RELEASE_PROMOTION) readiness --version $(RELEASE_VERSION)
-TERLAN_OWNED_READINESS = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-readiness "$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_RELEASE_PROMOTION_IMAGE)" "$(RELEASE_VERSION)"
+TERLAN_OWNED_READINESS = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-readiness "$(TERLAN_RELEASE_PROMOTION_VM)" "$(TERLAN_RELEASE_PROMOTION_IMAGE)" "$(RELEASE_VERSION)"
 
 
 # Aggregates the closeout lanes into a readiness attestation and checks publication is not required.
@@ -133,7 +133,7 @@ release-readiness-attestation-check: release-example-projects-check release-proj
 # Focused invalidation owner: reseal unchanged artifacts and already-passing
 # reports without replaying the gates that produced them.
 release-readiness-attestation-refresh:
-	test -x $(TERLAN_BOOTSTRAP_VM)
+	test -x $(TERLAN_RELEASE_PROMOTION_VM)
 	test -s $(TERLAN_RELEASE_PROMOTION_IMAGE)
 	TERLAN_RELEASE_ROOT="$(CURDIR)" \
 		$(TERLAN_READINESS_RUN)
@@ -142,7 +142,7 @@ release-readiness-attestation-refresh:
 	@rg -q '"publication_required": false' target/quality/release-readiness-attestation-report.json
 
 TERLAN_STAGED_DISTRIBUTION_RUN = $(TERLAN_TVM_PLATFORM_MATRIX) release-staged-distribution
-TERLAN_OWNED_STAGED_DISTRIBUTION = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-staged-distribution "$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+TERLAN_OWNED_STAGED_DISTRIBUTION = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-staged-distribution "$(TERLAN_TVM_PLATFORM_MATRIX_DIR)/matrix"
 
 
 # Verifies the release and runs the staged-distribution check, requiring no source checkout.
@@ -185,13 +185,10 @@ publish-staged-distribution-prepare: release-staged-distribution-verification-re
 # Self-tests the staged-distribution preparation path with a timeout.
 release-preparation-staged-distribution-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
 	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 1800s $(TERLAN_RELEASE_PROMOTION) preparation-staged-distribution-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+		"$(TERLAN_TVM_PLATFORM_MATRIX_DIR)/matrix"
 
 .PHONY: release-preparation-readiness-check
-# Self-tests the readiness preparation path with a timeout.
-release-preparation-readiness-check: | terlan-release-promotion-bootstrap
-	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-readiness-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_RELEASE_PROMOTION_IMAGE)"
+release-preparation-readiness-check: release-preparation-processes-check
 
 
 # Checks release version/channel metadata for the dev channel.
@@ -227,15 +224,10 @@ release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-mult
 
 # Publishes the TVM AOT platform matrix verifier image and its checksums.
 release-hosted-publication-verifier: | terlan-tvm-platform-matrix-bootstrap
-	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
-	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE).inputs.sha256
-	install -m 0644 $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE) \
-		target/quality/tvm-aot-platform-matrix-verifier.tvm
-	install -m 0644 $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE).inputs.sha256 \
-		target/quality/tvm-aot-platform-matrix-verifier.tvm.inputs.sha256
+	bash scripts/ci/release_promotion.sh export-matrix
 	cd target/quality && sha256sum \
-		tvm-aot-platform-matrix-verifier.tvm \
-		tvm-aot-platform-matrix-verifier.tvm.inputs.sha256 \
+		tvm-aot-platform-matrix-verifier.bin \
+		tvm-aot-platform-matrix-verifier.bin.inputs.sha256 \
 		> tvm-aot-platform-matrix-verifier.sha256
 
 
@@ -273,7 +265,7 @@ release-evidence-refresh: check
 
 # Verifies the release-preflight report shows a passing candidate-bound decision
 release-preflight:
-	test -x $(TERLAN_BOOTSTRAP_VM)
+	test -x $(TERLAN_RELEASE_PROMOTION_VM)
 	test -s $(TERLAN_RELEASE_PROMOTION_IMAGE)
 	TERLAN_RELEASE_ROOT="$(CURDIR)" \
 		$(TERLAN_RELEASE_PROMOTION) preflight --version "$(RELEASE_VERSION)"
@@ -402,8 +394,7 @@ release-preparation-candidate-acceptance-check:
 
 
 # Checks release-preparation recovery via the preparation-candidate self-test
-release-preparation-recovery-check: release-preparation-process-containment-check release-preparation-candidate-acceptance-check | terlan-release-promotion-bootstrap
-	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-candidate-self-test
+release-preparation-recovery-check: release-preparation-process-containment-check release-preparation-candidate-acceptance-check release-preparation-processes-check
 
 # One explicit local closeout entry point for the complete preparation-owner
 # graph. Make shares common bootstrap prerequisites within this invocation while
@@ -422,31 +413,14 @@ release-preparation-owner-graph-check: \
 	release-preparation-staged-distribution-check
 	@echo '[release-preparation-owner-graph] all owner rehearsals passed'
 
-.PHONY: release-preparation-multicore-check
-# Checks release preparation across the multicore VM/platform matrix bootstrap
-release-preparation-multicore-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
-	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-multicore-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+.PHONY: release-preparation-multicore-check release-preparation-aot-check release-preparation-processes-check
+# Share one self-hosted run, including process accounting and failed launches.
+release-preparation-multicore-check release-preparation-aot-check \
+release-preparation-local-reports-check release-preparation-release-reports-check: release-preparation-processes-check
+release-preparation-processes-check:
+	timeout 900s bash compiler/test.sh preparation
 
-.PHONY: release-preparation-local-reports-check
-# Checks release-preparation local report generation
-release-preparation-local-reports-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
-	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-local-reports-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
-
-.PHONY: release-preparation-aot-check
-
-.PHONY: release-preparation-release-reports-check
-# Checks release-preparation release-report generation
-release-preparation-release-reports-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
-	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-release-reports-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
-
-
-# Checks release-preparation ahead-of-time backend self-test
-release-preparation-aot-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
-	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-aot-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+.PHONY: release-preparation-local-reports-check release-preparation-release-reports-check
 
 .PHONY: publish-preparation-lock-directory
 # Creates the target/quality directory used to lock publish preparation state
@@ -457,7 +431,7 @@ publish-preparation-lock-directory:
 # Checks release-preparation contract self-test
 release-preparation-contract-check: | terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap
 	TERLAN_RELEASE_ROOT="$(CURDIR)" timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-contract-self-test \
-		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
+		"$(TERLAN_RELEASE_PROMOTION_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
 
 # Explicit Linux acceptance tier: compile actual Terlan proof callers, then reuse
 # one tiny completed Rust suite through the production authenticated request bridge.
@@ -704,7 +678,7 @@ publish-preparation-admission: publish-preparation-lock-directory rust-build-res
 
 # Verifies a prepared release candidate exists and passes the promotion preflight
 publish-preflight: publish-remote-preflight
-	@test -x $(TERLAN_BOOTSTRAP_VM) \
+	@test -x $(TERLAN_RELEASE_PROMOTION_VM) \
 		&& test -s $(TERLAN_RELEASE_PROMOTION_IMAGE) \
 		&& test -s dist/release-candidate.json || { \
 			echo 'no prepared release candidate; run make publish-prepare once, then retry make publish' >&2; \
@@ -740,7 +714,7 @@ publish-evidence-plan-check:
 		-u TERLAN_BUILD_ARTIFACTS_PREBUILT \
 		-u TERLAN_RELEASE_BINARIES_PREBUILT \
 		$(MAKE) --no-print-directory -n publish-evidence-check >"$$plan"; \
-	if rg -n '(^|[[:space:]])cargo([[:space:]]|$$)|run_exact_cargo_test|terlc (test|build)' "$$plan"; then \
+	if rg -n '(^|[[:space:]])cargo([[:space:]]|$$)|run_exact_cargo_test|terlc (test|build)|release_promotion\.sh build|Compile --build|RunImage --emit' "$$plan"; then \
 		echo 'error[publish.evidence.plan]: verification replays build or test work' >&2; \
 		exit 1; \
 	fi; \
@@ -767,14 +741,13 @@ publish-evidence-refresh-plan-check:
 		echo 'error[publish.evidence.refresh_plan]: expected exactly one release-report graph owner' >&2; \
 		exit 1; \
 	fi; \
-	exact_count=$$(($${exact_count:-0} + $${checkpoint_count:-0})); \
 	duplicate_cargo=$$(rg "$$cargo_pattern" "$$plan" | sort | uniq -d || true); \
 	if test "$$cargo_count" -gt 6; then \
 		echo "error[publish.evidence.refresh_plan]: $$cargo_count Cargo invocations exceed the six-invocation budget" >&2; \
 		exit 1; \
 	fi; \
-	if test "$$exact_count" -gt 5; then \
-		echo "error[publish.evidence.refresh_plan]: $$exact_count Cargo selectors exceed the managed-list, two release-AOT, serial-parser, and runtime-report budget" >&2; \
+	if test "$${exact_count:-0}" -gt 4; then \
+		echo "error[publish.evidence.refresh_plan]: $$exact_count Cargo selectors exceed the two release-AOT, serial-parser, and runtime-report budget" >&2; \
 		exit 1; \
 	fi; \
 	if test -n "$$duplicate_cargo"; then \
@@ -782,7 +755,7 @@ publish-evidence-refresh-plan-check:
 		echo "$$duplicate_cargo" >&2; \
 		exit 1; \
 	fi; \
-	if rg -n 'scripts_TvmAotPlatformMatrix\.tvm.*-- (self-test|tsan-self-test|release-self-test|multicore-release-self-test)([[:space:]]|$$)' "$$plan"; then \
+	if rg -n '(run-matrix|/matrix|matrix\.bin.*--) (self-test|tsan-self-test|release-self-test|multicore-release-self-test)([[:space:]]|$$)' "$$plan"; then \
 		echo 'error[publish.evidence.refresh_plan]: contract self-test bypasses its preparation owner' >&2; \
 		exit 1; \
 	fi; \

@@ -1,0 +1,32 @@
+import std.core.Option.{Some}.
+import std.system.{Arguments, Child, Process}.
+
+/**
+ * A persistent native worker can reserve space for double-encoded
+ * replies. A process grant alone cannot open a guest service.
+ */
+module system.ServiceLimits.
+
+check(ordinary: Int, wire: Int, guest: Bool): Bool ->
+    let argv = "/bin/cat\u0000";
+    let request = (limit: Int) -> {limit, 60000, "", "", "", argv};
+    when {
+        {-5, _, _} <- Child.capture(argv, "", "", "", 60000, ordinary + 1);
+        -5 <- Child.open_channel(request(ordinary + 1), 65536, true);
+        channel <- Child.open_channel(request(ordinary), 65536, true);
+        true <- channel > 0;
+        _ <- Child.channel_step(channel, -1, false)
+    } else { _ -> false };
+    let service = Child.open_service(request(wire), 65536, true);
+    if {
+        guest -> service == -6;
+        service <= 0 -> false;
+        _ ->
+            let _closed = Child.channel_step(service, -1, false);
+            Child.open_service(request(wire + 1), 65536, true) == -5
+                and Child.open_service(request(0), 65536, true) == -5
+    }.
+
+pub main(): Bool ->
+    let limit = Process.limits().maximum_output_bytes;
+    limit == 16777216 and check(limit, 2 * limit, Arguments.get(0) == Some("guest")).

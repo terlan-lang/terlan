@@ -12,7 +12,9 @@
  */
 module std.js.Dom.WorkerOptions.
 
-pub opaque type WorkerOptions.
-
-@compiler.intrinsic
-pub (receiver: WorkerOptions) name(): std.core.Option[std.js.String.JsString].
+pub opaque type WorkerOptions {
+    impl {
+        @compiler.intrinsic
+        pub name(): std.core.Option[std.js.String.JsString].
+    }
+}.

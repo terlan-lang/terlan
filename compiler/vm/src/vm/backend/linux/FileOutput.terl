@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.{Assembler, Buffers, Value}.
+import vm.backend.amd64.{Assembler, Buffers, StoreGrant, Value}.
 import vm.backend.linux.{DirectoryLink, DirectoryOutput, FileReply, PathBuffer, Publication, Replacement, TreeRemoval, WriteSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileUnit}.
@@ -20,7 +20,7 @@ publishes(op: Primitive): Bool ->
 integer(out: Assembler): Assembler ->
     out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73}).
 
-pub save_time(out: Assembler): Assembler ->
+pub save_integer(out: Assembler): Assembler ->
     Value.push(integer(out)).
 
 /**
@@ -32,8 +32,12 @@ arguments(out: Assembler, op: Primitive): Option[Assembler] ->
         _ where publishes(op) -> Publication.arguments(out, op);
         Primitive.DELETE_FILE -> Some(out);
         Primitive.CREATE_DIRECTORY -> Some(out);
+        Primitive.CREATE_NEW_DIRECTORY -> Some(out);
         Primitive.DIRECTORY_LINK -> Some(Buffers.require_kind(out, BufferKind.TEXT).emit([0x49, 0x89, 0xc0]));
         Primitive.REMOVE_TREE -> Some(out);
+        // Keep the text in R8 and pop the parent inode into R10 and device into R9.
+        Primitive.APPEND_TEXT_CHECKED ->
+            Some(Buffers.require_kind(out, BufferKind.TEXT).emit([0x49, 0x89, 0xc0, 0x41, 0x5a, 0x5a, 0x41, 0x59, 0x5a]));
         Primitive.SET_TIMESTAMPS -> Some(integer(out).emit([0x49, 0x89, 0xc1, 0x41, 0x58, 0x5a]));
         Primitive.SET_EXECUTABLE ->
             let flag = out.emit([0x83, 0xfa, 1]).branch([0x0f, 0x85], {-2, 73});
@@ -55,18 +59,21 @@ pub request(out: Assembler, binding: Binding): Option[Assembler] ->
     } else {
         _ -> None
     };
-    let scratch = PathBuffer.reserve(start);
+    let checked = if { binding.operation == Primitive.REPLACE_BYTES -> StoreGrant.replacement(start, failed); _ -> start };
+    let scratch = PathBuffer.reserve(checked);
     let call = if {
         publishes(binding.operation) -> Publication.request(scratch);
         binding.operation == Primitive.REPLACE_BYTES -> Replacement.request(scratch);
         binding.operation == Primitive.DIRECTORY_LINK -> DirectoryLink.request(scratch);
-        binding.operation == Primitive.CREATE_DIRECTORY -> DirectoryOutput.request(scratch);
+        binding.operation == Primitive.CREATE_DIRECTORY -> DirectoryOutput.request(scratch, false);
+        binding.operation == Primitive.CREATE_NEW_DIRECTORY -> DirectoryOutput.request(scratch, true);
         binding.operation == Primitive.REMOVE_TREE -> TreeRemoval.request(scratch);
         _ -> WriteSyscall.request(scratch, binding.operation)
     };
     let status = PathBuffer.release(call).emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let finished = if { binding.operation == Primitive.REMOVE_TREE -> StoreGrant.forget(status); _ -> status };
     when {
-        Some(ok) <- FileReply.wrap(value.load(status), file.success);
+        Some(ok) <- FileReply.wrap(value.load(finished), file.success);
         Some(error) <- FileReply.failure(ok.branch([0xe9], done).label(failed), file)
     } else {
         _ -> None

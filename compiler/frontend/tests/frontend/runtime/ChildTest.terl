@@ -1,12 +1,11 @@
-import frontend.backend.Artifact.
 import frontend.driver.Command.
-import frontend.fixtures.Library.
-import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Ok}.
-import vm.backend.OutputTarget.{OutputTarget}.
-import vm.image.ImageDecoder.
+import frontend.fixtures.Executable.{Images, from_text}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.system.{Arguments, Process}.
+import std.test.Fixture.{Stage, run as verify}.
 import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{IntValue}.
 
 module frontend.runtime.ChildTest.
 
@@ -24,21 +23,116 @@ pub only_an_execution_can_enable_child_processes(): Bool ->
         and Command.parse(["--build", "--allow-process", "image", "src"]) == None
         and Command.parse(["--run", "--allow-process", "--allow-process", "src"]) == None.
 
+provider(): Stage[Option[Images]] ->
+    let body = "import std.core.Result.{Err, Ok}. import std.system.Process. "
+        + "module probe.Main. pub main(): Int -> "
+        + "case Process.postgres_stream(\"/usr/bin/true\") { "
+        + "Err(issue) where issue.message == \"process execution not granted\" -> -6; "
+        + "Ok(stream) -> case stream.close() { Ok(_) -> 0; _ -> -2 }; _ -> -1 }.";
+    from_text("probe/Main.terl", body, "provider", hosts = true).
+
+@test
+pub postgres_grants_are_exact_and_independent_of_process_launches(): Bool ->
+    verify(provider(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.copy.entries;
+            Some(command) <- Command.parse(["--test", "--allow-postgres", "/usr/bin/true", "tests"]);
+            true <- not command.processes and command.postgres == Some("/usr/bin/true");
+            None <- Command.parse(["--build", "--allow-postgres", "/usr/bin/true", "image", "src"]);
+            launch <- Launch([], postgres = command.postgres).admit([]);
+            false <- launch.read_only();
+            Ok(denied) <- images.program.execute(entry.address, 5000, 64, 65536);
+            Ok(broad) <- images.copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536);
+            Ok(other) <- images.copy.execute_with(entry.address, Launch([], postgres = Some("/bin/true")), 5000, 64, 65536);
+            Ok(allowed) <- images.copy.execute_with(entry.address, launch, 5000, 64, 65536)
+        } else { _ -> false };
+        images.matching_hosts() and denied.value == IntValue(-6) and broad == denied and other == denied
+            and case Process.postgres_stream("/usr/bin/true") {
+                Ok(stream) -> stream.close().is_ok() and allowed.value == IntValue(0);
+                Err(issue) -> issue.message == "process execution not granted"
+                    and Arguments.get(0) != Some("--cold-library") and allowed.value == IntValue(-6)
+            }).
+
+child_command(): Stage[Option[Images]] ->
+    let body = "import std.core.Result.{Err, Ok}. import std.system.Process. "
+        + "module probe.Main. pub main(): Int -> case Process.command(\"/usr/bin/true\").run() { "
+        + "Err(issue) where issue.message == \"process execution not granted\" -> -6; "
+        + "Err(_) -> -1; Ok(out) -> out.status }.";
+    from_text("probe/Main.terl", body, "child_command", hosts = true).
+
+/**
+ * An inner grant cannot exceed its caller's authority. The native cold
+ * run must reach the process and observe its actual successful status.
+ */
 @test
 pub saved_child_calls_require_a_fresh_grant(): Bool ->
+    verify(child_command(), (input) ->
+        when {
+            Some(images) <- input;
+            copy <- images.copy;
+            [entry] <- copy.entries;
+            Ok(denied) <- copy.execute(entry.address, 5000, 64, 65536);
+            Ok(allowed) <- copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536);
+            Ok(again) <- copy.execute(entry.address, 5000, 64, 65536)
+        } else { _ -> false };
+        images.matching_hosts() and denied.value == IntValue(-6) and denied == again
+            and case Process.command("/usr/bin/true").run() {
+                Ok(output) -> output.status == 0 and allowed.value == IntValue(0);
+                Err(issue) -> issue.message == "process execution not granted"
+                    and Arguments.get(0) != Some("--cold-library") and allowed.value == IntValue(-6)
+            }).
+
+child_group(): Stage[Option[Images]] ->
+    let body = "import std.core.Option.{Some}. import std.core.Result.{Ok}. import std.system.Process. "
+        + "module probe.Main. pub main(): Int -> "
+        + "let child = Process.command(\"/usr/bin/true\"); "
+        + "when { Ok(batch) <- Process.batch([child, child], 2).run_many(); "
+        + "[first, second] <- batch.completions; true <- first == second } else { _ -> -1 }; "
+        + "case {first.output, first.error} { {Some(out), _} -> out.status; "
+        + "{_, Some(issue)} where issue.message == \"process execution not granted\" -> -6; _ -> -2 }.";
+    from_text("probe/Main.terl", body, "child_group", hosts = true).
+
+@test
+pub saved_child_groups_keep_launch_authority_and_ordered_results(): Bool ->
+    verify(child_group(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.copy.entries;
+            Ok(denied) <- images.program.execute(entry.address, 5000, 64, 65536);
+            Ok(saved) <- images.copy.execute(entry.address, 5000, 64, 65536);
+            Ok(allowed) <- images.copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536)
+        } else { _ -> false };
+        images.matching_hosts() and denied == saved and saved.value == IntValue(-6)
+            and case Process.command("/usr/bin/true").run() {
+                Ok(output) -> output.status == 0 and allowed.value == IntValue(0);
+                Err(issue) -> issue.message == "process execution not granted"
+                    and Arguments.get(0) != Some("--cold-library") and allowed.value == IntValue(-6)
+            }).
+
+child_pipe(): Stage[Option[Images]] ->
     let body = "import std.core.Result.{Err, Ok}. import std.system.Process. "
-        + "module probe.Main. pub main(): Bool -> case Process.command(\"/usr/bin/true\").run() { "
-        + "Err(issue) -> issue.message == \"process execution not granted\"; Ok(_) -> false }.";
-    when {
-        Ok(program) <- Library().program(body);
-        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
-        [entry] <- copy.entries;
-        Ok(denied) <- copy.execute(entry.address, 5000, 64, 65536);
-        Ok(allowed) <- copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536);
-        Ok(again) <- copy.execute(entry.address, 5000, 64, 65536)
-    } else {
-        _ -> false
-    };
-    native.length() > 0 and denied.passed_test() and not allowed.passed_test() and again.passed_test().
+        + "module probe.Main. pub main(): Int -> "
+        + "let child = Process.command(\"/usr/bin/true\"); "
+        + "when { Ok(stream) <- child.stream(2) } else { "
+        + "Err(issue) where issue.message == \"process execution not granted\" -> -6; _ -> -1 }; "
+        + "when { Ok(_) <- stream.close(); Err(_) <- stream.next_chunk(); "
+        + "Ok(_) <- child.stream(1) } else { _ -> -2 }; 0.";
+    from_text("probe/Main.terl", body, "child_pipe", hosts = true).
+
+@test
+pub saved_child_streams_recheck_authority_and_revoke_closed_handles(): Bool ->
+    verify(child_pipe(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.copy.entries;
+            Ok(denied) <- images.program.execute(entry.address, 5000, 64, 65536);
+            Ok(saved) <- images.copy.execute(entry.address, 5000, 64, 65536);
+            Ok(allowed) <- images.copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536)
+        } else { _ -> false };
+        images.matching_hosts() and denied == saved and saved.value == IntValue(-6)
+            and case Process.command("/usr/bin/true").run() {
+                Ok(output) -> output.status == 0 and allowed.value == IntValue(0);
+                Err(issue) -> issue.message == "process execution not granted"
+                    and Arguments.get(0) != Some("--cold-library") and allowed.value == IntValue(-6)
+            }).

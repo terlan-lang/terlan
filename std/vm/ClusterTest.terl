@@ -1,9 +1,14 @@
-import std.collections.{Map, Set}.
-import std.core.Option.{None, Some}.
+import std.collections.{List, Map, Set}.
+import std.core.Effect.{Failed}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, Unit}.
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_uint_be}.
-import std.vm.Cluster.
 import std.vm.Cluster.{AcceptResult, Accepted, AcknowledgeResult, Active, AlreadyConnected, AtMostOnce, Connected, Degraded, Delivery, DisconnectEvent, DisconnectReason, DisconnectResult, Disconnected, Duplicate, Fenced, Frame, Healthy, HeartbeatTimeout, InboundOutcome, Left, LocalClose, Membership, Missing, NeedsAck, Node, OutOfOrder, Profile, ReconnectOutcome, ReconnectResult, Reconnected, RemoteClose, SendAcrossNode, SendResult, Session, SessionFenced, SessionState, TransportFailure, Unreachable}.
+import std.vm.ClusterError.{ClusterError}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Bytes, Cluster, Message, Process}.
 
 module std.vm.ClusterTest.
 
@@ -91,7 +96,7 @@ pub membership_join_records_peer_as_active(): Bool ->
     let remote = remote_profile();
     let membership = Cluster.membership(local, 5);
     let joined = membership.join(remote, 1, "web");
-    assert_equal(Active, joined.state("node-b")).
+    assert_equal(Missing, membership.state("node-b")) and assert_equal(Active, joined.state("node-b")).
 
 @test
 pub membership_timeout_and_heartbeat_recovery_are_deterministic(): Bool ->
@@ -358,5 +363,218 @@ pub set_payload_uses_direct_vm_transport(): Bool ->
     portable_payload_is_accepted(Set(1, 2, 1)).
 
 @test
+pub nested_collections_have_one_wire_order_for_every_insertion_order(): Bool ->
+    let session = local_profile().open(remote_profile(), 1024);
+    let left = Map({"bb", Set(3, -1, 0, 5)}, {"z", Set(7)}, {"a", Set(4, 2)}, {"abc", Set(-3)});
+    let right = Map({"abc", Set(-3)}, {"a", Set(2, 4)}, {"bb", Set(5, 0, -1, 3)}, {"z", Set(7)});
+    let changed = Map({"abc", Set(-3)}, {"a", Set(2, 4)}, {"bb", Set(5, 0, -1, 3)}, {"z", Set(8)});
+    let frame = session.send("message", left).frame;
+    frame == session.send("message", right).frame
+        and frame != session.send("message", changed).frame
+        and left.get("bb") == Some(Set(3, -1, 0, 5)).
+
+@test
 pub unaligned_bitstring_payload_uses_direct_vm_transport(): Bool ->
     portable_payload_is_accepted(from_uint_be(5, 3)).
+
+struct Position {z: Int, x: Int}.
+
+@test
+pub portable_scalars_and_records_cross_generic_wrappers(): Bool ->
+    portable_payload_is_accepted(-42) and portable_payload_is_accepted(-1.25)
+        and portable_payload_is_accepted(false) and portable_payload_is_accepted("λ")
+        and portable_payload_is_accepted(Unit) and portable_payload_is_accepted(Position(1, 7))
+        and portable_payload_is_accepted({4, true}) and portable_payload_is_accepted({"x", {1, false}})
+        and portable_payload_is_accepted(Bytes.from_list([0, 255])).
+
+@test
+pub portable_collections_keep_their_nested_layouts(): Bool ->
+    portable_payload_is_accepted([true]) and portable_payload_is_accepted(["a"])
+        and portable_payload_is_accepted([[1, 2]]) and portable_payload_is_accepted([Position(1, 2)])
+        and portable_payload_is_accepted(Map({"b", true}, {"a", false}))
+        and portable_payload_is_accepted(Set("b", "a")) and portable_payload_is_accepted[List[Int]]([]).
+
+@test
+pub portable_alternatives_keep_their_payloads(): Bool ->
+    portable_payload_is_accepted[Option[Bool]](Some(true)) and portable_payload_is_accepted[Option[Int]](None)
+        and portable_payload_is_accepted[Result[Bool, Int]](Ok(false))
+        and portable_payload_is_accepted[Result[Int, String]](Err("bad"))
+        and portable_payload_is_accepted[Option[Position]](Some(Position(9, 4)))
+        and portable_payload_is_accepted(ClusterError.LIMIT).
+
+@test
+pub reconnected_session_preserves_pending_frame_identity(): Bool ->
+    let session = local_profile().open(remote_profile(), 1024);
+    let first = session.send_with("message", 1, NeedsAck);
+    let second = first.session.send_with("message", 2, NeedsAck);
+    let stopped = second.session.disconnect(RemoteClose, 5);
+    let resumed = stopped.session.reconnect(remote_profile().next_epoch(), 6);
+    let cleared = resumed.session.acknowledge(first.frame).session;
+    stopped.event.pending_ack_count == 2 and resumed.outcome == Reconnected(2)
+        and cleared.pending_ack_count() == 1 and not cleared.needs_ack(first.frame)
+        and cleared.needs_ack(second.frame) and second.session.needs_ack(first.frame)
+        and session.pending_ack_count() == 0.
+
+@test
+pub membership_clocks_and_retained_identities_survive_restart(): Bool ->
+    let local = local_profile();
+    let peer = remote_profile();
+    let initial = local.membership(5).join(peer, 10, "leader");
+    let left = initial.leave("node-b", 1);
+    let restarted = left.restart(peer.next_epoch(), 2);
+    let pruned = left.prune(16, 5);
+    let rejoined = pruned.join(peer, 20, "rejoined");
+    left.prune(15, 5).state("node-b") == Left and restarted.view() == initial.view()
+        and rejoined.leader_hint() == None and rejoined.health() == Healthy
+        and initial.fence("node-b", 9).fence("node-b", 11).state("node-b") == Fenced.
+
+type Blank.
+type Unknown.
+type DuplicateJoin.
+type StaleEpoch.
+type WrongIdentity.
+type WrongCluster.
+type BadTimeout.
+type BadRetention.
+type StaleHeartbeat.
+type LocalPartition.
+type RepeatedPartition.
+type HealActive.
+type FencedRestart.
+type FencedRejoin.
+type LeftHeartbeat.
+type ForeignProfile.
+type ForeignMembership.
+type ForeignSession.
+type ForeignFrame.
+type ForkedFrame.
+type ForkedCheck.
+type UnrelatedFrame.
+type UnrelatedAck.
+type RepeatedAck.
+type WrongRoute.
+type OldDestination.
+type ClosedSend.
+type ClosedAck.
+type ClosedAccept.
+type Backwards.
+type OldPeer.
+type ChangedPeer.
+type WrongCapability.
+type Oversized.
+type TightReceiver.
+type Scenario = Blank | Unknown | DuplicateJoin | StaleEpoch | WrongIdentity | WrongCluster
+    | BadTimeout | BadRetention | StaleHeartbeat | LocalPartition | RepeatedPartition | HealActive
+    | FencedRestart | FencedRejoin | LeftHeartbeat | ForeignProfile | ForeignMembership | ForeignSession
+    | ForeignFrame | ForkedFrame | ForkedCheck | UnrelatedFrame | UnrelatedAck | RepeatedAck | WrongRoute | OldDestination
+    | ClosedSend | ClosedAck | ClosedAccept | Backwards | OldPeer | ChangedPeer | WrongCapability
+    | Oversized | TightReceiver.
+
+struct Attempt implements ActorMessage {scenario: Scenario, foreign: Profile, members: Membership, session: Session, frame: Frame}.
+
+pub spawn_9682(): Unit ->
+    let request = Process.receive[Attempt]().unwrap();
+    let local = local_profile();
+    let peer = remote_profile();
+    let group = local.membership(5).join(peer, 4, "leader");
+    let outbound = local.open(peer, 1024);
+    let sent = outbound.send_with("message", "same", NeedsAck);
+    let stopped = sent.session.disconnect(LocalClose, 4).session;
+    case request.scenario {
+        Blank -> (_ <- Cluster.profile("demo", "vm", "", "c", "v", "message"); Unit);
+        Unknown -> (_ <- group.heartbeat("?", 5); Unit);
+        DuplicateJoin -> (_ <- group.join(peer, 5, "x"); Unit);
+        StaleEpoch -> (_ <- group.restart(peer, 5); Unit);
+        WrongIdentity ->
+            let changed = Cluster.profile("demo", "other", "node-b", "cluster-a", "0.0.7", "message");
+            (_ <- group.restart(changed.next_epoch(), 5); Unit);
+        WrongCluster -> (_ <- group.join(Cluster.profile("a", "b", "c", "d", "v", "message"), 5, "x"); Unit);
+        BadTimeout -> (_ <- local.membership(0); Unit);
+        BadRetention -> (_ <- group.prune(9, 0); Unit);
+        StaleHeartbeat -> (_ <- group.heartbeat("node-b", 3); Unit);
+        LocalPartition -> (_ <- group.partition("node-a", 5); Unit);
+        RepeatedPartition -> (_ <- group.partition("node-b", 5).partition("node-b", 6); Unit);
+        HealActive -> (_ <- group.heal("node-b", 6); Unit);
+        FencedRestart -> (_ <- group.fence("node-b", 5).restart(peer.next_epoch(), 6); Unit);
+        FencedRejoin -> (_ <- group.fence("node-b", 5).join(peer, 6, "x"); Unit);
+        LeftHeartbeat -> (_ <- group.leave("node-b", 5).heartbeat("node-b", 6); Unit);
+        ForeignProfile -> (_ <- request.foreign.epoch(); Unit);
+        ForeignMembership -> (_ <- request.members.view(); Unit);
+        ForeignSession -> (_ <- request.session.state(); Unit);
+        ForeignFrame -> (_ <- request.frame.delivery(); Unit);
+        ForkedFrame -> (_ <- sent.session.acknowledge(outbound.send_with("message", "same", NeedsAck).frame); Unit);
+        ForkedCheck -> (_ <- sent.session.needs_ack(outbound.send_with("message", "same", NeedsAck).frame); Unit);
+        UnrelatedAck -> (_ <- local.open(peer, 1024).send_with("message", "same", NeedsAck).session.acknowledge(sent.frame); Unit);
+        UnrelatedFrame -> (_ <- local.open(peer, 1024).send_with("message", "same", NeedsAck).session.needs_ack(sent.frame); Unit);
+        RepeatedAck -> (_ <- sent.session.acknowledge(sent.frame).session.acknowledge(sent.frame); Unit);
+        WrongRoute -> (_ <- outbound.accept(sent.frame); Unit);
+        OldDestination -> (_ <- peer.next_epoch().open(local, 1024).accept(sent.frame); Unit);
+        ClosedSend -> (_ <- stopped.send("message", "later"); Unit);
+        ClosedAck -> (_ <- stopped.acknowledge(sent.frame); Unit);
+        ClosedAccept -> (_ <- stopped.accept(sent.frame); Unit);
+        Backwards -> (_ <- stopped.reconnect(peer, 3); Unit);
+        OldPeer -> (_ <- stopped.reconnect(peer.next_epoch(), 5).session.reconnect(peer, 6); Unit);
+        ChangedPeer ->
+            let changed = Cluster.profile("another-app", "vm-b", "node-b", "cluster-a", "0.0.7", "message");
+            (_ <- outbound.reconnect(changed, 4); Unit);
+        WrongCapability -> (_ <- outbound.send("other", 1); Unit);
+        Oversized -> (_ <- local.open(peer, 68).send("message", 1); Unit);
+        TightReceiver -> (_ <- peer.open(local, 64).accept(sent.frame); Unit)
+    }.
+
+rejected(scenario: Scenario, expected: ClusterError): Bool ->
+    let local = local_profile();
+    let foreign = local.open(remote_profile(), 1024).send_with("message", 1, NeedsAck);
+    let peer = Process.entry[Attempt](9682).spawn();
+    let watch = peer.monitor();
+    let done = peer.monitor();
+    _ <- peer.send(Message.wrap(Attempt(scenario, local, local.membership(5), foreign.session, foreign.frame)));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](128, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[ClusterError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor() and foreign.session.needs_ack(foreign.frame).
+
+@test
+pub identity_and_limits_are_validated(): Bool ->
+    rejected(Blank, ClusterError.IDENTITY) and rejected(Unknown, ClusterError.UNKNOWN)
+        and rejected(DuplicateJoin, ClusterError.KNOWN) and rejected(StaleEpoch, ClusterError.EPOCH)
+        and rejected(WrongIdentity, ClusterError.IDENTITY) and rejected(WrongCluster, ClusterError.INCOMPATIBLE)
+        and rejected(BadTimeout, ClusterError.LIMIT) and rejected(BadRetention, ClusterError.LIMIT).
+
+@test
+pub membership_rejects_illegal_observations(): Bool ->
+    rejected(StaleHeartbeat, ClusterError.TICK) and rejected(LocalPartition, ClusterError.TRANSITION)
+        and rejected(RepeatedPartition, ClusterError.TRANSITION) and rejected(HealActive, ClusterError.TRANSITION)
+        and rejected(FencedRestart, ClusterError.FENCED) and rejected(FencedRejoin, ClusterError.FENCED)
+        and rejected(LeftHeartbeat, ClusterError.TRANSITION).
+
+@test
+pub cluster_snapshots_cannot_be_used_by_another_actor(): Bool ->
+    rejected(ForeignProfile, ClusterError.FOREIGN) and rejected(ForeignMembership, ClusterError.FOREIGN)
+        and rejected(ForeignSession, ClusterError.FOREIGN) and rejected(ForeignFrame, ClusterError.FOREIGN).
+
+@test
+pub acknowledgements_require_the_exact_emission(): Bool ->
+    rejected(ForkedFrame, ClusterError.FRAME) and rejected(ForkedCheck, ClusterError.FRAME)
+        and rejected(UnrelatedFrame, ClusterError.FRAME) and rejected(UnrelatedAck, ClusterError.FRAME)
+        and rejected(RepeatedAck, ClusterError.ACK).
+
+@test
+pub disconnected_sessions_reject_delivery_and_stale_reconnects(): Bool ->
+    rejected(ClosedSend, ClusterError.DISCONNECTED) and rejected(ClosedAck, ClusterError.DISCONNECTED)
+        and rejected(ClosedAccept, ClusterError.DISCONNECTED) and rejected(Backwards, ClusterError.TICK)
+        and rejected(OldPeer, ClusterError.EPOCH) and rejected(ChangedPeer, ClusterError.IDENTITY).
+
+@test
+pub route_epoch_and_message_limits_precede_delivery(): Bool ->
+    rejected(WrongRoute, ClusterError.ROUTE) and rejected(OldDestination, ClusterError.EPOCH)
+        and rejected(WrongCapability, ClusterError.CAPABILITY) and rejected(Oversized, ClusterError.LIMIT)
+        and rejected(TightReceiver, ClusterError.LIMIT).
+
+@test
+pub exact_envelope_budget_accepts_the_final_payload_byte(): Bool ->
+    let local = local_profile();
+    let peer = remote_profile();
+    let frame = local.open(peer, 69).send("message", 1).frame;
+    peer.open(local, 69).accept(frame).outcome == Accepted.

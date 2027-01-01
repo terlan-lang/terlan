@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ShadowRootEventMap.
 
-pub opaque type ShadowRootEventMap.
-
-@compiler.intrinsic
-pub (receiver: ShadowRootEventMap) slotchange(): std.js.Dom.Event.
+pub opaque type ShadowRootEventMap {
+    impl {
+        @compiler.intrinsic
+        pub slotchange(): std.js.Dom.Event.
+    }
+}.

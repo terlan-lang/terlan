@@ -3,16 +3,18 @@ module std.js.Intersection.
 /**
  * One JavaScript value satisfying both declared types.
  */
-pub opaque type Intersection[Left, Right].
+pub opaque type Intersection[Left, Right] {
+    impl {
+        /**
+         * Views the same value through the first declared type.
+         */
+        @compiler.intrinsic
+        pub left(): Left.
 
-/**
- * Views the same value through the first declared type.
- */
-@compiler.intrinsic
-pub (value: Intersection[Left, Right]) left(): Left.
-
-/**
- * Views the same value through the second declared type.
- */
-@compiler.intrinsic
-pub (value: Intersection[Left, Right]) right(): Right.
+        /**
+         * Views the same value through the second declared type.
+         */
+        @compiler.intrinsic
+        pub right(): Right.
+    }
+}.

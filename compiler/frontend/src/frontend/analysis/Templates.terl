@@ -27,17 +27,18 @@ pub struct Template {
     selector: Token,
     properties: List[Property],
     body: Option[Int],
+    child: Option[Token] = None, // Implicit Html input for an element body.
 }.
 
 properties(doc: Document, ids: List[Int], seen: Set[Int], result: List[Property]): Result[List[Property], Diagnostic] ->
     case ids {
-        [id | more] where doc.tree.nodes[id].kind == Kind.FIELD ->
+        [id | more] where doc.tree.nodes[id].kind == Kind.PARAM ->
             let node = doc.tree.nodes[id];
             let key = node.anchor;
             if {
                 seen.contains(key.symbol) -> Err(doc.issue(node.first, DiagnosticCode.TEMPLATE_DUPLICATE));
                 _ ->
-                    let typed = doc.tree.nodes[id - 1].kind == Kind.PROPERTY_TYPE;
+                    let typed = doc.tree.nodes[id - 1].kind == Kind.PARAM_TYPE;
                     let type_node = if { typed -> id - 1; _ -> doc.tree.nodes[id - 1].first - 1 };
                     let fallback = if { typed -> None; _ -> Some(id - 1) };
                     seen.add(key.symbol);
@@ -53,9 +54,10 @@ pub describe(doc: Document, id: Int): Result[Template, Diagnostic] ->
     let node = doc.tree.nodes[id];
     let name = doc.tree.nodes[node.first].anchor;
     let last = doc.tree.nodes[id - 1];
-    let inline = last.kind == Kind.RAW_BLOCK;
-    let selector = if { inline -> doc.tree.nodes[last.first - 1].anchor; _ -> doc.tree.nodes[node.first + 1].anchor };
-    let children = doc.children(id);
+    let inline = last.kind == Kind.FUNCTION;
+    let body = if { inline and doc.tree.nodes[id - 2].kind == Kind.TEMPLATE_OUTPUT -> id - 3; _ -> id - 2 };
+    let selector = if { inline -> doc.tree.nodes[doc.tree.nodes[body].first - 1].anchor; _ -> doc.tree.nodes[node.first + 1].anchor };
+    let children = if { inline -> doc.children(id - 1); _ -> doc.children(id) };
     let fields = case children {
         [_ | more] where inline -> more;
         [_, _ | more] -> more;
@@ -69,6 +71,6 @@ pub describe(doc: Document, id: Int): Result[Template, Diagnostic] ->
             origin: if { inline -> Origin.INLINE; _ -> Origin.FILE },
             selector: selector,
             properties: items,
-            body: if { inline -> Some(id - 1); _ -> None },
+            body: if { inline -> Some(body); _ -> None },
         })
     }.

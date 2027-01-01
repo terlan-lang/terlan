@@ -1,0 +1,53 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.system.Arguments.
+
+/** Match both alternatives after two payloads of an arbitrary type. */
+module records.VariantProduct.
+
+type First.
+type Last.
+type Side = First | Last.
+type Pick[T](left: T, right: T, side: Side).
+type Fixed[T](value: T).
+type Choice[T] = Fixed[T] | Pick[T].
+struct Point {x: Int, y: Int}.
+
+selected[T](choice: Choice[T]): T ->
+    case choice {
+        Pick(left, _, First) -> left;
+        Pick(_, right, Last) -> right;
+        Fixed(value) -> value
+    }.
+
+/**
+ * Keep the original three choices live past the host collection interval.
+ * The ordinary interpreter uses the same checks with no extra pressure.
+ */
+hold[T](items: List[Choice[T]], a: T, b: T, left: Int): List[Choice[T]] ->
+    if {
+        left == 0 -> items;
+        _ -> (items.push(Pick(a, b, Last)); hold(items, a, b, left - 1))
+    }.
+
+check[T](a: T, b: T): Bool ->
+    let extra = if { Arguments.get(0) == Some("--collect") -> 19000; _ -> 0 };
+    let items = hold([Pick(a, b, First), Pick(a, b, Last), Fixed(a)], a, b, extra);
+    selected(items[0]) == a and selected(items[1]) == b and selected(items[2]) == a
+        and items[0] == Pick(a, b, First) and items[0] != items[1]
+        and (extra == 0 or items[1] == items[2 + extra]).
+
+pub main(): Bool ->
+    check(1, 2) and check(true, false) and check(1.25, 2.5) and check("λ", "π")
+        and check(Unit, Unit) and check(Point(1, 2), Point(3, 4))
+        and check({1, true}, {2, false}) and check({"a", {1, true}}, {"b", {2, false}})
+        and check([1], [2]) and check([true], [false]) and check(["a"], ["b"])
+        and check([[1]], [[2]]) and check([Point(1, 2)], [Point(3, 4)])
+        and check(Map[Int, Bool]({1, true}), Map[Int, Bool]({2, false}))
+        and check(Set[Int](1), Set[Int](2))
+        and check[Option[Int]](Some(1), None) and check[Option[Point]](None, Some(Point(1, 2)))
+        and check[Result[Int, String]](Err("bad"), Ok(3))
+        and check[Result[Bool, Int]](Ok(true), Err(4))
+        and check[Side](First, Last).

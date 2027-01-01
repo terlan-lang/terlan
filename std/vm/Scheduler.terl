@@ -1,502 +1,469 @@
-import std.collections.List.
+import std.collections.{List, Map, Set}.
+import std.core.Effect.
+import std.core.Option.{None, Option, Some}.
+import std.vm.MigrationPhase.
+import std.vm.MigrationPhase.{MigrationPhase}.
+import std.vm.SchedulerError.{SchedulerError}.
 
 /**
- * Terlan VM distributed scheduler contract.
- *
- * `std.vm.Scheduler` executes local placement and migration-plan state changes.
- * Values are immutable actor-owned plans: each update returns a new scheduler
- * value and leaves its input unchanged. Migration phases and commits describe
- * that plan's control state; they do not transfer actor heaps, continuations,
- * mailboxes, timers, or network traffic. Live actor migration is unsupported.
- * Node membership and load are supplied explicitly by the caller.
+ * Immutable placement and migration plans over caller-supplied membership.
+ * A transition returns both its decision and the next plan. No operation
+ * here transfers a live actor, heap, mailbox or network connection.
  */
 module std.vm.Scheduler.
 
-/**
- * Node represents one schedulable VM cluster node.
- *
- * Input: node identity and lifecycle state.
- * Output: an opaque scheduler node descriptor.
- * Transformation: keeps membership and load metadata inside the VM scheduler
- * while allowing Terlan source to build placement scenarios.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Node.
+type Strategy: Int =
+    ROUND_ROBIN = 1 // Rotate through active identities in byte order.
+    | LEAST_CONNECTIONS = 2 // Choose the lowest reported load.
+    | PINNED = 3 // Require the specified node to be active.
+    | SHARD = 4. // Reuse a previous assignment when available.
+
+type Terminal: Int =
+    COMMITTED = 1 // The final phase completed.
+    | ROLLED_BACK = 2 // The source was restored.
+    | ABORTED = 3. // The request was abandoned.
 
 /**
- * Scheduler represents one distributed scheduling table.
- *
- * Input: active node descriptors and policy decisions.
- * Output: an opaque scheduler descriptor.
- * Transformation: owns placement state, shard ownership, migration state, and
- * event ordering inside the VM runtime.
+ * A node participates in placement only while active.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Scheduler.
-
-/**
- * Policy represents one placement policy descriptor.
- *
- * Input: policy constructor arguments such as pinned node or shard key.
- * Output: an opaque scheduling policy.
- * Transformation: keeps policy validation in the VM while exposing stable
- * source-level placement choices.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Policy.
-
-/**
- * Placement represents one VM placement decision.
- *
- * Input: actor identity and scheduling policy.
- * Output: an opaque placement descriptor with selected node metadata.
- * Transformation: records deterministic placement outcomes without leaking the
- * scheduler table representation.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Placement.
-
-/**
- * PlacementResult carries a placement decision and its updated scheduler.
- *
- * Input: one successful VM placement transition.
- * Output: immutable scheduler and placement values from the same transition.
- * Transformation: forces source code to thread the scheduler state that owns
- * the new placement assignment and event.
- */
-@target.vm {process_mailbox: true}
-pub opaque type PlacementResult.
-
-/**
- * Migration represents one controlled migration intent or outcome.
- *
- * Input: actor identity, source node, target node, and statefulness flag.
- * Output: an opaque migration descriptor.
- * Transformation: records snapshot, transfer, resume, rollback, and abort
- * lifecycle state under VM ownership.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Migration.
-
-/**
- * MigrationResult carries a migration state and its updated scheduler.
- *
- * Input: one successful migration request or phase transition.
- * Output: immutable scheduler and migration values from the same transition.
- * Transformation: keeps migration sequencing and event state synchronized in
- * source code without exposing the VM scheduler representation.
- */
-@target.vm {process_mailbox: true}
-pub opaque type MigrationResult.
-
-/**
- * MigrationOutcome represents one terminal migration result.
- *
- * Input: a committed, rolled-back, or aborted migration transition.
- * Output: opaque outcome with kind, sequence, and optional reason metadata.
- * Transformation: keeps terminal replay records VM-owned while exposing typed
- * source inspection.
- */
-@target.vm {process_mailbox: true}
-pub opaque type MigrationOutcome.
-
-/**
- * MigrationOutcomeResult carries a terminal outcome and updated scheduler.
- *
- * Input: one successful terminal migration transition.
- * Output: immutable scheduler and outcome values from the same transition.
- * Transformation: preserves the terminal event and exactly-once replay record
- * in the scheduler state returned to source code.
- */
-@target.vm {process_mailbox: true}
-pub opaque type MigrationOutcomeResult.
-
-/**
- * Event represents one scheduler notification.
- *
- * Input: placement, migration, throttling, or partition-response event data.
- * Output: an opaque scheduler event descriptor.
- * Transformation: exposes a typed event stream while the VM owns event
- * sequencing and replay safety.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Event.
-
-/**
- * Builds one schedulable VM node descriptor.
- *
- * Input: node id and lifecycle state such as `active` or `unreachable`.
- * Output: node descriptor.
- * Transformation: normalizes node state for source-level scheduler scenarios.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub node(node_id: String, state: String): Node.
-
-/**
- * Builds a distributed scheduler from a node set.
- *
- * Input: node descriptors.
- * Output: scheduler descriptor.
- * Transformation: delegates active-node filtering and invalid-membership
- * rejection to the VM distributed scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-new(nodes: List[Node]): Scheduler.
-
-/**
- * Constructs a scheduler from the supplied VM nodes.
- */
-pub constructor Scheduler {
-    (nodes: List[Node]): Scheduler ->
-        new(nodes)
+pub struct Node {
+    #id: String,
+    #active: Bool,
 }.
 
-/**
- * Builds a round-robin placement policy.
- *
- * Input: no runtime input.
- * Output: policy descriptor.
- * Transformation: asks the VM to place actors across active nodes in stable
- * deterministic order.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub round_robin(): Policy.
+pub struct Policy {
+    #strategy: Strategy,
+    #key: String = "",
+    #reject: Bool = false,
+}.
+
+pub struct Placement {
+    #actor: String,
+    #node: String,
+    #strategy: Strategy,
+    #fallback: Bool,
+
+    impl {
+        /**
+         * Returns the actor id recorded by a placement decision.
+         */
+        pub placement_actor_id(): String -> #actor.
+
+        /**
+         * Returns the selected node id from a placement decision.
+         */
+        pub placement_node_id(): String -> #node.
+
+        /**
+         * Returns the policy name recorded by a placement decision.
+         */
+        pub placement_policy(): String ->
+            case #strategy {
+                Strategy.ROUND_ROBIN -> "round_robin";
+                Strategy.LEAST_CONNECTIONS -> "least_connections";
+                Strategy.PINNED -> "pinned";
+                Strategy.SHARD -> "shard_affinity"
+            }.
+
+        /**
+         * Reports whether placement used the policy fallback path.
+         */
+        pub placement_fallback_used(): Bool -> #fallback.
+    }
+}.
+
+pub struct Migration {
+    #actor: String,
+    #from: String,
+    #to: String,
+    #sequence: Int,
+    #stateful: Bool,
+    #phase: MigrationPhase = MigrationPhase.REQUESTED,
+
+    impl {
+        /**
+         * Returns the actor id tracked by a migration.
+         */
+        pub migration_actor_id(): String -> #actor.
+
+        /**
+         * Returns the source node id tracked by a migration.
+         */
+        pub migration_from_node_id(): String -> #from.
+
+        /**
+         * Returns the target node id tracked by a migration.
+         */
+        pub migration_to_node_id(): String -> #to.
+
+        /**
+         * Returns the monotonic migration sequence.
+         */
+        pub migration_sequence(): Int -> #sequence.
+
+        /**
+         * Reports whether a migration carries actor state.
+         */
+        pub migration_stateful(): Bool -> #stateful.
+
+        /**
+         * Returns the current migration phase name.
+         */
+        pub migration_phase(): String ->
+            #phase.label().
+    }
+}.
+
+pub struct MigrationOutcome {
+    #kind: Terminal,
+    #sequence: Int,
+    #reason: String,
+
+    impl {
+        /**
+         * Returns `committed`, `rolled_back`, or `aborted`.
+         */
+        pub outcome_kind(): String ->
+            case #kind {
+                Terminal.COMMITTED -> "committed";
+                Terminal.ROLLED_BACK -> "rolled_back";
+                Terminal.ABORTED -> "aborted"
+            }.
+
+        /**
+         * Returns the migration sequence associated with an outcome.
+         */
+        pub outcome_sequence(): Int -> #sequence.
+
+        /**
+         * Returns the terminal reason, or an empty String for commit.
+         */
+        pub outcome_reason(): String -> #reason.
+    }
+}.
+
+type Placed(value: Placement).
+type Advanced(value: Migration).
+type Finished(actor: String, value: MigrationOutcome).
+type Change = Placed | Advanced | Finished.
+
+pub struct Event {
+    #sequence: Int,
+    #change: Change,
+}.
+
+pub struct Scheduler {
+    #nodes: List[String],
+    #loads: Map[String, Int],
+    #cursor: Int = 0,
+    #shards: Map[String, String] = Map[String, String](),
+    #overrides: Map[{String, String}, Policy] = Map[{String, String}, Policy](),
+    #pending: Map[String, Migration] = Map[String, Migration](),
+    #completed: Map[{String, Int}, {Migration, MigrationOutcome}] = Map[{String, Int}, {Migration, MigrationOutcome}](),
+    #requests: Int = 0,
+    #events: List[Event] = [],
+
+    impl {
+        declare(route: String, group: String, policy: Policy): Scheduler ->
+            let overrides = #overrides;
+            let key = {identifier(route), group};
+            case overrides.get(key) {
+                Some(prior) where prior == policy -> Scheduler {
+                    #nodes, #loads, #cursor, #shards, #overrides, #pending, #completed, #requests,
+                    #events,
+                };
+                Some(_) -> reject[Scheduler](SchedulerError.CONFLICT);
+                None ->
+                    let _saved = overrides.put(key, policy);
+                    Scheduler {
+                        #nodes, #loads, #cursor, #shards, #pending, #completed, #requests, #events,
+                        #overrides: overrides}
+            }.
+
+        pub declare_route_policy(route_id: String, policy: Policy): Scheduler ->
+            declare(route_id, "", policy).
+
+        pub declare_actor_group_policy(route_id: String, actor_group_id: String, policy: Policy): Scheduler ->
+            declare(route_id, identifier(actor_group_id), policy).
+
+        /**
+         * Retain loads of surviving nodes and the original shard assignments.
+         * A missing shard owner is handled by the next placement policy.
+         */
+        pub refresh(nodes: List[Node]): Scheduler ->
+            let {names, loads} = membership(nodes, #loads, Set[String](), [], Map[String, Int]());
+            Scheduler {
+                #shards, #overrides, #pending, #completed, #requests, #events,
+                #nodes: names, #loads: loads, #cursor: #cursor rem names.length()}.
+
+        pub update_load(node_id: String, active_connections: Int): Scheduler ->
+            let loads = #loads;
+            when {
+                true <- active_connections >= 0;
+                true <- loads.contains_key(node_id)
+            } else { _ -> reject[Scheduler](SchedulerError.LOAD) };
+            let _saved = loads.put(node_id, active_connections);
+            Scheduler {
+                #nodes, #cursor, #shards, #overrides, #pending, #completed, #requests, #events,
+                #loads: loads}.
+
+        record(change: Change): Scheduler ->
+            let events = #events;
+            let event = Event {#sequence: events.length() + 1, #change: change};
+            Scheduler {
+                #nodes, #loads, #cursor, #shards, #overrides, #pending, #completed, #requests,
+                #events: [event | events]}.
+
+        decide(actor: String, node: String, strategy: Strategy, fallback: Bool): PlacementResult ->
+            let decision = Placement {#actor: identifier(actor), #node: node, #strategy: strategy, #fallback: fallback};
+            PlacementResult {#scheduler: record(Placed(decision)), #decision: decision}.
+
+        rotate(actor: String, policy: Policy): PlacementResult ->
+            let index = #cursor;
+            let names = #nodes;
+            let target = names[index];
+            let next = Scheduler {
+                #nodes, #loads, #shards, #overrides, #pending, #completed, #requests, #events,
+                #cursor: (index + 1) rem names.length()};
+            when { Strategy.SHARD <- policy.#strategy } else {
+                _ -> next.decide(actor, target, policy.#strategy, false)
+            };
+            let shards = #shards;
+            let _assigned = shards.put(policy.#key, target);
+            (next {#shards: shards}).decide(actor, target, Strategy.SHARD, true).
+
+        /**
+         * Only round-robin decisions and new shard assignments advance the cursor.
+         */
+        pub place(actor_id: String, policy: Policy): PlacementResult ->
+            let kind = policy.#strategy;
+            let key = policy.#key;
+            case kind {
+                Strategy.ROUND_ROBIN -> rotate(actor_id, policy);
+                Strategy.LEAST_CONNECTIONS -> decide(actor_id, least(#nodes, "", 0), kind, false);
+                Strategy.PINNED -> when { true <- #loads.contains_key(key) } else {
+                    _ -> reject[PlacementResult](SchedulerError.INACTIVE)
+                };
+                decide(actor_id, key, kind, false);
+                Strategy.SHARD -> case #shards.get(key) {
+                    Some(id) where #loads.contains_key(id) -> decide(actor_id, id, kind, false);
+                    Some(_) where policy.#reject -> reject[PlacementResult](SchedulerError.INACTIVE);
+                    _ -> rotate(actor_id, policy)
+                }
+            }.
+
+        pub place_for_route(actor_id: String, route_id: String, default_policy: Policy): PlacementResult ->
+            let policy = case #overrides.get({identifier(route_id), ""}) {
+                Some(route) -> route;
+                None -> default_policy
+            };
+            place(actor_id, policy).
+
+        pub place_for_actor_group(
+            actor_id: String, route_id: String, actor_group_id: String, default_policy: Policy,
+        ): PlacementResult ->
+            case #overrides.get({identifier(route_id), identifier(actor_group_id)}) {
+                Some(group) -> place(actor_id, group);
+                None -> place_for_route(actor_id, route_id, default_policy)
+            }.
+
+        remember(intent: Migration): MigrationResult ->
+            let pending = #pending;
+            let _saved = pending.put(intent.#actor, intent);
+            let next = (Scheduler {
+                #nodes, #loads, #cursor, #shards, #overrides, #completed, #requests, #events,
+                #pending: pending}).record(Advanced(intent));
+            MigrationResult {#scheduler: next, #intent: intent}.
+
+        /**
+         * All requests to the local planning API share the same logical tick.
+         * A terminal outcome frees the actor but does not refill that tick.
+         */
+        pub request_migration(
+            actor_id: String, from_node_id: String, to_node_id: String, stateful: Bool,
+        ): MigrationResult ->
+            when { true <- #requests < 1024 } else { _ -> reject[MigrationResult](SchedulerError.PRESSURE) };
+            when {
+                true <- #loads.contains_key(from_node_id);
+                true <- #loads.contains_key(to_node_id);
+                true <- from_node_id != to_node_id;
+                false <- #pending.contains_key(actor_id)
+            } else { _ -> reject[MigrationResult](SchedulerError.REQUEST) };
+            let sequence = #requests + 1;
+            let intent = Migration {#actor: identifier(actor_id), #from: from_node_id, #to: to_node_id,
+                #sequence: sequence, #stateful: stateful};
+            (Scheduler {
+                #nodes, #loads, #cursor, #shards, #overrides, #pending, #completed, #events,
+                #requests: sequence}).remember(intent).
+
+        pub advance_migration(migration: Migration, phase: String): MigrationResult ->
+            when { true <- #pending.get(migration.#actor) == Some(migration) } else {
+                _ -> reject[MigrationResult](SchedulerError.STALE)
+            };
+            when {
+                Some(next) <- MigrationPhase.parse(phase);
+                Some(next_phase) <- migration.#phase.successor();
+                true <- next_phase == next
+            } else { _ -> reject[MigrationResult](SchedulerError.PHASE) };
+            remember(migration {#phase: next}).
+
+        least(names: List[String], best: String, count: Int): String ->
+            when { [id | more] <- names } else { best };
+            when { Some(load) <- #loads.get(id) } else { _ -> reject[String](SchedulerError.MEMBERSHIP) };
+            if {
+                best == "" or load < count -> least(more, id, load);
+                _ -> least(more, best, count)
+            }.
+
+        pub constructor(nodes: List[Node]) ->
+            let {names, loads} = membership(nodes, Map[String, Int](), Set[String](), [], Map[String, Int]());
+            Scheduler {#nodes: names, #loads: loads}.
+
+        /**
+         * Replay only events strictly newer than the cursor in publication order.
+         */
+        pub events_after(last_event_sequence: Int): List[Event] ->
+            when { true <- last_event_sequence >= 0 } else { _ -> reject[List[Event]](SchedulerError.CURSOR) };
+            after_cursor(#events, last_event_sequence, []).
+    }
+}.
+
+pub struct PlacementResult {
+    #scheduler: Scheduler,
+    #decision: Placement,
+
+    impl {
+        /**
+         * Returns the updated scheduler from a placement transition.
+         */
+        pub placement_scheduler(): Scheduler -> #scheduler.
+
+        /**
+         * Returns the placement decision from a placement transition.
+         */
+        pub placement(): Placement -> #decision.
+    }
+}.
+
+pub struct MigrationResult {
+    #scheduler: Scheduler,
+    #intent: Migration,
+
+    impl {
+        /**
+         * Returns the updated scheduler from a migration transition.
+         */
+        pub migration_scheduler(): Scheduler -> #scheduler.
+
+        /**
+         * Returns the migration value from a migration transition.
+         */
+        pub migration(): Migration -> #intent.
+    }
+}.
+
+pub struct MigrationOutcomeResult {
+    #scheduler: Scheduler,
+    #value: MigrationOutcome,
+
+    impl {
+        /**
+         * Returns the updated scheduler from a terminal migration transition.
+         */
+        pub outcome_scheduler(): Scheduler -> #scheduler.
+
+        /**
+         * Returns the terminal outcome from a migration transition.
+         */
+        pub outcome(): MigrationOutcome -> #value.
+    }
+}.
+
+reject[T](reason: SchedulerError): T -> Effect.fail[SchedulerError, T](reason).run().
+
+identifier(id: String): String ->
+    if { id == "" -> reject[String](SchedulerError.EMPTY_ID); _ -> id }.
 
 /**
- * Builds a least-connections placement policy.
- *
- * Input: no runtime input.
- * Output: policy descriptor.
- * Transformation: asks the VM to use tracked connection load with stable
- * tie-breaks.
+ * Decode the public membership names before constructing a plan.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub least_connections(): Policy.
+pub node(node_id: String, state: String): Node ->
+    let active = case state {
+        "active" -> true;
+        "left" -> false;
+        "unreachable" -> false;
+        "fenced" -> false;
+        _ -> reject[Bool](SchedulerError.STATE)
+    };
+    Node {#id: identifier(node_id), #active: active}.
+
+membership(nodes: List[Node], previous: Map[String, Int], seen: Set[String],
+    names: List[String], loads: Map[String, Int]): {List[String], Map[String, Int]} ->
+    case nodes {
+        [] where names.is_empty() -> reject[{List[String], Map[String, Int]}](SchedulerError.MEMBERSHIP);
+        [] -> {names.sorted_by((a: String, b: String) -> a < b), loads};
+        [item | rest] ->
+            let id = item.#id;
+            when { false <- seen.contains(id) } else {
+                _ -> reject[{List[String], Map[String, Int]}](SchedulerError.MEMBERSHIP)
+            };
+            let _unique = seen.add(id);
+            when { true <- item.#active } else { _ -> membership(rest, previous, seen, names, loads) };
+            let load = case previous.get(id) { Some(value) -> value; None -> 0 };
+            let _saved = loads.put(id, load);
+            membership(rest, previous, seen, [id | names], loads)
+    }.
+
+pub round_robin(): Policy -> Policy {#strategy: Strategy.ROUND_ROBIN}.
+
+pub least_connections(): Policy -> Policy {#strategy: Strategy.LEAST_CONNECTIONS}.
+
+pub pinned(node_id: String): Policy -> Policy {#strategy: Strategy.PINNED, #key: identifier(node_id)}.
+
+pub shard_affinity(shard_key: String, fallback: String): Policy ->
+    let strict = case fallback {
+        "round_robin" -> false;
+        "reject" -> true;
+        _ -> reject[Bool](SchedulerError.FALLBACK)
+    };
+    Policy {#strategy: Strategy.SHARD, #key: identifier(shard_key), #reject: strict}.
 
 /**
- * Builds a pinned-node placement policy.
- *
- * Input: node id.
- * Output: policy descriptor.
- * Transformation: asks the VM to validate that the target node is active
- * before placing the actor.
+ * A retry may return a recorded outcome, but cannot append a second event,
+ * change its reason or supersede a newer migration for the same actor.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub pinned(node_id: String): Policy.
+(scheduler: Scheduler) finish(intent: Migration, kind: Terminal, reason: String): MigrationOutcomeResult ->
+    let actor = intent.#actor;
+    let key = {actor, intent.#sequence};
+    let value = MigrationOutcome {#kind: kind, #sequence: intent.#sequence, #reason: reason};
+    let completed = scheduler.#completed;
+    let pending = scheduler.#pending;
+    when { Some(current) <- pending.get(actor) } else {
+        _ -> when { true <- completed.get(key) == Some({intent, value}) } else {
+            _ -> reject[MigrationOutcomeResult](SchedulerError.STALE)
+        };
+        MigrationOutcomeResult {#scheduler: scheduler, #value: value}
+    };
+    when { true <- current == intent } else { _ -> reject[MigrationOutcomeResult](SchedulerError.STALE) };
+    when { true <- kind != Terminal.COMMITTED or current.#phase == MigrationPhase.RESUMING } else {
+        _ -> reject[MigrationOutcomeResult](SchedulerError.PHASE)
+    };
+    let _closed = pending.remove(actor);
+    let _recorded = completed.put(key, {intent, value});
+    let next = (scheduler {#pending: pending, #completed: completed}).record(Finished(actor, value));
+    MigrationOutcomeResult {#scheduler: next, #value: value}.
 
-/**
- * Builds a shard-affinity policy with explicit fallback behavior.
- *
- * Input: shard key and fallback tag such as `reject` or `round_robin`.
- * Output: policy descriptor.
- * Transformation: lets the VM choose deterministic shard ownership and record
- * whether fallback was required.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub shard_affinity(shard_key: String, fallback: String): Policy.
+pub (scheduler: Scheduler) commit_migration(migration: Migration): MigrationOutcomeResult ->
+    scheduler.finish(migration, Terminal.COMMITTED, "").
 
-/**
- * Updates tracked load for one node.
- *
- * Input: scheduler receiver, node id, and active connection count.
- * Output: updated scheduler descriptor.
- * Transformation: records load in the VM-owned scheduler table for later
- * least-connections placement.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) update_load(node_id: String, active_connections: Int): Scheduler.
+pub (scheduler: Scheduler) rollback_migration(migration: Migration, reason: String): MigrationOutcomeResult ->
+    scheduler.finish(migration, Terminal.ROLLED_BACK, identifier(reason)).
 
-/**
- * Places one actor using a policy.
- *
- * Input: scheduler receiver, actor id, and policy descriptor.
- * Output: placement transition with the decision and updated scheduler.
- * Transformation: produces a deterministic placement decision and scheduler
- * event inside the VM while preserving immutable source state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) place(actor_id: String, policy: Policy): PlacementResult.
+pub (scheduler: Scheduler) abort_migration(migration: Migration, reason: String): MigrationOutcomeResult ->
+    scheduler.finish(migration, Terminal.ABORTED, identifier(reason)).
 
-/**
- * Declares a route-level placement policy override.
- *
- * Input: scheduler receiver, route id, and policy descriptor.
- * Output: updated scheduler descriptor.
- * Transformation: records one immutable route policy declaration; repeating
- * the same declaration is idempotent and conflicting declarations fail.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) declare_route_policy(route_id: String, policy: Policy): Scheduler.
-
-/**
- * Declares an actor-group policy override inside one route.
- *
- * Input: scheduler receiver, route id, actor-group id, and policy descriptor.
- * Output: updated scheduler descriptor.
- * Transformation: records the most specific placement policy scope without
- * exposing the VM scheduler registry.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) declare_actor_group_policy(route_id: String, actor_group_id: String, policy: Policy): Scheduler.
-
-/**
- * Places an actor with a route policy override.
- *
- * Input: scheduler receiver, actor id, route id, and call-site default policy.
- * Output: placement transition with the decision and updated scheduler.
- * Transformation: uses the declared route policy when present and otherwise
- * applies the supplied default policy.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) place_for_route(actor_id: String, route_id: String, default_policy: Policy): PlacementResult.
-
-/**
- * Places an actor using actor-group, route, then default policy precedence.
- *
- * Input: scheduler receiver, actor id, route id, actor-group id, and default
- * policy.
- * Output: placement transition with the decision and updated scheduler.
- * Transformation: resolves the most specific declared policy deterministically
- * before delegating placement to the VM scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) place_for_actor_group(
-    actor_id: String,
-    route_id: String,
-    actor_group_id: String,
-    default_policy: Policy,
-): PlacementResult.
-
-/**
- * Refreshes scheduler membership from a new node set.
- *
- * Input: scheduler receiver and replacement node descriptors.
- * Output: updated scheduler descriptor.
- * Transformation: removes inactive placement targets and preserves scheduler
- * state that remains valid after membership changes.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) refresh(nodes: List[Node]): Scheduler.
-
-/**
- * Adds a migration intent to a local plan.
- *
- * Input: scheduler receiver, actor id, source node, target node, and
- * statefulness flag.
- * Output: migration transition with the intent and updated scheduler.
- * Transformation: records intent metadata and sequencing. It does not start
- * snapshot, transfer, or actor-resume work.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) request_migration(
-    actor_id: String,
-    from_node_id: String,
-    to_node_id: String,
-    stateful: Bool,
-): MigrationResult.
-
-/**
- * Advances a local migration-plan phase.
- *
- * Input: scheduler receiver, migration descriptor, and phase tag.
- * Output: migration transition with the updated intent and scheduler.
- * Transformation: delegates legal phase ordering to the VM scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) advance_migration(migration: Migration, phase: String): MigrationResult.
-
-/**
- * Commits a local migration plan that has reached the resuming phase.
- *
- * Input: scheduler receiver and current migration descriptor.
- * Output: committed outcome and updated scheduler.
- * Transformation: validates actor and sequence identity, records the terminal
- * outcome, and emits one ordered commit event. This does not move a live actor.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) commit_migration(migration: Migration): MigrationOutcomeResult.
-
-/**
- * Rolls back an in-flight migration with a non-empty reason.
- *
- * Input: scheduler receiver, migration descriptor, and reason.
- * Output: rolled-back outcome and updated scheduler.
- * Transformation: removes the in-flight migration and records a replayable
- * rollback event under VM ownership.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) rollback_migration(migration: Migration, reason: String): MigrationOutcomeResult.
-
-/**
- * Aborts an in-flight migration with a non-empty reason.
- *
- * Input: scheduler receiver, migration descriptor, and reason.
- * Output: aborted outcome and updated scheduler.
- * Transformation: terminates the in-flight migration and records a replayable
- * abort event under VM ownership.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) abort_migration(migration: Migration, reason: String): MigrationOutcomeResult.
-
-/**
- * Reads scheduler events after an event cursor.
- *
- * Input: scheduler receiver and last observed event sequence.
- * Output: ordered event descriptors.
- * Transformation: exposes typed scheduler notifications without leaking the
- * internal event log representation.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (scheduler: Scheduler) events_after(last_event_sequence: Int): List[Event].
-
-/**
- * Returns the updated scheduler from a placement transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: PlacementResult) placement_scheduler(): Scheduler.
-
-/**
- * Returns the placement decision from a placement transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: PlacementResult) placement(): Placement.
-
-/**
- * Returns the actor id recorded by a placement decision.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (placement: Placement) placement_actor_id(): String.
-
-/**
- * Returns the selected node id from a placement decision.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (placement: Placement) placement_node_id(): String.
-
-/**
- * Returns the policy name recorded by a placement decision.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (placement: Placement) placement_policy(): String.
-
-/**
- * Reports whether placement used the policy fallback path.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (placement: Placement) placement_fallback_used(): Bool.
-
-/**
- * Returns the updated scheduler from a migration transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: MigrationResult) migration_scheduler(): Scheduler.
-
-/**
- * Returns the migration value from a migration transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: MigrationResult) migration(): Migration.
-
-/**
- * Returns the actor id tracked by a migration.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_actor_id(): String.
-
-/**
- * Returns the source node id tracked by a migration.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_from_node_id(): String.
-
-/**
- * Returns the target node id tracked by a migration.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_to_node_id(): String.
-
-/**
- * Returns the monotonic migration sequence.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_sequence(): Int.
-
-/**
- * Reports whether a migration carries actor state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_stateful(): Bool.
-
-/**
- * Returns the current migration phase name.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (migration: Migration) migration_phase(): String.
-
-/**
- * Returns the updated scheduler from a terminal migration transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: MigrationOutcomeResult) outcome_scheduler(): Scheduler.
-
-/**
- * Returns the terminal outcome from a migration transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (result: MigrationOutcomeResult) outcome(): MigrationOutcome.
-
-/**
- * Returns `committed`, `rolled_back`, or `aborted`.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: MigrationOutcome) outcome_kind(): String.
-
-/**
- * Returns the migration sequence associated with an outcome.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: MigrationOutcome) outcome_sequence(): Int.
-
-/**
- * Returns the terminal reason, or an empty String for commit.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: MigrationOutcome) outcome_reason(): String.
+after_cursor(events: List[Event], cursor: Int, result: List[Event]): List[Event] ->
+    case events {
+        [event | rest] where event.#sequence > cursor -> after_cursor(rest, cursor, [event | result]);
+        _ -> result
+    }.

@@ -1,14 +1,15 @@
+import frontend.linking.Owner.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.CallTargets.{pattern_constructor}.
 import frontend.typing.Substitutions.{from_result}.
-import frontend.typing.Unification.{merge, tagged_parts}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, owner, substitute, tuple_value}.
+import frontend.typing.Unification.{merge, tagged_parts, variant}.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_name, owner, substitute, tuple_value}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
 /**
- * Only a transparent constructor can name a tagged tuple pattern.
+ * Only a transparent constructor can name a singleton or tagged tuple pattern.
  * Check each parameter against its original position and the declared
  * union arm. Never execute a constructor to discover how to match it.
  */
@@ -63,17 +64,32 @@ pub resolve(context: Context, id: Int, item: ValueType, named: Option[Owner]): O
         origin <- target.module_id;
         doc <- context.sources[origin].doc;
         body <- target.function - 1;
-        Kind.TUPLE <- doc.tree.nodes[body].kind;
         true <- head.result == Some(doc.tree.nodes[body].first - 1);
+        Some(instance) <- from_result(context, origin, head, Map[Int, ValueType](), item);
+        Some(result) <- instance.result;
+        true <- result.owner == item.owner;
+        Some(_) <- merge(context, item, result)
+    } else {
+        _ -> None
+    };
+    // A nullary constructor may return a singleton directly. Its identity
+    // comes from the declaration in the constructor's module, even when
+    // only the constructor is imported. A computed result has no such tag.
+    let node = doc.tree.nodes[body];
+    when { Kind.TUPLE <- node.kind } else {
+        Kind.REF where count == 0 -> when {
+            Some(label) <- owner(context, origin, node.anchor);
+            Some(_) <- atom_name(context, label)
+        } else { _ -> None };
+        variant(context, item, label);
+        _ -> None
+    };
+    when {
         [tag | refs] <- doc.children(body);
         Kind.REF <- doc.tree.nodes[tag].kind;
         Some(label) <- owner(context, origin, doc.tree.nodes[tag].anchor);
         parts <- tagged_parts(context, item, label);
         [_ | fields] <- parts;
-        Some(instance) <- from_result(context, origin, head, Map[Int, ValueType](), item);
-        Some(result) <- instance.result;
-        true <- result.owner == item.owner;
-        Some(_) <- merge(context, item, result);
         true <- forwarded(context, origin, instance.bindings, head.parameters, refs, fields)
     } else {
         _ -> None

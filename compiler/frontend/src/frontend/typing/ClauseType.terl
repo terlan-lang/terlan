@@ -1,6 +1,6 @@
+import frontend.linking.Owner.
 import frontend.syntax.Syntax.{Token}.
-import frontend.syntax.Tag.{Tag}.
-import frontend.typing.ValueTypes.{Owner}.
+import frontend.syntax.Tag.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -22,61 +22,125 @@ pub struct ClauseType {
 pub struct Solution {
     links: Map[Int, ClauseType] = Map[Int, ClauseType](),
     limit: Int,
+    remaining: Int,
+
+    impl {
+        bind(key: Int, value: ClauseType): Option[Solution] ->
+            if {
+                value.variable == Some(key) -> Some(Solution {links, limit, remaining});
+                contains(value.parts, key, 0) -> None;
+                _ ->
+                    let local_links = links;
+                    let _links = local_links.put(key, value);
+                    Some(Solution {limit, remaining, links: local_links})
+            }.
+
+        pub unify(a: ClauseType, b: ClauseType): Option[Solution] ->
+            let left = resolve(a);
+            let right = resolve(b);
+            case {left.variable, right.variable} {
+                {Some(key), _} -> bind(key, right);
+                {_, Some(key)} -> bind(key, left);
+                _ where compatible(left, right) -> unify_all(left.parts, right.parts);
+                _ -> None
+            }.
+
+        pub unify_all(left: List[ClauseType], right: List[ClauseType]): Option[Solution] ->
+            case {left, right} {
+                {[], []} -> Some(Solution {links, limit, remaining});
+                {[a | rest], [b | more]} -> case unify(a, b) {
+                    Some(next) -> next.unify_all(rest, more);
+                    None -> None
+                };
+                _ -> None
+            }.
+
+        pub resolve(item: ClauseType): ClauseType ->
+            case item.variable {
+                Some(id) -> case links.get(id) {
+                    Some(target) -> resolve(target);
+                    None -> item
+                };
+                None -> item
+            }.
+
+        contains(ids: List[ClauseType], key: Int, depth: Int): Bool ->
+            case ids {
+                [] -> false;
+                [item | more] ->
+                    let actual = resolve(item);
+                    depth >= limit or actual.variable == Some(key)
+                        or contains(actual.parts, key, depth + 1)
+                        or contains(more, key, depth)
+            }.
+    }
 }.
 
-pub (solution: Solution) resolve(item: ClauseType): ClauseType ->
-    case item.variable {
-        Some(id) -> case solution.links.get(id) {
-            Some(target) -> solution.resolve(target);
-            None -> item
-        };
-        None -> item
-    }.
+/**
+ * Keep the declaration's substitution immutable. The result and every
+ * input must share one renaming, independent of all other call sites.
+ */
+pub struct Scheme {
+    solution: Solution,
+    inputs: List[ClauseType],
+    result: ClauseType,
 
-(solution: Solution) contains(ids: List[ClauseType], key: Int, depth: Int): Bool ->
-    case ids {
-        [] -> false;
-        [item | more] ->
-            let actual = solution.resolve(item);
-            depth >= solution.limit or actual.variable == Some(key)
-                or solution.contains(actual.parts, key, depth + 1)
-                or solution.contains(more, key, depth)
-    }.
+    impl {
+        pub instantiate(caller: Solution, arguments: List[ClauseType], capacity: Int): Option[{Solution, ClauseType}] ->
+            let call = Instance {solution, remaining: caller.remaining, capacity};
+            when {
+                Some({done, [answer | parameters]}) <- call.copy([result | inputs], 0, []);
+                Some(solved) <- caller.unify_all(parameters, arguments)
+            } else { _ -> None };
+            Some({solved {remaining: done.remaining}, answer}).
+    }
+}.
 
-(solution: Solution) bind(key: Int, value: ClauseType): Option[Solution] ->
-    if {
-        value.variable == Some(key) -> Some(solution);
-        solution.contains(value.parts, key, 0) -> None;
-        _ ->
-            let links = solution.links;
-            let _links = links.put(key, value);
-            Some(solution {links})
-    }.
+struct Instance {
+    solution: Solution,
+    variables: Map[Int, Int] = Map[Int, Int](),
+    remaining: Int,
+    capacity: Int,
+
+    impl {
+        /**
+         * Pattern IDs occupy the arena and nominal slots use negative IDs.
+         * Allocate fresh IDs above the arena, charging every expanded type node
+         * so a chain of tuple-producing calls cannot expand without a bound.
+         */
+        copy(items: List[ClauseType], depth: Int, output: List[ClauseType]): Option[{Instance, List[ClauseType]}] ->
+            case items {
+                [] -> Some({Instance {solution, variables, remaining, capacity}, output});
+                _ where remaining <= 0 or depth >= solution.limit -> None;
+                [item | more] ->
+                    let value = solution.resolve(item);
+                    let next = Instance {solution, variables, capacity, remaining: remaining - 1};
+                    case value.variable {
+                        Some(key) ->
+                            let local = variables;
+                            let id = case local.get(key) {
+                                Some(prior) -> prior;
+                                None ->
+                                    let fresh = capacity + remaining;
+                                    let _bind = local.put(key, fresh);
+                                    fresh
+                            };
+                            let _out = output.push(value {variable: Some(id)});
+                            (next {variables: local}).copy(more, depth, output);
+                        None -> when {
+                            Some({done, parts}) <- next.copy(value.parts, depth + 1, [])
+                        } else { _ -> None };
+                        let _out = output.push(value {parts});
+                        done.copy(more, depth, output)
+                    }
+            }.
+    }
+}.
 
 compatible(left: ClauseType, right: ClauseType): Bool ->
     if {
         left.owner != None or right.owner != None -> left.owner == right.owner;
         left.token.tag == Tag.LC -> right.token.tag == Tag.LC;
-        _ -> left.token.tag.literal_provider() != Provider.ORDINARY
-            and left.token.tag.literal_provider() == right.token.tag.literal_provider()
-    }.
-
-pub (solution: Solution) unify(a: ClauseType, b: ClauseType): Option[Solution] ->
-    let left = solution.resolve(a);
-    let right = solution.resolve(b);
-    case {left.variable, right.variable} {
-        {Some(key), _} -> solution.bind(key, right);
-        {_, Some(key)} -> solution.bind(key, left);
-        _ where compatible(left, right) -> solution.unify_all(left.parts, right.parts);
-        _ -> None
-    }.
-
-pub (solution: Solution) unify_all(left: List[ClauseType], right: List[ClauseType]): Option[Solution] ->
-    case {left, right} {
-        {[], []} -> Some(solution);
-        {[a | rest], [b | more]} -> case solution.unify(a, b) {
-            Some(next) -> next.unify_all(rest, more);
-            None -> None
-        };
-        _ -> None
+        _ -> Tag.literal_provider(left.token.tag) != Provider.ORDINARY
+            and Tag.literal_provider(left.token.tag) == Tag.literal_provider(right.token.tag)
     }.

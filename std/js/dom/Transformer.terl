@@ -15,19 +15,21 @@ import std.js.{Undefined}.
  */
 module std.js.Dom.Transformer.
 
-pub opaque type Transformer[I, O].
+pub opaque type Transformer[I, O] {
+    impl {
+        @compiler.intrinsic
+        pub flush(): Option[std.js.Dom.TransformerFlushCallback[O]].
 
-@compiler.intrinsic
-pub (receiver: Transformer[I, O]) flush(): Option[std.js.Dom.TransformerFlushCallback[O]].
+        @compiler.intrinsic
+        pub readable_type(): Option[Undefined].
 
-@compiler.intrinsic
-pub (receiver: Transformer[I, O]) readable_type(): Option[Undefined].
+        @compiler.intrinsic
+        pub start(): Option[std.js.Dom.TransformerStartCallback[O]].
 
-@compiler.intrinsic
-pub (receiver: Transformer[I, O]) start(): Option[std.js.Dom.TransformerStartCallback[O]].
+        @compiler.intrinsic
+        pub transform(): Option[std.js.Dom.TransformerTransformCallback[I, O]].
 
-@compiler.intrinsic
-pub (receiver: Transformer[I, O]) transform(): Option[std.js.Dom.TransformerTransformCallback[I, O]].
-
-@compiler.intrinsic
-pub (receiver: Transformer[I, O]) writable_type(): Option[Undefined].
+        @compiler.intrinsic
+        pub writable_type(): Option[Undefined].
+    }
+}.

@@ -1,0 +1,250 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Imports.{Dependencies, ImportIndex, link}.
+import frontend.linking.Modules.{Catalog, Failure, Source, index_modules, read}.
+import frontend.linking.Package.{begin_link, link_project}.
+import frontend.linking.{LinkIndex, ProjectFiles}.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.transfer.{Dependents, ModuleIndex}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+
+module frontend.transfer.ModuleIndexTest.
+
+staged(sources: List[Source]): Result[ImportIndex, Failure] ->
+    when {
+        Some(registry) <- ModuleIndex.registry(ModuleIndex.arguments(sources, []))
+    } else { _ -> Err(Failure("", DiagnosticCode.PACKAGE_READ)) };
+    ModuleIndex.decode(sources, registry.frame, (words: List[String]) -> Some(registry.query(words))).
+
+reject_frame(sources: List[Source], data: Bytes): Result[ImportIndex, Failure] ->
+    ModuleIndex.decode(sources, data, (words: List[String]) -> None).
+
+@test
+pub prefix_addresses_match_the_linker_across_scripts_and_providers(): Bool ->
+    when {
+        Ok(first) <- read("A.terl", "module app.core.First. pub type Active.", defaults());
+        Ok(script) <- read("run.terls", "true.", defaults());
+        Ok(second) <- read("B.terl", "module app.core.FirstMore.", defaults());
+        Ok(integer) <- read("Int.terl", "module std.core.Int.", defaults());
+        sources <- [first, script, second, integer];
+        Ok(local) <- index_modules(sources, 0, Catalog());
+        Ok(index) <- staged(sources);
+        imported <- index.catalog;
+        Ok(blank) <- staged([script])
+    } else { _ -> false };
+    local == imported and blank.catalog == Catalog() and imported.modules.size() == 3
+        and imported.providers.size() == 1 and imported.atoms.size() == 1.
+
+@test
+pub module_conflicts_and_singleton_conflicts_keep_source_order(): Bool ->
+    when {
+        Ok(a) <- read("A.terl", "module app.First. pub type HTTPError.", defaults());
+        Ok(b) <- read("B.terl", "module app.Second. pub const Failure = \"http_error\".", defaults());
+        Ok(c) <- read("C.terl", "module app.First. pub type HTTPError.", defaults());
+        Err(module_error) <- staged([a, c, b]);
+        Err(atom_error) <- staged([a, b, c])
+    } else { _ -> false };
+    module_error.issue.code == DiagnosticCode.MODULE_CONFLICT and module_error.path == c.path
+        and atom_error.issue.code == DiagnosticCode.DUPLICATE_ATOM_ALIAS and atom_error.path == b.path
+        and Err(module_error) == index_modules([a, c, b], 0, Catalog())
+        and Err(atom_error) == index_modules([a, b, c], 0, Catalog()).
+
+@test
+pub malformed_or_reordered_indices_never_reach_linking(): Bool ->
+    when {
+        Ok(first) <- read("A.terl", "module app.One.", defaults());
+        Ok(second) <- read("B.terl", "module app.Two.", defaults());
+        sources <- [first, second];
+        Some(registry) <- ModuleIndex.registry(ModuleIndex.arguments(sources, []));
+        frame <- registry.frame;
+        Err(_) <- reject_frame(sources, frame.slice(0, frame.length() - 1));
+        Err(_) <- reject_frame(sources, frame.concat(frame));
+        Err(_) <- reject_frame([second, first], frame);
+        Err(_) <- reject_frame([first], frame);
+        Err(_) <- reject_frame(sources, Bytes.from_list([1, 0, 0, 1, 65, 1]));
+        Err(_) <- reject_frame(sources, Bytes.from_list([2, 0, 0, 0, 65, 0, 0, 0, 65, 2]));
+        Err(issue) <- begin_link(ProjectFiles(sources, 0, None, 2),
+            Some(LinkIndex((items: List[Source]) -> reject_frame(items, Bytes.from_utf8("")),
+                (rows: List[Dependencies]) -> transfer(rows))))
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.PACKAGE_READ and ModuleIndex.registry(["app"]) == None
+        and ModuleIndex.registry([""]) == None.
+
+transfer(rows: List[Dependencies]): Result[Map[Int, List[Int]], Failure] ->
+    Dependents.resolve(rows, (words: List[String]) -> Some(Dependents.encode(words))).
+
+@test
+pub reverse_edges_preserve_cycles_duplicate_imports_and_isolated_roots(): Bool ->
+    when {
+        Ok(a) <- read("A.terl", "import app.B. import app.B.{value}. module app.A. pub run(): Int -> value().", defaults());
+        Ok(b) <- read("B.terl", "import app.A. module app.B. pub value(): Int -> 1.", defaults());
+        Ok(c) <- read("C.terl", "import app.B. module app.C.", defaults());
+        Ok(d) <- read("D.terl", "module app.D.", defaults());
+        project <- ProjectFiles([a, b, c, d], 0, None, 4);
+        Ok(native) <- link_project(project, None);
+        worker <- LinkIndex((sources: List[Source]) -> staged(sources), (rows: List[Dependencies]) -> transfer(rows));
+        Ok(session) <- begin_link(project, Some(worker));
+        Ok(package) <- session.finish()
+    } else { _ -> false };
+    package.incoming.entries() == [{1, [0, 2]}, {0, [1]}]
+        and package.incoming.entries() == native.incoming.entries() and package.outgoing == native.outgoing
+        and package.dependents([0]) == [0, 1, 2] and package.dependents([3]) == [3].
+
+reply(rows: List[Dependencies], data: Bytes): Result[Map[Int, List[Int]], Failure] ->
+    Dependents.resolve(rows, (words: List[String]) -> Some(data)).
+
+@test
+pub reverse_edges_require_the_exact_forward_graph(): Bool ->
+    when {
+        Ok(a) <- read("A.terl", "import app.B. module app.A.", defaults());
+        Ok(b) <- read("B.terl", "module app.B.", defaults());
+        Ok(c) <- read("C.terl", "import app.B. module app.C.", defaults());
+        project <- ProjectFiles([a, b, c], 0, None, 3);
+        Ok(package) <- link_project(project, None);
+        rows <- package.outgoing;
+        data <- Dependents.encode(["0", "1", "", "", "1", ""]);
+        Ok(decoded) <- reply(rows, data);
+        Err(_) <- reply(rows, data.concat(data));
+        Err(_) <- reply(rows, data.slice(0, data.length() - 1));
+        Err(_) <- reply(rows, Bytes.from_list([2, 1, 2, 0, 2]));
+        Err(_) <- reply(rows, Bytes.from_list([3, 0, 2, 0, 2]));
+        Err(_) <- reply(rows, Bytes.from_list([3, 1, 2, 2, 0]));
+        Err(_) <- reply(rows, Bytes.from_list([3, 1, 1, 0]));
+        Err(_) <- reply(rows, Bytes.from_list([3, 1, 3, 0, 2, 2]));
+        worker <- LinkIndex((items: List[Source]) -> staged(items),
+            (outgoing: List[Dependencies]) -> reply(outgoing, Bytes.from_list([3])));
+        Err(issue) <- begin_link(project, Some(worker))
+    } else { _ -> false };
+    data == Bytes.from_list([3, 1, 2, 0, 2]) and decoded == package.incoming
+        and issue.issue.code == DiagnosticCode.PACKAGE_READ
+        and Dependents.encode(["0", "bad", ""]).length() == 0
+        and Dependents.encode(["0", "1"]).length() == 0.
+
+fanout(example: Dependencies, ids: List[Int], rows: List[Dependencies]): List[Dependencies] ->
+    if {
+        ids.length() == 1025 -> [example {unique: ids} | rows];
+        _ ->
+            let _next = ids.push(ids.length() + 1);
+            let _row = rows.push(if { rows.is_empty() -> example {unique: [1]}; _ -> example });
+            fanout(example, ids, rows)
+    }.
+
+@test
+pub a_single_importer_can_span_dependency_pages(): Bool ->
+    when {
+        Ok(source) <- read("Root.terl", "module app.Root.", defaults());
+        Ok(package) <- link_project(ProjectFiles([source], 0, None, 1), None);
+        rows <- fanout(package.outgoing[0], [], []);
+        Ok(result) <- transfer(rows)
+    } else { _ -> false };
+    result.size() == 1025 and result.get(1) == Some([0, 1])
+        and result.get(1023) == Some([0]) and result.get(1025) == Some([0]).
+
+@test
+pub a_late_worker_failure_discards_earlier_pages(): Bool ->
+    when {
+        Ok(source) <- read("Root.terl", "module app.Root.", defaults());
+        Ok(package) <- link_project(ProjectFiles([source], 0, None, 1), None);
+        rows <- fanout(package.outgoing[0], [], []);
+        Err(issue) <- Dependents.resolve(rows, (words: List[String]) -> if {
+            words.length() == 1025 -> Some(Dependents.encode(words));
+            _ -> None
+        })
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.PACKAGE_READ.
+
+@test
+pub module_and_member_lookups_preserve_all_original_sites(): Bool ->
+    when {
+        Ok(a) <- read("A.terl", "module app.A. pub type Yes.", defaults());
+        Ok(b) <- read("B.terl", "module app.B. pub type No.", defaults());
+        Ok(caller) <- read("Caller.terl", "import app.{A as One, B}. import app.A.Yes as Found. "
+            + "import app.B.{No as Absent}. import app.{*}. module demo.Caller. pub type Answer = app.A.Yes.", defaults());
+        sources <- [caller, a, b];
+        Ok(local) <- index_modules(sources, 0, Catalog());
+        Ok(index) <- staged(sources);
+        Ok(reference) <- link(local, caller, false);
+        Ok(actual) <- index.link(caller, false);
+        Ok(missing) <- read("Missing.terl", "import missing.app.A. module demo.Missing.", defaults());
+        Err(problem) <- index.link(missing, false)
+    } else { _ -> false };
+    actual == reference and actual.unique == [1, 2] and actual.links.length() == 7
+        and problem.issue.code == DiagnosticCode.IMPORT_UNRESOLVED
+        and link(local, missing, false) == Err(problem).
+
+bad_lookup(sources: List[Source], frame: Bytes, response: Option[Bytes]): Bool ->
+    when {
+        Ok(index) <- ModuleIndex.decode(sources, frame, (words: List[String]) -> response);
+        Err(problem) <- index.link(sources[0], false)
+    } else { _ -> false };
+    problem.path == sources[0].path and problem.issue.code == DiagnosticCode.PACKAGE_READ.
+
+@test
+pub import_lookups_must_prove_hits_and_misses_in_source_order(): Bool ->
+    when {
+        Ok(caller) <- read("Caller.terl", "import app.A. module demo.Caller.", defaults());
+        Ok(a) <- read("A.terl", "module app.A.", defaults());
+        Ok(b) <- read("B.terl", "module app.B.", defaults());
+        sources <- [caller, a, b];
+        Some(registry) <- ModuleIndex.registry(ModuleIndex.arguments(sources, []));
+        frame <- registry.query([]);
+        hit <- registry.query(["0", "app", "1", "A"]);
+        miss <- registry.query(["0", "app", "1", "Missing"]);
+        sibling <- registry.query(["0", "app", "1", "B"]);
+        Ok(index) <- ModuleIndex.decode(sources, frame, (words: List[String]) -> Some(hit));
+        Ok(row) <- index.link(caller, false)
+    } else { _ -> false };
+    row.unique == [1] and hit != miss and sibling != hit
+        and bad_lookup(sources, frame, None)
+        and bad_lookup(sources, frame, Some(miss))
+        and bad_lookup(sources, frame, Some(sibling))
+        and bad_lookup(sources, frame, Some(hit.concat(hit)))
+        and bad_lookup(sources, frame, Some(hit.slice(0, hit.length() - 1)))
+        and bad_lookup(sources, frame, Some(Bytes.from_list([252, 255, 255])))
+        and registry.query(["1", "app"]).length() == 0
+        and registry.query(["0", ""]).length() == 0
+        and registry.query(["0"]).length() == 0.
+
+@test
+pub a_module_can_own_members_and_also_prefix_another_module(): Bool ->
+    when {
+        Ok(parent) <- read("Parent.terl", "module app.Parent. pub type Token.", defaults());
+        Ok(script) <- read("run.terls", "true.", defaults());
+        Ok(child) <- read("Child.terl", "module app.Parent.Child.", defaults());
+        Ok(caller) <- read("Caller.terl", "import app.Parent.Child. import app.Parent.Token as T. "
+            + "import app.Parent.{Token}. module demo.Caller.", defaults());
+        sources <- [parent, script, child, caller];
+        Ok(local) <- index_modules(sources, 0, Catalog());
+        Ok(index) <- staged(sources);
+        Ok(reference) <- link(local, caller, false);
+        Ok(actual) <- index.link(caller, false);
+        Ok(missing) <- read("Missing.terl", "import app.Parent.Unknown.Child. module demo.Missing.", defaults());
+        Err(issue) <- index.link(missing, false)
+    } else { _ -> false };
+    actual == reference and actual.unique == [2, 0] and actual.links.length() == 3
+        and issue.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and link(local, missing, false) == Err(issue).
+
+@test
+pub a_valid_prefix_cannot_claim_a_different_source_or_hide_its_owner(): Bool ->
+    when {
+        Ok(caller) <- read("Caller.terl", "import app.A. module app.Caller.", defaults());
+        Ok(script) <- read("run.terls", "true.", defaults());
+        Ok(a) <- read("A.terl", "module app.A.", defaults());
+        sources <- [caller, script, a];
+        Some(registry) <- ModuleIndex.registry(ModuleIndex.arguments(sources, []));
+        frame <- registry.frame;
+        hit <- registry.query(["0", "app", "1", "A"]);
+        prefix <- hit.slice(0, hit.length() - 1);
+        Ok(index) <- ModuleIndex.decode(sources, frame, (words: List[String]) -> Some(hit));
+        Ok(row) <- index.link(caller, false);
+        Err(_) <- reject_frame([caller, a, script], frame);
+        Err(_) <- reject_frame([caller, a], frame)
+    } else { _ -> false };
+    row.unique == [2] and hit == prefix.concat(Bytes.from_list([3]))
+        and bad_lookup(sources, frame, Some(prefix.concat(Bytes.from_list([0]))))
+        and bad_lookup(sources, frame, Some(prefix.concat(Bytes.from_list([1]))))
+        and bad_lookup(sources, frame, Some(prefix.concat(Bytes.from_list([2]))))
+        and bad_lookup(sources, frame, Some(prefix.concat(Bytes.from_list([4]))))
+        and bad_lookup(sources, frame, Some(prefix.concat(Bytes.from_list([254, 255, 255, 255, 255, 255, 255, 255, 255])))).

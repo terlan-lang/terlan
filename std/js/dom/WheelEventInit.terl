@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.WheelEventInit.
 
-pub opaque type WheelEventInit.
+pub opaque type WheelEventInit {
+    impl {
+        @compiler.intrinsic
+        pub delta_mode(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: WheelEventInit) delta_mode(): Option[JsNumber].
+        @compiler.intrinsic
+        pub delta_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: WheelEventInit) delta_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub delta_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: WheelEventInit) delta_y(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: WheelEventInit) delta_z(): Option[JsNumber].
+        @compiler.intrinsic
+        pub delta_z(): Option[JsNumber].
+    }
+}.

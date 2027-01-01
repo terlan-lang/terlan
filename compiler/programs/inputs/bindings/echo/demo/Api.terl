@@ -1,0 +1,23 @@
+import std.vm.Bytes.
+
+module demo.Api.
+
+@compiler.native {demo.echo}
+pub echo(n: Int): Int.
+
+@compiler.native {demo.flag}
+pub flag(value: Bool): Bool.
+
+@compiler.native {demo.label}
+pub label(value: String): String.
+
+@compiler.native {demo.weight}
+pub weight(value: Float): Float.
+
+@compiler.native {demo.packet}
+pub packet(value: Bytes): Bytes.
+
+pub main(): Bool ->
+    let bytes = Bytes.from_list([0, 127, 255]);
+    echo(37) == 37 and echo(42) == 42 and flag(true) and not flag(false)
+        and label("Rīga") == "Rīga" and weight(-1.25) == -1.25 and packet(bytes) == bytes.

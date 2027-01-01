@@ -20,7 +20,279 @@ module std.data.Json.
 /**
  * An opaque JSON value.
  */
-pub opaque type Json.
+pub opaque type Json {
+    impl {
+        /**
+         * Renders compact JSON and reports rendering errors.
+         */
+        @compiler.native
+        pub stringify(): Result[String, JsonError].
+
+        /**
+         * Renders a validated JSON value as compact text.
+         */
+        @compiler.native
+        pub to_string(): String.
+
+        /**
+         * Renders JSON with sorted object keys and two spaces per indentation level.
+         */
+        @compiler.native
+        pub stringify_pretty(): Result[String, JsonError].
+
+        /**
+         * Reads a member as Json by default. Use `get[Int]("count")` for a scalar.
+         * A missing key, non-object receiver or wrong value type returns a JsonError.
+         */
+        @pure
+        @compiler.native
+        pub get[T: JsonReadable](key: String): Result[T, JsonError].
+
+        /**
+         * Returns object keys in bytewise sorted order.
+         */
+        @pure
+        @compiler.native
+        pub keys(): Result[List[String], JsonError].
+
+        /**
+         * Returns the number of members in a JSON object without allocating a key list.
+         */
+        @pure
+        @compiler.native
+        pub object_length(): Result[Int, JsonError].
+
+        /**
+         * Return just the array size so a projection never retains a child handle.
+         */
+        @compiler.native
+        array_field_length(key: String): Result[Int, JsonError].
+
+        /**
+         * Returns the length of a JSON array.
+         */
+        @pure
+        @compiler.native
+        pub length(): Result[Int, JsonError].
+
+        /**
+         * Reads an element as Json by default. Use `at[Bool](0)` for a scalar.
+         * A negative or out-of-range index, non-array receiver or wrong value type
+         * returns a JsonError.
+         */
+        @pure
+        @compiler.native
+        pub at[T: JsonReadable](index: Int): Result[T, JsonError].
+
+        /**
+         * Reads a JSON string value.
+         */
+        @pure
+        @compiler.native
+        pub as_string(): Result[String, JsonError].
+
+        /**
+         * Reads a JSON integer that fits in Int.
+         */
+        @pure
+        @compiler.native
+        pub as_int(): Result[Int, JsonError].
+
+        /**
+         * Reads a JSON number as a Float, including integer values.
+         */
+        @pure
+        @compiler.native
+        pub as_float(): Result[Float, JsonError].
+
+        /**
+         * Reads a JSON boolean value.
+         */
+        @pure
+        @compiler.native
+        pub as_bool(): Result[Bool, JsonError].
+
+        /**
+         * Returns whether a JSON value is null.
+         */
+        @pure
+        @compiler.native
+        pub is_null(): Bool.
+
+        /**
+         * Appends an encodable value and returns the updated array.
+         */
+        @compiler.native {std.data.json.array_push}
+        pub push(value: JsonEncodable): Json.
+
+        /**
+         * Appends another array and returns the same array for fluent construction.
+         */
+        @compiler.native {std.data.json.array_extend}
+        pub extend(values: Json): Json.
+
+        /**
+         * Replaces an existing element at a zero-based index. An invalid index or
+         * a non-array receiver fails at the native boundary.
+         */
+        @compiler.native {std.data.json.array_set}
+        pub set(index: Int, value: JsonEncodable): Json.
+
+        /**
+         * Inserts or replaces a member and returns the updated object.
+         */
+        @compiler.native {std.data.json.object_put}
+        pub put(key: String, value: JsonEncodable): Json.
+
+        /**
+         * Removes an existing member. A missing key or a non-object receiver
+         * fails at the native boundary.
+         */
+        @compiler.native {std.data.json.object_remove}
+        pub remove(key: String): Json.
+
+        /**
+         * Reads optional strings in request order, including repeated keys.
+         * Missing or non-string members become None.
+         */
+        pub string_fields(fields: List[String]): Result[List[Option[String]], JsonError] ->
+            case object_length() {
+                Ok(_) -> Ok([optional_string_field(field) | field <- fields]);
+                Err(reason) -> Err(reason)
+            }.
+
+        optional_string_field(field: String): Option[String] ->
+            case get[String](field) {
+                Ok(text) -> Some(text);
+                Err(_) -> None
+            }.
+
+        /**
+         * Project owned scalars and lengths. Validate the receiver even when
+         * all three requested field lists are empty.
+         */
+        pub required_fields(
+            string_fields: List[String],
+            int_fields: List[String],
+            array_fields: List[String],
+        ): Result[RequiredFieldProjection, JsonError] ->
+            when {
+                Ok(_) <- object_length();
+                Ok(strings) <- required[String](string_fields, (key) -> get[String](key), MissingString, "string", None, []);
+                Ok(ints) <- required[Int](int_fields, (key) -> get[Int](key), MissingInteger, "integer", None, []);
+                Ok(array_lengths) <- required[Int](array_fields, (key) -> array_field_length(key), MissingArray, "array", None, [])
+            } else { Err(issue) -> Err(issue) };
+            Ok(RequiredFieldProjection {strings, ints, array_lengths}).
+
+        /**
+         * Project a half-open range. Every error keeps its absolute source index.
+         * Only owned projection values leave this traversal.
+         */
+        project_rows[T](index: Int, stop: Int, project: (Json, Int) -> Result[T, JsonError],
+            rows: List[T]): Result[List[T], JsonError] ->
+            when { true <- index < stop } else { _ -> Ok(rows) };
+            when {
+                Ok(child) <- at[Json](index);
+                Ok(row) <- project(child, index)
+            } else { Err(issue) -> Err(issue) };
+            _ <- rows.push(row);
+            project_rows(index + 1, stop, project, rows).
+
+        all_rows[T](project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
+            when { Ok(count) <- length() } else { Err(issue) -> Err(issue) };
+            project_rows[T](0, count, project, []).
+
+        page[T](start: Int, maximum: Int, project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
+            if {
+                start < 0 -> Err(JsonError(InvalidPage, "JSON projection page start must be non-negative.", 0));
+                maximum < 0 -> Err(JsonError(InvalidPage, "JSON projection page maximum must be positive.", 0));
+                maximum == 0 or maximum > 256 ->
+                    Err(JsonError(InvalidPage, "JSON projection page maximum must be between 1 and 256.", 0));
+                _ ->
+                    when { Ok(count) <- length() } else { Err(issue) -> Err(issue) };
+                    let stop = if { count - start <= maximum -> count; _ -> start + maximum };
+                    project_rows[T](start, stop, project, [])
+            }.
+
+        required_row(index: Int, string_fields: List[String], int_fields: List[String],
+            bool_fields: List[String]): Result[RequiredFieldRow, JsonError] ->
+            when { Ok(_) <- object_length() } else {
+                _ -> Err(JsonError(MissingObject, "JSON array row ${index} is not an object.", index))
+            };
+            when {
+                Ok(strings) <- required[String](string_fields, (key) -> get[String](key), MissingString, "string", Some(index), []);
+                Ok(ints) <- required[Int](int_fields, (key) -> get[Int](key), MissingInteger, "integer", Some(index), []);
+                Ok(bools) <- required[Bool](bool_fields, (key) -> get[Bool](key), MissingBool, "boolean", Some(index), [])
+            } else { Err(issue) -> Err(issue) };
+            Ok(RequiredFieldRow {strings, ints, bools}).
+
+        /**
+         * Return the requested scalar fields or the first malformed row.
+         */
+        pub required_field_rows(
+            string_fields: List[String],
+            int_fields: List[String],
+            bool_fields: List[String],
+        ): Result[List[RequiredFieldRow], JsonError] ->
+            all_rows[RequiredFieldRow]((row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
+
+        /**
+         * Return up to 256 rows beginning at a zero-based array index.
+         */
+        pub required_field_rows_page(
+            start: Int,
+            maximum: Int,
+            string_fields: List[String],
+            int_fields: List[String],
+            bool_fields: List[String],
+        ): Result[List[RequiredFieldRow], JsonError] ->
+            page[RequiredFieldRow](start, maximum, (row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
+
+        optional_row(fields: List[String]): StringFieldRow ->
+            case string_fields(fields) {
+                Ok(values) -> StringFieldRow(true, values);
+                Err(_) -> StringFieldRow(false, fields.map[Option[String]]((_key) -> None))
+            }.
+
+        /**
+         * Keep one row per element. Missing and non-string members become None.
+         */
+        pub string_field_rows(fields: List[String]): Result[List[StringFieldRow], JsonError] ->
+            all_rows[StringFieldRow]((row, _i) -> Ok(row.optional_row(fields))).
+
+        nested_row(parent_fields: List[String], child_array_field: String,
+            child_fields: List[String]): Result[NestedStringFieldRow, JsonError] ->
+            let parent = optional_row(parent_fields);
+            when {
+                true <- parent.object;
+                Ok(child) <- get[Json](child_array_field);
+                Ok(children) <- child.string_field_rows(child_fields)
+            } else { _ -> Ok(NestedStringFieldRow(parent.object, parent.values, false, [])) };
+            Ok(NestedStringFieldRow(true, parent.values, true, children)).
+
+        /**
+         * Distinguish an empty child array from an absent or mistyped member.
+         */
+        pub nested_string_field_rows(
+            parent_fields: List[String],
+            child_array_field: String,
+            child_fields: List[String],
+        ): Result[List[NestedStringFieldRow], JsonError] ->
+            all_rows[NestedStringFieldRow]((row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
+
+        /**
+         * Project at most 256 parent rows and their children in source order.
+         */
+        pub nested_string_field_rows_page(
+            start: Int,
+            maximum: Int,
+            parent_fields: List[String],
+            child_array_field: String,
+            child_fields: List[String],
+        ): Result[List[NestedStringFieldRow], JsonError] ->
+            page[NestedStringFieldRow](start, maximum, (row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
+    }
+}.
 
 /**
  * A JSON subtree or a scalar read as String, Int, Float or Bool.
@@ -211,98 +483,10 @@ pub array(): Json.
 pub object(): Json.
 
 /**
- * Appends an encodable value and returns the updated array.
- */
-@compiler.native {std.data.json.array_push}
-pub (mut json: Json) push(value: JsonEncodable): Json.
-
-/**
- * Appends another array and returns the same array for fluent construction.
- */
-@compiler.native {std.data.json.array_extend}
-pub (mut json: Json) extend(values: Json): Json.
-
-/**
- * Replaces an existing element at a zero-based index. An invalid index or
- * a non-array receiver fails at the native boundary.
- */
-@compiler.native {std.data.json.array_set}
-pub (mut json: Json) set(index: Int, value: JsonEncodable): Json.
-
-/**
- * Inserts or replaces a member and returns the updated object.
- */
-@compiler.native {std.data.json.object_put}
-pub (mut json: Json) put(key: String, value: JsonEncodable): Json.
-
-/**
- * Removes an existing member. A missing key or a non-object receiver
- * fails at the native boundary.
- */
-@compiler.native {std.data.json.object_remove}
-pub (mut json: Json) remove(key: String): Json.
-
-/**
  * Parses text into a JSON value.
  */
 @compiler.native
 pub parse(text: String): Result[Json, JsonError].
-
-/**
- * Renders compact JSON and reports rendering errors.
- */
-@compiler.native
-pub (json: Json) stringify(): Result[String, JsonError].
-
-/**
- * Renders a validated JSON value as compact text.
- */
-@compiler.native
-pub (json: Json) to_string(): String.
-
-/**
- * Renders JSON with sorted object keys and two spaces per indentation level.
- */
-@compiler.native
-pub (json: Json) stringify_pretty(): Result[String, JsonError].
-
-/**
- * Reads a member as Json by default. Use `get[Int]("count")` for a scalar.
- * A missing key, non-object receiver or wrong value type returns a JsonError.
- */
-@pure
-@compiler.native
-pub (json: Json) get[T: JsonReadable](key: String): Result[T, JsonError].
-
-/**
- * Returns object keys in bytewise sorted order.
- */
-@pure
-@compiler.native
-pub (json: Json) keys(): Result[List[String], JsonError].
-
-/**
- * Returns the number of members in a JSON object without allocating a key list.
- */
-@pure
-@compiler.native
-pub (json: Json) object_length(): Result[Int, JsonError].
-
-/**
- * Reads optional strings in request order, including repeated keys.
- * Missing or non-string members become None.
- */
-pub (json: Json) string_fields(fields: List[String]): Result[List[Option[String]], JsonError] ->
-    case json.object_length() {
-        Ok(_) -> Ok([optional_string_field(json, field) | field <- fields]);
-        Err(reason) -> Err(reason)
-    }.
-
-optional_string_field(json: Json, field: String): Option[String] ->
-    case json.get[String](field) {
-        Ok(text) -> Some(text);
-        Err(_) -> None
-    }.
 
 const MissingString = "json.not_string".
 const MissingInteger = "json.not_int".
@@ -312,12 +496,6 @@ const MissingObject = "json.not_object".
 const InvalidPage = "json.invalid_page".
 const DuplicateField = "json.duplicate_field".
 const WidthMismatch = "json.row_width_mismatch".
-
-/**
- * Return just the array size so a projection never retains a child handle.
- */
-@compiler.native
-(json: Json) array_field_length(key: String): Result[Int, JsonError].
 
 /**
  * Stop at the first missing or mistyped field. Preserve request order
@@ -338,131 +516,6 @@ required[T](fields: List[String], read: (String) -> Result[T, JsonError], code: 
                 Err(JsonError {code, message, offset})
         }
     }.
-
-/**
- * Project owned scalars and lengths. Validate the receiver even when
- * all three requested field lists are empty.
- */
-pub (json: Json) required_fields(
-    string_fields: List[String],
-    int_fields: List[String],
-    array_fields: List[String],
-): Result[RequiredFieldProjection, JsonError] ->
-    when {
-        Ok(_) <- json.object_length();
-        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", None, []);
-        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", None, []);
-        Ok(array_lengths) <- required[Int](array_fields, (key) -> json.array_field_length(key), MissingArray, "array", None, [])
-    } else { Err(issue) -> Err(issue) };
-    Ok(RequiredFieldProjection {strings, ints, array_lengths}).
-
-/**
- * Project a half-open range. Every error keeps its absolute source index.
- * Only owned projection values leave this traversal.
- */
-(json: Json) project_rows[T](index: Int, stop: Int, project: (Json, Int) -> Result[T, JsonError],
-    rows: List[T]): Result[List[T], JsonError] ->
-    when { true <- index < stop } else { _ -> Ok(rows) };
-    when {
-        Ok(child) <- json.at[Json](index);
-        Ok(row) <- project(child, index)
-    } else { Err(issue) -> Err(issue) };
-    _ <- rows.push(row);
-    json.project_rows(index + 1, stop, project, rows).
-
-(json: Json) all_rows[T](project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
-    when { Ok(count) <- json.length() } else { Err(issue) -> Err(issue) };
-    json.project_rows[T](0, count, project, []).
-
-(json: Json) page[T](start: Int, maximum: Int, project: (Json, Int) -> Result[T, JsonError]): Result[List[T], JsonError] ->
-    if {
-        start < 0 -> Err(JsonError(InvalidPage, "JSON projection page start must be non-negative.", 0));
-        maximum < 0 -> Err(JsonError(InvalidPage, "JSON projection page maximum must be positive.", 0));
-        maximum == 0 or maximum > 256 ->
-            Err(JsonError(InvalidPage, "JSON projection page maximum must be between 1 and 256.", 0));
-        _ ->
-            when { Ok(count) <- json.length() } else { Err(issue) -> Err(issue) };
-            let stop = if { count - start <= maximum -> count; _ -> start + maximum };
-            json.project_rows[T](start, stop, project, [])
-    }.
-
-(json: Json) required_row(index: Int, string_fields: List[String], int_fields: List[String],
-    bool_fields: List[String]): Result[RequiredFieldRow, JsonError] ->
-    when { Ok(_) <- json.object_length() } else {
-        _ -> Err(JsonError(MissingObject, "JSON array row ${index} is not an object.", index))
-    };
-    when {
-        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", Some(index), []);
-        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", Some(index), []);
-        Ok(bools) <- required[Bool](bool_fields, (key) -> json.get[Bool](key), MissingBool, "boolean", Some(index), [])
-    } else { Err(issue) -> Err(issue) };
-    Ok(RequiredFieldRow {strings, ints, bools}).
-
-/**
- * Return the requested scalar fields or the first malformed row.
- */
-pub (json: Json) required_field_rows(
-    string_fields: List[String],
-    int_fields: List[String],
-    bool_fields: List[String],
-): Result[List[RequiredFieldRow], JsonError] ->
-    json.all_rows[RequiredFieldRow]((row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
-
-/**
- * Return up to 256 rows beginning at a zero-based array index.
- */
-pub (json: Json) required_field_rows_page(
-    start: Int,
-    maximum: Int,
-    string_fields: List[String],
-    int_fields: List[String],
-    bool_fields: List[String],
-): Result[List[RequiredFieldRow], JsonError] ->
-    json.page[RequiredFieldRow](start, maximum, (row, i) -> row.required_row(i, string_fields, int_fields, bool_fields)).
-
-(json: Json) optional_row(fields: List[String]): StringFieldRow ->
-    case json.string_fields(fields) {
-        Ok(values) -> StringFieldRow(true, values);
-        Err(_) -> StringFieldRow(false, fields.map[Option[String]]((_key) -> None))
-    }.
-
-/**
- * Keep one row per element. Missing and non-string members become None.
- */
-pub (json: Json) string_field_rows(fields: List[String]): Result[List[StringFieldRow], JsonError] ->
-    json.all_rows[StringFieldRow]((row, _i) -> Ok(row.optional_row(fields))).
-
-(json: Json) nested_row(parent_fields: List[String], child_array_field: String,
-    child_fields: List[String]): Result[NestedStringFieldRow, JsonError] ->
-    let parent = json.optional_row(parent_fields);
-    when {
-        true <- parent.object;
-        Ok(child) <- json.get[Json](child_array_field);
-        Ok(children) <- child.string_field_rows(child_fields)
-    } else { _ -> Ok(NestedStringFieldRow(parent.object, parent.values, false, [])) };
-    Ok(NestedStringFieldRow(true, parent.values, true, children)).
-
-/**
- * Distinguish an empty child array from an absent or mistyped member.
- */
-pub (json: Json) nested_string_field_rows(
-    parent_fields: List[String],
-    child_array_field: String,
-    child_fields: List[String],
-): Result[List[NestedStringFieldRow], JsonError] ->
-    json.all_rows[NestedStringFieldRow]((row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
-
-/**
- * Project at most 256 parent rows and their children in source order.
- */
-pub (json: Json) nested_string_field_rows_page(
-    start: Int,
-    maximum: Int,
-    parent_fields: List[String],
-    child_array_field: String,
-    child_fields: List[String],
-): Result[List[NestedStringFieldRow], JsonError] ->
-    json.page[NestedStringFieldRow](start, maximum, (row, _i) -> row.nested_row(parent_fields, child_array_field, child_fields)).
 
 duplicate(fields: List[String], seen: Set[String]): Option[String] ->
     case fields {
@@ -497,57 +550,6 @@ pub string_object_rows(fields: List[String], rows: List[List[String]]): Result[J
         Some(name) -> Err(JsonError(DuplicateField, "JSON object-row field `${name}` is duplicated.", 0));
         None -> object_rows(fields, rows, [])
     }.
-
-/**
- * Returns the length of a JSON array.
- */
-@pure
-@compiler.native
-pub (json: Json) length(): Result[Int, JsonError].
-
-/**
- * Reads an element as Json by default. Use `at[Bool](0)` for a scalar.
- * A negative or out-of-range index, non-array receiver or wrong value type
- * returns a JsonError.
- */
-@pure
-@compiler.native
-pub (json: Json) at[T: JsonReadable](index: Int): Result[T, JsonError].
-
-/**
- * Reads a JSON string value.
- */
-@pure
-@compiler.native
-pub (json: Json) as_string(): Result[String, JsonError].
-
-/**
- * Reads a JSON integer that fits in Int.
- */
-@pure
-@compiler.native
-pub (json: Json) as_int(): Result[Int, JsonError].
-
-/**
- * Reads a JSON number as a Float, including integer values.
- */
-@pure
-@compiler.native
-pub (json: Json) as_float(): Result[Float, JsonError].
-
-/**
- * Reads a JSON boolean value.
- */
-@pure
-@compiler.native
-pub (json: Json) as_bool(): Result[Bool, JsonError].
-
-/**
- * Returns whether a JSON value is null.
- */
-@pure
-@compiler.native
-pub (json: Json) is_null(): Bool.
 
 @pure
 json_hex_digit(value: Int): String ->
@@ -590,6 +592,14 @@ pub quote_string(value: String): String ->
  */
 struct Document {
     root: JsonNode,
+
+    impl {
+        render(pretty: Bool): Option[String] ->
+            case Rendering(entry_fuel(), entry_bytes(), pretty = pretty).render(root) {
+                Ok(rendered) -> Some(rendered.text());
+                Err(_) -> None
+            }.
+    }
 }.
 
 const ParseFailure = "json.parse".
@@ -604,12 +614,6 @@ image_parse(text: String): Option[Result[Document, JsonError]] ->
     case parsed.value {
         Some(node) -> Some(Ok(image_cell(node)));
         None -> Some(Err(JsonError(ParseFailure, "Invalid JSON text.", parsed.offset)))
-    }.
-
-(document: Document) render(pretty: Bool): Option[String] ->
-    case Rendering(entry_fuel(), entry_bytes(), pretty = pretty).render(document.root) {
-        Ok(rendered) -> Some(rendered.text());
-        Err(_) -> None
     }.
 
 image_to_string(document: Document): Option[String] -> document.render(false).
@@ -795,7 +799,7 @@ image_set(document: Document, index: Int, value: Operand): Option[{Document, Jso
         _ -> None
     }.
 
-(document: Document) change(key: String, value: Option[JsonNode]): Option[{Document, JsonNode}] ->
+image_change(document: Document, key: String, value: Option[JsonNode]): Option[{Document, JsonNode}] ->
     when {
         JsonObject(fields) <- document.root;
         Ok(node) <- ObjectFields.change(fields, key, value, entry_fuel(), entry_bytes() div slot_bytes()).result
@@ -804,7 +808,7 @@ image_set(document: Document, index: Int, value: Operand): Option[{Document, Jso
 
 image_put(document: Document, key: String, value: Operand): Option[{Document, JsonNode}] ->
     when { Some(node) <- snapshot(value) } else { _ -> None };
-    document.change(key, Some(node)).
+    image_change(document, key, Some(node)).
 
 image_remove(document: Document, key: String): Option[{Document, JsonNode}] ->
-    document.change(key, None).
+    image_change(document, key, None).

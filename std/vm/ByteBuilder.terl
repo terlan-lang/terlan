@@ -1,0 +1,44 @@
+import std.collections.List.
+import std.vm.Bytes.
+
+/**
+ * Append immutable byte chunks in order. The most recent run comes
+ * first. Combining runs of equal height keeps at most one run per
+ * height and copies each input at most once per merge level.
+ */
+module std.vm.ByteBuilder.
+
+pub struct ByteBuilder {
+    #runs: List[{Int, Bytes}] = [],
+    #size: Int = 0,
+
+    impl {
+        pub length(): Int -> #size.
+
+        pub append(chunk: Bytes): ByteBuilder ->
+            let size = chunk.length();
+            if {
+                size == 0 -> ByteBuilder {#runs: #runs, #size: #size};
+                _ -> ByteBuilder {#runs: merge(#runs, 0, chunk), #size: #size + size}
+            }.
+
+        pub finish(): Bytes ->
+            case #runs {
+                [] -> Bytes.from_list([]);
+                [{_, latest} | more] -> join(more, latest)
+            }.
+    }
+}.
+
+merge(runs: List[{Int, Bytes}], height: Int, bytes: Bytes): List[{Int, Bytes}] ->
+    case runs {
+        [{level, earlier} | more] where level == height ->
+            merge(more, height + 1, earlier.concat(bytes));
+        _ -> [{height, bytes} | runs]
+    }.
+
+join(runs: List[{Int, Bytes}], tail: Bytes): Bytes ->
+    case runs {
+        [] -> tail;
+        [{_, earlier} | more] -> join(more, earlier.concat(tail))
+    }.

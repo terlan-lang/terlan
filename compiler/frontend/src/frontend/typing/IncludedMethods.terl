@@ -1,0 +1,158 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{Layout, declaration}.
+import frontend.linking.Modules.{Failure, Source, with_declarations}.
+import frontend.parsing.MethodScope.{MethodScope, effects, propagate}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node, Token}.
+import frontend.syntax.Tag.
+import frontend.typing.ValueTypes.{layout_field}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Only a linked layout knows which names an included type contributes.
+ * Resolve those names in the author's arena, then use the same projections
+ * and writeback analysis as methods on directly declared fields.
+ */
+module frontend.typing.IncludedMethods.
+
+struct Projection {
+    reads: Set[Int] = Set[Int](),
+    labels: Set[Int] = Set[Int](),
+    shorthand: Set[Int] = Set[Int](),
+}.
+
+/**
+ * A record label is never a read. A shorthand entry needs both the
+ * unchanged label and a new expression for the value.
+ */
+inspect(source: Source, layout: Layout, at: Int, method: Int, plan: Projection): Result[Projection, Failure] ->
+    let doc = source.doc;
+    let header = doc.tree.nodes[method];
+    when { true <- at >= header.first } else { _ -> Ok(plan) };
+    let node = doc.tree.nodes[at];
+    if {
+        // Stop at the method name, before its synthetic storage parameter.
+        node.kind == Kind.BINDING and node.anchor.start == header.anchor.start ->
+            when {
+                Some(slot) <- layout_field(layout, doc.text, node.anchor);
+                false <- slot.field.private
+            } else { _ -> Ok(plan) };
+            Err(source.failure(at, DiagnosticCode.FIELD_SHADOW));
+        node.kind == Kind.PAIR or node.kind == Kind.PATTERN_FIELD or node.kind == Kind.FIELD ->
+            let labels = plan.labels;
+            let shorthand = plan.shorthand;
+            let _key = if {
+                node.kind == Kind.PAIR and node.first == at - 1 -> shorthand.add(node.first);
+                _ -> labels.add(node.first)
+            };
+            inspect(source, layout, at - 1, method, plan {labels, shorthand});
+        // An inferred lambda parameter is a PARAM leaf without a BINDING child.
+        node.kind == Kind.BINDING or node.kind == Kind.REF or (node.kind == Kind.PARAM and node.first == at) ->
+            when {
+                true <- Tag.local_name(node.anchor.tag);
+                false <- plan.labels.contains(at);
+                Some(slot) <- layout_field(layout, doc.text, node.anchor);
+                false <- slot.field.private;
+                false <- slot.path.is_empty()
+            } else { _ -> inspect(source, layout, at - 1, method, plan) };
+            when { true <- node.kind == Kind.REF } else {
+                _ -> Err(source.failure(at, DiagnosticCode.FIELD_SHADOW))
+            };
+            let reads = plan.reads;
+            let _read = reads.add(at);
+            inspect(source, layout, at - 1, method, plan {reads});
+        _ -> inspect(source, layout, at - 1, method, plan)
+    }.
+
+/** Copy only affected roots. Every first-child offset refers to the
+ * beginning of the replacement subtree, including a shorthand label. */
+copy(source: Source, plan: Projection, first: Int, at: Int, end: Int, offsets: List[Int],
+    nodes: List[Node], relocated: Map[Int, Int]): Result[{List[Node], Map[Int, Int]}, Failure] ->
+    when { true <- at <= end } else { _ -> Ok({nodes, relocated}) };
+    let node = source.doc.tree.nodes[at];
+    let read = plan.reads.contains(at);
+    let label = read and plan.shorthand.contains(at);
+    let extra = if { label -> 3; read -> 2; _ -> 1 };
+    when { true <- nodes.length() + extra <= source.doc.tree.limits.nodes } else {
+        _ -> Err(source.failure(at, DiagnosticCode.LIMIT_NODES))
+    };
+    let _begin = offsets.push(nodes.length());
+    let start = offsets[node.first - first];
+    let _name = if { label -> nodes.push(node {first: start}); _ -> Unit };
+    let base = nodes.length();
+    let _subject = if {
+        read -> nodes.push(Node(Kind.REF, base, node.start, node.stop, Token(Tag.IMPL, node.start, node.stop, 0)));
+        _ -> Unit
+    };
+    let _index = relocated.put(at, nodes.length());
+    let _value = nodes.push(if {
+        read -> node {kind: Kind.SELECT, first: base};
+        _ -> node {first: start}
+    });
+    copy(source, plan, first, at + 1, end, offsets, nodes, relocated).
+
+struct Methods {
+    doc: Document,
+    relocated: Map[Int, Int] = Map[Int, Int](),
+
+    impl {
+        pub project(source: Source, layout: Layout, roots: List[Int]): Result[Methods, Failure] ->
+            when { [root | more] <- roots } else { _ -> Ok(Methods(doc, relocated)) };
+            let tree = doc.tree;
+            let first = tree.nodes[root].first;
+            let id = declaration(doc, root);
+            when {
+                Ok(plan) <- inspect(source, layout, id - 1, id, Projection())
+            } else { Err(issue) };
+            when { false <- plan.reads.is_empty() } else {
+                _ -> project(source, layout, more)
+            };
+            when {
+                Ok({nodes, moved}) <- copy(source, plan, first, first, root, [], tree.nodes, relocated)
+            } else { Err(issue) };
+            let redirects = tree.redirects;
+            let body = if { tree.nodes[root].kind == Kind.EXPORTED -> root - 1; _ -> root };
+            let _redirect = redirects.put(body, nodes.length() - 1 - (root - body));
+            let original = doc;
+            Methods(original {tree: tree {nodes, redirects}}, moved).project(source, layout, more).
+    }
+}.
+
+address(moved: Map[Int, Int], id: Int): Int ->
+    case moved.get(id) { Some(next) -> next; None -> id }.
+
+writers(doc: Document, roots: List[Int], moved: Map[Int, Int], scope: MethodScope): MethodScope ->
+    case roots {
+        [] -> scope;
+        [root | more] ->
+            let id = address(moved, declaration(doc, root));
+            writers(doc, more, moved, effects(doc.tree.nodes, id, scope))
+    }.
+
+/**
+ * The hidden receiver stores the declaring type token. Its byte offset
+ * distinguishes a local method from an unrelated extension or overload.
+ */
+pub expand(source: Source, owner: Int, layout: Layout): Result[Source, Failure] ->
+    let doc = source.doc;
+    let nodes = doc.tree.nodes;
+    let name = nodes[nodes[owner].first].anchor;
+    let roots = [root | root <- doc.roots(), id <- [declaration(doc, root)], nodes[id].kind == Kind.FUNCTION,
+        first <- [nodes[id].first], nodes[first].anchor.tag == Tag.IMPL,
+        nodes[first + 1].anchor.start == name.start];
+    when {
+        Ok(methods) <- Methods(doc).project(source, layout, roots)
+    } else { Err(issue) };
+    when { false <- methods.relocated.is_empty() } else { _ -> Ok(source) };
+    let scope = MethodScope(name, [], Map[Int, Tag]());
+    let linked = methods.doc;
+    let tree = linked.tree;
+    let graph = writers(linked, roots, methods.relocated, scope);
+    let updates = propagate(graph, graph.writers, tree.updates);
+    let next = with_declarations(source, linked {tree: tree {updates}});
+    let analysis = next.analysis;
+    let pure = [address(methods.relocated, id) | id <- analysis.pure];
+    Ok(next {analysis: analysis {pure}}).

@@ -1,0 +1,12 @@
+import std.core.Option.
+import std.vm.Bytes.
+
+/**
+ * Reads application stdin through the owning runtime. Keep the terminator
+ * so a blank line differs from EOF. At most two extra bytes distinguish
+ * an exact fit with CRLF from an oversized line. None signals an I/O error.
+ */
+module std.io.ConsoleInput.
+
+@compiler.intrinsic
+pub read(max_bytes: Int): Option[Bytes].

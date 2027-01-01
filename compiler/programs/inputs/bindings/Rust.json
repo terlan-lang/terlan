@@ -1,0 +1,20 @@
+{
+  "crate_version": "1.0.0",
+  "root": 0,
+  "index": {
+    "0": {"id":0,"name":"demo","visibility":"public","inner":{"module":{"items":[1,5,7,8,9]}}},
+    "1": {"id":1,"name":"Counter","visibility":"public","inner":{"struct":{"generics":{"params":[],"where_predicates":[]},"impls":[2]}}},
+    "2": {"id":2,"name":null,"visibility":"public","inner":{"impl":{"trait":null,"generics":{"params":[],"where_predicates":[]},"items":[3,4]}}},
+    "3": {"id":3,"name":"create","visibility":"public","inner":{"function":{"sig":{"inputs":[],"output":{"resolved_path":{"id":10,"path":"Result","args":{"angle_bracketed":{"args":[{"type":{"generic":"Self"}},{"type":{"primitive":"u8"}}],"constraints":[]}}}},"is_c_variadic":false},"generics":{"params":[],"where_predicates":[]},"header":{"is_unsafe":false,"is_async":false,"abi":"Rust"}}}},
+    "4": {"id":4,"name":"find","visibility":"public","inner":{"function":{"sig":{"inputs":[["self",{"borrowed_ref":{"is_mutable":true,"type":{"generic":"Self"}}}],["data",{"borrowed_ref":{"is_mutable":false,"type":{"slice":{"primitive":"u8"}}}}]],"output":{"resolved_path":{"id":11,"path":"Option","args":{"angle_bracketed":{"args":[{"type":{"primitive":"usize"}}],"constraints":[]}}}},"is_c_variadic":false},"generics":{"params":[],"where_predicates":[]},"header":{"is_unsafe":false,"is_async":false,"abi":"Rust"}}}},
+    "5": {"id":5,"name":null,"visibility":"public","inner":{"use":{"id":6,"name":"pair","is_glob":false}}},
+    "6": {"id":6,"name":"internal","visibility":"public","inner":{"function":{"sig":{"inputs":[["left",{"primitive":"u8"}]],"output":{"primitive":"u8"},"is_c_variadic":false},"generics":{"params":[],"where_predicates":[]},"header":{"is_unsafe":false,"is_async":false,"abi":"Rust"}}}},
+    "7": {"id":7,"name":"unchecked","visibility":"public","inner":{"function":{"sig":{"inputs":[],"output":{"primitive":"u8"},"is_c_variadic":false},"generics":{"params":[],"where_predicates":[]},"header":{"is_unsafe":true,"is_async":false,"abi":"Rust"}}}},
+    "8": {"id":8,"name":"borrow","visibility":"public","inner":{"function":{"sig":{"inputs":[],"output":{"borrowed_ref":{"is_mutable":false,"type":{"resolved_path":{"id":1,"path":"Counter","args":{"angle_bracketed":{"args":[],"constraints":[]}}}}}},"is_c_variadic":false},"generics":{"params":[],"where_predicates":[]},"header":{"is_unsafe":false,"is_async":false,"abi":"Rust"}}}},
+    "9": {"id":9,"name":"private","visibility":"crate","inner":{"function":{}}}
+  },
+  "paths": {
+    "10": {"crate_id":1,"path":["core","result","Result"]},
+    "11": {"crate_id":1,"path":["core","option","Option"]}
+  }
+}

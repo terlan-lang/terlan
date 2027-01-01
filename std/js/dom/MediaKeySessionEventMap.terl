@@ -12,10 +12,12 @@
  */
 module std.js.Dom.MediaKeySessionEventMap.
 
-pub opaque type MediaKeySessionEventMap.
+pub opaque type MediaKeySessionEventMap {
+    impl {
+        @compiler.intrinsic
+        pub keystatuseschange(): std.js.Dom.Event.
 
-@compiler.intrinsic
-pub (receiver: MediaKeySessionEventMap) keystatuseschange(): std.js.Dom.Event.
-
-@compiler.intrinsic
-pub (receiver: MediaKeySessionEventMap) message(): std.js.Dom.MediaKeyMessageEvent.
+        @compiler.intrinsic
+        pub message(): std.js.Dom.MediaKeyMessageEvent.
+    }
+}.

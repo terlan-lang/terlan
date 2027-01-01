@@ -16,15 +16,17 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.NavigatorContentUtils.
 
-pub opaque type NavigatorContentUtils.
-
-/**
- * Available only in secure contexts.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/registerProtocolHandler)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorContentUtils) register_protocol_handler(scheme: JsString, url: URL | JsString): Unit.
+pub opaque type NavigatorContentUtils {
+    impl {
+        /**
+         * Available only in secure contexts.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/registerProtocolHandler)
+         */
+        @compiler.intrinsic
+        pub register_protocol_handler(scheme: JsString, url: URL | JsString): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

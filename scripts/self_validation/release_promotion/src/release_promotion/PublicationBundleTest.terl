@@ -19,9 +19,12 @@ artifact(path: String, contents: String): Json ->
 plan(contents: String): Json ->
     Json.object()
         .put("schema", Json.string("terlan.publication-plan"))
-        .put("version", Json.string("0.0.10"))
+        .put("version", Json.string("0.0.11"))
         .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
-        .put("candidate_seal", Json.string("sha256:fixture"))
+        .put("candidate_seal", Json.string("sha256:" + Hash.sha256("fixture")))
+        .put("candidate_plan_sha256", Json.string("sha256:" + Hash.sha256(
+            candidate_plan("0.0.11", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        )))
         .put("artifacts", Json.array().push(artifact("dist/archive.tar.gz", contents))).
 
 candidate_plan(version: String, revision: String): String ->
@@ -29,11 +32,8 @@ candidate_plan(version: String, revision: String): String ->
 
 @test
 pub publication_is_complete_immutable_and_content_addressed(): Bool ->
-    when {
-        Ok(root) <- Directory.create_temporary("terlan-publication-bundle-test-")
-    } else {
-        _ -> false
-    };
+    let root = ".bundle-test";
+    when { Ok(_) <- Directory.create_new(root) } else { _ -> false };
     let output = root + "/target/publication-bundle";
     let contents = "archive";
     when {
@@ -43,11 +43,24 @@ pub publication_is_complete_immutable_and_content_addressed(): Bool ->
         Ok(Unit) <-
             File.write_text(
                 root + "/target/quality/release-candidate-plan.json",
-                candidate_plan("0.0.10", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                candidate_plan("0.0.11", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             )
     } else {
         _ -> false
     };
+    let pending = output + ".building";
+    when {
+        Ok(_) <- Directory.create_new(pending);
+        false <- PublicationBundle.seal_plan(root, plan(contents), output);
+        true <- File.exists(pending);
+        Ok(_) <- Directory.remove_all(pending)
+    } else { _ -> false };
+    let stale = plan(contents).put("candidate_plan_sha256", Json.string("sha256:" + Hash.sha256("stale")));
+    when {
+        false <- PublicationBundle.seal_plan(root, stale, output);
+        false <- File.exists(output);
+        false <- File.exists(pending)
+    } else { _ -> false };
     let first = PublicationBundle.seal_plan(root, plan(contents), output);
     let files = Directory.files_recursive(output);
     let manifest = File.read_text(output + "/bundle.sha256");
@@ -74,20 +87,17 @@ pub publication_is_complete_immutable_and_content_addressed(): Bool ->
 
 @test
 pub malformed_or_drifting_artifacts_never_publish_output(): Bool ->
-    when {
-        Ok(root) <- Directory.create_temporary("terlan-publication-bundle-invalid-")
-    } else {
-        _ -> false
-    };
+    let root = ".bundle-invalid";
+    when { Ok(_) <- Directory.create_new(root) } else { _ -> false };
     let output = root + "/target/publication-bundle";
     when {
         Ok(Unit) <- Directory.create_all(root + "/dist");
         Ok(Unit) <- Directory.create_all(root + "/target/quality");
-        Ok(Unit) <- File.write_text(root + "/dist/archive.tar.gz", "changed");
+        Ok(Unit) <- File.write_text(root + "/dist/archive.tar.gz", "changed!");
         Ok(Unit) <-
             File.write_text(
                 root + "/target/quality/release-candidate-plan.json",
-                candidate_plan("0.0.10", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                candidate_plan("0.0.11", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             )
     } else {
         _ -> false
@@ -99,11 +109,8 @@ pub malformed_or_drifting_artifacts_never_publish_output(): Bool ->
 
 @test
 pub candidate_plan_identity_is_required(): Bool ->
-    when {
-        Ok(root) <- Directory.create_temporary("terlan-publication-bundle-candidate-")
-    } else {
-        _ -> false
-    };
+    let root = ".bundle-candidate";
+    when { Ok(_) <- Directory.create_new(root) } else { _ -> false };
     let output = root + "/target/publication-bundle";
     when {
         Ok(Unit) <- Directory.create_all(root + "/dist");
@@ -117,7 +124,10 @@ pub candidate_plan_identity_is_required(): Bool ->
     } else {
         _ -> false
     };
-    let rejected = not PublicationBundle.seal_plan(root, plan("archive"), output);
+    let mismatch = plan("archive").put("candidate_plan_sha256", Json.string(
+        "sha256:" + Hash.sha256(candidate_plan("0.0.11", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")),
+    ));
+    let rejected = not PublicationBundle.seal_plan(root, mismatch, output);
     let absent = not File.exists(output + "/candidate-plan.json");
     let cleaned = Directory.remove_all(root) == Ok(Unit);
     rejected and absent and cleaned.
@@ -135,7 +145,7 @@ pub candidate_fixture_contains_its_plan_identity(): Bool ->
     created
         and (case plan_source {
             Ok(source) ->
-                source.contains("\"version\":\"0.0.7\"")
+                source.contains("\"version\":\"0.0.11\"")
                     and source.contains("\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"");
             _ -> false
         })

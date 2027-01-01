@@ -763,7 +763,7 @@ pub(super) fn lower_selected_application(
         &candidate_to_native,
         candidates,
         &suspending,
-        &mut call_profiles,
+        &call_profiles,
         &call_profile_gaps,
     )?;
     let contracts = CallContracts::new(&call_profiles, dynamic_call_profiles.all());

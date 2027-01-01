@@ -1,7 +1,8 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.parsing.Cursor.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.Tag.
+import std.core.Option.{Some}.
 
 /**
  * Declarations, type arguments and patterns all consume the same token cursor.
@@ -25,28 +26,7 @@ pub upper(tag: Tag): Bool ->
     }.
 
 pub name(tag: Tag): Bool ->
-    case tag {
-        Tag.NAME -> true;
-        Tag.MUT -> true;
-        Tag.EXISTS -> true;
-        Tag.CAST -> true;
-        Tag.OPAQUE -> true;
-        Tag.SHAPE -> true;
-        Tag.HTML -> true;
-        Tag.SQL -> true;
-        Tag.FROM -> true;
-        Tag.TEMPLATE -> true;
-        Tag.INCLUDES -> true;
-        Tag.ANNOTATION -> true;
-        Tag.TARGET -> true;
-        Tag.MACHINE -> true;
-        Tag.STATIC -> true;
-        Tag.BIG -> true;
-        Tag.LITTLE -> true;
-        Tag.STD -> true;
-        Tag.BINARY_NS -> true;
-        _ -> upper(tag)
-    }.
+    Tag.local_name(tag) or upper(tag).
 
 pub literal(tag: Tag): Bool ->
     case tag {
@@ -108,26 +88,30 @@ pub variant_fields(p: Cursor, depth: Int): Cursor ->
     };
     body.emit(Kind.VARIANT_FIELDS, p, p.current).
 
-arguments(p: Cursor, depth: Int): Cursor ->
-    let left = type_expr(p, depth);
+arguments(p: Cursor, depth: Int, implementation: Bool): Cursor ->
+    let binding = implementation and upper(p.current.tag) and p.next_tag() == Tag.IMPLIES;
+    let left = if {
+        binding -> evidence(p.leaf(Kind.TYPE_NAME), depth + 1).emit(Kind.GENERIC, p, p.current);
+        _ -> type_expr(p, depth)
+    };
     let parsed = if {
-        left.at(Tag.ADD) -> type_expr(left.advance(), depth).emit(Kind.TYPE_SUM, p, left.current);
+        not binding and left.at(Tag.ADD) -> type_expr(left.advance(), depth).emit(Kind.TYPE_SUM, p, left.current);
         _ -> left
     };
     let argument = parsed.emit(Kind.TYPE_ARGUMENT, p, p.current);
     if {
-        argument.at(Tag.COMMA) -> arguments(argument.advance(), depth);
+        argument.at(Tag.COMMA) -> arguments(argument.advance(), depth, implementation);
         _ -> argument.expect(Tag.RB, DiagnosticCode.TYPE_CLOSE)
     }.
 
-pub type_args(p: Cursor, depth: Int): Cursor ->
+pub type_args(p: Cursor, depth: Int, implementation: Bool = false): Cursor ->
     if {
         p.at(Tag.LB) and p.next_tag() == Tag.RB -> p.advance().reject(DiagnosticCode.TYPE_ARGUMENT).advance();
-        p.at(Tag.LB) -> arguments(p.advance(), depth + 1);
+        p.at(Tag.LB) -> arguments(p.advance(), depth + 1, implementation);
         _ -> p
     }.
 
-primary(p: Cursor, depth: Int): Cursor ->
+primary(p: Cursor, depth: Int, implementation: Bool = false): Cursor ->
     let tag = p.current.tag;
     if {
         tag == Tag.END -> p.reject(DiagnosticCode.TYPE_EXPECTED);
@@ -138,12 +122,12 @@ primary(p: Cursor, depth: Int): Cursor ->
             let start = if { tag == Tag.STD -> p {dispatch: true}; _ -> p };
             let base = path_tail(start.leaf(Kind.TYPE_NAME));
             if {
-                base.at(Tag.LB) -> type_args(base, depth).emit(Kind.TYPE_APPLY, p, p.current);
+                base.at(Tag.LB) -> type_args(base, depth, implementation).emit(Kind.TYPE_APPLY, p, p.current);
                 _ -> base
             };
         tag == Tag.WILD or literal(tag) -> p.leaf(Kind.TYPE_NAME);
         tag == Tag.LP or tag == Tag.LB or tag == Tag.LC ->
-            let group = type_members(p.advance(), tag.closing(), depth + 1, false);
+            let group = type_members(p.advance(), Tag.closing(tag), depth + 1, false);
             finish_group(p, group, depth);
         _ -> p.reject(DiagnosticCode.TYPE_EXPECTED)
     }.
@@ -184,10 +168,23 @@ pub return_type(p: Cursor, depth: Int): Cursor ->
         _ -> type_expr(p, depth)
     }.
 
+/**
+ * Each union arm and parent occupies one arena subtree. A qualified
+ * name has several leaves even when it takes no type arguments.
+ */
+operand(start: Cursor, end: Cursor): Cursor ->
+    if {
+        end.nodes.length() > start.nodes.length() + 1
+            and end.nodes[end.nodes.length() - 1].kind == Kind.TYPE_NAME ->
+            end.emit(Kind.TYPE_APPLY, start, start.current);
+        _ -> end
+    }.
+
 union_tail(p: Cursor, start: Cursor, depth: Int): Cursor ->
     if {
         p.at(Tag.BAR) ->
-            let right = primary(p.advance(), depth);
+            let next = operand(start, p).advance();
+            let right = operand(next, primary(next, depth));
             union_tail(right.emit(Kind.TYPE_UNION, start, p.current), start, depth);
         _ -> p
     }.
@@ -202,6 +199,16 @@ existential(p: Cursor, depth: Int): Cursor ->
                 name.at(Tag.DOT) -> type_expr(name.advance(), depth + 1);
                 _ -> name.reject(DiagnosticCode.TYPE_EXISTENTIAL)
             }
+    }.
+
+/**
+ * Parent records and contracts require a named type. In particular a
+ * declaration body cannot stand in for a missing parent after includes.
+ */
+pub reference(p: Cursor, depth: Int, implementation: Bool = false): Cursor ->
+    if {
+        name(p.current.tag) -> operand(p, primary(p.enter(depth), depth, implementation));
+        _ -> p.reject(DiagnosticCode.TYPE_EXPECTED)
     }.
 
 pub type_expr(p: Cursor, depth: Int): Cursor ->
@@ -241,11 +248,11 @@ bounds(p: Cursor, depth: Int): Cursor ->
 
 evidence_fields(p: Cursor, depth: Int): Cursor ->
     if {
-        not name(p.current.tag) or upper(p.current.tag) or p.next_tag() != Tag.COLON ->
+        not Tag.local_name(p.current.tag) or p.next_tag() != Tag.COLON ->
             p.reject(DiagnosticCode.GENERIC_EVIDENCE);
         _ ->
-            let start = p.leaf(Kind.BINDING).advance();
-            let field = type_expr(start, depth).emit(Kind.FIELD, p, p.current);
+            let member = annotation(p.leaf(Kind.BINDING), Kind.FIELD, depth);
+            let field = member.emit(Kind.FIELD, p, p.current);
             if {
                 field.at(Tag.COMMA) -> evidence_fields(field.advance(), depth);
                 _ -> field.expect(Tag.RC, DiagnosticCode.GENERIC_EVIDENCE)
@@ -256,13 +263,13 @@ evidence(p: Cursor, depth: Int): Cursor ->
     let start = p.advance();
     let result = if {
         start.at(Tag.LC) -> evidence_fields(start.advance(), depth);
-        name(start.current.tag) and not upper(start.current.tag) and start.advance().tight_dot()
+        Tag.local_name(start.current.tag) and start.advance().tight_dot()
             and name(start.advance().next_tag()) -> type_args(path(start), depth);
         _ -> start.reject(DiagnosticCode.GENERIC_EVIDENCE)
     };
     result.emit(Kind.CONSTRAINT, p, p.current).
 
-generic_members(p: Cursor, depth: Int, callable: Bool): Cursor ->
+generic_members(p: Cursor, depth: Int, allow_bounds: Bool): Cursor ->
     let base = if { p.at(Tag.CONST) -> p.advance(); _ -> variance(p) };
     let param = if { upper(base.current.tag) -> base.leaf(Kind.TYPE_NAME); _ -> base.reject(DiagnosticCode.GENERIC_PARAMETER) };
     let bound = if {
@@ -280,18 +287,18 @@ generic_members(p: Cursor, depth: Int, callable: Bool): Cursor ->
             };
             if {
                 not constrained.at(Tag.COLON) -> constrained;
-                callable -> bounds(constrained, depth + 1);
+                allow_bounds -> bounds(constrained, depth + 1);
                 _ -> bounds(constrained.reject(DiagnosticCode.GENERIC_BOUND), depth + 1)
             }
     };
     let node = bound.emit(Kind.GENERIC, p, p.current);
     if {
-        node.at(Tag.COMMA) -> generic_members(node.advance(), depth, callable);
+        node.at(Tag.COMMA) -> generic_members(node.advance(), depth, allow_bounds);
         _ -> node.expect(Tag.RB, DiagnosticCode.GENERIC_CLOSE)
     }.
 
-pub generics(p: Cursor, depth: Int, callable: Bool): Cursor ->
-    if { p.at(Tag.LB) -> generic_members(p.advance(), depth, callable); _ -> p }.
+pub generics(p: Cursor, depth: Int, allow_bounds: Bool): Cursor ->
+    if { p.at(Tag.LB) -> generic_members(p.advance(), depth, allow_bounds); _ -> p }.
 
 pattern_members(p: Cursor, start: Cursor, close: Tag, depth: Int, kind: Kind): Cursor ->
     if {
@@ -305,6 +312,7 @@ pattern_members(p: Cursor, start: Cursor, close: Tag, depth: Int, kind: Kind): C
                 field ->
                     let value = key.leaf(Kind.BINDING).advance();
                     pattern(value, depth).emit(Kind.PATTERN_FIELD, p, key.current);
+                private and kind == Kind.RECORD_PATTERN and shadows_field(key) -> key.reject(DiagnosticCode.FIELD_SHADOW).advance();
                 private and kind == Kind.RECORD_PATTERN -> key.advance().emit(Kind.BINDING, p, key.current);
                 _ -> pattern(p, depth)
             };
@@ -366,6 +374,14 @@ pub negative_literal(p: Cursor): Cursor ->
     let number = p.advance();
     number.advance().emit(Kind.NEGATIVE_LITERAL, p, number.current).
 
+variant_pattern(start: Cursor, member: Cursor, depth: Int): Cursor ->
+    let group = member.advance();
+    pattern_members(group.advance(), group, Tag.RP, depth + 1, Kind.PATTERN_GROUP)
+        .emit(Kind.VARIANT, start, member.current).
+
+pub shadows_field(p: Cursor): Bool ->
+    not p.members.is_empty() and p.members.get(p.current.symbol) == Some(Tag.NAME).
+
 pattern_head(p: Cursor, depth: Int): Cursor ->
     let tag = p.current.tag;
     if {
@@ -375,16 +391,20 @@ pattern_head(p: Cursor, depth: Int): Cursor ->
         literal(tag) -> p.leaf(Kind.PATTERN_LITERAL);
         negative_number(p) -> negative_literal(p);
         tag == Tag.LB or tag == Tag.LC or tag == Tag.LP ->
-            pattern_members(p.advance(), p, tag.closing(), depth + 1, Kind.PATTERN_GROUP);
+            pattern_members(p.advance(), p, Tag.closing(tag), depth + 1, Kind.PATTERN_GROUP);
         name(tag) and p.next_tag() == Tag.LC ->
             pattern_members(p.advance().advance(), p, Tag.RC, depth + 1, Kind.RECORD_PATTERN);
-        name(tag) and p.next_tag() == Tag.LP ->
-            let group = p.advance();
-            pattern_members(group.advance(), group, Tag.RP, depth + 1, Kind.PATTERN_GROUP)
-                .emit(Kind.VARIANT, p, p.current);
+        name(tag) and p.next_tag() == Tag.LP -> variant_pattern(p, p, depth);
         upper(tag) and p.next_tag() == Tag.DOT and p.advance().tight_dot() ->
-            path(p).emit(Kind.ENUM_PATTERN, p, p.current);
+            let qualifier = p.leaf(Kind.TYPE_NAME);
+            let member = qualifier.advance();
+            if {
+                upper(member.current.tag) and member.next_tag() == Tag.LP -> variant_pattern(p, member, depth);
+                _ -> path_tail(qualifier).emit(Kind.ENUM_PATTERN, p, p.current)
+            };
         upper(tag) -> p.leaf(Kind.VARIANT);
+        name(tag) and shadows_field(p) ->
+            p.reject(DiagnosticCode.FIELD_SHADOW).advance();
         name(tag) -> p.leaf(Kind.BINDING);
         _ -> p.reject(DiagnosticCode.PATTERN_EXPECTED)
     }.

@@ -15,10 +15,12 @@ import std.js.{Array}.
  */
 module std.js.Dom.IIRFilterOptions.
 
-pub opaque type IIRFilterOptions.
+pub opaque type IIRFilterOptions {
+    impl {
+        @compiler.intrinsic
+        pub feedback(): Array[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: IIRFilterOptions) feedback(): Array[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: IIRFilterOptions) feedforward(): Array[JsNumber].
+        @compiler.intrinsic
+        pub feedforward(): Array[JsNumber].
+    }
+}.

@@ -16,22 +16,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ComputedEffectTiming.
 
-pub opaque type ComputedEffectTiming.
+pub opaque type ComputedEffectTiming {
+    impl {
+        @compiler.intrinsic
+        pub active_duration(): Option[CSSNumberish].
 
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) active_duration(): Option[CSSNumberish].
+        @compiler.intrinsic
+        pub current_iteration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) current_iteration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub end_time(): Option[CSSNumberish].
 
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) end_time(): Option[CSSNumberish].
+        @compiler.intrinsic
+        pub local_time(): Option[CSSNumberish].
 
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) local_time(): Option[CSSNumberish].
+        @compiler.intrinsic
+        pub progress(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) progress(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ComputedEffectTiming) start_time(): Option[CSSNumberish].
+        @compiler.intrinsic
+        pub start_time(): Option[CSSNumberish].
+    }
+}.

@@ -19,28 +19,30 @@ module std.js.Dom.PerformanceServerTiming.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming)
  */
-pub opaque type PerformanceServerTiming.
+pub opaque type PerformanceServerTiming {
+    impl {
+        /**
+         * The **`description`** read-only property returns a string value of the server-specified metric description, or an empty string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/description)
+         */
+        @compiler.intrinsic
+        pub description(): JsString.
 
-/**
- * The **`description`** read-only property returns a string value of the server-specified metric description, or an empty string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/description)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceServerTiming) description(): JsString.
+        /**
+         * The **`duration`** read-only property returns a double that contains the server-specified metric duration, or the value `0.0`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/duration)
+         */
+        @compiler.intrinsic
+        pub duration(): std.js.Dom.DOMHighResTimeStamp.
 
-/**
- * The **`duration`** read-only property returns a double that contains the server-specified metric duration, or the value `0.0`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/duration)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceServerTiming) duration(): std.js.Dom.DOMHighResTimeStamp.
-
-/**
- * The **`name`** read-only property returns a string value of the server-specified metric name.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/name)
- */
-@compiler.intrinsic
-pub (receiver: PerformanceServerTiming) name(): JsString.
+        /**
+         * The **`name`** read-only property returns a string value of the server-specified metric name.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PerformanceServerTiming/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
+    }
+}.

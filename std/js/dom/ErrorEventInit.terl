@@ -16,16 +16,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.ErrorEventInit.
 
-pub opaque type ErrorEventInit.
+pub opaque type ErrorEventInit {
+    impl {
+        @compiler.intrinsic
+        pub colno(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ErrorEventInit) colno(): Option[JsNumber].
+        @compiler.intrinsic
+        pub filename(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ErrorEventInit) filename(): Option[JsString].
+        @compiler.intrinsic
+        pub lineno(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ErrorEventInit) lineno(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ErrorEventInit) message(): Option[JsString].
+        @compiler.intrinsic
+        pub message(): Option[JsString].
+    }
+}.

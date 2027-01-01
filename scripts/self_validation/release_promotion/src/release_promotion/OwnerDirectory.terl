@@ -3,8 +3,7 @@ import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.data.Json.
-import std.io.Directory.
-import std.io.Directory.{NotFound}.
+import std.io.{Directory, File}.
 
 /**
  * Recoverable publication of a bounded, flat evidence directory under flock.
@@ -97,7 +96,7 @@ matches(root: String, path: String, destination: String, expected: Json): Bool -
  */
 missing(root: String, path: String): Bool ->
     case Directory.tree_usage(OwnerStorage.child(root, path)) {
-        Err(reason) -> reason.code == NotFound;
+        Err(reason) -> reason.code == File.NotFound;
         Ok(_usage) -> false
     }.
 

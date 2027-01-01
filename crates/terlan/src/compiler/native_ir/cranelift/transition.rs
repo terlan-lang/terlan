@@ -33,12 +33,9 @@ pub(super) fn transition_status(operation: NativeTransitionOperation) -> i32 {
         NativeTransitionOperation::Unlink => status::UNLINK,
         NativeTransitionOperation::Monitor => status::MONITOR,
         NativeTransitionOperation::Demonitor => status::DEMONITOR,
-        NativeTransitionOperation::Resource => status::RESOURCE,
-        NativeTransitionOperation::ResourceRelease => status::RESOURCE_RELEASE,
         NativeTransitionOperation::Cancellation => status::CANCELLATION,
         NativeTransitionOperation::Failure => status::FAILURE,
         NativeTransitionOperation::FailureTyped => status::FAILURE_TYPED,
-        NativeTransitionOperation::Scheduling => status::SCHEDULING,
         NativeTransitionOperation::Capability => status::CAPABILITY,
         NativeTransitionOperation::Supervision => status::SUPERVISION,
     }
@@ -63,13 +60,10 @@ pub(super) fn transition_flags(
     let unlinked = status_flag(builder, call_status, status::UNLINK);
     let monitored = status_flag(builder, call_status, status::MONITOR);
     let demonitored = status_flag(builder, call_status, status::DEMONITOR);
-    let resource = status_flag(builder, call_status, status::RESOURCE);
-    let resource_released = status_flag(builder, call_status, status::RESOURCE_RELEASE);
     let cancelled = status_flag(builder, call_status, status::CANCELLATION);
     let failed = status_flag(builder, call_status, status::FAILURE);
     let failed_typed = status_flag(builder, call_status, status::FAILURE_TYPED);
     let failed = builder.ins().bor(failed, failed_typed);
-    let scheduled = status_flag(builder, call_status, status::SCHEDULING);
     let capability = status_flag(builder, call_status, status::CAPABILITY);
     let supervision = status_flag(builder, call_status, status::SUPERVISION);
     let capability = builder.ins().bor(capability, supervision);
@@ -84,25 +78,17 @@ pub(super) fn transition_flags(
     let received_or_spawned = builder.ins().bor(any_received, spawned);
     let received_spawned_or_identified = builder.ins().bor(received_or_spawned, identified);
     let relationship_removed = builder.ins().bor(unlinked, demonitored);
-    let removed = builder.ins().bor(relationship_removed, resource_released);
-    let monitored_or_resource = builder.ins().bor(monitored, resource);
-    let monitored_or_resource = builder.ins().bor(monitored_or_resource, removed);
-    let injected_input = builder
-        .ins()
-        .bor(received_spawned_or_identified, monitored_or_resource);
+    let observed = builder.ins().bor(monitored, relationship_removed);
+    let injected_input = builder.ins().bor(received_spawned_or_identified, observed);
     let terminal = builder.ins().bor(cancelled, failed);
-    let terminal_or_scheduled = builder.ins().bor(terminal, scheduled);
-    let effect_or_terminal = builder.ins().bor(effect_transition, terminal_or_scheduled);
+    let effect_or_terminal = builder.ins().bor(effect_transition, terminal);
     let transitioned = builder.ins().bor(effect_or_terminal, injected_input);
     let transitioned = builder.ins().bor(transitioned, capability);
     let spawned_or_timed = builder.ins().bor(spawned, timed);
     let linked_or_monitored = builder.ins().bor(linked, monitored);
-    let linked_or_monitored = builder.ins().bor(linked_or_monitored, removed);
-    let resource_or_terminal = builder.ins().bor(resource, terminal_or_scheduled);
-    let relationship_or_resource = builder.ins().bor(linked_or_monitored, resource_or_terminal);
-    let one_argument = builder
-        .ins()
-        .bor(spawned_or_timed, relationship_or_resource);
+    let relationship = builder.ins().bor(linked_or_monitored, relationship_removed);
+    let control = builder.ins().bor(relationship, terminal);
+    let one_argument = builder.ins().bor(spawned_or_timed, control);
     TransitionFlags {
         sent,
         typed_sent,

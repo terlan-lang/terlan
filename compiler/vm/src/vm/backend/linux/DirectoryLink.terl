@@ -42,7 +42,7 @@ pub request(out: Assembler): Assembler ->
     let bad_link = {-153, 5};
     let release = {-153, 6};
     let call = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> call };
+    when { false <- out.defined(entry) } else { call };
     let path = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
     // O_PATH | O_DIRECTORY | O_CLOEXEC. No target contents are opened.
     let open = PathBuffer.invoke(path.emit([0xbe, 0, 0, 41, 0, 0x31, 0xd2, 0xb8, 2, 0, 0, 0]));

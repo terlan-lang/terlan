@@ -1,13 +1,13 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Executable.{from_input, replay}.
+import frontend.fixtures.Executable.{Images, compare, from_text, input_images, replay}.
 import frontend.fixtures.Library.{Library, effects, from_seed, mailboxes}.
 import frontend.linking.Modules.{Failure}.
+import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{Some}.
+import std.core.Option.{Option, Some}.
 import std.core.Result.{Ok, Result}.
 import std.test.Fixture.{Stage, run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
-import vm.executable.Program.
 
 module frontend.backend.TransferTest.
 
@@ -37,10 +37,33 @@ pub native_channels_accept_nested_generic_mail(): Bool ->
         emits(library, channel("post({true, 42}) == {true, 42}."))).
 
 @test
-pub native_channels_accept_boolean_mail_without_integer_imports(): Bool ->
-    verify(boolean_mailboxes(), (input) ->
+pub native_mailbox_bounds_apply_to_every_sender(): Bool ->
+    verify(mailboxes(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        emits(library, channel("post(true)."))).
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        let send = "let open = p.set_capacity(1); _ <- p.send(Message.wrap[Int](1)); ";
+        emits(library, head + send + "open and not p.try_send(Message.wrap[Int](2), 9) and Process.receive[Int]().unwrap() == 1.")).
+
+@test
+pub native_aliases_share_admission_and_revoke_by_identity(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let reply = Process.alias[Int](); ";
+        emits(library, head + "let n = Message.wrap[Int](3); reply.send(n) and reply.revoke() and not reply.send(n).")).
+
+@test
+pub native_boolean_mail_does_not_import_integers_or_effect_plans(): Bool ->
+    verify(boolean_mailboxes(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok({_, package}) <- library.session.link("app/Main.terl", channel("post(true)."));
+            [] <- [source.path | source <- package.sources, source.path.ends_with("/core/Effect.terl")
+                or source.path.ends_with("/core/Int.terl")];
+            Ok(program) <- lower_package(package, Mode.RUN);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            Some(result) <- replay(program)
+        } else { _ -> false };
+        data.length() > 0 and result.passed_test()).
 
 @test
 pub native_effects_link_the_failure_and_cancellation_branches(): Bool ->
@@ -48,6 +71,25 @@ pub native_effects_link_the_failure_and_cancellation_branches(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.core.Effect. module app.Main. pub main(): Int -> ";
         emits(library, head + "Effect.fail[{Int, Bool}, Int]({9, false}).run().")).
+
+entropy_program(): String ->
+    let head = "import std.crypto.Entropy. import std.vm.Bytes. import std.core.Option. module app.Main. ";
+    let read = "pub main(): Bool -> let size = 32; let bytes = Entropy.bytes(size); ";
+    head + read + "bytes.length() == size and Entropy.try_bytes(0).is_none().".
+
+entropy_library(): Stage[Result[Library, Failure]] ->
+    from_seed(entropy_program(), "entropy").
+
+@test
+pub native_entropy_accepts_a_local_count_and_replays_both_outcomes(): Bool ->
+    verify(entropy_library(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(entropy_program());
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            Some(done) <- replay(program)
+        } else { _ -> false };
+        data.length() > 0 and done.passed_test()).
 
 actor_program(): String ->
     let head = "import std.core.Unit. import std.vm.{Message, Process}. module app.Main. ";
@@ -72,30 +114,62 @@ pub native_actor_dispatch_links_timers_and_selective_receive(): Bool ->
         } else { _ -> false };
         data.length() > 0 and done.passed_test()).
 
-dispatch(input: Result[Program, Failure]): Bool ->
+native_dispatch(input: Option[Images]): Bool ->
     when {
-        Ok(program) <- input;
-        Some(done) <- replay(program)
+        Some(images) <- input;
+        Some(done) <- compare(images.program, images.copy)
     } else { _ -> false };
-    done.passed_test().
+    done.passed_test() and images.matching_hosts().
 
-cancel_program(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/inputs/actors/Cancellation.terl", "actor_cancel").
+fork_program(): Stage[Option[Images]] ->
+    let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
+    let capture = "let parent = Process.current[Bool](); let limit = 42; let check = (v: Int) -> v == limit; ";
+    let child = "let peer = Process.fork[Int](() -> parent.send(Message.wrap(check(Process.receive[Int]().unwrap())))); ";
+    let reply = "_ <- peer.send(Message.wrap(42)); Process.receive[Bool]().unwrap().";
+    from_text("app/Main.terl", head + capture + child + reply, "actor_fork", hosts = true).
+
+@test
+pub fork_with_a_nested_capture_and_distinct_mailboxes_replays_identically(): Bool ->
+    verify(fork_program(), (input) -> native_dispatch(input)).
+
+cancel_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/actors/Cancellation.terl", "actor_cancel", hosts = true).
+
+request_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/actors/Requests.terl", "actor_requests", hosts = true).
+
+@test
+pub request_identity_and_nested_closures_reach_native_dispatch(): Bool ->
+    verify(request_program(), (input) -> native_dispatch(input)).
 
 @test
 pub cancelled_peer_drops_its_timer_and_delivers_one_monitor_result(): Bool ->
-    verify(cancel_program(), (input) -> dispatch(input)).
+    verify(cancel_program(), (input) -> native_dispatch(input)).
 
-recovery_program(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/inputs/actors/Recovery.terl", "actor_recovery").
+recovery_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/actors/Recovery.terl", "actor_recovery", hosts = true).
 
 @test
 pub restarted_peer_owns_a_new_address_and_stops_cleanly(): Bool ->
-    verify(recovery_program(), (input) -> dispatch(input)).
+    verify(recovery_program(), (input) -> native_dispatch(input)).
 
-owner_program(): Stage[Result[Program, Failure]] ->
-    from_input("../programs/inputs/actors/Owner.terl", "actor_owner").
+owner_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/actors/Owner.terl", "actor_owner", hosts = true).
 
 @test
 pub owner_exit_retires_its_supervised_children(): Bool ->
-    verify(owner_program(), (input) -> dispatch(input)).
+    verify(owner_program(), (input) -> native_dispatch(input)).
+
+task_program(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/actors/Tasks.terl", "actor_tasks", hosts = true).
+
+@test
+pub task_callbacks_suspend_and_share_their_result_in_native_dispatch(): Bool ->
+    verify(task_program(), (input) -> native_dispatch(input)).
+
+scheduled_program(): Stage[Option[Images]] ->
+    input_images("../programs/tests/actors/Scheduling.terl", "actor_scheduling", hosts = true).
+
+@test
+pub scheduled_tasks_and_cancelled_actors_replay_with_identical_charges(): Bool ->
+    verify(scheduled_program(), (input) -> native_dispatch(input)).

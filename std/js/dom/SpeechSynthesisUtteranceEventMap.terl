@@ -14,25 +14,27 @@ import std.js.Dom.{SpeechSynthesisEvent}.
  */
 module std.js.Dom.SpeechSynthesisUtteranceEventMap.
 
-pub opaque type SpeechSynthesisUtteranceEventMap.
+pub opaque type SpeechSynthesisUtteranceEventMap {
+    impl {
+        @compiler.intrinsic
+        pub boundary(): SpeechSynthesisEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) boundary(): SpeechSynthesisEvent.
+        @compiler.intrinsic
+        pub end(): SpeechSynthesisEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) end(): SpeechSynthesisEvent.
+        @compiler.intrinsic
+        pub error(): std.js.Dom.SpeechSynthesisErrorEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) error(): std.js.Dom.SpeechSynthesisErrorEvent.
+        @compiler.intrinsic
+        pub mark(): SpeechSynthesisEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) mark(): SpeechSynthesisEvent.
+        @compiler.intrinsic
+        pub pause(): SpeechSynthesisEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) pause(): SpeechSynthesisEvent.
+        @compiler.intrinsic
+        pub resume(): SpeechSynthesisEvent.
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) resume(): SpeechSynthesisEvent.
-
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisUtteranceEventMap) start(): SpeechSynthesisEvent.
+        @compiler.intrinsic
+        pub start(): SpeechSynthesisEvent.
+    }
+}.

@@ -1,0 +1,46 @@
+import std.core.Result.{Err, Ok}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, Supervisor}.
+import std.vm.{Bytes, Message, Process, Supervisor}.
+
+/**
+ * Each launch consumes the previous engine's journal. The harness also
+ * checks the exact file after each generation and retries damaged input.
+ */
+module store.InteropTest.
+
+advance(): Bool ->
+    let count = case Supervisor.restore() {
+        Err(_) -> 0;
+        Ok(previous) ->
+            when {
+                [event] <- previous.events;
+                true <- previous.sequence == 4_294_967_295 + previous.generation and previous.state == Bytes.from_list([previous.generation]);
+                true <- event.sequence == 4_294_967_296 + previous.generation and event.payload == Bytes.from_list([255])
+            } else { _ -> -1 };
+            previous.generation
+    };
+    when {
+        true <- count >= 0;
+        Ok(_) <- Supervisor.checkpoint(4_294_967_296 + count, Bytes.from_list([count + 1]));
+        Ok(_) <- Supervisor.append_event(4_294_967_297 + count, Bytes.from_list([255]))
+    } else { _ -> false };
+    true.
+
+pub spawn_763(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    _ <- parent.send(Message.wrap[Bool](advance()));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+@test
+pub advance_shared_journal(): Bool ->
+    let policy = Supervisor(65_536, OneForOne, 2, 1_000);
+    let entry = Process.entry[Process[Bool]](763);
+    let spec = ChildSpec(252, entry, Permanent, 0, 0, 0, 0);
+    when {
+        Ok(child) <- policy.start_persistent_child(spec, Recovery("journal", "Stock", 1, entry))
+    } else { _ -> false };
+    _ <- child.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let result = Process.receive[Bool]().unwrap();
+    _ <- policy.stop_child(spec);
+    result.

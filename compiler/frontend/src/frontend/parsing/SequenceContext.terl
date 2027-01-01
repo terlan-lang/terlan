@@ -4,4 +4,5 @@ pub type SequenceContext: Int =
     EXPRESSION = 1 // Only a binding can consume a following semicolon.
     | BLOCK = 2    // The entire body belongs to this scope.
     | BRANCH = 3   // Stop before the next conditional arm.
-    | CONSTRUCTOR = 4. // Stop before the next overload signature.
+    | CONSTRUCTOR = 4 // Stop before the next overload signature.
+    | SCRIPT = 5. // A top-level name can introduce a binding without let.

@@ -103,11 +103,53 @@ data, interrupted transfers, invalid encodings, and mismatched chunk identities.
 Incomplete or malformed replies close the VM's helper connection so leftover
 bytes cannot become another call's reply.
 
-For compatibility, the VM streams legacy `ok_bytes` and `result_ok_bytes`
-replies directly through a bounded base64 decoder. This exception does not
-increase the control-frame limit or buffer an entire encoded binary line.
-Helpers receiving large arguments must be regenerated with the current binding
-generator; older helpers understand only single-frame requests.
+The self-hosted runtime requires chunking in both directions above the
+physical limit, including for `ok_bytes` and `result_ok_bytes` replies. Regenerate
+helpers that expect one oversized line. In `vm.runtime.NativeFrames` the
+logical message budget is `(16 MiB * 4 div 3) + 1 MiB`, including base64,
+headers and other arguments. A persistent worker can reserve up to 32 MiB on
+the wire for a reply because chunks add a second base64 layer. Ordinary child
+capture and channels retain their 16 MiB limit.
+
+A closed atom union can also serve as the element type of an input
+list. For example, `List[Atoms[demo.Api.Side:left,right]]` retains the
+declaring type and the complete set of labels in declaration order.
+The request uses `la:` followed by the comma-separated base64 labels
+in argument order. An empty list is `la:`. Check every element before
+sending a request. Reject undeclared labels and plain strings even
+when the spelling matches a label. This encoding is specific to input
+lists of atoms. It excludes nested lists, results and mixed choices.
+
+## Self-hosted grants
+
+Use `--allow-native <catalog> <absolute-helper>` for each trusted package.
+The helper is a host executable with the host's privileges. Review both the
+catalog and the executable. A general process grant does not authorize a
+native call. A saved VM image carries typed imports and needs new grants at
+launch. For a native executable, supply the matching `--native-runtime`
+source tree and grants at link time, then the grants again at launch. See
+the [compiler examples](../../README.md) for both launch forms.
+
+Each catalog begins with `terlan.native.v1` and a package namespace. An
+`error` row permits a specific worker error code. Every operation row pairs
+an ownership policy with the exact signature produced by
+`vm.executable.NativeImport.signature`. For example,
+
+```text
+terlan.native.v1 pytorch
+error checkpoint_load_failed
+own pytorch.Tensor round method pytorch.cxx_migration.tensor.round value pytorch.Tensor.Tensor pytorch.Tensor.Tensor
+release pytorch.Tensor dispose method pytorch.tensor.dispose value Unit pytorch.Tensor.Tensor
+```
+
+The fields after the policy are the declaring module, member, call form
+(`method` or `function`), operation, reply form (`value` or `result`), output
+type and ordered input types. Include the receiver first for a method.
+Preserve qualified handle names and the emitted enum and choice encodings.
+Use `own` for owned resources, `release` for an infallible unary disposer
+returning `Unit`, and `value` for non-resource outputs. Releasing a handle
+invalidates its aliases. Multiple names for one operation must agree on
+the wire signature and ownership policy.
 
 ## Dispatcher Families
 

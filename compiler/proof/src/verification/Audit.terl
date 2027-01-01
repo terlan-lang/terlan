@@ -37,8 +37,7 @@ struct Routes {
 }.
 
 plain(item: Instruction): Bool ->
-    item.binary == None and item.intrinsic == None and item.unit == None
-        and item.dispatch == None and item.arms.is_empty() and item.clauses.is_empty().
+    item.binary == None and item.metadata == None.
 
 unary(item: Instruction): Bool ->
     item.op == Op.CONSTRUCT and plain(item) and item.constant == None

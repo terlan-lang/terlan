@@ -1,10 +1,11 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.ExecutionLimits.{slot_bytes}.
 import std.vm.{References, Storage}.
-import vm.runtime.ListRoot.
-import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, EntryHandle, FloatValue, IntValue, JsonHandle, MonitorHandle, ProcessHandle, TaskHandle, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.ManagedList.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, EntryHandle, FloatValue, IntValue, JsonHandle, ListValue, MapValue, MonitorHandle, NativeHandle, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TaskHandle, TupleValue, VariantValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 /**
@@ -15,13 +16,13 @@ module vm.runtime.Ownership.
 
 pub payload_items(item: RuntimeValue, limit: Int): List[RuntimeValue] ->
     case item {
-        VariantValue(_, payload) -> payload.fields;
-        RecordValue(_, payload) -> payload.fields;
-        StructuralValue(payload) -> payload.fields;
-        TupleValue(payload) -> payload.fields;
-        ListValue(root) -> root.snapshot();
-        MapValue(data) -> data.order(limit).snapshot();
-        SetValue(data) -> data.order(limit).snapshot();
+        VariantValue(_, payload) -> payload;
+        RecordValue(_, payload) -> payload;
+        StructuralValue(payload) -> payload;
+        TupleValue(payload) -> payload;
+        ListValue(root) -> root.prefix(limit);
+        MapValue(data) -> data.order(limit);
+        SetValue(data) -> data.order(limit);
         _ -> []
     }.
 
@@ -32,8 +33,9 @@ pub managed(value: RuntimeValue): Bool ->
         FloatValue(_) -> false;
         IntValue(_) -> false;
         JsonHandle(_) -> false;
+        NativeHandle(_, _) -> false;
         MonitorHandle(_, _) -> false;
-        TaskHandle(_) -> false;
+        TaskHandle(_, _) -> false;
         EntryHandle(_, _) -> false;
         ProcessHandle(_, _) -> false;
         _ -> true
@@ -46,7 +48,7 @@ pub shared(left: RuntimeValue, right: RuntimeValue): Bool ->
  * RuntimeValue wraps even an immediate guest value in a host variant.
  * Such wrappers must not introduce observable guest identities.
  */
-positions(values: List[RuntimeValue], indices: List[Int], out: ListRoot): ListRoot ->
+positions(values: List[RuntimeValue], indices: List[Int], out: ManagedList[RuntimeValue]): ManagedList[RuntimeValue] ->
     case values {
         [] -> out;
         [head | more] ->
@@ -55,18 +57,18 @@ positions(values: List[RuntimeValue], indices: List[Int], out: ListRoot): ListRo
             positions(more, indices, out.appended(IntValue(first)))
     }.
 
-pub first_references(values: List[RuntimeValue]): ListRoot ->
-    positions(values, References.first_indices(values), ListRoot()).
+pub first_references(values: List[RuntimeValue]): ManagedList[RuntimeValue] ->
+    positions(values, References.first_indices(values), ManagedList[RuntimeValue]()).
 
 slots(value: RuntimeValue): Int ->
     case value {
-        VariantValue(_, payload) -> payload.fields.length();
-        RecordValue(_, payload) -> payload.fields.length();
-        StructuralValue(payload) -> payload.fields.length();
-        TupleValue(payload) -> payload.fields.length();
+        VariantValue(_, payload) -> payload.length();
+        RecordValue(_, payload) -> payload.length();
+        StructuralValue(payload) -> payload.length();
+        TupleValue(payload) -> payload.length();
         ListValue(root) -> root.length();
-        MapValue(data) -> data.entries.size();
-        SetValue(data) -> data.entries.size();
+        MapValue(data) -> data.size();
+        SetValue(data) -> data.size();
         ClosureValue(callback) -> callback.captures.size();
         _ -> 0
     }.
@@ -86,54 +88,48 @@ direct(value: RuntimeValue): Int ->
 captures(items: Iterator[{Int, RuntimeValue}], values: List[RuntimeValue]): List[RuntimeValue] ->
     case items.next() {
         None -> values;
-        Some({value: {_, item}, next}) -> captures(next, [item | values])
+        Some(Step({_, item}, next)) -> captures(next, [item | values])
     }.
 
 /**
- * Charge each identity comparison. Neither structural equality nor a hash
- * of a value can distinguish two allocations with identical contents.
+ * Keep a unique prefix of previously visited allocations. Index it
+ * together with the next level so aliases at different depths meet
+ * before any of their children are expanded. Charge every indexed slot,
+ * including the prefix, before building the temporary identity table.
  */
-visited(item: RuntimeValue, seen: List[RuntimeValue], fuel: Int): {Bool, Int} ->
-    case seen {
-        [] -> {false, fuel};
-        _ where fuel <= 0 -> {false, -1};
-        [head | more] -> if {
-            Storage.same_allocation[RuntimeValue](head, item) -> {true, fuel - 1};
-            _ -> visited(item, more, fuel - 1)
-        }
+level(seen: List[RuntimeValue], items: List[RuntimeValue], fuel: Int, bytes: Int): Result[{Int, Int}, TrapCode] ->
+    let count = seen.length() + items.length();
+    if {
+        items.is_empty() -> Ok({bytes, fuel});
+        count > fuel -> Err(TrapCode.FUEL);
+        _ ->
+            let first = References.first_indices(seen.concat(items));
+            scan(items, first, seen.length(), seen, [], fuel - count, bytes)
     }.
 
-walk(items: List[RuntimeValue], pending: List[List[RuntimeValue]], seen: List[RuntimeValue],
-    fuel: Int, bytes: Int): Result[{Int, Int}, TrapCode] ->
+scan(items: List[RuntimeValue], first: List[Int], at: Int, seen: List[RuntimeValue],
+    next: List[RuntimeValue], fuel: Int, bytes: Int): Result[{Int, Int}, TrapCode] ->
     case items {
-        [] -> case pending {
-            [] -> Ok({bytes, fuel});
-            [next | rest] -> walk(next, rest, seen, fuel, bytes)
-        };
-        _ where fuel <= 0 -> Err(TrapCode.FUEL);
-        [item | more] where not managed(item) -> walk(more, pending, seen, fuel - 1, bytes);
+        [] -> level(seen, next, fuel, bytes);
+        [item | more] where first[at] != at or not managed(item) ->
+            scan(more, first, at + 1, seen, next, fuel, bytes);
         [item | more] ->
-            let {known, left} = visited(item, seen, fuel - 1);
-            if {
-                known -> walk(more, pending, seen, left, bytes);
-                left < slots(item) -> Err(TrapCode.FUEL);
-                _ ->
-                    let children = case item {
-                        ClosureValue(callback) -> captures(callback.captures.iterator(), []);
-                        _ -> payload_items(item, left)
-                    };
-                    let total = bytes + direct(item);
-                    case children {
-                        [] -> walk(more, pending, [item | seen], left, total);
-                        _ -> walk(children, [more | pending], [item | seen], left, total)
-                    }
-            }
+            let count = slots(item);
+            let _mark = seen.push(item);
+            when { true <- count == 0 or seen.length() + next.length() + count <= fuel } else {
+                _ -> Err(TrapCode.FUEL)
+            };
+            let children = case item {
+                ClosureValue(callback) -> captures(callback.captures.iterator(), []);
+                _ -> payload_items(item, count)
+            };
+            scan(more, first, at + 1, seen, next.concat(children), fuel, bytes + direct(item))
     }.
 
 pub measure(value: RuntimeValue, retained: Bool, fuel: Int): Result[{Int, Int}, TrapCode] ->
     if {
         not retained or not managed(value) -> Ok({direct(value), 0});
-        _ -> case walk([value], [], [], fuel, 0) {
+        _ -> case level([], [value], fuel, 0) {
             Err(issue) -> Err(issue);
             Ok({size, left}) -> Ok({size, fuel - left})
         }

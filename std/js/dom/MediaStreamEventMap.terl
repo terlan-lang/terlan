@@ -14,10 +14,12 @@ import std.js.Dom.{MediaStreamTrackEvent}.
  */
 module std.js.Dom.MediaStreamEventMap.
 
-pub opaque type MediaStreamEventMap.
+pub opaque type MediaStreamEventMap {
+    impl {
+        @compiler.intrinsic
+        pub addtrack(): MediaStreamTrackEvent.
 
-@compiler.intrinsic
-pub (receiver: MediaStreamEventMap) addtrack(): MediaStreamTrackEvent.
-
-@compiler.intrinsic
-pub (receiver: MediaStreamEventMap) removetrack(): MediaStreamTrackEvent.
+        @compiler.intrinsic
+        pub removetrack(): MediaStreamTrackEvent.
+    }
+}.

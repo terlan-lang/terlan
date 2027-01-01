@@ -1,8 +1,9 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option, Result}.
+import std.core.{Int, Option, Result, String, Unit}.
 import std.http.{Request, WebSocketIdentity}.
+import std.service.Context.{RequestContext}.
 
 /**
  * Portable WebSocket channel contract.
@@ -67,6 +68,13 @@ pub const CloseFrame = "close".
 pub type Frame = TextFrame | PingFrame | PongFrame | CloseFrame.
 
 /**
+ * Transport readiness is distinct from a frame. Ping and pong remain
+ * transport control messages and never enter an application callback.
+ */
+pub type Writable.
+pub type Notification = TextFrame | Writable | CloseFrame.
+
+/**
  * Endpoint represents one WebSocket route policy.
  *
  * Input: inbound queue and frame-size settings.
@@ -78,6 +86,178 @@ pub struct Endpoint {
     max_pending_frames: Int,
     max_frame_bytes: Int,
     #policies: List[Policy],
+
+    impl {
+        /**
+         * Dispatch notifications serially in the accepted channel. The transport
+         * returns a close frame for graceful shutdown or an error on disconnect.
+         */
+        pub run_callbacks(context: RequestContext, next: () -> Result[Notification, String]): Result[Unit, String] ->
+            when {
+                true <- max_pending_frames > 0 and max_frame_bytes > 0;
+                [Callbacks(open, inbound, writable, close, cancel)] <- #policies
+            } else { _ -> Err("invalid WebSocket callback endpoint") };
+            context.run_channel[Unit](() ->
+                _ <- open();
+                dispatch(next, inbound, writable, max_frame_bytes), close, cancel).
+
+        /**
+         * Join a bounded server-local topic after HTTP admission. Authorize the request before
+         * selecting the topic. Names must be nonblank and at most 256 UTF-8 bytes. All endpoints
+         * sharing a topic must agree on positive member capacity. For each inbound frame,
+         * return a nonempty payload to publish it to all members including the sender, or an
+         * empty string to suppress it. A full outbound queue removes the slow member.
+         * Disconnect releases membership. Reconnecting subscribes to future messages only.
+         */
+        pub broadcast(topic: String, capacity: Int, inbound: (String) -> String): Endpoint ->
+            append_policy(TopicBroadcast(topic, capacity, inbound)).
+
+        append_policy(policy: Policy): Endpoint ->
+            Endpoint {
+                max_pending_frames,
+                max_frame_bytes,
+                #policies: #policies.concat([policy]),
+            }.
+
+        /**
+         * Installs the complete generated callback set for an endpoint.
+         *
+         * Input: one endpoint and source callbacks for open, inbound frame, writable,
+         * graceful close, and cancellation lifecycle events.
+         * Output: the endpoint with one callback set attached.
+         * Transformation: retains callbacks as ordinary source values without invoking
+         * them. Duplicate/conflicting declarations remain visible to route admission.
+         * Open, inbound, writable, and graceful-close callbacks may wait on VM timers
+         * and native work. Inbound and writable callbacks may also retain a text receive
+         * for the next frame; writable notifications never replace a parked callback.
+         * Cancellation notifications must complete without waiting.
+         */
+        pub callbacks(
+            open: () -> Unit,
+            inbound: (String) -> Unit,
+            writable: () -> Unit,
+            close: () -> Unit,
+            cancellation: (String) -> Unit,
+        ): Endpoint ->
+            append_policy(Callbacks(open, inbound, writable, close, cancellation)).
+
+        /**
+         * Installs a two-peer session policy with source-owned protocol payloads.
+         *
+         * The runtime queues the waiting payload for the first peer, delivers the two
+         * role-specific match payloads when a second peer arrives, and notifies the
+         * remaining peer when a connection closes. The source adapter invokes each
+         * inbound callback once and selects both peer deliveries, including empty
+         * frames. Before pairing or after disconnect, it replies to the remaining peer.
+         */
+        pub paired_callbacks(
+            waiting: String,
+            first_matched: String,
+            second_matched: String,
+            peer_left: String,
+            inbound: (String) -> String,
+            cancellation: (String) -> Unit,
+        ): Endpoint ->
+            append_policy(
+                StatefulPairing(
+                    waiting,
+                    first_matched,
+                    second_matched,
+                    peer_left,
+                    broadcast_delivery(inbound),
+                    cancellation,
+                ),
+            ).
+
+        /**
+         * Installs a stateful two-peer session policy.
+         *
+         * The runtime retains the callback's opaque state string for the lifetime of
+         * the pair and serializes transitions from both peers. The callback receives
+         * the previous state, the sender role (`1` or `2`), the inbound frame, and the
+         * two original HTTP request targets. It returns the next state followed by
+         * independently addressed payloads for the first and second peer.
+         * An empty payload suppresses delivery to that peer. This source adapter
+         * translates that convention into explicit optional transport payloads.
+         * Callbacks may wait on VM timers or native operations. Execution is serialized
+         * per room, without holding the shared registry lock. A membership change
+         * during execution rejects the stale result without replaying source effects;
+         * task cancellation releases the room's execution permit.
+         */
+        pub stateful_paired_callbacks(
+            waiting: String,
+            first_matched: String,
+            second_matched: String,
+            peer_left: String,
+            inbound: (String, Int, String, String, String) -> {String, String, String},
+            cancellation: (String) -> Unit,
+        ): Endpoint ->
+            append_policy(
+                StatefulPairing(
+                    waiting,
+                    first_matched,
+                    second_matched,
+                    peer_left,
+                    stateful_delivery(inbound),
+                    cancellation,
+                ),
+            ).
+
+        /**
+         * Installs a restorable stateful two-peer session policy.
+         *
+         * Fresh pairs receive a source-rendered room identifier formed from the
+         * supplied prefix and a runtime-reserved sequence. The matched callback creates
+         * each role's entry payload, first role 1 then role 2, in one source invocation.
+         * Both must succeed before the package publishes either payload. A later
+         * request carrying the declared room and
+         * player query parameters can reclaim a disconnected seat; the restored
+         * callback receives the retained opaque state and creates its current view.
+         * Naming, matched, and restored callbacks may wait on VM timers or native
+         * workers without holding the room registry lock. If a room changes while its
+         * restored view is being computed, that connection is rejected rather than
+         * publishing a stale view or replaying the callback. Cancellation releases the
+         * reserved seat and does not publish partial match payloads.
+         * Fully disconnected rooms remain reclaimable for `retention_ms`, with the
+         * oldest disconnected room evicted when `retained_room_capacity` is exceeded.
+         */
+        pub restorable_stateful_paired_callbacks(
+            waiting: () -> String,
+            peer_left: () -> String,
+            room_query: String,
+            player_query: String,
+            room_prefix: String,
+            first_player: String,
+            second_player: String,
+            retention_ms: Int,
+            retained_room_capacity: Int,
+            matched: (String, Int, String, String) -> String,
+            restored: (String, String, Int, String, String) -> String,
+            inbound: (String, Int, String, String, String) -> {String, String, String},
+            cancellation: (String) -> Unit,
+        ): Endpoint ->
+            append_policy(
+                RestorablePairing(
+                    waiting,
+                    peer_left,
+                    (target: String) ->
+                        WebSocketIdentity.resolve(
+                            target,
+                            room_query,
+                            player_query,
+                            first_player,
+                            second_player,
+                        ),
+                    (sequence: Int) -> room_prefix + sequence.to_string(),
+                    retention_ms,
+                    retained_room_capacity,
+                    matched_delivery(matched),
+                    restored,
+                    stateful_delivery(inbound),
+                    cancellation,
+                ),
+            ).
+    }
 }.
 
 type Callbacks(
@@ -165,165 +345,18 @@ type TopicBroadcast(topic: String, capacity: Int, inbound: (String) -> String).
 
 type Policy = Callbacks | StatefulPairing | RestorablePairing | TopicBroadcast.
 
-/**
- * Join a bounded server-local topic after HTTP admission. Authorize the request before
- * selecting the topic. Names must be nonblank and at most 256 UTF-8 bytes. All endpoints
- * sharing a topic must agree on positive member capacity. For each inbound frame,
- * return a nonempty payload to publish it to all members including the sender, or an
- * empty string to suppress it. A full outbound queue removes the slow member.
- * Disconnect releases membership. Reconnecting subscribes to future messages only.
- */
-pub (endpoint: Endpoint) broadcast(topic: String, capacity: Int, inbound: (String) -> String): Endpoint ->
-    append_policy(endpoint, TopicBroadcast(topic, capacity, inbound)).
-
-append_policy(endpoint: Endpoint, policy: Policy): Endpoint ->
-    Endpoint {
-        max_pending_frames: endpoint.max_pending_frames,
-        max_frame_bytes: endpoint.max_frame_bytes,
-        #policies: endpoint.#policies.concat([policy]),
+dispatch(next: () -> Result[Notification, String], inbound: (String) -> Unit, writable: () -> Unit, limit: Int): Result[Unit, String] ->
+    case next() {
+        Err(reason) -> Err(reason);
+        Ok(CloseFrame) -> Ok(Unit);
+        Ok(Writable) ->
+            _ <- writable();
+            dispatch(next, inbound, writable, limit);
+        Ok(TextFrame(value)) ->
+            when { true <- value.byte_size() <= limit } else { _ -> Err("WebSocket frame too large") };
+            _ <- inbound(value);
+            dispatch(next, inbound, writable, limit)
     }.
-
-/**
- * Installs the complete generated callback set for an endpoint.
- *
- * Input: one endpoint and source callbacks for open, inbound frame, writable,
- * graceful close, and cancellation lifecycle events.
- * Output: the endpoint with one callback set attached.
- * Transformation: retains callbacks as ordinary source values without invoking
- * them. Duplicate/conflicting declarations remain visible to route admission.
- * Open, inbound, writable, and graceful-close callbacks may wait on VM timers
- * and native work. Inbound and writable callbacks may also retain a text receive
- * for the next frame; writable notifications never replace a parked callback.
- * Cancellation notifications must complete without waiting.
- */
-pub (endpoint: Endpoint) callbacks(
-    open: () -> Unit,
-    inbound: (String) -> Unit,
-    writable: () -> Unit,
-    close: () -> Unit,
-    cancellation: (String) -> Unit,
-): Endpoint ->
-    append_policy(endpoint, Callbacks(open, inbound, writable, close, cancellation)).
-
-/**
- * Installs a two-peer session policy with source-owned protocol payloads.
- *
- * The runtime queues the waiting payload for the first peer, delivers the two
- * role-specific match payloads when a second peer arrives, and notifies the
- * remaining peer when a connection closes. The source adapter invokes each
- * inbound callback once and selects both peer deliveries, including empty
- * frames. Before pairing or after disconnect, it replies to the remaining peer.
- */
-pub (endpoint: Endpoint) paired_callbacks(
-    waiting: String,
-    first_matched: String,
-    second_matched: String,
-    peer_left: String,
-    inbound: (String) -> String,
-    cancellation: (String) -> Unit,
-): Endpoint ->
-    append_policy(
-        endpoint,
-        StatefulPairing(
-            waiting,
-            first_matched,
-            second_matched,
-            peer_left,
-            broadcast_delivery(inbound),
-            cancellation,
-        ),
-    ).
-
-/**
- * Installs a stateful two-peer session policy.
- *
- * The runtime retains the callback's opaque state string for the lifetime of
- * the pair and serializes transitions from both peers. The callback receives
- * the previous state, the sender role (`1` or `2`), the inbound frame, and the
- * two original HTTP request targets. It returns the next state followed by
- * independently addressed payloads for the first and second peer.
- * An empty payload suppresses delivery to that peer. This source adapter
- * translates that convention into explicit optional transport payloads.
- * Callbacks may wait on VM timers or native operations. Execution is serialized
- * per room, without holding the shared registry lock. A membership change
- * during execution rejects the stale result without replaying source effects;
- * task cancellation releases the room's execution permit.
- */
-pub (endpoint: Endpoint) stateful_paired_callbacks(
-    waiting: String,
-    first_matched: String,
-    second_matched: String,
-    peer_left: String,
-    inbound: (String, Int, String, String, String) -> {String, String, String},
-    cancellation: (String) -> Unit,
-): Endpoint ->
-    append_policy(
-        endpoint,
-        StatefulPairing(
-            waiting,
-            first_matched,
-            second_matched,
-            peer_left,
-            stateful_delivery(inbound),
-            cancellation,
-        ),
-    ).
-
-/**
- * Installs a restorable stateful two-peer session policy.
- *
- * Fresh pairs receive a source-rendered room identifier formed from the
- * supplied prefix and a runtime-reserved sequence. The matched callback creates
- * each role's entry payload, first role 1 then role 2, in one source invocation.
- * Both must succeed before the package publishes either payload. A later
- * request carrying the declared room and
- * player query parameters can reclaim a disconnected seat; the restored
- * callback receives the retained opaque state and creates its current view.
- * Naming, matched, and restored callbacks may wait on VM timers or native
- * workers without holding the room registry lock. If a room changes while its
- * restored view is being computed, that connection is rejected rather than
- * publishing a stale view or replaying the callback. Cancellation releases the
- * reserved seat and does not publish partial match payloads.
- * Fully disconnected rooms remain reclaimable for `retention_ms`, with the
- * oldest disconnected room evicted when `retained_room_capacity` is exceeded.
- */
-pub (endpoint: Endpoint) restorable_stateful_paired_callbacks(
-    waiting: () -> String,
-    peer_left: () -> String,
-    room_query: String,
-    player_query: String,
-    room_prefix: String,
-    first_player: String,
-    second_player: String,
-    retention_ms: Int,
-    retained_room_capacity: Int,
-    matched: (String, Int, String, String) -> String,
-    restored: (String, String, Int, String, String) -> String,
-    inbound: (String, Int, String, String, String) -> {String, String, String},
-    cancellation: (String) -> Unit,
-): Endpoint ->
-    append_policy(
-        endpoint,
-        RestorablePairing(
-            waiting,
-            peer_left,
-            (target: String) ->
-                WebSocketIdentity.resolve(
-                    target,
-                    room_query,
-                    player_query,
-                    first_player,
-                    second_player,
-                ),
-            (sequence: Int) -> room_prefix + sequence.to_string(),
-            retention_ms,
-            retained_room_capacity,
-            matched_delivery(matched),
-            restored,
-            stateful_delivery(inbound),
-            cancellation,
-        ),
-    ).
 
 /**
  * Creates an outbound text frame.

@@ -1,0 +1,146 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import frontend.bindings.InputArrays.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonArray, JsonInt, JsonNode}.
+import vm.executable.NativeImport.{NativeImport, element_type, identifier_name, owned_output}.
+
+/**
+ * A C symbol is a package adapter entry, never a guest address. Require
+ * a published callable and pair each owned type with its own destructor.
+ */
+module frontend.bindings.CAbi.
+
+pub struct Contract {
+    symbols: Map[String, JsonNode],
+    cleanup: Map[String, String],
+    namespace: String,
+
+    impl {
+        pub access(node: JsonNode, call: NativeImport, role: String, policy: String): Option[String] ->
+            when {
+                Some(key) <- text(node, "c_symbol");
+                Some(symbol) <- symbols.get(key);
+                Some("function") <- text(symbol, "kind");
+                Some(speed) <- text(node, "blocking");
+                true <- speed == "fast" or speed == "blocking";
+                Some(model) <- text(symbol, "error_model");
+                true <- model == "infallible" or (model == "status_code" and status(symbol));
+                Some(JsonArray(args)) <- member(symbol, "parameters");
+                true <- InputArrays.matches(args, node, call.inputs, namespace + ".") and args.fold(true, (ok, arg) -> ok and parameter(arg))
+            } else { _ -> None };
+            if {
+                role == "dispose" -> when {
+                    true <- policy == "dispose_handle" and call.output == "Unit";
+                    [handle] <- call.inputs;
+                    true <- cleanup.get(handle) == Some(key);
+                    [param] <- args;
+                    Some("input") <- text(param, "direction");
+                    Some("transfer_full") <- text(param, "ownership")
+                } else { _ -> None };
+                Some("release");
+                args.fold(false, (moves, arg) -> moves or (text(arg, "direction") == Some("input")
+                    and text(arg, "ownership") == Some("transfer_full"))) -> None;
+                cleanup.fold(false, (found, pair) -> let {_, destructor} = pair; found or key == destructor) -> None;
+                _ ->
+                    let owned = owned_output(call.output, namespace + ".");
+                    when {
+                        true <- permitted(role, policy, owned);
+                        true <- not owned or policy == "opaque_handle" or policy == "transferable_handle"
+                            or (policy == "value" and element_type(call.output) != None)
+                    } else { _ -> None };
+                    Some(if { owned -> "own"; _ -> "value" })
+            }.
+    }
+}.
+
+status(symbol: JsonNode): Bool ->
+    case member(symbol, "success_code") { Some(JsonInt(_)) -> true; _ -> false }.
+
+parameter(arg: JsonNode): Bool ->
+    when {
+        Some(name) <- text(arg, "name");
+        true <- identifier_name(name);
+        Some(kind) <- text(arg, "c_type");
+        true <- kind != "";
+        Some(direction) <- text(arg, "direction");
+        Some(ownership) <- text(arg, "ownership")
+    } else { _ -> false };
+    case direction {
+        "input" -> ownership == "borrowed_call" or ownership == "transfer_full" or (ownership == "value" and not kind.contains("*"));
+        "output" -> ownership == "borrowed_call" or ownership == "transfer_full";
+        "in_out" -> ownership == "borrowed_call";
+        _ -> false
+    }.
+
+// A method can mutate a borrowed handle while returning a fresh array.
+// The source result determines the grant, independently of receiver access.
+permitted(role: String, policy: String, owned: Bool): Bool ->
+    case role {
+        "constructor" -> policy == "opaque_handle" and owned;
+        "free_function" -> policy == "value" or policy == "opaque_handle";
+        "immutable_method" -> policy == "value" or policy == "borrowed_handle" or policy == "opaque_handle";
+        "mutable_method" -> policy == "value" or policy == "mutable_handle" or policy == "borrowed_handle"
+            or policy == "opaque_handle" or policy == "transferable_handle";
+        _ -> false
+    }.
+
+symbols(items: List[JsonNode], seen: Set[String], table: Map[String, JsonNode]): Result[Map[String, JsonNode], String] ->
+    case items {
+        [] -> Ok(table);
+        [node | more] -> when {
+            Some(id) <- text(node, "id");
+            true <- id != "";
+            Some(state) <- text(node, "status");
+            true <- state == "unsupported" or state == "bind";
+            Some(name) <- text(node, "c_name");
+            true <- identifier_name(name)
+        } else { _ -> Err("Invalid C ABI symbol") };
+        when { false <- seen.contains(id) } else { _ -> Err("duplicate structured C symbol id " + id) };
+        when {
+            true <- state != "bind" or text(node, "kind") != Some("function") or case member(node, "parameters") {
+                Some(JsonArray(params)) -> InputArrays.valid(params);
+                _ -> false
+            }
+        } else { _ -> Err("error[native_bindgen.c_input_array_contract] Invalid parameter contract in " + id) };
+        let _id = seen.add(id);
+        let _entry = if { state == "bind" -> table.put(id, node); _ -> Unit };
+        symbols(more, seen, table)
+    }.
+
+resources(items: List[{String, JsonNode}], table: Map[String, JsonNode], cleanup: Map[String, String])
+    : Option[Map[String, String]] ->
+    case items {
+        [] -> Some(cleanup);
+        [{owner, item} | more] -> when {
+            Some(name) <- text(item, "name");
+            Some(key) <- text(item, "c_symbol");
+            Some(symbol) <- table.get(key);
+            Some("opaque_struct") <- text(symbol, "kind");
+            Some("owned") <- text(symbol, "ownership");
+            Some("thread_confined") <- text(symbol, "thread_safety");
+            Some(destroy) <- text(symbol, "destructor_symbol");
+            Some(target) <- table.get(destroy);
+            Some("function") <- text(target, "kind")
+        } else { _ -> None };
+        let _saved = cleanup.put(owner + "." + name, destroy);
+        resources(more, table, cleanup)
+    }.
+
+pub contract(doc: JsonNode, namespace: String, modules: List[JsonNode]): Result[Contract, String] ->
+    when {
+        Some(metadata) <- member(doc, "c_metadata");
+        Some("terlan.c.metadata.v1") <- text(metadata, "schema");
+        Some(JsonArray(items)) <- member(metadata, "symbols")
+    } else { _ -> Err("Invalid C ABI symbol table") };
+    when { Some(JsonInt(1)) <- member(metadata, "abi_version") } else {
+        _ -> Err("error[native_bindgen.c_abi_version_missing] Expected C ABI version 1")
+    };
+    when { Ok(table) <- symbols(items, Set[String](), Map[String, JsonNode]()) } else { Err(issue) };
+    let handles = [{owner, item} | group <- modules, Some(owner) <- [text(group, "module")],
+        Some(types) <- [rows(group, "types")], item <- types];
+    when {
+        Some(cleanup) <- resources(handles, table, Map[String, String]())
+    } else { _ -> Err("error[native_bindgen.c_missing_destructor] Invalid C ABI handle or destructor") };
+    Ok(Contract(table, cleanup, namespace)).

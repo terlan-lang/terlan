@@ -17,12 +17,14 @@ module std.js.Dom.CSSFontFaceRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSFontFaceRule)
  */
-pub opaque type CSSFontFaceRule.
-
-/**
- * The read-only **`style`** property of the CSSFontFaceRule interface returns the style information from the @font-face at-rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSFontFaceRule/style)
- */
-@compiler.intrinsic
-pub (receiver: CSSFontFaceRule) style(): std.js.Dom.CSSStyleDeclaration.
+pub opaque type CSSFontFaceRule {
+    impl {
+        /**
+         * The read-only **`style`** property of the CSSFontFaceRule interface returns the style information from the @font-face at-rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSFontFaceRule/style)
+         */
+        @compiler.intrinsic
+        pub style(): std.js.Dom.CSSStyleDeclaration.
+    }
+}.

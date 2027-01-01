@@ -17,20 +17,22 @@ module std.js.Dom.MediaEncryptedEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaEncryptedEvent)
  */
-pub opaque type MediaEncryptedEvent.
+pub opaque type MediaEncryptedEvent {
+    impl {
+        /**
+         * The read-only **`initData`** property of the MediaKeyMessageEvent returns the initialization data contained in this event, if any.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaEncryptedEvent/initData)
+         */
+        @compiler.intrinsic
+        pub init_data(): std.core.Option[std.js.ArrayBuffer].
 
-/**
- * The read-only **`initData`** property of the MediaKeyMessageEvent returns the initialization data contained in this event, if any.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaEncryptedEvent/initData)
- */
-@compiler.intrinsic
-pub (receiver: MediaEncryptedEvent) init_data(): std.core.Option[std.js.ArrayBuffer].
-
-/**
- * The read-only **`initDataType`** property of the MediaKeyMessageEvent returns a case-sensitive string describing the type of the initialization data associated with this event.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaEncryptedEvent/initDataType)
- */
-@compiler.intrinsic
-pub (receiver: MediaEncryptedEvent) init_data_type(): std.js.String.JsString.
+        /**
+         * The read-only **`initDataType`** property of the MediaKeyMessageEvent returns a case-sensitive string describing the type of the initialization data associated with this event.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaEncryptedEvent/initDataType)
+         */
+        @compiler.intrinsic
+        pub init_data_type(): std.js.String.JsString.
+    }
+}.

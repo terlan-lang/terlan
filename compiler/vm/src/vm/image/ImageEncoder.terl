@@ -1,17 +1,15 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
 import vm.executable.Pattern.{Pattern}.
 import vm.executable.TestKind.{TestKind}.
-import vm.executable.Primitive.{Primitive}.
-import vm.executable.{AtomName, Binding, EntryPoint, Export, FileResult, Function, Instruction, JsonRead, Program, Rule, Variants}.
+import vm.executable.{AtomName, Binding, CoveragePlan, EntryPoint, Export, FileResult, Function, Instruction, JsonRead, Primitive, Program, Rule, Variants}.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
-import vm.image.{Codebook, Writer}.
-import vm.image.LiteralCodec.
-import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
-import vm.runtime.ValueFields.
+import vm.image.{Codebook, CoverageCodec, LiteralCodec, NativeCodec, Writer}.
+import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue, single_field}.
 
 /**
  * Emit only reachable code, linked symbols, entry names and trap offsets.
@@ -24,7 +22,7 @@ literal(codes: ImageCodes, out: Writer, value: Option[RuntimeValue]): Option[Wri
         None -> codes.literals.write(out, LiteralKind.ABSENT);
         Some(VariantValue(tag, data)) ->
             when {
-                Some(item) <- data.single();
+                Some(item) <- single_field(data);
                 Some(start) <- codes.literals.write(out, LiteralKind.VARIANT)
             } else {
                 _ -> None
@@ -65,7 +63,7 @@ rules(codes: ImageCodes, out: Writer, items: List[Rule]): Option[Writer] ->
 errors(codes: ImageCodes, out: Writer, items: Iterator[{Atom, AtomName}]): Option[Writer] ->
     case items.next() {
         None -> Some(out);
-        Some({value: {key, symbol}, next: rest}) ->
+        Some(Step({key, symbol}, rest)) ->
             case codes.errors.write(out, key) {
                 None -> None;
                 Some(next) -> errors(codes, next.text(symbol.text), rest)
@@ -81,6 +79,10 @@ binding(codes: ImageCodes, out: Writer, value: Option[Binding]): Option[Writer] 
             } else {
                 _ -> None
             };
+            when { false <- item.operation == Primitive.NATIVE_CALL } else {
+                _ -> NativeCodec.write(first, item.external)
+            };
+            when { None <- item.external } else { _ -> None };
             let linked = case item.result {
                 None -> first;
                 Some(tags) -> first.pair(tags.success).pair(tags.failure)
@@ -91,7 +93,7 @@ binding(codes: ImageCodes, out: Writer, value: Option[Binding]): Option[Writer] 
                         Some(next) -> Some(next.pair(read.error));
                         None -> None
                     };
-                    None where not item.operation.json_read() -> Some(linked);
+                    None where not Primitive.json_read(item.operation) -> Some(linked);
                     _ -> None
                 }
             } else {
@@ -138,7 +140,7 @@ instruction(codes: ImageCodes, out: Writer, id: Int, item: Instruction): Option[
     }.
 
 operands(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
-    let head = case item.unit {
+    let head = case item.unit() {
         None -> out.number(1);
         Some(key) -> out.number(2).text(key.text)
     };
@@ -149,22 +151,23 @@ operands(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
         _ -> None
     };
     when {
-        false <- item.intrinsic == None and item.clauses.is_empty() and item.arms.is_empty()
+        Some(data) <- item.metadata;
+        false <- data.intrinsic == None and data.clauses.is_empty() and data.arms.is_empty()
     } else {
         _ -> Some(d.empty_metadata())
     };
     when {
-        Some(e) <- binding(codes, d, item.intrinsic);
-        Some(f) <- rules(codes, e.number(item.clauses.length()), item.clauses)
+        Some(e) <- binding(codes, d, data.intrinsic);
+        Some(f) <- rules(codes, e.number(data.clauses.length()), data.clauses)
     } else {
         _ -> None
     };
-    rules(codes, f.number(item.arms.length()), item.arms).
+    rules(codes, f.number(data.arms.length()), data.arms).
 
 body(codes: ImageCodes, out: Writer, items: Iterator[{Int, Instruction}]): Option[Writer] ->
     case items.next() {
         None -> Some(out);
-        Some({value: {id, item}, next: rest}) ->
+        Some(Step({id, item}, rest)) ->
             case instruction(codes, out, id, item) {
                 None -> None;
                 Some(next) -> body(codes, next, rest)
@@ -174,22 +177,45 @@ body(codes: ImageCodes, out: Writer, items: Iterator[{Int, Instruction}]): Optio
 tails(out: Writer, ids: Iterator[Int]): Writer ->
     case ids.next() {
         None -> out;
-        Some({value: id, next: rest}) -> tails(out.number(id), rest)
+        Some(Step(id, rest)) -> tails(out.number(id), rest)
     }.
 
-functions(codes: ImageCodes, out: Writer, items: Iterator[{{Int, Int}, Function}]): Option[Writer] ->
-    case items.next() {
-        None -> Some(out);
-        Some({value: {key, func}, next: rest}) ->
-            let head = out.pair(key).number(func.result).slot(func.writeback).ids(func.parameters);
-            let first = tails(head.number(func.tails.size()), func.tails.iterator());
-            case func.owner {
-                Some(owner) -> functions(codes, first.number(0).pair(owner), rest);
-                None -> case body(codes, first.number(func.code.size()), func.code.iterator()) {
-                    None -> None;
-                    Some(next) -> functions(codes, next, rest)
-                }
-            }
+/**
+ * The writer and iterator advance together at function boundaries.
+ * Each snapshot can still finish independently in canonical link order.
+ */
+pub struct Encoding {
+    #codes: ImageCodes,
+    #out: Writer,
+    #items: Iterator[{{Int, Int}, Function}],
+    #left: Int,
+
+    impl {
+        pub complete(): Bool -> #left == 0.
+
+        pub advance(limit: Int): Option[Encoding] ->
+            when {
+                true <- limit > 0 and not complete();
+                Some(Step({key, func}, rest)) <- #items.next();
+                Some(out) <- write_function(#codes, #out, key, func)
+            } else {
+                false -> Some(Encoding(#codes, #out, #items, #left));
+                None -> None
+            };
+            Encoding(#codes, out, rest, #left - 1).advance(limit - 1).
+
+        pub finish(): Option[Bytes] ->
+            when { Some(done) <- advance(#left) } else { None -> None };
+            Some(done.#out.finish()).
+    }
+}.
+
+write_function(codes: ImageCodes, out: Writer, key: {Int, Int}, func: Function): Option[Writer] ->
+    let head = out.pair(key).number(func.result).slot(func.writeback).ids(func.parameters);
+    let first = tails(head.number(func.tails.size()), func.tails.iterator());
+    case func.owner {
+        Some(owner) -> Some(first.number(0).pair(owner));
+        None -> body(codes, first.number(func.code.size()), func.code.iterator())
     }.
 
 entries(out: Writer, items: List[EntryPoint]): Writer ->
@@ -197,21 +223,36 @@ entries(out: Writer, items: List[EntryPoint]): Writer ->
         [] -> out;
         [entry | more] ->
             let start = out.pair(entry.address).text(entry.name);
-            let next = case entry.result {
-                None -> start.number(if { entry.fixture -> 2; _ -> 0 });
-                Some(tags) -> start.number(1).pair(tags.success).pair(tags.failure)
+            let next = case {entry.result, entry.exit_tag} {
+                {None, None} -> start.number(if { entry.fixture -> 2; _ -> 0 });
+                {Some(tags), None} -> start.number(1).pair(tags.success).pair(tags.failure);
+                {None, Some(tag)} -> start.number(3).pair(tag);
+                {Some(tags), Some(tag)} -> start.number(4).pair(tags.success).pair(tags.failure).pair(tag)
             };
             entries(next, more)
     }.
 
-pub encode(program: Program, tests: Bool): Option[Bytes] ->
-    let mode = if { tests -> 1; _ -> 0 };
-    let header = Writer().text("TERL").number(version()).number(mode).number(program.entries.length());
-    let start = entries(header, program.entries).number(program.functions.size());
-    case functions(ImageCodes(), start, program.functions.iterator()) {
-        Some(output) -> Some(output.finish());
-        None -> None
-    }.
+header(mode: Int): Writer ->
+    Writer().text("TERL").number(version()).number(mode).
+
+pub begin(program: Program, tests: Bool): Encoding ->
+    payload(program, header(if { tests -> 1; _ -> 0 })).
+
+payload(program: Program, prefix: Writer): Encoding ->
+    let header = prefix.number(program.entries.length());
+    let size = program.functions.size();
+    let start = entries(header, program.entries).number(size);
+    Encoding {#codes: ImageCodes(), #out: start, #items: program.functions.records(), #left: size}.
+
+pub encode(program: Program, tests: Bool, plan: CoveragePlan = CoveragePlan()): Option[Bytes] ->
+    when { false <- plan.declarations.is_empty() } else {
+        _ -> if { plan.threshold == 0 -> begin(program, tests).finish(); _ -> None }
+    };
+    when {
+        true <- tests;
+        Some(prefix) <- CoverageCodec.write(header(CoverageCodec.COVERED_TESTS), plan)
+    } else { _ -> None };
+    payload(program, prefix).finish().
 
 /** A library has its own magic and contract version. The linked function
  * records use the ordinary VM vocabulary and retain their original order. */
@@ -230,7 +271,5 @@ pub library(program: Program, exports: List[Export]): Option[Bytes] ->
     let header = Writer().text("TLIB").number(1).number(version()).number(exports.length());
     when { Some(out) <- contracts(program, header, exports) } else { _ -> None };
     let size = program.functions.size();
-    case functions(ImageCodes(), out.number(size), program.functions.iterator()) {
-        Some(output) -> Some(output.finish());
-        None -> None
-    }.
+    let state = Encoding {#codes: ImageCodes(), #out: out.number(size), #items: program.functions.records(), #left: size};
+    state.finish().

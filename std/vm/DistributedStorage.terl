@@ -1,1156 +1,666 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Effect, Unit}.
+import std.vm.OwnedServer.{ForeignOwner, OwnedServer, Request}.
+import std.vm.{BitString, ByteBuilder, Bytes, DistributedState, OwnedServer, Process}.
+
 /**
- * Terlan VM distributed storage adapter contract.
- *
- * `std.vm.DistributedStorage` exposes typed descriptors for VM-owned
- * checkpoint storage adapters. `checkpoint` and `Snapshot.restore` capture and
- * restore bounded, versioned logical state. The standalone VM connects durable
- * `open`, `append`, `flush`, `load_snapshot`, and `close` to a sandboxed SQLite
- * worker through explicit `--storage name=/absolute/private/directory` bindings.
- * Atomic batches, compare-and-swap append, schema transitions, and compaction
- * use the same durable worker. Typed outcomes retain transaction-observed
- * conflicts; proofs require acknowledged durable observations. Policy flags
- * cannot grant host authority. Local-only adapters keep bounded volatile state
- * and make no durability claim. Resource validation currently supports pinned,
- * supervisor-authorized `db.NAME` bindings on the standalone Linux VM path.
- * Replication, quorum writes, and automatic failover are unsupported in 0.0.9.
- * Cluster capability queries return false; replication operations return an
- * explicit unsupported outcome without performing a local write. A future
- * storage service will own consensus, not the VM's core scheduling semantics.
+ * A local adapter owns a single volatile journal. All aliases observe the
+ * same atomic transitions. Closing a session preserves the journal until
+ * the owner exits. Local flush does not certify durability. A requested
+ * policy alone cannot grant a worker, filesystem or replication authority.
  */
 module std.vm.DistributedStorage.
 
-/**
- * Mode represents one distributed storage backend class.
- *
- * Input: mode constructor such as local-only, durable, or cluster.
- * Output: an opaque storage mode descriptor.
- * Transformation: keeps backend capability checks inside the VM storage lane.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Mode.
-
-/**
- * Policy represents one storage adapter policy.
- *
- * Input: adapter name, mode, and availability.
- * Output: an opaque storage policy descriptor.
- * Transformation: validates selected backend behavior without exposing backend
- * internals to Terlan source.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Policy.
-
-/**
- * Adapter represents one VM-owned storage backend instance.
- *
- * Input: validated storage policy.
- * Output: an opaque adapter descriptor.
- * Transformation: owns lifecycle state and backend access through the VM.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Adapter.
-
-/**
- * AtomicAppendProof represents an adapter's atomic append sequence boundary.
- *
- * Input: adapter capability state and current sequence.
- * Output: an opaque proof descriptor for append atomicity.
- * Transformation: lets conformance tests prove failed appends do not advance
- * the durable sequence boundary.
- */
-@target.vm {process_mailbox: true}
-pub opaque type AtomicAppendProof.
-
-/**
- * SnapshotIsolationProof represents one validated isolated checkpoint view.
- *
- * Input: loaded checkpoint id, sequence, and checksum.
- * Output: an opaque proof descriptor for snapshot isolation.
- * Transformation: lets conformance tests prove later adapter mutations do not
- * rewrite an already issued checkpoint view.
- */
-@target.vm {process_mailbox: true}
-pub opaque type SnapshotIsolationProof.
-
-/**
- * DurableFlushProof represents the last successfully flushed sequence.
- *
- * Input: adapter capability state and flush lifecycle.
- * Output: an opaque proof descriptor for durable flush progress.
- * Transformation: lets conformance tests prove failed or timed-out flushes do
- * not advance the durable replay boundary.
- */
-@target.vm {process_mailbox: true}
-pub opaque type DurableFlushProof.
-
-/**
- * TransactionalBatchProof represents the last all-or-nothing batch commit.
- *
- * Input: adapter capability state and batch append lifecycle.
- * Output: an opaque proof descriptor for the last committed batch.
- * Transformation: lets conformance tests prove partial batch attempts do not
- * mutate adapter state or advance batch commit metadata.
- */
-@target.vm {process_mailbox: true}
-pub opaque type TransactionalBatchProof.
-
-/**
- * SchemaMigrationProof represents the current adapter schema version.
- *
- * Input: adapter capability state and schema migration lifecycle.
- * Output: an opaque proof descriptor for schema version and storage sequence.
- * Transformation: lets conformance tests prove stale schema migrations do not
- * mutate adapter schema state or advance schema proof metadata.
- */
-@target.vm {process_mailbox: true}
-pub opaque type SchemaMigrationProof.
-
-/**
- * ResourceHandleValidationProof represents the last validated handle set.
- *
- * Input: adapter capability state and resource handle validation lifecycle.
- * Output: an opaque proof descriptor for validated handle count and storage
- * sequence.
- * Transformation: lets conformance tests prove missing resource handles do not
- * advance validation proof metadata.
- */
-@target.vm {process_mailbox: true}
-pub opaque type ResourceHandleValidationProof.
-
-/**
- * CompareAndSwapToken represents one observed adapter sequence.
- *
- * Input: adapter sequence observed before an append attempt.
- * Output: an opaque optimistic concurrency token.
- * Transformation: prevents stale writers from overwriting newer checkpoints
- * without exposing adapter internals.
- */
-@target.vm {process_mailbox: true}
-pub opaque type CompareAndSwapToken.
-
-/**
- * Snapshot represents one deterministic storage checkpoint descriptor.
- *
- * Input: checkpoint id, sequence, and distributed state snapshot.
- * Output: an opaque storage snapshot descriptor.
- * Transformation: binds state snapshots to storage ordering and checksum
- * validation.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Snapshot.
-
-/**
- * Outcome represents one storage lifecycle result.
- *
- * Input: storage adapter operation.
- * Output: opened, appended, flushed, compacted, loaded, missing, closed,
- * unavailable, stale, checksum-mismatch, finalize-failed, flush-timed-out,
- * partial-write, or unsupported-operation descriptor.
- * Transformation: makes storage success and failure paths typed at the Terlan
- * boundary.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Outcome.
-
-/**
- * Builds the local-only storage mode.
- *
- * Input: no runtime input.
- * Output: local-only storage mode.
- * Transformation: selects force-local VM behavior for tests and development.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub local_only(): Mode.
-
-/**
- * Builds the durable storage mode.
- *
- * Input: no runtime input.
- * Output: durable storage mode.
- * Transformation: selects persistence-backed behavior when an adapter is
- * available.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub durable(): Mode.
-
-/**
- * Builds the cluster storage mode.
- *
- * Input: no runtime input.
- * Output: cluster storage mode.
- * Transformation: selects replication-aware checkpoint behavior when a backend
- * supports it.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub cluster(): Mode.
-
-/**
- * Builds the default force-local storage policy.
- *
- * Input: no runtime input.
- * Output: local-only available policy.
- * Transformation: creates bounded actor-owned volatile storage without a
- * filesystem binding. Separate adapters do not share state. Actor exit or VM
- * shutdown loses its data; this policy does not support durable-flush proofs.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub force_local(): Policy.
-
-/**
- * Builds a storage policy descriptor.
- *
- * Input: policy name, backend mode, and a requested availability flag.
- * Output: storage policy descriptor.
- * Transformation: durable availability additionally requires a matching
- * supervisor-provided binding; source code cannot grant filesystem authority.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub policy(name: String, mode: Mode, available: Bool): Policy.
-
-/**
- * Returns the stable policy name.
- *
- * Input: storage policy descriptor.
- * Output: policy name text.
- * Transformation: exposes adapter selection identity without leaking backend
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) policy_name(): String.
-
-/**
- * Returns the stable policy mode kind.
- *
- * Input: storage policy descriptor.
- * Output: mode kind text.
- * Transformation: exposes adapter mode selection without leaking backend
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) policy_mode_kind(): String.
-
-/**
- * Returns whether the selected backend is available.
- *
- * Input: storage policy descriptor.
- * Output: `true` when the policy points at an available backend.
- * Transformation: exposes deterministic backend availability for validation
- * without opening the adapter.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) policy_available(): Bool.
-
-/**
- * Returns whether a policy can perform cluster replication.
- *
- * Input: storage policy descriptor.
- * Output: `false` in 0.0.9; no replication provider is supported.
- * Transformation: exposes deterministic capability checks before adapter
- * lifecycle calls.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) policy_can_cluster_replicate(): Bool.
-
-/**
- * Creates a storage adapter from a policy.
- *
- * Input: storage policy.
- * Output: closed adapter descriptor.
- * Transformation: binds lifecycle operations to one VM-owned backend policy.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) adapter(): Adapter.
-
-/**
- * Returns the policy name attached to an adapter.
- *
- * Input: adapter receiver.
- * Output: policy name text.
- * Transformation: exposes adapter selection identity without exposing adapter
- * state or backend internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.distributed_storage.adapter_policy_name}
-pub (adapter: Adapter) policy_name(): String.
-
-/**
- * Returns the policy mode kind attached to an adapter.
- *
- * Input: adapter receiver.
- * Output: mode kind text.
- * Transformation: exposes adapter mode selection without exposing adapter
- * state or backend internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.distributed_storage.adapter_policy_mode_kind}
-pub (adapter: Adapter) policy_mode_kind(): String.
-
-/**
- * Returns whether an adapter's selected backend is available.
- *
- * Input: adapter receiver.
- * Output: `true` when the selected backend is available.
- * Transformation: exposes deterministic backend availability without probing
- * backend internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native {std.vm.distributed_storage.adapter_policy_available}
-pub (adapter: Adapter) policy_available(): Bool.
-
-/**
- * Returns whether an adapter can perform cluster replication.
- *
- * Input: adapter receiver.
- * Output: `false` in 0.0.9, including for configured durable adapters.
- * Transformation: exposes deterministic capability checks before
- * `require_cluster_replication`.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) can_cluster_replicate(): Bool.
-
-/**
- * Builds a checkpoint descriptor from distributed state.
- *
- * Input: checkpoint id, non-zero sequence, and distributed state snapshot.
- * Output: storage snapshot descriptor.
- * Transformation: attaches deterministic storage metadata to a VM state
- * checkpoint.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub checkpoint(
-    checkpoint_id: String,
-    sequence: Int,
-    state: std.vm.DistributedState.Snapshot,
-): Snapshot.
-
-/**
- * Restores checkpoint contents as a new actor-owned mutable state store.
- *
- * Input: an immutable logical checkpoint belonging to the calling actor.
- * Output: a new state store with the original scopes, versions, policies, and values.
- * Transformation: decodes the versioned, bounded representation and validates
- * the current image's atom vocabulary. This does not open a durable backend.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (snapshot: Snapshot) restore(): std.vm.DistributedState.Store.
-
-/**
- * Builds a logical checkpoint with an explicit application schema version.
- *
- * Input: checkpoint identity, nonzero sequence, positive schema, and state.
- * Output: an immutable actor-owned storage checkpoint.
- * Transformation: tags the existing logical encoding without transforming
- * application data. The application owns schema meaning and migration; append
- * rejects tags that differ from the durable backend's current schema.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub checkpoint_with_schema(
-    checkpoint_id: String,
-    sequence: Int,
-    schema: Int,
-    state: std.vm.DistributedState.Snapshot,
-): Snapshot.
-
-/**
- * Returns the application schema tag of a created or loaded checkpoint.
- *
- * Input: a checkpoint owned by the calling actor.
- * Output: its positive application schema version.
- * Transformation: lets callers select application-level restore handling
- * without conflating their schema with the VM's versioned logical encoding.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (snapshot: Snapshot) checkpoint_schema(): Int.
-
-/**
- * Opens a storage adapter.
- *
- * Input: adapter receiver.
- * Output: lifecycle outcome descriptor.
- * Transformation: performs deterministic capability and availability checks.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) open(): Outcome.
-
-/**
- * Appends a storage snapshot.
- *
- * Input: adapter receiver and snapshot descriptor.
- * Output: appended, partial-write, stale, unavailable, or unsupported outcome
- * descriptor.
- * Transformation: delegates write ordering and stale replay rejection to the VM
- * storage lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) append(snapshot: Snapshot): Outcome.
-
-/**
- * Requires atomic append support.
- *
- * Input: adapter receiver.
- * Output: opened or unavailable outcome descriptor.
- * Transformation: exposes deterministic append capability checks before
- * writing checkpoints.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_atomic_append(): Outcome.
-
-/**
- * Returns the current atomic append proof.
- *
- * Input: adapter receiver.
- * Output: atomic append proof descriptor.
- * Transformation: captures the sequence boundary that failed append attempts
- * must not advance.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) atomic_append_proof(): AtomicAppendProof.
-
-/**
- * Requires snapshot isolation support.
- *
- * Input: adapter receiver.
- * Output: opened or unavailable outcome descriptor.
- * Transformation: exposes deterministic snapshot isolation capability checks
- * before loading checkpoint views.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_snapshot_isolation(): Outcome.
-
-/**
- * Returns a snapshot isolation proof for a checkpoint.
- *
- * Input: adapter receiver and checkpoint id.
- * Output: snapshot isolation proof descriptor.
- * Transformation: validates and freezes one checkpoint view before later
- * adapter writes or compaction can occur.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) snapshot_isolation_proof(checkpoint_id: String): SnapshotIsolationProof.
-
-/**
- * Requires durable flush proof support.
- *
- * Input: adapter receiver.
- * Output: opened, unavailable, or unsupported outcome descriptor.
- * Transformation: local-only adapters report unsupported. Durable adapters
- * expose fsync/equivalent durability
- * capability checks before accepting a durable boundary proof.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_durable_flush(): Outcome.
-
-/**
- * Returns the current durable flush proof.
- *
- * Input: adapter receiver.
- * Output: durable flush proof descriptor.
- * Transformation: captures the flushed sequence boundary that failed or timed
- * out flush attempts must not advance. Local-only adapters fail explicitly
- * rather than issuing a persistence proof for volatile memory.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) durable_flush_proof(): DurableFlushProof.
-
-/**
- * Requires transactional batch append support.
- *
- * Input: adapter receiver.
- * Output: opened or unavailable outcome descriptor.
- * Transformation: exposes deterministic all-or-nothing batch capability checks
- * before accepting grouped checkpoint writes.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_transactional_batch(): Outcome.
-
-/**
- * Returns the current transactional batch proof.
- *
- * Input: adapter receiver.
- * Output: transactional batch proof descriptor.
- * Transformation: captures the last committed batch boundary that failed
- * partial batch attempts must not advance.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) transactional_batch_proof(): TransactionalBatchProof.
-
-/**
- * Appends a group of snapshots as one all-or-nothing transaction.
- *
- * Input: adapter receiver and ordered snapshot descriptors.
- * Output: batch-appended, partial-write, stale, checksum-mismatch,
- * unavailable, or unsupported outcome descriptor.
- * Transformation: validates every checkpoint before mutating adapter state so
- * a partial batch cannot become actor-visible.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) transactional_batch_append(snapshots: List[Snapshot]): Outcome.
-
-/**
- * Requires schema migration support.
- *
- * Input: adapter receiver.
- * Output: opened or unavailable outcome descriptor.
- * Transformation: exposes deterministic schema migration capability checks
- * before accepting adapter schema changes.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_schema_migration(): Outcome.
-
-/**
- * Returns the current schema migration proof.
- *
- * Input: adapter receiver.
- * Output: schema migration proof descriptor.
- * Transformation: captures the schema version and storage sequence that stale
- * migration attempts must not advance.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) schema_migration_proof(): SchemaMigrationProof.
-
-/**
- * Migrates the adapter schema when the expected version is current.
- *
- * Input: adapter receiver, expected current schema version, and next schema
- * version.
- * Output: schema-migrated or schema-migration-mismatch outcome descriptor.
- * Transformation: makes schema evolution explicit at the storage adapter
- * boundary instead of allowing hidden adapter-specific rewrites.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) migrate_schema(expected_schema: Int, next_schema: Int): Outcome.
-
-/**
- * Requires resource handle validation support.
- *
- * Input: adapter receiver.
- * Output: opened or unavailable outcome descriptor.
- * Transformation: requires an open adapter and supervisor-configured, identity-
- * pinned database resources. Unconfigured providers return unsupported; this
- * capability check does not itself validate a resource or confer authority.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_resource_handle_validation(): Outcome.
-
-/**
- * Returns the current resource handle validation proof.
- *
- * Input: adapter receiver.
- * Output: resource handle validation proof descriptor.
- * Transformation: captures the last validated handle count and storage
- * sequence that missing-handle failures must not advance.
- * Proofs are immutable historical observations, not leases or future liveness
- * guarantees. Unsupported or closed adapters cannot issue these proofs.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) resource_handle_validation_proof(): ResourceHandleValidationProof.
-
-/**
- * Registers a supervisor-authorized resource name with the adapter.
- *
- * Input: adapter receiver and durable resource handle id.
- * Output: resource-handles-validated or resource-handle-validation-failed
- * outcome descriptor.
- * Transformation: db.NAME resolves only to the supervisor's identity-pinned
- * storage binding NAME. The VM asynchronously checks the real worker identity
- * before registering it. Unknown names cannot create authority. Registrations
- * are actor-local and must be re-established and checked after restart; strings
- * restored from a checkpoint never restore authority. Other providers are not
- * currently supported. Volatile adapters do not gain storage durability.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) register_resource_handle(handle: String): Outcome.
-
-/**
- * Revalidates registered resource names against their authorized live workers.
- *
- * Input: adapter receiver and durable resource handle ids.
- * Output: resource-handles-validated or resource-handle-validation-failed
- * outcome descriptor.
- * Transformation: checks every resource identity again without blocking the
- * actor owner. At most 16 unique names are accepted; duplicate or oversized
- * lists are invalid. Empty validation succeeds with count zero. Failed checks
- * do not advance the previous proof. Observations are sequential, not an atomic
- * snapshot across resources, and all probes share one bounded deadline.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) validate_resource_handles(handles: List[String]): Outcome.
-
-/**
- * Requests storage snapshot replication, unsupported in 0.0.9.
- *
- * Input: adapter receiver and snapshot descriptor.
- * Output: an unsupported outcome descriptor, never a successful write receipt.
- * Transformation: validates actor-owned arguments and rejects replication
- * without mutating storage. No local append or alternative provider is silently
- * substituted. Rejection coverage is not replication capability coverage.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) replicate_snapshot(snapshot: Snapshot): Outcome.
-
-/**
- * Returns a compare-and-swap append token for the current sequence.
- *
- * Input: adapter receiver.
- * Output: compare-and-swap token descriptor.
- * Transformation: captures the adapter sequence that must still be current
- * before a guarded append can commit.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) compare_and_swap_token(): CompareAndSwapToken.
-
-/**
- * Appends a storage snapshot if the compare-and-swap token is current.
- *
- * Input: adapter receiver, snapshot descriptor, and compare-and-swap token.
- * Output: appended, stale-token, partial-write, stale, unavailable, or
- * unsupported outcome descriptor.
- * Transformation: makes optimistic concurrency explicit at the storage adapter
- * boundary.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) compare_and_swap_append(snapshot: Snapshot, token: CompareAndSwapToken): Outcome.
-
-/**
- * Flushes pending storage writes.
- *
- * Input: adapter receiver.
- * Output: flushed, finalize-failed, flush-timed-out, unavailable, or
- * unsupported outcome descriptor.
- * Transformation: durable adapters acknowledge the real storage flush;
- * local-only adapters establish an in-memory ordering barrier only.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) flush(): Outcome.
-
-/**
- * Compacts old storage snapshots.
- *
- * Input: adapter receiver and first sequence to retain.
- * Output: compacted, unavailable, or unsupported outcome descriptor.
- * Transformation: delegates deterministic retention to the VM storage lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) compact(retain_from_sequence: Int): Outcome.
-
-/**
- * Loads a checkpoint by id.
- *
- * Input: adapter receiver and checkpoint id.
- * Output: loaded, missing, unavailable, checksum-mismatch, or unsupported
- * outcome descriptor.
- * Transformation: validates checksum and backend capability before exposing the
- * loaded descriptor.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) load_snapshot(checkpoint_id: String): Outcome.
-
-/**
- * Closes a storage adapter.
- *
- * Input: adapter receiver.
- * Output: closed, unavailable, or unsupported outcome descriptor.
- * Transformation: makes adapter lifecycle shutdown explicit.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) close(): Outcome.
-
-/**
- * Checks for cluster replication support, unsupported in 0.0.9.
- *
- * Input: adapter receiver.
- * Output: an unsupported outcome descriptor.
- * Transformation: rejects the unsupported capability regardless of a caller's
- * availability flag or whether a local durable backend has been configured.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (adapter: Adapter) require_cluster_replication(): Outcome.
-
-/**
- * Returns the sequence boundary covered by an atomic append proof.
- *
- * Input: atomic append proof descriptor.
- * Output: observed adapter sequence.
- * Transformation: exposes atomic append conformance without exposing adapter
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: AtomicAppendProof) proof_sequence(): Int.
-
-/**
- * Returns the checkpoint id covered by a snapshot isolation proof.
- *
- * Input: snapshot isolation proof descriptor.
- * Output: isolated checkpoint id.
- * Transformation: exposes stable snapshot identity without exposing adapter
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: SnapshotIsolationProof) isolation_checkpoint_id(): String.
-
-/**
- * Returns the sequence covered by a snapshot isolation proof.
- *
- * Input: snapshot isolation proof descriptor.
- * Output: isolated checkpoint sequence.
- * Transformation: exposes stable snapshot ordering without exposing adapter
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: SnapshotIsolationProof) isolation_sequence(): Int.
-
-/**
- * Returns the checksum covered by a snapshot isolation proof.
- *
- * Input: snapshot isolation proof descriptor.
- * Output: isolated checkpoint checksum.
- * Transformation: exposes stable snapshot integrity evidence without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: SnapshotIsolationProof) isolation_checksum(): Int.
-
-/**
- * Returns the sequence covered by a durable flush proof.
- *
- * Input: durable flush proof descriptor.
- * Output: last successfully flushed sequence.
- * Transformation: exposes fsync/equivalent conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: DurableFlushProof) durable_flush_sequence(): Int.
-
-/**
- * Returns the first sequence covered by a transactional batch proof.
- *
- * Input: transactional batch proof descriptor.
- * Output: first sequence committed by the last batch.
- * Transformation: exposes all-or-nothing batch conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: TransactionalBatchProof) batch_first_sequence(): Int.
-
-/**
- * Returns the last sequence covered by a transactional batch proof.
- *
- * Input: transactional batch proof descriptor.
- * Output: last sequence committed by the last batch.
- * Transformation: exposes all-or-nothing batch conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: TransactionalBatchProof) batch_last_sequence(): Int.
-
-/**
- * Returns the number of snapshots covered by a transactional batch proof.
- *
- * Input: transactional batch proof descriptor.
- * Output: committed snapshot count for the last batch.
- * Transformation: exposes all-or-nothing batch conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: TransactionalBatchProof) batch_committed_count(): Int.
-
-/**
- * Returns the schema version covered by a schema migration proof.
- *
- * Input: schema migration proof descriptor.
- * Output: current adapter schema version.
- * Transformation: exposes schema evolution conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: SchemaMigrationProof) schema_version(): Int.
-
-/**
- * Returns the storage sequence covered by a schema migration proof.
- *
- * Input: schema migration proof descriptor.
- * Output: adapter storage sequence when the schema proof was issued.
- * Transformation: binds schema evolution to replay ordering without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: SchemaMigrationProof) schema_sequence(): Int.
-
-/**
- * Returns the count covered by a resource handle validation proof.
- *
- * Input: resource handle validation proof descriptor.
- * Output: count of handles covered by the last successful validation.
- * Transformation: exposes resource validation conformance without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: ResourceHandleValidationProof) resource_handle_count(): Int.
-
-/**
- * Returns the storage sequence covered by a resource validation proof.
- *
- * Input: resource handle validation proof descriptor.
- * Output: adapter storage sequence when resource handles were validated.
- * Transformation: binds resource validation to replay ordering without
- * exposing adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (proof: ResourceHandleValidationProof) resource_handle_sequence(): Int.
-
-/**
- * Returns the missing resource handle for validation failures.
- *
- * Input: resource-handle-validation-failed outcome descriptor.
- * Output: missing durable resource handle id, or empty text for other outcomes.
- * Transformation: exposes resource recovery diagnostics without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) missing_resource_handle(): String.
-
-/**
- * Returns the count validated by a successful resource handle check.
- *
- * Input: resource-handles-validated outcome descriptor.
- * Output: validated handle count, or zero for other outcomes.
- * Transformation: exposes resource validation metadata for conformance tests
- * and replay diagnostics.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) validated_resource_count(): Int.
-
-/**
- * Extracts a loaded snapshot from a lifecycle outcome.
- *
- * Input: loaded outcome descriptor.
- * Output: storage snapshot descriptor.
- * Transformation: keeps snapshot extraction typed and avoids diagnostic
- * parsing.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) loaded_snapshot(): Snapshot.
-
-/**
- * Returns the textual lifecycle outcome kind.
- *
- * Input: outcome descriptor.
- * Output: stable outcome kind text.
- * Transformation: exposes storage result classification for tests, logs, and
- * tools.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) kind(): String.
-
-/**
- * Returns the lifecycle operation kind associated with an outcome.
- *
- * Input: outcome descriptor.
- * Output: stable operation kind text, or an empty string when the outcome does
- * not carry operation metadata.
- * Transformation: exposes capability/failure operation metadata without
- * exposing backend internals or debug text.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) operation_kind(): String.
-
-/**
- * Returns the storage mode kind associated with an outcome.
- *
- * Input: outcome descriptor.
- * Output: stable mode kind text, or an empty string when the outcome does not
- * carry backend mode metadata.
- * Transformation: exposes backend class metadata for capability decisions
- * without exposing adapter state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) mode_kind(): String.
-
-/**
- * Returns the stable failure reason associated with an outcome.
- *
- * Input: outcome descriptor.
- * Output: stable reason code for failure outcomes, or an empty string for
- * successful outcomes.
- * Transformation: exposes machine-readable storage diagnostics without
- * leaking backend-specific error messages.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) reason(): String.
-
-/**
- * Returns whether an outcome represents a failed storage operation.
- *
- * Input: outcome descriptor.
- * Output: `true` for unavailable, unsupported, stale, checksum mismatch,
- * finalize-failed, partial-write, and missing snapshot outcomes.
- * Transformation: exposes success/failure branching as typed metadata instead
- * of requiring string comparisons.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) is_failure(): Bool.
-
-/**
- * Returns whether an outcome represents a successful storage operation.
- *
- * Input: outcome descriptor.
- * Output: `true` for opened, appended, flushed, compacted, loaded, and closed
- * outcomes.
- * Transformation: exposes success branching as typed metadata instead of
- * requiring callers to negate failure state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) is_success(): Bool.
-
-/**
- * Returns whether a failure outcome requires storage recovery work.
- *
- * Input: outcome descriptor.
- * Output: `true` for stale snapshot, checksum mismatch, finalize failure, and
- * partial-write outcomes.
- * Transformation: separates recovery-required failures from ordinary
- * capability or lookup outcomes without string comparisons.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) requires_recovery(): Bool.
-
-/**
- * Returns the recovery action associated with a failure outcome.
- *
- * Input: outcome descriptor.
- * Output: stable recovery action code, or an empty string when no recovery
- * action is required.
- * Transformation: exposes recovery routing as typed storage metadata instead
- * of coupling migration or fault code to diagnostic strings.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) recovery_action(): String.
-
-/**
- * Returns the sequence associated with a lifecycle outcome.
- *
- * Input: outcome descriptor.
- * Output: storage sequence number or zero when the outcome has no sequence.
- * Transformation: exposes deterministic checkpoint ordering for diagnostics
- * without exposing backend internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) sequence(): Int.
-
-/**
- * Returns the expected sequence for compare-and-swap token mismatch outcomes.
- *
- * Input: outcome descriptor.
- * Output: expected sequence number, or zero when the outcome is not a
- * compare-and-swap token mismatch.
- * Transformation: exposes stale writer diagnostics without exposing adapter
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) expected_sequence(): Int.
-
-/**
- * Returns the actual sequence for compare-and-swap token mismatch outcomes.
- *
- * Input: outcome descriptor.
- * Output: current adapter sequence number, or zero when the outcome is not a
- * compare-and-swap token mismatch.
- * Transformation: exposes stale writer diagnostics without exposing adapter
- * internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) actual_sequence(): Int.
-
-/**
- * Returns the expected schema version for schema migration failures.
- *
- * Input: outcome descriptor.
- * Output: expected schema version, or zero when the outcome is not a stale
- * schema migration failure.
- * Transformation: exposes schema migration diagnostics without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) expected_schema(): Int.
-
-/**
- * Returns the actual schema version for schema migration outcomes.
- *
- * Input: outcome descriptor.
- * Output: actual schema version, or zero when the outcome does not carry
- * schema metadata.
- * Transformation: exposes schema migration diagnostics without exposing
- * adapter internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) actual_schema(): Int.
-
-/**
- * Returns the checkpoint id associated with a lifecycle outcome.
- *
- * Input: outcome descriptor.
- * Output: checkpoint id text, or an empty string when the outcome has no
- * checkpoint id.
- * Transformation: exposes stable checkpoint metadata for diagnostics and
- * recovery without exposing snapshot internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) checkpoint_id(): String.
-
-/**
- * Returns the local sequence for stale-snapshot outcomes.
- *
- * Input: outcome descriptor.
- * Output: local sequence number, or zero when the outcome is not stale.
- * Transformation: exposes stale replay diagnostics without exposing adapter
- * state.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) local_sequence(): Int.
-
-/**
- * Returns the incoming sequence for stale-snapshot outcomes.
- *
- * Input: outcome descriptor.
- * Output: incoming sequence number, or zero when the outcome is not stale.
- * Transformation: exposes rejected checkpoint ordering as typed metadata.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) incoming_sequence(): Int.
-
-/**
- * Returns the checksum associated with a lifecycle outcome.
- *
- * Input: outcome descriptor.
- * Output: checksum integer or zero when the outcome has no checksum.
- * Transformation: exposes checksum metadata for audit and validation without
- * leaking the snapshot representation.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) checksum(): Int.
-
-/**
- * Returns the expected checksum for checksum-mismatch outcomes.
- *
- * Input: outcome descriptor.
- * Output: expected checksum integer, or zero when the outcome is not a checksum
- * mismatch.
- * Transformation: exposes checksum mismatch diagnostics without exposing the
- * snapshot representation.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) expected_checksum(): Int.
-
-/**
- * Returns the expected entry count for partial-write outcomes.
- *
- * Input: outcome descriptor.
- * Output: expected entry count, or zero when the outcome is not partial-write.
- * Transformation: exposes bounded recovery metadata without exposing the
- * adapter log representation. Atomic local/SQLite outcomes are not partial
- * writes and return zero. An indeterminate commit is not a measured partial
- * write; zero does not establish that an unacknowledged write rolled back.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) expected_entries(): Int.
-
-/**
- * Returns the persisted entry count for partial-write outcomes.
- *
- * Input: outcome descriptor.
- * Output: persisted entry count, or zero when the outcome is not partial-write.
- * Transformation: exposes partial persistence progress as typed metadata for
- * recovery and diagnostics. Atomic local/SQLite outcomes return zero rather
- * than guessing partial progress. For indeterminate commits, reconcile stored
- * checkpoint identities; this getter is not evidence of rollback.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) persisted_entries(): Int.
-
-/**
- * Returns the retained snapshot count for compaction outcomes.
- *
- * Input: outcome descriptor.
- * Output: retained snapshot count, or zero when the outcome is not compacted.
- * Transformation: exposes deterministic compaction progress without exposing
- * adapter log internals.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (outcome: Outcome) retained_snapshots(): Int.
+type Local.
+type Durable.
+type Cluster.
+pub type Mode = Local | Durable | Cluster.
+
+pub type StorageError: Int =
+    IDENTITY = 1 // Invalid checkpoint or policy name.
+    | VERSION = 2 // Sequence or schema is outside its domain.
+    | FOREIGN = 3 // A descriptor belongs to another actor or adapter.
+    | UNAVAILABLE = 4 // A proof needs a live, open service.
+    | INTEGRITY = 5 // The checkpoint digest no longer matches its content.
+    | MISSING = 6. // No snapshot was returned for the requested identity.
+
+pub struct Policy {#owner: Process[Unit], #name: String, #mode: Mode, #available: Bool,
+
+    impl {
+        pub policy_name(): String -> _ <- owned(#owner); #name.
+
+        pub policy_mode_kind(): String -> _ <- owned(#owner); #mode.label().
+
+        pub policy_available(): Bool -> _ <- owned(#owner); #available.
+
+        pub policy_can_cluster_replicate(): Bool -> _ <- owned(#owner); false.
+    }
+}.
+
+pub struct Snapshot {
+    #owner: Process[Unit],
+    #id: String,
+    #sequence: Int,
+    #schema: Int,
+    #checkpoint: DistributedState.Checkpoint,
+    #digest: String,
+    #size: Int,
+
+    impl {
+        pub checkpoint_schema(): Int ->
+            _ <- owned(#owner);
+            #schema.
+
+        pub restore(): DistributedState.Store ->
+            _ <- owned(#owner);
+            let bytes = #checkpoint.bytes();
+            when {
+                true <- #digest == digest(#id, #sequence, #schema, bytes)
+            } else { _ -> reject[DistributedState.Store](StorageError.INTEGRITY) };
+            #checkpoint.restore().
+    }
+}.
+
+reject[T](reason: StorageError): T -> Effect.fail[StorageError, T](reason).run().
+
+owned(owner: Process[Unit]): Unit ->
+    when { true <- Process.current[Unit]() == owner } else { _ -> reject[Unit](StorageError.FOREIGN) };
+    Unit.
+
+identity(name: String): String ->
+    when {
+        true <- name != "" and name.byte_size() <= 1024;
+        false <- Bytes.from_utf8(name).contains(Bytes.from_list([0]))
+    } else { _ -> reject[String](StorageError.IDENTITY) };
+    name.
+
+pub local_only(): Mode -> Local.
+pub durable(): Mode -> Durable.
+pub cluster(): Mode -> Cluster.
+
+(mode: Mode) label(): String ->
+    case mode { Local -> "local_only"; Durable -> "durable"; Cluster -> "cluster" }.
+
+pub policy(name: String, mode: Mode, available: Bool): Policy ->
+    Policy(Process.current[Unit](), identity(name), mode, available and mode == Local).
+
+pub force_local(): Policy -> policy("force-local", Local, true).
+
+/** Bind the checkpoint identity, sequence, schema and exact TETF bytes. */
+digest(id: String, sequence: Int, schema: Int, bytes: Bytes): String ->
+    let domain = Bytes.from_utf8("terlan.storage.checkpoint.v1").concat(Bytes.from_list([0]));
+    let name = ByteBuilder().append(domain).append(Bytes.from_int64_be(id.byte_size())).append(Bytes.from_utf8(id));
+    let header = name.append(Bytes.from_int64_be(sequence)).append(BitString.from_uint_be(schema, 32).to_bytes());
+    header.append(Bytes.from_int64_be(bytes.length())).append(bytes).finish().sha256().
+
+/** Only the first 32 bits are displayed. Integrity checks use all 256. */
+prefix(hex: String, at: Int, result: Int): Int ->
+    when { true <- at < 8 } else { result };
+    let code = hex.utf8_byte_at(at);
+    let digit = if { code <= 57 -> code - 48; _ -> code - 87 };
+    prefix(hex, at + 1, result * 16 + digit).
+
+pub checkpoint_with_schema(checkpoint_id: String, sequence: Int, schema: Int, state: DistributedState.Snapshot): Snapshot ->
+    let id = identity(checkpoint_id);
+    when { true <- sequence > 0 and schema > 0 and schema <= 4294967295 } else { _ -> reject[Snapshot](StorageError.VERSION) };
+    let data = state.encode();
+    let bytes = data.bytes();
+    Snapshot(Process.current[Unit](), id, sequence, schema, data, digest(id, sequence, schema, bytes), bytes.length()).
+
+pub checkpoint(checkpoint_id: String, sequence: Int, state: DistributedState.Snapshot): Snapshot ->
+    checkpoint_with_schema(checkpoint_id, sequence, 1, state).
+
+type Open.
+type Append.
+type Compare.
+type Batch.
+type Atomic.
+type Isolation.
+type Migration.
+type Validate.
+type Durability.
+type Replicate.
+type Flush.
+type Compact.
+type Load.
+type Close.
+type Operation = Open | Append | Compare | Batch | Atomic | Isolation | Migration | Validate | Durability | Replicate | Flush | Compact | Load | Close.
+
+type Opened.
+type Appended.
+type BatchAppended.
+type Migrated.
+type Flushed.
+type Compacted.
+type Loaded.
+type Closed.
+type Missing.
+type Unavailable.
+type Unsupported.
+type Stale.
+type Mismatch.
+type SchemaMismatch.
+type Conflict.
+type Invalid.
+type Status = Opened | Appended | BatchAppended | Migrated | Flushed | Compacted | Loaded | Closed | Missing | Unavailable | Unsupported | Stale | Mismatch | SchemaMismatch | Conflict | Invalid.
+
+pub struct Outcome {
+    #owner: Process[Unit],
+    #mode: Mode,
+    #op: Operation,
+    #status: Status,
+    #sequence: Int,
+    #id: String = "",
+    #checksum: Int = 0,
+    #snapshot: Option[Snapshot] = None,
+    #expected: Int = 0,
+    #actual: Int = 0,
+    #retained: Int = 0,
+
+    impl {
+        pub missing_resource_handle(): String ->
+            _ <- owned(#owner);
+            "".
+
+        pub validated_resource_count(): Int ->
+            _ <- owned(#owner);
+            0.
+
+        pub loaded_snapshot(): Snapshot ->
+            _ <- owned(#owner);
+            when { Some(snapshot) <- #snapshot } else { _ -> reject[Snapshot](StorageError.MISSING) };
+            snapshot.
+
+        pub kind(): String ->
+            _ <- owned(#owner);
+            case #status {
+                Opened -> "opened";
+                Appended -> "appended";
+                BatchAppended -> "batch_appended";
+                Migrated -> "schema_migrated";
+                Flushed -> "flushed";
+                Compacted -> "compacted";
+                Loaded -> "snapshot_loaded";
+                Closed -> "closed";
+                Missing -> "snapshot_missing";
+                Unavailable -> "storage_unavailable";
+                Unsupported -> "unsupported";
+                Stale -> "stale_snapshot";
+                Mismatch -> "cas_token_mismatch";
+                SchemaMismatch -> "schema_migration_mismatch";
+                Conflict -> "checkpoint_conflict";
+                Invalid -> "invalid_request"
+            }.
+
+        pub operation_kind(): String ->
+            _ <- owned(#owner);
+            case #op {
+                Open -> "open";
+                Append -> "append";
+                Compare -> "compare_and_swap_append";
+                Batch -> "transactional_batch_append";
+                Atomic -> "atomic_append";
+                Isolation -> "snapshot_isolation";
+                Migration -> "schema_migration";
+                Validate -> "resource_handle_validation";
+                Durability -> "durable_flush";
+                Replicate -> "cluster_replicate";
+                Flush -> "flush";
+                Compact -> "compact";
+                Load -> "load_snapshot";
+                Close -> "close"
+            }.
+
+        pub mode_kind(): String ->
+            _ <- owned(#owner);
+            #mode.label().
+
+        pub reason(): String ->
+            _ <- owned(#owner);
+            if {
+                #status == Unsupported -> "unsupported_operation";
+                is_failure() -> kind();
+                _ -> ""
+            }.
+
+        pub is_failure(): Bool ->
+            _ <- owned(#owner);
+            not is_success().
+
+        pub is_success(): Bool ->
+            _ <- owned(#owner);
+            let status = #status;
+            status == Opened or status == Appended or status == BatchAppended or status == Migrated
+                or status == Flushed or status == Compacted or status == Loaded or status == Closed.
+
+        pub requires_recovery(): Bool ->
+            _ <- owned(#owner);
+            recovery_action() != "".
+
+        pub recovery_action(): String ->
+            _ <- owned(#owner);
+            case #status {
+                Stale -> "reject_replay";
+                Mismatch -> "reload_snapshot";
+                SchemaMismatch -> "reload_schema";
+                Conflict -> "inspect_checkpoint";
+                _ -> ""
+            }.
+
+        pub sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+
+        pub expected_sequence(): Int ->
+            _ <- owned(#owner);
+            if { #status == Mismatch -> #expected; _ -> 0 }.
+
+        pub actual_sequence(): Int ->
+            _ <- owned(#owner);
+            if { #status == Mismatch -> #actual; _ -> 0 }.
+
+        pub expected_schema(): Int ->
+            _ <- owned(#owner);
+            if { #status == SchemaMismatch -> #expected; _ -> 0 }.
+
+        pub actual_schema(): Int ->
+            _ <- owned(#owner);
+            if { #status == SchemaMismatch or #status == Migrated -> #actual; _ -> 0 }.
+
+        pub checkpoint_id(): String ->
+            _ <- owned(#owner);
+            #id.
+
+        pub local_sequence(): Int ->
+            _ <- owned(#owner);
+            if { #status == Stale -> #actual; _ -> 0 }.
+
+        pub incoming_sequence(): Int ->
+            _ <- owned(#owner);
+            if { #status == Stale -> #expected; _ -> 0 }.
+
+        pub checksum(): Int ->
+            _ <- owned(#owner);
+            #checksum.
+
+        pub expected_checksum(): Int ->
+            _ <- owned(#owner);
+            0.
+
+        pub expected_entries(): Int ->
+            _ <- owned(#owner);
+            0.
+
+        pub persisted_entries(): Int ->
+            _ <- owned(#owner);
+            0.
+
+        pub retained_snapshots(): Int ->
+            _ <- owned(#owner);
+            #retained.
+    }
+}.
+
+pub struct AtomicAppendProof {#owner: Process[Unit], #sequence: Int,
+
+    impl {
+        pub proof_sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+    }
+}.
+pub struct SnapshotIsolationProof {#owner: Process[Unit], #id: String, #sequence: Int, #checksum: Int,
+
+    impl {
+        pub isolation_checkpoint_id(): String ->
+            _ <- owned(#owner);
+            #id.
+
+        pub isolation_sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+
+        pub isolation_checksum(): Int ->
+            _ <- owned(#owner);
+            #checksum.
+    }
+}.
+pub struct DurableFlushProof {#owner: Process[Unit], #sequence: Int,
+
+    impl {
+        pub durable_flush_sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+    }
+}.
+pub struct TransactionalBatchProof {#owner: Process[Unit], #first: Int, #last: Int, #count: Int,
+
+    impl {
+        pub batch_first_sequence(): Int ->
+            _ <- owned(#owner);
+            #first.
+
+        pub batch_last_sequence(): Int ->
+            _ <- owned(#owner);
+            #last.
+
+        pub batch_committed_count(): Int ->
+            _ <- owned(#owner);
+            #count.
+    }
+}.
+pub struct SchemaMigrationProof {#owner: Process[Unit], #version: Int, #sequence: Int,
+
+    impl {
+        pub schema_version(): Int ->
+            _ <- owned(#owner);
+            #version.
+
+        pub schema_sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+    }
+}.
+pub struct ResourceHandleValidationProof {#owner: Process[Unit], #count: Int, #sequence: Int,
+
+    impl {
+        pub resource_handle_count(): Int ->
+            _ <- owned(#owner);
+            #count.
+
+        pub resource_handle_sequence(): Int ->
+            _ <- owned(#owner);
+            #sequence.
+    }
+}.
+
+struct Journal {
+    owner: Process[Unit],
+    opened: Bool = false,
+    rows: Map[String, Snapshot] = Map[String, Snapshot](),
+    bytes: Int = 0,
+    sequence: Int = 0,
+    schema: Int = 1,
+    migrated: Int = 0,
+    first: Int = 0,
+    last: Int = 0,
+    count: Int = 0,
+
+    impl {
+        /**
+         * Stage every write against an immutable journal snapshot. The service
+         * publishes the result only after the entire batch and its token pass.
+         */
+        prepare(plan: Plan, items: List[Snapshot]): Option[{Plan, Snapshot}] ->
+            when {
+                [item | rest] <- items;
+                true <- item.#sequence > plan.previous;
+                false <- plan.seen.contains(item.#id)
+            } else { _ -> None };
+            let seen = plan.seen;
+            _ <- seen.add(item.#id);
+            let next = plan {seen, previous: item.#sequence};
+            let staged = case rows.get(item.#id) {
+                Some(prior) where prior == item -> next {retained: plan.retained + 1};
+                Some(_) -> next {conflict: true};
+                None ->
+                    let local_rows = plan.rows;
+                    _ <- local_rows.put(item.#id, item);
+                    let mismatch = if {
+                        plan.mismatch == 0 and item.#schema != schema -> item.#schema;
+                        _ -> plan.mismatch
+                    };
+                    next {rows: local_rows, mismatch, bytes: plan.bytes + item.#size + item.#id.byte_size()}
+            };
+            if { rest.is_empty() -> Some({staged, item}); _ -> prepare(staged, rest) }.
+
+        reply(op: Operation, status: Status): Outcome ->
+            Outcome(owner, Local, op, status, sequence).
+    }
+}.
+
+struct Command {
+    op: Operation,
+    id: String = "",
+    writes: List[Snapshot] = [],
+    inspect: Bool = false,
+    expected: Int = 0,
+    next: Int = 0,
+}.
+
+struct Answer {outcome: Outcome, batch: TransactionalBatchProof, schema: SchemaMigrationProof}.
+
+type Service = OwnedServer[Journal, Command, Answer].
+
+pub struct Adapter {#policy: Policy, #service: Option[Service],
+
+    impl {
+        pub policy_name(): String -> #policy.policy_name().
+
+        pub policy_mode_kind(): String -> #policy.policy_mode_kind().
+
+        pub policy_available(): Bool -> #policy.policy_available().
+
+        pub can_cluster_replicate(): Bool -> #policy.policy_can_cluster_replicate().
+
+        denied(op: Operation, status: Status): Outcome ->
+            _ <- owned(#policy.#owner);
+            Outcome(#policy.#owner, #policy.#mode, op, status, 0).
+
+        request(command: Command): Answer ->
+            let policy = #policy;
+            _ <- owned(policy.#owner);
+            when {
+                Some(server) <- #service;
+                Ok(answer) <- server.call(command)
+            } else {
+                Err(ForeignOwner) -> reject[Answer](StorageError.FOREIGN);
+                _ -> Answer(denied(command.op, Unavailable), TransactionalBatchProof(policy.#owner, 0, 0, 0),
+                    SchemaMigrationProof(policy.#owner, 0, 0))
+            };
+            answer.
+
+        require(op: Operation): Answer ->
+            let answer = request(Command(op, inspect = true));
+            when { true <- answer.outcome.#status == Opened } else { _ -> reject[Answer](StorageError.UNAVAILABLE) };
+            answer.
+
+        pub open(): Outcome -> request(Command(Open)).outcome.
+
+        pub close(): Outcome -> request(Command(Close)).outcome.
+
+        pub flush(): Outcome -> request(Command(Flush)).outcome.
+
+        pub compact(retain_from_sequence: Int): Outcome ->
+            request(Command(Compact, next = retain_from_sequence)).outcome.
+
+        pub load_snapshot(checkpoint_id: String): Outcome ->
+            request(Command(Load, id = identity(checkpoint_id))).outcome.
+
+        pub append(snapshot: Snapshot): Outcome ->
+            _ <- owned(snapshot.#owner);
+            request(Command(Append, writes = [snapshot])).outcome.
+
+        pub require_atomic_append(): Outcome ->
+            request(Command(Atomic, inspect = true)).outcome.
+
+        pub atomic_append_proof(): AtomicAppendProof ->
+            let current = require(Atomic).outcome;
+            AtomicAppendProof(current.#owner, current.#sequence).
+
+        pub require_snapshot_isolation(): Outcome ->
+            request(Command(Isolation, inspect = true)).outcome.
+
+        pub snapshot_isolation_proof(checkpoint_id: String): SnapshotIsolationProof ->
+            let found = load_snapshot(checkpoint_id);
+            when { Loaded <- found.#status } else { _ -> reject[SnapshotIsolationProof](StorageError.MISSING) };
+            SnapshotIsolationProof(found.#owner, found.#id, found.#sequence, found.#checksum).
+
+        pub require_transactional_batch(): Outcome ->
+            request(Command(Batch, inspect = true)).outcome.
+
+        pub transactional_batch_proof(): TransactionalBatchProof ->
+            require(Batch).batch.
+
+        pub transactional_batch_append(snapshots: List[Snapshot]): Outcome ->
+            _ <- snapshots.each((item: Snapshot) -> owned(item.#owner));
+            request(Command(Batch, writes = snapshots)).outcome.
+
+        pub require_schema_migration(): Outcome ->
+            request(Command(Migration, inspect = true)).outcome.
+
+        pub schema_migration_proof(): SchemaMigrationProof ->
+            require(Migration).schema.
+
+        pub migrate_schema(expected_schema: Int, next_schema: Int): Outcome ->
+            request(Command(Migration, expected = expected_schema, next = next_schema)).outcome.
+
+        pub compare_and_swap_token(): CompareAndSwapToken ->
+            let current = require(Compare).outcome;
+            when { Some(service) <- #service } else { _ -> reject[CompareAndSwapToken](StorageError.UNAVAILABLE) };
+            CompareAndSwapToken(current.#owner, service, current.#sequence).
+
+        pub compare_and_swap_append(snapshot: Snapshot, token: CompareAndSwapToken): Outcome ->
+            _ <- owned(snapshot.#owner);
+            _ <- owned(token.#owner);
+            when { true <- #service == Some(token.#service) } else { _ -> reject[Outcome](StorageError.FOREIGN) };
+            request(Command(Compare, writes = [snapshot], expected = token.#sequence)).outcome.
+
+        /** Only an acknowledged durable worker can issue these proofs. */
+        pub require_durable_flush(): Outcome -> denied(Durability, Unsupported).
+
+        pub durable_flush_proof(): DurableFlushProof ->
+            _ <- owned(#policy.#owner);
+            reject[DurableFlushProof](StorageError.UNAVAILABLE).
+
+        pub require_resource_handle_validation(): Outcome -> denied(Validate, Unsupported).
+
+        pub resource_handle_validation_proof(): ResourceHandleValidationProof ->
+            _ <- owned(#policy.#owner);
+            reject[ResourceHandleValidationProof](StorageError.UNAVAILABLE).
+
+        pub register_resource_handle(handle: String): Outcome -> denied(Validate, Unsupported).
+
+        pub validate_resource_handles(handles: List[String]): Outcome -> denied(Validate, Unsupported).
+
+        pub require_cluster_replication(): Outcome -> denied(Replicate, Unsupported).
+
+        pub replicate_snapshot(snapshot: Snapshot): Outcome ->
+            _ <- owned(snapshot.#owner);
+            require_cluster_replication().
+    }
+}.
+pub struct CompareAndSwapToken {#owner: Process[Unit], #service: Service, #sequence: Int}.
+
+(journal: Journal) response(outcome: Outcome): {Journal, Answer} ->
+    let batch = TransactionalBatchProof(journal.owner, journal.first, journal.last, journal.count);
+    let schema = SchemaMigrationProof(journal.owner, journal.schema, journal.migrated);
+    {journal, Answer(outcome, batch, schema)}.
+
+struct Plan {
+    rows: Map[String, Snapshot],
+    bytes: Int,
+    previous: Int,
+    seen: Set[String] = Set[String](),
+    retained: Int = 0,
+    mismatch: Int = 0,
+    conflict: Bool = false,
+}.
+
+(journal: Journal) commit(command: Command): {Journal, Answer} ->
+    let op = command.op;
+    let count = command.writes.length();
+    when {
+        true <- count > 0 and count <= 1024;
+        [head | _] <- command.writes;
+        first <- head.#sequence;
+        expected <- if { op == Compare -> command.expected; _ -> journal.sequence.min(first - 1) };
+        Some({plan, last}) <- journal.prepare(Plan(journal.rows, journal.bytes, expected), command.writes)
+    } else { _ -> journal.response(journal.reply(op, Invalid)) };
+    let base = journal.reply(op, Appended);
+    let receipt = base {#id: last.#id};
+    let replay = plan.retained == count;
+    if {
+        plan.conflict or (plan.retained > 0 and not replay) ->
+            journal.response(receipt {#status: Conflict});
+        not replay and expected != journal.sequence and op == Compare ->
+            journal.response(receipt {#status: Mismatch, #expected: expected, #actual: journal.sequence});
+        not replay and expected != journal.sequence ->
+            journal.response(receipt {#status: Stale, #sequence: first, #expected: first, #actual: journal.sequence});
+        not replay and plan.mismatch != 0 ->
+            journal.response(receipt {#status: SchemaMismatch, #expected: plan.mismatch, #actual: journal.schema});
+        plan.bytes > 16777216 or plan.rows.size() > 1024 ->
+            journal.response(receipt {#status: Invalid});
+        _ ->
+            let committed = if {
+                replay -> journal;
+                _ -> journal {rows: plan.rows, bytes: plan.bytes, sequence: last.#sequence}
+            };
+            let success = receipt {#sequence: last.#sequence, #checksum: prefix(last.#digest, 0, 0)};
+            if {
+                op == Batch ->
+                    let updated = committed {first, last: last.#sequence, count};
+                    updated.response(success {#status: BatchAppended});
+                _ -> committed.response(success)
+            }
+    }.
+
+(journal: Journal) migrate(expected: Int, next: Int): {Journal, Answer} ->
+    let base = journal.reply(Migration, Migrated);
+    if {
+        expected < 1 or next <= expected or next > 4294967295 -> journal.response(base {#status: Invalid});
+        expected != journal.schema ->
+            journal.response(base {#status: SchemaMismatch, #expected: expected, #actual: journal.schema});
+        _ ->
+            let advanced = journal {schema: next, migrated: journal.sequence};
+            advanced.response(base {#actual: next})
+    }.
+
+(journal: Journal) trim(boundary: Int): {Journal, Answer} ->
+    when { true <- boundary >= 0 } else { _ -> journal.response(journal.reply(Compact, Invalid)) };
+    let rows = journal.rows.filter((pair: {String, Snapshot}) ->
+        let {_, item} = pair;
+        item.#sequence >= boundary);
+    let bytes = rows.entries().fold[Int](0, (n: Int, pair: {String, Snapshot}) ->
+        let {key, item} = pair;
+        n + key.byte_size() + item.#size);
+    let next = journal {rows, bytes};
+    let answer = next.reply(Compact, Compacted);
+    next.response(answer {#retained: rows.size()}).
+
+(journal: Journal) execute(command: Command): {Journal, Answer} ->
+    let op = command.op;
+    let ack = journal.reply(op, Opened);
+    case op {
+        Open ->
+            let next = journal {opened: true};
+            next.response(ack);
+        _ where not journal.opened -> journal.response(ack {#status: Unavailable});
+        _ where command.inspect -> journal.response(ack);
+        Close ->
+            let next = journal {opened: false};
+            next.response(ack {#status: Closed});
+        Flush -> journal.response(ack {#status: Flushed});
+        Compact -> journal.trim(command.next);
+        Migration ->
+            journal.migrate(command.expected, command.next);
+        Load -> case journal.rows.get(command.id) {
+            None -> journal.response(ack {#status: Missing, #id: command.id});
+            Some(item) ->
+                journal.response(ack {#status: Loaded, #id: command.id, #sequence: item.#sequence,
+                    #checksum: prefix(item.#digest, 0, 0), #snapshot: Some(item)})
+        };
+        _ where op == Append or op == Batch or op == Compare -> journal.commit(command);
+        _ -> journal.response(ack)
+    }.
+
+pub spawn_9683(): Unit ->
+    OwnedServer.serve[Journal, Command, Answer]((journal: Journal, command: Command) -> journal.execute(command)).
+
+pub (policy: Policy) adapter(): Adapter ->
+    _ <- owned(policy.#owner);
+    when { true <- policy.#available } else { _ -> Adapter(policy, None) };
+    let entry = Process.entry[Request[Journal, Command, Answer]](9683);
+    Adapter(policy, Some(OwnedServer.start(entry, Journal(policy.#owner)))).

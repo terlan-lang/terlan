@@ -12,13 +12,15 @@
  */
 module std.js.ReadonlyMap.
 
-pub opaque type ReadonlyMap[K, V].
+pub opaque type ReadonlyMap[K, V] {
+    impl {
+        @compiler.intrinsic
+        pub get(key: K): std.core.Option[V].
 
-@compiler.intrinsic
-pub (receiver: ReadonlyMap[K, V]) get(key: K): std.core.Option[V].
+        @compiler.intrinsic
+        pub has(key: K): Bool.
 
-@compiler.intrinsic
-pub (receiver: ReadonlyMap[K, V]) has(key: K): Bool.
-
-@compiler.intrinsic
-pub (receiver: ReadonlyMap[K, V]) size(): std.js.Number.JsNumber.
+        @compiler.intrinsic
+        pub size(): std.js.Number.JsNumber.
+    }
+}.

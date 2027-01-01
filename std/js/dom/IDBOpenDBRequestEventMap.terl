@@ -14,10 +14,12 @@ import std.js.Dom.{IDBVersionChangeEvent}.
  */
 module std.js.Dom.IDBOpenDBRequestEventMap.
 
-pub opaque type IDBOpenDBRequestEventMap.
+pub opaque type IDBOpenDBRequestEventMap {
+    impl {
+        @compiler.intrinsic
+        pub blocked(): IDBVersionChangeEvent.
 
-@compiler.intrinsic
-pub (receiver: IDBOpenDBRequestEventMap) blocked(): IDBVersionChangeEvent.
-
-@compiler.intrinsic
-pub (receiver: IDBOpenDBRequestEventMap) upgradeneeded(): IDBVersionChangeEvent.
+        @compiler.intrinsic
+        pub upgradeneeded(): IDBVersionChangeEvent.
+    }
+}.

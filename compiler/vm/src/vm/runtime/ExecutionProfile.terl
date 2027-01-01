@@ -1,6 +1,7 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
+import vm.runtime.Timing.{counter}.
 import vm.runtime.{Checkpoint, DeclarationHits}.
 
 /**
@@ -9,25 +10,88 @@ import vm.runtime.{Checkpoint, DeclarationHits}.
  */
 module vm.runtime.ExecutionProfile.
 
+/**
+ * One resume is one continuation removed from the guest stack. The
+ * scheduler owns the counters across all actors and tasks in a launch.
+ * Keep only the start and maximum of completed intervals on handoff.
+ */
+pub struct Handoff {
+    start: Int = 0,
+    peak: Int = 0,
+    count: Int = 0,
+    cause: String = "launch",
+}.
+
 pub struct ExecutionProfile {
     samples: List[Checkpoint] = [],
     dropped: Int = 0,
     entered: DeclarationHits = DeclarationHits(),
+    resumes: Int = 0,
+    last: Handoff = Handoff(),
+    pipe_events: Int = 0, // Stream results delivered to guest code.
+    pipe_pending: Int = 0, // Delivered results reporting an idle stream.
+    pipe_waits: Int = 0, // Idle polls retained by the scheduler.
+    scheduler_turns: Int = 0, // Decisions across cooperative owners.
+    owner_switches: Int = 0, // Resumptions on a different scheduler.
+    transfers: Int = 0, // Actors published on a new owner.
+    rejected_transfers: Int = 0, // Batches rolled back before publication.
+
+    impl {
+        pub uninterrupted(): Int ->
+            resumes - last.start.
+
+        pub resume_peak(): Int ->
+            uninterrupted().max(last.peak).
+
+        pub resume_report(remaining: Int): String ->
+            let counts = "resumes=${resumes} uninterrupted=${uninterrupted()} resume_peak=${resume_peak()}";
+            let summary = counts + " handoffs=${last.count} last_handoff=${last.cause} remaining_fuel=${remaining}";
+            let turns = if {
+                scheduler_turns == 0 -> summary;
+                _ -> summary + " scheduler_turns=${scheduler_turns} owner_switches=${owner_switches}"
+                    + " transferred_actors=${transfers} rejected_transfers=${rejected_transfers}"
+            };
+            if {
+                pipe_events == 0 and pipe_waits == 0 -> turns;
+                _ -> turns + " pipe_events=${pipe_events} pipe_pending=${pipe_pending} pipe_waits=${pipe_waits}"
+            }.
+
+        pub render(): String ->
+            let rows = lines(samples, []);
+            let _truncated = if {
+                dropped > 0 -> rows.push("dropped_samples=${dropped}");
+                _ -> Unit
+            };
+            String.join(rows, "\n").
+
+        pub file_reads(): Int -> count_reads(samples, 0).
+
+        pub handoff(cause: String): ExecutionProfile ->
+            ExecutionProfile {samples, dropped, entered, resumes,
+                last: Handoff(resumes, resume_peak(), last.count + 1, cause), pipe_events,
+                pipe_pending, pipe_waits, scheduler_turns, owner_switches, transfers,
+                rejected_transfers}.
+
+        /**
+         * Store each admitted function address once per execution. Recursion
+         * and resumption never enlarge the set beyond the loaded program.
+         */
+        pub enter(address: {Int, Int}): ExecutionProfile ->
+            ExecutionProfile {samples, dropped, entered: entered.enter(address), resumes,
+                last, pipe_events, pipe_pending, pipe_waits, scheduler_turns, owner_switches,
+                transfers, rejected_transfers}.
+
+        pub record(point: Checkpoint): ExecutionProfile ->
+            let retained = samples;
+            let full = retained.length() >= 1024;
+            let _append = if { full -> Unit; _ -> retained.push(point) };
+            ExecutionProfile {
+                samples: retained, dropped: if { full -> dropped + 1; _ -> dropped },
+                entered, resumes, last, pipe_events, pipe_pending, pipe_waits, scheduler_turns,
+                owner_switches, transfers, rejected_transfers,
+            }.
+    }
 }.
-
-/**
- * Store each admitted function address once per execution. Recursion
- * and resumption never enlarge the set beyond the loaded program.
- */
-pub (profile: ExecutionProfile) enter(address: {Int, Int}): ExecutionProfile ->
-    profile {entered: profile.entered.enter(address)}.
-
-pub (profile: ExecutionProfile) record(point: Checkpoint): ExecutionProfile ->
-    let samples = profile.samples;
-    if {
-        samples.length() >= 1024 -> profile {dropped: profile.dropped + 1};
-        _ -> (samples.push(point); profile {samples})
-    }.
 
 /**
  * A polling loop can produce many consecutive samples from the same
@@ -52,23 +116,13 @@ render_run(points: List[Checkpoint], first: Checkpoint, prefix: String, suffix: 
         [] -> rows;
         [point | more] where point.address == first.address and point.start == first.start
                 and point.read_bytes == first.read_bytes and point.remaining.bytes == first.remaining.bytes ->
-            let _row = rows.push(prefix + point.remaining.fuel.to_string() + suffix);
+            let _row = rows.push(prefix + counter(point.remaining.fuel) + suffix);
             render_run(more, first, prefix, suffix, rows);
         _ -> lines(points, rows)
     }.
-
-pub (profile: ExecutionProfile) render(): String ->
-    let rows = lines(profile.samples, []);
-    let _truncated = if {
-        profile.dropped > 0 -> rows.push("dropped_samples=${profile.dropped}");
-        _ -> Unit
-    };
-    String.join(rows, "\n").
 
 count_reads(samples: List[Checkpoint], total: Int): Int ->
     case samples {
         [] -> total;
         [point | more] -> count_reads(more, if { point.read_bytes == None -> total; _ -> total + 1 })
     }.
-
-pub (profile: ExecutionProfile) file_reads(): Int -> count_reads(profile.samples, 0).

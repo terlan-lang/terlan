@@ -1,11 +1,10 @@
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
-import std.core.String.{replace}.
 import std.io.File.{read_text}.
-import tvm_aot_platform_matrix.Core.{compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, occurrences, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, release_platform_split_valid, source_preflight_text_valid}.
+import tvm_aot_platform_matrix.Core.{hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, release_platform_split_valid, source_preflight_text_valid}.
 import tvm_aot_platform_matrix.MulticoreContract.{validate_makefile as multicore_release_makefile_valid, validate_repository as multicore_release_repository_valid, validate_workflow as multicore_release_workflow_valid}.
-import tvm_aot_platform_matrix.MulticoreThreadSanitizer.{setup_rust_contract_valid}.
-import tvm_aot_platform_matrix.ReleaseCloseout.
+import tvm_aot_platform_matrix.{CompilerWorkflow, MulticoreThreadSanitizer, ReleaseCloseout}.
 
 module tvm_aot_platform_matrix.WorkflowContractTest.
 
@@ -24,11 +23,15 @@ pub current_release_workflow_is_accepted_by_every_validator(): Bool ->
         and not normalized.contains("timeout-minutes: 150")
         and normalized
             .contains("build release AOT (\${{ matrix.target.id }}, \${{ matrix.component.id }})")
-        and normalized.contains("uses: ./.github/actions/setup-terlan-script-runner")
-        and normalized.contains("needs: script-tools")
+        and CompilerWorkflow.ordered_steps(normalized, [
+            "run: bash scripts/ci/candidate_plan.sh prepare-compiler",
+            "compiler-handoff:", "needs: validate",
+            "run: bash scripts/ci/download_compiler.sh",
+            "run: bash scripts/ci/admit_compiler.sh",
+        ])
+        and not normalized.contains("setup-terlan-script-runner")
         and normalized.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
-        and normalized.contains("TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc")
-        and normalized.contains("TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm").
+        and release_platform_split_valid(normalized).
 
 @test
 pub release_checks_the_managed_runtime_profile(): Bool ->
@@ -44,26 +47,29 @@ pub current_multicore_contract_uses_the_composed_make_graph(): Bool ->
     not multicore_release_makefile_valid(root_makefile) and multicore_release_repository_valid(".").
 
 @test
-pub sanitizer_cache_contract_ignores_cosmetic_step_names(): Bool ->
+pub sanitizer_requires_the_pinned_runtime_and_uploaded_stress_data(): Bool ->
     when {
-        Ok(action) <- read_text(".github/actions/setup-rust/action.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    setup_rust_contract_valid(action)
-        and setup_rust_contract_valid(
-            String.replace(
-                action,
-                "Cache compiled Rust artifacts",
-                "Restore reusable compiler artifacts",
-            ),
-        )
-        and not setup_rust_contract_valid(
-            String.replace(action, "target/debug/deps", "target/debug/objects"),
-        ).
+        Ok(source) <- read_text("mk/vm-checks.mk");
+        Some(makefile) <- MulticoreThreadSanitizer.sanitizer_rules(source)
+    } else { _ -> false };
+    let setup = "run: rustup toolchain install 1.96.0 --profile minimal --target x86_64-unknown-linux-gnutsan\n";
+    let run = "run: make vm-multicore-thread-sanitizer-check\n";
+    let retained = "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\npath: |\n"
+        + "target/quality/vm-multicore-thread-sanitizer-report.json\ntarget/quality/vm-multicore-memory-model-tsan.json\nif-no-files-found: error\n";
+    let workflow = setup + run + retained;
+    MulticoreThreadSanitizer.make_contract_valid(makefile)
+        and not MulticoreThreadSanitizer.make_contract_valid(makefile.replace("vm-multicore-work-stealing-policy-check", ""))
+        and not MulticoreThreadSanitizer.make_contract_valid(makefile.replace("1.96.0", "stable"))
+        and not MulticoreThreadSanitizer.make_contract_valid(makefile.replace("multicore-tsan-run", "multicore-tsan-self-test"))
+        and MulticoreThreadSanitizer.workflow_contract_valid(workflow)
+        and not MulticoreThreadSanitizer.workflow_contract_valid(workflow.replace("gnutsan", "gnu"))
+        and not MulticoreThreadSanitizer.workflow_contract_valid(run + setup + retained)
+        and not MulticoreThreadSanitizer.workflow_contract_valid(setup + "# " + run + retained)
+        and not MulticoreThreadSanitizer.workflow_contract_valid(workflow.replace("if-no-files-found: error", "if-no-files-found: ignore"))
+        and not MulticoreThreadSanitizer.workflow_contract_valid(workflow.replace("vm-multicore-memory-model-tsan.json", "")).
 
 @test
-pub platform_runner_reuses_compiler_ci_rust_tests(): Bool ->
+pub platform_runner_requires_the_verified_compiler_and_package_consumer(): Bool ->
     when {
         Ok(source) <-
             read_text(
@@ -72,7 +78,9 @@ pub platform_runner_reuses_compiler_ci_rust_tests(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    platform_runner_text_valid(source) and not source.contains("run_native_tests").
+    platform_runner_text_valid(source) and not source.contains("run_native_tests")
+        and not platform_runner_text_valid(source.replace("compiler/frontend/_build/native", "target/release"))
+        and not platform_runner_text_valid(source.replace("run-consumer", "skip-consumer")).
 
 @test
 pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
@@ -81,33 +89,22 @@ pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
         Ok(workflow) -> release_platform_split_valid(workflow)
     }.
 
+/**
+ * A negative control is meaningful only if the real workflow passes
+ * first and the substitution changes its contents.
+ */
+rejected_change(before: String, after: String): Bool ->
+    when { Ok(workflow) <- read_text(".github/workflows/release.yml") } else { _ -> false };
+    let changed = workflow.replace(before, after);
+    changed != workflow and release_platform_split_valid(workflow) and not release_platform_split_valid(changed).
+
 @test
 pub release_platform_rejects_runtime_recompilation(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
-                    "TERLAN_RELEASE_BINARIES_PREBUILT: \"0\"",
-                ),
-            )
-    }.
+    rejected_change("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"", "TERLAN_RELEASE_BINARIES_PREBUILT: \"0\"").
 
 @test
 pub release_platform_rejects_feature_union(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "features: editor-lsp,serve-runtime-bin",
-                    "features: native-codegen",
-                ),
-            )
-    }.
+    rejected_change("features: editor-lsp,serve-runtime-bin", "features: native-codegen").
 
 @test
 pub release_platform_checks_each_local_component_against_its_hosted_build(): Bool ->
@@ -131,96 +128,45 @@ pub release_platform_checks_each_local_component_against_its_hosted_build(): Boo
         );
     let wrong_owner = String.replace(swapped, "- id: other", "- id: editor");
     let missing_driver = String.replace(workflow, ",postgres-libpq", "");
-    not release_platform_split_valid(missing)
+    release_platform_split_valid(workflow)
+        and missing != workflow and extra != workflow and missing_driver != workflow and wrong_owner != workflow
+        and not release_platform_split_valid(missing)
         and not release_platform_split_valid(extra)
         and not release_platform_split_valid(missing_driver)
         and not release_platform_split_valid(wrong_owner).
 
 @test
 pub release_platform_rejects_artifact_overwrite(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(workflow, "merge-multiple: true", "merge-multiple: false"),
-            )
-    }.
+    rejected_change("merge-multiple: true", "merge-multiple: false").
 
 @test
 pub release_platform_rejects_shared_feature_cache(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(workflow, "cache-suffix: -editor", "cache-suffix: \"\""),
-            )
-    }.
+    rejected_change("cache-suffix: -editor", "cache-suffix: \"\"").
 
 @test
 pub release_platform_requires_macos_cross_target(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(workflow, "build-target: x86_64-apple-darwin", "build-target: \"\""),
-            )
-    }.
+    rejected_change("build-target: x86_64-apple-darwin", "build-target: \"\"").
 
 @test
 pub release_platform_requires_cross_target_artifacts(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "binary-dir: target/x86_64-apple-darwin/release",
-                    "binary-dir: target/release",
-                ),
-            )
-    }.
+    rejected_change("binary-dir: target/x86_64-apple-darwin/release", "binary-dir: target/release").
 
 @test
 pub release_platform_requires_fast_macos_builder(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "runner: macos-15-intel\n            build-runner: macos-15",
-                    "runner: macos-15-intel\n            build-runner: macos-15-intel",
-                ),
-            )
-    }.
+    rejected_change("runner: macos-15-intel\n            build-runner: macos-15", "runner: macos-15-intel\n            build-runner: macos-15-intel").
 
 @test
 pub release_platform_requires_every_core_binary(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",
-                    "bins: --bin terlc --bin terlan-vm",
-                ),
-            )
-    }.
+    rejected_change("bins: --bin terlan-native-worker", "bins: --bin terlc")
+        and rejected_change("compiler/frontend/_build/native/Compile", "target/release/terlc")
+        and rejected_change("compiler/frontend/_build/native/RunImage", "target/release/terlan-vm")
+        and rejected_change("compiler/frontend/_build/native/compiler.bin", "unverified.bin").
 
 @test
 pub release_platform_requires_portable_validator_commands(): Bool ->
-    case read_text(".github/workflows/release.yml") {
-        Err(_reason) -> false;
-        Ok(workflow) ->
-            not release_platform_split_valid(
-                String.replace(
-                    workflow,
-                    "name: Compile target-native platform validator",
-                    "name: Compile target-native Terlan validators",
-                ),
-            )
-    }.
+    rejected_change("name: Compile target-native platform validator", "name: Compile target-native Terlan validators")
+        and rejected_change("build-consumer", "skip-consumer")
+        and rejected_change("build-matrix", "skip-matrix").
 
 @test
 pub platform_artifacts_reuse_the_shared_contract(): Bool ->
@@ -241,7 +187,10 @@ pub release_platforms_cannot_bypass_dependency_auditing(): Bool ->
     };
     let normalized = String.replace(source, "\r\n", "\n");
     let bypassed = String.replace(normalized, "needs: [revision, dependency-audit]", "needs: revision");
-    normalized != bypassed
+    CompilerWorkflow.candidate(normalized)
+        and normalized != bypassed
+        and not CompilerWorkflow.candidate(bypassed)
+        and not CompilerWorkflow.candidate(normalized.replace("uses: ./.github/actions/security-audit", "run: true"))
         and not release_audit_before_platform_text_valid(bypassed)
         and not multicore_release_workflow_valid(bypassed).
 
@@ -276,82 +225,11 @@ pub generated_artifact_selection_is_statically_complete(): Bool ->
         ).
 
 @test
-pub script_runner_is_verified_before_program_execution(): Bool ->
-    when {
-        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml");
-        Ok(compiler_identity) <- read_text("scripts/git_hooks/compiler_input_key.sh")
-    } else {
-        Err(_reason) -> false
-    };
-    not action.contains("actions/cache")
-        and action.contains("actions/download-artifact@")
-        and action.contains("inputs.from-workflow")
-        and action.contains("classifier-required:")
-        and action.contains("quality-programs-required:")
-        and action.contains("script runner settings must be true or false")
-        and action.contains("\"$CLASSIFIER_REQUIRED\"")
-        and action.contains("default: \"false\"")
-        and compiler_identity.contains("*_test.rs|*_test_support.rs|*_test_fixture.rs")
-        and compiler_identity.contains("cargo metadata --locked --no-deps --format-version 1")
-        and action.contains("compiler_input=$(bash scripts/git_hooks/compiler_input_key.sh")
-        and action.contains("target/script-runner/terlan-native-worker")
-        and action.contains("target/script-runner/terlan-quality")
-        and action.contains("target/script-runner/.terlan-compiler-input")
-        and action.contains("target/script-runner/.terlan-compiler-binaries")
-        and action.contains("scripts/git_hooks/toolchain_digest.sh")
-        and action.contains("--features validation-union")
-        and action.contains("target/ci-classifier")
-        and action.contains("Compile current change classifier")
-        and action.contains("inputs.classifier-required == 'true'")
-        and action.contains("scripts_ClassifyChanges.tvm")
-        and action.contains("classifier-image=")
-        and action.contains("inputs.quality-programs-required == 'true'")
-        and action.contains("scripts_CheckRustFormatting.tvm")
-        and action.contains("scripts_CheckTerlanStyle.tvm")
-        and action.contains("rust-format-image=")
-        and action.contains("terlan-style-image=")
-        and action.contains("rust-quality-image=")
-        and action.contains("scripts_RustQuality.tvm")
-        and action.contains("if [[ \"$RUNNER_OS\" == Windows ]]")
-        and action.contains("executable_suffix=\".exe\"")
-        and action.contains("target/debug/terlc$executable_suffix")
-        and action.contains("target/debug/terlan-vm$executable_suffix")
-        and action.contains("mkdir -p target/script-runner")
-        and action.contains("ln -f \"target/debug/terlc$executable_suffix\" target/script-runner/terlc")
-        and action
-            .contains(
-                "ln -f \"target/debug/terlan-vm$executable_suffix\" target/script-runner/terlan-vm",
-            )
-        and action
-            .contains(
-                "ln -f \"target/debug/terlan-native-worker$executable_suffix\" target/script-runner/terlan-native-worker",
-            )
-        and action
-            .contains(
-                "ln -f \"target/debug/terlan-quality$executable_suffix\" target/script-runner/terlan-quality",
-            )
-        and not action.contains("cp \"target/debug/terlc$executable_suffix\"")
-        and action.contains("chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm")
-        and not action.contains("install -D")
-        and action.contains("case \"$RUNNER_OS\" in")
-        and action.contains("macOS)")
-        and action.contains("strip -x target/script-runner/terlc target/script-runner/terlan-vm")
-        and action.contains("Linux)")
-        and action
-            .contains(
-                "strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm",
-            )
-        and action.contains("Windows)")
-        and action.contains("strip bundled on ARM runners cannot read native ARM64 PE images")
-        and not action.contains("Linux|Windows)")
-        and action.contains("test -s target/script-runner/terlc")
-        and action.contains("test -s target/script-runner/terlan-vm")
-        and not action.contains("wc -c < target/script-runner").
-
-@test
 pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
     when {
         Ok(makefile) <- read_text("Makefile");
+        Ok(toolchain) <- read_text("compiler/toolchain.mk");
+        Ok(launcher) <- read_text("scripts/ci/release_promotion.sh");
         Ok(consumer) <- read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl")
     } else {
         Err(_reason) -> false
@@ -367,78 +245,11 @@ pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
         and makefile.contains("TERLAN_BOOTSTRAP_COMPILER ?= target/debug/terlc")
         and makefile.contains("TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm")
         and makefile.contains("terlan-compiler-bootstrap: | terlan-build-owner-bootstrap")
+        and makefile.contains("TERLAN_TVM_PACKAGE_CONSUMER := bash scripts/ci/release_promotion.sh run-consumer")
+        and toolchain.contains("terlan-tvm-package-consumer-bootstrap:\n\t@bash scripts/ci/release_promotion.sh build-consumer")
+        and launcher.contains("TERLAN_BOOTSTRAP_COMPILER=\"$PWD/$tools/Compile\" TERLAN_BOOTSTRAP_VM=\"$PWD/$tools/RunImage\"")
         and consumer.contains("Environment.get(\"TERLAN_BOOTSTRAP_COMPILER\")")
         and consumer.contains("Environment.get(\"TERLAN_BOOTSTRAP_VM\")").
-
-@test
-pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
-    when {
-        Ok(action) <- read_text(".github/actions/setup-rust/action.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    compiled_cache_text_valid(action)
-        and not action.contains("\"$GITHUB_SHA\"")
-        and action.contains("terlan-rust-artifacts-v4-")
-        and action.contains("TERLAN_CACHE_SOURCE: \${{ steps.compiled-source-identity.outputs.value }}")
-        and not compiled_cache_text_valid(action.replace("target/.terlan-workspace-source-root", ""))
-        and not compiled_cache_text_valid(
-            action.replace("node scripts/git_hooks/invalidate_workspace_cache.cjs", ""),
-        )
-        and action.contains("name: Refresh exact compiled artifact timestamps")
-        and not action.contains("TERLAN_CACHE_RUN")
-        and not action.contains("github.run_id")
-        and not action.contains("github.run_attempt")
-        and action.contains("compiled-cache-paths:")
-        and not action.contains("save-always:")
-        and action
-            .contains(
-                "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
-            ).
-
-@test
-pub hosted_compiler_suite_reuses_one_harness(): Bool ->
-    when {
-        Ok(makefile) <- read_text("mk/rust-quality-checks.mk");
-        Ok(workflow) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14")
-        and makefile
-            .contains(
-                "TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration-terlan integration-types integration-support platform",
-            )
-        and makefile
-            .contains(
-                "hosted-rust-suite-check: hosted-rust-contracts-check $(TERLAN_HOSTED_RUST_SHARD_TARGETS) $(TERLAN_HOSTED_RUST_WORKSPACE_TARGETS)",
-            )
-        and makefile
-            .contains(
-                "$(TERLAN_HOSTED_RUST_SHARD_TARGETS): hosted-rust-library-shard-%: rust-cargo-metadata-report",
-            )
-        and makefile.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\"")
-        and makefile.contains("TERLAN_TEST_SUITE_SCOPE=\"workspace-$*\"")
-        and makefile.contains("TERLAN_TEST_SUITE_SCOPE=contracts")
-        and makefile.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1")
-        and makefile.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\")
-        and compiler_before_platform_text_valid(workflow)
-        and occurrences(workflow, "name: Prepare exact candidate toolchain") == 0
-        and occurrences(workflow, "name: Download exact candidate toolchain") == 1
-        and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
-        and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
-        and workflow.contains("target: hosted-rust-contracts-check")
-        and workflow.contains("target: hosted-rust-workspace-integration-terlan-check")
-        and workflow.contains("target: hosted-rust-workspace-integration-support-check")
-        and workflow.contains("target: hosted-rust-workspace-integration-types-check")
-        and workflow.contains("--test integration --test integration_types --no-run")
-        and workflow.contains("name: Require the exact prepared cache")
-        and workflow.contains("test \"$EXACT_CACHE_HIT\" = true")
-        and workflow.contains("name: Validate the disjoint compiler owner")
-        and workflow.contains("make --no-print-directory \"\${{ matrix.target }}\"")
-        and workflow.contains("name: Require every compiler suite owner")
-        and occurrences(workflow, "--snapshot-test-programs target") == 2
-        and not workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check").
 
 @test
 pub actionlint_uses_one_pinned_shellcheck_everywhere(): Bool ->
@@ -458,235 +269,6 @@ pub actionlint_uses_one_pinned_shellcheck_everywhere(): Bool ->
                 "https://github.com/koalaman/shellcheck/releases/download/v\${shellcheck_version}/\${shellcheck_archive}",
             )
         and script.contains("-shellcheck \"$run_dir/shellcheck-v\${shellcheck_version}/shellcheck\"").
-
-@test
-pub source_preflight_never_compiles_rust_tests(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/source-preflight.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    workflow.contains("name: Check Rust lint allowance policy")
-        and workflow
-            .contains(
-                "name: Setup Terlan script runner\n        if: \${{ inputs.generated || inputs.ci_contracts || inputs.editor || inputs.rust_format || inputs.release_tooling || inputs.terlan_style || inputs.hooks }}",
-            )
-        and workflow
-            .contains(
-                "quality-programs-required: \${{ inputs.rust_format || inputs.terlan_style }}",
-            )
-        and workflow.contains("from-workflow: \"true\"")
-        and workflow.contains("name: Check Rust lint allowance policy\n        if: $")
-        and workflow.contains("name: Check Rust file size policy\n        if: $")
-        and workflow.contains("file-headroom-changed-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
-        and workflow.contains("steps.script-runner.outputs.rust-quality-image")
-        and workflow.contains("lint-allowance-revision-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
-        and not workflow.contains("cargo test")
-        and not workflow.contains("cache-build: \"true\"")
-        and workflow.contains("cache-registry: \"false\"")
-        and workflow.contains("steps.script-runner.outputs.rust-format-image")
-        and workflow.contains("steps.script-runner.outputs.terlan-style-image")
-        and workflow.contains("--script-eval --").
-
-@test
-pub source_contracts_gate_compiler_validation(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/ci.yml");
-        Ok(hook) <- read_text("scripts/git_hooks/check.sh");
-        Ok(quality) <- read_text("mk/code-quality.mk")
-    } else {
-        Err(_reason) -> false
-    };
-    compiler_before_platform_text_valid(workflow)
-        and workflow.contains("TERLAN_HOSTED_SOURCE_PREFLIGHT: \"1\"")
-        and workflow.contains("TERLAN_HOSTED_DEPENDENCY_AUDIT: \"1\"")
-        and workflow.contains("name: Compiler Rust lint")
-        and workflow.contains("name: Exact release component features")
-        and workflow.contains("name: Prepare compiler Rust suite")
-        and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
-        and workflow.contains("name: Compiler Rust suite")
-        and workflow.contains("run: make rust-clippy-precommit-check")
-        and workflow.contains("name: Validate the disjoint compiler owner")
-        and workflow.contains("make --no-print-directory \"\${{ matrix.target }}\"")
-        and not workflow.contains("name: Compiler library shard")
-        and not workflow.contains("name: Compiler workspace tests")
-        and workflow.contains("TERLAN_HOSTED_CLIPPY: \"1\"")
-        and workflow.contains("TERLAN_HOSTED_AFFECTED_RUST_LANES: skip")
-        and quality.contains("ifeq ($(TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED),1)")
-        and quality.contains("[rust-lint-allowances] reused early source-preflight result")
-        and not quality
-            .contains(
-                "rust-lint-allowance-check: rust-cargo-metadata-report terlan-rust-quality-bootstrap",
-            )
-        and hook.contains("TERLAN_HOSTED_SOURCE_PREFLIGHT:-0")
-        and hook.contains("TERLAN_HOSTED_DEPENDENCY_AUDIT:-0")
-        and hook.contains("TERLAN_HOSTED_CLIPPY:-0")
-        and hook
-            .contains(
-                "compiler_input_key=$(bash \"$hook_directory/compiler_input_key.sh\" \"$PWD\")",
-            )
-        and workflow.contains("name: Restore exact candidate toolchain")
-        and workflow.contains("name: Reuse exact candidate toolchain")
-        and workflow.contains("ln -f \"\${{ steps.script-runner.outputs.terlc }}\" target/debug/terlc")
-        and workflow
-            .contains(
-                "ln -f \"\${{ steps.script-runner.outputs.quality }}\" target/debug/terlan-quality",
-            )
-        and not workflow.contains("name: Build reusable compiler support binaries")
-        and not workflow.contains("run: make --no-print-directory terlan-compiler-bootstrap")
-        and workflow.contains("target/.terlan-native-worker-input")
-        and workflow.contains("target/.terlan-compiler-binaries")
-        and hook.contains("planner_arguments+=(--hosted-source-preflight)")
-        and hook.contains("[[ \"$hosted_dependency_audit\" == 1 ]]")
-        and hook.contains("Rust dependency security audit owned by dedicated hosted job")
-        and hook.contains("locked Node dependency security audit owned by dedicated hosted job")
-        and hook.contains("Clippy owned by hosted compiler lint")
-        and hook.contains("run_affected_rust_lane")
-        and hook.contains("early affected Rust lane passed")
-        and hook.contains("mv \"$remaining_plan\" \"$plan\"")
-        and not compiler_before_platform_text_valid(
-            workflow
-                .replace(
-                    "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
-                    "needs: [changes, candidate-plan, validation-support, release-component-features, clippy]\n    if:",
-                ),
-        ).
-
-@test
-pub compiler_preparation_checks_its_own_dependencies_and_inventory(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/ci.yml");
-        [_before, tail] <- String.split(workflow, "\n  rust-suite-prepare:\n");
-        [job, _rest] <- String.split(tail, "\n  rust-suite-owners:\n")
-    } else {
-        _ -> false
-    };
-    let extra = job.replace("    runs-on:", "    permissions: {}\n    runs-on:");
-    let missing = job.replace("    needs: [changes]\n", "");
-    let wrong =
-        job
-            .replace(
-                "steps.library.outputs.inventory-sha256",
-                "steps.other.outputs.inventory-sha256",
-            );
-    compiler_before_platform_text_valid(workflow.replace(job, extra))
-        and not compiler_before_platform_text_valid(workflow.replace(job, missing))
-        and not compiler_before_platform_text_valid(workflow.replace(job, wrong)).
-
-@test
-pub compiler_order_contract_is_line_ending_independent(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    let windows = workflow.replace("\n", "\r\n");
-    compiler_before_platform_text_valid(workflow)
-        and compiler_before_platform_text_valid(windows)
-        and not compiler_before_platform_text_valid(
-            workflow.replace("artifacts, specialized, policy", "artifacts, policy"),
-        )
-        and not compiler_before_platform_text_valid(
-            windows
-                .replace(
-                    "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\r\n    if:",
-                    "needs: [changes, candidate-plan, validation-support, release-component-features, clippy]\r\n    if:",
-                ),
-        ).
-
-@test
-pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
-    when {
-        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml");
-        Ok(workflow) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    not action.contains("restore-keys:")
-        and not workflow.contains("allow-compatible-fallback")
-        and workflow.contains("needs: script-tools")
-        and workflow.contains("include-hidden-files: true")
-        and action.contains("script-runner-\${{ github.sha }}")
-        and workflow.contains("script-runner-\${{ github.sha }}").
-
-@test
-pub cancelled_main_validation_is_accumulated_by_the_next_run(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    workflow.contains("actions: read")
-        and workflow.contains("github.rest.actions.listWorkflowRuns")
-        and workflow.contains("github.rest.actions.listJobsForWorkflowRun")
-        and workflow.contains("retries: 3")
-        and workflow.contains("for (const run of candidates)")
-        and not workflow.contains("const jobsByRun = await Promise.all")
-        and workflow.contains("job.name === \"Compiler check and test\"")
-        and workflow.contains("compiler?.conclusion === \"success\"")
-        and workflow.contains("git merge-base --is-ancestor \"$base\" \"$GITHUB_SHA\"")
-        and workflow.contains("MANUAL_VALIDATED_REVISION: \${{ inputs.validated_revision || '' }}")
-        and workflow
-            .contains("git merge-base --is-ancestor \"$MANUAL_VALIDATED_REVISION\" \"$GITHUB_SHA\"")
-        and workflow.contains("validation-base: \${{ steps.validation-base.outputs.revision }}")
-        and occurrences(workflow, "needs.changes.outputs.validation-base") == 3.
-
-@test
-pub release_reuse_requires_exact_compiler_evidence(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/release.yml");
-        Ok(compiler) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    workflow.contains("![\"push\", \"workflow_dispatch\"].includes(run.event)")
-        and workflow.contains("github.rest.actions.listJobsForWorkflowRun")
-        and not workflow.contains("\"Locked dependency security audit\"")
-        and workflow.contains("\"Compiler check and test\"")
-        and workflow.contains("compiler_run_id lacks successful required job")
-        and compiler.contains("validated_revision:")
-        and compiler.contains("description: Exact ancestor already validated by the normal local hook")
-        and compiler.contains("timeout-minutes: 15")
-        and compiler.contains("Reuse unchanged compiler validation")
-        and compiler.contains("name: Compiler support validation (\${{ matrix.scope }})")
-        and compiler
-            .contains(
-                "scope: [contracts, checks, semantic, packages, artifacts, specialized, policy]",
-            )
-        and compiler.contains("TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}")
-        and compiler.contains("name: Compiler Rust lint")
-        and compiler.contains("name: Exact release component features")
-        and compiler.contains("name: Prepare compiler Rust suite")
-        and compiler.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
-        and compiler.contains("name: Compiler Rust suite")
-        and compiler.contains("name: Validate the disjoint compiler owner")
-        and compiler.contains("name: Require every compiler suite owner")
-        and compiler
-            .contains(
-                "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]",
-            )
-        and compiler.contains("SUPPORT_RESULT: \${{ needs['validation-support'].result }}")
-        and compiler.contains("LINT_RESULT: \${{ needs['rust-lint'].result }}")
-        and compiler.contains("FEATURE_RESULT: \${{ needs['release-component-features'].result }}")
-        and compiler.contains("SUITE_RESULT: \${{ needs.clippy.result }}")
-        and not compiler.contains("SHARDS_RESULT:")
-        and not compiler.contains("WORKSPACE_RESULT:")
-        and not compiler.contains("run: make release-candidate-check")
-        and compiler.contains("Compiler inputs unchanged since validated revision $VALIDATED_REVISION")
-        and occurrences(compiler, "bash scripts/git_hooks/check.sh") == 1
-        and compiler.contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'")
-        and compiled_cache_preservation_text_valid(compiler)
-        and compiler
-            .contains(
-                "if: \${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}",
-            )
-        and workflow.contains("validated_release_run_id:")
-        and workflow.contains("name: reuse validated release evidence")
-        and workflow.contains("validated release evidence cannot cross compiler inputs")
-        and workflow.contains("validated release evidence diff exceeds the bounded admission window")
-        and workflow.contains("run-id: \${{ inputs.validated_release_run_id }}")
-        and workflow.contains("needs.revision.outputs.reuse-release-evidence != 'true'")
-        and workflow.contains("needs.reuse-validation.result == 'success'").
 
 @test
 pub documentation_workflow_checks_sources_without_site_deployment(): Bool ->

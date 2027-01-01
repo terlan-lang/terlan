@@ -1,0 +1,55 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Option, String}.
+import std.data.Json.
+
+/**
+ * Portable and instrumented scheduler runs must finish the same workload.
+ * Seeds are serialized in execution order, including their leading zeroes.
+ */
+module release_reports.MulticoreProfile.
+
+pub const Toolchain: String = "1.96.0".
+pub const Target: String = "x86_64-unknown-linux-gnutsan".
+pub const TestName: String = "multicore_tsan_harness_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog".
+
+pub seeds(): List[String] ->
+    [
+        "0x0000000000000001", "0x000000000000002a", "0x0123456789abcdef", "0x13579bdf2468ace0",
+        "0x5555aaaa5555aaaa", "0x8000000000000001", "0xdeadbeefcafebabe", "0xfffffffffffffffe",
+    ].
+
+matches(actual: Json, index: Int, expected: List[String]): Bool ->
+    case expected {
+        [] -> actual.length() == Ok(index);
+        [seed | rest] ->
+            when { Ok(value) <- actual.at(index); Ok(text) <- value.as_string() } else { _ -> false };
+            text == seed and matches(actual, index + 1, rest)
+    }.
+
+number(report: Json, key: String): Option[Int] ->
+    when { Ok(field) <- report.get(key); Ok(value) <- field.as_int() } else { _ -> None };
+    Some(value).
+
+pub workload(report: Json): Bool ->
+    when {
+        Ok([Some(platform)]) <- report.string_fields(["platform"]);
+        Ok(values) <- report.get("seeds")
+    } else { _ -> false };
+    platform != "" and number(report, "actors_per_seed") == Some(8)
+        and number(report, "producers_per_seed") == Some(6)
+        and number(report, "rounds_per_seed") == Some(6)
+        and number(report, "publications_per_producer") == Some(32)
+        and number(report, "watchdog_timeout_millis") == Some(15_000)
+        and matches(values, 0, seeds()).
+
+pub instrumented(report: Json): Bool ->
+    when {
+        Ok([Some("linux-x86_64"), Some(version), Some(target), Some(name), Some(compiler)]) <-
+            report.string_fields(["host", "toolchain", "instrumented_target", "test_name", "rustc"]);
+        Ok(clean) <- report.get("source_tree_clean");
+        Ok(_) <- clean.as_bool()
+    } else { _ -> false };
+    version == Toolchain and target == Target and name == TestName
+        and compiler.starts_with("rustc " + Toolchain + " ")
+        and number(report, "seed_count") == Some(seeds().length()).

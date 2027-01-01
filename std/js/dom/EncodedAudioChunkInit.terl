@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.EncodedAudioChunkInit.
 
-pub opaque type EncodedAudioChunkInit.
+pub opaque type EncodedAudioChunkInit {
+    impl {
+        @compiler.intrinsic
+        pub duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunkInit) duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunkInit) timestamp(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: EncodedAudioChunkInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]].
+        @compiler.intrinsic
+        pub transfer(): Option[std.js.Array[std.js.ArrayBuffer]].
+    }
+}.

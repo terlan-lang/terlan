@@ -1,5 +1,6 @@
 import frontend.linking.Declarations.{Definition, Implementation, Signature}.
 import frontend.linking.Modules.{Source}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Some}.
 
@@ -17,6 +18,14 @@ pub struct Relocation {
     signatures: Map[Int, Signature] = Map[Int, Signature](),
     prior_size: Int = 0,
     growth: Int = 0,
+
+    impl {
+        pub destination(id: Int): Int ->
+            case moved.get(id) {
+                Some(next) -> next;
+                None -> id
+            }.
+    }
 }.
 
 pub linked(source: Source, previous: Map[Int, {Int, Int}], moved: Map[Int, Int], prior_size: Int): Relocation ->
@@ -27,12 +36,6 @@ pub linked(source: Source, previous: Map[Int, {Int, Int}], moved: Map[Int, Int],
     };
     Relocation {previous: previous, moved: moved, signatures: signatures,
         prior_size: prior_size, growth: source.doc.tree.nodes.length() - prior_size}.
-
-pub (change: Relocation) destination(id: Int): Int ->
-    case change.moved.get(id) {
-        Some(next) -> next;
-        None -> id
-    }.
 
 /**
  * Use the newly linked signatures, including constructor clauses and
@@ -51,7 +54,7 @@ definitions(items: List[Definition], result: Map[Int, Signature]): Map[Int, Sign
 groups(items: Iterator[{Int, List[Definition]}], result: Map[Int, Signature]): Map[Int, Signature] ->
     case items.next() {
         None -> result;
-        Some({value: {_, group}, next: rest}) -> groups(rest, definitions(group, result))
+        Some(Step({_, group}, rest)) -> groups(rest, definitions(group, result))
     }.
 
 methods(items: List[Implementation], result: Map[Int, Signature]): Map[Int, Signature] ->

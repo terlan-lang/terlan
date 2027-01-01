@@ -15,49 +15,51 @@ import std.js.Dom.{ConstrainBoolean, ConstrainDOMString, ConstrainDouble, Constr
  */
 module std.js.Dom.MediaTrackConstraintSet.
 
-pub opaque type MediaTrackConstraintSet.
+pub opaque type MediaTrackConstraintSet {
+    impl {
+        @compiler.intrinsic
+        pub aspect_ratio(): Option[ConstrainDouble].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) aspect_ratio(): Option[ConstrainDouble].
+        @compiler.intrinsic
+        pub auto_gain_control(): Option[ConstrainBoolean].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) auto_gain_control(): Option[ConstrainBoolean].
+        @compiler.intrinsic
+        pub background_blur(): Option[ConstrainBoolean].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) background_blur(): Option[ConstrainBoolean].
+        @compiler.intrinsic
+        pub channel_count(): Option[ConstrainULong].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) channel_count(): Option[ConstrainULong].
+        @compiler.intrinsic
+        pub device_id(): Option[ConstrainDOMString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) device_id(): Option[ConstrainDOMString].
+        @compiler.intrinsic
+        pub display_surface(): Option[ConstrainDOMString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) display_surface(): Option[ConstrainDOMString].
+        @compiler.intrinsic
+        pub echo_cancellation(): Option[ConstrainBoolean].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) echo_cancellation(): Option[ConstrainBoolean].
+        @compiler.intrinsic
+        pub facing_mode(): Option[ConstrainDOMString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) facing_mode(): Option[ConstrainDOMString].
+        @compiler.intrinsic
+        pub frame_rate(): Option[ConstrainDouble].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) frame_rate(): Option[ConstrainDouble].
+        @compiler.intrinsic
+        pub group_id(): Option[ConstrainDOMString].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) group_id(): Option[ConstrainDOMString].
+        @compiler.intrinsic
+        pub height(): Option[ConstrainULong].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) height(): Option[ConstrainULong].
+        @compiler.intrinsic
+        pub noise_suppression(): Option[ConstrainBoolean].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) noise_suppression(): Option[ConstrainBoolean].
+        @compiler.intrinsic
+        pub sample_rate(): Option[ConstrainULong].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) sample_rate(): Option[ConstrainULong].
+        @compiler.intrinsic
+        pub sample_size(): Option[ConstrainULong].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) sample_size(): Option[ConstrainULong].
-
-@compiler.intrinsic
-pub (receiver: MediaTrackConstraintSet) width(): Option[ConstrainULong].
+        @compiler.intrinsic
+        pub width(): Option[ConstrainULong].
+    }
+}.

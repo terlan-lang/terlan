@@ -1,0 +1,6 @@
+terlan.native.v1 std.package
+value std.package.registry.Standards version function std.package.standards.version value Bool String
+value std.package.registry.Standards requirement function std.package.standards.requirement value Bool String
+value std.package.registry.Standards license function std.package.standards.license value Bool String
+value std.package.registry.Standards public_https function std.package.standards.public_https value Bool String
+value std.package.registry.Standards registry_origin function std.package.standards.registry_origin value Bool String

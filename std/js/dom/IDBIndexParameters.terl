@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.IDBIndexParameters.
 
-pub opaque type IDBIndexParameters.
+pub opaque type IDBIndexParameters {
+    impl {
+        @compiler.intrinsic
+        pub multi_entry(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: IDBIndexParameters) multi_entry(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: IDBIndexParameters) unique(): Option[Bool].
+        @compiler.intrinsic
+        pub unique(): Option[Bool].
+    }
+}.

@@ -21,7 +21,6 @@ DeclarationCore
    | TypeDecl "."
    | OpaqueTypeDecl "."
    | StructDecl "."
-   | ConstructorDecl "."
    | TraitDecl "."
    | TraitImplDecl "."
    | AnnotationSchemaDecl "."
@@ -65,22 +64,26 @@ AnnotationKeySchema ::= AnnotationPath ":" AnnotationValueType [ AnnotationKeyOp
 AnnotationValueType ::= AnnotationValue .
 AnnotationKeyOptions ::= ( "{" | NominalKeyedOpen ) [ AnnotationItem { ";" AnnotationItem } [ ClosingSemicolon ] ] "}" .
 
-ConstantDecl ::= [ "pub" ] "const" ( ConstName ":" TypeExpr "=" Expr | UpperIdent "=" StringLiteral ) .
+(* An unannotated UpperIdent bound to a string literal names the exact value in type and expression positions. *)
+ConstantDecl ::= [ "pub" ] "const" ( ConstName | LocalName ) [ ":" TypeExpr ] "=" Expr .
 ConstFunctionDecl ::= [ "pub" ] "const" NamedCallableStart NameRef "(" [ ParamList ] ")" ":" TypeExpr FunctionBodyArrow Expr .
 
-TypeDecl ::= [ "pub" ] "type" TypeName [ TypeParams ] ( VariantFields | ValuedUnionBody | [ ImplementsClause ] [ "=" TypeExpr ] ) .
+TypeDecl ::= [ "pub" ] "type" TypeName [ TypeParams ] ( VariantFields [ "{" LocalImpl "}" ] | ( ValuedUnionBody | [ ImplementsClause ] [ "=" TypeExpr ] ) [ "{" ConstructorImpl "}" ] ) .
 VariantFields ::= "(" VariantField { "," VariantField } [ "," ] ")" .
 VariantField ::= NameRef ":" TypeExpr .
 ValuedUnionBody ::= ":" TypeExpr "=" ValuedUnionArm { "|" ValuedUnionArm } .
 ValuedUnionArm ::= ConstName "=" ListElementExpr .
 
-OpaqueTypeDecl ::= [ "pub" ] "opaque" "type" TypeName [ TypeParams ] [ ImplementsClause ] [ "=" TypeExpr ] .
+OpaqueTypeDecl ::= [ "pub" ] "opaque" "type" TypeName [ TypeParams ] [ ImplementsClause ] [ "=" TypeExpr ] [ "{" LocalImpl "}" ] .
 
-StructDecl ::= [ "pub" ] "struct" TypeName [ TypeParams ] [ StructIncludes ] [ ImplementsClause ] StructBody .
-StructIncludes ::= "includes" TypeExpr { "," TypeExpr } .
+StructDecl ::= [ "pub" ] "struct" TypeName [ CallableTypeParams ] [ StructIncludes ] [ ImplementsClause ] [ StructBody ] .
+StructIncludes ::= "includes" AppliedTypeRef { "," AppliedTypeRef } .
 ImplementsClause ::= "implements" TraitRef { "," TraitRef } .
 
-ConstructorDecl ::= [ "pub" ] "constructor" TypeName [ TypeParams ] "{" ConstructorClause { ConstructorClauseSemicolon ConstructorClause } "}" .
+ConstructorGroup ::= "{" ConstructorClause { ConstructorClauseSemicolon ConstructorClause } "}" .
+ConstructorBody ::= ConstructorGroup
+   | "(" [ ParamList ] ")" ( FunctionBodyArrow Expr | "." ConstructorArm { ";" ConstructorArm } ) .
+ConstructorArm ::= TypeName "(" PatternList ")" [ "where" AssignmentExpr ] "->" AssignmentExpr .
 FunctionDecl ::= [ "pub" ] ( TypedFunction | ClauseFunction ) .
 TraitDecl ::= [ "pub" ] "trait" TypeName [ TypeParams ] [ "extends" TraitRef { "," TraitRef } ] "{" [ TraitMember { "." TraitMember } [ "." ] ] "}" .
 TraitMember ::= TraitMethodDecl | TraitConstDecl .
@@ -183,8 +186,12 @@ Variance ::= "+" | "-" .
 HigherKindArity ::= "[" HigherKindSlot { "," HigherKindSlot } "]" .
 HigherKindSlot ::= [ Variance ] "_" .
 
-StructBody ::= "{" [ StructField { "," StructField } [ "," ] ] "}" .
-StructField ::= StructFieldName ":" TypeExpr [ "=" AssignmentExpr ] .
+StructBody ::= "{" { StructField "," } [ StructField | LocalImpl ] "}" .
+LocalImpl ::= "impl" "{" { { Annotation } [ "pub" ] ( MethodFunction | LocalConstructor ) "." } "}" .
+ConstructorImpl ::= "impl" "{" { { Annotation } [ "pub" ] LocalConstructor "." } "}" .
+LocalConstructor ::= "constructor" ( [ CallableTypeParams ] ConstructorBody | TypeName [ CallableTypeParams ] ConstructorGroup ) .
+StructField ::= StructFieldName ":" TypeExpr [ "=" AssignmentExpr ]
+   | "#" NameRef "=" AssignmentExpr .
 StructFieldName ::= NameRef | "#" NameRef .
 ConstructorClause ::= "(" [ ParamList ] ")" ":" TypeExpr FunctionBodyArrow Expr .
 ConstructorClauseSemicolon ::= ? semicolon separating constructor clauses ? .
@@ -244,7 +251,14 @@ LetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" AssignmentExpr .
 LetBindingPattern ::= Binding | BindingTuplePattern .
 BindingTuplePattern ::= "{" BindingSubpattern "," BindingSubpattern { "," BindingSubpattern } [ "," ] "}" .
 BindingSubpattern ::= Binding | "_" | BindingTuplePattern | "(" BindingSubpattern ")" .
-RefutableExpr ::= RefutableBinding ";" AssignmentExpr | "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" Clause { ";" Clause } [ ClosingSemicolon ] "}" ";" AssignmentExpr .
+RefutableExpr ::= RefutableBinding ";" AssignmentExpr | WhenGuard ";" AssignmentExpr .
+WhenGuard ::= "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" WhenFallback [ ClosingSemicolon ] "}" .
+(* A sole local reference returns the existing value on any failed binding.
+   A forwarded variant matches and reconstructs the same constructor using
+   its freshly bound payload. Wildcards and nested patterns require an arrow. *)
+WhenFallback ::= LocalName | WhenArm { ";" WhenArm } .
+WhenArm ::= Clause | ForwardedVariant .
+ForwardedVariant ::= ConstructorName [ "(" [ LocalName { "," LocalName } [ "," ] ] ")" ] .
 RefutableBinding ::= RefutablePrefix AssignmentExpr .
 RefutablePrefix ::= ? pattern followed by <- in binding position ? .
 AssignExpr ::= IndexAssignExpr | ConstructorChainExpr .
@@ -257,7 +271,7 @@ LambdaExpr ::= LambdaOpen [ LambdaParameterList ] ")" "->" LambdaBody .
 LambdaBody ::= LambdaRefutableExpr | LambdaLetExpr | LambdaExpr | IndexAssignExpr | LambdaConstructorBody .
 LambdaLetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" LambdaLeadingBody .
 LambdaLeadingBody ::= LambdaRefutableExpr | LambdaLetExpr | LambdaConstructorBody .
-LambdaRefutableExpr ::= RefutableBinding ";" LambdaLeadingBody | "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" Clause { ";" Clause } [ ClosingSemicolon ] "}" ";" LambdaLeadingBody .
+LambdaRefutableExpr ::= RefutableBinding ";" LambdaLeadingBody | WhenGuard ";" LambdaLeadingBody .
 LambdaConstructorBody ::= ConstructorChainExpr { LambdaSequenceSemicolon ConstructorChainExpr } .
 LambdaSequenceSemicolon ::= ? semicolon separating expressions inside a lambda body ? .
 IfClauseSemicolon ::= ? semicolon separating if clauses ? .
@@ -295,6 +309,7 @@ PrimaryExpr
   ::= BinaryLayout
    | ConfigBool
    | Binding
+   | PrivateFieldRef
    | UpperIdent
    | Int
    | Float
@@ -305,6 +320,7 @@ PrimaryExpr
    | ConsListExpr
    | ArrayExpr
    | NominalKeyedExpr
+   | RecordUpdateExpr
    | CaseExpr
    | ListGeneratorExpr
    | IfExpr
@@ -314,7 +330,9 @@ PrimaryExpr
 
 TupleExpr ::= "{" AssignmentExpr "," [ AssignmentExpr { "," AssignmentExpr } [ "," ] ] "}" .
 ListExpr ::= "[" [ ListElementExpr { "," ListElementExpr } [ "," ] ] "]" .
-ConsListExpr ::= "[" ListElementExpr "|" AssignmentExpr "]" .
+(* A cons prepends all heads in source order. A comprehension below
+   has one projection, which can itself be a tuple. *)
+ConsListExpr ::= "[" ListElementExpr { "," ListElementExpr } "|" AssignmentExpr "]" .
 ArrayExpr ::= "#" "[" [ AssignmentExpr { "," AssignmentExpr } [ "," ] ] "]" .
 ListGeneratorExpr ::= "[" ListElementExpr "|" Generator { "," ComprehensionQualifier } "]" .
 ListElementExpr ::= ListLambdaExpr | ListElementChain .
@@ -325,12 +343,14 @@ ListLambdaExpr ::= LambdaOpen [ LambdaParameterList ] ")" "->" ListLambdaBody .
 ListLambdaBody ::= ListLambdaRefutableExpr | ListLambdaLetExpr | ListLambdaExpr | ListLambdaIndexAssignExpr | ListLambdaConstructorBody .
 ListLambdaLetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" ListLambdaLeadingBody .
 ListLambdaLeadingBody ::= ListLambdaRefutableExpr | ListLambdaLetExpr | ListLambdaConstructorBody .
-ListLambdaRefutableExpr ::= RefutableBinding ";" ListLambdaLeadingBody | "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" Clause { ";" Clause } [ ClosingSemicolon ] "}" ";" ListLambdaLeadingBody .
+ListLambdaRefutableExpr ::= RefutableBinding ";" ListLambdaLeadingBody | WhenGuard ";" ListLambdaLeadingBody .
 ListLambdaConstructorBody ::= ListElementChain { LambdaSequenceSemicolon ListElementChain } .
 ListLambdaIndexAssignExpr ::= PrimaryExpr ListLambdaIndexAssignmentTail .
 ListLambdaIndexAssignmentTail ::= IndexSuffix "=" ListLambdaBody | PostfixSuffix ListLambdaIndexAssignmentTail .
 ListElementOrExpr ::= ListElementAndExpr { OrOp ListElementAndExpr } .
 ListElementAndExpr ::= ListElementCmpExpr { AndOp ListElementCmpExpr } .
+(* Available in a method or a field default after the private field is bound. *)
+PrivateFieldRef ::= "#" LocalName .
 ListElementCmpExpr ::= ListElementBitwiseExpr { CmpOp ListElementBitwiseExpr } .
 ListElementBitwiseExpr ::= AddExpr { ListElementBitwiseOp AddExpr } .
 ListElementBitwiseOp ::= "<<" | ">>" | "&" | "^" .
@@ -340,8 +360,12 @@ ComprehensionFilter ::= AssignmentExpr .
 KeyedContainerExpr ::= "{" [ KeyedField { "," KeyedField } [ "," ] ] "}" .
 KeyedField ::= [ "#" ] KeyedFieldName ":" AssignmentExpr .
 KeyedFieldName ::= NameRef | "_" | "template" | StringLiteral .
-NominalKeyedExpr ::= TypeName NominalKeyedOpen [ KeyedField { "," KeyedField } [ "," ] ] "}" .
+NominalKeyedExpr ::= TypeName NominalKeyedOpen [ RecordFields ] "}" .
 NominalKeyedOpen ::= ? opening brace of a nominal keyed value or pattern ? .
+RecordUpdateExpr ::= LocalName RecordUpdateOpen [ RecordFields ] "}" .
+RecordUpdateOpen ::= ? opening brace separated from the local name and distinct from a case arm block ? .
+RecordFields ::= RecordField { "," RecordField } [ "," ] .
+RecordField ::= KeyedField | LocalName .
 
 StructPatternFieldName ::= NameRef | "_" | "#" NameRef .
 FieldSuffix ::= TightDot NameRef | TightDot "#" NameRef .
@@ -405,11 +429,11 @@ CallArg ::= AssignmentExpr | NameRef "=" AssignmentExpr .
 
 ConstructorChainExpr ::= OrExpr { "with" OrExpr } .
 Int ::= DecimalInt | BinaryInt | HexInt | OctalInt .
-DecimalInt ::= Digit { [ "_" ] Digit } .
+DecimalInt ::= DecimalDigits .
 BinaryInt ::= "0b" BinaryDigit { [ "_" ] BinaryDigit } .
 HexInt ::= "0x" HexDigit { [ "_" ] HexDigit } .
 OctalInt ::= "0o" OctalDigit { [ "_" ] OctalDigit } .
-DecimalDigits ::= Digit { Digit } .
+DecimalDigits ::= Digit { [ "_" ] Digit } .
 Float ::= DecimalDigits ( "." DecimalDigits [ Exponent ] | Exponent ) .
 Exponent ::= ( "e" | "E" ) [ "+" | "-" ] DecimalDigits .
 (* In expression position, each unescaped ${ Expr } is rendered through Show[T].

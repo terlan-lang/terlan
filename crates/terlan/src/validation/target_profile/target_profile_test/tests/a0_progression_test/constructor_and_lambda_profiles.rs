@@ -446,32 +446,6 @@ module profile_test_a0_19_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub
     );
 }
 
-/// Verifies the named A0.21 VM diagnostic profile rejects
-/// backend-specific remote function references.
-///
-/// Inputs:
-/// - Source containing backend-specific `fun module:function/arity` syntax.
-///
-/// Output:
-/// - Test passes when parsing rejects the backend-specific source form
-///   before target-profile validation.
-///
-/// Transformation:
-/// - Parses through the formal syntax-output path and confirms remote
-///   function references are no longer canonical Terlan source.
-#[test]
-pub(super) fn target_profile_rejects_remote_fun_ref_for_a0_21_vm_profile() {
-    let parsed = parse_module_as_syntax_output(
-        "\
-module profile_test_a0_21_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun external:abs/1.\n",
-    );
-
-    assert!(
-        parsed.is_err(),
-        "remote fun references are backend output syntax, not canonical Terlan source"
-    );
-}
-
 /// Verifies the frozen A0 VM target profile does not accept A0.1
 /// successor arithmetic forms.
 ///

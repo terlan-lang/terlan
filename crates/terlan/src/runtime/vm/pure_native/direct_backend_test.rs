@@ -165,27 +165,6 @@ fn typed_transition_statuses_preserve_operation_metadata_and_capture_words() {
 }
 
 #[test]
-fn capability_status_preserves_typed_rpc_arguments_and_separates_captures() {
-    let mut expected_arguments = vec![2];
-    expected_arguments.extend(TvmBoundaryType::Bool.transition_words());
-    expected_arguments.push(101);
-    let mut transport = expected_arguments.clone();
-    transport.push(103);
-    let frame = frame_from_status(7, 11, 24, 47, transport).expect("capability frame");
-    assert_eq!(
-        frame,
-        TvmControlFrame::Transition {
-            request_id: 7,
-            owner_id: 11,
-            continuation_id: 47,
-            operation: TvmTransitionOperation::Capability,
-            arguments: expected_arguments,
-            values: vec![103],
-        }
-    );
-}
-
-#[test]
 fn sql_capability_status_uses_dynamic_parameter_count_to_separate_captures() {
     let mut expected_arguments =
         vec![crate::runtime::native_image::control::TVM_SQL_CAPABILITY_TAG];
@@ -209,53 +188,6 @@ fn sql_capability_status_uses_dynamic_parameter_count_to_separate_captures() {
             values: vec![109],
         }
     );
-}
-
-#[test]
-fn process_context_capability_status_accepts_zero_and_one_argument_frames() {
-    for (tag, result_type, payload) in [
-        (8, TvmBoundaryType::Int, Vec::new()),
-        (
-            9,
-            TvmBoundaryType::Managed(
-                SemanticTypeId::from_canonical("Apply(Option;String)")
-                    .expect("Option[String] identity")
-                    .bytes(),
-            ),
-            vec![0],
-        ),
-        (10, TvmBoundaryType::Bool, vec![101]),
-        (
-            11,
-            TvmBoundaryType::Managed(
-                SemanticTypeId::from_canonical("Apply(Option;String)")
-                    .expect("Option[String] identity")
-                    .bytes(),
-            ),
-            vec![103],
-        ),
-        (12, TvmBoundaryType::String, Vec::new()),
-    ] {
-        let mut expected_arguments = vec![tag];
-        expected_arguments.extend(result_type.transition_words());
-        expected_arguments.extend(payload);
-        let mut transport = expected_arguments.clone();
-        transport.push(107);
-
-        let frame =
-            frame_from_status(7, 11, 24, 47, transport).expect("process-context capability frame");
-        assert_eq!(
-            frame,
-            TvmControlFrame::Transition {
-                request_id: 7,
-                owner_id: 11,
-                continuation_id: 47,
-                operation: TvmTransitionOperation::Capability,
-                arguments: expected_arguments,
-                values: vec![107],
-            }
-        );
-    }
 }
 
 #[test]

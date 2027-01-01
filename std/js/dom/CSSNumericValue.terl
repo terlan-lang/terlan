@@ -21,84 +21,86 @@ module std.js.Dom.CSSNumericValue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue)
  */
-pub opaque type CSSNumericValue.
+pub opaque type CSSNumericValue {
+    impl {
+        /**
+         * The **`add()`** method of the `CSSNumericValue`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/add)
+         */
+        @compiler.intrinsic
+        pub add(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`add()`** method of the `CSSNumericValue`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/add)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) add(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`div()`** method of the supplied value.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/div)
+         */
+        @compiler.intrinsic
+        pub div_(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`div()`** method of the supplied value.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/div)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) div_(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`equals()`** method of the value are strictly equal.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/equals)
+         */
+        @compiler.intrinsic
+        pub equals(value: Array[CSSNumberish]): Bool.
 
-/**
- * The **`equals()`** method of the value are strictly equal.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/equals)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) equals(value: Array[CSSNumberish]): Bool.
+        /**
+         * The **`max()`** method of the passed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/max)
+         */
+        @compiler.intrinsic
+        pub max(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`max()`** method of the passed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/max)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) max(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`min()`** method of the values passed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/min)
+         */
+        @compiler.intrinsic
+        pub min(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`min()`** method of the values passed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/min)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) min(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`mul()`** method of the the supplied value.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/mul)
+         */
+        @compiler.intrinsic
+        pub mul(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`mul()`** method of the the supplied value.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/mul)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) mul(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`sub()`** method of the `CSSNumericValue`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/sub)
+         */
+        @compiler.intrinsic
+        pub sub(values: Array[CSSNumberish]): CSSNumericValue.
 
-/**
- * The **`sub()`** method of the `CSSNumericValue`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/sub)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) sub(values: Array[CSSNumberish]): CSSNumericValue.
+        /**
+         * The **`to()`** method of the another.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/to)
+         */
+        @compiler.intrinsic
+        pub to(unit: JsString): std.js.Dom.CSSUnitValue.
 
-/**
- * The **`to()`** method of the another.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/to)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) to(unit: JsString): std.js.Dom.CSSUnitValue.
+        /**
+         * The **`toSum()`** method of the ```js-nolint toSum(units) ``` - `units` - : The units to convert to.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/toSum)
+         */
+        @compiler.intrinsic
+        pub to_sum(units: Array[JsString]): std.js.Dom.CSSMathSum.
 
-/**
- * The **`toSum()`** method of the ```js-nolint toSum(units) ``` - `units` - : The units to convert to.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/toSum)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) to_sum(units: Array[JsString]): std.js.Dom.CSSMathSum.
-
-/**
- * The **`type()`** method of the `CSSNumericValue`, one of `angle`, `flex`, `frequency`, `length`, `resolution`, `percent`, `percentHint`, or `time`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/type)
- */
-@compiler.intrinsic
-pub (receiver: CSSNumericValue) type_(): std.js.Dom.CSSNumericType.
+        /**
+         * The **`type()`** method of the `CSSNumericValue`, one of `angle`, `flex`, `frequency`, `length`, `resolution`, `percent`, `percentHint`, or `time`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNumericValue/type)
+         */
+        @compiler.intrinsic
+        pub type_(): std.js.Dom.CSSNumericType.
+    }
+}.

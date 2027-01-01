@@ -3,9 +3,6 @@ use crate::runtime::vm::VmRuntimeResult;
 use crate::terlan_native_boundary::dispatch::{dispatch, NativeBoundaryValue};
 use crate::terlan_native_boundary::term::{NativeBoundaryReplyTerm, NativeBoundaryTerm};
 
-#[path = "capability/console_input.rs"]
-mod console_input;
-
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) fn dispatch_vm_capability(
     request: &PureNativeCapabilityRequest,
@@ -27,17 +24,6 @@ pub(crate) fn dispatch_vm_capability_with_program_arguments(
     }
     let boundary_arguments = request.boundary_arguments()?;
     match request.operation.as_str() {
-        "std.io.console.read_line" => {
-            let [NativeBoundaryTerm::Int(maximum)] = boundary_arguments.as_ref() else {
-                return Err("error[console.arguments]: read_line requires one Int bound".into());
-            };
-            // Only this VM-owned route may access application stdin. The
-            // external NativeBoundary worker dispatcher deliberately has no
-            // read_line operation: its stdin is the worker RPC channel.
-            return Ok(NativeBoundaryReplyTerm::Ok(console_input::read_stdin(
-                *maximum,
-            )));
-        }
         "std.system.arguments.count" => {
             let count = i64::try_from(program_arguments.len()).map_err(|_| {
                 "error[system.arguments.overflow]: argument count exceeds Terlan Int".to_string()
@@ -54,16 +40,6 @@ pub(crate) fn dispatch_vm_capability_with_program_arguments(
                 .cloned();
             return Ok(NativeBoundaryReplyTerm::Ok(
                 NativeBoundaryTerm::OptionalText(value),
-            ));
-        }
-        "std.system.environment.get" => {
-            let Some(NativeBoundaryTerm::Text(key)) = boundary_arguments.first() else {
-                return Err(
-                    "error[system.environment.type]: environment key must be String".into(),
-                );
-            };
-            return Ok(NativeBoundaryReplyTerm::Ok(
-                NativeBoundaryTerm::OptionalText(std::env::var(key).ok()),
             ));
         }
         _ => {}
@@ -88,21 +64,12 @@ pub(crate) fn dispatch_vm_capability_with_program_arguments(
             | "std.io.file.copy"
             | "std.io.file.copy_many"
             | "std.io.file.write_text_many"
-            | "std.io.file.read_text_many"
             | "std.io.file.read_text_directory"
             | "std.io.file.read_text_tree_excluding"
             | "std.io.file.read_text_tree_matching"
             | "std.io.file.write_text"
             | "std.io.file.append_text"
             | "std.io.file.delete"
-            | "std.crypto.hash.sha256_file"
-            | "std.crypto.hash.verify_sha256_manifest"
-            | "std.crypto.hash.sha256_tree"
-            | "std.crypto.hash.sha256_selected_files"
-            | "std.crypto.hash.sha256_labeled_file_digests"
-            | "std.crypto.hash.sha256_labeled_file_contents"
-            | "std.crypto.hash.audit_labeled_files"
-            | "std.crypto.hash.audit_labeled_file_patterns"
     ) {
         return Ok(NativeBoundaryReplyTerm::Ok(dispatch_file_result(
             &request.operation,
@@ -114,30 +81,12 @@ pub(crate) fn dispatch_vm_capability_with_program_arguments(
         "std.io.directory.entries"
             | "std.io.directory.files_recursive"
             | "std.io.directory.files_recursive_excluding"
-            | "std.io.directory.find_named_recursive_excluding"
-            | "std.io.directory.tree_usage"
-            | "std.io.directory.copy_tree_excluding"
             | "std.io.directory.create_symbolic_link"
             | "std.io.directory.create_all"
             | "std.io.directory.create_temporary"
             | "std.io.directory.remove_all"
     ) {
         return Ok(NativeBoundaryReplyTerm::Ok(dispatch_directory_result(
-            &request.operation,
-            &arguments,
-        )?));
-    }
-    if matches!(
-        request.operation.as_str(),
-        "std.io.archive.create" | "std.io.archive.extract"
-    ) {
-        return Ok(NativeBoundaryReplyTerm::Ok(dispatch_archive_result(
-            &request.operation,
-            &arguments,
-        )?));
-    }
-    if request.operation == "std.vcs.git.source_tree_identity" {
-        return Ok(NativeBoundaryReplyTerm::Ok(dispatch_git_result(
             &request.operation,
             &arguments,
         )?));
@@ -197,102 +146,6 @@ fn dispatch_registry_publish_request(
                 },
             )],
         }),
-    }
-}
-
-fn dispatch_git_result(
-    operation: &str,
-    arguments: &[NativeBoundaryValue],
-) -> VmRuntimeResult<NativeBoundaryTerm> {
-    match dispatch(operation, arguments) {
-        Ok(value) => Ok(NativeBoundaryTerm::Record {
-            name: "Ok".to_string(),
-            fields: vec![(
-                "value".to_string(),
-                boundary_value_to_term(operation, value)?,
-            )],
-        }),
-        Err(error) => Ok(NativeBoundaryTerm::Record {
-            name: "Err".to_string(),
-            fields: vec![(
-                "reason".to_string(),
-                NativeBoundaryTerm::Record {
-                    name: "GitError".to_string(),
-                    fields: vec![
-                        (
-                            "code".to_string(),
-                            NativeBoundaryTerm::Atom(error.code().to_string()),
-                        ),
-                        (
-                            "message".to_string(),
-                            NativeBoundaryTerm::Text(error.message().to_string()),
-                        ),
-                    ],
-                },
-            )],
-        }),
-    }
-}
-
-fn dispatch_archive_result(
-    operation: &str,
-    arguments: &[NativeBoundaryValue],
-) -> VmRuntimeResult<NativeBoundaryTerm> {
-    let (archive, destination) = match arguments {
-        [NativeBoundaryValue::Text(first), NativeBoundaryValue::Text(second)] => {
-            if operation == "std.io.archive.create" {
-                (second.clone(), first.clone())
-            } else {
-                (first.clone(), second.clone())
-            }
-        }
-        _ => {
-            return Err(format!(
-                "error[vm.capability_argument]: capability `{operation}` requires archive and destination String paths"
-            ).into())
-        }
-    };
-    match dispatch(operation, arguments) {
-        Ok(value) => Ok(NativeBoundaryTerm::Record {
-            name: "Ok".to_string(),
-            fields: vec![(
-                "value".to_string(),
-                boundary_value_to_term(operation, value)?,
-            )],
-        }),
-        Err(error) => {
-            let code = match error.code() {
-                "archive.unsupported_format" => "unsupported_format",
-                "archive.invalid_archive" => "invalid_archive",
-                "archive.unsafe_entry" => "unsafe_entry",
-                "archive.destination_exists" => "destination_exists",
-                _ => "io_failure",
-            };
-            Ok(NativeBoundaryTerm::Record {
-                name: "Err".to_string(),
-                fields: vec![(
-                    "reason".to_string(),
-                    NativeBoundaryTerm::Record {
-                        name: "ArchiveError".to_string(),
-                        fields: vec![
-                            (
-                                "code".to_string(),
-                                NativeBoundaryTerm::Atom(code.to_string()),
-                            ),
-                            (
-                                "message".to_string(),
-                                NativeBoundaryTerm::Text(error.message().to_string()),
-                            ),
-                            ("archive".to_string(), NativeBoundaryTerm::Text(archive)),
-                            (
-                                "destination".to_string(),
-                                NativeBoundaryTerm::Text(destination),
-                            ),
-                        ],
-                    },
-                )],
-            })
-        }
     }
 }
 

@@ -1,0 +1,9 @@
+terlan.service.v1 std.http
+value std.http.Session lookup function std.http.session.lookup value Option[String] String
+value std.http.Session try_create function std.http.session.try_create value Bool String Int
+value std.http.Session read function std.http.session.get value Option[String] String String
+value std.http.Session write function std.http.session.set value Unit String String String
+value std.http.Session remove function std.http.session.delete value Unit String String
+value std.http.Session try_rotate function std.http.session.try_rotate value Bool String String Int
+value std.http.Session invalidate function std.http.session.expire value Unit String
+value std.http.Session is_live function std.http.session.is_live value Bool String

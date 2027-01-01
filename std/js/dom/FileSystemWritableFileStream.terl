@@ -23,31 +23,33 @@ module std.js.Dom.FileSystemWritableFileStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream)
  */
-pub opaque type FileSystemWritableFileStream.
+pub opaque type FileSystemWritableFileStream {
+    impl {
+        /**
+         * The **`seek()`** method of the FileSystemWritableFileStream interface updates the current file cursor offset to the position (in bytes) specified when calling the method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/seek)
+         */
+        @compiler.intrinsic
+        pub seek(position: JsNumber): Promise[Unit].
 
-/**
- * The **`seek()`** method of the FileSystemWritableFileStream interface updates the current file cursor offset to the position (in bytes) specified when calling the method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/seek)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemWritableFileStream) seek(position: JsNumber): Promise[Unit].
+        /**
+         * The **`truncate()`** method of the FileSystemWritableFileStream interface resizes the file associated with the stream to the specified size in bytes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/truncate)
+         */
+        @compiler.intrinsic
+        pub truncate(size: JsNumber): Promise[Unit].
 
-/**
- * The **`truncate()`** method of the FileSystemWritableFileStream interface resizes the file associated with the stream to the specified size in bytes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/truncate)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemWritableFileStream) truncate(size: JsNumber): Promise[Unit].
-
-/**
- * The **`write()`** method of the FileSystemWritableFileStream interface writes content into the file the method is called on, at the current file cursor offset.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/write)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemWritableFileStream) write(data: FileSystemWriteChunkType): Promise[Unit].
+        /**
+         * The **`write()`** method of the FileSystemWritableFileStream interface writes content into the file the method is called on, at the current file cursor offset.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemWritableFileStream/write)
+         */
+        @compiler.intrinsic
+        pub write(data: FileSystemWriteChunkType): Promise[Unit].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

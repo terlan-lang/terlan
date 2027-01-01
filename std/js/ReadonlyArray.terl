@@ -17,67 +17,69 @@ import std.js.{Array, ConcatArray}.
  */
 module std.js.ReadonlyArray.
 
-pub opaque type ReadonlyArray[T].
+pub opaque type ReadonlyArray[T] {
+    impl {
+        /**
+         * Gets the length of the array. This is a number one higher than the highest element defined in an array.
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * Gets the length of the array. This is a number one higher than the highest element defined in an array.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) length(): JsNumber.
+        /**
+         * Returns a string representation of an array.
+         */
+        @compiler.intrinsic
+        pub to_string(): JsString.
 
-/**
- * Returns a string representation of an array.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) to_string(): JsString.
+        /**
+         * Returns a string representation of an array. The elements are converted to string using their toLocaleString methods.
+         */
+        @compiler.intrinsic
+        pub to_locale_string(): JsString.
 
-/**
- * Returns a string representation of an array. The elements are converted to string using their toLocaleString methods.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) to_locale_string(): JsString.
+        /**
+         * Combines two or more arrays.
+         * @param items Additional items to add to the end of array1.
+         */
+        @compiler.intrinsic
+        pub concat(items: Array[ConcatArray[T]]): Array[T].
 
-/**
- * Combines two or more arrays.
- * @param items Additional items to add to the end of array1.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) concat(items: Array[ConcatArray[T]]): Array[T].
+        /**
+         * Combines two or more arrays.
+         * @param items Additional items to add to the end of array1.
+         */
+        @compiler.intrinsic
+        pub concat_overload_2(items: Array[ConcatArray[T] | T]): Array[T].
 
-/**
- * Combines two or more arrays.
- * @param items Additional items to add to the end of array1.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) concat_overload_2(items: Array[ConcatArray[T] | T]): Array[T].
+        /**
+         * Adds all the elements of an array separated by the specified separator string.
+         * @param separator A string used to separate one element of an array from the next in the resulting String. If omitted, the array elements are separated with a comma.
+         */
+        @compiler.intrinsic
+        pub join(separator: Option[JsString]): JsString.
 
-/**
- * Adds all the elements of an array separated by the specified separator string.
- * @param separator A string used to separate one element of an array from the next in the resulting String. If omitted, the array elements are separated with a comma.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) join(separator: Option[JsString]): JsString.
+        /**
+         * Returns a section of an array.
+         * @param start The beginning of the specified portion of the array.
+         * @param end The end of the specified portion of the array. This is exclusive of the element at the index 'end'.
+         */
+        @compiler.intrinsic
+        pub slice(start: Option[JsNumber], end: Option[JsNumber]): Array[T].
 
-/**
- * Returns a section of an array.
- * @param start The beginning of the specified portion of the array.
- * @param end The end of the specified portion of the array. This is exclusive of the element at the index 'end'.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) slice(start: Option[JsNumber], end: Option[JsNumber]): Array[T].
+        /**
+         * Returns the index of the first occurrence of a value in an array.
+         * @param searchElement The value to locate in the array.
+         * @param fromIndex The array index at which to begin the search. If fromIndex is omitted, the search starts at index 0.
+         */
+        @compiler.intrinsic
+        pub index_of(search_element: T, from_index: Option[JsNumber]): JsNumber.
 
-/**
- * Returns the index of the first occurrence of a value in an array.
- * @param searchElement The value to locate in the array.
- * @param fromIndex The array index at which to begin the search. If fromIndex is omitted, the search starts at index 0.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) index_of(search_element: T, from_index: Option[JsNumber]): JsNumber.
-
-/**
- * Returns the index of the last occurrence of a specified value in an array.
- * @param searchElement The value to locate in the array.
- * @param fromIndex The array index at which to begin the search. If fromIndex is omitted, the search starts at the last index in the array.
- */
-@compiler.intrinsic
-pub (receiver: ReadonlyArray[T]) last_index_of(search_element: T, from_index: Option[JsNumber]): JsNumber.
+        /**
+         * Returns the index of the last occurrence of a specified value in an array.
+         * @param searchElement The value to locate in the array.
+         * @param fromIndex The array index at which to begin the search. If fromIndex is omitted, the search starts at the last index in the array.
+         */
+        @compiler.intrinsic
+        pub last_index_of(search_element: T, from_index: Option[JsNumber]): JsNumber.
+    }
+}.

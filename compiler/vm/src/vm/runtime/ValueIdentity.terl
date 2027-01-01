@@ -1,0 +1,85 @@
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+import std.vm.Storage.
+import vm.runtime.RuntimeValue.{ClosureValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.{ManagedList, OrderedIndex}.
+
+/**
+ * Guest equality compares visible values. Block boundaries, retained
+ * prefixes and insertion order belong to the VM's storage representation.
+ * Numeric coercion is confined to the top-level arithmetic operator.
+ */
+module vm.runtime.ValueIdentity.
+
+pub same(left: RuntimeValue, right: RuntimeValue): Bool ->
+    if {
+        Storage.same_allocation[RuntimeValue](left, right) -> true;
+        _ -> case {left, right} {
+            {ListValue(a), ListValue(b)} -> a.length() == b.length() and sequence(a, b, 0);
+            {TupleValue(a), TupleValue(b)} -> fields(a, b);
+            {StructuralValue(a), StructuralValue(b)} -> fields(a, b);
+            {RecordValue(x, a), RecordValue(y, b)} -> x == y and fields(a, b);
+            {VariantValue(x, a), VariantValue(y, b)} -> x == y and fields(a, b);
+            {MapValue(a), MapValue(b)} -> equivalent(a, b);
+            {SetValue(a), SetValue(b)} -> equivalent(a, b);
+            {ClosureValue(a), ClosureValue(b)} ->
+                a.address == b.address and a.captures.size() == b.captures.size()
+                    and captures(a.captures.iterator(), b.captures);
+            _ -> left == right
+        }
+    }.
+
+sequence(a: ManagedList[RuntimeValue], b: ManagedList[RuntimeValue], at: Int): Bool ->
+    if {
+        at == a.length() -> true;
+        _ -> when {
+            Some(x) <- a.get(at);
+            Some(y) <- b.get(at);
+            true <- same(x, y)
+        } else { _ -> false };
+        sequence(a, b, at + 1)
+    }.
+
+fields(a: List[RuntimeValue], b: List[RuntimeValue]): Bool ->
+    case {a, b} {
+        {[], []} -> true;
+        {[x | xs], [y | ys]} where same(x, y) -> fields(xs, ys);
+        _ -> false
+    }.
+
+equivalent(a: OrderedIndex, b: OrderedIndex): Bool ->
+    a.size() == b.size() and entries(a.iterator(), b).
+
+/**
+ * Lookup already compared the keys. Repeating that traversal through
+ * the first field of each map pair doubles work at every nesting level.
+ */
+same_payload(a: List[RuntimeValue], b: List[RuntimeValue]): Bool ->
+    case {a, b} {
+        {[], []} -> true;
+        {[_, x], [_, y]} -> same(x, y);
+        _ -> false
+    }.
+
+entries(items: Iterator[{RuntimeValue, List[RuntimeValue]}], other: OrderedIndex): Bool ->
+    case items.next() {
+        None -> true;
+        Some(Step({key, cell}, rest)) ->
+            when {
+                Some(found) <- other.get(key);
+                true <- same_payload(cell, found)
+            } else { _ -> false };
+            entries(rest, other)
+    }.
+
+captures(items: Iterator[{Int, RuntimeValue}], other: Map[Int, RuntimeValue]): Bool ->
+    case items.next() {
+        None -> true;
+        Some(Step({slot, value}, rest)) ->
+            when {
+                Some(found) <- other.get(slot);
+                true <- same(value, found)
+            } else { _ -> false };
+            captures(rest, other)
+    }.

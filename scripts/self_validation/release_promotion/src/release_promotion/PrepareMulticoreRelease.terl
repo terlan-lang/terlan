@@ -1,7 +1,7 @@
-import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationContext.{Context}.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
-import release_reports.ReportContract.
+import release_reports.{MulticoreInputs, ReportContract}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
@@ -12,20 +12,10 @@ import std.io.Console.
  */
 module release_promotion.PrepareMulticoreRelease.
 
-require(condition: Bool, message: String): Result[Bool, String] ->
-    if {
-        condition -> Ok(true);
-        _ -> Err(message)
-    }.
-
 pub declare(root: String, vm: String, image: String, context: Context): Result[Owner, String] ->
     let env = context.environment;
     when {
-        Ok(_paths) <-
-            require(
-                PreparationContext.tool_path(vm) and PreparationContext.tool_path(image),
-                "preparation tools must be inside target/",
-            );
+        Ok(_paths) <- PreparationContext.tool_paths(vm, image);
         Ok(version) <- OwnerTools.run(root, OwnerStorage.child(root, vm), ["--version"], env)
     } else {
         Err(reason) -> Err(reason)
@@ -43,53 +33,46 @@ pub declare_with_version(
     version: String,
 ): Result[Owner, String] ->
     when {
-        Ok(_paths) <-
-            require(
-                PreparationContext.tool_path(vm) and PreparationContext.tool_path(image),
-                "preparation tools must be inside target/",
-            )
+        Ok(_paths) <- PreparationContext.tool_paths(vm, image)
     } else {
         Err(reason) -> Err(reason)
     };
-    Ok(
-        PreparationOwner.owner(
-            "multicore-release-record",
-            context.revision,
-            "x86_64-unknown-linux-gnu",
-            "report-composition",
-            String.concat([version, "\n", context.runtime_tools]),
-            context.sources,
-            [
-                vm,
-                image,
-                "target/quality/hosted-candidate-validation.json",
-                "target/quality/vm-multicore-memory-model.json",
-                "target/quality/vm-multicore-thread-sanitizer-report.json",
-            ],
-            OwnerStorage.child(root, vm),
-            [
-                "run",
-                OwnerStorage.child(root, image),
-                "--script-eval",
-                "--",
-                "multicore-release-record",
-            ],
-            context.environment,
-            "target/quality/vm-multicore-release-closeout.json",
-            "TERLAN_MULTICORE_RELEASE_OUTPUT",
-            ReportContract.multicore_closeout(),
-            "VM multicore release closeout passed:",
-            300_000,
-        ),
-    ).
+    let owner = PreparationOwner.owner(
+        "multicore-release-record",
+        context.revision,
+        "x86_64-unknown-linux-gnu",
+        "report-composition",
+        String.concat([version, "\n", context.runtime_tools]),
+        context.sources,
+        [
+            vm,
+            image,
+            "target/quality/hosted-candidate-validation.json",
+            MulticoreInputs.MemoryPath,
+            MulticoreInputs.StressPath,
+            MulticoreInputs.SanitizerPath,
+        ],
+        OwnerStorage.child(root, vm),
+        [],
+        context.environment,
+        MulticoreInputs.CloseoutPath,
+        "TERLAN_MULTICORE_RELEASE_OUTPUT",
+        ReportContract.multicore_closeout(),
+        "VM multicore release closeout passed:",
+        300_000,
+    );
+    let arguments = [
+        OwnerStorage.child(root, image),
+        "--allow-git", root,
+        "--allow-environment", owner.output_variable,
+        "--allow-create", OwnerStorage.child(root, "target/quality"),
+        "--allow-write", owner.staging_path(root, 0),
+        "--", "multicore-release-record",
+    ];
+    Ok(owner {arguments}).
 
 pub prepare(root: String, vm: String, image: String): Result[Decision, String] ->
     when {
-        Ok(_paths) <-
-            require(
-                PreparationContext.tool_path(vm) and PreparationContext.tool_path(image),
-                "preparation tools must be inside target/",
-            );
         Ok(context) <- PreparationContext.capture(root, ["PATH", "HOME"]);
         Ok(owner) <- declare(root, vm, image, context)
     } else {

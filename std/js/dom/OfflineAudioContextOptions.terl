@@ -14,13 +14,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.OfflineAudioContextOptions.
 
-pub opaque type OfflineAudioContextOptions.
+pub opaque type OfflineAudioContextOptions {
+    impl {
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: OfflineAudioContextOptions) length(): JsNumber.
+        @compiler.intrinsic
+        pub number_of_channels(): std.core.Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OfflineAudioContextOptions) number_of_channels(): std.core.Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: OfflineAudioContextOptions) sample_rate(): JsNumber.
+        @compiler.intrinsic
+        pub sample_rate(): JsNumber.
+    }
+}.

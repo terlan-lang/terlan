@@ -22,34 +22,36 @@ module std.js.Dom.WakeLockSentinel.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLockSentinel)
  */
-pub opaque type WakeLockSentinel.
+pub opaque type WakeLockSentinel {
+    impl {
+        /**
+         * The **`released`** read-only property of the WakeLockSentinel interface returns a boolean that indicates whether a WakeLockSentinel has been released.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLockSentinel/released)
+         */
+        @compiler.intrinsic
+        pub released(): Bool.
 
-/**
- * The **`released`** read-only property of the WakeLockSentinel interface returns a boolean that indicates whether a WakeLockSentinel has been released.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLockSentinel/released)
- */
-@compiler.intrinsic
-pub (receiver: WakeLockSentinel) released(): Bool.
+        /**
+         * The **`release()`** method of the WakeLockSentinel interface releases the WakeLockSentinel, returning a Promise that is resolved once the sentinel has been successfully released.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLockSentinel/release)
+         */
+        @compiler.intrinsic
+        pub release(): std.js.Promise[Unit].
 
-/**
- * The **`release()`** method of the WakeLockSentinel interface releases the WakeLockSentinel, returning a Promise that is resolved once the sentinel has been successfully released.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLockSentinel/release)
- */
-@compiler.intrinsic
-pub (receiver: WakeLockSentinel) release(): std.js.Promise[Unit].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: WakeLockSentinel) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: WakeLockSentinel) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -216,36 +216,11 @@ fn execute_resource_dispatch(
         return random::dispatch(store, caller_process_id, operation, args);
     }
     if super::is_process_operation(operation) {
-        if matches!(operation, "std.vm.port.read" | "std.vm.port.write") {
-            return super::process::port::io::run(store, caller_process_id, args, cancellation);
-        }
-        if operation == "std.vm.port.close" {
-            let handle = expect_bridge_handle(operation, args, 0)?;
-            return super::process::port::close(store, caller_process_id, handle);
-        }
         let decoded = args
             .iter()
             .map(|argument| decode_owned_bridge_value(operation, argument))
             .collect::<Result<Vec<_>, _>>()?;
-        let result = match operation {
-            "std.vm.port.open" => {
-                return super::process::port::open(store, caller_process_id, &decoded)
-            }
-            "std.system.process.open_stream" | "std.system.process.stream_step" => {
-                super::process::stream::dispatch(
-                    store,
-                    caller_process_id,
-                    operation,
-                    &decoded,
-                    cancellation,
-                )?
-            }
-            "std.system.process.run" => super::process::run_process(&decoded, cancellation)?,
-            "std.system.process.run_many" => {
-                super::process::run_process_many(&decoded, cancellation)?
-            }
-            _ => super::process::run_process_length_framed(&decoded, cancellation)?,
-        };
+        let result = super::process::run_process(&decoded, cancellation)?;
         return encode_bridge_result(store, caller_process_id, result);
     }
     let decoded = decode_bridge_args(store, operation, args)?;

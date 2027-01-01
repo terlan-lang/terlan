@@ -15,22 +15,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.RTCDataChannelInit.
 
-pub opaque type RTCDataChannelInit.
+pub opaque type RTCDataChannelInit {
+    impl {
+        @compiler.intrinsic
+        pub id(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) id(): Option[JsNumber].
+        @compiler.intrinsic
+        pub max_packet_life_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) max_packet_life_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub max_retransmits(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) max_retransmits(): Option[JsNumber].
+        @compiler.intrinsic
+        pub negotiated(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) negotiated(): Option[Bool].
+        @compiler.intrinsic
+        pub ordered(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) ordered(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: RTCDataChannelInit) protocol(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub protocol(): Option[std.js.String.JsString].
+    }
+}.

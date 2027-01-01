@@ -15,13 +15,15 @@ import std.js.Dom.{Element}.
  */
 module std.js.Dom.CanvasUserInterface.
 
-pub opaque type CanvasUserInterface.
+pub opaque type CanvasUserInterface {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawFocusIfNeeded)
+         */
+        @compiler.intrinsic
+        pub draw_focus_if_needed(element: Element): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawFocusIfNeeded)
- */
-@compiler.intrinsic
-pub (receiver: CanvasUserInterface) draw_focus_if_needed(element: Element): Unit.
-
-@compiler.intrinsic
-pub (receiver: CanvasUserInterface) draw_focus_if_needed_overload_2(path: std.js.Dom.Path2D, element: Element): Unit.
+        @compiler.intrinsic
+        pub draw_focus_if_needed_overload_2(path: std.js.Dom.Path2D, element: Element): Unit.
+    }
+}.

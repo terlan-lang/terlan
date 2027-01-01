@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FileSystemCreateWritableOptions.
 
-pub opaque type FileSystemCreateWritableOptions.
-
-@compiler.intrinsic
-pub (receiver: FileSystemCreateWritableOptions) keep_existing_data(): std.core.Option[Bool].
+pub opaque type FileSystemCreateWritableOptions {
+    impl {
+        @compiler.intrinsic
+        pub keep_existing_data(): std.core.Option[Bool].
+    }
+}.

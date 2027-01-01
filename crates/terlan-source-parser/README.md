@@ -20,8 +20,7 @@ fallback, and semantic lowering does not parse the prefix again.
 
 `terlan-syntax-lowering` consumes these structured trees independently. Keeping
 scanner integration and semantic conversion outside the generated-parser crate
-allows their changes to reuse generated parser artifacts. The validation crate
-loads this source path through its `canonical-program` feature.
+allows their changes to reuse generated parser artifacts.
 
 `parse_source` recognizes the complete `SyntaxSpec`, including a declaration
 prelude and optional executable script body. The shared source automaton receives

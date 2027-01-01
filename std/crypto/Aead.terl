@@ -9,7 +9,7 @@ module std.crypto.Aead.
  * Check that the key is exactly 32 bytes in canonical unpadded base64url.
  * Generate keys from OS entropy and keep them separate from signing keys.
  */
-@compiler.native
+@compiler.native {std.crypto.aead.valid_key}
 pub valid_key(key: String): Bool.
 
 /**
@@ -18,12 +18,12 @@ pub valid_key(key: String): Bool.
  * entropy and provider failures raise a native error. Rotate keys well before
  * 2^32 encryptions per key. Keep context public and specific to the application.
  */
-@compiler.native
+@compiler.native {std.crypto.aead.seal}
 pub seal(key: String, context: String, plaintext: String): String.
 
 /**
  * Authenticate the context and envelope before decoding UTF-8. Return None
  * for malformed inputs, invalid keys, wrong context or failed authentication.
  */
-@compiler.native
+@compiler.native {std.crypto.aead.open}
 pub open(key: String, context: String, envelope: String): Option[String].

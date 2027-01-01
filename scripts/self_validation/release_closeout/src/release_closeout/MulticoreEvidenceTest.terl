@@ -1,40 +1,113 @@
-import release_closeout.MulticoreEvidence.{matches_reports}.
+import release_reports.MulticoreFixture.{measurements}.
+import release_reports.MulticoreInputs.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
 import std.core.String.
 import std.crypto.Hash.
+import std.data.Json.
+import std.vcs.Git.{SourceTreeIdentity}.
 
 module release_closeout.MulticoreEvidenceTest.
 
-memory(): String -> "{\"schema\":\"terlan.vm-multicore-memory-model\",\"decision\":\"pass\"}".
-
-sanitizer(): String ->
-    "{\"schema\":\"terlan.vm-multicore-thread-sanitizer\",\"decision\":\"pass\"}".
-
-closeout(memory_source: String, sanitizer_source: String): String ->
-    String.concat(
-        [
-            "{\"schema\":\"terlan.vm-multicore-release-closeout\",\"decision\":\"pass\",",
-            "\"source_revision\":\"revision\",\"source_tree_sha256\":\"digest\",",
-            "\"evidence\":{\"memory_model\":{\"sha256\":\"",
-            Hash.sha256(memory_source),
-            "\"},\"thread_sanitizer\":{\"sha256\":\"",
-            Hash.sha256(sanitizer_source),
-            "\"}}}",
-        ],
-    ).
+identity(): SourceTreeIdentity ->
+    SourceTreeIdentity("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true, Hash.sha256("checkout")).
 
 @test
 pub matching_runtime_measurements_are_accepted(): Bool ->
-    matches_reports(closeout(memory(), sanitizer()), memory(), sanitizer()).
+    let source = identity();
+    let inputs = measurements(source);
+    when {
+        Some(report) <- inputs.compose(source);
+        Ok(serialized) <- report.stringify_pretty();
+        Ok(copy) <- Json.parse(serialized);
+        Ok(evidence) <- copy.get("evidence");
+        Ok(model) <- evidence.get("memory_model");
+        Ok(digest) <- model.get("sha256")
+    } else { _ -> false };
+    digest.as_string() == Ok(Hash.sha256(inputs.memory)) and inputs.matches(copy, source).
 
 @test
 pub changed_measurements_invalidate_the_report(): Bool ->
-    let report = closeout(memory(), sanitizer());
-    not matches_reports(report, String.append(memory(), "\n"), sanitizer())
-        and not matches_reports(report, memory(), String.append(sanitizer(), "\n")).
+    let source = identity();
+    let inputs = measurements(source);
+    when { Some(report) <- inputs.compose(source) } else { _ -> false };
+    let changed_model = inputs {memory: inputs.memory + "\n"};
+    let changed_sanitizer = inputs {sanitizer: inputs.sanitizer + "\n"};
+    not changed_model.matches(report, source) and not changed_sanitizer.matches(report, source).
 
 @test
 pub failed_or_malformed_measurements_cannot_be_sealed(): Bool ->
-    let failed = String.replace(memory(), "pass", "fail");
-    not matches_reports(closeout(failed, sanitizer()), failed, sanitizer())
-        and not matches_reports(closeout(memory(), "bad"), memory(), "bad")
-        and not matches_reports("{}", memory(), sanitizer()).
+    let source = identity();
+    let inputs = measurements(source);
+    let failed = inputs {memory: inputs.memory.replace("pass", "fail")};
+    let missing = inputs {sanitizer: inputs.sanitizer.replace("source_tree_clean", "missing")};
+    failed.compose(source) == None and missing.compose(source) == None
+        and MulticoreInputs(inputs.memory, inputs.stress, "bad").compose(source) == None
+        and not inputs.matches(Json.object(), source).
+
+@test
+pub stress_requires_the_complete_seed_set_and_workload(): Bool ->
+    let source = identity();
+    let inputs = measurements(source);
+    let unknown = inputs.memory.replace("0xdeadbeefcafebabe", "0xdeadbeefcafebabf");
+    let duplicate = inputs.memory.replace("0xdeadbeefcafebabe", "0x0000000000000001");
+    let short = inputs.memory.replace("15000", "1500");
+    let fewer = inputs.memory.replace("\"rounds_per_seed\":6", "\"rounds_per_seed\":1");
+    let partial = inputs.memory.replace("\"publications_per_producer\":32", "\"publications_per_producer\":31");
+    let invalid = inputs.memory.replace("\"actors_per_seed\":8", "\"actors_per_seed\":\"8\"");
+    (inputs {memory: unknown}).compose(source) == None
+        and (inputs {memory: duplicate}).compose(source) == None
+        and (inputs {memory: short}).compose(source) == None
+        and (inputs {memory: fewer}).compose(source) == None
+        and (inputs {memory: partial}).compose(source) == None
+        and (inputs {memory: invalid}).compose(source) == None.
+
+@test
+pub sanitizer_requires_the_exact_instrumented_run(): Bool ->
+    let source = identity();
+    let inputs = measurements(source);
+    let malformed = inputs.stress.replace("linux-x86_64", "macos-aarch64");
+    let forged = inputs.sanitizer.replace(Hash.sha256(inputs.stress), Hash.sha256(malformed));
+    let target = inputs.sanitizer.replace("linux-gnutsan", "linux-gnu");
+    let reduced = inputs.sanitizer.replace("\"seed_count\":8", "\"seed_count\":7");
+    (inputs {stress: inputs.memory}).compose(source) == None
+        and (inputs {stress: malformed, sanitizer: forged}).compose(source) == None
+        and (inputs {sanitizer: target}).compose(source) == None
+        and (inputs {sanitizer: reduced}).compose(source) == None.
+
+@test
+pub another_source_cannot_supply_a_matching_report(): Bool ->
+    let source = identity();
+    let other = source {revision: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"};
+    let inputs = measurements(other);
+    when { Some(report) <- inputs.compose(other) } else { _ -> false };
+    let relabeled = report.put("source_revision", Json.string(source.revision));
+    inputs.compose(source) == None and not inputs.matches(relabeled, source)
+        and not measurements(source).matches(relabeled, source).
+
+@test
+pub measurements_cannot_change_the_checkout_or_cleanliness(): Bool ->
+    let source = identity();
+    let dirty = source {clean: false};
+    let changed = source {sha256: Hash.sha256("elsewhere")};
+    let invalid = source {revision: "short"};
+    let malformed = source {sha256: "wrong"};
+    let local = measurements(dirty);
+    when { Some(report) <- local.compose(dirty) } else { _ -> false };
+    local.matches(report, dirty) and not local.matches(report, source)
+        and measurements(source).compose(dirty) == None
+        and measurements(source).compose(changed) == None
+        and measurements(invalid).compose(invalid) == None
+        and measurements(malformed).compose(malformed) == None.
+
+@test
+pub report_paths_and_schema_are_part_of_the_measurement(): Bool ->
+    let source = identity();
+    let inputs = measurements(source);
+    when {
+        Some(report) <- inputs.compose(source);
+        Ok(text) <- report.stringify();
+        Ok(path) <- Json.parse(text.replace(MulticoreInputs.MemoryPath, "wrong.json"));
+        Ok(kind) <- Json.parse(text.replace("terlan.vm-multicore-thread-sanitizer", "wrong"))
+    } else { _ -> false };
+    not inputs.matches(path, source) and not inputs.matches(kind, source).

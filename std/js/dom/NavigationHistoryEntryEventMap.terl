@@ -12,7 +12,9 @@
  */
 module std.js.Dom.NavigationHistoryEntryEventMap.
 
-pub opaque type NavigationHistoryEntryEventMap.
-
-@compiler.intrinsic
-pub (receiver: NavigationHistoryEntryEventMap) dispose(): std.js.Dom.Event.
+pub opaque type NavigationHistoryEntryEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dispose(): std.js.Dom.Event.
+    }
+}.

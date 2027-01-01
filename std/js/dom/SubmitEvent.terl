@@ -17,12 +17,14 @@ module std.js.Dom.SubmitEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubmitEvent)
  */
-pub opaque type SubmitEvent.
-
-/**
- * The read-only **`submitter`** property found on the SubmitEvent interface specifies the submit button or other element that was invoked to cause the form to be submitted.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubmitEvent/submitter)
- */
-@compiler.intrinsic
-pub (receiver: SubmitEvent) submitter(): std.core.Option[std.js.Dom.HTMLElement].
+pub opaque type SubmitEvent {
+    impl {
+        /**
+         * The read-only **`submitter`** property found on the SubmitEvent interface specifies the submit button or other element that was invoked to cause the form to be submitted.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubmitEvent/submitter)
+         */
+        @compiler.intrinsic
+        pub submitter(): std.core.Option[std.js.Dom.HTMLElement].
+    }
+}.

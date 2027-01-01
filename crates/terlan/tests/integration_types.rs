@@ -18,8 +18,6 @@ mod literal_diagnostics;
 mod nested_joins;
 #[path = "product_patterns.rs"]
 mod product_patterns;
-#[path = "receiver_capabilities.rs"]
-mod receiver_capabilities;
 #[path = "receiver_variables.rs"]
 mod receiver_variables;
 #[path = "selected_imports.rs"]

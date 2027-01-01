@@ -1,13 +1,16 @@
+import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, cancellation, data_json, integer_json, json_effects, list_json, list_memory, mailboxes, mapping, processes, scalar, tagged_json, task_mail, timed_tasks, units, waiting, yielding_json, yielding_tasks}.
-import frontend.linking.Modules.{read}.
+import frontend.fixtures.Executable.{Images, from_source, from_text, revisions}.
+import frontend.fixtures.Library.{Library, cancellation, data_json, integer_json, json_effects, list_memory, lists, mailboxes, mapping, processes, scalar, sets, tagged_json, task_mail, timed_tasks, type_queries, units, waiting, yielding_tasks}.
+import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble, link_source}.
-import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
+import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok}.
-import std.test.Fixture.{run as verify}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.Launch.
@@ -46,6 +49,100 @@ replay_program(program: Program): Bool ->
     done.value == BoolValue(true) and small.result == Ok(done) and small.slices == done.steps
         and packed.result == small.result and packed.slices == (done.steps + 6) div 7
         and full.result == small.result and full.slices == 1.
+
+// Profile the same program in memory and after image decoding. The
+// scheduler may report a boundary only after the operation completes.
+interval(library: Library, source: String, cause: String, changes: Int): Bool ->
+    profile_interval(library.program(source), cause, changes).
+
+profile_interval(input: Result[Program, Failure], cause: String, changes: Int): Bool ->
+    let launch = Launch([], profile = true);
+    when {
+        Ok(program) <- input;
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(plain) <- program.run_entry(entry, Launch([]));
+        Ok(done) <- program.run_entry(entry, launch);
+        Ok(saved) <- copy.run_entry(entry, launch)
+    } else { _ -> false };
+    let profile = done.profile;
+    let last = profile.last;
+    plain.profile.resumes == 0 and done == plain {profile} and saved == done and done.value == BoolValue(true)
+        and profile.resumes > 0 and last.count == changes and last.cause == cause
+        and if {
+            changes == 0 -> profile.uninterrupted() == profile.resumes and profile.resume_peak() == profile.resumes;
+            _ -> last.start > 0 and last.start < profile.resumes and last.peak > 0
+                and profile.resume_peak() == last.peak.max(profile.uninterrupted())
+        }.
+
+@test
+pub yielding_alone_keeps_the_interval_until_a_timer_fires(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        let post = "_ <- p.send(Message.wrap[Int](3)); ";
+        interval(library, head + post + "_ <- Process.yield_now(); true.", "launch", 0)
+            and interval(library, head + post + "_ <- Process.timer(1).sleep(); true.", "timer", 1)).
+
+@test
+pub only_accepting_a_reserved_message_resets_the_count(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        let post = "_ <- p.send(Message.wrap[Int](3)); _ <- p.send(Message.wrap[Int](7)); ";
+        let read = "Process.receive_where[Int]((i: Int) -> i == 7).unwrap() == 7.";
+        interval(library, head + post + read, "receive", 1)).
+
+@test
+pub task_dispatch_and_return_are_separate_handoffs(): Bool ->
+    verify(waiting(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Task. import std.core.Result.{Ok}. module app.Main. pub main(): Bool -> ";
+        interval(library, head + "let t = Task.spawn(() -> 7); t.result() == Ok(7).", "task", 2)).
+
+monitor_poll(): Stage[Result[Program, Failure]] ->
+    let head = "import std.vm.{Message, Process}. import std.core.Unit. import std.core.Result.{Err}. import std.vm.Process.{PeerDown}. ";
+    let child = "module app.Main. pub spawn_9326(): Unit -> Unit. pub main(): Bool -> ";
+    let watch = "let p = Process.entry[Int](9326).spawn(); let watch = p.monitor(); ";
+    let down = "case watch.receive_reply[Int](5, (_n: Int) -> true) { Err(PeerDown) -> true; _ -> false }.";
+    from_source("app/Main.terl", head + child + watch + down, "monitor_poll").
+
+@test
+pub actor_switches_count_while_monitor_polls_do_not(): Bool ->
+    verify(monitor_poll(), (input) -> profile_interval(input, "actor", 2)).
+
+failure_images(): Stage[Option[Images]] ->
+    let imports = "import std.core.Option.{None, Some}. import std.core.Unit. import std.vm.{Message, Process}. ";
+    let child = "module app.Main. pub spawn_901(): Unit -> let n = Process.receive[Int]().unwrap(); Process.exit_reason(n).fail(). ";
+    let parent = "pub main(): Bool -> let peer = Process.entry[Int](901).spawn(); let watch = peer.monitor(); ";
+    // A monitor must survive unlinking. A stale reverse link would kill the observer on failure.
+    let detach = "_ <- peer.link(); _ <- peer.link(); when { true <- peer.unlink(); false <- peer.unlink() } else { _ -> false }; ";
+    let send = "_ <- peer.send(Message.wrap[Int](83)); _ <- Process.timer(1).sleep(); ";
+    let check = "when { Some(reason) <- watch.failure() } else { _ -> false }; watch.failure() == Some(reason) and watch.demonitor() and watch.failure() == None.";
+    from_text("app/Main.terl", imports + child + parent + detach + send + check, "delivered_failure").
+
+@test
+pub delivered_failure_survives_slicing_and_image_round_trip(): Bool ->
+    verify(failure_images(), (input) ->
+        when {
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
+            [entry] <- program.entries;
+            Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+            Ok(done) <- program.execute(entry.address, 10000, 64, 4096);
+            one <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, 1, None);
+            packed <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, 7, None);
+            full <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, done.steps, None);
+            cancelled <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, 1, Some(one.slices - 1));
+            Err(stop) <- cancelled.result
+        } else { _ -> false };
+        // A suspension ends a turn early. Message transfer also charges
+        // fuel without starting a new turn for each transferred slot.
+        done.passed_test() and one.result == Ok(done) and packed.result == one.result
+            and full.result == one.result and full.slices > 1 and one.slices > packed.slices
+            and cancelled.slices == one.slices - 1 and stop.issue.code == TrapCode.CANCELLED).
 
 @test
 pub unary_groups_in_guards_keep_the_enclosing_arrow(): Bool ->
@@ -108,7 +205,7 @@ pub slices_restore_guards_predicates_and_partial_records(): Bool ->
 
 @test
 pub slices_keep_list_tails_and_receiver_writeback(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.core.Unit. module app.Main. ";
         let item = "struct Cell {n: Int}. (mut c: Cell) add(n: Int): Unit -> c.n = c.n + n. ";
@@ -257,23 +354,80 @@ pub voluntary_yields_park_before_the_caller_and_preserve_task_results(): Bool ->
  * even with a scheduling boundary at every instruction.
  */
 budget(library: Library, text: String, bytes: Int, unspent: Int): Bool ->
-    let launch = Launch([]);
     when {
         Ok(program) <- library.program(text);
-        [entry] <- program.entries;
         Some(image) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(image);
-        Ok(done) <- program.execute(entry.address, 500, 64, bytes);
-        Err(short) <- program.execute(entry.address, 500, 64, bytes - 1);
+        Some({copy, false}) <- ImageDecoder.decode(image)
+    } else { _ -> false };
+    fits(program, copy, bytes, 500) and falls_short(program, copy, bytes, unspent, 500).
+
+fits(program: Program, copy: Program, bytes: Int, fuel: Int): Bool ->
+    when {
+        [entry] <- program.entries;
+        true <- program.entries == copy.entries;
+        Ok(done) <- program.execute(entry.address, fuel, 64, bytes);
+        exact <- copy.run_sliced(entry.address, Launch([]), fuel, 64, bytes, 1, None)
+    } else { _ -> false };
+    done.value == BoolValue(true) and done.allocated_bytes == bytes and exact.result == Ok(done).
+
+falls_short(program: Program, copy: Program, bytes: Int, unspent: Int, fuel: Int): Bool ->
+    when {
+        [entry] <- program.entries;
+        true <- program.entries == copy.entries;
+        Err(short) <- program.execute(entry.address, fuel, 64, bytes - 1);
         Some(left) <- short.remaining;
-        exact <- copy.run_sliced(entry.address, launch, 500, 64, bytes, 1, None);
-        limited <- copy.run_sliced(entry.address, launch, 500, 64, bytes - 1, 1, None)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true) and done.allocated_bytes == bytes
-        and short.issue.code == TrapCode.LIMIT and short.issue.stop > short.issue.start
-        and left.bytes == unspent and exact.result == Ok(done) and limited.result == Err(short).
+        limited <- copy.run_sliced(entry.address, Launch([]), fuel, 64, bytes - 1, 1, None)
+    } else { _ -> false };
+    short.issue.code == TrapCode.LIMIT and short.issue.stop > short.issue.start
+        and left.bytes == unspent and limited.result == Err(short).
+
+map_boundary(n: Int, action: String): Stage[Option[Images]] ->
+    let head = "import std.collections.Map. import std.core.Option.{Some}. module app.Main. ";
+    let fill = "fill(m: Map[Int, Int], i: Int): Map[Int, Int] -> if { i == 0 -> m; _ -> (m.put(i, i); fill(m, i - 1)) }. ";
+    let body = "pub main(): Bool -> let m = fill(Map[Int, Int](), " + n.to_string() + "); let old = m; ";
+    from_text("app/Main.terl", head + fill + body + action, "map_boundary").
+
+promotion_images(): Stage[Option[Images]] ->
+    map_boundary(127, "let _write = m.put(128, 128); old.size() == 127 and m.size() == 128.").
+
+@test
+pub promotion_reserves_the_pair_and_order_slot_together(): Bool ->
+    verify(promotion_images(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        falls_short(images.program, images.copy, 128 * 48, 47, 4096)).
+
+@test
+pub promotion_fits_the_exact_budget(): Bool ->
+    verify(promotion_images(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        fits(images.program, images.copy, 128 * 48, 4096)).
+
+demotion_images(): Stage[Option[Images]] ->
+    let action = "let {value, rest} = m.take(64); case value { Some(64) -> old.size() == 128 and rest.size() == 127; _ -> false }.";
+    map_boundary(128, action).
+
+@test
+pub demotion_reserves_the_complete_take_result(): Bool ->
+    verify(demotion_images(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        falls_short(images.program, images.copy, 129 * 48, 47, 4096)).
+
+@test
+pub demotion_fits_the_exact_budget(): Bool ->
+    verify(demotion_images(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        fits(images.program, images.copy, 129 * 48, 4096)).
+
+bulk_images(): Stage[Option[Images]] ->
+    let imports = "import std.collections.Map.{ToMap}. import std.collections.{List, Map}. module app.Main. ";
+    let body = "pub main(): Bool -> let pairs = [{1, 7}, {2, 8}]; let table = pairs.to_map(); table.size() == 2.";
+    from_text("app/Main.terl", imports + body, "map_conversion").
+
+@test
+pub bulk_map_reserves_all_slots_before_reusing_pairs(): Bool ->
+    verify(bulk_images(), (input) ->
+        when { Some(images) <- input } else { _ -> false };
+        fits(images.program, images.copy, 128, 500) and falls_short(images.program, images.copy, 128, 31, 500)).
 
 @test
 pub tuple_reserves_both_slots_together(): Bool ->
@@ -281,7 +435,7 @@ pub tuple_reserves_both_slots_together(): Bool ->
 
 @test
 pub list_append_and_prefix_share_the_old_elements(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.core.Unit. module app.Main. pub main(): Bool -> ";
         let body = "let xs = [1, 2]; let saved = xs; let _push = xs.push(3); let ys = [0 | xs]; ";
@@ -304,24 +458,27 @@ pub map_put_take_and_option_results_charge_only_new_slots(): Bool ->
 
 @test
 pub adding_the_same_member_twice_reuses_the_slot(): Bool ->
-    verify(scalar(), (input) ->
+    verify(sets(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.Set. module app.Main. pub main(): Bool -> ";
         let body = "let s = Set[Int](); let _a = s.add(7); let _b = s.add(7); s.size() == 1.";
         budget(library, head + body, 16, 15)).
 
+alias_images(): Stage[Option[Images]] ->
+    let head = "import std.data.Json. import std.vm.Process. module app.Main. ";
+    let body = "pub main(): Bool -> let a = Json.array(); let alias = a; let _one = a.push(1); ";
+    let finish = "let _park = Process.yield_now(); let _two = alias.push(2); a.to_string() == \"[1,2]\".";
+    from_text("app/Main.terl", head + body + finish, "alias_images", hosts = true).
+
 @test
 pub json_aliases_survive_yield_but_never_leak_into_a_new_execution(): Bool ->
-    verify(yielding_json(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.data.Json. import std.vm.Process. module app.Main. ";
-        let body = "pub main(): Bool -> let a = Json.array(); let alias = a; let _one = a.push(1); ";
-        let finish = "let _park = Process.yield_now(); let _two = alias.push(2); a.to_string() == \"[1,2]\".";
+    verify(alias_images(), (input) ->
         let launch = Launch([]);
         when {
-            Ok(program) <- library.program(head + body + finish);
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(images) <- input;
+            true <- images.matching_hosts();
+            program <- images.program;
+            copy <- images.copy;
             [entry] <- program.entries;
             stopped <- copy.run_sliced(entry.address, launch, 500, 64, 69, 500, Some(1));
             Err(issue) <- stopped.result;
@@ -336,11 +493,14 @@ pub json_aliases_survive_yield_but_never_leak_into_a_new_execution(): Bool ->
             and done.value == BoolValue(true) and done.allocated_bytes == 69 and exact.result == Ok(done)
             and short.issue.code == TrapCode.LIMIT and short.issue.start < short.issue.stop).
 
-json_trap(library: Library, text: String, code: TrapCode): Bool ->
+json_effect(text: String): String ->
+    "import std.data.Json. import std.core.Effect. module app.Main. " + text.
+
+json_trap(input: Option[Images], code: TrapCode): Bool ->
     when {
-        Ok(program) <- library.program("import std.data.Json. import std.core.Effect. module app.Main. " + text);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(images) <- input;
+        program <- images.program;
+        copy <- images.copy;
         [entry] <- program.entries;
         Err(direct) <- program.execute(entry.address, 1000, 64, 4096);
         replayed <- copy.run_sliced(entry.address, Launch([]), 1000, 64, 4096, 1, None)
@@ -350,25 +510,51 @@ json_trap(library: Library, text: String, code: TrapCode): Bool ->
     direct.issue.code == code and direct.issue.reason == None and direct.issue.start < direct.issue.stop
         and replayed.result == Err(direct).
 
+update(expression: String): Stage[Option[Images]] ->
+    let text = json_effect("pub main(): Json -> " + expression + ".");
+    from_text("app/Main.terl", text, "json_update").
+
+wrong_receiver(): Stage[Option[Images]] -> update("Json.null().push(1)").
+wrong_extension(): Stage[Option[Images]] -> update("Json.array().extend(Json.bool(true))").
+empty_index(): Stage[Option[Images]] -> update("Json.array().set(0, 1)").
+negative_index(): Stage[Option[Images]] -> update("Json.array().push(1).set(-1, 2)").
+
 @test
 pub json_updates_reject_wrong_receivers_and_invalid_indices(): Bool ->
-    json_trap(Library(), "pub main(): Json -> Json.null().push(1).", TrapCode.JSON)
-        and json_trap(Library(), "pub main(): Json -> Json.array().extend(Json.bool(true)).", TrapCode.JSON)
-        and json_trap(Library(), "pub main(): Json -> Json.array().set(0, 1).", TrapCode.INDEX)
-        and json_trap(Library(), "pub main(): Json -> Json.array().push(1).set(-1, 2).", TrapCode.INDEX).
+    verify(wrong_receiver(), (input) -> json_trap(input, TrapCode.JSON)).
+
+@test
+pub json_extend_rejects_a_scalar(): Bool ->
+    verify(wrong_extension(), (input) -> json_trap(input, TrapCode.JSON)).
+
+@test
+pub json_set_rejects_an_empty_array(): Bool ->
+    verify(empty_index(), (input) -> json_trap(input, TrapCode.INDEX)).
+
+@test
+pub json_set_rejects_a_negative_index(): Bool ->
+    verify(negative_index(), (input) -> json_trap(input, TrapCode.INDEX)).
 
 @test
 pub nested_json_handles_cannot_escape_in_an_exit_reason(): Bool ->
     verify(json_effects(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        json_trap(library, "pub main(): Int -> Effect.fail[{Int, Json}, Int]({9, Json.array()}).run().", TrapCode.FAILURE_VALUE)).
+        let text = json_effect("pub main(): Int -> Effect.fail[{Int, Json}, Int]({9, Json.array()}).run().");
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(text);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data)
+        } else { _ -> false };
+        json_trap(Some(Images(program, copy)), TrapCode.FAILURE_VALUE)).
+
+shared_images(): Stage[Option[Images]] ->
+    let head = "grow(a: Json, n: Int): Json -> if { n == 0 -> a; _ -> grow(a.push(a), n - 1) }. ";
+    let body = "pub main(): String -> grow(Json.array(), 15).to_string().";
+    from_text("app/Main.terl", json_effect(head + body), "shared_snapshots").
 
 @test
 pub json_rendering_bounds_expansion_of_shared_snapshots(): Bool ->
-    verify(json_effects(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "grow(a: Json, n: Int): Json -> if { n == 0 -> a; _ -> grow(a.push(a), n - 1) }. ";
-        json_trap(library, head + "pub main(): String -> grow(Json.array(), 15).to_string().", TrapCode.FUEL)).
+    verify(shared_images(), (input) -> json_trap(input, TrapCode.FUEL)).
 
 @test
 pub retained_size_charges_identity_probes_across_replay_and_slices(): Bool ->
@@ -429,41 +615,36 @@ pub shared_task_waiters_resume_once_with_a_single_execution_budget(): Bool ->
  * with the owner's current resource counters. Code following the join
  * must not run, even across a suspended intermediate observer.
  */
-task_cancelled(session: CompilerSession, work: String): Option[CompilerSession] ->
-    let head = "import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. module app.Main. ";
-    let body = "cancel(): Int -> Effect.cancelled[Int]().run(). pub main(): Bool -> ";
-    let first = "let _yield = Process.yield_now(); let _before = Clock.monotonic_time_ns(); ";
-    let last = "let _read = task.result(); let _after = Clock.monotonic_time_ns(); false.";
+task_cancelled(program: Program): Bool ->
     let launch = Launch([]).profiled(true);
     when {
-        Ok({next, _, program}) <- session.compile("app/Main.terl", head + body + work + first + last);
         [entry] <- program.entries;
         Some(image) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(image);
         Err(issue) <- program.execute_with(entry.address, launch, 500, 64, 4096);
         Err(replayed) <- copy.execute_with(entry.address, launch, 500, 64, 4096);
         [sample] <- issue.profile.samples;
-        Some(left) <- issue.remaining;
-        true <- issue == replayed and issue.issue.code == TrapCode.CANCELLED and issue.issue.stop > issue.issue.start
-            and left.fuel < sample.remaining.fuel and left.bytes <= sample.remaining.bytes
-    } else {
-        _ -> None
-    };
-    Some(next).
+        Some(left) <- issue.remaining
+    } else { _ -> false };
+    issue == replayed and issue.issue.code == TrapCode.CANCELLED and issue.issue.stop > issue.issue.start
+        and left.fuel < sample.remaining.fuel and left.bytes <= sample.remaining.bytes.
+
+cancelled_tasks(): Stage[Result[List[Program], Failure]] ->
+    let imports = "import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. ";
+    let head = imports + "module app.Main. cancel(): Int -> Effect.cancelled[Int]().run(). pub main(): Bool -> ";
+    let tail = "let _yield = Process.yield_now(); let _before = Clock.monotonic_time_ns(); "
+        + "let _read = task.result(); let _after = Clock.monotonic_time_ns(); false.";
+    revisions([
+        head + "let task = Task.spawn(cancel); " + tail,
+        head + "let task = Task.deferred(cancel); " + tail,
+        head + "let child = Task.deferred(cancel); let task = Task.spawn(() -> child.result()); " + tail
+    ]).
 
 @test
 pub cancellation_survives_eager_lazy_and_nested_task_observation(): Bool ->
-    verify(cancellation(), (input) ->
-        when {
-            Ok(library) <- input;
-            session <- CompilerSession(library.session, Mode.RUN);
-            Some(eager) <- task_cancelled(session, "let task = Task.spawn(cancel); ");
-            Some(lazy) <- task_cancelled(eager, "let task = Task.deferred(cancel); ");
-            Some(_) <- task_cancelled(lazy, "let child = Task.deferred(cancel); let task = Task.spawn(() -> child.result()); ")
-        } else {
-            _ -> false
-        };
-        true).
+    verify(cancelled_tasks(), (input) ->
+        when { Ok([eager, lazy, nested]) <- input } else { _ -> false };
+        task_cancelled(eager) and task_cancelled(lazy) and task_cancelled(nested)).
 
 @test
 pub unobserved_work_cannot_replay_or_cancel_the_owner(): Bool ->
@@ -494,23 +675,77 @@ pub typed_delivery_preserves_charges_at_every_suspension(): Bool ->
         let body = "pub main(): Bool -> let target = Process.current[Int](); ";
         let sender = "let work = Task.spawn(() -> (Process.yield_now(); target.send(Message.wrap[Int](3)))); ";
         let read = "Process.receive[Int]().unwrap() == 3.";
-        delivery(library, header + body + sender + read)).
+        delivery(library.program(header + body + sender + read))).
 
-delivery(library: Library, text: String): Bool ->
+delivery(input: Result[Program, Failure]): Bool ->
     when {
-        Ok(program) <- library.program(text);
+        Ok(program) <- input;
         [entry] <- program.entries;
         Some(bytes) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(bytes);
         Ok(done) <- program.execute(entry.address, 500, 64, 4096);
         resumed <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, 4096, 1, None);
+        packed <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, 4096, 7, None);
+        full <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, 4096, done.steps, None);
         parked <- copy.run_sliced(entry.address, Launch([]), 500, 64, 4096, 4096, Some(3));
         Err(issue) <- parked.result
     } else {
         _ -> false
     };
     done.value == BoolValue(true) and resumed.result == Ok(done)
+        and packed.result == resumed.result and full.result == resumed.result
+        and resumed.slices > packed.slices and full.slices > 1
         and parked.slices == 3 and issue.issue.code == TrapCode.CANCELLED.
+
+@test
+pub bounded_sends_are_atomic_across_slices_and_image_replay(): Bool ->
+    verify(mailboxes(), (input) ->
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        let message = "let one = Message.wrap[Int](1); let two = Message.wrap[Int](2); ";
+        let send = "p.try_send(one, 1) and not p.try_send(two, 1) and Process.receive[Int]().unwrap() == 1 "
+            + "and p.try_send(two, 1) and Process.receive[Int]().unwrap() == 2.";
+        when { Ok(library) <- input } else { _ -> false };
+        delivery(library.program(head + message + send))).
+
+@test
+pub bounded_sends_obey_the_owner_across_slices(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        let send = "let open = p.set_capacity(1); _ <- p.send(Message.wrap[Int](1)); _ <- p.send(Message.wrap[Int](2)); ";
+        let read = "open and not p.set_capacity(0) and not p.try_send(Message.wrap[Int](3), 9) "
+            + "and Process.receive[Int]().unwrap() == 1 and p.set_capacity(0).";
+        delivery(library.program(head + send + read))).
+
+@test
+pub bounded_sends_through_revocable_addresses_survive_replay(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let reply = Process.alias[Int](); ";
+        let send = "let copy = reply; let n = Message.wrap[Int](3); reply.send(n) and copy.revoke() and not reply.send(n) ";
+        delivery(library.program(head + send + "and Process.receive[Int]().unwrap() == 3."))).
+
+@test
+pub bounded_sends_reject_a_foreign_payload(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        library.rejects(head + "p.try_send(Message.wrap[Bool](true), 1).", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub bounded_sends_reject_a_boolean_capacity(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> let p = Process.current[Int](); ";
+        library.rejects(head + "p.try_send(Message.wrap[Int](3), true).", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub bounded_send_reserves_the_limit_with_the_payload(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
+        let send = "let p = Process.current[Int](); p.try_send(Message.wrap[Int](42), 1) and ";
+        budget(library, head + send + "Process.receive[Int]().unwrap() == 42.", 64, 47)).
 
 @test
 pub mailbox_envelope_requires_the_complete_reservation(): Bool ->
@@ -566,15 +801,17 @@ pub tuple_indices_must_be_closed_safe_and_in_range(): Bool ->
         and compile(head + "t[2].", false) == None
         and compile(head + "t[9223372036854775807 + 1].", false) == None.
 
+task_packet(): Stage[Result[Program, Failure]] ->
+    let head = "import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+    let definition = "struct Job {local: Task[Int]}. impl ActorMessage for Job { (j: Job) message(): Job -> j. }. ";
+    let body = "pub main(): Bool -> let p = Process.current[Job](); _ <- p.send(Message.wrap[Job](Job(Task.deferred(() -> 1)))); true.";
+    from_source("app/Main.terl", head + definition + body, "task_packet").
+
 @test
 pub mailbox_rejects_a_task_nested_in_an_immutable_record(): Bool ->
-    verify(task_mail(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
-        let definition = "struct Job {local: Task[Int]}. impl ActorMessage for Job { (j: Job) message(): Job -> j. }. ";
-        let body = "pub main(): Bool -> let p = Process.current[Job](); _ <- p.send(Message.wrap[Job](Job(Task.deferred(() -> 1)))); true.";
+    verify(task_packet(), (input) ->
         when {
-            Ok(program) <- library.program(head + definition + body);
+            Ok(program) <- input;
             [entry] <- program.entries;
             Err(issue) <- program.execute(entry.address, 500, 64, 4096)
         } else {
@@ -597,47 +834,134 @@ pub quiescence_reports_the_receiver_after_the_final_task_returns(): Bool ->
         };
         issue.issue.code == TrapCode.BLOCKED and issue.issue.start == head.byte_size() + body.byte_size()).
 
+generic_delivery(): Stage[Result[Program, Failure]] ->
+    let head = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+    let read = "take[T](): T -> Process.receive[T]().unwrap(). ";
+    let post = "post[T: ActorMessage](item: T): Unit -> Process.current[T]().send(Message.wrap[T](item)). ";
+    let run = "pub main(): Bool -> let receiver = Task.spawn(() -> take[Bool]()); ";
+    let body = "_ <- Process.yield_now(); _ <- post(7); _ <- post(true); receiver.result() == Ok(true) and take[Int]() == 7.";
+    from_source("app/Main.terl", head + read + post + run + body, "generic_delivery").
+
 @test
 pub suspended_generic_mailbox_operations_keep_the_callers_type(): Bool ->
-    verify(task_mail(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
-        let read = "take[T](): T -> Process.receive[T]().unwrap(). ";
-        let post = "post[T: ActorMessage](item: T): Unit -> Process.current[T]().send(Message.wrap[T](item)). ";
-        let run = "pub main(): Bool -> let receiver = Task.spawn(() -> take[Bool]()); ";
-        let body = "_ <- Process.yield_now(); _ <- post(7); _ <- post(true); receiver.result() == Ok(true) and take[Int]() == 7.";
-        delivery(library, head + read + post + run + body)).
+    verify(generic_delivery(), delivery).
+
+/** Native emission visits the trait adapter even when the direct call
+ * can enter the default method without it. Both payload readers precede
+ * the enclosing trait's methods in the callee's parameter list. */
+@test
+pub default_method_adapters_forward_both_mailbox_readers(): Bool ->
+    verify(processes(), (input) ->
+        let text = "import std.vm.Process. module app.Main. struct Reader {}. "
+            + "trait Channels[R] { (reader: R) pair[A, B](first: A, second: B): Bool -> "
+            + "let left = Process.current[A](); let right = Process.current[B](); "
+            + "first == first and second == second. }. "
+            + "impl Channels for Reader {}. pub main(): Bool -> Reader().pair(7, true).";
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(text);
+            Some(_) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
+        } else { _ -> false };
+        replay_program(program)).
 
 tuple_members(n: Int, text: String): String ->
     if { n == 1 -> text; _ -> tuple_members(n - 1, text + ", Int") }.
+
+channel(definitions: String, call: String, payload: String): String ->
+    "import std.vm.Process. module app.Main. " + definitions
+        + "pub main(): Bool -> let handle = " + call + "[" + payload + "](); true.".
+
+obtain(): String ->
+    "obtain[T](): Process[T] -> Process.current[T](). ".
+
+relay(): String ->
+    obtain() + "relay[V](): Process[V] -> obtain[V](). ".
+
+accepted_channel(library: Library, definitions: String, call: String, payload: String): Bool ->
+    when { Ok(program) <- library.program(channel(definitions, call, payload)) } else { _ -> false };
+    replay_program(program).
+
+@test
+pub integer_channels_survive_direct_generic_and_relayed_calls(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        accepted_channel(library, "", "Process.current", "Int")
+            and accepted_channel(library, obtain(), "obtain", "Int")
+            and accepted_channel(library, relay(), "relay", "Int")).
+
+// One tuple node and 127 scalar leaves consume the entire allowance.
+// A function value is ineligible independently of the node count.
+descriptor_limit(library: Library, definitions: String, call: String): Bool ->
+    let fields = tuple_members(127, "Int");
+    accepted_channel(library, definitions, call, "{" + fields + "}")
+        and library.rejects(channel(definitions, call, "{" + fields + ", Bool}"), DiagnosticCode.LOWER_GENERIC)
+        and library.rejects(channel(definitions, call, "(Int) -> Int"), DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub direct_mailbox_payloads_enforce_the_complete_descriptor_limit(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        descriptor_limit(library, "", "Process.current")).
 
 @test
 pub generic_mailbox_payloads_enforce_the_complete_descriptor_limit(): Bool ->
     verify(processes(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.vm.Process. module app.Main. obtain[T](): Process[T] -> Process.current[T](). ";
-        let run = head + "pub main(): Bool -> let handle = obtain[";
-        let tail = "](); true.";
-        // One tuple node and 127 scalar leaves consume the entire allowance.
-        let fields = tuple_members(127, "Int");
-        when { Ok(program) <- library.program(run + "{" + fields + "}" + tail) } else { _ -> false };
-        replay_program(program)
-            and library.program(run + "{" + fields + ", Bool}" + tail).is_err()
-            and library.program(run + "(Int) -> Int" + tail).is_err()).
+        descriptor_limit(library, obtain(), "obtain")).
+
+@test
+pub relayed_mailbox_payloads_enforce_the_complete_descriptor_limit(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        descriptor_limit(library, relay(), "relay")).
+
+// A named envelope consumes one node in addition to the tuple.
+envelope_limit(library: Library, definitions: String, call: String): Bool ->
+    let source = "struct Envelope[T] {value: T}. " + definitions;
+    let fields = tuple_members(126, "Int");
+    accepted_channel(library, source, call, "Envelope[{" + fields + "}]")
+        and library.rejects(channel(source, call, "Envelope[{" + fields + ", Int}]"), DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub direct_channels_charge_the_enclosing_record(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        envelope_limit(library, "", "Process.current")).
+
+@test
+pub generic_channels_charge_the_enclosing_record(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        envelope_limit(library, obtain(), "obtain")).
+
+@test
+pub reflection_alone_does_not_require_transferable_channel_payloads(): Bool ->
+    verify(type_queries(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. identity(x: Int): Int -> x. ";
+        let direct = "pub main(): Bool -> type_of(identity) != type_of(7).";
+        let generic = "reflect[T](x: T): Type -> type_of(x). pub main(): Bool -> reflect(identity) == type_of(identity).";
+        when {
+            Ok(first) <- library.program(head + direct);
+            Ok(second) <- library.program(head + generic)
+        } else { _ -> false };
+        replay_program(first) and replay_program(second)).
+
+projection_images(): Stage[Option[Images]] ->
+    let head = "import std.data.Json. import std.core.Result.{Err, Ok}. import std.vm.Process. module app.Main. ";
+    let create = "pub main(): Bool -> let obj = Json.object().put(\"a\", Json.array().push(2)).put(\"b\", true); ";
+    let read = "when { Ok(a) <- obj.get(\"a\"); Ok(n) <- a.at[Int](0); Err(e) <- a.at[String](0) } else { _ -> false }; ";
+    let update = "let _park = Process.yield_now(); let _more = a.push(n); let _less = obj.remove(\"b\"); ";
+    let check = "a.length() == Ok(2) and e.code.to_string() == \"json.not_string\" and obj.to_string() == \"{\\\"a\\\":[2]}\".";
+    from_text("app/Main.terl", head + create + read + update + check, "projection_images").
 
 @test
 pub json_projections_keep_linked_errors_and_separate_subtree_handles(): Bool ->
-    verify(yielding_json(), (input) ->
-        let head = "import std.data.Json. import std.core.Result.{Err, Ok}. import std.vm.Process. module app.Main. ";
-        let create = "pub main(): Bool -> let obj = Json.object().put(\"a\", Json.array().push(2)).put(\"b\", true); ";
-        let read = "when { Ok(a) <- obj.get(\"a\"); Ok(n) <- a.at[Int](0); Err(e) <- a.at[String](0) } else { _ -> false }; ";
-        let update = "let _park = Process.yield_now(); let _more = a.push(n); let _less = obj.remove(\"b\"); ";
-        let check = "a.length() == Ok(2) and e.code.to_string() == \"json.not_string\" and obj.to_string() == \"{\\\"a\\\":[2]}\".";
+    verify(projection_images(), (input) ->
         when {
-            Ok(library) <- input;
-            Ok(program) <- library.program(head + create + read + update + check);
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
             [entry] <- copy.entries;
             Ok(done) <- program.execute(entry.address, 1000, 64, 4096);
             replayed <- copy.run_sliced(entry.address, Launch([]), 1000, 64, 4096, 1, None);
@@ -653,34 +977,37 @@ pub json_reader_defaults_never_override_type_arguments_or_foreign_methods(): Boo
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.data.Json. module app.Main. ";
         let bad = "pub main(): Bool -> case Json.array().at[List[Int]](0) { _ -> false }.";
-        let other = "module app.Main. struct Box { v: Int }. (b: Box) get[T](k: String): T -> b.v. ";
+        let other = "module app.Main. struct Box {v: Int, impl {get[T](k: String): T -> v. }}. ";
         let call = "pub main(): Bool -> Box(1).get(\"v\") == 1.";
         library.rejects(head + bad, DiagnosticCode.LOWER_GENERIC) and compile(other + call, false) == None).
 
-@test
-pub json_encoding_preserves_nested_lists_and_captures_the_current_snapshot(): Bool ->
+nested_lists(): Stage[Option[Images]] ->
     let head = "import std.collections.List. import std.data.Json. module app.Main. ";
     let body = "pub main():Bool -> let first = Json.array().push(1); let copy = Json.encode([first]); "
         + "let _next = first.push(2); let grid = [[1,2],List[Int](),[3]]; "
         + "let data = Json.object().put(\"ids\",grid); let row = Json.array().push([true]).set(0,[false]); "
         + "copy.to_string() == \"[[1]]\" and data.to_string() == \"{\\\"ids\\\":[[1,2],[],[3]]}\" "
         + "and row.to_string() == \"[[false]]\" and Json.encode(3).to_string() == \"3\".";
-    when {
-        Some(program) <- compile(head + body, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
-        Ok(replayed) <- copy.execute(entry.address, 10000, 64, 32768);
-        Err(short) <- copy.execute(entry.address, 10000, 64, done.allocated_bytes - 1)
-    } else { _ -> false };
-    done.value == BoolValue(true) and replayed == done and short.issue.code == TrapCode.LIMIT.
+    from_text("app/Main.terl", head + body, "nested_lists").
 
 @test
-pub json_record_snapshots_use_the_source_layout_and_evaluate_arguments_once(): Bool ->
+pub json_encoding_preserves_nested_lists_and_captures_the_current_snapshot(): Bool ->
+    verify(nested_lists(), (input) ->
+        when {
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
+            [entry] <- copy.entries;
+            Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
+            Ok(replayed) <- copy.execute(entry.address, 10000, 64, 32768);
+            Err(short) <- copy.execute(entry.address, 10000, 64, done.allocated_bytes - 1)
+        } else { _ -> false };
+        done.value == BoolValue(true) and replayed == done and short.issue.code == TrapCode.LIMIT).
+
+record_snapshots(): Stage[Option[Images]] ->
     let head = "import std.collections.List. import std.data.Json. import std.data.Json.JsonEncodable. module app.Main. ";
-    let model = "type Page[T] = {page:Int,data:List[T]}. struct Reply {status:Int}. "
-        + "(reply:Reply) forward(value:JsonEncodable):Json -> Json.encode(value). "
+    let model = "type Page[T] = {page:Int,data:List[T]}. struct Reply {status:Int, "
+        + "impl {forward(value:JsonEncodable):Json -> Json.encode(value). }}. "
         + "page(value:Page[Json]):Json -> Reply(200).forward(value). "
         + "row(log:Json):{z:Int,a:{active:Bool}} -> let _entry = log.push(1); {z:2,a:{active:true}}. ";
     let body = "pub main():Bool -> let log = Json.array(); let nested = Json.object().put(\"row\", row(log)); "
@@ -688,15 +1015,20 @@ pub json_record_snapshots_use_the_source_layout_and_evaluate_arguments_once(): B
         + "let _next = rows.push(4); log.to_string() == \"[1]\" "
         + "and nested.to_string() == \"{\\\"row\\\":{\\\"a\\\":{\\\"active\\\":true},\\\"z\\\":2}}\" "
         + "and view.to_string() == \"{\\\"data\\\":[[{\\\"id\\\":2}]],\\\"page\\\":3}\".";
-    when {
-        Some(program) <- compile(head + model + body, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- program.execute(entry.address, 10000, 64, 4096);
-        Ok(replayed) <- copy.execute(entry.address, 10000, 64, 4096)
-    } else { _ -> false };
-    done.value == BoolValue(true) and replayed == done.
+    from_text("app/Main.terl", head + model + body, "record_snapshots").
+
+@test
+pub json_record_snapshots_use_the_source_layout_and_evaluate_arguments_once(): Bool ->
+    verify(record_snapshots(), (input) ->
+        when {
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
+            [entry] <- copy.entries;
+            Ok(done) <- program.execute(entry.address, 10000, 64, 4096);
+            Ok(replayed) <- copy.execute(entry.address, 10000, 64, 4096)
+        } else { _ -> false };
+        done.value == BoolValue(true) and replayed == done).
 
 @test
 pub json_record_evidence_rejects_callbacks_and_private_storage(): Bool ->
@@ -707,46 +1039,62 @@ pub json_record_evidence_rejects_callbacks_and_private_storage(): Bool ->
         let callback = "pub main():Json -> Json.encode({data:{fn_value:(v:Int)->v}}).";
         library.rejects(head + hidden, DiagnosticCode.LOWER_GENERIC) and library.rejects(head + callback, DiagnosticCode.LOWER_GENERIC)).
 
-@test
-pub json_record_lists_keep_order_through_nested_projections(): Bool ->
+record_lists(): Stage[Option[Images]] ->
     let head = "import std.collections.List. import std.data.Json. module app.Main. ";
     let body = "type Row={z:Int,a:String}. rows(values:List[Row]):Json->Json.encode(values). "
         + "pub main():Bool -> let first = Json.encode([{k:1,fields:[\"bin\"]},{k:2,fields:[\"priority\"]}]); "
-        + "let second = rows([{z:3,a:\"name\"}]); let nested = Json.encode({data:[[{n:2}]],empty:List[Row]()}); "
+        + "let second = rows([{z:3,a:\"name\"}]); let nested = Json.encode({data:[[{n:2}]],empty:List[Row](),more:{rows:[]}}); "
         + "first.to_string()==\"[{\\\"fields\\\":[\\\"bin\\\"],\\\"k\\\":1},{\\\"fields\\\":[\\\"priority\\\"],\\\"k\\\":2}]\" "
         + "and second.to_string()==\"[{\\\"a\\\":\\\"name\\\",\\\"z\\\":3}]\" "
-        + "and nested.to_string()==\"{\\\"data\\\":[[{\\\"n\\\":2}]],\\\"empty\\\":[]}\".";
-    when {
-        Some(program) <- compile(head + body, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
-    } else { _ -> false };
-    done.value == BoolValue(true).
+        + "and nested.to_string()==\"{\\\"data\\\":[[{\\\"n\\\":2}]],\\\"empty\\\":[],\\\"more\\\":{\\\"rows\\\":[]}}\".";
+    from_text("app/Main.terl", head + body, "record_lists").
+
+@test
+pub json_record_lists_keep_order_through_nested_projections(): Bool ->
+    verify(record_lists(), (input) ->
+        when {
+            Some(images) <- input;
+            copy <- images.copy;
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
+
+generic_json(argument: String): String ->
+    let head = "import std.data.Json. import std.data.Json.JsonEncodable. module app.Main. "
+        + "encode[T:JsonEncodable](value:T):Json -> Json.encode(value). ";
+    head + "pub main():Json -> encode(" + argument + ").".
 
 @test
 pub json_erased_generic_parameters_require_a_native_representation(): Bool ->
-    let head = "import std.data.Json. import std.data.Json.JsonEncodable. module app.Main. "
-        + "encode[T:JsonEncodable](value:T):Json -> Json.encode(value). ";
-    compile(head + "pub main():Json -> encode({id:1}).", true) == None
-        and compile(head + "pub main():Json -> encode(1).", true) != None.
+    verify(data_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.rejects(generic_json("{id:1}"), DiagnosticCode.LOWER_GENERIC)).
 
 @test
-pub json_scalar_unions_preserve_each_untagged_value(): Bool ->
+pub json_erased_integers_keep_their_native_representation(): Bool ->
+    verify(data_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.program(generic_json("1")).is_ok()).
+
+scalar_unions(): Stage[Option[Images]] ->
     let head = "import std.data.Json. module app.Main. type Operand[T] = T | String | Bool. ";
     let body = "query(value:Json | Int | Float | String | Bool):String -> Json.encode(value).to_string(). "
         + "named(value:Operand[Int]):String -> Json.encode(value).to_string(). "
         + "pub main():Bool -> query(Json.null())==\"null\" and query(17)==\"17\" and query(false)==\"false\" "
         + "and query(\"mug\")==\"\\\"mug\\\"\" and query(2.5)==\"2.5\" and named(3)==\"3\".";
-    when {
-        Some(program) <- compile(head + body, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
-    } else { _ -> false };
-    done.value == BoolValue(true).
+    from_text("app/Main.terl", head + body, "scalar_unions").
+
+@test
+pub json_scalar_unions_preserve_each_untagged_value(): Bool ->
+    verify(scalar_unions(), (input) ->
+        when {
+            Some(images) <- input;
+            copy <- images.copy;
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
 
 @test
 pub json_scalar_unions_require_evidence_for_every_alternative(): Bool ->
@@ -762,35 +1110,147 @@ pub json_scalar_unions_require_evidence_for_every_alternative(): Bool ->
 
 @test
 pub json_list_evidence_is_recursive_and_specific_to_the_encoder(): Bool ->
-    verify(list_json(), (input) ->
+    verify(integer_json(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.collections.List. import std.data.Json. module app.Main. ";
         let bad = "pub main():Json -> Json.encode([[(n:Int)->n]]).";
+        let typed = "pub main():Json -> Json.encode({items:List[(Int)->Int]()}).";
         let other = "trait JsonEncodable[T] { }. impl JsonEncodable for Int { }. "
             + "accept[T:JsonEncodable](x:T):Bool -> true. pub main():Bool -> accept([1]).";
-        library.rejects(head + bad, DiagnosticCode.LOWER_GENERIC) and library.rejects(head + other, DiagnosticCode.LOWER_GENERIC)).
+        library.rejects(head + bad, DiagnosticCode.LOWER_GENERIC)
+            and library.rejects(head + typed, DiagnosticCode.LOWER_GENERIC)
+            and library.rejects(head + other, DiagnosticCode.LOWER_GENERIC)).
+
+shared_sublists(): String ->
+    let head = "import std.collections.List. import std.data.Json. module app.Main. ";
+    let body = "pub main():Json -> let row = [1,2,3,4,5,6,7,8]; Json.encode([row,row,row,row]).";
+    head + body.
 
 @test
 pub json_array_visits_charge_each_shared_sublist(): Bool ->
-    let head = "import std.collections.List. import std.data.Json. module app.Main. ";
-    let body = "pub main():Json -> let row = [1,2,3,4,5,6,7,8]; Json.encode([row,row,row,row]).";
-    when {
-        Some(program) <- compile(head + body, true);
-        [entry] <- program.entries;
-        Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
-        Err(short) <- program.execute(entry.address, done.steps - 4, 64, 32768);
-        Err(small) <- program.execute(entry.address, 10000, 64, done.allocated_bytes - 33)
-    } else { _ -> false };
-    done.steps >= 36 and short.issue.code == TrapCode.FUEL and small.issue.code == TrapCode.LIMIT.
+    verify(integer_json(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(shared_sublists());
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 10000, 64, 32768);
+            Err(short) <- program.execute(entry.address, done.steps - 4, 64, 32768);
+            Err(small) <- program.execute(entry.address, 10000, 64, done.allocated_bytes - 33)
+        } else { _ -> false };
+        done.steps >= 36 and short.issue.code == TrapCode.FUEL and small.issue.code == TrapCode.LIMIT).
 
 @test
 pub empty_implementations_specialize_defaults_from_the_receiver(): Bool ->
     let head = "module app.Main. trait Created[Listener, Record] { (listener: Listener) created(record: Record): Bool -> true. }. "
         + "struct NoEvent[M] { value: M, }. impl Created[M] for NoEvent[M] {}. "
         + "batch[R](record: R, listener: Created[R]): Bool -> listener.created(record). ";
-    let caller = "struct Writer[R] {record:R}. pub (w:Writer[R]) write(listener:Created[R]):Bool -> listener.created(w.record). "
-        + "pub (w:Writer[R]) forward():Bool -> w.write(NoEvent {value:w.record}). ";
+    let caller = "struct Writer[R] {record:R, impl {pub write(listener:Created[R]):Bool -> listener.created(record). "
+        + "pub forward():Bool -> write(NoEvent {value:record}). }}. ";
     let body = "pub main():Bool -> let listener = NoEvent {value: 1}; ";
     replay(head + caller + body + "Writer {record:1}.forward() and batch(2, listener) and listener.created(3).", false)
         and compile(head + body + "batch(false, listener).", false) == None
         and compile(head + body + "listener.created(false).", false) == None.
+
+request_program(): Stage[Result[Program, Failure]] ->
+    let imports = "import std.core.Option.{None, Some}. import std.core.Result.{Ok}. import std.core.Unit. import std.service.Context. import std.service.Context.{RequestContext, Source}. import std.vm.Process. ";
+    let head = "module app.Main. pub main(): Bool -> let source = Source(\"test\", \"main\", \"\", 0); ";
+    let context = "let context = RequestContext(\"id\", \"c\", \"route\", \"h\", \"\", None, source, None); ";
+    let call = "let value = Context.run[Bool](context, () -> Context.current() != None); ";
+    let work = "let result = context.run_channel[Bool](() -> _ <- Process.yield_now(); Ok(not Context.cancelled()), ";
+    let cleanup = "() -> _ <- Process.yield_now(); if { Context.cancelled() -> Unit; _ -> Process.exit_reason(7).fail() }, (_reason: String) -> Unit); ";
+    let text = imports + head + context + call + work + cleanup
+        + "value == Some(true) and result == Ok(true) and Context.current() == None and not Context.cancelled().";
+    from_source("app/Main.terl", text, "request_callbacks").
+
+/**
+ * A suspended request cannot reset the caller's launch limits. Exercise
+ * both the local operand mask and the nullary context lookup in an image.
+ */
+@test
+pub request_callbacks_preserve_the_launch_budget(): Bool ->
+    verify(request_program(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Ok(done) <- program.execute(entry.address, 10000, 128, 16384);
+            sliced <- copy.run_sliced(entry.address, Launch([]), done.steps, 128, done.allocated_bytes, 1, None);
+            Err(fuel) <- copy.execute(entry.address, done.steps - 1, 128, 16384);
+            Err(memory) <- copy.execute(entry.address, 10000, 128, done.allocated_bytes - 1)
+        } else { _ -> false };
+        done.passed_test() and sliced.result == Ok(done)
+            and fuel.issue.code == TrapCode.FUEL and memory.issue.code == TrapCode.LIMIT).
+
+pure_json_reads(): Stage[Option[Images]] ->
+    let head = "import std.data.Json. import std.core.Result.{Ok}. module app.Main. ";
+    let reader = "@pure read(data: Json): Bool -> when { Ok(items) <- data.get(\"items\"); "
+        + "Ok(first) <- items.at(0); Ok(keys) <- data.keys(); Ok(empty) <- items.at(1) } else { _ -> false }; "
+        + "data.object_length() == Ok(5) and items.length() == Ok(2) and first.as_int() == Ok(7) "
+        + "and items.at[Int](0) == Ok(7) and empty.is_null() and data.get[String](\"s\") == Ok(\"x\") "
+        + "and data.get[Float](\"f\") == Ok(1.5) and data.get[Bool](\"b\") == Ok(true). ";
+    let main = "pub main(): Bool -> let items = Json.array().push(7).push(Json.null()); "
+        + "let data = Json.object().put(\"items\", items).put(\"s\", \"x\").put(\"f\", 1.5).put(\"b\", true).put(\"i\", 7); "
+        + "case data { value where read(value) and value.get[Int](\"i\") == Ok(7) -> true; _ -> false }.";
+    from_text("app/Main.terl", head + reader + main, "pure_json_reads").
+
+@test
+pub pure_json_projections_and_guards_survive_image_replay(): Bool ->
+    verify(pure_json_reads(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.program.entries;
+            Ok(done) <- images.program.execute(entry.address, 10000, 64, 16384);
+            replayed <- images.copy.run_sliced(entry.address, Launch([]), 10000, 64, 16384, 1, None)
+        } else { _ -> false };
+        done.value == BoolValue(true) and replayed.result == Ok(done)).
+
+json_effect_error(expression: String, name: String): Stage[Result[Program, Failure]] ->
+    let head = "import std.data.Json. module app.Main. @pure f(doc: Json): Bool -> let _unused = ";
+    from_source("app/Main.terl", head + expression + "; true. pub main(): Bool -> true.", name).
+
+rejected_json_effect(input: Result[Program, Failure]): Bool ->
+    case input {
+        Err(issue) -> issue.issue.code == DiagnosticCode.EFFECT_PURE;
+        Ok(_) -> false
+    }.
+
+pure_json_writes(): Stage[Result[Program, Failure]] ->
+    json_effect_error("doc.remove(\"k\")", "json_remove_effect").
+
+@test
+pub pure_json_projections_do_not_admit_writes(): Bool ->
+    verify(pure_json_writes(), (input) -> rejected_json_effect(input)).
+
+pure_json_parsing(): Stage[Result[Program, Failure]] ->
+    json_effect_error("Json.parse(\"null\")", "json_parse_effect").
+
+@test
+pub pure_json_projections_do_not_admit_parsing(): Bool ->
+    verify(pure_json_parsing(), (input) -> rejected_json_effect(input)).
+
+pure_json_creation(): Stage[Result[Program, Failure]] ->
+    json_effect_error("Json.object()", "json_object_effect").
+
+@test
+pub pure_json_projections_do_not_admit_creation(): Bool ->
+    verify(pure_json_creation(), (input) -> rejected_json_effect(input)).
+
+@test
+pub grouped_calls_preserve_odd_heterogeneous_inputs_across_replay(): Bool ->
+    let types = "module app.Main. struct Pair[A,B] {left:A,right:B}. struct Key {id:Int}. ";
+    let group = "pair[A,B](a:A,b:B):Pair[A,B] -> Pair(a,b). @compiler.group {values: pair} collect[T](values:T):T -> values. ";
+    let entry = "pub main():Bool -> collect(1,true,\"x\",3,Key(9)) == Pair(Pair(Pair(1,true),Pair(\"x\",3)),Key(9)).";
+    replay(types + group + entry, false).
+
+/** The grouped reducer alone demands the caller's descriptor. */
+@test
+pub grouped_calls_forward_generic_mailbox_witnesses_across_replay(): Bool ->
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+        let reducer = "pass[T: ActorMessage](a:T,b:T):T -> _ <- Process.current[T]().send(Message.wrap[T](a)); b. ";
+        let group = "@compiler.group {values: pass} last[T](values:T):T -> values. ";
+        let wrapper = "choose[T: ActorMessage](a:T,b:T,c:T):T -> last(a,b,c). ";
+        let run = "pub main():Bool -> choose(true,false,true) and Process.receive[Bool]().unwrap() and not Process.receive[Bool]().unwrap().";
+        delivery(library.program(head + reducer + group + wrapper + run))).

@@ -1,0 +1,75 @@
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String, Unit}.
+
+/**
+ * A single launch-owned worker serializes session operations. All deadlines
+ * use elapsed seconds from the same monotonic clock. Closing the channel
+ * releases the entire application store.
+ */
+module session.Store.
+
+struct Entry {
+    deadline: Int,
+    values: Map[String, String] = Map[String, String](),
+}.
+
+pub struct Store {
+    #entries: Map[String, Entry] = Map[String, Entry](),
+    #next: Int = 9223372036854775807,
+
+    impl {
+        /** A read at the deadline already observes absence. */
+        pub maintain(now: Int): Unit ->
+            when { true <- now >= #next } else { _ -> Unit };
+            let retained = #entries.filter((row) ->
+                let {_, entry} = row;
+                entry.deadline > now);
+            #next = retained.fold(9223372036854775807, (soonest, row) ->
+                let {_, entry} = row;
+                soonest.min(entry.deadline));
+            #entries = retained;
+            Unit.
+
+        pub live(identity: String): Bool ->
+            #entries.contains_key(identity).
+
+        pub create(identity: String, deadline: Int): Bool ->
+            when { false <- identity == "" or live(identity) } else { _ -> false };
+            #entries.put(identity, Entry(deadline));
+            #next = #next.min(deadline);
+            true.
+
+        pub get(identity: String, key: String): Option[String] ->
+            when { Some(entry) <- #entries.get(identity) } else { _ -> None };
+            entry.values.get(key).
+
+        pub change(identity: String, key: String, value: Option[String]): Bool ->
+            when { Some(entry) <- #entries.get(identity) } else { _ -> false };
+            let values = entry.values;
+            let _update = case value {
+                Some(text) -> values.put(key, text);
+                None -> values.remove(key)
+            };
+            #entries.put(identity, entry {values});
+            true.
+
+        /** Check both identities before replacing either entry. */
+        pub rotate(identity: String, replacement: String, deadline: Int): Option[Bool] ->
+            when { Some(entry) <- #entries.get(identity) } else { _ -> None };
+            when { false <- replacement == "" or live(replacement) } else { _ -> Some(false) };
+            discard(identity);
+            #entries.put(replacement, entry {deadline});
+            #next = #next.min(deadline);
+            Some(true).
+
+        discard(identity: String): Unit ->
+            let {_, retained} = #entries.take(identity);
+            #entries = retained.
+
+        pub expire(identity: String): Bool ->
+            when { true <- live(identity) } else { _ -> false };
+            discard(identity);
+            true.
+    }
+}.

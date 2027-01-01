@@ -1,0 +1,16 @@
+module std.package.registry.Standards.
+
+@compiler.native {std.package.standards.version}
+pub version(text: String): Bool.
+
+@compiler.native {std.package.standards.requirement}
+pub requirement(text: String): Bool.
+
+@compiler.native {std.package.standards.license}
+pub license(text: String): Bool.
+
+@compiler.native {std.package.standards.public_https}
+pub public_https(text: String): Bool.
+
+@compiler.native {std.package.standards.registry_origin}
+pub registry_origin(text: String): Bool.

@@ -1,0 +1,26 @@
+import std.core.Memory.{retained_size, shallow_size}.
+import std.core.Unit.
+import std.vm.{Message, Process}.
+
+module memory.ActorMeasurementTest.
+
+pub spawn_9406(): Unit ->
+    let reply = Process.receive[Process[Int]]().unwrap();
+    let child = "λ";
+    reply.send(Message.wrap[Int](retained_size([child, child]))).
+
+/**
+ * Keep the child alive while the parent uses the identity index. Neither
+ * the saved stack nor the actor table may alias measurement scratch.
+ */
+@test
+pub measurement_preserves_suspended_actor_storage(): Bool ->
+    let worker = Process.entry[Process[Int]](9406).spawn();
+    let reply = Process.current[Int]();
+    let text = "message";
+    let count = retained_size({reply, worker, text, text});
+    _ <- worker.send(Message.wrap[Process[Int]](reply));
+    Process.receive[Int]().unwrap() == 34 and count == 71
+        and shallow_size(reply) == 0 and retained_size(worker) == 0.
+
+pub main(): Bool -> measurement_preserves_suspended_actor_storage().

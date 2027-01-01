@@ -15,16 +15,18 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.CookieStoreDeleteOptions.
 
-pub opaque type CookieStoreDeleteOptions.
+pub opaque type CookieStoreDeleteOptions {
+    impl {
+        @compiler.intrinsic
+        pub domain(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: CookieStoreDeleteOptions) domain(): Option[JsString].
+        @compiler.intrinsic
+        pub name(): JsString.
 
-@compiler.intrinsic
-pub (receiver: CookieStoreDeleteOptions) name(): JsString.
+        @compiler.intrinsic
+        pub partitioned(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: CookieStoreDeleteOptions) partitioned(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: CookieStoreDeleteOptions) path(): Option[JsString].
+        @compiler.intrinsic
+        pub path(): Option[JsString].
+    }
+}.

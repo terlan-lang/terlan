@@ -11,11 +11,13 @@ module dispatch.GenericCallbacksTest.
 struct Pipeline[T, U] {
     #decode: (List[T]) -> Result[List[U], String],
     #visit: (List[U]) -> Result[Bool, String],
-}.
 
-constructor Pipeline[T, U] {
-    (decode: (List[T]) -> Result[List[U], String], visit: (List[U]) -> Result[Bool, String]): Pipeline[T, U] ->
-        Pipeline {#decode: decode, #visit: visit}
+    impl {
+        constructor {
+            (decode: (List[T]) -> Result[List[U], String], visit: (List[U]) -> Result[Bool, String]): Pipeline[T, U] ->
+                Pipeline {#decode: decode, #visit: visit}
+        }.
+    }
 }.
 
 apply[T](items: List[T], call: (List[T]) -> Result[Bool, String]): Result[Bool, String] ->

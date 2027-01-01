@@ -1,0 +1,119 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Memory, String}.
+import std.vm.Supervisor.{OneForOne, Permanent}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.{AtomName, Function, FunctionTable, Instruction, Variants}.
+import vm.runtime.Dispatch.{Deliver}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, ListValue, MonitorHandle, RuntimeValue, StringValue, TupleValue, symbol}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Child, Fiber, Frame, Launch, ManagedChild, RunQueue, Supervision, Trap}.
+
+module vm.RetirementTest.
+
+caller(): Fiber ->
+    let body = Function(None, Set[Int](), None, [], Map[Int, Instruction](), 0);
+    let functions = FunctionTable(Map[{Int, Int}, Function]());
+    let frame = Frame(Launch([]), functions, {0, 0}, body);
+    Fiber(0, frame, 128, [], Deliver, Map[Int, RuntimeValue](), IntValue(0), None).
+
+incidents(tree: Supervision, item: ManagedChild, index: Int, stop: Int): Supervision ->
+    if {
+        index == stop -> tree;
+        _ -> incidents(tree.record(item, index, index + 1, "failed", "restart", 0), item, index + 1, stop)
+    }.
+
+@test
+pub supervisor_history_snapshots_keep_the_previous_incidents(): Bool ->
+    let child = Child(7, 1, IntValue(1), IntValue(2), {1, 0}, [1], 2, 100, 0, 0, 0, 0);
+    let item = ManagedChild(child, caller(), 0, Permanent);
+    let tree = Supervision(IntValue(1), OneForOne);
+    let full = incidents(tree, item, 0, 32);
+    let later = incidents(full, item, 32, 66);
+    when {
+        TupleValue(first) <- full.snapshot();
+        [_, _, ListValue(before)] <- first;
+        TupleValue(second) <- later.snapshot();
+        [_, _, ListValue(after)] <- second;
+        Some(TupleValue(row)) <- after.get(65);
+        [_, IntValue(65), IntValue(66), _, StringValue("failed"), StringValue("restart"), _] <- row
+    } else { _ -> false };
+    before.length() == 32 and before.get(32) == None and after.length() == 66
+        and before.get(31) == after.get(31).
+
+stop(queue: RunQueue, child: Child, owner: Fiber): Option[RunQueue] ->
+    when {
+        Some(next) <- queue.shutdown(child, owner, Trap.unmetered(owner.frame.address, TrapCode.CANCELLED));
+        Some({reply, stopped}) <- next.take();
+        BoolValue(true) <- reply.value
+    } else { _ -> None };
+    Some(stopped).
+
+/**
+ * The saved entry has no payload. Only the child blocked on a receive
+ * and its unread mailbox hold the value under test. The supervisor keeps
+ * the stopped declaration but cannot look up a live PID for it. A later
+ * spawn must neither inherit the monitor nor receive a stale send.
+ */
+retained(payload: String, watch_first: Bool): Option[{Int, Int}] ->
+    let root = caller();
+    let child = Child(7, 1, IntValue(1), IntValue(2), {1, 0}, [1], 2, 100, 0, 0, 0, 0);
+    let tags = Variants({0, 1}, AtomName("none"));
+    when {
+        Some(started) <- RunQueue().admit(ManagedChild(child, root, 0, Permanent), OneForOne, root, tags);
+        Some({peer, next}) <- started.take();
+        Some({owner, ready}) <- next.take();
+        true <- peer.actor > 0 and owner.actor == 0;
+        saved <- StringValue(payload);
+        Some(waiting) <- ready.post(peer.actor, [2], 0, saved).receive([1], peer {value: saved});
+        Some(blocked) <- waiting.blocked();
+        true <- blocked.actor == peer.actor;
+        live <- Memory.retained_size(waiting);
+        Some(before) <- if { watch_first -> Some(waiting); _ -> stop(waiting, child, owner) };
+        Some(watching) <- before.monitor(peer.actor, owner);
+        Some({notice, after}) <- watching.take();
+        MonitorHandle(0, id) <- notice.value;
+        Some(polled) <- after.poll([1], id, 0, owner);
+        Some({status, checked}) <- polled.take();
+        true <- status.value == IntValue(if { watch_first -> 0; _ -> -1 });
+        Some(dead) <- if { watch_first -> stop(checked, child, owner); _ -> Some(checked) };
+        None <- dead.blocked();
+        None <- dead.receive([1], peer);
+        Some({lookup, retired}) <- dead.enqueue(owner {lookup: Some({child, tags})}).take();
+        true <- lookup.value == symbol(tags.absent);
+        Some({fresh, queued}) <- retired.spawn(root, [1], owner, Primitive.PROCESS_SPAWN).take();
+        true <- fresh.actor > peer.actor;
+        Some({_, running}) <- queued.take();
+        Some(sent) <- running.post(peer.actor, [1], 0, saved).poll([1], id, 0, owner);
+        Some({down, observed}) <- sent.take();
+        IntValue(-1) <- down.value;
+        Some(clean) <- observed.demonitor(id, owner);
+        Some({released, settled}) <- clean.take();
+        BoolValue(true) <- released.value;
+        None <- settled.poll([1], id, 0, owner);
+        Some(unread) <- settled.receive([1], fresh);
+        Some(reader) <- unread.blocked();
+        true <- reader.actor == fresh.actor;
+        end <- unread.retire(fresh.actor, None);
+        true <- end.idle() and end.blocked() == None;
+        empty <- end.retire(owner.actor, None);
+        true <- Memory.retained_size(empty) == Memory.retained_size(RunQueue().retire(0, None))
+    } else { _ -> None };
+    Some({live, Memory.retained_size(end)}).
+
+// Measure the reachable scheduler state, independent of allocator capacity.
+releases(watch_first: Bool): Bool ->
+    let large = String.concat(["0123456789abcdef" | _ <- 1..128]);
+    when {
+        Some({small, first}) <- retained("x", watch_first);
+        Some({full, second}) <- retained(large, watch_first)
+    } else { _ -> false };
+    full >= small + 2_000 and first == second and second < full.
+
+@test
+pub watching_a_stopped_child_does_not_restore_its_mailbox(): Bool ->
+    releases(false).
+
+@test
+pub stopping_a_watched_child_releases_its_blocked_frame(): Bool ->
+    releases(true).

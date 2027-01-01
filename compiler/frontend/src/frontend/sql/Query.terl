@@ -1,0 +1,39 @@
+import frontend.sql.Codec.{Codec}.
+import frontend.sql.Parameter.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.data.Json.
+
+/**
+ * Only bound SQL and static parameter types cross the offline verifier
+ * boundary. Values, credentials and connection handles stay with the caller.
+ */
+module frontend.sql.Query.
+
+pub struct Column {
+    name: Option[String],
+    codec: Codec,
+    nullable: Bool,
+}.
+
+pub struct Query {
+    statement: String,
+    parameters: List[Parameter],
+    transaction: Bool,
+    columns: List[Column],
+
+    impl {
+        pub request(schema: Option[Json]): String ->
+            let input = Json.object().put("sql", statement).put("parameters", encode(parameters, Json.array()));
+            case schema {
+                Some(snapshot) -> input.put("schema", snapshot).to_string();
+                None -> input.to_string()
+            }.
+    }
+}.
+
+encode(items: List[Parameter], output: Json): Json ->
+    case items {
+        [] -> output;
+        [head | more] -> encode(more, output.push(Parameter.wire_name(head)))
+    }.

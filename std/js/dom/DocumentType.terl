@@ -19,37 +19,39 @@ module std.js.Dom.DocumentType.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType)
  */
-pub opaque type DocumentType.
+pub opaque type DocumentType {
+    impl {
+        /**
+         * The read-only **`name`** property of the DocumentType returns the type of the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The read-only **`name`** property of the DocumentType returns the type of the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/name)
- */
-@compiler.intrinsic
-pub (receiver: DocumentType) name(): JsString.
+        @compiler.intrinsic
+        pub owner_document(): std.js.Dom.Document.
 
-@compiler.intrinsic
-pub (receiver: DocumentType) owner_document(): std.js.Dom.Document.
+        /**
+         * The read-only **`publicId`** property of the DocumentType returns a formal identifier of the document.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/publicId)
+         */
+        @compiler.intrinsic
+        pub public_id(): JsString.
 
-/**
- * The read-only **`publicId`** property of the DocumentType returns a formal identifier of the document.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/publicId)
- */
-@compiler.intrinsic
-pub (receiver: DocumentType) public_id(): JsString.
+        /**
+         * The read-only **`systemId`** property of the DocumentType returns the URL of the associated DTD.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/systemId)
+         */
+        @compiler.intrinsic
+        pub system_id(): JsString.
 
-/**
- * The read-only **`systemId`** property of the DocumentType returns the URL of the associated DTD.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/systemId)
- */
-@compiler.intrinsic
-pub (receiver: DocumentType) system_id(): JsString.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
- */
-@compiler.intrinsic
-pub (receiver: DocumentType) text_content(): std.js.Null.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+         */
+        @compiler.intrinsic
+        pub text_content(): std.js.Null.
+    }
+}.

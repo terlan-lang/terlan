@@ -16,34 +16,36 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.VideoFrameCallbackMetadata.
 
-pub opaque type VideoFrameCallbackMetadata.
+pub opaque type VideoFrameCallbackMetadata {
+    impl {
+        @compiler.intrinsic
+        pub capture_time(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) capture_time(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub expected_display_time(): DOMHighResTimeStamp.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) expected_display_time(): DOMHighResTimeStamp.
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) height(): JsNumber.
+        @compiler.intrinsic
+        pub media_time(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) media_time(): JsNumber.
+        @compiler.intrinsic
+        pub presentation_time(): DOMHighResTimeStamp.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) presentation_time(): DOMHighResTimeStamp.
+        @compiler.intrinsic
+        pub presented_frames(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) presented_frames(): JsNumber.
+        @compiler.intrinsic
+        pub processing_duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) processing_duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub receive_time(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) receive_time(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub rtp_timestamp(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) rtp_timestamp(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: VideoFrameCallbackMetadata) width(): JsNumber.
+        @compiler.intrinsic
+        pub width(): JsNumber.
+    }
+}.

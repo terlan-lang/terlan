@@ -506,55 +506,6 @@ fn vm_owned_capability_dispatch_completes_without_replaying_the_suspension() {
 }
 
 #[test]
-fn vm_owned_batch_text_read_returns_typed_records_and_exact_error_path() {
-    let root = crate::support::test_fs::temp_dir("package_native_helper", "batch_text_read");
-    let present = root.join("present.txt");
-    let missing = root.join("missing.txt");
-    std::fs::write(&present, "present").expect("write batch fixture");
-    let request = |paths: Vec<NativeBoundaryTerm>| PureNativeCapabilityRequest {
-        capability: "filesystem".to_string(),
-        operation: "std.io.file.read_text_many".to_string(),
-        arguments: vec![NativeBoundaryTerm::List(paths)],
-        package_arguments: None,
-        result_type: TvmBoundaryType::Managed([0; 16]),
-    };
-
-    assert!(matches!(
-        dispatch_vm_capability(&request(vec![NativeBoundaryTerm::Text(
-            present.to_string_lossy().into_owned()
-        )])),
-        Ok(NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Record {
-            name,
-            fields
-        })) if name == "Ok" && matches!(
-            &fields[0].1,
-            NativeBoundaryTerm::List(files) if matches!(
-                &files[0],
-                NativeBoundaryTerm::Record { name, fields }
-                    if name == "TextFile"
-                        && fields[1].1 == NativeBoundaryTerm::Text("present".to_string())
-            )
-        )
-    ));
-
-    let failure = dispatch_vm_capability(&request(vec![
-        NativeBoundaryTerm::Text(present.to_string_lossy().into_owned()),
-        NativeBoundaryTerm::Text(missing.to_string_lossy().into_owned()),
-    ]))
-    .expect("typed batch failure");
-    let NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Record { fields, .. }) = failure else {
-        panic!("expected typed result failure, found {failure:?}");
-    };
-    let NativeBoundaryTerm::Record { fields: error, .. } = &fields[0].1 else {
-        panic!("expected typed file error, found {:?}", fields[0].1);
-    };
-    assert_eq!(
-        error[2].1,
-        NativeBoundaryTerm::Text(missing.to_string_lossy().into_owned())
-    );
-}
-
-#[test]
 fn vm_owned_bounded_reads_return_typed_limit_errors() {
     let root = crate::support::test_fs::temp_dir("package_native_helper", "bounded_read");
     let path = root.join("value.txt");
@@ -633,45 +584,8 @@ fn vm_owned_argument_capabilities_read_only_the_application_context() {
 }
 
 #[test]
-fn platform_metrics_use_the_vm_capability_path_not_direct_std() {
-    assert!(!super::direct_std::supports(
-        "std.system.platform.current_metrics"
-    ));
-    let request = PureNativeCapabilityRequest {
-        capability: "system.platform".to_string(),
-        operation: "std.system.platform.current_metrics".to_string(),
-        arguments: vec![],
-        package_arguments: None,
-        result_type: TvmBoundaryType::Managed(
-            crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
-                "Named(std.system.Platform.HostMetrics)",
-            )
-            .expect("HostMetrics identity")
-            .bytes(),
-        ),
-    };
-
-    let reply = dispatch_vm_capability(&request).expect("VM-owned platform metrics");
-    let NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Record { name, fields }) = reply else {
-        panic!("expected HostMetrics record");
-    };
-    assert_eq!(name, "HostMetrics");
-    assert_eq!(fields.len(), 12);
-}
-
-#[test]
-fn bounded_process_operations_are_vm_owned_direct_capabilities() {
-    assert!(super::direct_std::supports(
-        "std.system.process.open_stream"
-    ));
-    assert!(super::direct_std::supports(
-        "std.system.process.stream_step"
-    ));
+fn bounded_process_capture_is_a_vm_owned_direct_capability() {
     assert!(super::direct_std::supports("std.system.process.run"));
-    assert!(super::direct_std::supports("std.system.process.run_many"));
-    assert!(super::direct_std::supports(
-        "std.system.process.run_length_framed"
-    ));
     assert!(!super::direct_std::supports("std.system.process.unbounded"));
 }
 

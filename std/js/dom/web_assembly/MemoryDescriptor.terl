@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.WebAssembly.MemoryDescriptor.
 
-pub opaque type MemoryDescriptor.
+pub opaque type MemoryDescriptor {
+    impl {
+        @compiler.intrinsic
+        pub initial(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: MemoryDescriptor) initial(): JsNumber.
+        @compiler.intrinsic
+        pub maximum(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MemoryDescriptor) maximum(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: MemoryDescriptor) shared(): Option[Bool].
+        @compiler.intrinsic
+        pub shared(): Option[Bool].
+    }
+}.

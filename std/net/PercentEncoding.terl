@@ -1,0 +1,91 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Option, String}.
+import std.vm.Bytes.
+
+/**
+ * Decode once, after separating path segments or form fields.
+ */
+module std.net.PercentEncoding.
+
+hex(byte: Int): Int ->
+    if {
+        byte >= 48 and byte <= 57 -> byte - 48;
+        byte >= 65 and byte <= 70 -> byte - 55;
+        byte >= 97 and byte <= 102 -> byte - 87;
+        _ -> -1
+    }.
+
+escape(text: String, start: Int): Int ->
+    if {
+        start + 2 >= text.byte_size() -> -1;
+        _ ->
+            let high = hex(text.utf8_byte_at(start + 1));
+            let low = hex(text.utf8_byte_at(start + 2));
+            if { high < 0 or low < 0 -> -1; _ -> high * 16 + low }
+    }.
+
+decode(text: String, start: Int, form: Bool, bytes: List[Int]): List[Int] ->
+    if {
+        start == text.byte_size() -> bytes;
+        _ ->
+            let byte = text.utf8_byte_at(start);
+            let escaped = if { byte == 37 -> escape(text, start); _ -> -1 };
+            let value = if { escaped >= 0 -> escaped; form and byte == 43 -> 32; _ -> byte };
+            let _added = bytes.push(value);
+            decode(text, start + if { escaped >= 0 -> 3; _ -> 1 }, form, bytes)
+    }.
+
+/**
+ * A path capture must be valid UTF-8. A literal plus stays a plus.
+ */
+pub path(text: String): Option[String] ->
+    if {
+        not text.contains("%") -> Some(text);
+        _ -> case Bytes.from_list(decode(text, 0, false, [])).to_utf8() {
+            Ok(value) -> Some(value);
+            _ -> None
+        }
+    }.
+
+/**
+ * Form decoding replaces each malformed UTF-8 subsequence with one U+FFFD.
+ * Only malformed input needs the recovery pass.
+ */
+pub field(text: String): String ->
+    if {
+        not text.contains("%") -> text.replace("+", " ");
+        _ ->
+            let bytes = decode(text, 0, true, []);
+            case Bytes.from_list(bytes).to_utf8() {
+                Ok(value) -> value;
+                _ -> recover(bytes, [], 0, 0, 0, [])
+            }
+    }.
+
+recover(bytes: List[Int], prefix: List[Int], left: Int, low: Int, high: Int, output: List[Int]): String ->
+    case bytes {
+        [] ->
+            let result = if { left == 0 -> output; _ -> output.concat([239, 191, 189]) };
+            case Bytes.from_list(result).to_utf8() { Ok(text) -> text; _ -> "" };
+        [byte | rest] -> if {
+            left > 0 and (byte < low or byte > high) ->
+                recover(bytes, [], 0, 0, 0, output.concat([239, 191, 189]));
+            left > 0 ->
+                let _added = prefix.push(byte);
+                if {
+                    left == 1 -> recover(rest, [], 0, 0, 0, output.concat(prefix));
+                    _ -> recover(rest, prefix, left - 1, 128, 191, output)
+                };
+            byte < 128 ->
+                let _added = output.push(byte);
+                recover(rest, [], 0, 0, 0, output);
+            byte < 194 or byte > 244 -> recover(rest, [], 0, 0, 0, output.concat([239, 191, 189]));
+            _ ->
+                let count = if { byte < 224 -> 1; byte < 240 -> 2; _ -> 3 };
+                let minimum = if { byte == 224 -> 160; byte == 240 -> 144; _ -> 128 };
+                let maximum = if { byte == 237 -> 159; byte == 244 -> 143; _ -> 191 };
+                recover(rest, [byte], count, minimum, maximum, output)
+        }
+    }.

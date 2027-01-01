@@ -139,16 +139,6 @@ impl ActorHeap {
         self.map_remove(&descriptor.map, set.cast(), element, semantics)
             .map(TvmRef::cast)
     }
-
-    /// Returns an empty set while preserving an already empty root.
-    pub fn set_clear(
-        &mut self,
-        descriptor: &ManagedSetDescriptor,
-        set: TvmRef<ManagedSet>,
-    ) -> Result<TvmRef<ManagedSet>, ManagedMemoryError> {
-        self.map_clear(&descriptor.map, set.cast())
-            .map(TvmRef::cast)
-    }
 }
 
 #[cfg(test)]

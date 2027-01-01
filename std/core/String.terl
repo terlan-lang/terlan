@@ -605,6 +605,10 @@ joined(values: List[String], separator: String, start: Int, stop: Int): String -
     if {
         start == stop -> "";
         stop - start == 1 -> values[start];
+        stop - start == 2 -> if {
+            separator == "" -> values[start] + values[start + 1];
+            _ -> values[start] + separator + values[start + 1]
+        };
         _ ->
             let middle = start + (stop - start) div 2;
             let left = joined(values, separator, start, middle);

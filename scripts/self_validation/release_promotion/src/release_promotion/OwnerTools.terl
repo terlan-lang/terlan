@@ -1,42 +1,18 @@
 import release_promotion.{OwnerStorage, PreparationOwner}.
-import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.{NotFound}.
-import std.io.{Directory, File, Path}.
+import std.io.{File, Path}.
 import std.system.Process.
-import std.system.Process.EnvironmentEntry.
+import std.system.Process.{EnvironmentEntry}.
 
 /**
  * Linux preparation tool and Cargo configuration identity.
  */
 module release_promotion.OwnerTools.
-
-/**
- * Build-tool observations shared by declarations in one preparation graph.
- */
-pub struct BuildIdentity {
-    rustc: String,
-    cargo: String,
-    digest: String,
-}.
-
-pub build_identity(
-    root: String,
-    env: List[EnvironmentEntry],
-    runtime: String,
-): Result[BuildIdentity, String] ->
-    when {
-        Ok(rustc) <- run(root, "rustc", ["-vV"], env);
-        Ok(cargo) <- run(root, "cargo", ["--version"], env);
-        Ok(digest) <- with_runtime_identity(root, env, runtime)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    Ok(BuildIdentity(rustc = rustc, cargo = cargo, digest = digest)).
 
 pub run(
     root: String,
@@ -156,80 +132,6 @@ file_digest(path: String): Result[String, String] ->
         Err(reason) -> Err(String.concat(["cannot hash ", path, ": ", reason.message]))
     }.
 
-relative_paths(
-    prefix: String,
-    paths: List[String],
-    result: List[String],
-): Result[List[String], String] ->
-    case paths {
-        [] -> Ok(result);
-        [path | rest] ->
-            if {
-                String.starts_with(path, prefix) -> relative_paths(
-                    prefix,
-                    rest,
-                    [path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()) | result],
-                );
-                _ -> Err("toolchain inventory escaped its root")
-            }
-    }.
-
-toolchain_digest(sysroot: String): Result[String, String] ->
-    case Directory.files_recursive_excluding(sysroot, ["share", "etc"]) {
-        Err(reason) -> Err(reason.message);
-        Ok(paths) ->
-            when {
-                Ok(relative) <- relative_paths(String.append(sysroot, "/"), paths, List[String]())
-            } else {
-                Err(reason) -> Err(reason)
-            };
-            case Hash.sha256_selected_files(sysroot, relative) {
-                Ok(digest) -> Ok(digest);
-                Err(reason) -> Err(String.append("Rust sysroot digest: ", reason.message))
-            }
-    }.
-
-pub identity(root: String, env: List[EnvironmentEntry]): Result[String, String] ->
-    when {
-        Ok(runtime) <- report_identity(root, env)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    with_runtime_identity(root, env, runtime).
-
-/**
- * Reuses the graph's already verified runtime-tool identity within this cycle.
- */
-pub with_runtime_identity(
-    root: String,
-    env: List[EnvironmentEntry],
-    runtime: String,
-): Result[String, String] ->
-    when {
-        Ok(sysroot) <- run(root, "rustc", ["--print", "sysroot"], env);
-        Ok(toolchain) <- toolchain_digest(sysroot);
-        Ok(rustc) <- tool(root, "rustc", env, Json.array());
-        Ok(cargo) <- tool(root, "cargo", env, rustc);
-        Ok(cc) <- tool(root, "cc", env, cargo);
-        Ok(ld) <- tool(root, "ld", env, cc);
-        Ok(ar) <- tool(root, "ar", env, ld);
-        Ok(configuration) <- configuration(root, env)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    OwnerStorage.digest(
-        Json.object()
-            .put("schema", Json.string("terlan.preparation-tools.v1"))
-            .put("rust_sysroot", Json.string(sysroot))
-            .put("rust_toolchain", Json.string(toolchain))
-            .put("native_tools", ar)
-            .put("runtime_tools", Json.string(runtime))
-            .put("cargo_configuration", Json.string(configuration)),
-    ).
-
-/**
- * Runtime/report tools do not depend on the Rust compiler sysroot.
- */
 pub report_identity(root: String, env: List[EnvironmentEntry]): Result[String, String] ->
     when {
         Ok(git) <- tool(root, "git", env, Json.array());

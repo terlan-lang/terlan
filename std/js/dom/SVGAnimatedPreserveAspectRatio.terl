@@ -19,20 +19,22 @@ module std.js.Dom.SVGAnimatedPreserveAspectRatio.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedPreserveAspectRatio)
  */
-pub opaque type SVGAnimatedPreserveAspectRatio.
+pub opaque type SVGAnimatedPreserveAspectRatio {
+    impl {
+        /**
+         * The **`animVal`** read-only property of the SVGAnimatedPreserveAspectRatio interface represents the value of the preserveAspectRatio attribute of an SVG element after any animations or transformations are applied.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedPreserveAspectRatio/animVal)
+         */
+        @compiler.intrinsic
+        pub anim_val(): SVGPreserveAspectRatio.
 
-/**
- * The **`animVal`** read-only property of the SVGAnimatedPreserveAspectRatio interface represents the value of the preserveAspectRatio attribute of an SVG element after any animations or transformations are applied.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedPreserveAspectRatio/animVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedPreserveAspectRatio) anim_val(): SVGPreserveAspectRatio.
-
-/**
- * The **`baseVal`** read-only property of the SVGAnimatedPreserveAspectRatio interface represents the base (non-animated) value of the preserveAspectRatio attribute of an SVG element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedPreserveAspectRatio/baseVal)
- */
-@compiler.intrinsic
-pub (receiver: SVGAnimatedPreserveAspectRatio) base_val(): SVGPreserveAspectRatio.
+        /**
+         * The **`baseVal`** read-only property of the SVGAnimatedPreserveAspectRatio interface represents the base (non-animated) value of the preserveAspectRatio attribute of an SVG element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedPreserveAspectRatio/baseVal)
+         */
+        @compiler.intrinsic
+        pub base_val(): SVGPreserveAspectRatio.
+    }
+}.

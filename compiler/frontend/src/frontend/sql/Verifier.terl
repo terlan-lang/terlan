@@ -1,0 +1,132 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Expectations.{Plan as BodyPlan}.
+import frontend.sql.Plan.{Checked, Plan, decode, projection}.
+import frontend.sql.{Binding, Query, Wasm}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Effects.{plan_body}.
+import frontend.typing.ValueTypes.{Context}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.File.
+import std.system.Process.
+
+/**
+ * Use the explicitly selected offline analysis executable. It receives
+ * the package ABI request on stdin with no application arguments.
+ */
+module frontend.sql.Verifier.
+
+pub struct Verifier {
+    analyze: (String) -> Result[String, String],
+    schema: Option[Json] = None,
+    wasm_host: Option[String] = None,
+
+    impl {
+        plan(context: Context, query: Query): Result[Plan, String] ->
+            let file = context.sources[context.current];
+            let request = query.request(schema);
+            case {wasm_host, file.sql_verifier, file.sql_checkout} {
+                {Some(host), Some(pin), Some(cache)} where cache.locked.pin == pin and schema != None ->
+                    when { Ok(reply) <- Wasm.analyze(host, cache, request) } else { Err(issue) };
+                    projection(query, reply, true);
+                {None, None, None} ->
+                    let local_analyze = analyze;
+                    when { Ok(response) <- local_analyze(request) } else { Err(issue) };
+                    decode(query, response, schema != None);
+                _ -> Err("[package.verifier] Expected a matching locked module and authorized WebAssembly host")
+            }.
+
+        check(context: Context, body: BodyPlan, id: Int): Result[Checked, String] ->
+            when {
+                Ok({query, row}) <- Binding.query(context, body.table, id);
+                Ok(plan) <- plan(context, query)
+            } else { Err(issue) };
+            case body.types.get(id) {
+                Some(expected) -> case expected.applied {
+                    Some(result) where Binding.matches(context, result, row, plan.cardinality) -> Ok(Checked(query, plan, row));
+                    _ -> Err("[sql.result] Query cardinality or row type does not match the declared Result")
+                };
+                None -> Ok(Checked(query, plan, row))
+            }.
+
+        check_body(context: Context, body: BodyPlan, sites: List[Int], plans: Map[{Int, Int}, Checked]): Result[Map[{Int, Int}, Checked], String] ->
+            when { [site | more] <- sites } else { _ -> Ok(plans) };
+            when { Ok(plan) <- check(context, body, site) } else {
+                Err(issue) ->
+                    let file = context.sources[context.current];
+                    let node = file.doc.tree.nodes[site];
+                    Err(Diagnostics.render_at(file.path, file.doc.text, node.start, node.stop, issue))
+            };
+            let _saved = plans.put({context.current, site}, plan);
+            check_body(context, body, more, plans).
+
+        /**
+         * Walk source order so the first reported error is independent of
+         * map iteration. Unused declarations are checked as well.
+         */
+        visit(package: Package, source: Int, id: Int, plans: Map[{Int, Int}, Checked], pending: List[Int]): Result[Package, String] ->
+            when { true <- source < package.platform_start } else { _ -> Ok(package {queries: plans}) };
+            let file = package.sources[source];
+            let nodes = file.doc.tree.nodes;
+            when { true <- id < nodes.length() } else {
+                _ where pending.is_empty() -> visit(package, source + 1, 0, plans, []);
+                _ -> Err("[sql.context] No enclosing body for query in " + file.path)
+            };
+            let node = nodes[id];
+            if {
+                node.kind == Kind.SQL_QUERY -> (pending.push(id); visit(package, source, id + 1, plans, pending));
+                pending.is_empty() or (node.kind != Kind.FUNCTION and node.kind != Kind.CONSTRUCTOR_CLAUSE and node.kind != Kind.CONSTANT) ->
+                    visit(package, source, id + 1, plans, pending);
+                _ ->
+                    let context = Context(package.sources, source, package.scopes, package.layouts);
+                    let table = package.calls[source];
+                    when { Some(body) <- case package.plans.get({source, id}) {
+                        Some(saved) -> Some(saved.restore(table));
+                        None -> plan_body(context, table, source, id)
+                    } } else { _ -> Err("[sql.context] Cannot resolve query result in " + file.path) };
+                    when { Ok(saved) <- check_body(context, body, pending, plans) } else { Err(issue) };
+                    visit(package, source, id + 1, saved, [])
+            }.
+
+        pub checked(package: Package): Result[Package, String] ->
+            visit(package, 0, 0, Map[{Int, Int}, Checked](), []).
+
+        pub verify(package: Package): Result[Int, String] ->
+            when { Ok(ready) <- checked(package) } else { Err(issue) };
+            Ok(ready.queries.size()).
+    }
+}.
+
+invoke(path: String, request: String): Result[String, String] ->
+    let command = Process.command(path).with_arguments(["--analyze"]).with_stdin(request);
+    when { Ok(output) <- command.run() } else { _ -> Err("[sql.verifier] Cannot run the selected SQL verifier") };
+    if {
+        output.status == 0 -> Ok(output.stdout);
+        _ -> Err("[sql.verifier] " + output.stderr.trim())
+    }.
+
+pub open(path: String, snapshot: Option[String], digest: Option[String] = None, wasm: Bool = false): Result[Verifier, String] ->
+    when { true <- not wasm or digest != None } else { _ -> Err("[sql.schema] Pinned verification requires a schema digest") };
+    let analyze = (request: String) -> invoke(path, request);
+    when { Some(file) <- snapshot } else {
+        None where digest == None -> Ok(Verifier(analyze));
+        _ -> Err("[sql.schema] Missing schema snapshot")
+    };
+    when {
+        Ok(text) <- File.read_text_bounded(file, 1048576)
+    } else { _ -> Err("[sql.schema] Invalid or unreadable schema snapshot") };
+    // Hash and parse the same bytes. Session revisions retain this snapshot.
+    when { true <- digest == None or digest == Some(Hash.sha256(text)) } else {
+        _ -> Err("[sql.schema] Schema snapshot SHA-256 mismatch")
+    };
+    when {
+        Ok(schema) <- Json.parse(text);
+        Ok(relations) <- schema.get[Json]("relations");
+        Ok(_) <- relations.length()
+    } else { _ -> Err("[sql.schema] Invalid or unreadable schema snapshot") };
+    let host = if { wasm -> Some(path); _ -> None };
+    Ok(Verifier(analyze, Some(schema), host)).

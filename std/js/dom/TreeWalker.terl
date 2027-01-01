@@ -20,84 +20,86 @@ module std.js.Dom.TreeWalker.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker)
  */
-pub opaque type TreeWalker.
+pub opaque type TreeWalker {
+    impl {
+        /**
+         * The **`TreeWalker.currentNode`** property represents the A Node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/currentNode)
+         */
+        @compiler.intrinsic
+        pub current_node(): Node.
 
-/**
- * The **`TreeWalker.currentNode`** property represents the A Node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/currentNode)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) current_node(): Node.
+        /**
+         * The **`TreeWalker.root`** read-only property returns the root Node that the TreeWalker traverses.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/root)
+         */
+        @compiler.intrinsic
+        pub root(): Node.
 
-/**
- * The **`TreeWalker.root`** read-only property returns the root Node that the TreeWalker traverses.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/root)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) root(): Node.
+        /**
+         * The **`TreeWalker.whatToShow`** read-only property returns a bitmask that indicates the types of nodes to show.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/whatToShow)
+         */
+        @compiler.intrinsic
+        pub what_to_show(): std.js.Number.JsNumber.
 
-/**
- * The **`TreeWalker.whatToShow`** read-only property returns a bitmask that indicates the types of nodes to show.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/whatToShow)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) what_to_show(): std.js.Number.JsNumber.
+        /**
+         * The **`TreeWalker.firstChild()`** method moves the current the found child.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/firstChild)
+         */
+        @compiler.intrinsic
+        pub first_child(): Option[Node].
 
-/**
- * The **`TreeWalker.firstChild()`** method moves the current the found child.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/firstChild)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) first_child(): Option[Node].
+        /**
+         * The **`TreeWalker.lastChild()`** method moves the current the found child.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/lastChild)
+         */
+        @compiler.intrinsic
+        pub last_child(): Option[Node].
 
-/**
- * The **`TreeWalker.lastChild()`** method moves the current the found child.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/lastChild)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) last_child(): Option[Node].
+        /**
+         * The **`TreeWalker.nextNode()`** method moves the current the found node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/nextNode)
+         */
+        @compiler.intrinsic
+        pub next_node(): Option[Node].
 
-/**
- * The **`TreeWalker.nextNode()`** method moves the current the found node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/nextNode)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) next_node(): Option[Node].
+        /**
+         * The **`TreeWalker.nextSibling()`** method moves the current is no such node, it returns `null` and the current node is not changed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/nextSibling)
+         */
+        @compiler.intrinsic
+        pub next_sibling(): Option[Node].
 
-/**
- * The **`TreeWalker.nextSibling()`** method moves the current is no such node, it returns `null` and the current node is not changed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/nextSibling)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) next_sibling(): Option[Node].
+        /**
+         * The **`TreeWalker.parentNode()`** method moves the current and returns the found node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/parentNode)
+         */
+        @compiler.intrinsic
+        pub parent_node(): Option[Node].
 
-/**
- * The **`TreeWalker.parentNode()`** method moves the current and returns the found node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/parentNode)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) parent_node(): Option[Node].
+        /**
+         * The **`TreeWalker.previousNode()`** method moves the current returns the found node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/previousNode)
+         */
+        @compiler.intrinsic
+        pub previous_node(): Option[Node].
 
-/**
- * The **`TreeWalker.previousNode()`** method moves the current returns the found node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/previousNode)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) previous_node(): Option[Node].
-
-/**
- * The **`TreeWalker.previousSibling()`** method moves the current there is no such node, it returns `null` and the current node is not changed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/previousSibling)
- */
-@compiler.intrinsic
-pub (receiver: TreeWalker) previous_sibling(): Option[Node].
+        /**
+         * The **`TreeWalker.previousSibling()`** method moves the current there is no such node, it returns `null` and the current node is not changed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TreeWalker/previousSibling)
+         */
+        @compiler.intrinsic
+        pub previous_sibling(): Option[Node].
+    }
+}.

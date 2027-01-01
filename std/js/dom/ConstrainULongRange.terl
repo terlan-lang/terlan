@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ConstrainULongRange.
 
-pub opaque type ConstrainULongRange.
+pub opaque type ConstrainULongRange {
+    impl {
+        @compiler.intrinsic
+        pub exact(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ConstrainULongRange) exact(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ConstrainULongRange) ideal(): Option[JsNumber].
+        @compiler.intrinsic
+        pub ideal(): Option[JsNumber].
+    }
+}.

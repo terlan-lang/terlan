@@ -1,5 +1,6 @@
 import frontend.linking.Package.{load_project}.
 import frontend.syntax.Syntax.{defaults}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
@@ -9,8 +10,7 @@ import verification.Certificate.{Certificate, Rejection, Request, Session, admit
 import verification.Inputs.{request}.
 import verification.Introductions.{Inventory, Obstacle, inspect}.
 import verification.Positive.{Safe, lower, observe}.
-import vm.executable.Function.
-import vm.executable.Program.
+import vm.executable.{Function, Program}.
 import vm.image.{ImageDecoder, ImageEncoder}.
 
 accepted(s: Session, c: Certificate, i: Inventory, wraps: Int, forwards: Int): Bool ->
@@ -60,8 +60,6 @@ check(mode: String, r: Request): Bool ->
             case mode {
                 "original" -> intact(s, c);
                 "threshold" -> intact(s, c);
-                "dead" -> blocked(s, c, Obstacle.DECLARATION);
-                "dead_nested" -> blocked(s, c, Obstacle.DECLARATION);
                 "dependency" -> blocked(s, c, Obstacle.BOUNDARY);
                 "unused" -> blocked(s, c, Obstacle.DECLARATION);
                 "spare" -> blocked(s, c, Obstacle.MISSING);
@@ -81,7 +79,7 @@ check(mode: String, r: Request): Bool ->
 copy(it: Iterator[{{Int, Int}, Function}], out: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
     case it.next() {
         None -> out;
-        Some({value: {addr, body}, next}) -> (out.put(addr, body); copy(next, out))
+        Some(Step({addr, body}, next)) -> (out.put(addr, body); copy(next, out))
     }.
 
 // A reachable unchecked source return is rejected by the compiler.

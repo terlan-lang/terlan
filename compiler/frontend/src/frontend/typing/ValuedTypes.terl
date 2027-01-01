@@ -1,8 +1,9 @@
 import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{script_signature}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Token}.
 import frontend.typing.Call.
-import frontend.typing.CallTargets.{Decision}.
+import frontend.typing.CallTargets.{Decision, Target}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{Instantiation}.
 import frontend.typing.ValueTypes.{Context, ValueType, owner, selected, type_at, type_value}.
@@ -14,6 +15,44 @@ import std.core.Option.{None, Option, Some}.
  * ordinary callable or a local receiver always keeps its own meaning.
  */
 module frontend.typing.ValuedTypes.
+
+/**
+ * A module constant has a zero-argument body. The initializer can be
+ * any expression. Share its signature with the effect checker so that
+ * an annotation selects the same overload during checking and lowering.
+ */
+pub initializer_target(context: Context, index: Int, id: Int): Option[Target] ->
+    let doc = context.sources[index].doc;
+    when { Kind.CONSTANT <- doc.tree.nodes[id].kind } else { _ -> None };
+    let head = script_signature();
+    case doc.children(id) {
+        [_, annotation, _] -> Some(Target(index, id, head {result: Some(annotation)}));
+        [_, _] -> Some(Target(index, id, head));
+        _ -> None
+    }.
+
+/**
+ * Only preceding declarations are in scope. Inferred initializers
+ * already have a type in the current module's expression table.
+ */
+pub initializer(context: Context, id: Int, values: Map[Int, ValueType]): Option[Call] ->
+    let index = context.current;
+    let source = context.sources[index];
+    let node = source.doc.tree.nodes[id];
+    when {
+        Kind.REF <- node.kind;
+        Some([definition]) <- source.definitions.get(node.anchor.symbol);
+        // Linked methods can occupy a later arena range than their source.
+        // A copied reference must keep its original visibility boundary.
+        true <- definition.node < id and source.doc.tree.nodes[definition.node].stop <= node.anchor.start;
+        Some(target) <- initializer_target(context, index, definition.node);
+        Some(result) <- case target.signature.result {
+            Some(annotation) -> Some(type_at(context, index, annotation));
+            None -> values.get(definition.node - 1)
+        }
+    } else { _ -> None };
+    let instance = Instantiation(Map[Int, ValueType](), Some(result));
+    Some(Call(id, [], Decision(Resolution.DIRECT, target = Some(target)), Some(instance))).
 
 pub parser(context: Context, callee: Int, inputs: List[Int], locals: Map[Int, Int]): Option[Call] ->
     when {

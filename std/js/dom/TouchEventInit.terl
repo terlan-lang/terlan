@@ -16,13 +16,15 @@ import std.js.{Array}.
  */
 module std.js.Dom.TouchEventInit.
 
-pub opaque type TouchEventInit.
+pub opaque type TouchEventInit {
+    impl {
+        @compiler.intrinsic
+        pub changed_touches(): Option[Array[Touch]].
 
-@compiler.intrinsic
-pub (receiver: TouchEventInit) changed_touches(): Option[Array[Touch]].
+        @compiler.intrinsic
+        pub target_touches(): Option[Array[Touch]].
 
-@compiler.intrinsic
-pub (receiver: TouchEventInit) target_touches(): Option[Array[Touch]].
-
-@compiler.intrinsic
-pub (receiver: TouchEventInit) touches(): Option[Array[Touch]].
+        @compiler.intrinsic
+        pub touches(): Option[Array[Touch]].
+    }
+}.

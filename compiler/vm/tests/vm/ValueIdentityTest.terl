@@ -1,0 +1,61 @@
+import std.collections.{List, Map}.
+import std.core.Option.{Some}.
+import vm.runtime.ManagedList.{from_items}.
+import vm.runtime.OrderedIndex.{OrderedIndex, including, removing}.
+import vm.runtime.RuntimeValue.{ClosureValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StructuralValue, tagged, tuple}.
+import vm.runtime.{Closure, ValueIdentity}.
+
+module vm.ValueIdentityTest.
+
+@test
+pub equal_keys_ignore_hidden_prefixes(): Bool ->
+    let value = IntValue(7);
+    let list = from_items[RuntimeValue]([IntValue(0), value]);
+    let other = ListValue(from_items[RuntimeValue]([value]));
+    when { Some({_, tail}) <- list.split() } else { _ -> false };
+    let original = ListValue(tail);
+    let cell = List[RuntimeValue](original, value);
+    let prior = including(OrderedIndex(), original, cell);
+    let next = including(prior, other, [other, IntValue(8)]);
+    prior.get(other) == Some(cell) and next.size() == 1
+        and removing(next, original).size() == 0 and prior.size() == 1.
+
+@test
+pub storage_is_invisible_to_products_and_captures(): Bool ->
+    let original = from_items[RuntimeValue]([IntValue(8), IntValue(7)]);
+    when { Some({_, tail}) <- original.split() } else { _ -> false };
+    let a = ListValue(tail);
+    let b = ListValue(from_items[RuntimeValue]([IntValue(7)]));
+    let x = StructuralValue([a]);
+    let y = StructuralValue([b]);
+    let first = tagged({1, 2}, [tuple([IntValue(0), RecordValue({2, 1}, [x])])]);
+    let second = tagged({1, 2}, [tuple([IntValue(0), RecordValue({2, 1}, [y])])]);
+    let left = ClosureValue(Closure({3, 1}, Map[Int, RuntimeValue]({1, first})));
+    let right = ClosureValue(Closure({3, 1}, Map[Int, RuntimeValue]({1, second})));
+    let other = ClosureValue(Closure({3, 1}, Map[Int, RuntimeValue]({2, second})));
+    let index = including(including(OrderedIndex(), first, []), left, []);
+    ValueIdentity.same(left, right) and not ValueIdentity.same(left, other)
+        and index.contains_key(second) and index.contains_key(right) and not index.contains_key(other)
+        and not ValueIdentity.same(first, tagged({1, 3}, [second]))
+        and not ValueIdentity.same(a, ListValue(from_items[RuntimeValue]([FloatValue(7.0)])))
+        and not ValueIdentity.same(a, ListValue(original))
+        and not ValueIdentity.same(tuple([a]), tuple([b, a])).
+
+@test
+pub nested_indices_compare_by_guest_key(): Bool ->
+    let x = IntValue(0);
+    let list = from_items[RuntimeValue]([x, IntValue(1)]);
+    when { Some({_, tail}) <- list.split() } else { _ -> false };
+    let a = ListValue(tail);
+    let b = ListValue(from_items[RuntimeValue]([IntValue(1)]));
+    let empty = List[RuntimeValue]();
+    let first = SetValue(including(including(OrderedIndex(), a, empty), x, empty));
+    let second = SetValue(including(including(OrderedIndex(), x, empty), b, empty));
+    let left = MapValue(including(OrderedIndex(), first, [first, a]));
+    let right = MapValue(including(OrderedIndex(), second, [second, b]));
+    let wrong = MapValue(including(OrderedIndex(), second, [second, x]));
+    let index = including(including(OrderedIndex(), left, empty), first, empty);
+    ValueIdentity.same(left, right) and not ValueIdentity.same(left, wrong)
+        and index.contains_key(right) and index.contains_key(second) and not index.contains_key(wrong)
+        and not ValueIdentity.same(first, SetValue(including(OrderedIndex(), b, empty)))
+        and not ValueIdentity.same(a, first).

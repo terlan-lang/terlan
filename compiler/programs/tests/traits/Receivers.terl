@@ -40,7 +40,17 @@ through[A: Echo](value: A): A -> value.keep(value.echo_again()).
 
 check_using[T](value: T, check: (T) -> Bool): Bool -> check(value).
 
-check_parameter(value: Echo): Bool -> through(value) == value.echo().
+/**
+ * Forward the receiver's implementation into an omitted field. The
+ * default calls both a default method and a generic method on the bound.
+ */
+struct Echoed[T: Echo] {
+    value: T,
+    pair: {T, Bool} = value.keep({value.echo_again(), true}),
+}.
+
+check_parameter(value: Echo): Bool ->
+    through(value) == value.echo() and Echoed(value).pair == {value, true}.
 
 present[T](value: T): Option[T] -> Some(value).
 
@@ -56,11 +66,15 @@ trait ReadBack[Owner, Item] {
     (owner: Owner) inspect(): {Item, Int} -> {owner.read_item(), owner.priority()}.
 }.
 
-struct Box[T] implements ReadBack[T] {value: T}.
+struct Box[T] implements ReadBack[T], Ranked {
+    value: T,
 
-(box: Box[U]) read_item(): U -> box.value.
+    impl {
+        read_item(): T -> value.
 
-(box: Box[U]) priority(): Int -> 2.
+        priority(): Int -> 2.
+    }
+}.
 
 inspect_box[V, B: ReadBack[V]](box: B): {V, Int} -> box.inspect().
 
@@ -94,8 +108,37 @@ accepted[T](value: T): Box[Result[T, String]] -> pack(Ok(value)).
  * Only the method argument can supply the payload type. Use a different
  * name on the record to exercise substitution across declaration scopes.
  */
-struct Packet[Payload] {payload: Payload}.
+struct Packet[Payload] implements ReadBack[Payload] {
+    payload: Payload,
+
+    impl {
+        read_item(): Payload -> payload.
+    }
+}.
+
 struct Reader {}.
+
+/**
+ * Both wrappers carry the same payload. Forward their complete witness
+ * tables so the inherited constant still selects the correct wrapper.
+ */
+trait Priority[Owner] {
+    const RANK: Int = 3.
+    (owner: Owner) rank(): Int -> Priority[Owner].RANK.
+}.
+
+trait Ranked[Row] extends Priority[Row] {
+    (row: Row) matches_rank(expected: Int): Bool ->
+        Ranked[Row].RANK == expected and row.rank() == expected.
+}.
+
+impl Ranked for Packet[T] {
+    const RANK = 7.
+}.
+
+rank_matches[A: Ranked](item: A, expected: Int): Bool -> item.matches_rank(expected).
+
+forward_rank[B: Ranked](item: B, expected: Int): Bool -> rank_matches(item, expected).
 
 trait Decode[Owner, Input, Output] {
     (owner: Owner) unpack(input: Input): Output.
@@ -115,21 +158,25 @@ type Stopped.
 
 type Phase[T] = Idle | {Active, T} | {Stopped, Bool}.
 
-struct Snapshot[T] {phase: Phase[T]}.
+struct Snapshot[T] {
+    phase: Phase[T],
 
-/**
- * The optional step has no result annotation. Infer its payload before
- * destructuring and preserve the declared phase through the next record.
- */
-(snapshot: Snapshot[T]) advance(): Option[Snapshot[T]] ->
-    when {
-        Some(next) <- case snapshot.phase {
-            Idle -> Some(Idle);
-            {Active, current} -> Some({Active, current});
-            {Stopped, flag} -> Some({Stopped, not flag})
-        }
-    } else { _ -> None };
-    Some(Snapshot[T](next)).
+    impl {
+        /**
+         * The optional step has no result annotation. Infer its payload before
+         * destructuring and preserve the declared phase through the next record.
+         */
+        advance(): Option[Snapshot[T]] ->
+            when {
+                Some(next) <- case phase {
+                    Idle -> Some(Idle);
+                    {Active, current} -> Some({Active, current});
+                    {Stopped, flag} -> Some({Stopped, not flag})
+                }
+            } else { _ -> None };
+            Some(Snapshot[T](next)).
+    }
+}.
 
 choose[T](item: T, active: Bool): Option[Snapshot[T]] ->
     when {
@@ -156,6 +203,8 @@ check_union[T](value: T): Bool ->
         and Reader().tagged[Bool](packet, true) == {value, true}
         and Reader().unpack(packet) == value and decode(Reader(), packet) == value
         and boxed.inspect() == {value, 2} and inspect_box(boxed) == {value, 2}
+        and packet.inspect() == {value, 1} and inspect_box(packet) == {value, 1}
+        and forward_rank(boxed, 3) and forward_rank(packet, 7)
         and read_fixed(#[boxed, pack(value)], 1) == value
         and has_payload(value, boxed) and Some(value).is_some() and Some(value).with_default(value) == value and same(boxed.value, value) and same(present(value), Some(value)) and same(Some(value), present(value))
         and read_or(accepted(value), Err("missing"), true) == Ok(value)

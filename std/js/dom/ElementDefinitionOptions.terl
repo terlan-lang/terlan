@@ -12,7 +12,9 @@
  */
 module std.js.Dom.ElementDefinitionOptions.
 
-pub opaque type ElementDefinitionOptions.
-
-@compiler.intrinsic
-pub (receiver: ElementDefinitionOptions) extends_(): std.core.Option[std.js.String.JsString].
+pub opaque type ElementDefinitionOptions {
+    impl {
+        @compiler.intrinsic
+        pub extends_(): std.core.Option[std.js.String.JsString].
+    }
+}.

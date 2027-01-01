@@ -1,6 +1,6 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{Failure, Source}.
-import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Kind.
 import frontend.syntax.Syntax.{Diagnostic}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.{List, Map}.
@@ -32,7 +32,7 @@ pub pattern(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], id: Int
     let kind = doc.tree.nodes[id].kind;
     if {
         kind == Kind.BINDING or kind == Kind.REF -> insert(source, outer, locals, id, id);
-        kind.pattern_container() or kind == Kind.GROUP or kind == Kind.BINARY_LAYOUT ->
+        Kind.pattern_container(kind) or kind == Kind.GROUP or kind == Kind.BINARY_LAYOUT ->
             patterns(source, outer, locals, doc.children(id));
         kind == Kind.PATTERN_FIELD -> pattern(source, outer, locals, id - 1);
         kind == Kind.PAIR or kind == Kind.DESCRIPTOR -> first_pattern(source, outer, locals, id);
@@ -73,8 +73,7 @@ pub following(source: Source, parent: Option[Kind], outer: Map[Int, Int], locals
     let node = doc.tree.nodes[id];
     let kind = node.kind;
     if {
-        (kind == Kind.PARAM or kind == Kind.REST_PARAM or kind == Kind.RECEIVER or kind == Kind.LET_BINDING
-            or (kind == Kind.FIELD and parent == Some(Kind.TEMPLATE_DECL)))
+        (kind == Kind.PARAM or kind == Kind.REST_PARAM or kind == Kind.RECEIVER or kind == Kind.LET_BINDING)
             and doc.tree.nodes[node.first].kind == Kind.BINDING
             and (node.anchor.symbol == doc.tree.nodes[node.first].anchor.symbol
                 or (kind == Kind.LET_BINDING and doc.tree.nodes[id - 1].first == node.first + 1)) ->
@@ -86,7 +85,7 @@ pub following(source: Source, parent: Option[Kind], outer: Map[Int, Int], locals
             // The success chain has its own region. A failed clause exposes
             // the unchanged outer locals to its fallback arms.
             conditions(source, locals, locals, doc.children(id));
-        parent == Some(Kind.ARM) and (kind == Kind.BINDING or kind.pattern_container() or kind == Kind.BINARY_LAYOUT) ->
+        parent == Some(Kind.ARM) and (kind == Kind.BINDING or Kind.pattern_container(kind) or kind == Kind.BINARY_LAYOUT) ->
             pattern(source, outer, locals, id);
         _ -> Ok(locals)
     }.

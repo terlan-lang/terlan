@@ -2,6 +2,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.crypto.Hash.{LabeledFile}.
+import std.io.File.{TextWritePlan}.
 import std.io.{Directory, File}.
 import std.test.Test.{assert_equal}.
 import tvm_aot_platform_matrix.ReleaseChecksums.
@@ -13,8 +14,9 @@ digest(): String -> "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20
 files(count: Int, path: String, result: List[LabeledFile]): List[LabeledFile] ->
     if {
         count == 0 -> result;
-        _ -> let label = "share/terlan/std/generated/Item" + Int.to_string(count) + ".terl";
-        files(count - 1, path, [LabeledFile(path = path, label = label) | result])
+        _ ->
+            let label = "share/terlan/std/generated/Item" + (Int.to_string(count) + ".terl");
+            files(count - 1, path, [LabeledFile(path = path, label = label) | result])
     }.
 
 @test
@@ -25,7 +27,7 @@ pub checksum_rows_preserve_order_and_reject_missing_inputs(): Bool ->
         _ -> false
     };
     let path = root + "/payload";
-    let written = File.write_text(path, "abc");
+    let written = File.write_text_many([TextWritePlan(path = path, contents = "abc")]);
     let result =
         case written {
             Err(_) -> false;
@@ -55,6 +57,38 @@ pub checksum_rows_preserve_order_and_reject_missing_inputs(): Bool ->
             Err(_) -> false
         }).
 
+/**
+ * Check every row against the original ordered inventory, including the
+ * digest, two spaces, exact label and one newline. Consume the entire
+ * result without allocating a second list of 8,000 lines.
+ */
+exact_rows(output: String, at: Int, prefix: String, remaining: List[LabeledFile]): Bool ->
+    case remaining {
+        [] -> at == output.byte_size();
+        [file | rest] ->
+            let name = file.label;
+            let start = at + prefix.byte_size();
+            let end = start + name.byte_size();
+            end < output.byte_size() and output.utf8_slice(at, start - at) == prefix
+                and output.utf8_slice(start, end - start) == name
+                and output.utf8_byte_at(end) == 10 and exact_rows(output, end + 1, prefix, rest)
+    }.
+
+@test
+pub inventory_check_rejects_repeated_reordered_and_trailing_rows(): Bool ->
+    let inventory = files(3, "payload", []);
+    let prefix = digest() + "  ";
+    let first = prefix + "share/terlan/std/generated/Item1.terl\n";
+    let second = prefix + "share/terlan/std/generated/Item2.terl\n";
+    let third = prefix + "share/terlan/std/generated/Item3.terl\n";
+    let output = first + second + third;
+    exact_rows(output, 0, prefix, inventory)
+        and not exact_rows(first + first + third, 0, prefix, inventory)
+        and not exact_rows(second + first + third, 0, prefix, inventory)
+        and not exact_rows(first + third, 0, prefix, inventory)
+        and not exact_rows(output + "\n", 0, prefix, inventory)
+        and not exact_rows(output.utf8_slice(0, output.byte_size() - 1), 0, prefix, inventory).
+
 @test
 pub release_sized_checksum_inventory_fits_the_normal_heap(): Bool ->
     when {
@@ -63,17 +97,19 @@ pub release_sized_checksum_inventory_fits_the_normal_heap(): Bool ->
         _ -> false
     };
     let path = root + "/payload";
-    let written = File.write_text(path, "abc");
+    let written = File.write_text_many([TextWritePlan(path = path, contents = "abc")]);
     let result =
         (when {
             Ok(_) <- written;
-            Some(output) <- ReleaseChecksums.render(files(8_000, path, []))
+            inventory <- files(8_000, path, []);
+            true <- inventory.length() == 8_000;
+            Some(output) <- ReleaseChecksums.render(inventory)
         } else {
             _ -> false
         };
         output.starts_with(digest() + "  share/terlan/std/generated/Item1.terl\n")
             and output.ends_with(digest() + "  share/terlan/std/generated/Item8000.terl\n")
-            and assert_equal(8_001, output.split("\n").length()));
+            and exact_rows(output, 0, digest() + "  ", inventory));
     let cleaned = Directory.remove_all(root);
     result
         and (case cleaned {

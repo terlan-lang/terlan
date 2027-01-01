@@ -1,16 +1,14 @@
-import release_reports.ReportContract.
+import release_reports.PlatformMatrix.{json_equals}.
+import release_reports.{AotInputs, ManagedProfile, ReportContract}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Ok}.
 import std.core.{Option, String}.
-import std.crypto.Hash.{sha256_file}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all}.
-import std.io.File.{exists}.
-import std.system.{Environment, Platform, Process}.
-import std.vcs.Git.{source_tree_identity}.
-import tvm_aot_platform_matrix.AotThreadSanitizer.{target as sanitizer_target, validate_report as validate_sanitizer_report}.
-import tvm_aot_platform_matrix.Core.{Target, child, host_target, json_equals, json_string, load_json, report_valid, targets, write_json}.
+import std.system.Environment.
+import tvm_aot_platform_matrix.Core.{child, host_target, json_string, write_json}.
+import tvm_aot_platform_matrix.ReleasePlatform.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
 
 /**
@@ -29,36 +27,6 @@ none_with_failure(message: String): Option[Json] ->
     let _failed = failure(message);
     None.
 
-none_string_with_failure(message: String): Option[String] ->
-    let _failed = failure(message);
-    None.
-
-configured(root: String, program: String, arguments: List[String]): std.system.Process.Command ->
-    Process.command(program)
-        .with_arguments(arguments)
-        .with_working_directory(root)
-        .with_timeout_ms(300_000)
-        .with_output_limit_bytes(8_388_608).
-
-command_output(root: String, program: String, arguments: List[String]): Option[String] ->
-    case configured(root, program, arguments).run() {
-        Err(error) -> none_string_with_failure(error.message);
-        Ok(output) ->
-            if {
-                output.status == 0 -> Some(String.trim(output.stdout));
-                _ -> none_string_with_failure(
-                    String.concat([program, " failed:\n", output.stdout, output.stderr]),
-                )
-            }
-    }.
-
-file_digest(path: String): Option[String] ->
-    case sha256_file(path) {
-        Ok(digest) -> Some(digest);
-        Err(_error) ->
-            none_string_with_failure(String.append("cannot hash `", String.append(path, "`")))
-    }.
-
 validate_makefile_contract(makefile: String): Bool ->
     if {
         String.byte_size(makefile) == 0 -> failure("Makefile is empty");
@@ -71,123 +39,11 @@ validate_makefile_contract(makefile: String): Bool ->
 valid_managed_profile(value: Json): Bool ->
     ReportContract.valid_output(value, ReportContract.managed_list()).
 
-managed_profile(root: String): Option[Json] ->
-    let relative = "target/quality/tvm-managed-list-profile.json";
-    let path = child(root, relative);
-    when {
-        Some(value) <- load_json(path);
-        true <- valid_managed_profile(value);
-        Some(digest) <- file_digest(path)
-    } else {
-        _ -> none_with_failure("cannot verify managed list profile")
-    };
-    Some(Json.object().put("path", Json.string(relative)).put("sha256", Json.string(digest))).
-
-target_ids(values: List[Target], result: Json): Json ->
-    case values {
-        [] -> result;
-        [target | rest] -> target_ids(rest, result.push(Json.string(target.id)))
-    }.
-
-host_contract(root: String, revision: String): Option[Json] ->
-    case host_target() {
-        None -> None;
-        Some(target) ->
-            let relative = String.concat(["target/quality/tvm-aot-platform/", target.id, ".json"]);
-            let path = child(root, relative);
-            when {
-                Some(report) <- load_json(path);
-                Some(source_revision) <- json_string(report, "source_revision");
-                Some(digest) <- file_digest(path)
-            } else {
-                _ -> none_with_failure("cannot load executable host platform evidence")
-            };
-            if {
-                not report_valid(report, target) -> none_with_failure("host platform report is invalid");
-                not String.starts_with(revision, source_revision) -> none_with_failure("host platform report belongs to another revision");
-                _ -> Some(
-                    Json.object()
-                        .put("supported_targets", target_ids(targets(), Json.array()))
-                        .put(
-                            "host_report",
-                            Json.object()
-                                .put("path", Json.string(relative))
-                                .put("sha256", Json.string(digest)),
-                        ),
-                )
-            }
-    }.
-
-sanitizer_evidence(root: String, revision: String): Option[Json] ->
-    let relative = "target/quality/tvm-aot-thread-sanitizer-report.json";
-    let path = child(root, relative);
-    if {
-        not exists(path) -> Some(
-            Json.object()
-                .put("mode", Json.string("contract-only"))
-                .put(
-                    "reason",
-                    Json.string(
-                        String.concat(["Rust target `", sanitizer_target(), "` is not installed"]),
-                    ),
-                ),
-        );
-        _ -> when {
-            Some(report) <- load_json(path);
-            Some(source_revision) <- json_string(report, "source_revision");
-            Some(digest) <- file_digest(path)
-        } else {
-            _ -> none_with_failure("cannot load ThreadSanitizer evidence")
-        };
-        if {
-            not validate_sanitizer_report(report, false) -> none_with_failure("ThreadSanitizer report is invalid");
-            source_revision != revision -> none_with_failure("ThreadSanitizer report belongs to another revision");
-            _ -> Some(
-                Json.object()
-                    .put("mode", Json.string("instrumented"))
-                    .put("path", Json.string(relative))
-                    .put("sha256", Json.string(digest)),
-            )
-        }
-    }.
-
-closeout_report(
-    revision: String,
-    source_digest: String,
-    source_clean: Bool,
-    rustc: String,
-    cargo: String,
-    platform_contract: Json,
-    sanitizer: Json,
-    managed: Json,
-): Json ->
-    let host = Platform.current();
-    Json.object()
-        .put("schema", Json.string(schema()))
-        .put("decision", Json.string("pass"))
-        .put("source_revision", Json.string(revision))
-        .put("source_tree_sha256", Json.string(source_digest))
-        .put("source_tree_clean", Json.bool(source_clean))
-        .put(
-            "host",
-            Json.object()
-                .put("system", Json.string(host.operating_system))
-                .put("machine", Json.string(host.architecture)),
-        )
-        .put(
-            "toolchain",
-            Json.object().put("rustc", Json.string(rustc)).put("cargo", Json.string(cargo)),
-        )
-        .put("platform_contract", platform_contract)
-        .put("thread_sanitizer", sanitizer)
-        .put("evidence", Json.object().put("managed_list", managed))
-        .put("publishing_required", Json.bool(false)).
-
 write_closeout(root: String, report: Json, revision: String): Bool ->
     let output =
         case Environment.get("TERLAN_AOT_RELEASE_OUTPUT") {
             Some(path) -> path;
-            None -> child(root, "target/quality/tvm-aot-release-closeout-report.json")
+            None -> child(root, AotInputs.Closeout)
         };
     let _directory = create_all(child(root, "target/quality"));
     if {
@@ -202,37 +58,25 @@ write_closeout(root: String, report: Json, revision: String): Bool ->
 pub record_local(): Bool ->
     let root = Environment.current_directory();
     when {
-        Some(report) <- local_report(root, false);
+        Some(report) <- local_report(root);
         Some(revision) <- json_string(report, "source_revision")
     } else {
         _ -> false
     };
     write_closeout(root, report, revision).
 
-local_report(root: String, require_clean: Bool): Option[Json] ->
+local_report(root: String): Option[Json] ->
     when {
-        Ok(identity) <- source_tree_identity(root);
-        true <- not require_clean or identity.clean;
-        Some(rustc) <- command_output(root, "rustc", ["--version", "--verbose"]);
-        Some(cargo) <- command_output(root, "cargo", ["--version"]);
-        Some(platform_contract) <- host_contract(root, identity.revision);
-        Some(sanitizer) <- sanitizer_evidence(root, identity.revision);
-        Some(managed) <- managed_profile(root)
+        Some(digest) <- Environment.get(AotInputs.DigestKey);
+        Some(inputs) <- AotInputs.load(root, digest);
+        Some(version) <- ReleasePlatform.cargo_version(root);
+        true <- version == inputs.candidate.version;
+        Some(target) <- host_target();
+        true <- target.id == "linux-x86_64"
     } else {
-        _ -> None
+        _ -> none_with_failure("cannot verify the self-hosted candidate and AOT measurements")
     };
-    Some(
-        closeout_report(
-            identity.revision,
-            identity.sha256,
-            identity.clean,
-            rustc,
-            cargo,
-            platform_contract,
-            sanitizer,
-            managed,
-        ),
-    ).
+    Some(inputs.report).
 
 /**
  * Verifies candidate-bound AOT evidence without rerunning its owners.
@@ -240,8 +84,8 @@ local_report(root: String, require_clean: Bool): Option[Json] ->
 pub verify_local(): Bool ->
     let root = Environment.current_directory();
     when {
-        Some(actual) <- load_json(child(root, "target/quality/tvm-aot-release-closeout-report.json"));
-        Some(expected) <- local_report(root, true)
+        Ok(Some({actual, _})) <- ReportContract.measurement(child(root, AotInputs.Closeout));
+        Some(expected) <- local_report(root)
     } else {
         _ -> failure("sealed AOT publication evidence is missing, stale, or not from a clean tree")
     };
@@ -255,7 +99,8 @@ pub verify_local(): Bool ->
  * Check that the release plan requires a verified runtime profile.
  */
 pub self_test(): Bool ->
-    let profile = Json.object().put("schema", Json.string(ReportContract.managed_list()));
+    let rows = Json.encode([op.row(1, 2, 3, op.minimum) | op <- ManagedProfile.operations()]);
+    let profile = ManagedProfile.document(rows, 8, 32);
     when {
         Some(makefile) <- repository_make_source(Environment.current_directory());
         true <- validate_makefile_contract(makefile);
@@ -263,9 +108,13 @@ pub self_test(): Bool ->
             validate_makefile_contract(
                 "AOT_RELEASE_LOCAL_GATES\nifeq ($(TERLAN_RUST_SUITE_ALREADY_RUN),1)",
             );
-        true <- valid_managed_profile(profile.put("correctness_verified", Json.bool(true)));
-        false <- valid_managed_profile(profile.put("correctness_verified", Json.bool(false)));
-        false <- valid_managed_profile(profile)
+        true <- valid_managed_profile(profile);
+        false <- valid_managed_profile(Json.encode(profile).put("correctness_verified", Json.bool(false)));
+        false <- valid_managed_profile(Json.encode(profile).remove("correctness_verified"));
+        false <- valid_managed_profile(Json.encode(profile).put("operations", Json.array()));
+        false <- valid_managed_profile(Json.object().put("schema", Json.string(ReportContract.managed_list()))
+            .put("correctness_verified", Json.bool(true)));
+        true <- valid_managed_profile(profile)
     } else {
         _ -> failure("invalid AOT release contract")
     };

@@ -1,0 +1,58 @@
+import frontend.analysis.PublicDocs.
+import std.collections.List.
+import std.core.String.
+
+module frontend.analysis.PublicDocsTest.
+
+audit(source: String): List[String] ->
+    PublicDocs.check("api.terl", "module sample.Api.\n" + source).
+
+@test
+pub require_attached_docs_for_each_public_declaration(): Bool ->
+    let issues = audit("/** Identity. */\npub id(x: Int): Int -> x.\npub type Tag.\npub struct Pair {x: Int, y: Int}.");
+    issues.length() == 2 and issues[0].starts_with("api.terl:4:1 [TL0006]")
+        and issues[1].starts_with("api.terl:5:1 [TL0006]").
+
+@test
+pub documentation_precedes_the_annotations(): Bool ->
+    audit("/** Increments. */\n@pure\npub next(v: Int): Int -> v + 1.\n/// Marker.\npub type Mark.").is_empty()
+        and audit("@pure\npub next(v: Int): Int -> v + 1.").length() == 1.
+
+@test
+pub reject_blank_and_ordinary_comments(): Bool ->
+    audit("/**\n *  \n */\npub type A.\n// /** text */\npub type B.\n///   \npub type C.").length() == 3.
+
+@test
+pub strings_and_private_declarations_do_not_supply_docs(): Bool ->
+    audit("note(): String -> \"/** fake */\".\npub type Mark.").length() == 1
+        and audit("/** Private. */ type Hidden.\npub type Mark.").length() == 1.
+
+@test
+pub skip_test_modules_scripts_and_private_helpers(): Bool ->
+    PublicDocs.applies("pkg/src/Api.terl") and not PublicDocs.applies("pkg/src/ApiTest.terl")
+        and not PublicDocs.applies("report.terls") and audit("hidden(): Int -> 3.").is_empty().
+
+@test
+pub public_trait_members_need_their_own_docs(): Bool ->
+    audit("/** Getter. */ pub trait Read[T] { pub (x: T) read(): Int. }.").length() == 1
+        and audit("/** Getter. */ pub trait Read[T] { /** Read a value. */ pub (x: T) read(): Int. }.").is_empty().
+
+@test
+pub parse_failure_is_not_an_empty_report(): Bool ->
+    let issues = audit("/** Getter. */ pub value(: Int -> 1.");
+    issues.length() == 1 and not issues[0].contains("[TL0006]").
+
+@test
+pub require_constructor_and_implementation_docs(): Bool ->
+    let issues = audit("struct Item {x:Int, impl { pub constructor(x: Int) -> Item {x}. } }.\npub impl Validate for Item { (x: Item) validate(): Bool -> true. }.");
+    issues.length() == 2 and issues[0].contains("[TL0006]") and issues[1].contains("[TL0006]").
+
+@test
+pub retain_position_after_unicode_and_ordinary_comments(): Bool ->
+    let issues = audit("/** Δ. */ pub type Mark. /* remark */ pub type Bare.");
+    issues.length() == 1 and issues[0].starts_with("api.terl:2:39 [TL0006]").
+
+@test
+pub no_comment_may_cover_a_later_declaration(): Bool ->
+    let issues = audit("/// Key.\npub opaque type Key = Int.\n//! Module only.\npub type Other.");
+    issues.length() == 1 and issues[0].starts_with("api.terl:5:1 [TL0006]").

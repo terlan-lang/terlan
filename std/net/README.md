@@ -17,61 +17,23 @@ The current public Terlan surface is URI parsing/formatting support.
 
 ## Core Model
 
-Networking helpers are pure data operations unless a module explicitly owns IO.
-`Uri.terl` owns the URI value, private component fields, public accessors, and
-`UriError` construction. These are ordinary Terlan source bodies, not compiler
-substitutions or VM URI operations.
+`Uri.parse` accepts absolute URI text and returns `Result[Uri, UriError]`.
+The parser in `std.net.uri` is written in Terlan. It runs without a worker
+and performs no network I/O. Rendering and component access read the
+normalized fields stored on the immutable `Uri` value.
 
-The main flow is:
+The parser separates fragments and queries before parsing the authority.
+It distinguishes absent components from present empty strings. Hierarchical
+paths resolve dot segments while preserving encoded slashes. Opaque paths
+keep their original structure. Special schemes normalize international
+domain names, IP literals and default ports. Host normalization uses Unicode
+17.0 data for UTS #46 and NFC, followed by Punycode encoding. The Unicode
+data license is in [UNICODE-LICENSE.txt](../core/UNICODE-LICENSE.txt).
 
-1. `Uri.parse` calls the private `parse_parts` package binding.
-2. `native/` uses the maintained Rust `url` parser. The shared `native_record!`
-   binding macro projects its declared accessors into the managed `Uri` record
-   through the generic value ABI, or returns the parser error message.
-3. Terlan maps parser failures to `UriError`. Accessors and rendering read the
-   stored fields without further native calls.
-
-Private fields mirror the selected upstream accessor names and optionality:
-`as_str`, `scheme`, `host_str`, `path`, `query`, and `fragment`. No positional
-tuple mapper or handwritten field-renaming adapter is maintained. Public
-conveniences such as `host()` and `to_string()` remain ordinary Terlan methods.
-The macro is shared Rust binding machinery, not a new Terlan annotation or
-automatic discovery of every method exposed by an upstream crate.
-
-The `Uri.query_pairs` binding delegates form-url-encoded query
-decoding to `url::form_urlencoded`. Terlan's `Request.query` accessor and WebSocket
-identity restoration share this codec. Ordinary HTTP ingress retains only raw
-query text; the accessor requests decoding on demand. It preserves wire order and duplicate keys;
-callers own lookup policy.
-Its `native_binding!` declaration derives arity and exact borrowed input
-conversion from the typed signature, then copies results into owned native
-values. It shares this machinery with the HTTP codecs and session bindings.
-
-Important invariants:
-
-- URI helpers do not perform network IO.
-- Host URL object models must not leak into portable source APIs.
-- Error shapes must be stable before widening the URI API.
-
-## Integration Points
-
-- `std.http`: can use URI helpers for request routing and parsing later.
-- `native/`: owns the parser adapter and adversarial parser tests; it has no
-  dependency on the compiler or VM. The `terlan-std-native` composition crate
-  (`std/Cargo.toml`) registers the binding in `std/native/packages.rs` for the
-  generic VM value adapter and external capability worker. Consumers use a
-  Cargo dependency, not cross-tree Rust source inclusion.
-  Worker admission uses the exact registry entry, `package-native` authority,
-  and the `fast` worker class. It does not admit a namespace of operations or
-  accept resource handles. Shared binding metadata checks arity before decoding
-  values or invoking package code.
-- Web/cloud packaging: may use URI validation in manifests.
-
-## Edge Cases
-
-- Percent encoding, invalid UTF-8, and relative URI handling need explicit
-  tests before broadening the public API.
-- Target-specific URL normalization must not change portable semantics.
+`Uri.query_pairs` splits raw form fields before decoding them in Terlan.
+`Request.query` decodes on demand and selects the last matching key.
+Query fields map a plus sign to a space and replace malformed UTF-8.
+Path captures preserve a plus sign and reject malformed UTF-8.
 
 ## Native TLS Material
 
@@ -142,7 +104,11 @@ socket creation is denied.
 
 ## Testing Notes
 
-- `UriTest.terl` and `UriPropertyTest.terl` exercise the public source API.
+- `make std-test-property-check` runs the URI properties individually and
+  together with the other standard library property suites. It compares
+  direct execution with saved images.
+- `make test-image` also runs `UriTest.terl` and `UriNormalizationTest.terl`
+  and checks declaration coverage for the parser and its supporting modules.
 - `cargo test -p terlan-net-native` checks parser normalization, missing versus
   empty components, malformed input, and invalid binding arguments. It also
   checks TLS chain ordering, missing and malformed material, supported key

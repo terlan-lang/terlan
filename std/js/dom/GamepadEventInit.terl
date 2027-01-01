@@ -12,7 +12,9 @@
  */
 module std.js.Dom.GamepadEventInit.
 
-pub opaque type GamepadEventInit.
-
-@compiler.intrinsic
-pub (receiver: GamepadEventInit) gamepad(): std.js.Dom.Gamepad.
+pub opaque type GamepadEventInit {
+    impl {
+        @compiler.intrinsic
+        pub gamepad(): std.js.Dom.Gamepad.
+    }
+}.

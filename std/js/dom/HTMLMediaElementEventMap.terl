@@ -12,10 +12,12 @@
  */
 module std.js.Dom.HTMLMediaElementEventMap.
 
-pub opaque type HTMLMediaElementEventMap.
+pub opaque type HTMLMediaElementEventMap {
+    impl {
+        @compiler.intrinsic
+        pub encrypted(): std.js.Dom.MediaEncryptedEvent.
 
-@compiler.intrinsic
-pub (receiver: HTMLMediaElementEventMap) encrypted(): std.js.Dom.MediaEncryptedEvent.
-
-@compiler.intrinsic
-pub (receiver: HTMLMediaElementEventMap) waitingforkey(): std.js.Dom.Event.
+        @compiler.intrinsic
+        pub waitingforkey(): std.js.Dom.Event.
+    }
+}.

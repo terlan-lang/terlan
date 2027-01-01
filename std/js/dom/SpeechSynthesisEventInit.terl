@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.SpeechSynthesisEventInit.
 
-pub opaque type SpeechSynthesisEventInit.
+pub opaque type SpeechSynthesisEventInit {
+    impl {
+        @compiler.intrinsic
+        pub char_index(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventInit) char_index(): Option[JsNumber].
+        @compiler.intrinsic
+        pub char_length(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventInit) char_length(): Option[JsNumber].
+        @compiler.intrinsic
+        pub elapsed_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventInit) elapsed_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub name(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventInit) name(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: SpeechSynthesisEventInit) utterance(): std.js.Dom.SpeechSynthesisUtterance.
+        @compiler.intrinsic
+        pub utterance(): std.js.Dom.SpeechSynthesisUtterance.
+    }
+}.

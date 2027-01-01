@@ -20,7 +20,7 @@ frontend=compiler/frontend/tests/frontend
 sources=(compiler/frontend/src compiler/vm/src compiler/proof/src compiler/calculus/src compiler/calculus/Check.terls)
 snapshot() {
     find compiler/{frontend/src,vm/src,proof/src,calculus,programs/inputs/platform} "$bad" \
-        "$frontend/fixtures/Library.terl" "$frontend/linking/ReceiverDemandTest.terl" \
+        "$frontend/fixtures" "$frontend/linking/ReceiverDemandTest.terl" \
         "$frontend"/runtime/{ArrayWidth,RefutableBinding}Test.terl std \
         -type f \( -name '*.terl' -o -name '*.terls' \) -print0 |
         LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
@@ -49,7 +49,10 @@ build() {
     local -a grant=()
     if [[ $runner == image ]]; then grant=(--allow-create "$image" --); fi
     timeout 90s "${producer[@]}" "${grant[@]}" --build-tests --std std "$image" "$file" | tee "$tmp/build"
-    if [[ $runner == image ]]; then require_execution "$tmp/build" "build/$label"; fi
+    if [[ $runner == image ]]; then
+        require_execution "$tmp/build" "build/$label"
+        cmp "$tmp/native-$label.bin" "$image"
+    fi
     test -s "$image"
     sha256sum "$file" "$image"
 }
@@ -109,15 +112,15 @@ for runner in native image; do
     reject GuardedOk '7:5 [lower.exhaustive]'
     reject WrongTag '10:9 [lower.pattern]'
     reject WrongArity '10:9 [lower.pattern]'
-    reject EscapedCapture '7:5 [lower.type]'
+    reject EscapedCapture '9:23 [lower.binding]'
     reject BadErrorType '6:5 [lower.type]'
     reject BadResidual '6:5 [lower.type]'
     reject BadLet '6:5 [lower.pattern]'
     reject WrongKind '23:5 [lower.call]'
     reject WitnessEscape '10:71 [lower.type]'
     reject WidthAsType '6:23 [lower.form]'
-    reject WidthConflict '6:22 [lower.generic]'
-    reject WidthElement '6:30 [lower.type]'
+    reject WidthConflict '6:35 [lower.type]'
+    reject WidthElement '6:41 [lower.type]'
     reject WidthKind '6:31 [lower.generic]'
     reject WidthMismatch '6:33 [lower.type]'
     reject WidthNegative '3:48 [lower.type]'
@@ -130,14 +133,11 @@ for runner in native image; do
     reject MissingField '9:5 [lower.generic]'
     [[ $passed == 11 && ${#rejected[@]} == 24 ]]
     [[ ${checked[*]} == 'Pattern Binding Closure Polymorphism Abstract Array Size Evidence' ]]
-    # These imports can exceed one VM launch. Also lower them below
-    # with staged library preparation and check the same image bytes.
-    if [[ $runner == native ]]; then
-        accept Optional option_can_change_its_success_type
-        accept Host reads_launch
-        reject ImpureRead '7:29 [effect.pure]'
-        [[ $passed == 13 && ${#rejected[@]} == 25 && ${checked[8]} == Host ]]
-    fi
+    # Keep the cold import and effect checks alongside the staged replay.
+    accept Optional option_can_change_its_success_type
+    accept Host reads_launch
+    reject ImpureRead '7:29 [effect.pure]'
+    [[ $passed == 13 && ${#rejected[@]} == 25 && ${checked[8]} == Host ]]
     echo "calculus producer=$runner tests=$passed rejected=${#rejected[@]} mutations=${#checked[@]} index_traps=1"
 done
 
@@ -152,17 +152,20 @@ done
 (
     cd compiler/frontend
     suite=(src ../vm/src ../proof/src/verification/Artifact.terl
-        tests/frontend/fixtures/Library.terl tests/frontend/linking/ReceiverDemandTest.terl
+        tests/frontend/fixtures tests/frontend/linking/ReceiverDemandTest.terl
         tests/frontend/runtime/{ArrayWidth,RefutableBinding}Test.terl
         ../calculus/src ../calculus/{DataForms,Mailbox,Platform,Resolution}Test.terl)
     "$tools/Compile" --build-tests --target linux-x86_64-tests --std ../../std "$tmp/frontend" "${suite[@]}"
-    "$tools/Compile" --build-tests --std ../../std "$tmp/frontend.bin" "${suite[@]}"
+    "$tools/Compile" --build-tests --list --std ../../std "$tmp/frontend.bin" "${suite[@]}" > "$tmp/discovery"
+    sed -n 's/^test //p' "$tmp/discovery" > "$tmp/expected"
+    count=$(wc -l < "$tmp/expected")
+    [[ $count -ge 19 ]]
     sha256sum "$tmp/frontend" "$tmp/frontend.bin"
     "$tmp/frontend" "$tmp" | tee "$tmp/host"
     "$tools/RunImage" "$tmp/frontend.bin" -- "$tmp" | tee "$tmp/guest"
-    require_execution "$tmp/guest" frontend 18
+    require_execution "$tmp/guest" frontend "$count"
     for log in host guest; do
-        [[ $(grep -c ' = ok$' "$tmp/$log") == 18 ]]
+        awk '/ = ok$/ {print $(NF-2)}' "$tmp/$log" | diff -u "$tmp/expected" -
         grep -Fq 'forwarding_on_a_local_sum_keeps_scalar_helpers_deferred = ok' "$tmp/$log"
         grep -Fq 'optional_payload_can_change_after_staged_linking = ok' "$tmp/$log"
         grep -Fq 'argument_count_distinguishes_the_launch_from_a_constant = ok' "$tmp/$log"
@@ -175,4 +178,4 @@ done
     done
 )
 [[ $inputs == "$(snapshot)" ]]
-echo 'calculus native_bindings=6 frontend_tests=10 resolution_tests=1 data_tests=2 mailbox_tests=2 platform_tests=3 frontend_paths=2'
+echo "calculus native_bindings=6 staged_tests=$(wc -l < "$tmp/expected") frontend_paths=2"

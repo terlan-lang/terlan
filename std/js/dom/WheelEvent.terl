@@ -19,36 +19,38 @@ module std.js.Dom.WheelEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent)
  */
-pub opaque type WheelEvent.
+pub opaque type WheelEvent {
+    impl {
+        /**
+         * The **`WheelEvent.deltaMode`** read-only property returns an `unsigned long` representing the unit of the delta values scroll amount.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaMode)
+         */
+        @compiler.intrinsic
+        pub delta_mode(): JsNumber.
 
-/**
- * The **`WheelEvent.deltaMode`** read-only property returns an `unsigned long` representing the unit of the delta values scroll amount.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaMode)
- */
-@compiler.intrinsic
-pub (receiver: WheelEvent) delta_mode(): JsNumber.
+        /**
+         * The **`WheelEvent.deltaX`** read-only property is a `double` representing the horizontal scroll amount in the You must check the `deltaMode` property to determine the unit of the `deltaX` value.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaX)
+         */
+        @compiler.intrinsic
+        pub delta_x(): JsNumber.
 
-/**
- * The **`WheelEvent.deltaX`** read-only property is a `double` representing the horizontal scroll amount in the You must check the `deltaMode` property to determine the unit of the `deltaX` value.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaX)
- */
-@compiler.intrinsic
-pub (receiver: WheelEvent) delta_x(): JsNumber.
+        /**
+         * The **`WheelEvent.deltaY`** read-only property is a `double` representing the vertical scroll amount in the You must check the `deltaMode` property to determine the unit of the `deltaY` value.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaY)
+         */
+        @compiler.intrinsic
+        pub delta_y(): JsNumber.
 
-/**
- * The **`WheelEvent.deltaY`** read-only property is a `double` representing the vertical scroll amount in the You must check the `deltaMode` property to determine the unit of the `deltaY` value.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaY)
- */
-@compiler.intrinsic
-pub (receiver: WheelEvent) delta_y(): JsNumber.
-
-/**
- * The **`WheelEvent.deltaZ`** read-only property is a `double` representing the scroll amount along the z-axis, in the You must check the `deltaMode` property to determine the unit of the `deltaZ` value.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaZ)
- */
-@compiler.intrinsic
-pub (receiver: WheelEvent) delta_z(): JsNumber.
+        /**
+         * The **`WheelEvent.deltaZ`** read-only property is a `double` representing the scroll amount along the z-axis, in the You must check the `deltaMode` property to determine the unit of the `deltaZ` value.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WheelEvent/deltaZ)
+         */
+        @compiler.intrinsic
+        pub delta_z(): JsNumber.
+    }
+}.

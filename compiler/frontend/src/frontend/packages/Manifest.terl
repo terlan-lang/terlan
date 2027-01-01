@@ -1,8 +1,8 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{Failure}.
-import frontend.packages.Paths.
-import frontend.packages.Reader.
+import frontend.packages.Dependency.{Dependency, Pinned, parse as parse_dependency}.
 import frontend.packages.Table.{Table}.
+import frontend.packages.{CompilerVersion, GitPin, HealthCheck, Paths, Reader, RustAdapter, ServiceSettings}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -14,68 +14,141 @@ import std.core.String.
  */
 module frontend.packages.Manifest.
 
+pub struct Script {
+    name: String,
+    path: String,
+}.
+
 pub struct Manifest {
     name: String,
     namespace: String,
     roots: List[String],
-    dependencies: List[String],
+    dependencies: List[Dependency],
+    sql_verifier: Option[GitPin],
+    compiler: Option[String] = None,
+    scripts: List[Script] = [],
+    links: List[String] = [],
+    adapter: Option[RustAdapter] = None,
+    service: ServiceSettings = ServiceSettings(),
 }.
 
 struct Values {
     name: String,
     namespace: Option[String],
     roots: List[String],
-    dependencies: List[String],
+    dependencies: List[Dependency],
+    verifier: Option[{String, Int}] = None,
+    compiler: Option[String] = None,
+    scripts: List[Script] = [],
+    links: List[String] = [],
+    adapter: RustAdapter = RustAdapter(),
+    adapter_start: Option[Int] = None,
+    service: ServiceSettings = ServiceSettings(),
+    limits_start: Int = 0,
+    health_start: Int = 0,
 }.
 
 section(r: Reader, start: Int): Result[{Table, Int}, Failure] ->
     when {
-        Ok({key, end}) <- r.key(r.spaces(start + 1));
+        Ok({key, first}) <- r.key(r.spaces(start + 1));
+        Ok({name, end}) <- if {
+            (key == "native" or key == "deploy") and r.byte(first) == 46 -> r.key(r.spaces(first + 1));
+            _ -> Ok({"", first})
+        };
         Ok(stop) <- r.expect(end, 93);
         Ok(next) <- r.end_line(stop)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     case key {
         "package" -> Ok({Table.PACKAGE, next});
         "build" -> Ok({Table.BUILD, next});
         "dependencies" -> Ok({Table.DEPENDENCIES, next});
+        "scripts" -> Ok({Table.SCRIPTS, next});
+        "native" where name == "rust" -> Ok({Table.RUST, next});
+        "serve" -> Ok({Table.SERVE, next});
+        "deploy" where name == "health" -> Ok({Table.HEALTH, next});
         _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
     }.
-
-dependency(r: Reader, i: Int): Result[{String, Int}, Failure] ->
-    when {
-        true <- r.byte(i) == 123;
-        Ok({key, end}) <- r.key(r.spaces(i + 1));
-        true <- key == "path";
-        Ok(value) <- r.expect(end, 61);
-        Ok({path, stop}) <- r.string(value);
-        true <- Paths.relative(path);
-        Ok(next) <- r.expect(stop, 125)
-    } else {
-        Err(issue) -> Err(issue);
-        _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DEPENDENCY))
-    };
-    Ok({path, next}).
 
 valid_roots(paths: List[String]): Bool ->
     case paths {
         [] -> true;
-        [path | more] ->
-            let clean = Paths.normalize(path);
-            Paths.relative(path) and clean != ".." and not clean.starts_with("../") and valid_roots(more)
+        [path | more] -> Paths.local(path) and valid_roots(more)
     }.
+
+adapter_field(r: Reader, key: String, start: Int, i: Int, values: Values): Result[{Values, Int}, Failure] ->
+    let adapter = values.adapter;
+    when { false <- key == "features" } else {
+        _ -> when { Ok({items, end}) <- r.strings(i) } else { Err(issue) };
+        Ok({values {adapter: adapter {features: items}}, end})
+    };
+    when { Ok({text, end}) <- r.string(i) } else { Err(issue) };
+    when { Some(updated) <- case key {
+        "crate" -> Some(adapter {crate_name: text});
+        "path" -> Some(adapter {path: text});
+        "helper" -> Some(adapter {helper: text});
+        "helper_env" -> Some(adapter {helper_env: text});
+        _ -> None
+    } } else { _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED)) };
+    Ok({values {adapter: updated}, end}).
+
+service_field(r: Reader, table: Table, key: String, start: Int, i: Int, values: Values): Result[{Values, Int}, Failure] ->
+    let service = values.service;
+    when { Table.HEALTH <- table } else {
+        _ ->
+            when { true <- key == "max_request_bytes" or key == "max_body_bytes" } else {
+                _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
+            };
+            when { Ok({size, end}) <- r.natural(i) } else { Err(issue) };
+            let limits = if {
+                key == "max_request_bytes" -> service {max_request_bytes: Some(size)};
+                _ -> service {max_body_bytes: Some(size)}
+            };
+            Ok({values {service: limits, limits_start: i}, end})
+    };
+    when { Some(health) <- service.health } else { _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_HEALTH)) };
+    when { Ok({updated, end}) <- case key {
+        "path" ->
+            when { Ok({path, stop}) <- r.string(i) } else { Err(issue) };
+            Ok({health {path}, stop});
+        "interval_secs" ->
+            when { Ok({seconds, stop}) <- r.natural(i) } else { Err(issue) };
+            Ok({health {interval_secs: seconds}, stop});
+        "timeout_secs" ->
+            when { Ok({seconds, stop}) <- r.natural(i) } else { Err(issue) };
+            Ok({health {timeout_secs: seconds}, stop});
+        _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
+    } } else { Err(issue) };
+    Ok({values {service: service {health: Some(updated)}}, end}).
 
 field(r: Reader, table: Table, key: String, start: Int, i: Int, values: Values): Result[{Values, Int}, Failure] ->
     if {
+        table == Table.SERVE or table == Table.HEALTH -> service_field(r, table, key, start, i, values);
+        table == Table.RUST -> adapter_field(r, key, start, i, values);
+        table == Table.SCRIPTS ->
+            when {
+                Ok({path, stop}) <- r.string(i);
+                true <- Paths.local(path) and path.ends_with(".terls")
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX))
+            };
+            let scripts = values.scripts;
+            let _item = scripts.push(Script(key, path));
+            Ok({values {scripts}, stop});
+        table == Table.PACKAGE and key == "links" ->
+            when { Ok({links, stop}) <- r.strings(i) } else { Err(issue) };
+            Ok({values {links}, stop});
         table == Table.DEPENDENCIES -> when {
-            Ok({path, stop}) <- dependency(r, i)
+            Some({edge, stop}) <- parse_dependency(r, key, i)
         } else {
-            Err(issue) -> Err(issue)
+            _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DEPENDENCY))
         };
         let edges = values.dependencies;
-        let _edge = edges.push(path);
-        Ok({Values {name: values.name, namespace: values.namespace, roots: values.roots, dependencies: edges}, stop});
+        let _edge = edges.push(edge);
+        Ok({values {dependencies: edges}, stop});
+        table == Table.BUILD and key == "sql_verifier" ->
+            when { Ok({alias, stop}) <- r.string(i) } else { Err(issue) };
+            Ok({values {verifier: Some({alias, i})}, stop});
         table == Table.BUILD and key == "source_roots" -> when {
             Ok({paths, stop}) <- r.strings(i);
             true <- not paths.is_empty() and valid_roots(paths)
@@ -83,19 +156,17 @@ field(r: Reader, table: Table, key: String, start: Int, i: Int, values: Values):
             Err(issue) -> Err(issue);
             _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX))
         };
-        Ok({Values {name: values.name, namespace: values.namespace, roots: paths, dependencies: values.dependencies}, stop});
+        Ok({values {roots: paths}, stop});
         table == Table.PACKAGE or (table == Table.BUILD and key == "artifact") -> when {
             Ok({text, stop}) <- r.string(i)
-        } else {
-            Err(issue) -> Err(issue)
-        };
+        } else { Err(issue) };
         if {
             table == Table.BUILD and (text == "terlan-vm" or text == "library") -> Ok({values, stop});
             table == Table.BUILD -> Err(r.issue(i, DiagnosticCode.MANIFEST_UNSUPPORTED));
-            key == "name" and text != "" -> Ok({Values {name: text, namespace: values.namespace,
-                roots: values.roots, dependencies: values.dependencies}, stop});
-            key == "namespace" and text != "" -> Ok({Values {name: values.name, namespace: Some(text),
-                roots: values.roots, dependencies: values.dependencies}, stop});
+            key == "compiler" and CompilerVersion.accepts(text) -> Ok({values {compiler: Some(text)}, stop});
+            key == "compiler" -> Err(r.issue(i, DiagnosticCode.MANIFEST_COMPILER));
+            key == "name" and text != "" -> Ok({values {name: text}, stop});
+            key == "namespace" and text != "" -> Ok({values {namespace: Some(text)}, stop});
             key == "version" or key == "description" or key == "license" or key == "repository" -> Ok({values, stop});
             _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
         };
@@ -112,7 +183,26 @@ finish(r: Reader, values: Values): Result[Manifest, Failure] ->
         Some(name) -> name;
         None -> String.join(values.name.split("-"), "_")
     };
-    Ok(Manifest {name: values.name, namespace: namespace, roots: values.roots, dependencies: values.dependencies}).
+    let verifier = case values.verifier {
+        None -> Ok(None);
+        Some({alias, at}) -> case [pin | Pinned(pin) <- values.dependencies, pin.alias == alias] {
+            [pin] -> Ok(Some(pin));
+            _ -> Err(r.issue(at, DiagnosticCode.MANIFEST_VERIFIER))
+        }
+    };
+    when { Ok(sql_verifier) <- verifier } else { Err(issue) };
+    when { Ok(adapter) <- case values.adapter_start {
+        None -> Ok(None);
+        Some(_) where values.adapter.valid() -> Ok(Some(values.adapter));
+        Some(at) -> Err(r.issue(at, DiagnosticCode.MANIFEST_ADAPTER))
+    } } else { Err(issue) };
+    let service = values.service;
+    when { true <- service.valid_limits() } else { _ -> Err(r.issue(values.limits_start, DiagnosticCode.MANIFEST_LIMITS)) };
+    when { true <- case service.health { None -> true; Some(check) -> check.valid() } } else {
+        _ -> Err(r.issue(values.health_start, DiagnosticCode.MANIFEST_HEALTH))
+    };
+    Ok(Manifest {name: values.name, namespace, roots: values.roots, dependencies: values.dependencies, service,
+        sql_verifier, compiler: values.compiler, scripts: values.scripts, links: values.links, adapter}).
 
 entries(r: Reader, i: Int, table: Table, tables: Set[Table], seen: Set[String], values: Values): Result[Manifest, Failure] ->
     if {
@@ -125,7 +215,14 @@ entries(r: Reader, i: Int, table: Table, tables: Set[Table], seen: Set[String], 
             _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DUPLICATE))
         };
         let _table = tables.add(next);
-        entries(r, end, next, tables, Set[String](), values);
+        let updated = case next {
+            Table.RUST -> values {adapter_start: Some(i)};
+            Table.HEALTH ->
+                let service = values.service;
+                values {health_start: i, service: service {health: Some(HealthCheck(""))}};
+            _ -> values
+        };
+        entries(r, end, next, tables, Set[String](), updated);
         _ -> when {
             Ok({name, end}) <- r.key(i);
             false <- seen.contains(name);

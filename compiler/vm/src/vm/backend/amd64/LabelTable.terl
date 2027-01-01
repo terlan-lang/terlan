@@ -9,36 +9,46 @@ import std.core.Option.{None, Option, Some}.
 module vm.backend.amd64.LabelTable.
 
 pub struct LabelTable {
+    #unique: Bool = true,
     #pages: Map[Int, Map[Int, Map[{Int, Int}, Int]]] = Map[Int, Map[Int, Map[{Int, Int}, Int]]](),
+
+    impl {
+        /**
+         * Ordinary lookups allow replacement. Relocation requires a single
+         * definition for every target so later blocks cannot redirect jumps.
+         */
+        pub unique(): Bool -> #unique.
+
+        pub get(key: {Int, Int}): Option[Int] ->
+            let {outer, inner} = route(key);
+            when {
+                Some(page) <- #pages.get(outer);
+                Some(bucket) <- page.get(inner)
+            } else {
+                _ -> None
+            };
+            bucket.get(key).
+
+        pub marked(key: {Int, Int}, position: Int): LabelTable ->
+            let {outer, inner} = route(key);
+            let pages = #pages;
+            let page = case pages.get(outer) {
+                Some(found) -> found;
+                None -> Map[Int, Map[{Int, Int}, Int]]()
+            };
+            let bucket = case page.get(inner) {
+                Some(items) -> items;
+                None -> Map[{Int, Int}, Int]()
+            };
+            let unique = #unique and bucket.get(key) == None;
+            let _slot = bucket.put(key, position);
+            let _bucket = page.put(inner, bucket);
+            let _page = pages.put(outer, page);
+            LabelTable {#unique: unique, #pages: pages}.
+    }
 }.
 
 route(key: {Int, Int}): {Int, Int} ->
     let {owner, offset} = key;
     let mixed = (owner & 4095) * 257 + (offset & 4095) + ((offset >> 12) & 4095);
     {mixed & 63, (mixed >> 6) & 63}.
-
-pub (table: LabelTable) get(key: {Int, Int}): Option[Int] ->
-    let {outer, inner} = route(key);
-    when {
-        Some(page) <- table.#pages.get(outer);
-        Some(bucket) <- page.get(inner)
-    } else {
-        _ -> None
-    };
-    bucket.get(key).
-
-pub (table: LabelTable) marked(key: {Int, Int}, position: Int): LabelTable ->
-    let {outer, inner} = route(key);
-    let pages = table.#pages;
-    let page = case pages.get(outer) {
-        Some(found) -> found;
-        None -> Map[Int, Map[{Int, Int}, Int]]()
-    };
-    let bucket = case page.get(inner) {
-        Some(items) -> items;
-        None -> Map[{Int, Int}, Int]()
-    };
-    let _slot = bucket.put(key, position);
-    let _bucket = page.put(inner, bucket);
-    let _page = pages.put(outer, page);
-    LabelTable {#pages: pages}.

@@ -1,0 +1,21 @@
+module std.net.uri.ParseIssue.
+
+pub type ParseIssue: Int =
+    RELATIVE = 1        // No absolute scheme and no base URI.
+    | EMPTY_HOST = 2    // A required host is absent.
+    | DOMAIN = 3        // A special host failed IDNA processing.
+    | CHARACTER = 4     // An opaque host contains a forbidden character.
+    | IPV4 = 5          // A numeric host is outside the IPv4 grammar.
+    | IPV6 = 6          // A bracketed address is malformed.
+    | PORT = 7.         // A port is non-decimal or exceeds 65535.
+
+pub (issue: ParseIssue) message(): String ->
+    case issue {
+        ParseIssue.RELATIVE -> "relative URL without a base";
+        ParseIssue.EMPTY_HOST -> "empty host";
+        ParseIssue.DOMAIN -> "invalid international domain name";
+        ParseIssue.CHARACTER -> "invalid domain character";
+        ParseIssue.IPV4 -> "invalid IPv4 address";
+        ParseIssue.IPV6 -> "invalid IPv6 address";
+        ParseIssue.PORT -> "invalid port number"
+    }.

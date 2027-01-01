@@ -1,0 +1,218 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{declaration, script_signature}.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Owner.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.typing.CallTargets.{Decision, Target, method_slot}.
+import frontend.typing.Obligation.{Obligation, inherits, required_methods}.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.Substitutions.{Instantiation}.
+import frontend.typing.Unification.{admits}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, empty_instance, owner, substitute, type_at}.
+import frontend.typing.{Call, Published}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+module frontend.typing.AssociatedConstants.
+
+constants(doc: Document, members: List[Int]): List[Int] ->
+    [id | root <- members, id <- [declaration(doc, root)], doc.tree.nodes[id].kind == Kind.CONSTANT].
+
+/**
+ * Constants share the method table, including the declaring module and
+ * the single slot for a common ancestor reached through several parents.
+ */
+slots(context: Context, root: Owner): List[Obligation] ->
+    when { Some(entries) <- required_methods(context, root) } else { _ -> [] };
+    [entry | entry <- entries,
+        context.sources[entry.contract.module_id].doc.tree.nodes[entry.method.node].kind == Kind.CONSTANT].
+
+lookup(context: Context, name: Token, entries: List[Obligation]): Option[Obligation] ->
+    let doc = context.sources[context.current].doc;
+    case [entry | entry <- entries, Lexer.same_spelling(doc.text, name,
+        context.sources[entry.contract.module_id].doc.text, entry.method.name)] {
+        [entry] -> Some(entry);
+        _ -> None
+    }.
+
+/**
+ * Check initializers against the declaring trait. A parent can use a
+ * different receiver name and a different symbol table from its child.
+ */
+pub check(context: Context, ids: List[Int], values: Map[Int, ValueType]): Option[Failure] ->
+    let origin = context.current;
+    let source = context.sources[origin];
+    let doc = source.doc;
+    when {
+        [interface, subject | members] <- ids;
+        applied <- type_at(context, origin, interface);
+        Some(owner) <- applied.owner;
+        target <- context.sources[owner.module_id];
+        Some(data) <- target.data.get(owner.declaration);
+        Some(_) <- data.contract;
+        supplied <- constants(doc, members);
+        false <- supplied.is_empty() and data.parents.is_empty() and constants(target.doc, target.doc.children(owner.declaration)).is_empty()
+    } else { _ -> None };
+    let declared = slots(context, owner);
+    let receiver = type_at(context, origin, subject);
+    let matched = [entry | entry <- declared, matches(context, entry, applied, receiver, supplied, values)];
+    let known = [id | id <- supplied, lookup(context, doc.tree.nodes[doc.tree.nodes[id].first].anchor, declared) != None];
+    if {
+        matched.length() == declared.length() and known.length() == supplied.length() -> None;
+        _ -> Some(source.failure(interface, DiagnosticCode.LOWER_TYPE))
+    }.
+
+named(doc: Document, id: Int, target: Document, members: List[Int]): List[Int] ->
+    let name = doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+    [member | member <- members,
+        Lexer.same_spelling(doc.text, name, target.text, target.tree.nodes[target.tree.nodes[member].first].anchor)].
+
+matches(context: Context, entry: Obligation, applied: ValueType, receiver: ValueType,
+    supplied: List[Int], values: Map[Int, ValueType]): Bool ->
+    let doc = context.sources[context.current].doc;
+    let origin = entry.contract.module_id;
+    let source = context.sources[origin];
+    let target = source.doc;
+    let id = entry.method.node;
+    when {
+        Some(data) <- source.data.get(entry.contract.declaration);
+        Some(info) <- data.contract;
+        [_, annotation | rest] <- target.children(id)
+    } else { _ -> false };
+    case named(target, id, doc, supplied) {
+        [] -> not rest.is_empty();
+        [member] ->
+            let bindings = arguments(context, applied, entry.contract, data.variables);
+            let _receiver = bindings.put(info.receiver, receiver);
+            when {
+                Some(actual) <- values.get(member - 1);
+                want <- substitute(context, origin, annotation, bindings);
+                true <- admits(context, want, actual)
+            } else { _ -> false };
+            case doc.children(member) {
+                [_, _] -> true;
+                [_, stated, _] ->
+                    let item = type_at(context, context.current, stated);
+                    admits(context, want, item) and admits(context, item, want);
+                _ -> false
+            };
+        _ -> false
+    }.
+
+/** Check defaults once in the declaring module, even when no implementation uses them. */
+pub defaults(context: Context, ids: List[Int], values: Map[Int, ValueType]): Option[Failure] ->
+    let source = context.sources[context.current];
+    let doc = source.doc;
+    let members = constants(doc, ids);
+    let invalid = [id | id <- members, named(doc, id, doc, members).length() != 1
+        or not valid_default(context, doc, id, values)];
+    case invalid {
+        [] -> None;
+        [id | _] -> Some(source.failure(id, DiagnosticCode.LOWER_TYPE))
+    }.
+
+valid_default(context: Context, doc: Document, id: Int, values: Map[Int, ValueType]): Bool ->
+    case doc.children(id) {
+        [_, annotation] -> doc.tree.nodes[annotation].type_syntax(doc.tree.nodes, annotation);
+        [_, annotation, value] -> case values.get(value) {
+            Some(actual) -> admits(context, type_at(context, context.current, annotation), actual);
+            None -> false
+        };
+        _ -> false
+    }.
+
+/** Resolve the block through the same visibility rules as a method call.
+ * Each method in a block points to the same interface node. */
+block(context: Context, contract: Owner, subject: Owner, receiver: ValueType): Option[{Int, Int}] ->
+    let markers = [{origin, interface} | {origin, interface, _} <- Published.memberships(context, receiver, Some(contract))];
+    let methods = [{item.origin, item.implementation.interface} | item <- Published.visible_blocks(context, subject.module_id),
+        Some(header) <- [context.scopes[item.origin].headers.get(item.implementation.interface)],
+        header.contract.owner == Some(contract), header.subject.owner == Some(subject),
+        Published.subject_bindings(context, item.origin, item.implementation.subject, header.subject, receiver) != None];
+    case markers.concat(methods) {
+        [] -> None;
+        [first | rest] -> if { [key | key <- rest, key != first].is_empty() -> Some(first); _ -> None }
+    }.
+
+members(doc: Document, interface: Int): List[Int] ->
+    [member | root <- doc.declarations(), id <- [declaration(doc, root)],
+        doc.tree.nodes[id].kind == Kind.IMPLEMENTATION, [head, _ | body] <- [doc.children(id)],
+        head == interface, member <- constants(doc, body)].
+
+/**
+ * Explicit reads and forwarded methods must call the same initializer.
+ * The implementation owns an override. The declaring trait owns a default.
+ */
+pub initializer(context: Context, entry: Obligation, origin: Int, interface: Int): Option[Target] ->
+    let index = entry.contract.module_id;
+    let slot = entry.method.node;
+    let target = context.sources[index].doc;
+    let doc = context.sources[origin].doc;
+    case named(target, slot, doc, members(doc, interface)) {
+        [id] -> Some(Target(origin, id, script_signature()));
+        [] where target.children(slot).length() == 3 -> Some(Target(index, slot, script_signature()));
+        _ -> None
+    }.
+
+/**
+ * A constant is a zero-argument call. A lexical binding takes precedence
+ * over either a trait name or a concrete type with the same spelling.
+ */
+pub reference(context: Context, id: Int, locals: Map[Int, Int]): Option[Call] ->
+    let origin = context.current;
+    let doc = context.sources[origin].doc;
+    when {
+        [base, arg] <- doc.children(id - 1);
+        Kind.REF <- doc.tree.nodes[base].kind;
+        Kind.REF <- doc.tree.nodes[arg].kind;
+        name <- doc.tree.nodes[arg].anchor;
+        false <- locals.contains_key(doc.tree.nodes[base].anchor.symbol) or locals.contains_key(name.symbol);
+        Some(contract) <- owner(context, origin, doc.tree.nodes[base].anchor);
+        Some(entry) <- lookup(context, doc.tree.nodes[id].anchor, slots(context, contract));
+        Some(signature) <- entry.method.signature;
+        Some(annotation) <- signature.result;
+        target <- context.sources[entry.contract.module_id];
+        Some(data) <- target.data.get(entry.contract.declaration);
+        Some(info) <- data.contract
+    } else { _ -> None };
+    let slot = entry.method.node;
+    let index = entry.contract.module_id;
+    case context.variables.get(name.symbol) {
+        Some(receiver) ->
+            // The slot belongs to the defining trait. Its hidden parameter
+            // belongs to the default body that is actually being compiled.
+            when {
+                true <- receiver.module_id == origin;
+                Some(bound) <- context.sources[origin].defaults.traits.get(doc.tree.nodes[receiver.node].first);
+                Some(root) <- type_at(context, origin, doc.tree.nodes[bound].first).owner;
+                Some(head) <- context.sources[origin].data.get(bound);
+                Some(own) <- head.contract;
+                true <- name.symbol == own.receiver;
+                true <- root == contract or inherits(context, root, contract)
+            } else { _ -> None };
+            let bindings = if { root == entry.contract -> context.variables; _ -> Map[Int, ValueType]() };
+            let _self = bindings.put(info.receiver, receiver);
+            let result = substitute(context, index, annotation, bindings);
+            let callee = Target(index, slot, signature);
+            let address = method_slot(context, origin, bound, index, slot);
+            Some(Call(id, [], Decision(Resolution.TRAIT, binding = Some(address), target = Some(callee)),
+                Some(Instantiation(bindings, Some(result)))));
+        None -> when {
+            Some(root) <- context.sources[contract.module_id].data.get(contract.declaration);
+            true <- root.variables.is_empty();
+            Some(subject) <- owner(context, origin, name);
+            Some(record) <- context.sources[subject.module_id].data.get(subject.declaration);
+            true <- record.variables.is_empty();
+            receiver <- empty_instance(origin, arg, subject);
+            Some({module_id, interface}) <- block(context, contract, subject, receiver);
+            Some(callee) <- initializer(context, entry, module_id, interface)
+        } else { _ -> None };
+        let bindings = Map[Int, ValueType]();
+        let _self = bindings.put(info.receiver, receiver);
+        let result = substitute(context, index, annotation, bindings);
+        Some(Call(id, [], Decision(Resolution.DIRECT, target = Some(callee)),
+            Some(Instantiation(Map[Int, ValueType](), Some(result)))))
+    }.

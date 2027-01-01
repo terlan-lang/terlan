@@ -1,0 +1,5 @@
+module templates.Components.
+
+pub template Word {name: String, #suffix: String = "!"} -> text {${name}${suffix}}.
+pub template Entry {title: String, count: Int = 3} -> text {${title}${count}}.
+pub template Badge {title: String} -> html {<i>${title}</i>}.

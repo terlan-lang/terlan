@@ -14,10 +14,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.ImportMeta.
 
-pub opaque type ImportMeta.
+pub opaque type ImportMeta {
+    impl {
+        @compiler.intrinsic
+        pub url(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ImportMeta) url(): JsString.
-
-@compiler.intrinsic
-pub (receiver: ImportMeta) resolve(specifier: JsString): JsString.
+        @compiler.intrinsic
+        pub resolve(specifier: JsString): JsString.
+    }
+}.

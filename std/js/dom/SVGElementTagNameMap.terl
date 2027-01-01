@@ -12,193 +12,195 @@
  */
 module std.js.Dom.SVGElementTagNameMap.
 
-pub opaque type SVGElementTagNameMap.
+pub opaque type SVGElementTagNameMap {
+    impl {
+        @compiler.intrinsic
+        pub a(): std.js.Dom.SVGAElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) a(): std.js.Dom.SVGAElement.
+        @compiler.intrinsic
+        pub animate(): std.js.Dom.SVGAnimateElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) animate(): std.js.Dom.SVGAnimateElement.
+        @compiler.intrinsic
+        pub animate_motion(): std.js.Dom.SVGAnimateMotionElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) animate_motion(): std.js.Dom.SVGAnimateMotionElement.
+        @compiler.intrinsic
+        pub animate_transform(): std.js.Dom.SVGAnimateTransformElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) animate_transform(): std.js.Dom.SVGAnimateTransformElement.
+        @compiler.intrinsic
+        pub circle(): std.js.Dom.SVGCircleElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) circle(): std.js.Dom.SVGCircleElement.
+        @compiler.intrinsic
+        pub clip_path(): std.js.Dom.SVGClipPathElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) clip_path(): std.js.Dom.SVGClipPathElement.
+        @compiler.intrinsic
+        pub defs(): std.js.Dom.SVGDefsElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) defs(): std.js.Dom.SVGDefsElement.
+        @compiler.intrinsic
+        pub desc(): std.js.Dom.SVGDescElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) desc(): std.js.Dom.SVGDescElement.
+        @compiler.intrinsic
+        pub ellipse(): std.js.Dom.SVGEllipseElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) ellipse(): std.js.Dom.SVGEllipseElement.
+        @compiler.intrinsic
+        pub fe_blend(): std.js.Dom.SVGFEBlendElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_blend(): std.js.Dom.SVGFEBlendElement.
+        @compiler.intrinsic
+        pub fe_color_matrix(): std.js.Dom.SVGFEColorMatrixElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_color_matrix(): std.js.Dom.SVGFEColorMatrixElement.
+        @compiler.intrinsic
+        pub fe_component_transfer(): std.js.Dom.SVGFEComponentTransferElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_component_transfer(): std.js.Dom.SVGFEComponentTransferElement.
+        @compiler.intrinsic
+        pub fe_composite(): std.js.Dom.SVGFECompositeElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_composite(): std.js.Dom.SVGFECompositeElement.
+        @compiler.intrinsic
+        pub fe_convolve_matrix(): std.js.Dom.SVGFEConvolveMatrixElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_convolve_matrix(): std.js.Dom.SVGFEConvolveMatrixElement.
+        @compiler.intrinsic
+        pub fe_diffuse_lighting(): std.js.Dom.SVGFEDiffuseLightingElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_diffuse_lighting(): std.js.Dom.SVGFEDiffuseLightingElement.
+        @compiler.intrinsic
+        pub fe_displacement_map(): std.js.Dom.SVGFEDisplacementMapElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_displacement_map(): std.js.Dom.SVGFEDisplacementMapElement.
+        @compiler.intrinsic
+        pub fe_distant_light(): std.js.Dom.SVGFEDistantLightElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_distant_light(): std.js.Dom.SVGFEDistantLightElement.
+        @compiler.intrinsic
+        pub fe_drop_shadow(): std.js.Dom.SVGFEDropShadowElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_drop_shadow(): std.js.Dom.SVGFEDropShadowElement.
+        @compiler.intrinsic
+        pub fe_flood(): std.js.Dom.SVGFEFloodElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_flood(): std.js.Dom.SVGFEFloodElement.
+        @compiler.intrinsic
+        pub fe_func_a(): std.js.Dom.SVGFEFuncAElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_func_a(): std.js.Dom.SVGFEFuncAElement.
+        @compiler.intrinsic
+        pub fe_func_b(): std.js.Dom.SVGFEFuncBElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_func_b(): std.js.Dom.SVGFEFuncBElement.
+        @compiler.intrinsic
+        pub fe_func_g(): std.js.Dom.SVGFEFuncGElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_func_g(): std.js.Dom.SVGFEFuncGElement.
+        @compiler.intrinsic
+        pub fe_func_r(): std.js.Dom.SVGFEFuncRElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_func_r(): std.js.Dom.SVGFEFuncRElement.
+        @compiler.intrinsic
+        pub fe_gaussian_blur(): std.js.Dom.SVGFEGaussianBlurElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_gaussian_blur(): std.js.Dom.SVGFEGaussianBlurElement.
+        @compiler.intrinsic
+        pub fe_image(): std.js.Dom.SVGFEImageElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_image(): std.js.Dom.SVGFEImageElement.
+        @compiler.intrinsic
+        pub fe_merge(): std.js.Dom.SVGFEMergeElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_merge(): std.js.Dom.SVGFEMergeElement.
+        @compiler.intrinsic
+        pub fe_merge_node(): std.js.Dom.SVGFEMergeNodeElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_merge_node(): std.js.Dom.SVGFEMergeNodeElement.
+        @compiler.intrinsic
+        pub fe_morphology(): std.js.Dom.SVGFEMorphologyElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_morphology(): std.js.Dom.SVGFEMorphologyElement.
+        @compiler.intrinsic
+        pub fe_offset(): std.js.Dom.SVGFEOffsetElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_offset(): std.js.Dom.SVGFEOffsetElement.
+        @compiler.intrinsic
+        pub fe_point_light(): std.js.Dom.SVGFEPointLightElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_point_light(): std.js.Dom.SVGFEPointLightElement.
+        @compiler.intrinsic
+        pub fe_specular_lighting(): std.js.Dom.SVGFESpecularLightingElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_specular_lighting(): std.js.Dom.SVGFESpecularLightingElement.
+        @compiler.intrinsic
+        pub fe_spot_light(): std.js.Dom.SVGFESpotLightElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_spot_light(): std.js.Dom.SVGFESpotLightElement.
+        @compiler.intrinsic
+        pub fe_tile(): std.js.Dom.SVGFETileElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_tile(): std.js.Dom.SVGFETileElement.
+        @compiler.intrinsic
+        pub fe_turbulence(): std.js.Dom.SVGFETurbulenceElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) fe_turbulence(): std.js.Dom.SVGFETurbulenceElement.
+        @compiler.intrinsic
+        pub filter(): std.js.Dom.SVGFilterElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) filter(): std.js.Dom.SVGFilterElement.
+        @compiler.intrinsic
+        pub foreign_object(): std.js.Dom.SVGForeignObjectElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) foreign_object(): std.js.Dom.SVGForeignObjectElement.
+        @compiler.intrinsic
+        pub g(): std.js.Dom.SVGGElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) g(): std.js.Dom.SVGGElement.
+        @compiler.intrinsic
+        pub image(): std.js.Dom.SVGImageElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) image(): std.js.Dom.SVGImageElement.
+        @compiler.intrinsic
+        pub line(): std.js.Dom.SVGLineElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) line(): std.js.Dom.SVGLineElement.
+        @compiler.intrinsic
+        pub linear_gradient(): std.js.Dom.SVGLinearGradientElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) linear_gradient(): std.js.Dom.SVGLinearGradientElement.
+        @compiler.intrinsic
+        pub marker(): std.js.Dom.SVGMarkerElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) marker(): std.js.Dom.SVGMarkerElement.
+        @compiler.intrinsic
+        pub mask(): std.js.Dom.SVGMaskElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) mask(): std.js.Dom.SVGMaskElement.
+        @compiler.intrinsic
+        pub metadata(): std.js.Dom.SVGMetadataElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) metadata(): std.js.Dom.SVGMetadataElement.
+        @compiler.intrinsic
+        pub mpath(): std.js.Dom.SVGMPathElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) mpath(): std.js.Dom.SVGMPathElement.
+        @compiler.intrinsic
+        pub path(): std.js.Dom.SVGPathElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) path(): std.js.Dom.SVGPathElement.
+        @compiler.intrinsic
+        pub pattern(): std.js.Dom.SVGPatternElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) pattern(): std.js.Dom.SVGPatternElement.
+        @compiler.intrinsic
+        pub polygon(): std.js.Dom.SVGPolygonElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) polygon(): std.js.Dom.SVGPolygonElement.
+        @compiler.intrinsic
+        pub polyline(): std.js.Dom.SVGPolylineElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) polyline(): std.js.Dom.SVGPolylineElement.
+        @compiler.intrinsic
+        pub radial_gradient(): std.js.Dom.SVGRadialGradientElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) radial_gradient(): std.js.Dom.SVGRadialGradientElement.
+        @compiler.intrinsic
+        pub rect(): std.js.Dom.SVGRectElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) rect(): std.js.Dom.SVGRectElement.
+        @compiler.intrinsic
+        pub script(): std.js.Dom.SVGScriptElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) script(): std.js.Dom.SVGScriptElement.
+        @compiler.intrinsic
+        pub set(): std.js.Dom.SVGSetElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) set(): std.js.Dom.SVGSetElement.
+        @compiler.intrinsic
+        pub stop(): std.js.Dom.SVGStopElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) stop(): std.js.Dom.SVGStopElement.
+        @compiler.intrinsic
+        pub style(): std.js.Dom.SVGStyleElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) style(): std.js.Dom.SVGStyleElement.
+        @compiler.intrinsic
+        pub svg(): std.js.Dom.SVGSVGElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) svg(): std.js.Dom.SVGSVGElement.
+        @compiler.intrinsic
+        pub switch(): std.js.Dom.SVGSwitchElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) switch(): std.js.Dom.SVGSwitchElement.
+        @compiler.intrinsic
+        pub symbol(): std.js.Dom.SVGSymbolElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) symbol(): std.js.Dom.SVGSymbolElement.
+        @compiler.intrinsic
+        pub text(): std.js.Dom.SVGTextElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) text(): std.js.Dom.SVGTextElement.
+        @compiler.intrinsic
+        pub text_path(): std.js.Dom.SVGTextPathElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) text_path(): std.js.Dom.SVGTextPathElement.
+        @compiler.intrinsic
+        pub title(): std.js.Dom.SVGTitleElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) title(): std.js.Dom.SVGTitleElement.
+        @compiler.intrinsic
+        pub tspan(): std.js.Dom.SVGTSpanElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) tspan(): std.js.Dom.SVGTSpanElement.
+        @compiler.intrinsic
+        pub use(): std.js.Dom.SVGUseElement.
 
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) use(): std.js.Dom.SVGUseElement.
-
-@compiler.intrinsic
-pub (receiver: SVGElementTagNameMap) view(): std.js.Dom.SVGViewElement.
+        @compiler.intrinsic
+        pub view(): std.js.Dom.SVGViewElement.
+    }
+}.

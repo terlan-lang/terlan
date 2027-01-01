@@ -124,7 +124,7 @@ bound(p: Package, call: Int, input: ValueType, generic: Bool): Bool ->
     when {
         Some(site) <- p.calls[0].sites.get(call);
         Some(target) <- site.decision.target;
-        Some(FixedArray(width, element)) <- input.fixed;
+        Some(FixedArray(width, element)) <- input.fixed();
         Provider.INTEGER <- provider(Context(p.sources, 0, p.scopes, p.layouts), element)
     } else { _ -> false };
     if {
@@ -137,7 +137,7 @@ bound(p: Package, call: Int, input: ValueType, generic: Bool): Bool ->
             true <- ref == id;
             Some(instance) <- site.instance;
             Some(value) <- instance.bindings.get(binder(doc, id));
-            Some(WidthArgument(KnownWidth(2))) <- value.fixed
+            Some(WidthArgument(KnownWidth(2))) <- value.fixed()
         } else { _ -> false };
         true
     }.
@@ -162,7 +162,7 @@ pub array(p: Package, program: Program, generic: Bool): Option[Site] ->
         Some(input) <- p.calls[0].values.get(xs);
         true <- bound(p, call, input, generic);
         Some(index) <- read.code.get(read.result);
-        Some(binding) <- index.intrinsic;
+        Some(binding) <- index.intrinsic();
         true <- binding.operation == Primitive.LIST_INDEX and index.inputs == [xs, i]
     } else { _ -> None };
     Some(Site(entry.address, id, values {inputs: [second, first]})).
@@ -174,7 +174,7 @@ pub evidence(p: Package, program: Program): Option[Site] ->
         Some(body) <- program.functions.get(entry.address);
         [id] <- slots(body, Op.CALL);
         Some(call) <- p.calls[0].sites.get(id);
-        [witness] <- call.readers;
+        [witness] <- call.readers();
         Some(item) <- body.code.get(id);
         true <- linked(p, id, item) and witness.position == 0;
         [row, reader] <- item.inputs;
@@ -200,7 +200,7 @@ pub host(p: Package, program: Program): Option[Site] ->
         Some(target) <- call.decision.target;
         true <- target.module_id >= p.platform_start and call.arguments.is_empty();
         Some(item) <- body.code.get(id);
-        Some(binding) <- item.intrinsic;
+        Some(binding) <- item.intrinsic();
         true <- binding.operation == Primitive.ARG_COUNT and item.provider == Provider.INTEGER
     } else { _ -> None };
-    Some(Site(entry.address, id, item {op: Op.CONSTANT, intrinsic: None, constant: Some(IntValue(0))})).
+    Some(Site(entry.address, id, item {op: Op.CONSTANT, metadata: None, constant: Some(IntValue(0))})).

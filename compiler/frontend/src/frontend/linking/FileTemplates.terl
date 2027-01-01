@@ -1,0 +1,243 @@
+import frontend.analysis.Checks.{Analysis}.
+import frontend.analysis.Origin.{Origin}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
+import frontend.analysis.TemplateSlots.
+import frontend.analysis.Templates.{Property, Template}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.
+import frontend.parsing.{Cursor, HtmlBody, Parser}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Node, Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.{File, Path}.
+import std.time.Clock.
+
+/**
+ * Append the exact template bytes to the owning document. The two newline
+ * separators occupy the positions of the delimiters in an inline block.
+ * Parsed module offsets and the authored root boundary never move.
+ */
+module frontend.linking.FileTemplates.
+
+type Problem = {String, String, Diagnostic}.
+
+resolve(path: String, text: String, selector: Token): Option[String] ->
+    let name = text.utf8_slice(selector.start + 1, selector.stop - selector.start - 2);
+    when {
+        true <- name != "" and not name.starts_with("/");
+        Ok(owner) <- Path.from_string(path);
+        Some(folder) <- owner.parent();
+        Ok(child) <- folder.join(name)
+    } else { _ -> None };
+    Some(child.normalize().to_string()).
+
+local(path: String, text: String, start: Int, stop: Int, issue: Diagnostic): Problem ->
+    let width = stop - start;
+    let at = (issue.start - start).max(0).min(width);
+    let end = (issue.stop - start).max(at).min(width);
+    {path, text.utf8_slice(start, width), issue {start: at, stop: end}}.
+
+pub locate(path: String, doc: Document, templates: List[Template], issue: Diagnostic): Problem ->
+    case templates {
+        [] -> {path, doc.text, issue};
+        [item | more] -> case item.body {
+            Some(body) where item.origin == Origin.FILE ->
+                let node = doc.tree.nodes[body];
+                if {
+                    issue.start < node.start -> local(path, doc.text, 0, node.start, issue);
+                    issue.start >= node.stop -> locate(path, doc, more, issue);
+                    _ ->
+                        when { Some(file) <- resolve(path, doc.text, item.selector) } else { _ -> {path, doc.text, issue} };
+                        local(file, doc.text, node.start + 1, node.stop - 1, issue)
+                };
+            _ -> locate(path, doc, more, issue)
+        }
+    }.
+
+/**
+ * Preserve original anchors for defaults and types. Skip the path literal
+ * when copying the parameter subtrees into the callable's signature.
+ */
+parameters(source: List[Node], at: Int, end: Int, shift: Int, nodes: List[Node]): List[Node] ->
+    if {
+        at == end -> nodes;
+        _ ->
+            let node = source[at];
+            let _add = nodes.push(node {first: node.first + shift});
+            parameters(source, at + 1, end, shift, nodes)
+    }.
+
+declared(properties: List[Property], symbol: Int): Bool ->
+    case properties {
+        [] -> false;
+        [prop | more] -> prop.name.symbol == symbol or declared(more, symbol)
+    }.
+
+child_token(text: String, tokens: List[Token], previous: Tag): Option[Token] ->
+    case tokens {
+        [] -> None;
+        [key | _] where key.tag == Tag.NAME and previous != Tag.DOT and key.stop - key.start == 8
+            and Lexer.same_bytes(text, key.start, "children", 0, 8) -> Some(key);
+        [key | more] -> child_token(text, more, key.tag)
+    }.
+
+/**
+ * A referenced children slot is a real Html input. Its binding and type
+ * annotation use source tokens, including for forward component calls.
+ */
+children(p: Cursor, child: Option[Token]): Cursor ->
+    when { Some(key) <- child } else { p };
+    let first = p {current: key, stop: key.stop};
+    let binding = first.emit(Kind.BINDING, first, key);
+    let annotation = binding.emit(Kind.TEMPLATE_FORMAT, binding, p.current).emit(Kind.PARAM_TYPE, binding, p.current);
+    let param = annotation.emit(Kind.PARAM, first, key);
+    param {current: p.current, stop: p.stop}.
+
+struct Input {
+    path: String,
+    start: Int,
+    stop: Int,
+    cursor: Cursor,
+}.
+
+/**
+ * Capture each file once. Complete the component signatures before
+ * parsing any caller, including references to later declarations.
+ */
+capture(path: String, doc: Document, item: Template): Result[{Document, Template, Input}, Problem] ->
+    let selector = item.selector;
+    let start = doc.text.byte_size();
+    let limits = doc.tree.limits;
+    let decl = doc.tree.nodes[item.declaration];
+    let end = selector.stop - 1;
+    let from = extension(doc.text, end, selector.start + 1);
+    when {
+        Some(file) <- resolve(path, doc.text, selector);
+        true <- from > selector.start + 1 and from < end and not doc.text.utf8_slice(from, end - from).contains("/")
+    } else { _ -> Err({path, doc.text, doc.issue(decl.first + 1, DiagnosticCode.TEMPLATE_PATH)}) };
+    when { true <- start + 2 <= limits.bytes } else {
+        _ -> Err({path, doc.text, doc.issue(decl.first + 1, DiagnosticCode.LIMIT_BYTES)})
+    };
+    when { true <- doc.scan.count < limits.tokens } else {
+        _ -> Err({path, doc.text, doc.issue(decl.first + 1, DiagnosticCode.LIMIT_TOKENS)})
+    };
+    when { Ok(body) <- File.read_text_bounded(file, limits.bytes - start - 2) } else {
+        Err(_) -> Err({file, "", Diagnostic(DiagnosticCode.PACKAGE_READ, 0, 0)})
+    };
+    let text = doc.text + "\n" + body + "\n";
+    let format = if { file.ends_with(".html") -> Tag.HTML; _ -> Tag.NAME };
+    let token = Token(format, from, end, 0);
+    let before = Clock.monotonic_time_ns();
+    let scan = Lexer.file_body(text, start, limits {tokens: limits.tokens - doc.scan.count}, doc.scan.symbols, doc.tree.providers, doc.text.utf8_slice(from, end - from));
+    let scanned = Clock.monotonic_time_ns();
+    let input = Cursor.begin(scan {tokens: [token | scan.tokens]}, limits);
+    let child = if {
+        format == Tag.HTML -> case child_token(text, scan.tokens, Tag.END) {
+            Some(key) where not declared(item.properties, key.symbol) -> Some(key);
+            _ -> None
+        };
+        _ -> None
+    };
+    let names = doc.scan;
+    let lexical = names {symbols: scan.symbols, count: names.count + scan.count,
+        scanned: text.byte_size(), collisions: names.collisions + scan.collisions};
+    let tree = doc.tree;
+    let done = doc {text, tree: tree {providers: scan.primitives}, scan: lexical,
+        lex_ns: doc.lex_ns + scanned - before, index_ns: doc.index_ns + Clock.monotonic_time_ns() - scanned};
+    Ok({done, item {child}, Input(file, start, text.byte_size(), input)}).
+
+attach(path: String, doc: Document, item: Template, input: Input, tags: Map[String, Template], slots: Map[Int, TemplateSlot]):
+    Result[{Document, Template, List[Int], Map[Int, TemplateSlot]}, Problem] ->
+    let before = Clock.monotonic_time_ns();
+    let limits = doc.tree.limits;
+    let source = doc.tree.nodes;
+    let decl = source[item.declaration];
+    let first = source.length();
+    let exported = item.declaration + 1 < first and source[item.declaration + 1].kind == Kind.EXPORTED;
+    let head = decl.first + 2;
+    let format = input.cursor.current.tag;
+    when { true <- first + item.declaration - head + 1 <= limits.nodes } else {
+        _ -> Err({path, doc.text, doc.issue(decl.first + 1, DiagnosticCode.LIMIT_NODES)})
+    };
+    let nodes = doc.tree.nodes;
+    let _key = nodes.push(Node(Kind.BINDING, first, item.name.start, item.name.stop, item.name));
+    let copied = parameters(source, head, item.declaration, first + 1 - head, nodes);
+    let indexed = Clock.monotonic_time_ns();
+    let captured = input.cursor;
+    let cursor = captured {nodes: copied, providers: doc.tree.providers, dispatch: doc.tree.dispatch};
+    let {parsed, indexed_slots} = if {
+        format == Tag.HTML -> HtmlBody.parse(children(cursor, item.child), doc.text, tags, slots);
+        _ -> {Parser.template_body(cursor), slots}
+    };
+    when { [] <- parsed.errors.reverse() } else {
+        [issue | _] -> Err(local(input.path, doc.text, input.start + 1, input.stop - 1, issue))
+    };
+    when { Tag.END <- parsed.current.tag } else {
+        _ -> Err(local(input.path, doc.text, input.start + 1, input.stop - 1, Diagnostic(DiagnosticCode.TEMPLATE_BODY, input.start, input.start)))
+    };
+    when { true <- parsed.nodes.length() + (if { exported -> 3; _ -> 2 }) <= limits.nodes } else {
+        _ -> Err({path, doc.text, doc.issue(item.declaration, DiagnosticCode.LIMIT_NODES)})
+    };
+    let result = parsed.nodes;
+    let fn_id = result.length();
+    let raw = if { format == Tag.HTML -> fn_id - 2; _ -> fn_id - 1 };
+    let _fn = result.push(Node(Kind.FUNCTION, first, decl.start, parsed.stop, item.name));
+    let _template = result.push(Node(Kind.TEMPLATE_DECL, first, decl.start, parsed.stop, decl.anchor));
+    let _export = if {
+        exported ->
+            let outer = source[item.declaration + 1];
+            result.push(Node(Kind.EXPORTED, first, outer.start, parsed.stop, outer.anchor));
+        _ -> Unit
+    };
+    let redirects = doc.tree.redirects;
+    let _moved = redirects.put(item.declaration, fn_id);
+    let original = doc.tree;
+    let tree = original {nodes: result, redirects, checks: parsed.checks.concat(original.checks), providers: parsed.providers, dispatch: parsed.dispatch};
+    let done = doc {tree, index_ns: doc.index_ns + indexed - before, parse_ns: doc.parse_ns + Clock.monotonic_time_ns() - indexed};
+    Ok({done, item {body: Some(raw)}, parsed.checks, indexed_slots}).
+
+extension(text: String, end: Int, first: Int): Int ->
+    if { end == first or text.utf8_byte_at(end - 1) == 46 -> end; _ -> extension(text, end - 1, first) }.
+
+load(path: String, doc: Document, analysis: Analysis, pending: List[Template], ready: List[Template], inputs: List[Input], tags: Map[String, Template]): Result[{Document, Analysis}, Problem] ->
+    case pending {
+        [] -> Ok({doc, analysis {templates: ready}});
+        [item | more] where item.origin == Origin.INLINE ->
+            let _keep = ready.push(item);
+            load(path, doc, analysis, more, ready, inputs, tags);
+        [item | more] ->
+            when { [input | rest] <- inputs } else { _ -> Err({path, doc.text, doc.issue(item.declaration, DiagnosticCode.TEMPLATE_BODY)}) };
+            when { Ok({next, file, checks, indexed}) <- attach(path, doc, item, input, tags, analysis.slots) } else { Err(issue) };
+            let _add = ready.push(file);
+            let checked = analysis.expressions(next, checks);
+            when { [] <- checked.errors.reverse() } else {
+                [issue | _] -> Err(locate(path, next, ready, issue))
+            };
+            case TemplateSlots.index(next, [file], indexed) {
+                Err(issue) -> Err(locate(path, next, ready, issue));
+                Ok(slots) -> load(path, next, checked {slots}, more, ready, rest, tags)
+            }
+    }.
+
+prepare(path: String, doc: Document, analysis: Analysis, pending: List[Template], items: List[Template], inputs: List[Input]): Result[{Document, Analysis}, Problem] ->
+    case pending {
+        [] -> load(path, doc, analysis, items, [], inputs, HtmlBody.components(doc.text, items, Map[String, Template]()));
+        [item | more] where item.origin == Origin.INLINE ->
+            let _keep = items.push(item);
+            prepare(path, doc, analysis, more, items, inputs);
+        [item | more] ->
+            when { Ok({next, header, input}) <- capture(path, doc, item) } else { Err(issue) };
+            let _header = items.push(header);
+            let _file = inputs.push(input);
+            prepare(path, next, analysis, more, items, inputs)
+    }.
+
+pub expand(path: String, doc: Document, analysis: Analysis): Result[{Document, Analysis}, Problem] ->
+    if {
+        analysis.templates.is_empty() -> Ok({doc, analysis});
+        _ -> prepare(path, doc, analysis, analysis.templates, [], [])
+    }.

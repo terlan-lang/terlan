@@ -1,0 +1,88 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import std.vm.ExecutionLimits.{reply_bytes}.
+import std.vm.binary.Reader.
+import vm.image.{Codebook, Writer}.
+
+/**
+ * Only lexical, syntactic and single-document analysis failures are
+ * replies from the parser. A worker cannot supply a path or a rendered
+ * message. The supervisor checks offsets against its immutable read.
+ */
+module frontend.transfer.SourceFailure.
+
+codes(): Codebook[DiagnosticCode] ->
+    Codebook[DiagnosticCode]([
+        DiagnosticCode.ANNOTATION_KEY, DiagnosticCode.ANNOTATION_KEY_TARGET, DiagnosticCode.ANNOTATION_METADATA,
+        DiagnosticCode.ANNOTATION_REQUIRED, DiagnosticCode.ANNOTATION_RESERVED, DiagnosticCode.ANNOTATION_TARGET,
+        DiagnosticCode.ANNOTATION_TYPE, DiagnosticCode.ARGUMENT_LABEL, DiagnosticCode.ARM_ARROW,
+        DiagnosticCode.ARM_CLOSE, DiagnosticCode.ARM_OPEN, DiagnosticCode.ARM_SEPARATOR,
+        DiagnosticCode.BIND_CONTINUATION, DiagnosticCode.CONSTRUCTOR_CLOSE, DiagnosticCode.CONSTRUCTOR_OPEN,
+        DiagnosticCode.DECL_ARROW, DiagnosticCode.DECL_CLOSE, DiagnosticCode.DECL_EXPECTED,
+        DiagnosticCode.DECL_FIELD_TYPE, DiagnosticCode.DECL_MEMBERS_CLOSE, DiagnosticCode.DECL_MEMBER_END,
+        DiagnosticCode.DECL_NAME, DiagnosticCode.DECL_PARAMETERS, DiagnosticCode.DECL_PERIOD,
+        DiagnosticCode.EXPR_CLOSE, DiagnosticCode.EXPR_EXPECTED, DiagnosticCode.EXPR_INTERPOLATION,
+        DiagnosticCode.EXPR_TAIL_CLOSE, DiagnosticCode.GENERIC_BOUND, DiagnosticCode.GENERIC_CLOSE,
+        DiagnosticCode.GENERIC_EVIDENCE, DiagnosticCode.GENERIC_PARAMETER, DiagnosticCode.GENERIC_SLOT,
+        DiagnosticCode.IMPL_FOR, DiagnosticCode.IMPL_OPEN, DiagnosticCode.IMPORT_ALIAS,
+        DiagnosticCode.IMPORT_CLOSE, DiagnosticCode.LAYOUT_BRACKET, DiagnosticCode.LAYOUT_CLOSE,
+        DiagnosticCode.LAYOUT_COLON, DiagnosticCode.LAYOUT_DESCRIPTOR, DiagnosticCode.LAYOUT_DUPLICATE,
+        DiagnosticCode.LAYOUT_EMPTY, DiagnosticCode.LAYOUT_FIELD, DiagnosticCode.LAYOUT_OPEN,
+        DiagnosticCode.LAYOUT_ORDER, DiagnosticCode.LAYOUT_REPEAT_REST, DiagnosticCode.LAYOUT_REST,
+        DiagnosticCode.LAYOUT_WIDTH, DiagnosticCode.LET_CONTINUATION, DiagnosticCode.LET_EQUALS,
+        DiagnosticCode.LEX_INTERPOLATION, DiagnosticCode.LEX_NUMBER, DiagnosticCode.LEX_RAW_CLOSE,
+        DiagnosticCode.LEX_UNEXPECTED_CHARACTER, DiagnosticCode.LEX_UNTERMINATED_COMMENT, DiagnosticCode.LEX_UNTERMINATED_STRING,
+        DiagnosticCode.LIMIT_BYTES, DiagnosticCode.LIMIT_DEPTH, DiagnosticCode.LIMIT_ERRORS,
+        DiagnosticCode.LIMIT_NODES, DiagnosticCode.LIMIT_TOKENS, DiagnosticCode.META_CLOSE,
+        DiagnosticCode.META_DUPLICATE, DiagnosticCode.META_INTEGER, DiagnosticCode.META_KEY,
+        DiagnosticCode.META_LIST, DiagnosticCode.META_NAME, DiagnosticCode.META_OPEN,
+        DiagnosticCode.META_VALUE, DiagnosticCode.MODULE_DUPLICATE, DiagnosticCode.MODULE_MISSING,
+        DiagnosticCode.PARSE_NAME, DiagnosticCode.PARSE_NO_STREAM, DiagnosticCode.PATTERN_CLOSE,
+        DiagnosticCode.PATTERN_EXPECTED, DiagnosticCode.PATTERN_TAIL_CLOSE, DiagnosticCode.PATTERN_TUPLE,
+        DiagnosticCode.PRIVATE_FIELD, DiagnosticCode.SCHEMA_DUPLICATE, DiagnosticCode.SCHEMA_OPTION,
+        DiagnosticCode.SCHEMA_RESERVED, DiagnosticCode.SCHEMA_TARGET, DiagnosticCode.SCHEMA_TYPE,
+        DiagnosticCode.SCRIPT_BODY, DiagnosticCode.SCRIPT_END, DiagnosticCode.SCRIPT_MODULE,
+        DiagnosticCode.SHAPE_EQUALS, DiagnosticCode.SINGLETON_DECL, DiagnosticCode.SQL_EMPTY,
+        DiagnosticCode.SQL_PARAMETER, DiagnosticCode.SQL_TYPE, DiagnosticCode.STATIC_ARROW,
+        DiagnosticCode.STATIC_EQUALS, DiagnosticCode.STRUCT_OPEN, DiagnosticCode.TEMPLATE_BODY,
+        DiagnosticCode.TEMPLATE_CONTEXT, DiagnosticCode.TEMPLATE_DUPLICATE, DiagnosticCode.TEMPLATE_EMPTY, DiagnosticCode.TEMPLATE_OPEN,
+        DiagnosticCode.TEMPLATE_PATH, DiagnosticCode.TEMPLATE_PROPERTY, DiagnosticCode.TEMPLATE_VALUE,
+        DiagnosticCode.TEST_MARKERS, DiagnosticCode.TEST_PARAMETERS, DiagnosticCode.TEST_RETURN,
+        DiagnosticCode.TRAIT_OPEN, DiagnosticCode.TYPE_ARGUMENT, DiagnosticCode.TYPE_CLOSE,
+        DiagnosticCode.TYPE_EXISTENTIAL, DiagnosticCode.TYPE_EXPECTED, DiagnosticCode.TYPE_LITERAL,
+        DiagnosticCode.TYPE_VALUE, DiagnosticCode.TYPE_VALUES, DiagnosticCode.WHEN_BIND,
+        DiagnosticCode.WHEN_CLOSE, DiagnosticCode.WHEN_CONTINUATION, DiagnosticCode.WHEN_ELSE,
+        DiagnosticCode.WHEN_ELSE_OPEN, DiagnosticCode.WHEN_OPEN,
+        DiagnosticCode.SQL_RECEIVER, DiagnosticCode.SQL_POSITIONAL, DiagnosticCode.SQL_BOUNDARY,
+        DiagnosticCode.DECL_VARIADIC, DiagnosticCode.EXPR_PROJECTION
+    ]).
+
+pub encode(issue: Diagnostic, text: String): Bytes ->
+    let size = text.byte_size();
+    when {
+        None <- issue.counts;
+        None <- issue.constructor_argument;
+        None <- issue.constructor_parameter;
+        None <- issue.type_detail;
+        false <- issue.persistent_layout;
+        true <- size <= reply_bytes();
+        Some(head) <- codes().write(Writer(), issue.code)
+    } else { _ -> Bytes.from_utf8("") };
+    head.pair({issue.start, issue.stop}).text(text).finish().
+
+boundary(text: String, at: Int): Bool ->
+    at == text.byte_size() or (text.utf8_byte_at(at) & 192) != 128.
+
+pub decode(path: String, body: Reader, size: Int): Option[Failure] ->
+    when {
+        true <- size >= 0 and body.remaining() <= reply_bytes();
+        Some({code, first}) <- codes().read(body);
+        Some({{start, stop}, next}) <- first.pair();
+        true <- start >= 0 and start <= stop and stop <= size;
+        Some({text, end}) <- next.text();
+        true <- end.remaining() == 0 and text.byte_size() == size and boundary(text, start) and boundary(text, stop)
+    } else { _ -> None };
+    Some(Failure(path, text, Diagnostic(code, start, stop))).

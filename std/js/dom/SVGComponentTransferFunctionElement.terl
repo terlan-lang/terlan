@@ -21,74 +21,76 @@ module std.js.Dom.SVGComponentTransferFunctionElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement)
  */
-pub opaque type SVGComponentTransferFunctionElement.
+pub opaque type SVGComponentTransferFunctionElement {
+    impl {
+        /**
+         * The **`amplitude`** read-only property of the SVGComponentTransferFunctionElement interface reflects the amplitude attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/amplitude)
+         */
+        @compiler.intrinsic
+        pub amplitude(): SVGAnimatedNumber.
 
-/**
- * The **`amplitude`** read-only property of the SVGComponentTransferFunctionElement interface reflects the amplitude attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/amplitude)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) amplitude(): SVGAnimatedNumber.
+        /**
+         * The **`exponent`** read-only property of the SVGComponentTransferFunctionElement interface reflects the exponent attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/exponent)
+         */
+        @compiler.intrinsic
+        pub exponent(): SVGAnimatedNumber.
 
-/**
- * The **`exponent`** read-only property of the SVGComponentTransferFunctionElement interface reflects the exponent attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/exponent)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) exponent(): SVGAnimatedNumber.
+        /**
+         * The **`intercept`** read-only property of the SVGComponentTransferFunctionElement interface reflects the intercept attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/intercept)
+         */
+        @compiler.intrinsic
+        pub intercept(): SVGAnimatedNumber.
 
-/**
- * The **`intercept`** read-only property of the SVGComponentTransferFunctionElement interface reflects the intercept attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/intercept)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) intercept(): SVGAnimatedNumber.
+        /**
+         * The **`offset`** read-only property of the SVGComponentTransferFunctionElement interface reflects the offset attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/offset)
+         */
+        @compiler.intrinsic
+        pub offset(): SVGAnimatedNumber.
 
-/**
- * The **`offset`** read-only property of the SVGComponentTransferFunctionElement interface reflects the offset attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/offset)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) offset(): SVGAnimatedNumber.
+        /**
+         * The **`slope`** read-only property of the SVGComponentTransferFunctionElement interface reflects the slope attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/slope)
+         */
+        @compiler.intrinsic
+        pub slope(): SVGAnimatedNumber.
 
-/**
- * The **`slope`** read-only property of the SVGComponentTransferFunctionElement interface reflects the slope attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/slope)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) slope(): SVGAnimatedNumber.
+        /**
+         * The **`tableValues`** read-only property of the SVGComponentTransferFunctionElement interface reflects the tableValues attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/tableValues)
+         */
+        @compiler.intrinsic
+        pub table_values(): std.js.Dom.SVGAnimatedNumberList.
 
-/**
- * The **`tableValues`** read-only property of the SVGComponentTransferFunctionElement interface reflects the tableValues attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/tableValues)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) table_values(): std.js.Dom.SVGAnimatedNumberList.
+        /**
+         * The **`type`** read-only property of the SVGComponentTransferFunctionElement interface reflects the type attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/type)
+         */
+        @compiler.intrinsic
+        pub type_(): std.js.Dom.SVGAnimatedEnumeration.
 
-/**
- * The **`type`** read-only property of the SVGComponentTransferFunctionElement interface reflects the type attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGComponentTransferFunctionElement/type)
- */
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) type_(): std.js.Dom.SVGAnimatedEnumeration.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGComponentTransferFunctionElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

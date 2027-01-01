@@ -1,17 +1,24 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Initializers.{reads_private_field}.
 import frontend.linking.Modules.{Failure}.
-import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, local_fields, output, put, record_slot, synthetic}.
+import frontend.lowering.CallLowering.{evidence_arguments}.
+import frontend.lowering.Emission.{Build, Frame, available, emit, instruction, is_unit, local_fields, local_path, output, put, record_slot, storage_projection, synthetic}.
 import frontend.lowering.Expectations.{list_type, record_type}.
-import frontend.lowering.LiteralDecoder.{enumeration}.
+import frontend.lowering.LiteralDecoder.{constant}.
+import frontend.lowering.PayloadType.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, product, shape}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.typing.FieldDefault.
-import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType, declared_slot, element, project_field}.
+import frontend.typing.ValueTypes.{FixedArray, KnownWidth, ValueType, declared_slot, element, project_field, projected_type, visible_representation}.
+import std.collections.Set.{Set, ToSet}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Instruction.{Instruction, local_operand_width}.
 import vm.executable.Op.{Op}.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{AtomValue}.
 
 /**
  * Construct and project aggregates in evaluation order and preserve field writeback.
@@ -48,12 +55,27 @@ permutation(order: Map[Int, Int], width: Int, slot: Int, result: List[Int]): Lis
             permutation(order, width, slot + 1, result)
     }.
 
-record_inputs(frame: Frame, build: Build, ids: List[Int], order: Map[Int, Int], fields: List[Int]): Option[{List[Int], Map[Int, Int]}] ->
+/** Keep public reads available while preventing an imported copy or
+ * assignment from installing a value bound to another private owner. */
+replaceable(frame: Frame, item: ValueType, position: Int): Bool ->
+    when {
+        Some(owner) <- item.owner;
+        Some(layout) <- frame.context.layout(owner);
+        true <- position >= 0 and position < layout.ordered.length();
+        slot <- layout.ordered[position];
+        true <- slot.field.defaulted;
+        {origin, declaration} <- slot.origin;
+        true <- origin != frame.module_id
+    } else { _ -> true };
+    not reads_private_field(frame.package.sources[origin].doc, declaration, slot.field.annotation).
+
+record_inputs(frame: Frame, build: Build, ids: List[Int], order: Map[Int, Int], fields: List[Int], copy: Option[ValueType]): Option[{List[Int], Map[Int, Int]}] ->
     case ids {
         [] -> Some({fields, order});
         [pair | more] -> when {
             Some(slot) <- frame.expectations.slots.get(pair);
             false <- order.contains_key(slot);
+            true <- case copy { None -> true; Some(parent) -> replaceable(frame, parent, slot) };
             value <- frame.source.doc.field_value(pair);
             true <- accepts(frame.context, frame.expectations.required(value), output(build, value))
         } else {
@@ -61,19 +83,20 @@ record_inputs(frame: Frame, build: Build, ids: List[Int], order: Map[Int, Int], 
         };
         (order.put(slot, fields.length());
         fields.push(value);
-        record_inputs(frame, build, more, order, fields))
+        record_inputs(frame, build, more, order, fields, copy))
     }.
 
 record_width(frame: Frame, item: ValueType, form: Kind): Option[Int] ->
     if {
-        not item.labels.is_empty() and (form == Kind.TUPLE or form == Kind.RECORD_UPDATE) -> Some(item.labels.length());
+        form == Kind.RECORD_UPDATE -> frame.context.record_size(item, update = true);
+        not item.labels().is_empty() and form == Kind.TUPLE -> Some(item.labels().length());
         _ -> when {
             Some(target) <- item.owner;
             source <- frame.package.sources[target.module_id];
             definition <- source.doc.tree.nodes[target.declaration];
             kind <- definition.kind;
             // An imported tuple literal must respect opacity and explicit constructors.
-            true <- form == Kind.RECORD_UPDATE or form == Kind.APPLY or target.module_id == frame.module_id
+            true <- form == Kind.APPLY or target.module_id == frame.module_id
                 or ((form == Kind.RECORD or (form == Kind.TUPLE and definition.start == definition.anchor.start))
                     and frame.context.can_construct_fields(target));
             true <- (form != Kind.TUPLE and kind == Kind.STRUCTURE)
@@ -95,37 +118,39 @@ struct AliasRead {
     expected: ValueType,
     slot: Int,
     node: Node,
-}.
 
-(read: AliasRead) fields(build: Build, members: List[Int], inputs: List[Int], layout: List[Int]): Option[{Build, List[Int], List[Int]}] ->
-    case members {
-        [] -> Some({build, inputs, layout});
-        [id | more] -> when {
-            Some(target) <- read.expected.owner;
-            context <- read.frame.context;
-            doc <- context.sources[target.module_id].doc;
-            label <- doc.tree.nodes[doc.tree.nodes[id].first - 1];
-            Kind.BINDING <- label.kind;
-            Some({index, actual}) <- project_field(context, read.source, doc.text, label.anchor, false);
-            Some({position, required}) <- project_field(context, read.expected, doc.text, label.anchor, false);
-            true <- position == inputs.length();
-            part <- shape(context, actual);
-            true <- accepts(context, shape(context, required), part)
-        } else { _ -> None };
-        let field = instruction(read.frame, read.node, Op.FIELD_READ, part, [read.slot, index], None, None, [], [], [], None);
-        let entry = synthetic(read.frame, build);
-        let next = record_slot(build, entry, field, part, build.lambdas, build.dependencies);
-        let _field = inputs.push(entry);
-        let _position = layout.push(position);
-        read.fields(next, more, inputs, layout)
-    }.
+    impl {
+        fields(build: Build, members: List[Int], inputs: List[Int], layout: List[Int]): Option[{Build, List[Int], List[Int]}] ->
+            case members {
+                [] -> Some({build, inputs, layout});
+                [id | more] -> when {
+                    Some(target) <- expected.owner;
+                    context <- frame.context;
+                    doc <- context.sources[target.module_id].doc;
+                    label <- doc.tree.nodes[doc.tree.nodes[id].first - 1];
+                    Kind.BINDING <- label.kind;
+                    Some({index, actual}) <- project_field(context, source, doc.text, label.anchor, false);
+                    Some({position, required}) <- project_field(context, expected, doc.text, label.anchor, false);
+                    true <- position == inputs.length();
+                    part <- shape(context, actual);
+                    true <- accepts(context, shape(context, required), part)
+                } else { _ -> None };
+                let field = instruction(frame, node, Op.FIELD_READ, part, [slot, index], None, None, [], [], [], None);
+                let entry = synthetic(frame, build);
+                let next = record_slot(build, entry, field, part, build.lambdas, build.dependencies);
+                let _field = inputs.push(entry);
+                let _position = layout.push(position);
+                fields(next, more, inputs, layout)
+            }.
+    }
+}.
 
 pub alias_read(frame: Frame, build: Build, id: Int, slot: Int, source: ValueType, required: Shape): Option[Build] ->
     when {
         Some(expected) <- required.applied;
         Some(target) <- expected.owner;
         Some(width) <- record_width(frame, expected, Kind.TUPLE);
-        true <- width == source.labels.length() and complete(frame.context, required, 0);
+        true <- width == source.labels().length() and complete(frame.context, required, 0);
         origin <- frame.context.sources[target.module_id];
         definition <- origin.doc.tree.nodes[target.declaration];
         true <- definition.start == definition.anchor.start;
@@ -139,15 +164,16 @@ pub alias_read(frame: Frame, build: Build, id: Int, slot: Int, source: ValueType
 pub record(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     let doc = frame.source.doc;
     let node = doc.tree.nodes[id];
-    let pairs = case doc.children(id) {
-        [_ | more] where node.kind != Kind.TUPLE -> more;
-        ids -> ids
+    let {base, pairs} = case doc.children(id) {
+        [source | more] where node.kind == Kind.RECORD_UPDATE -> {Some(source), more};
+        [_ | more] where node.kind != Kind.TUPLE -> {None, more};
+        ids -> {None, ids}
     };
     let defaults = case frame.expectations.table.sites.get(id) {
-        Some(call) -> call.defaults;
+        Some(call) -> call.defaults();
         None -> []
     };
-    assemble_record(frame, build, id, pairs, defaults).
+    assemble_record(frame, build, id, pairs, defaults, base).
 
 /**
  * A stored argument is both a sequence step and a local binding. Store
@@ -157,79 +183,130 @@ struct Construction {
     build: Build,
     order: Map[Int, Int],
     stores: List[Int],
+
+    impl {
+        supplied(frame: Frame, node: Node, values: List[Int]): Construction ->
+            case values {
+                [] -> Construction {build, order, stores};
+                [id | more] -> save(frame, node, id).supplied(frame, node, more)
+            }.
+
+        save(frame: Frame, node: Node, value: Int): Construction ->
+            let id = synthetic(frame, build);
+            let kind = output(build, value);
+            let item = instruction(frame, node, Op.STORE, kind, [value], None, None, [], [], [], None);
+            let next = record_slot(build, id, item, kind, build.lambdas, build.dependencies);
+            let local_stores = stores;
+            let _saved = local_stores.push(id);
+            Construction {build: next, order: order, stores: local_stores}.
+
+        /**
+         * Only preceding fields from the same declaration are parameters of the
+         * default function. An included parent's field indices are local to it.
+         * A masked call reads the stored values directly. Wider calls need
+         * individual reads because the VM bounds the width of the mask.
+         */
+        earlier(frame: Frame, node: Node, field: FieldDefault, direct: Bool, args: List[Int]): Option[{Build, List[Int]}] ->
+            let slot = field.slot;
+            let ordinal = args.length();
+            if {
+                ordinal == slot.field.position -> Some({build, args});
+                _ -> when {
+                    position <- if {
+                        field.positions.is_empty() -> slot.position - slot.field.position + ordinal;
+                        _ -> field.positions[ordinal]
+                    };
+                    Some(index) <- order.get(position);
+                    true <- index < stores.length()
+                } else {
+                    _ -> None
+                };
+                let source = stores[index];
+                if {
+                    direct ->
+                        let _stored = args.push(source);
+                        earlier(frame, node, field, direct, args);
+                    _ ->
+                        let kind = output(build, source);
+                        let id = synthetic(frame, build);
+                        let local = instruction(frame, node, Op.LOCAL, kind, [source], None, None, [], [], [], None);
+                        let next = record_slot(build, id, local, kind, build.lambdas, build.dependencies);
+                        let _read = args.push(id);
+                        (Construction {order, stores, build: next}).earlier(frame, node, field, direct, args)
+                }
+            }.
+
+        initialize(frame: Frame, id: Int, item: ValueType, remaining: List[FieldDefault],
+            closure: Option[{Shape, List[Int]}]): Result[Build, Failure] ->
+            let node = frame.source.doc.tree.nodes[id];
+            let slots = order;
+            case remaining {
+                [] ->
+                    let result = shape(frame.context, item);
+                    let record = synthetic(frame, build);
+                    let fields = permutation(slots, stores.length(), 0, []);
+                    let inputs = ordered_stores(stores, fields, []);
+                    let pack = instruction(frame, node, Op.LOCAL_RECORD, result, inputs, None, result.address(), [], [], [], None);
+                    let next = record_slot(build, record, pack, result, build.lambdas, build.dependencies);
+                    let steps = stores;
+                    let _result = steps.push(record);
+                    case closure {
+                        None -> Ok(put(frame, next, id, Op.SEQUENCE, result, steps, None, None));
+                        Some({kind, params}) ->
+                            let entry = synthetic(frame, next);
+                            let body = instruction(frame, node, Op.SEQUENCE, result, steps, None, None, [], [], [], None);
+                            let ready = record_slot(next, entry, body, result, next.lambdas, next.dependencies);
+                            Ok(emit(frame, ready, id, Op.CLOSURE, kind, [entry | params], None, None, [], [], [], None))
+                    };
+                [field | more] -> when {
+                    slot <- field.slot;
+                    target <- field.target;
+                    false <- slots.contains_key(slot.position);
+                    Some({_, actual}) <- declared_slot(frame.context, item, slot, slot.path);
+                    kind <- shape(frame.context, actual);
+                    true <- complete(frame.context, kind, 0);
+                    width <- slot.field.position;
+                    direct <- width > 0 and width <= local_operand_width() and field.readers.is_empty() and field.witnesses.is_empty();
+                    Some({supplied, args}) <- earlier(frame, node, field, direct, [])
+                } else {
+                    _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+                };
+                let size = frame.source.doc.tree.nodes.length();
+                when { Ok({prepared, inputs}) <- if {
+                    field.readers.is_empty() and field.witnesses.is_empty() -> Ok({supplied, args});
+                    _ -> evidence_arguments(frame, supplied, id, available(supplied, id + size, size), args, field.readers, field.witnesses)
+                } } else { Err(issue) };
+                let value = synthetic(frame, prepared);
+                let address = Some({target.module_id, target.function});
+                let call = if {
+                    direct -> instruction(frame, node, Op.LOCAL_CALL, kind, args, None, address, [], [], [(1 << width) - 1], None);
+                    _ -> instruction(frame, node, Op.CALL, kind, inputs, None, address, [], [], [], None)
+                };
+                let next = record_slot(prepared, value, call, kind, prepared.lambdas, [target | prepared.dependencies]);
+                let _slot = slots.put(slot.position, stores.length());
+                let updated = Construction {build: next, order: slots, stores: stores};
+                updated.save(frame, node, value).initialize(frame, id, item, more, closure)
+            }.
+    }
 }.
 
-(state: Construction) save(frame: Frame, node: Node, value: Int): Construction ->
-    let id = synthetic(frame, state.build);
-    let kind = output(state.build, value);
-    let item = instruction(frame, node, Op.STORE, kind, [value], None, None, [], [], [], None);
-    let next = record_slot(state.build, id, item, kind, state.build.lambdas, state.build.dependencies);
-    let stores = state.stores;
-    let _saved = stores.push(id);
-    Construction {build: next, order: state.order, stores: stores}.
-
-(state: Construction) supplied(frame: Frame, node: Node, values: List[Int]): Construction ->
-    case values {
-        [] -> state;
-        [id | more] -> state.save(frame, node, id).supplied(frame, node, more)
-    }.
-
-/**
- * Only preceding fields from the same declaration are parameters of the
- * default function. An included parent's field indices are local to it.
- */
-(state: Construction) earlier(frame: Frame, node: Node, position: Int, stop: Int, args: List[Int]): Option[{Build, List[Int]}] ->
+callback_order(index: Int, width: Int, omitted: Set[Int], order: Map[Int, Int]): Map[Int, Int] ->
     if {
-        position == stop -> Some({state.build, args});
-        _ -> when {
-            Some(index) <- state.order.get(position);
-            true <- index < state.stores.length()
-        } else {
-            _ -> None
-        };
-        let source = state.stores[index];
-        let kind = output(state.build, source);
-        let id = synthetic(frame, state.build);
-        let local = instruction(frame, node, Op.LOCAL, kind, [source], None, None, [], [], [], None);
-        let next = record_slot(state.build, id, local, kind, state.build.lambdas, state.build.dependencies);
-        let _read = args.push(id);
-        let updated = Construction {build: next, order: state.order, stores: state.stores};
-        updated.earlier(frame, node, position + 1, stop, args)
+        index >= width -> order;
+        omitted.contains(index) -> callback_order(index + 1, width, omitted, order);
+        _ -> (order.put(index, order.size()); callback_order(index + 1, width, omitted, order))
     }.
 
-(state: Construction) initialize(frame: Frame, id: Int, item: ValueType, remaining: List[FieldDefault]): Result[Build, Failure] ->
-    let node = frame.source.doc.tree.nodes[id];
-    let order = state.order;
-    case remaining {
-        [] ->
-            let result = shape(frame.context, item);
-            let record = synthetic(frame, state.build);
-            let fields = permutation(order, state.stores.length(), 0, []);
-            let inputs = ordered_stores(state.stores, fields, []);
-            let pack = instruction(frame, node, Op.LOCAL_RECORD, result, inputs, None, result.address(), [], [], [], None);
-            let next = record_slot(state.build, record, pack, result, state.build.lambdas, state.build.dependencies);
-            let steps = state.stores;
-            let _result = steps.push(record);
-            Ok(put(frame, next, id, Op.SEQUENCE, result, steps, None, None));
-        [field | more] -> when {
-            slot <- field.slot;
-            target <- field.target;
-            false <- order.contains_key(slot.position);
-            Some({_, actual}) <- declared_slot(frame.context, item, slot, slot.path);
-            kind <- shape(frame.context, actual);
-            true <- complete(frame.context, kind, 0);
-            Some({build, args}) <- state.earlier(frame, node, slot.position - slot.field.position, slot.position, [])
-        } else {
-            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
-        };
-        let value = synthetic(frame, build);
-        let address = Some({target.module_id, target.function});
-        let call = instruction(frame, node, Op.CALL, kind, args, None, address, [], [], [], None);
-        let next = record_slot(build, value, call, kind, build.lambdas, [target | build.dependencies]);
-        let _slot = order.put(slot.position, state.stores.length());
-        let updated = Construction {build: next, order: order, stores: state.stores};
-        updated.save(frame, node, value).initialize(frame, id, item, more)
-    }.
+/** Store callback arguments in required-field order. The same initializer
+ * sequence as a direct call executes inside the closure on each invocation. */
+pub layout_closure(frame: Frame, build: Build, id: Int, kind: Shape, params: List[Int], item: ValueType,
+    defaults: List[FieldDefault]): Result[Build, Failure] ->
+    let missing = [field.slot.position | field <- defaults];
+    let order = callback_order(0, params.length() + defaults.length(), missing.to_set(), Map[Int, Int]());
+    when { true <- order.size() == params.length() } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let state = Construction {build, order, stores: []};
+    let supplied = state.supplied(frame, frame.source.doc.tree.nodes[id], params);
+    supplied.initialize(frame, id, item, defaults, Some({kind, params})).
 
 ordered_stores(stores: List[Int], positions: List[Int], result: List[Int]): List[Int] ->
     case positions {
@@ -237,14 +314,48 @@ ordered_stores(stores: List[Int], positions: List[Int], result: List[Int]): List
         [position | more] -> (result.push(stores[position]); ordered_stores(stores, more, result))
     }.
 
-pub assemble_record(frame: Frame, build: Build, id: Int, pairs: List[Int], defaults: List[FieldDefault]): Result[Build, Failure] ->
+/**
+ * A complete literal can be the unchanged snapshot of a lexical record.
+ * Check the nominal owner and every slot in declaration order. Consuming
+ * only direct reads keeps computed fields, mixed roots and nested paths
+ * on the ordinary construction path. Keep the original code on failure.
+ */
+snapshot(frame: Frame, build: Build, id: Int, result: Shape, fields: List[Int], layout: List[Int]): Option[Build] ->
+    when {
+        [first | _] <- layout;
+        field <- fields[first];
+        true <- field > 0 and field < frame.source.doc.tree.nodes.length();
+        Some(read) <- build.code.get(field);
+        Op.FIELD_READ <- read.op;
+        [root, 0] <- read.inputs;
+        Some(owner) <- result.address();
+        source <- output(build, field - 1);
+        true <- source.address() == Some(owner) and accepts(frame.context, result, source);
+        Some(code) <- snapshot_fields(frame, build.code, fields, layout, root, 0)
+    } else { _ -> None };
+    Some(put(frame, build {code}, id, Op.LOCAL, result, [root], None, None)).
+
+snapshot_fields(frame: Frame, code: Map[Int, Instruction], fields: List[Int], layout: List[Int],
+    root: Int, slot: Int): Option[Map[Int, Instruction]] ->
+    case layout {
+        [] -> Some(code);
+        [position | more] ->
+            when {
+                Some({rest, [local, index]}) <- local_path(frame, code, fields[position]);
+                true <- local == root and index == slot
+            } else { _ -> None };
+            snapshot_fields(frame, rest, fields, more, root, slot + 1)
+    }.
+
+pub assemble_record(frame: Frame, build: Build, id: Int, pairs: List[Int], defaults: List[FieldDefault],
+    base: Option[Int] = None): Result[Build, Failure] ->
     let node = frame.source.doc.tree.nodes[id];
     let copy = node.kind == Kind.RECORD_UPDATE;
     when {
         Some(item) <- record_type(frame.context, frame.package.calls[frame.module_id], id, frame.expectations.required(id));
         Some(width) <- record_width(frame, item, node.kind);
         true <- (copy and not pairs.is_empty()) or (not copy and pairs.length() + defaults.length() == width);
-        Some({fields, order}) <- record_inputs(frame, build, pairs, Map[Int, Int](), [])
+        Some({fields, order}) <- record_inputs(frame, build, pairs, Map[Int, Int](), [], if { copy -> Some(item); _ -> None })
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
     };
@@ -254,18 +365,21 @@ pub assemble_record(frame: Frame, build: Build, id: Int, pairs: List[Int], defau
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         not defaults.is_empty() ->
             let state = Construction {build: build, order: order, stores: []};
-            state.supplied(frame, node, fields).initialize(frame, id, item, defaults);
-        copy and not accepts(frame.context, kind, output(build, node.first)) ->
-            Err(frame.source.failure(node.first, DiagnosticCode.LOWER_BINDING));
-        copy -> Ok(emit(frame, build, id, Op.RECORD_COPY, kind, [node.first | fields], None, None, [], [], permutation(order, width, 0, []), None));
+            state.supplied(frame, node, fields).initialize(frame, id, item, defaults, None);
+        copy -> when {
+            Some(source) <- base;
+            true <- accepts(frame.context, kind, output(build, source))
+        } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING)) };
+        Ok(emit(frame, build, id, Op.RECORD_COPY, kind, [source | fields], None, None, [], [], permutation(order, width, 0, []), None));
         _ ->
             let layout = permutation(order, width, 0, []);
+            when { None <- snapshot(frame, build, id, kind, fields, layout) } else { Some(loaded) -> Ok(loaded) };
             case local_fields(frame, build.code, fields, layout, []) {
             Some({code, slots}) where not slots.is_empty() ->
                 let next = build {code};
                 Ok(put(frame, next, id, Op.LOCAL_RECORD, kind, slots, None, None));
             _ ->
-                let op = if { item.labels.is_empty() -> Op.RECORD; _ -> Op.STRUCTURAL };
+                let op = if { item.labels().is_empty() -> Op.RECORD; _ -> Op.STRUCTURAL };
                 Ok(emit(frame, build, id, op, kind, fields, None, None, [], [], layout, None))
         }
     }.
@@ -273,28 +387,45 @@ pub assemble_record(frame: Frame, build: Build, id: Int, pairs: List[Int], defau
 /**
  * Only lexical roots can be rebound. Each projection has already checked
  * the field's owner, privacy and substitutions. Reject projections of
- * variants and temporary values even when their layout happens to match.
+ * unions and temporary values even when their layout happens to match.
  */
-write_path(frame: Frame, build: Build, id: Int, slots: List[Int]): Option[{Int, List[Int]}] ->
-    when { Some(item) <- build.code.get(id) } else { _ -> None };
+pub write_path(frame: Frame, build: Build, id: Int, slots: List[Int]): Option[{Int, List[Int]}] ->
+    destination(frame, build, id, id, slots).
+
+/**
+ * The implicit payload projection shares a source node with its parent.
+ * Its moved instruction has a synthetic slot, which is not an arena ID.
+ */
+destination(frame: Frame, build: Build, slot_id: Int, source: Int, slots: List[Int]): Option[{Int, List[Int]}] ->
+    when { Some(item) <- build.code.get(slot_id) } else { _ -> None };
     case item.inputs {
         [slot] where item.op == Op.LOCAL and not slots.is_empty() -> Some({slot, slots});
-        [slot, position] where item.op == Op.FIELD_READ -> when {
-            Some(parent) <- output(build, id - 1).applied;
-            Some(_) <- record_width(frame, parent, Kind.RECORD_UPDATE)
-        } else {
-            _ -> None
-        };
-        Some({slot, [position | slots]});
+        [slot | path] where item.op == Op.FIELD_READ ->
+            if {
+                writable_parents(frame, build, source - 1, path.reverse()) -> Some({slot, path.concat(slots)});
+                _ -> None
+            };
         [base, position] where item.op == Op.PROJECT -> when {
             Some(parent) <- output(build, base).applied;
-            Some(_) <- record_width(frame, parent, Kind.RECORD_UPDATE)
+            true <- replaceable(frame, parent, position);
+            hidden <- storage_projection(source, item) and visible_representation(frame.context, parent) != None;
+            true <- hidden or record_width(frame, parent, Kind.RECORD_UPDATE) != None
         } else {
             _ -> None
         };
-        write_path(frame, build, base, [position | slots]);
+        destination(frame, build, base, if { hidden -> source; _ -> base }, [position | slots]);
         _ -> None
     }.
+
+/** A fused read still retains the checked shape of every enclosing value. */
+writable_parents(frame: Frame, build: Build, id: Int, positions: List[Int]): Bool ->
+    when {
+        [position | more] <- positions;
+        Some(parent) <- output(build, id).applied;
+        true <- replaceable(frame, parent, position);
+        Some(_) <- record_width(frame, parent, Kind.RECORD_UPDATE)
+    } else { _ -> false };
+    more.is_empty() or writable_parents(frame, build, id - 1, more).
 
 pub write_field(frame: Frame, build: Build, id: Int, field: Int, rhs: Int): Result[Build, Failure] ->
     when {
@@ -311,30 +442,35 @@ pub write_field(frame: Frame, build: Build, id: Int, field: Int, rhs: Int): Resu
     }.
 
 /**
- * Only the adjacent lexical reference belongs exclusively to this read.
- * Keep its checked shape for assignment validation. Calls, representation
- * conversions and all other computed receivers must execute exactly once.
+ * A lexical reference followed by adjacent selectors has a single reader.
+ * Keep each checked shape for assignment validation. Computed receivers
+ * still execute once before their first projection.
  */
 projection(frame: Frame, build: Build, id: Int, result: Shape, position: Int): Build ->
     let base = id - 1;
     when {
-        Kind.REF <- frame.source.doc.tree.nodes[base].kind;
-        Some(load) <- build.code.get(base);
-        Op.LOCAL <- load.op;
-        [slot] <- load.inputs
+        Some({code, path}) <- local_path(frame, build.code, base);
+        true <- path.length() <= local_operand_width()
     } else {
         _ -> put(frame, build, id, Op.PROJECT, result, [base, position], None, None)
     };
-    let {_, code} = build.code.take(base);
-    let next = build {code};
-    put(frame, next, id, Op.FIELD_READ, result, [slot, position], None, None).
+    let _append = path.push(position);
+    put(frame, build {code}, id, Op.FIELD_READ, result, path, None, None).
 
 pub select(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     let table = frame.package.calls[frame.module_id];
     case table.values.get(id) {
         Some(item) -> case table.projections.get(id) {
             Some(position) ->
-                let result = shape(frame.context, item);
+                let inferred = shape(frame.context, item);
+                let result = case output(build, id - 1).applied {
+                    Some(row) where position >= 0 and not complete(frame.context, inferred, 0) ->
+                        case projected_type(row, frame.context, position) {
+                            Some(value) -> shape(frame.context, value);
+                            None -> inferred
+                        };
+                    _ -> inferred
+                };
                 if {
                     not result.known() or not output(build, id - 1).known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
                     position < 0 ->
@@ -345,13 +481,14 @@ pub select(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
                         Ok(put(frame, next, id, Op.INVOKE, result, [slot, id - 1], None, None));
                     _ -> Ok(projection(frame, build, id, result, position))
                 };
-            None -> when {
-                Some(target) <- item.owner;
-                Some(value) <- enumeration(frame.package.sources[item.module_id].doc, item.module_id, target.declaration, item.node)
-            } else {
-                _ -> Ok(build)
-            };
-            Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(value), None))
+            None -> case constant(frame.context, item) {
+                Some(AtomValue(_)) where frame.expectations.required(id).primitive == Provider.TYPE -> when {
+                    Some(next) <- PayloadType.describe(frame, build, id, id, shape(frame.context, item))
+                } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+                Ok(next);
+                Some(value) -> Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(value), None));
+                None -> Ok(build)
+            }
         };
         None -> Ok(build)
     }.
@@ -379,7 +516,7 @@ pub aggregate(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             Ok(put(frame, build, id, Op.TUPLE, product(components(build, inputs, [])), inputs, None, None));
         doc.tree.nodes[id].kind == Kind.ARRAY -> when {
             Some(item) <- frame.expectations.fixed_array(id);
-            Some(FixedArray(KnownWidth(length), part)) <- item.fixed;
+            Some(FixedArray(KnownWidth(length), part)) <- item.fixed();
             true <- inputs.length() == length and complete(frame.context, shape(frame.context, part), 0);
             true <- homogeneous(frame, build, shape(frame.context, part), inputs)
         } else {
@@ -397,23 +534,11 @@ pub aggregate(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
  * layout. An explicit type argument takes precedence over context.
  */
 pub list_layout(frame: Frame, build: Build, id: Int, inputs: List[Int], explicit: Option[ValueType]): Result[Shape, Failure] ->
-    let table = frame.package.calls[frame.module_id];
-    let inferred = case explicit {
-        Some(_) -> explicit;
-        None -> list_type(frame.context, table, id, frame.expectations.required(id))
-    };
     when {
-        Some(candidate) <- inferred;
-        Some(item) <- if {
-            explicit == None and inputs.is_empty() and frame.expectations.observed.contains(id) ->
-                frame.expectations.empty_type(frame.context, id, candidate);
-            _ -> inferred
-        };
-        Some(part) <- element(frame.context, item)
+        Some({item, required}) <- frame.expectations.list_element(frame.context, id, inputs.is_empty(), explicit)
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
     };
-    let required = shape(frame.context, part);
     if {
         not required.known() or not homogeneous(frame, build, required, inputs) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));

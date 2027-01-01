@@ -1,0 +1,78 @@
+import std.core.Result.Err.
+import std.core.Unit.
+import std.vm.Process.PeerDown.
+import std.vm.{Message, Process}.
+
+/** Admission counts reserved messages, and only on the matching channel. */
+module actors.Pressure.
+
+local(): Bool ->
+    let target = Process.current[Int]();
+    let other = Process.current[Bool]();
+    let one = Message.wrap[Int](1);
+    let two = Message.wrap[Int](2);
+    when {
+        false <- target.try_send(one, 0);
+        false <- target.try_send(one, -1);
+        true <- target.try_send(one, 1);
+        true <- other.try_send(Message.wrap[Bool](true), 1);
+        false <- target.try_send(two, 1);
+        true <- target.try_send(two, 2);
+        false <- target.try_send(one, 2);
+        selected <- Process.receive_where[Int]((n: Int) ->
+            n == 2 and not target.try_send(one, 2));
+        true <- selected.unwrap() == 2;
+        true <- target.try_send(two, 2)
+    } else { _ -> false };
+    Process.receive[Int]().unwrap() == 1 and Process.receive[Int]().unwrap() == 2
+        and Process.receive[Bool]().unwrap().
+
+pub spawn_9235(): Unit ->
+    let {target, reply} = Process.receive[{Process[Int], Process[Bool]}]().unwrap();
+    let denied = not target.set_capacity(3);
+    _ <- target.send(Message.wrap[Int](3));
+    let full = not target.try_send(Message.wrap[Int](4), 9);
+    reply.send(Message.wrap[Bool](denied and full)).
+
+owner(): Bool ->
+    let target = Process.current[Int]();
+    let one = Message.wrap[Int](1);
+    let two = Message.wrap[Int](2);
+    when {
+        true <- target.set_capacity(2);
+        _ <- target.send(one);
+        true <- target.try_send(two, 9);
+        false <- target.set_capacity(1);
+        child <- Process.entry[{Process[Int], Process[Bool]}](9235).spawn();
+        _ <- child.send(Message.wrap[{Process[Int], Process[Bool]}]({target, Process.current[Bool]()}));
+        true <- Process.receive[Bool]().unwrap();
+        selected <- Process.receive_where[Int]((n: Int) ->
+            n == 2 and not target.try_send(one, 9));
+        true <- selected.unwrap() == 2;
+        true <- target.try_send(two, 9);
+        true <- Process.receive[Int]().unwrap() == 1;
+        true <- Process.receive[Int]().unwrap() == 2;
+        true <- target.set_capacity(0);
+        false <- target.set_capacity(-1);
+        _ <- target.send(two);
+        false <- target.try_send(two, 9);
+        true <- target.set_capacity(1);
+        true <- target.try_send(one, 9)
+    } else { _ -> false };
+    Process.receive[Int]().unwrap() == 1.
+
+pub spawn_9234(): Unit ->
+    _ <- Process.receive[Int]();
+    Unit.
+
+pub main(): Bool ->
+    when {
+        true <- local();
+        true <- owner();
+        peer <- Process.entry[Int](9234).spawn();
+        watch <- peer.monitor();
+        false <- peer.set_capacity(0);
+        true <- peer.try_send(Message.wrap[Int](1), 1);
+        Err(PeerDown) <- watch.receive_reply[Int](10, (_n: Int) -> true)
+    } else { _ -> false };
+    not peer.try_send(Message.wrap[Int](2), 1).

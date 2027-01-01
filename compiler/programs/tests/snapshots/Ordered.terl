@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Map, Set}.
@@ -12,12 +13,12 @@ pub main(): Bool ->
     let _insert = table.put("a", 4);
     let seen = [3, 5, 3].to_set();
     when {
-        Some({value: {"a", 3}, next: rest}) <- entries.next();
-        Some({value: {"b", 2}, next: last}) <- rest.next();
-        Some({value: {"b", 2}, next: more}) <- table.iterator().next();
-        Some({value: {"a", 4}, next: done}) <- more.next();
-        Some({value: 3, next: tail}) <- seen.iterator().next();
-        Some({value: 5, next: end}) <- tail.next()
+        Some(Step({"a", 3}, rest)) <- entries.next();
+        Some(Step({"b", 2}, last)) <- rest.next();
+        Some(Step({"b", 2}, more)) <- table.iterator().next();
+        Some(Step({"a", 4}, done)) <- more.next();
+        Some(Step(3, tail)) <- seen.iterator().next();
+        Some(Step(5, end)) <- tail.next()
     } else {
         _ -> false
     };

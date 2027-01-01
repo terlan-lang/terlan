@@ -1,0 +1,33 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.http.{Request, Response, Router, Testing}.
+import std.io.File.
+
+/**
+ * Declare the public routes and check them against the built site before
+ * opening a listener. Run the check with the site root as the working directory.
+ */
+module web.Site.
+
+pub router(): Router ->
+    Router()
+        .get("/", (_: Request) -> Response.html_file("index.html"))
+        .get("/assets/site.js", (_: Request) -> Response.javascript_file("assets/site.js"))
+        .get("/assets/site.css", (_: Request) -> Response.css_file("assets/site.css"))
+        .get("/assets/hello.txt", (_: Request) -> Response.text_file("assets/hello.txt")).
+
+pub main(): Bool ->
+    let site = router();
+    when {
+        Ok(page) <- File.read_text("index.html");
+        Ok(script) <- File.read_text("assets/site.js");
+        Ok(styles) <- File.read_text("assets/site.css");
+        Ok(asset) <- File.read_text("assets/hello.txt")
+    } else { _ -> false };
+    page.contains("/assets/site.js?v=") and page.contains("/assets/site.css?v=")
+        and script != "" and styles != "" and asset == "hello asset\n"
+        and Testing.dispatch(site, Request()) == Some(Response.html_file("index.html"))
+        and Testing.dispatch(site, Request(path = "/assets/site.js")) == Some(Response.javascript_file("assets/site.js"))
+        and Testing.dispatch(site, Request(path = "/assets/site.css")) == Some(Response.css_file("assets/site.css"))
+        and Testing.dispatch(site, Request(path = "/assets/hello.txt")) == Some(Response.text_file("assets/hello.txt"))
+        and Testing.dispatch(site, Request(path = "/Page.terl")) == None.

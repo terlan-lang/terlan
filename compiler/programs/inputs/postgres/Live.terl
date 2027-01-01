@@ -1,0 +1,89 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, Unit}.
+import std.data.Json.
+import std.db.Postgres.{Config, Connection, Pool, connect}.
+import std.system.Environment.
+import std.vm.Bytes.
+
+/**
+ * Run only against the disposable cluster created by compiler/postgres-test.sh.
+ */
+module postgresprobe.Live.
+
+const Cancel = "cancel".
+const Expired = "postgres.expired".
+const InvalidInput = "postgres.parameters.bind".
+
+populate(connection: Connection): Result[Connection, Error] ->
+    when { true <- same_session(connection) } else { _ -> Err(Error(Cancel, "session")) };
+    when { Ok(_) <- connection.batch_execute("CREATE TEMP TABLE balance (n bigint); INSERT INTO balance VALUES (8);") } else { Err(issue) -> Err(issue) };
+    when {
+        Ok(value) <- Json.parse("\"O'Neil\\nλ\"");
+        Ok(empty) <- Json.parse("null");
+        Ok(Some(row)) <- connection.query_one("SELECT $1::text AS label, $2::int AS missing, n, true AS active, jsonb_build_object('count',n) AS doc FROM balance", [value, empty]);
+        Ok(doc) <- row.json("doc");
+        true <- doc.get[Int]("count") == Ok(8) and row.int("n") == Ok(8) and row.bool("active") == Ok(true)
+            and row.string("label") == Ok("O'Neil\nλ") and row.int("missing").is_err()
+    } else { _ -> Err(Error(Cancel, "read failed")) };
+    when { Ok(_) <- connection.execute("CREATE TABLE committed (id int)", []) } else { Err(issue) -> Err(issue) };
+    // Migration replay emits a notice. The transaction must still commit.
+    when { Ok(_) <- connection.execute("CREATE TABLE IF NOT EXISTS committed (id int)", []) } else { Err(issue) -> Err(issue) };
+    Ok(connection).
+
+same_session(target: Pool | Connection): Bool ->
+    when { Ok(Some(row)) <- target.query_one("SELECT 1 AS n", []) } else { _ -> false };
+    row.int("n") == Ok(1).
+
+aborted(connection: Connection): Result[Unit, Error] ->
+    let _failed = connection.execute("SELECT 1 / 0", []);
+    Ok(Unit).
+
+cancel(connection: Connection): Result[Unit, Error] ->
+    when { Ok(_) <- connection.execute("CREATE TABLE undone (n int)", []) } else { Err(issue) -> Err(issue) };
+    Err(Error(Cancel, "rollback")).
+
+// Two individually valid bound values exceed a lifetime 1 MiB stdin cap.
+payload(value: String): String ->
+    if {
+        value.byte_size() == 524_288 -> value;
+        _ -> payload(value + value)
+    }.
+
+large_parameter(pool: Pool, value: Json): Bool ->
+    when {
+        Ok(Some(row)) <- pool.query_one("SELECT octet_length($1::text) AS n", [value])
+    } else { _ -> false };
+    row.int("n") == Ok(524_288).
+
+pub main(): Bool ->
+    when {
+        Some(url) <- Environment.get("TEST_URL");
+        Ok(pool) <- connect(Config(url));
+        value <- Json.string(payload("x"));
+        true <- large_parameter(pool, value) and large_parameter(pool, value);
+        true <- same_session(pool);
+        Ok(old) <- pool.transaction(populate);
+        Ok(_) <- pool.execute("DROP TABLE committed", []);
+        Err(_) <- pool.transaction(aborted);
+        Err(expired) <- old.execute("SELECT 1", []);
+        true <- expired.code == Expired;
+        Err(cancelled) <- pool.transaction(cancel);
+        true <- cancelled.code == Cancel;
+        Ok(Some(check)) <- pool.query_one("SELECT to_regclass('undone') IS NULL AS gone", []);
+        true <- check.bool("gone") == Ok(true);
+        Ok(_) <- pool.batch_execute("CREATE TEMP TABLE samples (n int); INSERT INTO samples VALUES(3), (4)");
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(invalid) <- pool.execute("SELECT 1" + nul, []);
+        true <- invalid.code == InvalidInput;
+        Err(param) <- pool.execute("UPDATE samples SET n=$1::int WHERE n=$2::int", [Json.string("9" + nul), Json.string("3")]);
+        true <- param.code == InvalidInput;
+        Err(large) <- pool.execute("SELECT $1::text, $2::text", [value, value]);
+        true <- large.code == InvalidInput;
+        Ok(2) <- pool.execute("UPDATE samples SET n=n+1", []);
+        Ok([first,second]) <- pool.query("SELECT n FROM samples ORDER BY n", []);
+        Ok(None) <- pool.query_one("SELECT n FROM samples WHERE false", []);
+        Err(_) <- pool.query_one("SELECT n FROM samples", [])
+    } else { _ -> false };
+    first.int("n") == Ok(4) and second.int("n") == Ok(5).

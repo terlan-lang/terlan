@@ -1,0 +1,150 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.linking.ProjectFiles.
+import frontend.packages.Checkout.{Checkout, resolve}.
+import frontend.packages.Dependency.{Local, Pinned}.
+import frontend.packages.Discovery.{Plan}.
+import frontend.packages.{GitPin, Lockfile, Manifest, SourceRoot}.
+import frontend.sql.Wasm.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.packages.PinnedTest.
+
+const REV: String = "0123456789abcdef0123456789abcdef01234567".
+const TREE: String = "abcdef0123456789abcdef0123456789abcdef01".
+const URL: String = "https://example.test/library.git".
+
+project(): String ->
+    "[package]\nname='app'\n[build]\nsource_roots=['src']\nsql_verifier='db'\n[dependencies]\n".
+
+dependency(): String ->
+    "db={git='" + URL + "',rev='" + REV + "'}\n".
+
+@test
+pub select_the_pinned_verifier_by_alias_in_either_field_order(): Bool ->
+    let prefix = project() + "model={path='../model'}\n";
+    let pin = GitPin("db", URL, REV);
+    when {
+        Ok(one) <- Manifest.parse("terlan.toml", prefix + dependency());
+        Ok(two) <- Manifest.parse("terlan.toml", prefix + "db={rev='" + REV + "', git='" + URL + "'}");
+        [Local("model", "../model"), Pinned(found)] <- one.dependencies
+    } else { _ -> false };
+    one == two and one.sql_verifier == Some(pin) and found == pin.
+
+@test
+pub unknown_or_local_verifiers_are_rejected_at_the_selector(): Bool ->
+    let start = project().byte_size() - "'db'\n[dependencies]\n".byte_size();
+    let problems = [issue | text <- ["", "db={path='../db'}", "other" + dependency()],
+        Err(issue) <- [Manifest.parse("terlan.toml", project() + text)],
+        issue.issue.code == DiagnosticCode.MANIFEST_VERIFIER and issue.issue.start == start];
+    problems.length() == 3.
+
+@test
+pub refuse_symbolic_revisions_mixed_sources_and_duplicate_fields(): Bool ->
+    let wrong = ["git='a'", "rev='" + REV + "'", "git='a',rev='main'", "git='a',rev='1234567'",
+        "git='a',rev='0123456789abcdef0123456789abcdef0123456/'", "git='a',git='b'", "git='a',path='b'",
+        "path='b',rev='" + REV + "'", "git='',rev='" + REV + "'", "git='a',rev='" + REV + "',path='b'"];
+    let errors = [issue | fields <- wrong,
+        Err(issue) <- [Manifest.parse("terlan.toml", project() + "db={" + fields + "}")],
+        issue.issue.code == DiagnosticCode.MANIFEST_DEPENDENCY];
+    errors.length() == wrong.length().
+
+header(): String ->
+    "version = 1\nresolver = 'terlan'\n".
+
+locked(): String ->
+    "[[package]]\nalias='db'\nname='driver'\nversion='1.0'\nsource='git'\nurl='" + URL
+        + "'\nrev='" + REV + "'\nchecksum='git-tree:" + TREE + "'\ncapabilities=[]\n".
+
+@test
+pub lock_matching_keeps_the_alias_repository_and_commit_together(): Bool ->
+    let other = locked().replace("'db'", "'extra'").replace(URL, "different").replace(REV, TREE);
+    when {
+        Ok(lock) <- Lockfile.parse("terlan.lock", header() + other + locked());
+        Some(item) <- lock.find(GitPin("db", URL, REV))
+    } else { _ -> false };
+    item.tree == TREE and item.name == "driver" and lock.find(GitPin("db", URL, TREE)) == None
+        and lock.find(GitPin("db", "different", REV)) == None and lock.find(GitPin("extra", URL, REV)) == None.
+
+@test
+pub lock_rejects_incomplete_duplicate_or_privileged_records(): Bool ->
+    let entry = locked();
+    let wrong = [entry + entry, entry + "rev='" + REV + "'", entry.replace(TREE, "bad"),
+        entry.replace("source='git'", ""), entry.replace("[]", "['process']"), entry.replace("'git'", "'path'"),
+        entry.replace("version='1.0'", ""), entry.replace("name=", "extra="), "[[package]]\n", "ππππππ"];
+    let problems = [issue | text <- wrong, Err(issue) <- [Lockfile.parse("terlan.lock", header() + text)],
+        issue.issue.code == DiagnosticCode.PACKAGE_LOCK];
+    problems.length() == wrong.length() and case Lockfile.parse("terlan.lock", "version=2\n" + entry) {
+        Err(issue) -> issue.issue.code == DiagnosticCode.PACKAGE_LOCK;
+        _ -> false
+    }.
+
+@test
+pub a_verifier_revision_change_invalidates_a_reused_document(): Bool ->
+    let pin = GitPin("db", URL, REV);
+    let path = "app/Main.terl";
+    let text = "module app.Main. pub main():Bool -> true.";
+    let first = SourceRoot("app", None, sql_verifier = Some(pin));
+    let other = first {sql_verifier: Some(pin {revision: TREE})};
+    when {
+        Ok(source) <- read(path, text, defaults());
+        Ok(one) <- first.validate(source);
+        Ok(two) <- other.validate(one);
+        Ok(raw) <- SourceRoot("app", None).validate(two);
+        Ok(_) <- assemble([one])
+    } else { _ -> false };
+    let previous = ProjectFiles([one], 0, None, 0);
+    one.sql_verifier == Some(pin) and raw.sql_verifier == None
+        and not ProjectFiles([two], 0, None, 0).unchanged(previous)
+        and previous.unchanged(previous).
+
+@test
+pub pinned_queries_require_their_receiver_before_host_selection(): Bool ->
+    let head = "module app.Main. struct Db. struct Row {id:Int}. "
+        + "(db:Db) sql[T](text:String,...values:Int):Bool -> true. unused():Bool -> ";
+    let root = SourceRoot("app", None, sql_verifier = Some(GitPin("db", URL, REV)));
+    when {
+        Ok(raw) <- read("app/Main.terl", head + "sql[Row] {select 1}.", defaults());
+        Ok(checked) <- root.validate(raw);
+        Err(missing) <- assemble([checked]);
+        Ok(valid) <- read("app/Main.terl", head + "Db().sql[Row] {select 1}.", defaults());
+        Ok(pinned) <- root.validate(valid);
+        Err(host) <- assemble([pinned])
+    } else { _ -> false };
+    missing.issue.code == DiagnosticCode.SQL_RECEIVER and host.issue.code == DiagnosticCode.PACKAGE_VERIFIER.
+
+@test
+pub cached_files_require_an_exact_locked_blob_even_when_the_path_exists(): Bool ->
+    let pin = GitPin("db", URL, REV);
+    when {
+        Err(absent) <- resolve("missing-project", pin);
+        Ok(lock) <- Lockfile.parse("terlan.lock", header() + locked());
+        Some(item) <- lock.find(pin);
+        Ok(source) <- read("src/frontend/packages/GitPin.terl", "module frontend.packages.GitPin.", defaults());
+        root <- SourceRoot("src", None, checkout = Some(Checkout("src", item)));
+        Err(problem) <- root.validate(source)
+    } else { _ -> false };
+    absent.issue.code == DiagnosticCode.PACKAGE_LOCK and problem.issue.code == DiagnosticCode.PACKAGE_CHECKOUT.
+
+@test
+pub host_access_binds_the_exact_git_pin_and_cannot_leak_to_a_refresh(): Bool ->
+    let pin = GitPin("db", URL, REV);
+    when {
+        Ok(lock) <- Lockfile.parse("terlan.lock", header() + locked());
+        Some(entry) <- lock.find(pin);
+        cache <- Checkout("missing", entry);
+        dependency <- SourceRoot("missing/src", None, checkout = Some(cache));
+        owner <- SourceRoot("app", None, sql_verifier = Some(pin));
+        other <- owner {sql_verifier: Some(pin {revision: TREE})};
+        roots <- Plan([dependency], [owner, other]);
+        [allowed, denied] <- roots.for_sql(true).application;
+        Ok(raw) <- read("app/Main.terl", "module app.Main.", defaults());
+        Ok(granted) <- allowed.validate(raw);
+        Ok(clean) <- owner.validate(granted)
+    } else { _ -> false };
+    roots.for_sql(false) == roots and granted.sql_checkout == Some(cache) and denied.sql_checkout == None
+        and clean.sql_checkout == None and not ProjectFiles([clean], 0, None, 0).unchanged(ProjectFiles([granted], 0, None, 0))
+        and Wasm.analyze("/unused", cache, "{}").is_err().

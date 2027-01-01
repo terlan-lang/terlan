@@ -14,12 +14,14 @@ struct Box[T] {
 
 struct Batch[T] {
     item: Box[T],
-}.
 
-constructor Batch[T] {
-    (payload: T): Batch[T] ->
-        let item = Box[T](content = Some(payload));
-        Batch {item: item}
+    impl {
+        constructor {
+            (payload: T): Batch[T] ->
+                let item = Box[T](content = Some(payload));
+                Batch {item: item}
+        }.
+    }
 }.
 
 reading(n: Int): Reading ->

@@ -14,34 +14,36 @@ import std.core.{Option}.
  */
 module std.js.Dom.ValidityStateFlags.
 
-pub opaque type ValidityStateFlags.
+pub opaque type ValidityStateFlags {
+    impl {
+        @compiler.intrinsic
+        pub bad_input(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) bad_input(): Option[Bool].
+        @compiler.intrinsic
+        pub custom_error(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) custom_error(): Option[Bool].
+        @compiler.intrinsic
+        pub pattern_mismatch(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) pattern_mismatch(): Option[Bool].
+        @compiler.intrinsic
+        pub range_overflow(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) range_overflow(): Option[Bool].
+        @compiler.intrinsic
+        pub range_underflow(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) range_underflow(): Option[Bool].
+        @compiler.intrinsic
+        pub step_mismatch(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) step_mismatch(): Option[Bool].
+        @compiler.intrinsic
+        pub too_long(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) too_long(): Option[Bool].
+        @compiler.intrinsic
+        pub too_short(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) too_short(): Option[Bool].
+        @compiler.intrinsic
+        pub type_mismatch(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) type_mismatch(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: ValidityStateFlags) value_missing(): Option[Bool].
+        @compiler.intrinsic
+        pub value_missing(): Option[Bool].
+    }
+}.

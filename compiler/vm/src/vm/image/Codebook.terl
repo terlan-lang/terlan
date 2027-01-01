@@ -1,6 +1,6 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
-import vm.image.Reader.
+import std.vm.binary.Reader.
 import vm.image.Writer.
 
 /**
@@ -12,27 +12,27 @@ module vm.image.Codebook.
 pub struct Codebook[T] {
     items: List[T],
     ranks: Map[T, Int],
+
+    impl {
+        pub constructor(items: List[T]) ->
+            Codebook {items, ranks: index(items, Map[T, Int](), 0)}.
+
+        pub read(input: Reader): Option[{T, Reader}] ->
+            case input.number() {
+                Some({n, next}) where n >= 0 and n < items.length() -> Some({items[n], next});
+                _ -> None
+            }.
+
+        pub write(output: Writer, value: T): Option[Writer] ->
+            case ranks.get(value) {
+                Some(n) -> Some(output.number(n));
+                None -> None
+            }.
+    }
 }.
 
 index[T](items: List[T], ranks: Map[T, Int], i: Int): Map[T, Int] ->
     case items {
         [] -> ranks;
         [head | more] -> (ranks.put(head, i); index(more, ranks, i + 1))
-    }.
-
-pub constructor Codebook[T] {
-    (items: List[T]): Codebook[T] ->
-        Codebook {items: items, ranks: index(items, Map[T, Int](), 0)}
-}.
-
-pub (book: Codebook[T]) read(input: Reader): Option[{T, Reader}] ->
-    case input.number() {
-        Some({n, next}) where n >= 0 and n < book.items.length() -> Some({book.items[n], next});
-        _ -> None
-    }.
-
-pub (book: Codebook[T]) write(output: Writer, value: T): Option[Writer] ->
-    case book.ranks.get(value) {
-        Some(n) -> Some(output.number(n));
-        None -> None
     }.

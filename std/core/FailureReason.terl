@@ -1,0 +1,8 @@
+module std.core.FailureReason.
+
+/**
+ * A failure retains the original VM value, including nested record and
+ * variant tags. A monitor can compare the sealed cause of a linked exit
+ * without converting it to text or casting it to a caller-selected type.
+ */
+pub opaque type FailureReason.

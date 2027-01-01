@@ -1,10 +1,13 @@
-import frontend.driver.Action.{Action}.
+import frontend.driver.Action.
+import frontend.packages.ServiceSettings.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
-import std.system.Arguments.
-import vm.backend.OutputTarget.{OutputTarget}.
+import std.system.{Arguments, Ipv4}.
+import vm.backend.OutputTarget.
+import vm.runtime.ExecutionPolicy.{EntryLimits, parse_entry_limit}.
 import vm.runtime.FilePermission.{FilePermission, permission}.
+import vm.runtime.SchedulerPool.{parse_width}.
 
 /**
  * Decode command options before opening a source or output. The first
@@ -23,10 +26,23 @@ pub struct Command {
     environment: List[String] = [],
     repositories: List[String] = [],
     grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
+    directory_links: Set[{String, String}] = Set[{String, String}](),
     processes: Bool = false,
+    tcp: Set[Int] = Set[Int](),
+    postgres: Option[String] = None,
+    native_packages: List[{String, String}] = [],
+    native_runtime: Option[String] = None,
+    sql_verifier: Option[String] = None,
+    sql_wasm_host: Option[String] = None,
+    sql_schema: Option[String] = None,
+    sql_digest: Option[String] = None,
     listing: Bool,
     pending: Bool,
     profile: Bool,
+    schedulers: Int = 1,
+    source_map: Bool = false,
+    limits: Option[EntryLimits] = None,
+    service: ServiceSettings = ServiceSettings(),
     coverage: Bool,
     coverage_sources: List[String],
     threshold: Int,
@@ -34,16 +50,30 @@ pub struct Command {
 }.
 
 struct Options {
+    testing: Bool = false,
+    building_tests: Bool = false,
     exports: List[String] = [],
     platform: Option[String] = None,
     environment: List[String] = [],
     repositories: List[String] = [],
     grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
+    directory_links: Set[{String, String}] = Set[{String, String}](),
     processes: Bool = false,
+    tcp: Set[Int] = Set[Int](),
+    postgres: Option[String] = None,
+    native_packages: List[{String, String}] = [],
+    native_runtime: Option[String] = None,
+    sql_verifier: Option[String] = None,
+    sql_wasm_host: Option[String] = None,
+    sql_schema: Option[String] = None,
+    sql_digest: Option[String] = None,
     target: Option[String] = None,
     listing: Bool = false,
     pending: Bool = false,
     profile: Bool = false,
+    schedulers: Option[Int] = None,
+    source_map: Bool = false,
+    limits: Option[EntryLimits] = None,
     coverage: Bool = false,
     coverage_sources: List[String] = [],
     threshold: Option[Int] = None,
@@ -67,6 +97,16 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
             options(more, seen {target: Some(name)});
         ["--std", root | more] where seen.platform == None and path(root) ->
             options(more, seen {platform: Some(root)});
+        ["--sql-wasm-host", tool | more] where seen.sql_wasm_host == None and seen.sql_verifier == None and tool.starts_with("/") ->
+            options(more, seen {sql_wasm_host: Some(tool)});
+        ["--sql-verifier", tool | more] where seen.sql_verifier == None and seen.sql_wasm_host == None and tool.starts_with("/") ->
+            options(more, seen {sql_verifier: Some(tool)});
+        ["--sql-schema-sha256", digest | more] where seen.sql_digest == None and digest.byte_size() == 64 ->
+            options(more, seen {sql_digest: Some(digest)});
+        ["--sql-schema", file | more] where seen.sql_schema == None and path(file) ->
+            options(more, seen {sql_schema: Some(file)});
+        ["--source-map" | more] where not seen.source_map ->
+            options(more, seen {source_map: true});
         ["--list" | more] where not seen.listing ->
             options(more, seen {listing: true});
         ["--pending" | more] where not seen.pending ->
@@ -81,8 +121,28 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
             Some(n) where n >= 0 and n <= 100 -> options(more, seen {threshold: Some(n)});
             _ -> None
         };
+        ["--native-runtime", root | more] where seen.native_runtime == None and path(root) and not root.ends_with("/") ->
+            options(more, seen {native_runtime: Some(root)});
+        ["--allow-native", catalog, helper | more] where path(catalog) and helper.starts_with("/") and helper != "/" ->
+            let native_packages = seen.native_packages;
+            let _package = native_packages.push({catalog, helper});
+            options(more, seen {native_packages});
+        ["--allow-postgres", path | more] where seen.postgres == None and path.starts_with("/") ->
+            options(more, seen {postgres: Some(path)});
+        ["--allow-tcp", host | more] ->
+            let tcp = seen.tcp;
+            when {
+                Some(ip) <- Ipv4.address(host);
+                false <- tcp.contains(ip)
+            } else { _ -> None };
+            let _grant = tcp.add(ip);
+            options(more, seen {tcp});
         ["--allow-process" | more] where not seen.processes ->
             options(more, seen {processes: true});
+        ["--allow-directory-link", target, link | more] where seen.testing and path(target) and path(link) ->
+            let directory_links = seen.directory_links;
+            let _link = directory_links.add({target, link});
+            options(more, seen {directory_links});
         ["--allow-git", root | more] where path(root) ->
             let repositories = seen.repositories;
             let _root = repositories.push(root);
@@ -91,11 +151,19 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
             let environment = seen.environment;
             let _key = environment.push(key);
             options(more, seen {environment});
+        [flag, raw | more] where flag.starts_with("--entry-") -> case parse_entry_limit(flag, raw, seen.limits,
+            native_tests = seen.building_tests, vm_tests = seen.testing) {
+            Some(limit) -> options(more, seen {limits: Some(limit)});
+            None -> None
+        };
         ["--profile" | more] where not seen.profile ->
             options(more, seen {profile: true});
+        ["--schedulers", raw | more] where seen.schedulers == None ->
+            when { Some(width) <- parse_width(raw) } else { _ -> None };
+            options(more, seen {schedulers: Some(width)});
         [first | _] where path(first) -> Some({seen, items});
         [flag, target | more] where path(target) -> when {
-            Some(right) <- permission(flag)
+            Some(right) <- permission(flag, mutations = seen.testing)
         } else { _ -> None };
         let grants = seen.grants;
         let _granted = grants.add({right, target});
@@ -127,9 +195,18 @@ pub parse(items: List[String]): Option[Command] ->
             _ -> None
         };
         build <- action == Action.BUILD or action == Action.BUILD_TESTS;
-        Some({flags, inputs}) <- options(rest, Options());
-        true <- (flags.environment.is_empty() and flags.repositories.is_empty() and flags.grants.size() == 0 and not flags.processes) or action == Action.RUN or action == Action.TEST;
-        true <- not action.formatting() or flags == Options();
+        Some({flags, inputs}) <- options(rest, Options(testing = action == Action.TEST, building_tests = action == Action.BUILD_TESTS));
+        true <- flags.sql_schema == None or flags.sql_verifier != None or flags.sql_wasm_host != None;
+        true <- flags.sql_digest == None or flags.sql_schema != None;
+        session <- action == Action.SESSION or action == Action.SESSION_TESTS;
+        true <- not session or flags.sql_verifier == None or flags.sql_digest != None;
+        true <- flags.sql_wasm_host == None or (not session and flags.sql_digest != None);
+        true <- (flags.repositories.is_empty() and flags.grants.size() == 0 and not flags.processes and flags.tcp.is_empty()) or action == Action.RUN or action == Action.TEST;
+        true <- flags.native_packages.is_empty() or action == Action.RUN or action == Action.TEST or flags.native_runtime != None;
+        true <- flags.schedulers == None or action == Action.RUN or action == Action.TEST;
+        true <- (flags.environment.is_empty() and flags.postgres == None) or action == Action.RUN or action == Action.TEST
+            or (session and flags.sql_digest != None);
+        true <- not Action.formatting(action) or flags == Options();
         coverage <- flags.coverage or not flags.coverage_sources.is_empty() or flags.threshold != None;
         true <- (action != Action.SESSION and action != Action.SESSION_TESTS) or (flags.platform != None and not flags.pending and not flags.listing);
         Some(output) <- case flags.target {
@@ -140,8 +217,12 @@ pub parse(items: List[String]): Option[Command] ->
             Some("vm") where build -> Some(OutputTarget.VM);
             _ -> None
         };
+        true <- not flags.source_map or output == OutputTarget.LINUX_X86_64_HOST or output == OutputTarget.LINUX_X86_64_TESTS;
+        true <- flags.native_runtime == None or ((output == OutputTarget.LINUX_X86_64_HOST
+            or output == OutputTarget.LINUX_X86_64_TESTS) and not flags.native_packages.is_empty());
         true <- flags.exports.is_empty() or (action == Action.BUILD and output == OutputTarget.VM);
-        true <- not coverage or action == Action.TEST or action == Action.SESSION_TESTS or output == OutputTarget.LINUX_X86_64_TESTS;
+        true <- action == Action.RUN or action == Action.TEST or OutputTarget.accepts_limits(output, flags.limits);
+        true <- not coverage or action == Action.TEST or action == Action.SESSION_TESTS or action == Action.BUILD_TESTS;
         Some({paths, args}) <- split(inputs, []);
         true <- args.is_empty() or action == Action.RUN or action == Action.TEST;
         Some({destination, roots}) <- case paths {
@@ -154,8 +235,11 @@ pub parse(items: List[String]): Option[Command] ->
         _ -> None
     };
     let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
-    Some(Command {output, action, exports: flags.exports, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
-        arguments: args, environment: flags.environment, repositories: flags.repositories, grants: flags.grants, processes: flags.processes, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
+    let schedulers = case flags.schedulers { Some(width) -> width; None -> 1 };
+    Some(Command {output, action, exports: flags.exports, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots, native_runtime: flags.native_runtime,
+        sql_verifier: flags.sql_verifier, sql_wasm_host: flags.sql_wasm_host, sql_schema: flags.sql_schema, sql_digest: flags.sql_digest, directory_links: flags.directory_links,
+        arguments: args, environment: flags.environment, repositories: flags.repositories, grants: flags.grants, processes: flags.processes, tcp: flags.tcp, schedulers,
+        native_packages: flags.native_packages, postgres: flags.postgres, listing: flags.listing, pending: flags.pending, profile: flags.profile, source_map: flags.source_map, limits: flags.limits}).
 
 roots(index: Int, paths: List[String]): List[String] ->
     case Arguments.get(index) {

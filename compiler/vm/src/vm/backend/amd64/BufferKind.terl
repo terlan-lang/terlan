@@ -5,7 +5,7 @@ pub type BufferKind: Int =
     | RAW = 6   // Unrestricted bytes, including incomplete UTF-8 sequences.
     | BITS = 7. // Packed bits with an exact logical length in the header.
 
-pub (kind: BufferKind) code(): Int ->
+pub code(kind: BufferKind): Int ->
     case kind {
         BufferKind.TEXT -> 5;
         BufferKind.RAW -> 6;

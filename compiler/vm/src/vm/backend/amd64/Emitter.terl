@@ -1,20 +1,23 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err}.
 import std.vm.Bytes.
-import vm.backend.OutputTarget.{OutputTarget}.
-import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
+import vm.backend.SourceMap.{Site, SourceMap}.
+import vm.backend.amd64.Assembler.{Assembler, little, returns_to}.
 import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.{ActorSwitch, Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, Inbox, JsonCells, LabelTable, ListStorage, Numeric, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Transfer, Utf8, Value}.
-import vm.backend.linux.{ChildCapture, ChildPipe, Elf64, FileHash, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
+import vm.backend.amd64.{ActorLifecycle, ActorPriority, ActorScope, ActorSwitch, Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, Inbox, JsonCells, LabelTable, ListStorage, Measurement, NativeCall, Numeric, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, StateSession, StateWire, Storage, SupervisorCall, SupervisorQueue, SupervisorReason, SupervisorRestart, SupervisorSnapshot, SupervisorStore, TaskSwitch, TermEmission, Transfer, Utf8, Value}.
+import vm.backend.linux.{ChildBatch, ChildCapture, ChildPipe, Elf64, FileHash, FileInput, FileOutput, Isolation, LaunchArguments, Process, SocketIo, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
+import vm.backend.{NativeLink, OutputTarget, Unsupported}.
 import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
-import vm.executable.Op.{Op}.
+import vm.executable.NativeImport.{linked, signature}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.TestKind.{TestKind}.
-import vm.executable.{Binding, CoveragePlan, Function, Program, Rule}.
+import vm.executable.{Binding, CoveragePlan, EntryPoint, Function, Op, Primitive, Program, Rule}.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.RuntimeValue.{StringValue, symbol}.
 
 /**
@@ -27,20 +30,78 @@ module vm.backend.amd64.Emitter.
 
 struct Frame {
     program: Program,
+    site: Option[Site],
     body: Function,
+    address: {Int, Int},
     slots: Map[Int, Int],
     space: Int,
     coverage: LabelTable,
     actors: Bool,
 }.
 
-width(items: Iterator[{{Int, Int}, Function}], largest: Int): Int ->
-    case items.next() {
-        None -> largest;
-        Some({value: {_, body}, next: more}) ->
-            let bytes = body.parameters.length() * Value.width();
-            width(more, if { bytes > largest -> bytes; _ -> largest })
-    }.
+/**
+ * Plan the frame and optional writable regions before emitting code.
+ * Each function already includes its callbacks' instructions. Once all
+ * required regions are known, only argument widths remain to be checked.
+ */
+struct Requirements {
+    space: Int = 0,
+    actors: Bool = false,
+    weighted: Bool = false,
+    retained: Bool = false,
+    bounded: Bool = false,
+    supervised: Bool = false,
+    observes_failures: Bool = false,
+
+    impl {
+        inspect(items: Iterator[{Int, Instruction}]): Requirements ->
+            case items.next() {
+                None -> Requirements {space, actors, weighted, retained, bounded, supervised, observes_failures};
+                Some(Step({_, item}, next)) -> case item.intrinsic() {
+                    Some(binding) where binding.operation == Primitive.PROCESS_CAPACITY and not bounded ->
+                        (Requirements {
+                            space, actors, weighted, retained, supervised, observes_failures,
+                            bounded: true}).inspect(next);
+                    Some(binding) where not supervised and Primitive.supervised(binding.operation) ->
+                        (Requirements {
+                            space, weighted, retained, bounded, observes_failures,
+                            actors: true, supervised: true}).inspect(next);
+                    Some(binding) where binding.operation == Primitive.MONITOR_FAILURE and not observes_failures ->
+                        (Requirements {
+                            space, weighted, retained, bounded, supervised,
+                            actors: true, observes_failures: true}).inspect(next);
+                    Some(binding) where binding.operation == Primitive.PROCESS_SCHEDULE and not weighted ->
+                        (Requirements {
+                            space, retained, bounded, supervised, observes_failures,
+                            actors: true, weighted: true}).inspect(next);
+                    Some(binding) where not actors and (Primitive.spawns_actor(binding.operation)
+                        or binding.operation == Primitive.TASK_DEFER or binding.operation == Primitive.TASK_SPAWN
+                        or binding.operation == Primitive.REQUEST_RUN or binding.operation == Primitive.REQUEST_IDENTITY
+                        or Primitive.lifecycle(binding.operation) or binding.operation == Primitive.MESSAGE_POLL) ->
+                        (Requirements {
+                            space, weighted, retained, bounded, supervised, observes_failures,
+                            actors: true}).inspect(next);
+                    Some(binding) where binding.operation == Primitive.RETAINED_SIZE and not retained ->
+                        (Requirements {
+                            space, actors, weighted, bounded, supervised, observes_failures,
+                            retained: true}).inspect(next);
+                    _ -> inspect(next)
+                }
+            }.
+
+        layout(items: Iterator[{{Int, Int}, Function}]): Requirements ->
+            case items.next() {
+                None -> Requirements {space, actors, weighted, retained, bounded, supervised, observes_failures};
+                Some(Step({_, body}, next)) ->
+                    let bytes = body.parameters.length() * Value.width();
+                    let frame = Requirements {
+                        actors, weighted, retained, bounded, supervised, observes_failures,
+                        space: space.max(bytes),
+                    };
+                    frame.inspect(body.code.iterator()).layout(next)
+            }.
+    }
+}.
 
 parameters(ids: List[Int], slots: Map[Int, Int]): Map[Int, Int] ->
     case ids {
@@ -51,14 +112,17 @@ parameters(ids: List[Int], slots: Map[Int, Int]): Map[Int, Int] ->
 locals(items: Iterator[{Int, Instruction}], slots: Map[Int, Int], size: Int): {Map[Int, Int], Int} ->
     case items.next() {
         None -> {slots, size};
-        Some({value: {id, item}, next: more}) where item.op == Op.STORE and item.clauses.is_empty() ->
+        Some(Step({id, item}, more)) where item.op == Op.STORE and item.clauses().is_empty() ->
             let next = size + Value.width();
             let _slot = slots.put(id, -next);
             locals(more, slots, next);
-        Some({value: {_, item}, next: more}) ->
-            let {bound, used} = Patterns.reserve(item.clauses, slots, size);
-            let {all, total} = Patterns.reserve(item.arms, bound, used);
-            locals(more, all, total)
+        Some(Step({_, item}, more)) -> case item.metadata {
+            None -> locals(more, slots, size);
+            Some(data) ->
+                let {bound, used} = Patterns.reserve(data.clauses, slots, size);
+                let {all, total} = Patterns.reserve(data.arms, bound, used);
+                locals(more, all, total)
+        }
     }.
 
 arguments(frame: Frame, out: Assembler, ids: List[Int], depth: Int, mask: Int): Option[Assembler] ->
@@ -100,7 +164,7 @@ ordered_arguments(out: Assembler, order: List[Int], count: Int): Assembler ->
  * Preserve the checked callee before evaluating the arguments. Both
  * forms use the same argument area, depth charge and tail transfer.
  */
-enter(frame: Frame, out: Assembler, tail: Bool, address: {Int, Int}, args: List[Int], depth: Int, indirect: Bool, mask: Int, order: List[Int]): Option[Assembler] ->
+enter(frame: Frame, out: Assembler, item: Instruction, tail: Bool, address: {Int, Int}, args: List[Int], depth: Int, indirect: Bool, mask: Int, order: List[Int]): Option[Assembler] ->
     let extra = if { indirect -> Value.width(); _ -> 0 };
     let padding = frame.space - args.length() * Value.width();
     let reserved = padding + Regions.extra(out);
@@ -125,14 +189,55 @@ enter(frame: Frame, out: Assembler, tail: Bool, address: {Int, Int}, args: List[
             let moved = transfer(ready, args.length() * 2, 16);
             Some(moved.emit([0xc9]).branch([0xe9], address));
         _ ->
-            // The native host reserves one physical frame per call. Its
-            // expression checks still compare the current depth with the
-            // remaining allowance. Applications retain the VM's cumulative
-            // expression cost across calls, even inside a host process.
-            let cost = if { out.host -> 1; _ -> depth + 1 };
-            let entered = Regions.enter(ready, frame.space).emit([0x49, 0x81, 0xee]).emit(little(cost, 4)).branch([0xe8], address);
-            let restored = entered.emit([0x49, 0x81, 0xc6]).emit(little(cost, 4));
-            Some(restored.emit([0x48, 0x81, 0xc4]).emit(little(frame.space + extra + Regions.extra(out), 4)))
+            invoke_prepared(frame, ready, item, address, depth, extra)
+    }.
+
+invoke_prepared(frame: Frame, ready: Assembler, item: Instruction, address: {Int, Int}, depth: Int, extra: Int): Option[Assembler] ->
+    // The native host reserves one physical frame per call. Its
+    // expression checks still compare the current depth with the
+    // remaining allowance. Applications retain the VM's cumulative
+    // expression cost across calls, even inside a host process.
+    let cost = if { ready.hosted() -> 1; _ -> depth + 1 };
+    let entered = Regions.enter(ready, frame.space).emit([0x49, 0x81, 0xee]).emit(little(cost, 4)).branch([0xe8], address);
+    let return_site = case frame.site {
+        None -> entered;
+        Some(site) -> Process.caller(entered, site, item.start)
+    };
+    let restored = return_site.emit([0x49, 0x81, 0xc6]).emit(little(cost, 4));
+    Some(restored.emit([0x48, 0x81, 0xc4]).emit(little(frame.space + extra + Regions.extra(ready), 4))).
+
+/**
+ * Use the ordinary checked closure ABI for the journal codec. Failure
+ * removes only the evaluated inputs, before any store fields were pushed.
+ */
+journal(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
+    let arity = item.inputs.length() + 4;
+    let padding = frame.space - arity * Value.width();
+    let reserved = padding + Regions.extra(out);
+    let save = binding.operation == Primitive.CHILD_SAVE_STATE;
+    let typed = save or binding.operation == Primitive.CHILD_READ_STATE;
+    let rejected = {-549, out.position};
+    let denied = {-545, out.position};
+    let done = {-546, out.position};
+    when {
+        true <- padding >= 0;
+        start <- out.emit([0x48, 0x81, 0xec]).emit(little(reserved, 4));
+        Some(inputs) <- arguments(frame, start, item.inputs, depth, item.local_mask());
+        prepared <- if { typed -> StateSession.prepare(inputs, save, denied); _ -> inputs };
+        linked <- Callbacks.select(SupervisorStore.arguments(prepared, denied), arity);
+        Some(returned) <- invoke_prepared(frame, linked, item, Callbacks.dispatcher(), depth, Value.width());
+        Some(result) <- if {
+            typed -> StateSession.result(returned, binding, rejected);
+            binding.operation == Primitive.CHILD_COMMIT -> Some(SupervisorStore.publish(returned));
+            _ -> Some(returned)
+        }
+    } else { _ -> None };
+    let failed = result.branch([0xe9], done).label(denied).emit([0x48, 0x81, 0xc4])
+        .emit(little(reserved + item.inputs.length() * Value.width(), 4)).label(rejected);
+    case binding.variants {
+        None -> Value.result(failed.emit([0x31, 0xc0]).label(done), Provider.BOOL);
+        Some(tags) -> when { Some({next, none}) <- Value.literal(failed, Some(symbol(tags.absent))) } else { _ -> None };
+            Some(none.load(next).label(done))
     }.
 
 call(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Option[Assembler] ->
@@ -146,7 +251,7 @@ call(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Opti
     };
     // A checked call must return here even at the end of a script.
     let tail = (item.op == Op.CALL or item.op == Op.LOCAL_CALL) and frame.body.tails.contains(id);
-    case enter(frame, out, tail, address, item.inputs, depth, false, item.local_mask(), order) {
+    case enter(frame, out, item, tail, address, item.inputs, depth, false, item.local_mask(), order) {
         Some(result) where item.op == Op.CHECK_CALL ->
             let boolean = result.emit([0x48, 0x83, 0xfa, 1]).branch([0x0f, 0x85], {-2, 73});
             Some(boolean.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-2, 80}));
@@ -161,12 +266,20 @@ invoke(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Op
         _ -> None
     };
     let tail = item.op == Op.INVOKE and frame.body.tails.contains(id);
-    enter(frame, value, tail, Callbacks.dispatcher(), args, depth, true, 0, []).
+    enter(frame, value, item, tail, Callbacks.dispatcher(), args, depth, true, 0, []).
 
-charge(frame: Frame, start: Assembler, depth: Int): Assembler ->
+charge(frame: Frame, start: Assembler, item: Instruction, depth: Int): Assembler ->
     let turn = if { frame.actors -> ActorSwitch.poll(start); _ -> start };
-    let work = turn.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
-    work.emit([0x49, 0x81, 0xfe]).emit(little(depth, 4)).branch([0x0f, 0x86], {-2, 72}).
+    when { false <- turn.hosted() } else {
+        _ -> case frame.site {
+            None -> Process.charge(turn, depth, frame.address, item.start, item.stop);
+            Some(site) -> Process.mapped_charge(turn, depth, site, item.start)
+        }
+    };
+    // Each check and its jump form one relocation fragment. An admitted
+    // expression has depth below 128, and its clause can add one level.
+    let work = turn.branch([0x49, 0x83, 0xef, 1, 0x0f, 0x82], {-2, 71});
+    work.branch([0x49, 0x81, 0xfe, depth, 0, 0, 0, 0x0f, 0x86], {-2, 72}).
 
 predicate(frame: Frame, out: Assembler, id: Option[Int], depth: Int, miss: {Int, Int}): Option[Assembler] ->
     case id {
@@ -194,10 +307,13 @@ arms(frame: Frame, out: Assembler, rules: List[Rule], depth: Int, done: {Int, In
 
 match_value(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
     when {
-        [id] <- item.inputs;
-        Some(value) <- expression(frame, out, id, depth + 1);
+        Some(value) <- case item.inputs {
+            _ where item.op == Op.LOCAL_MATCH -> read_path(frame, out, item);
+            [id] -> expression(frame, out, id, depth + 1);
+            _ -> None
+        };
         done <- {-4, out.position};
-        Some(result) <- arms(frame, value, item.arms, depth, done)
+        Some(result) <- arms(frame, value, item.arms(), depth, done)
     } else {
         _ -> None
     };
@@ -223,12 +339,12 @@ clauses(frame: Frame, out: Assembler, rules: List[Rule], depth: Int, miss: {Int,
  */
 guard_block(frame: Frame, out: Assembler, item: Instruction, rest: List[Int], depth: Int): Option[Assembler] ->
     when {
-        false <- item.clauses.is_empty();
+        false <- item.clauses().is_empty();
         miss <- {-5, out.position};
         done <- {-4, out.position};
-        Some(ok) <- clauses(frame, charge(frame, out, depth + 1), item.clauses, depth, miss);
+        Some(ok) <- clauses(frame, charge(frame, out, item, depth + 1), item.clauses(), depth, miss);
         Some(body) <- sequence(frame, ok, rest, depth);
-        Some(result) <- arms(frame, body.branch([0xe9], done).label(miss), item.arms, depth, done)
+        Some(result) <- arms(frame, body.branch([0xe9], done).label(miss), item.arms(), depth, done)
     } else {
         _ -> None
     };
@@ -304,7 +420,7 @@ binary_input(frame: Frame, out: Assembler, id: Int, depth: Int, local: Bool, res
     if {
         item.op == Op.BINARY ->
             if {
-                admissible(item.provider, depth, out.position) -> binary(frame, charge(frame, out, depth), item, depth, rest);
+                admissible(item.provider, depth, out.position) -> binary(frame, charge(frame, out, item, depth), item, depth, rest);
                 _ -> None
             };
         _ -> case expression(frame, out, id, depth) {
@@ -373,7 +489,7 @@ pack(frame: Frame, out: Assembler, item: Instruction, ids: List[Int], depth: Int
         Op.CONSTRUCT -> TestKind.VARIANT;
         _ -> TestKind.RECORD
     };
-    let layout = if { item.op.masked_fields() -> []; _ -> item.layout };
+    let layout = if { Op.masked_fields(item.op) -> []; _ -> item.layout };
     let mask = if { item.op == Op.LOCAL_RECORD -> -1; _ -> item.local_mask() };
     when {
         Some({start, tag}) <- Storage.identity(out, kind, item.target);
@@ -440,7 +556,7 @@ publish(out: Assembler, offset: Int, item: Instruction): Option[Assembler] ->
 
 unit_result(out: Assembler, item: Instruction): Option[Assembler] ->
     when {
-        Some(unit) <- item.unit;
+        Some(unit) <- item.unit();
         Some({ready, result}) <- Value.literal(out, Some(symbol(unit)))
     } else {
         _ -> None
@@ -484,16 +600,24 @@ receiver(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): 
     } else {
         _ -> None
     };
-    publish(next, offset, item).
+    when {
+        Op.UPDATE <- item.op;
+        Some(address) <- item.target;
+        Some(callee) <- frame.program.functions.get(address);
+        Some(_) <- callee.writeback
+    } else { _ -> publish(next, offset, item) };
+    // Publish the replacement first. R8:R9 hold the separate expression
+    // result until the caller can resume using RAX:RDX.
+    Some(Value.store(next, offset).emit([0x4c, 0x89, 0xc0, 0x4c, 0x89, 0xca])).
 
 /**
- * A method whose body returns Unit sends its updated parameter back
- * to the caller. A body returning the replacement already has it in
- * the result registers.
+ * A writing method has two live roots on return. Trace both before
+ * restoring either one, since they may share backing storage. The
+ * updated parameter stays in the normal command result registers.
  */
 return_value(frame: Frame, out: Assembler): Option[Assembler] ->
     case frame.body.writeback {
-        None -> Some(out);
+        None -> Some(Regions.returning(out, frame.space));
         Some(id) -> when {
             true <- frame.body.tails.is_empty();
             Some(offset) <- frame.slots.get(id);
@@ -501,7 +625,9 @@ return_value(frame: Frame, out: Assembler): Option[Assembler] ->
         } else {
             _ -> None
         };
-        Some(Value.read(out, offset))
+        let pair = Value.push(Value.read(Value.push(out), offset));
+        let checked = Regions.check(pair, frame.space, 2);
+        Some(Storage.restore(checked).emit([0x41, 0x58, 0x41, 0x59]))
     }.
 
 /**
@@ -510,13 +636,13 @@ return_value(frame: Frame, out: Assembler): Option[Assembler] ->
  */
 intrinsic(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
     when {
-        Some(binding) <- item.intrinsic
+        Some(binding) <- item.intrinsic()
     } else {
         _ -> None
     };
     when { Some(result) <- primitive(frame, out, item, binding, depth) } else { _ -> None };
     if {
-        not binding.operation.writes() -> Some(result);
+        not Primitive.writes(binding.operation) -> Some(result);
         _ -> when {
             Some(slot) <- binding.destination;
             Some(offset) <- frame.slots.get(slot)
@@ -529,6 +655,15 @@ intrinsic(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[A
 primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
     let op = binding.operation;
     if {
+        op == Primitive.ENCODE_TERM -> when {
+            Some(values) <- arguments(frame, out, item.inputs, depth, item.local_mask())
+        } else { _ -> None };
+        Some(TermEmission.call(values));
+        op == Primitive.NATIVE_CALL -> when {
+            Some(call) <- binding.external;
+            true <- frame.body.native_parameters(item.inputs)
+        } else { _ -> None };
+        NativeCall.emit(out, call, item.inputs, frame.slots, frame.space);
         op == Primitive.JSON_INPUT or op == Primitive.JSON_CELL -> when {
             [input] <- item.inputs;
             Some(value) <- operand(frame, out, input, depth, item.local_mask() == 1)
@@ -541,7 +676,7 @@ primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dep
             Some(key) <- Inbox.descriptor(out, item.layout)
         } else { _ -> None };
         ActorSwitch.entry(key, frame.program, item);
-        op.mailbox() -> when {
+        Primitive.mailbox(op) -> when {
             Some(key) <- case item.inputs {
                 [] -> Inbox.descriptor(out, item.layout);
                 [input] -> operand(frame, out, input, depth, item.local_mask() == 1);
@@ -549,34 +684,100 @@ primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dep
             }
         } else { _ -> None };
         Inbox.address(key, not item.inputs.is_empty(), op == Primitive.PROCESS_RECEIVE);
-        op.selective() -> when {
+        op == Primitive.MONITOR_FAILURE -> when {
+            [input] <- item.inputs;
+            Some(tags) <- binding.variants;
+            Some(value) <- operand(frame, out, input, depth, item.local_mask() == 1);
+            Some(cause) <- ActorLifecycle.failure(value, tags)
+        } else { _ -> None };
+        Some(ActorSwitch.rotate(cause));
+        Primitive.lifecycle(op) -> when {
+            [input] <- item.inputs;
+            Some(value) <- operand(frame, out, input, depth, item.local_mask() == 1);
+            Some(result) <- ActorLifecycle.operation(value, op)
+        } else { _ -> None };
+        let next = if { op == Primitive.MONITOR_ID -> result; _ -> ActorSwitch.rotate(result) };
+        if { Primitive.process_command(op) -> unit_result(next, item); _ -> Some(next) };
+        op == Primitive.MESSAGE_POLL -> when {
+            [target, watch, cursor] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
+            Some(monitor) <- operand(frame, Value.push(handle), watch, depth, (item.local_mask() & 2) != 0);
+            Some(index) <- operand(frame, Value.push(monitor), cursor, depth, (item.local_mask() & 4) != 0)
+        } else { _ -> None };
+        Some(Inbox.poll(index));
+        Primitive.selective(op) -> when {
             [target, cursor] <- item.inputs;
             Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
             Some(value) <- operand(frame, Value.push(handle), cursor, depth, (item.local_mask() & 2) != 0)
         } else { _ -> None };
         let selected = Inbox.select_message(value, op);
         if { op == Primitive.MESSAGE_RELEASE -> unit_result(selected, item); _ -> Some(selected) };
-        op == Primitive.PROCESS_SEND -> when {
-            [target, message] <- item.inputs;
-            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
-            Some(value) <- operand(frame, Value.push(handle), message, depth, (item.local_mask() & 2) != 0);
-            Some(sent) <- Inbox.enqueue(value)
+        op == Primitive.CHILD_COMMIT or op == Primitive.CHILD_LOAD
+            or op == Primitive.CHILD_SAVE_STATE or op == Primitive.CHILD_READ_STATE -> journal(frame, out, item, binding, depth);
+        Primitive.supervised(op) -> when {
+            Some(ready) <- arguments(frame, out, item.inputs, depth, item.local_mask())
         } else { _ -> None };
-        unit_result(sent, item);
-        op.json_body() -> when {
+        SupervisorCall.emit(ready, binding);
+        op == Primitive.REQUEST_IDENTITY -> when {
+            [] <- item.inputs;
+            Some(tags) <- binding.variants
+        } else { _ -> None };
+        ActorScope.identity(out, tags);
+        op == Primitive.PROCESS_FORK -> when {
+            [channel, detached, callback] <- item.inputs;
+            Some(handle) <- operand(frame, out, channel, depth, (item.local_mask() & 1) != 0);
+            Some(scope) <- operand(frame, Value.push(handle), detached, depth, (item.local_mask() & 2) != 0);
+            Some(work) <- operand(frame, Value.push(scope), callback, depth, (item.local_mask() & 4) != 0)
+        } else { _ -> None };
+        ActorSwitch.fork(work);
+        op == Primitive.REQUEST_RUN -> when {
+            [context, callback] <- item.inputs;
+            Some(tags) <- binding.variants;
+            Some(snapshot) <- operand(frame, out, context, depth, (item.local_mask() & 1) != 0);
+            Some(work) <- operand(frame, Value.push(snapshot), callback, depth, (item.local_mask() & 2) != 0)
+        } else { _ -> None };
+        ActorScope.invoke(work, tags);
+        op == Primitive.REFERENCE_OPEN -> when {
+            [target] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0)
+        } else { _ -> None };
+        Inbox.open_reference(handle);
+        op == Primitive.PROCESS_CAPACITY or op == Primitive.REFERENCE_REVOKE -> when {
+            [target, limit] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
+            Some(value) <- operand(frame, Value.push(handle), limit, depth, (item.local_mask() & 2) != 0)
+        } else { _ -> None };
+        Inbox.configure_mailbox(value, op);
+        op == Primitive.PROCESS_SEND or op == Primitive.PROCESS_TRY_SEND or op == Primitive.ALIAS_SEND -> when {
+            [target, message | more] <- item.inputs;
+            Some(handle) <- operand(frame, out, target, depth, (item.local_mask() & 1) != 0);
+            Some(value) <- operand(frame, Value.push(handle), message, depth, (item.local_mask() & 2) != 0)
+        } else { _ -> None };
+        case more {
+            [limit] where op == Primitive.PROCESS_TRY_SEND or op == Primitive.ALIAS_SEND -> when {
+                Some(bound) <- operand(frame, Value.push(value), limit, depth, (item.local_mask() & 4) != 0)
+            } else { _ -> None };
+            Inbox.enqueue(bound, op);
+            [] where op == Primitive.PROCESS_SEND -> when {
+                Some(sent) <- Inbox.enqueue(value, op)
+            } else { _ -> None };
+            unit_result(sent, item);
+            _ -> None
+        };
+        Primitive.json_body(op) -> when {
             Some(address) <- item.target;
             Some(body) <- frame.program.functions.get(address);
             None <- body.owner;
             true <- body.writeback == None and body.parameters.length() == item.inputs.length();
-            Some(done) <- enter(frame, out, false, address, item.inputs, depth, false, item.local_mask(), [])
+            Some(done) <- enter(frame, out, item, false, address, item.inputs, depth, false, item.local_mask(), [])
         } else { _ -> None };
         if {
-            op.json_update() -> JsonCells.publish(done);
+            Primitive.json_update(op) -> JsonCells.publish(done);
             // None is an atom. Some is a record with one checked field.
-            op.json_codec() -> Storage.project(done.emit([0x83, 0xfa, Storage.record_tag()]).branch([0x0f, 0x82], {-2, 75}), 0, false);
+            Primitive.json_codec(op) -> Storage.project(done.emit([0x83, 0xfa, Storage.record_tag()]).branch([0x0f, 0x82], {-2, 75}), 0, false);
             _ -> Some(done)
         };
-        op.fused_constructor() ->
+        Primitive.fused_constructor(op) ->
             let slot = case item.target {
                 Some(origin) -> frame.coverage.get(origin);
                 None -> None
@@ -602,6 +803,7 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
             // Match invalid UTF-8 indexing. Emit the trap only on the rejected
             // branch, including when a search has no valid candidates.
             Primitive.BYTE_SEARCH_TRAP -> Some(out.branch([0xe9], {-2, 77}));
+            Primitive.SCALAR_TRAP -> Some(out.branch([0xe9], {-2, 77}));
             Primitive.SUPPORTS_ISOLATION -> Some(Isolation.supported(out));
             // charge() already debited this instruction. Copy R15 to RAX and set the integer tag.
             Primitive.REMAINING_FUEL -> Some(out.emit([0x4c, 0x89, 0xf8, 0x31, 0xd2]));
@@ -625,34 +827,39 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
             _ -> None
         };
         if {
+            binding.operation == Primitive.PROCESS_SCHEDULE and args.is_empty() ->
+                unit_result(ActorSwitch.rotate(ActorPriority.assign(source)), item);
             binding.operation == Primitive.PROCESS_SLEEP and args.is_empty() -> unit_result(ActorSwitch.sleep(source), item);
-            (binding.operation == Primitive.PROCESS_TIMER or binding.operation == Primitive.EXIT_REASON)
+            (binding.operation == Primitive.PROCESS_TIMER or binding.operation == Primitive.POSITIVE_DESCRIPTOR)
                 and args.is_empty() -> Some(ActorSwitch.positive(source));
-            binding.operation == Primitive.PROCESS_SPAWN and args.is_empty() -> ActorSwitch.spawn(source);
+            Primitive.spawns_actor(binding.operation) and args.is_empty() ->
+                ActorSwitch.spawn(source, binding.operation);
             // Construction validates the value but leaves the plan inert.
-            binding.operation == Primitive.FAILURE_REASON and args.is_empty() -> Some(Transfer.failure(source));
+            (binding.operation == Primitive.FAILURE_REASON or binding.operation == Primitive.SEAL_VALUE) and args.is_empty() ->
+                Some(Transfer.seal(source));
             binding.operation == Primitive.EXIT_FAILURE and args.is_empty() ->
-                Some(Transfer.failure(source).branch([0xe9], {-2, 81}));
-            // Only completed tasks can be emitted on this target. Their
-            // opaque wrapper holds the linked Result in its first slot.
-            binding.operation == Primitive.TASK_OBSERVE and args.is_empty() -> Storage.project(source, 0, false);
+                Some(SupervisorReason.fail(Transfer.seal(source)));
+            binding.operation == Primitive.TASK_DEFER and args.is_empty() -> TaskSwitch.submit(source, true);
+            binding.operation == Primitive.TASK_SPAWN and args.is_empty() -> TaskSwitch.submit(source, false);
+            binding.operation == Primitive.TASK_OBSERVE and args.is_empty() -> TaskSwitch.observe(source);
             binding.operation == Primitive.FIRST_REFERENCES and args.is_empty() -> Some(ReferenceIndex.emit(source));
+            Primitive.measures_value(binding.operation) and args.is_empty() -> Some(Measurement.emit(source, binding.operation == Primitive.RETAINED_SIZE));
             binding.operation == Primitive.ISOLATE and args.is_empty() -> when {
                 Some(tags) <- binding.variants
             } else {
                 _ -> None
             };
-            when { true <- source.host } else { _ -> Isolation.unavailable(source, tags) };
+            when { true <- source.hosted() } else { _ -> Isolation.unavailable(source, tags) };
             let parent = {-117, source.position};
             let denied = {-118, source.position};
             let child = Isolation.begin(source, parent, denied);
             when {
-                Some(result) <- enter(frame, child, false, Callbacks.dispatcher(), [], depth, true, 0, [])
+                Some(result) <- enter(frame, child, item, false, Callbacks.dispatcher(), [], depth, true, 0, [])
             } else {
                 _ -> None
             };
             Isolation.finish(result, parent, denied, tags);
-            binding.operation.console() and args.is_empty() ->
+            Primitive.console(binding.operation) and args.is_empty() ->
                 unit_result(Process.line(source, binding.operation == Primitive.ERROR_LINE), item);
             _ -> with_operand(frame, source, binding, args, depth, item.local_mask() >> 1)
         }
@@ -661,23 +868,41 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
 with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int], depth: Int, mask: Int): Option[Assembler] ->
     case {binding.operation, args} {
         {Primitive.INTEGER_TAG, []} -> Value.integer_tag(source);
+        {Primitive.INPUT_LINE, []} -> case binding.variants {
+            Some(tags) -> Process.input_line(source, tags);
+            None -> None
+        };
+        {Primitive.ENTROPY, []} -> case binding.variants {
+            Some(tags) -> Process.entropy(source, tags);
+            None -> None
+        };
         {Primitive.WAIT_NS, []} -> Process.wait_ns(source);
         {Primitive.SAME_ALLOCATION, [other]} -> case operand(frame, Value.push(source), other, depth, (mask & 1) != 0) {
             None -> None;
             Some(right) -> Some(Value.same_allocation(right))
         };
-        {Primitive.CHILD_CAPTURE, [_, _, _, _, _]} -> when {
+        {op, [_, _, _, _, _]} where Primitive.captures_child(op) -> when {
             Some(values) <- arguments(frame, Value.push(source), args, depth, mask)
         } else {
             _ -> None
         };
-        ChildCapture.request(values);
-        {op, [_, _]} where op == Primitive.PIPE_OPEN or op == Primitive.PIPE_STEP -> when {
+        ChildCapture.request(values, op == Primitive.CHILD_OBSERVE);
+        {Primitive.CHILD_BATCH, [_, _]} -> when {
             Some(values) <- arguments(frame, Value.push(source), args, depth, mask)
         } else {
             _ -> None
         };
-        ChildPipe.request(values, op == Primitive.PIPE_OPEN);
+        ChildBatch.request(values);
+        {op, _} where Primitive.socket_arity(op) > 0 -> when {
+            Some(values) <- arguments(frame, Value.push(source), args, depth, mask)
+        } else { _ -> None };
+        SocketIo.request(values, op);
+        {op, _} where Primitive.pipe(op) -> when {
+            Some(values) <- arguments(frame, Value.push(source), args, depth, mask)
+        } else {
+            _ -> None
+        };
+        ChildPipe.request(values, op);
         {Primitive.ENVIRONMENT_GET, []} -> case binding.variants {
             Some(tags) -> LaunchArguments.environment(source, tags);
             None -> None
@@ -688,7 +913,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         };
         {op, []} where op == Primitive.COPY_MANY or op == Primitive.WRITE_TEXT_MANY or op == Primitive.WRITE_BYTES_MANY ->
             FileOutput.request(source, binding);
-        {op, []} where op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE ->
+        {op, []} where op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.CREATE_NEW_DIRECTORY or op == Primitive.REMOVE_TREE ->
             FileOutput.request(FileInput.save_path(source), binding);
         {op, [value]} where op == Primitive.WRITE_TEXT or op == Primitive.WRITE_BYTES or op == Primitive.REPLACE_BYTES
             or op == Primitive.APPEND_TEXT or op == Primitive.SET_EXECUTABLE or op == Primitive.COPY_FILE or op == Primitive.DIRECTORY_LINK -> when {
@@ -697,14 +922,20 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
             _ -> None
         };
         FileOutput.request(data, binding);
+        {Primitive.APPEND_TEXT_CHECKED, [device, inode, content]} -> when {
+            Some(parent) <- operand(frame, FileInput.save_path(source), device, depth, (mask & 1) != 0);
+            Some(identity) <- operand(frame, FileOutput.save_integer(parent), inode, depth, (mask & 2) != 0);
+            Some(data) <- operand(frame, FileOutput.save_integer(identity), content, depth, (mask & 4) != 0)
+        } else { _ -> None };
+        FileOutput.request(data, binding);
         {Primitive.SET_TIMESTAMPS, [read, written]} -> when {
             Some(first) <- operand(frame, FileInput.save_path(source), read, depth, (mask & 1) != 0);
-            Some(last) <- operand(frame, FileOutput.save_time(first), written, depth, (mask & 2) != 0)
+            Some(last) <- operand(frame, FileOutput.save_integer(first), written, depth, (mask & 2) != 0)
         } else {
             _ -> None
         };
         FileOutput.request(last, binding);
-        {op, _} where op.directory_listing() or op == Primitive.TEXT_DIRECTORY
+        {op, _} where Primitive.directory_listing(op) or op == Primitive.TEXT_DIRECTORY
             or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE -> when {
             Some(values) <- arguments(frame, FileInput.save_path(source), args, depth, mask)
         } else {
@@ -713,24 +944,25 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         TreeWalk.request(values, binding, args.length());
         {Primitive.TEMPORARY_DIRECTORY, []} -> TemporaryDirectory.request(FileInput.save_path(source), binding);
         {Primitive.FILE_EXISTS, []} -> Some(FileInput.exists(source));
-        {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS
+        {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS or op == Primitive.ENTRY_INFO
             or op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> FileInput.request(source, binding, false);
-        {Primitive.GIT_TRACKED, [revision, checkpoint, limit]} -> when {
-            Some(commit) <- operand(frame, FileInput.save_path(source), revision, depth, (mask & 1) != 0);
-            Some(prefix) <- operand(frame, FileInput.save_path(commit), checkpoint, depth, (mask & 2) != 0);
-            Some(bound) <- operand(frame, Value.push(Buffers.require_kind(prefix, BufferKind.RAW)), limit, depth, (mask & 4) != 0)
+        {op, [name, checkpoint, limit]} where op == Primitive.GIT_TRACKED or op == Primitive.APPEND_BENEATH or op == Primitive.SCAN_BENEATH -> when {
+            Some(text) <- operand(frame, FileInput.save_path(source), name, depth, (mask & 1) != 0);
+            Some(prefix) <- operand(frame, FileInput.save_path(text), checkpoint, depth, (mask & 2) != 0);
+            Some(bound) <- operand(frame, FileInput.save_argument(prefix, op), limit, depth, (mask & 4) != 0)
         } else {
             _ -> None
         };
         FileInput.request(bound, binding, true);
-        {Primitive.EXTEND_DIGEST, [checkpoint, limit]} -> when {
+        {op, [checkpoint, limit]} where op == Primitive.EXTEND_DIGEST or op == Primitive.DIGEST_BENEATH or op == Primitive.SCAN_FILE -> when {
             Some(prefix) <- operand(frame, FileInput.save_path(source), checkpoint, depth, (mask & 1) != 0);
-            Some(bound) <- operand(frame, Value.push(Buffers.require_kind(prefix, BufferKind.RAW)), limit, depth, (mask & 2) != 0)
+            saved <- FileInput.save_argument(prefix, op);
+            Some(bound) <- operand(frame, saved, limit, depth, (mask & 2) != 0)
         } else {
             _ -> None
         };
         FileInput.request(bound, binding, true);
-        {op, [limit]} where op.binary_input() or op == Primitive.READ_TEXT or op == Primitive.FILE_DIGEST -> when {
+        {op, [limit]} where Primitive.binary_input(op) or op == Primitive.READ_TEXT or op == Primitive.FILE_DIGEST -> when {
             Some(bound) <- operand(frame, FileInput.save_path(source), limit, depth, (mask & 1) != 0)
         } else {
             _ -> None
@@ -800,7 +1032,6 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         {Primitive.SET_FROM_LIST, []} -> Some(CompactIndex.from_list(source, IndexKind.SET));
         {Primitive.MAP_ORDER, []} -> Some(CompactIndex.order(source, IndexKind.MAP));
         {Primitive.SET_ORDER, []} -> Some(CompactIndex.order(source, IndexKind.SET));
-        {Primitive.SET_CLEAR, []} -> Some(CompactIndex.empty(source, IndexKind.SET));
         {Primitive.MAP_PUT, [key, element]} -> when {
             Some(first) <- operand(frame, Value.push(source), key, depth, (mask & 1) != 0);
             Some(second) <- operand(frame, Value.push(first), element, depth, (mask & 2) != 0);
@@ -841,6 +1072,23 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         _ -> None
     }.
 
+project_path(out: Assembler, path: List[Int]): Option[Assembler] ->
+    case path {
+        [] -> Some(out);
+        [position | more] -> case Storage.project(out, position, true) {
+            None -> None;
+            Some(next) -> project_path(next, more)
+        }
+    }.
+
+read_path(frame: Frame, out: Assembler, item: Instruction): Option[Assembler] ->
+    when {
+        [slot | path] <- item.inputs;
+        true <- item.valid_local_path();
+        Some(offset) <- frame.slots.get(slot)
+    } else { _ -> None };
+    project_path(Value.read(out, offset), path).
+
 admissible(kind: Provider, depth: Int, position: Int): Bool ->
     depth < 128 and position < 67108864 and
         (kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.ORDINARY or kind == Provider.ATOM
@@ -860,10 +1108,10 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
     } else {
         _ -> None
     };
-    let out = charge(frame, start, depth);
+    let out = charge(frame, start, item, depth);
     case item.op {
         Op.CHANNEL_KEY -> Inbox.descriptor(out, item.layout);
-        Op.CONSTANT -> case Value.literal(out, item.constant) {
+        Op.CONSTANT -> case Value.literal(out, item.constant, item.provider == Provider.BINARY) {
             Some({next, value}) -> Some(value.load(next));
             None -> None
         };
@@ -880,7 +1128,7 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
         } else {
             _ -> None
         };
-        case item.clauses {
+        case item.clauses() {
             [] -> case frame.slots.get(id) {
                 Some(offset) -> Some(Value.store(next, offset));
                 None -> None
@@ -899,13 +1147,18 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
         Op.COMMAND -> receiver(frame, out, id, item, depth);
         Op.UPDATE -> receiver(frame, out, id, item, depth);
         Op.FIELD_WRITE -> write_field(frame, out, item, depth);
-        Op.FIELD_READ -> when {
-            [slot, position] <- item.inputs;
-            Some(offset) <- frame.slots.get(slot)
-        } else {
-            _ -> None
-        };
-        Storage.project(Value.read(out, offset), position, true);
+        Op.FIELD_READ -> read_path(frame, out, item);
+        Op.BOUND_RECEIVER -> when {
+            [callback] <- item.inputs;
+            Some(key) <- item.target;
+            Some(body) <- frame.program.functions.get(key);
+            Some(_) <- body.receiver_slot(key);
+            Some(value) <- expression(frame, out, callback, depth + 1)
+        } else { _ -> None };
+        let {indexed, index} = value.callback(key);
+        // Only this adapter has the expected receiver in its first slot.
+        let tag = indexed.emit([0x48, 0x81, 0xfa]).emit(little(Callbacks.first_tag() + index, 4));
+        Some(Storage.field(tag.branch([0x0f, 0x85], {-2, 78}), 0));
         Op.PROJECT -> when {
             [base, position] <- item.inputs;
             Some(value) <- expression(frame, out, base, depth + 1)
@@ -927,9 +1180,8 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
             _ -> None
         };
         Op.LOCAL_LITERAL -> when {
-            [slot] <- item.inputs;
-            Some(offset) <- frame.slots.get(slot);
-            Some({next, value}) <- Value.literal(Value.push(Value.read(out, offset)), item.constant)
+            Some(left) <- read_path(frame, out, item);
+            Some({next, value}) <- Value.literal(Value.push(left), item.constant)
         } else {
             _ -> None
         };
@@ -954,37 +1206,68 @@ expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assemble
         Op.SEQUENCE -> sequence(frame, out, item.inputs, depth);
         Op.CHOICE -> choice(frame, out, item.inputs, depth, {-109, out.position});
         Op.MATCH -> match_value(frame, out, item, depth);
+        Op.LOCAL_MATCH -> match_value(frame, out, item, depth);
         _ -> None
     }.
 
-functions(program: Program, items: Iterator[{{Int, Int}, Function}], space: Int, out: Assembler, coverage: LabelTable): Option[Assembler] ->
+/**
+ * Store a single length-prefixed label immediately before each entry.
+ * Branches target the prologue and never execute the label bytes.
+ */
+prefix(out: Assembler, locations: Option[SourceMap], key: {Int, Int}): {Assembler, Option[Site]} ->
+    let {origin, _} = key;
+    when {
+        Some(index) <- locations;
+        Some(name) <- index.labels.get(key);
+        Some(lines) <- index.lines.get(origin)
+    } else { _ -> {out, None} };
+    let bytes = Bytes.from_utf8(name);
+    let tagged = out.emit(little(bytes.length(), 4)).emit(bytes.to_list());
+    {tagged, Some(Site(out.position, lines))}.
+
+functions(program: Program, items: Iterator[{{Int, Int}, Function}], space: Int, out: Assembler, locations: Option[SourceMap],
+    coverage: LabelTable, left: Int): Option[{Assembler, Iterator[{{Int, Int}, Function}]}] ->
+    when { true <- left > 0 } else { _ -> Some({out, items}) };
     case items.next() {
-        None -> Some(out);
-        Some({value: {key, body}, next: more}) ->
+        None -> None;
+        Some(Step({key, record}, more)) ->
+            // A suspended emitter keeps only the callback link. Resolve its
+            // instruction map for the duration of this function.
+            when {
+                Some(body) <- if { record.owner == None -> Some(record); _ -> program.functions.get(key) }
+            } else { _ -> None };
             let params = parameters(body.parameters, Map[Int, Int]());
             let {bound, used} = locals(body.code.iterator(), params, 0);
             when {
-                Some(ids) <- Callbacks.captures(body, key);
+                Some(ids) <- body.captures(key);
                 size <- used + ids.length() * Value.width();
                 true <- size <= 512 * Value.width()
             } else {
                 _ -> None
             };
-            let stack = TestCoverage.mark(out.label(key), coverage.get(key)).emit([0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec]).emit(little(size, 4));
+            let {tagged, site} = prefix(out, locations, key);
+            let stack = TestCoverage.mark(tagged.label(key), coverage.get(key)).emit([0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec]).emit(little(size, 4));
             let {start, slots, _total} = Callbacks.restore(stack, ids, bound, used, 0);
-            let frame = Frame {program, body, slots, space, coverage, actors: ActorSwitch.enabled(out)};
+            let frame = Frame {program, site, body, address: key, slots, space, coverage, actors: ActorSwitch.enabled(out)};
             when {
                 Some(done) <- expression(frame, start, body.result, 0);
                 Some(result) <- return_value(frame, done)
             } else {
                 _ -> None
             };
-            functions(program, more, space, Regions.returning(result, space).emit([0xc9, 0xc3]), coverage)
+            functions(program, more, space, result.emit([0xc9, 0xc3]), locations, coverage, left - 1)
     }.
 
-start(program: Program, target: OutputTarget, space: Int, plan: CoveragePlan): Option[Assembler] ->
+supported(entry: EntryPoint, kind: Provider, target: OutputTarget): Bool ->
+    if {
+        entry.result != None -> target == OutputTarget.LINUX_X86_64_HOST;
+        _ -> entry.exit_tag != None or kind == Provider.INTEGER or kind == Provider.BOOL
+            or kind == Provider.STRING or kind == Provider.UNIT
+    }.
+
+start(program: Program, target: OutputTarget, space: Int, plan: CoveragePlan, limits: Option[EntryLimits], native_link: Option[NativeLink]): Option[Assembler] ->
     when { false <- target == OutputTarget.LINUX_X86_64_TESTS } else {
-        _ -> TestProcess.start(program, space, plan)
+        _ -> TestProcess.start(program, space, plan, limits, native_link)
     };
     when {
         [entry] <- program.entries;
@@ -992,48 +1275,180 @@ start(program: Program, target: OutputTarget, space: Int, plan: CoveragePlan): O
         None <- body.owner;
         None <- body.writeback;
         [] <- body.parameters;
-        Some(item) <- body.code.get(body.result)
+        Some(item) <- body.code.get(body.result);
+        true <- supported(entry, item.provider, target)
     } else {
         _ -> None
     };
-    let host = target == OutputTarget.LINUX_X86_64_HOST;
-    case entry.result {
-        Some(tags) where host -> Process.command(entry.address, tags, space);
-        None where item.provider == Provider.INTEGER or item.provider == Provider.BOOL
-            or item.provider == Provider.STRING or item.provider == Provider.UNIT ->
-                Some(Process.start(entry.address, item.provider, space, host));
-        _ -> None
+    case {entry.result, entry.exit_tag} {
+        {Some(tags), status} -> Process.command(entry.address, tags, space, limits, status, native_link);
+        {None, Some(owner)} -> Process.application(entry.address, owner, space, target, limits, native_link);
+        {None, None} -> Some(Process.start(entry.address, item.provider, space, target, limits, native_link))
+    }.
+
+/**
+ * Scan only after emission fails. Report a concrete unsupported operation
+ * in the checked image without guessing which instruction failed first.
+ * Callback code is already present in the owning function.
+ */
+pub unsupported(program: Program, target: OutputTarget, linked: Bool = false): Option[Unsupported] ->
+    when {
+        false <- target == OutputTarget.LINUX_X86_64_TESTS;
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        Some(item) <- body.code.get(body.result);
+        false <- supported(entry, item.provider, target)
+    } else { _ -> unsupported_function(program.functions.records(), linked) };
+    Some(Unsupported("[native.entry_result] Unsupported native entry result for ${entry.name}. Return Unit, Bool, Int, String or std.system.ExitStatus.")).
+
+unsupported_function(items: Iterator[{{Int, Int}, Function}], linked: Bool): Option[Unsupported] ->
+    case items.next() {
+        None -> None;
+        Some(Step({address, body}, next)) -> case unsupported_call(address, body, body.code.iterator(), linked) {
+            Some(reason) -> Some(reason);
+            None -> unsupported_function(next, linked)
+        }
+    }.
+
+unsupported_call(address: {Int, Int}, body: Function, items: Iterator[{Int, Instruction}], linked: Bool): Option[Unsupported] ->
+    case items.next() {
+        None -> None;
+        Some(Step({_, item}, next)) ->
+            when {
+                true <- item.op == Op.INTRINSIC;
+                Some(binding) <- item.intrinsic();
+                Some(name) <- case binding.external {
+                    Some(call) where binding.operation == Primitive.NATIVE_CALL and (not linked or not body.native_parameters(item.inputs) or not call.linked()) ->
+                        Some(call.declaration.signature());
+                    _ where Primitive.supervised(binding.operation) -> case SupervisorCall.service(binding.operation) {
+                        Err(reason) -> Some(reason);
+                        _ -> None
+                    };
+                    _ -> None
+                }
+            } else { _ -> unsupported_call(address, body, next, linked) };
+            Some(Unsupported("[native.unsupported] Cannot emit " + name, Some({address, item.start, item.stop})))
     }.
 
 pub encode(program: Program, target: OutputTarget): Option[Bytes] ->
     encode_with(program, target, CoveragePlan()).
 
 /**
- * Transfer ownership of the relocation graph to the linker in tail
- * position. Keeping an assembler in the caller retains every linked
- * fragment until the entire executable has been copied.
+ * A checkpoint retains the original traversal order, label offsets,
+ * callback addresses and test counters. Only finish can link an image.
  */
-assemble(program: Program, target: OutputTarget, plan: CoveragePlan, actors: Bool): Option[Bytes] ->
-    when {
-        true <- plan.declarations.is_empty() or target == OutputTarget.LINUX_X86_64_TESTS;
-        true <- plan.threshold >= 0 and plan.threshold <= 100 and plan.declarations.length() <= 67108864;
-        space <- width(program.functions.iterator(), 0);
-        true <- space <= 64 * Value.width();
-        Some(start) <- start(program, target, space, plan);
-        coverage <- TestCoverage.slots(plan.declarations, LabelTable(), 0);
-        Some(out) <- functions(program, program.functions.iterator(), space, ActorSwitch.enable(start, actors), coverage);
-        Some(linked) <- Callbacks.finish(out, program)
-    } else {
-        _ -> None
-    };
-    ActorSwitch.routine(Transfer.routine(Inbox.routine(linked)), space).finish_image(Elf64.displacement() + 7).
+pub struct Emission {
+    #program: Program,
+    #locations: Option[SourceMap],
+    #items: Iterator[{{Int, Int}, Function}],
+    #left: Int,
+    #space: Int,
+    #out: Assembler,
+    #coverage: LabelTable,
+    #mapped: Int,
 
-pub encode_with(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
-    let actors = ActorSwitch.required(program.functions.iterator());
-    case assemble(program, target, plan, actors) {
-        Some(code) ->
-            let host = target == OutputTarget.LINUX_X86_64_HOST or target == OutputTarget.LINUX_X86_64_TESTS;
-            let extra = if { actors -> ActorSwitch.extra(); plan.declarations.is_empty() -> 0; _ -> 8 };
-            Some(Elf64.executable(code, Storage.mapped(if { host -> hosted(); _ -> Assembler() }) + extra));
-        None -> None
-    }.
+    impl {
+        pub advance(limit: Int): Option[Emission] ->
+            when { true <- limit > 0 and not complete() } else { _ -> Some(Emission {
+                #program, #locations, #items, #left, #space, #out, #coverage, #mapped,
+            }) };
+            let count = if { limit > #left -> #left; _ -> limit };
+            when {
+                Some({out, items}) <- functions(#program, #items, #space, #out, #locations, #coverage, count)
+            } else { _ -> None };
+            Some(Emission {
+                #program, #locations, #space, #coverage, #mapped,
+                #items: items, #left: #left - count, #out: out}).
+
+        pub prepare_link(): Option[LinkPlan] ->
+            let space = #space;
+            when {
+                Some(done) <- advance(#left);
+                Some(callbacks) <- Callbacks.finish(done.#out, done.#program);
+                Some(wires) <- StateWire.routine(callbacks);
+                Some(linked) <- TermEmission.routine(wires)
+            } else { _ -> None };
+            let scheduler = ActorSwitch.routine(Transfer.routine(Inbox.routine(linked)), space);
+            when {
+                Some(routines) <- if {
+                    SupervisorCall.enabled(scheduler) ->
+                        when { Some(calls) <- SupervisorCall.routine(scheduler) } else { _ -> None };
+                        Some(SupervisorSnapshot.routine(SupervisorRestart.routine(SupervisorQueue.routine(calls))));
+                    _ -> Some(scheduler)
+                }
+            } else { _ -> None };
+            Some(LinkPlan(Measurement.routine(routines, #mapped), #mapped)).
+
+        pub finish(): Option[Bytes] ->
+            when { Some(plan) <- prepare_link() } else { _ -> None };
+            plan.finish().
+
+        pub complete(): Bool -> #left == 0.
+
+        /** Offsets in the final ELF, including its file and program headers. */
+        pub function_offset(address: {Int, Int}): Option[Int] ->
+            when {
+                true <- complete();
+                Some(position) <- #out.offset(address)
+            } else { _ -> None };
+            Some(Elf64.entry_offset() + position).
+
+        pub timer_returns(): List[Int] ->
+            returns_to(#out, ActorSwitch.sleep_target(), Elf64.entry_offset()).
+    }
+}.
+
+pub begin(program: Program, target: OutputTarget, plan: CoveragePlan = CoveragePlan(),
+    limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None, locations: Option[SourceMap] = None): Option[Emission] ->
+    when {
+        true <- OutputTarget.accepts_limits(target, limits);
+        true <- locations == None or target == OutputTarget.LINUX_X86_64_HOST or target == OutputTarget.LINUX_X86_64_TESTS;
+        true <- target == OutputTarget.LINUX_X86_64_TESTS or plan.declarations.is_empty();
+        true <- plan.threshold >= 0 and plan.threshold <= 100 and plan.declarations.length() <= 67108864;
+        required <- Requirements().layout(program.functions.records());
+        space <- required.space;
+        true <- space <= 64 * Value.width();
+        true <- native_link == None or (space >= 5 * Value.width()
+            and (target == OutputTarget.LINUX_X86_64_HOST or target == OutputTarget.LINUX_X86_64_TESTS));
+        link <- case native_link {
+            Some(runtime) ->
+                let services = required.actors and runtime.permissions.fold(false, (found, row) ->
+                    let {_, mode} = row;
+                    found or mode == 3);
+                Some(runtime {scheduled: required.actors, services});
+            None -> None
+        };
+        Some(start) <- start(program, target, space, plan, limits, link)
+    } else { _ -> None };
+    let actors = required.actors;
+    let scratch = if { required.retained -> Measurement.extra(start); _ -> 0 };
+    let extra = if { actors -> ActorSwitch.extra(required.weighted); plan.declarations.is_empty() -> 0; _ -> 8 };
+    let coverage = TestCoverage.slots(plan.declarations, LabelTable(), 0);
+    let supervised = if { required.supervised -> start.label({-430, 0}); _ -> start };
+    let initial = if { required.observes_failures -> supervised.label({-439, 12}); _ -> supervised };
+    let configured = if { required.bounded -> Inbox.configure(initial); _ -> initial };
+    let mapped = case locations { None -> configured; Some(_) -> Process.mapped_reporter(configured) };
+    Some(Emission {#program: program, #locations: locations, #items: program.functions.records(), #left: program.functions.size(),
+        #space: space, #out: ActorSwitch.enable(ActorPriority.configure(mapped, required.weighted), actors), #coverage: coverage,
+        #mapped: Storage.mapped(start) + extra + scratch}).
+
+/**
+ * A complete graph of code and runtime helpers awaiting relocation.
+ * Drop the input program before traversing all fragments. A staged
+ * compiler can yield here without re-emitting a single function.
+ */
+pub struct LinkPlan {
+    #out: Assembler,
+    #mapped: Int,
+
+    impl {
+        pub finish(): Option[Bytes] ->
+            when { Some(code) <- #out.finish_image(Elf64.displacement() + 7) } else { _ -> None };
+            Some(Elf64.executable(code, #mapped)).
+    }
+}.
+
+pub encode_with(program: Program, target: OutputTarget, plan: CoveragePlan,
+    limits: Option[EntryLimits] = None, native_link: Option[NativeLink] = None, locations: Option[SourceMap] = None): Option[Bytes] ->
+    when { Some(state) <- begin(program, target, plan, limits, native_link, locations) } else { _ -> None };
+    state.finish().

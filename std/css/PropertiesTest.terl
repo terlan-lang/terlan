@@ -9,11 +9,9 @@ import std.test.Test.{assert_equal}.
 
 module std.css.PropertiesTest.
 
-pub struct MarginStyle includes MarginProperty {
-}.
+pub struct MarginStyle includes MarginProperty.
 
-pub struct WidthStyle includes WidthProperty {
-}.
+pub struct WidthStyle includes WidthProperty.
 
 @test
 pub negative_sizes_and_gaps_are_rejected(): Bool ->

@@ -1,0 +1,82 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Observe the SQL text, ordered scalar values and receiver at the last
+ * Terlan call before a driver would perform I/O.
+ */
+module sqltest.QueryTest.
+
+struct Item {id: Int}.
+struct Connection {session: Int}.
+struct Pool {lease: Int}.
+type Value = Int | Bool | String | Float.
+
+(db: Pool | Connection) sql[T](statement: String, ...values: Value): Result[List[T], String] ->
+    let session = case db { Pool {lease} -> lease; Connection {session} -> session };
+    if {
+        session != 73 -> Err("wrong transaction");
+        statement == "select 1" and values.is_empty() -> Ok([]);
+        statement == "select $1, $2, $3, $4, $5" and values.length() == 5
+            and values[0] == 8 and values[1] == "x' ; -- λ"
+            and values[2] == true and values[3] == 1.25 and values[4] == 8 -> Ok([]);
+        statement == "select '$1', $$$" + "{literal}$$, $1 /* $" + "{comment} */" and values.length() == 1
+            and values[0] == "λ" -> Ok([]);
+        _ -> Err(statement)
+    }.
+
+items(tx: Connection, item: Item, label: String): Result[List[Item], String] ->
+    tx.sql[Item] {select ${item.id}, ${label}, ${item.id > 0}, ${1.25}, ${item.id}}.
+
+@test
+pub values_are_bound_in_source_order_and_never_form_sql(): Bool ->
+    items(Connection(73), Item(8), "x' ; -- λ") == Ok([]).
+
+@test
+pub queries_keep_the_explicit_transaction_and_typed_error(): Bool ->
+    let tx = Connection(74);
+    tx.sql[Item] { select 1 } == Err("wrong transaction")
+        and Connection(73).sql[Item] { select 1 } == Ok([]).
+
+@test
+pub quotes_and_comments_never_consume_a_parameter(): Bool ->
+    let tx = Connection(73);
+    tx.sql[Item] {select '$1', $$${literal}$$, ${"λ"} /* ${comment} */} == Ok([]).
+
+struct Cursor[T] {
+    rows: List[T],
+
+    impl {
+        sql(statement: String, ...values: Int): Result[List[T], String] ->
+            if {
+                statement == "select id where id = $1" and values == [17] -> Ok(rows);
+                _ -> Err(statement)
+            }.
+    }
+}.
+
+@test
+pub a_query_returns_the_receivers_concrete_row_type(): Bool ->
+    let cursor = Cursor([Item(17)]);
+    case cursor.sql[Item] {select id where id = ${17}} {
+        Ok([row]) -> row.id == 17;
+        _ -> false
+    }.
+
+through_union(db: Connection | Pool): Result[List[Item], String] ->
+    db.sql[Item] {select 1}.
+
+@test
+pub both_arms_of_an_inline_receiver_union_reach_the_same_method(): Bool ->
+    Pool(73).sql[Item] {select 1} == Ok([])
+        and Pool(74).sql[Item] {select 1} == Err("wrong transaction")
+        and through_union(Pool(73)) == Ok([])
+        and through_union(Connection(74)) == Err("wrong transaction").
+
+@test
+pub inline_rows_preserve_field_names_and_types(): Bool ->
+    let cursor = Cursor([{id: 17, active: true}]);
+    case cursor.sql[{active: Bool, id: Int}] {select id where id = ${17}} {
+        Ok([row]) -> row.id == 17 and row.active;
+        _ -> false
+    }.

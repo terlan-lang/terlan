@@ -89,7 +89,6 @@ pub enum CoreProductivityBoundary {
     Receive,
     Yield,
     TimerWait,
-    SchedulerHandoff,
     AsyncCapability,
 }
 
@@ -100,7 +99,6 @@ impl CoreProductivityBoundary {
             Self::Receive => "receive",
             Self::Yield => "yield",
             Self::TimerWait => "timer_wait",
-            Self::SchedulerHandoff => "scheduler_handoff",
             Self::AsyncCapability => "async_capability",
         }
     }
@@ -710,8 +708,6 @@ fn intrinsic_is_actor_operation(id: &CoreIntrinsicId) -> bool {
         | CoreIntrinsicId::VmProcessUnlink(_)
         | CoreIntrinsicId::VmProcessMonitor(_)
         | CoreIntrinsicId::VmProcessDemonitor(_)
-        | CoreIntrinsicId::VmProcessAcquireResource(_)
-        | CoreIntrinsicId::VmProcessReleaseResource(_)
         | CoreIntrinsicId::VmProcessCancel(_) => true,
         CoreIntrinsicId::Primitive(primitive) => matches!(
             primitive,
@@ -722,29 +718,22 @@ fn intrinsic_is_actor_operation(id: &CoreIntrinsicId) -> bool {
                 | CorePrimitiveIntrinsic::VmProcessReceiveString
                 | CorePrimitiveIntrinsic::VmProcessSendBytes
                 | CorePrimitiveIntrinsic::VmProcessReceiveBytes
-                | CorePrimitiveIntrinsic::VmProcessSendBinary
-                | CorePrimitiveIntrinsic::VmProcessReceiveBinary
-                | CorePrimitiveIntrinsic::VmProcessSendAtom
-                | CorePrimitiveIntrinsic::VmProcessReceiveAtom
                 | CorePrimitiveIntrinsic::VmProcessSleep
                 | CorePrimitiveIntrinsic::VmProcessFail
-                | CorePrimitiveIntrinsic::VmProcessSchedule
         ),
         CoreIntrinsicId::ErasedValueIs(_)
         | CoreIntrinsicId::MemoryLayoutOf(_)
         | CoreIntrinsicId::MemoryShallowSize(_)
         | CoreIntrinsicId::MemoryRetainedSize(_)
         | CoreIntrinsicId::VmProcessEntry(_)
-        | CoreIntrinsicId::NativeOperation { .. }
-        | CoreIntrinsicId::Runtime(_) => false,
+        | CoreIntrinsicId::NativeOperation { .. } => false,
     }
 }
 
 fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> {
     match id {
         CoreIntrinsicId::VmProcessReceiveMessage(_) => Some(CoreProductivityBoundary::Receive),
-        CoreIntrinsicId::VmProcessAcquireResource(_)
-        | CoreIntrinsicId::NativeOperation { .. }
+        CoreIntrinsicId::NativeOperation { .. }
         | CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::VmTcpListen
             | CorePrimitiveIntrinsic::VmTcpListenWithBacklog
@@ -754,13 +743,8 @@ fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> 
             | CorePrimitiveIntrinsic::VmTcpReceive
             | CorePrimitiveIntrinsic::VmTcpClose
             | CorePrimitiveIntrinsic::VmTcpCloseListener
-            | CorePrimitiveIntrinsic::VmTcpLocalPort
-            | CorePrimitiveIntrinsic::VmPortOpen
-            | CorePrimitiveIntrinsic::VmPortClose
-            | CorePrimitiveIntrinsic::VmPortRead
-            | CorePrimitiveIntrinsic::VmPortWrite,
-        )
-        | CoreIntrinsicId::Runtime(_) => Some(CoreProductivityBoundary::AsyncCapability),
+            | CorePrimitiveIntrinsic::VmTcpLocalPort,
+        ) => Some(CoreProductivityBoundary::AsyncCapability),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessYield) => {
             Some(CoreProductivityBoundary::Yield)
         }
@@ -770,13 +754,8 @@ fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> 
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::VmProcessReceiveInt
             | CorePrimitiveIntrinsic::VmProcessReceiveString
-            | CorePrimitiveIntrinsic::VmProcessReceiveBytes
-            | CorePrimitiveIntrinsic::VmProcessReceiveBinary
-            | CorePrimitiveIntrinsic::VmProcessReceiveAtom,
+            | CorePrimitiveIntrinsic::VmProcessReceiveBytes,
         ) => Some(CoreProductivityBoundary::Receive),
-        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessSchedule) => {
-            Some(CoreProductivityBoundary::SchedulerHandoff)
-        }
         _ => None,
     }
 }

@@ -549,8 +549,6 @@ fn resolve_expr(
                 | CoreIntrinsicId::VmProcessUnlink(ty)
                 | CoreIntrinsicId::VmProcessMonitor(ty)
                 | CoreIntrinsicId::VmProcessDemonitor(ty)
-                | CoreIntrinsicId::VmProcessAcquireResource(ty)
-                | CoreIntrinsicId::VmProcessReleaseResource(ty)
                 | CoreIntrinsicId::VmProcessCancel(ty)
                 | CoreIntrinsicId::MemoryLayoutOf(ty)
                 | CoreIntrinsicId::MemoryShallowSize(ty)
@@ -560,7 +558,6 @@ fn resolve_expr(
                     parameter_types, ..
                 } => parameter_types.iter_mut().for_each(&mut resolve_type),
                 CoreIntrinsicId::Primitive(_)
-                | CoreIntrinsicId::Runtime(_)
                 | CoreIntrinsicId::VmEffectFail => {}
             }
             super::super::dynamic_return::prepare_mailbox_storage(call, |owner, args| {

@@ -1,0 +1,95 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.lowering.TypeDescriptor.{variables}.
+import frontend.typing.Unification.{tuple_parts}.
+import frontend.typing.ValueTypes.{Context, FixedArray, Indexed, Product, ValueType, applied, arguments, type_parameters, variable}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A declared layout travels backwards through the checked call graph.
+ * Keep the complete application, so forwarding Box[T] requests Box[Int]
+ * at an Int caller, even for an empty container or an absent variant.
+ */
+module frontend.typing.LayoutDemand.
+
+pub type Checkpoint.
+pub type Fingerprint.
+pub type Physical(origin: Int, result: Int).
+pub type Representation = Checkpoint | Fingerprint | Physical.
+
+pub struct LayoutDemand {
+    representation: Representation,
+    subject: ValueType,
+
+    impl {
+        pub specialize(context: Context, bindings: Map[Int, ValueType]): Option[LayoutDemand] ->
+            when { Some(local_subject) <- Substitution(context, bindings).resolve(subject, 0) } else { _ -> None };
+            Some(LayoutDemand {representation, subject: local_subject}).
+
+        pub parameter(context: Context): Option[{Int, Int}] ->
+            case variable(context, subject) {
+                Some(key) -> Some(key);
+                None -> case variables(context, subject) {
+                    [first | _] -> Some(first);
+                    _ -> None
+                }
+            }.
+    }
+}.
+
+/**
+ * A binding map is local to the callee. Apply it once to each declared
+ * argument, never to the replacement from the caller's symbol table.
+ */
+struct Substitution {
+    context: Context,
+    bindings: Map[Int, ValueType],
+
+    impl {
+        named(items: List[{Int, ValueType}], result: Map[Int, ValueType], depth: Int): Option[Map[Int, ValueType]] ->
+            case items {
+                [] -> Some(result);
+                [{key, part} | more] ->
+                    when { Some(value) <- resolve(part, depth) } else { _ -> None };
+                    let _argument = result.put(key, value);
+                    named(more, result, depth)
+            }.
+
+        fields(items: List[Option[ValueType]], result: List[Option[ValueType]], depth: Int): Option[List[Option[ValueType]]] ->
+            case items {
+                [] -> Some(result);
+                [Some(part) | more] ->
+                    when { Some(value) <- resolve(part, depth) } else { _ -> None };
+                    let _field = result.push(Some(value));
+                    fields(more, result, depth);
+                _ -> None
+            }.
+
+        resolve(item: ValueType, depth: Int): Option[ValueType] ->
+            let local_context = context;
+            when { true <- depth < local_context.sources[item.module_id].doc.tree.limits.depth } else { _ -> None };
+            case variable(local_context, item) {
+                Some({origin, id}) -> bindings.get(binder(local_context.sources[origin].doc, id));
+                None -> case {item.owner, item.fixed()} {
+                    {Some(owner), _} -> case type_parameters(local_context, owner) {
+                        Some(ids) where not ids.is_empty() ->
+                            when {
+                                args <- arguments(local_context, item, owner, ids);
+                                Some(bound) <- named(args.entries(), Map[Int, ValueType](), depth + 1)
+                            } else { _ -> None };
+                            Some(applied(owner, bound));
+                        _ -> Some(item)
+                    };
+                    {None, Some(FixedArray(width, part))} ->
+                        when { Some(value) <- resolve(part, depth + 1) } else { _ -> None };
+                        Some(item.with_form(Indexed(FixedArray(width, value))));
+                    _ ->
+                        let parts = if { item.components().is_empty() -> tuple_parts(local_context, item); _ -> item.components() };
+                        when { false <- parts.is_empty() } else { _ -> Some(item) };
+                        when { Some(components) <- fields(parts, [], depth + 1) } else { _ -> None };
+                        let product = item.with_form(Product(item.labels(), components));
+                        Some(product {bindings: Map[Int, ValueType]()})
+                }
+            }.
+    }
+}.

@@ -23,4 +23,5 @@ pub main(): Bool ->
         Ok(_) <- root.stop_child(spec);
         Err(_) <- root.current_child(spec)
     } else { _ -> false };
-    first != next and snapshot.running and restart.restart_count == 1.
+    first != next and snapshot.running and restart.restart_count == 1
+        and restart.reason == "[exec.failed] Effect execution failed (7)".

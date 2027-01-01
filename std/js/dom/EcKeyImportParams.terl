@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EcKeyImportParams.
 
-pub opaque type EcKeyImportParams.
-
-@compiler.intrinsic
-pub (receiver: EcKeyImportParams) named_curve(): std.js.Dom.NamedCurve.
+pub opaque type EcKeyImportParams {
+    impl {
+        @compiler.intrinsic
+        pub named_curve(): std.js.Dom.NamedCurve.
+    }
+}.

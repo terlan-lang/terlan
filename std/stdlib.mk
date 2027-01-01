@@ -4,7 +4,7 @@
 # callable from the repository root while stdlib recipes live with stdlib
 # sources and policy documents.
 
-.PHONY: stdlib-help stdlib-check stdlib-release-check stdlib-release-runtime-check stdlib-build-interfaces stdlib-doc-format-check stdlib-summary-drift-check stdlib-embedded-interface-contract-check stdlib-js-bindings-drift-check stdlib-js-review-surface-check stdlib-release-manifest-check stdlib-rust-backed-manifest-check stdlib-native-artifacts-check stdlib-validation-self-test stdlib-io-negative-api-tests-check stdlib-release-api-tests-check stdlib-negative-api-tests-check stdlib-core-backend-primitive-calls-check stdlib-receiver-methods-check stdlib-release-tests-vm-default-check stdlib-data-check stdlib-db-check stdlib-http-check stdlib-log-check stdlib-sync-check stdlib-release-contracts-check stdlib-release-tests
+.PHONY: stdlib-help stdlib-check stdlib-release-check stdlib-release-runtime-check stdlib-build-interfaces stdlib-doc-format-check stdlib-summary-drift-check stdlib-embedded-interface-contract-check stdlib-js-bindings-drift-check stdlib-js-review-surface-check stdlib-rust-backed-manifest-check stdlib-native-artifacts-check stdlib-validation-self-test stdlib-io-negative-api-tests-check stdlib-negative-api-tests-check stdlib-core-backend-primitive-calls-check stdlib-receiver-methods-check stdlib-release-tests-vm-default-check stdlib-data-check stdlib-db-check stdlib-http-check stdlib-log-check stdlib-sync-check stdlib-release-contracts-check stdlib-release-tests
 
 stdlib-help:
 	@echo "  make stdlib-check      - verify fast stdlib drift, manifest, and API coverage checks"
@@ -15,7 +15,7 @@ stdlib-help:
 	@echo "  make stdlib-embedded-interface-contract-check - verify canonical embedded std summaries"
 	@echo "  make stdlib-js-bindings-drift-check - verify generated std.js bindings match pinned TypeScript inputs"
 	@echo "  make stdlib-js-review-surface-check - verify generated std.js manifests and provenance headers"
-	@echo "  make stdlib-release-manifest-check - verify stdlib source/summary/test/docs release manifest"
+	@echo "  make stdlib-release-manifest-check - verify stdlib modules, API tests and documentation paths"
 	@echo "  make stdlib-rust-backed-manifest-check - verify Rust-backed std native operation inventory"
 	@echo "  make stdlib-native-artifacts-check - verify Rust-backed std NativeBoundary artifacts match generated output"
 	@echo "  make stdlib-io-negative-api-tests-check - verify std.io misuse diagnostics"
@@ -70,12 +70,6 @@ stdlib-js-review-surface-check:
 	@TERLAN_JS_REVIEW_ROOT="$(CURDIR)" \
 		target/debug/terlc test scripts/self_validation/JsGeneratedReviewSurfaceTest.terl
 
-stdlib-release-manifest-check:
-	@TERLAN_RELEASE_MANIFEST_ROOT="$(CURDIR)" \
-		$(TERLC) test scripts/self_validation/release_manifest \
-		--out-dir target/source-preflight/release-manifest/build \
-		--cache-dir target/source-preflight/release-manifest/cache
-
 stdlib-rust-backed-manifest-check: stdlib-native-artifacts-check
 	@TERLAN_RUST_BACKED_MANIFEST_ROOT="$(CURDIR)" \
 		target/debug/terlc test \
@@ -97,9 +91,6 @@ stdlib-io-negative-api-tests-check: | terlan-stdlib-validation-bootstrap
 	@TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
 	TERLAN_STDLIB_VALIDATION_TERLC="$(CURDIR)/target/debug/terlc" \
 		$(TERLAN_STDLIB_VALIDATION) io-negative-api
-
-stdlib-release-api-tests-check: stdlib-release-manifest-check
-	@echo "stdlib release API coverage is owned by the typed release manifest validator."
 
 stdlib-negative-api-tests-check: | terlan-stdlib-validation-bootstrap
 	@TERLAN_REPOSITORY_ROOT="$(CURDIR)" \

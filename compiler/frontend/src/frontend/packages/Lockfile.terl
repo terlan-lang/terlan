@@ -1,0 +1,113 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.packages.GitPin.{GitPin, object_id}.
+import frontend.packages.Reader.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Read a version-one source lock from one bounded snapshot. Match all
+ * identity fields within the same package and reject ambiguous aliases.
+ */
+module frontend.packages.Lockfile.
+
+pub struct Locked {
+    pin: GitPin,
+    name: String,
+    tree: String,
+}.
+
+struct Entry {
+    alias: String = "",
+    name: String = "",
+    url: String = "",
+    revision: String = "",
+    checksum: String = "",
+}.
+
+pub struct Lockfile {
+    packages: List[Locked],
+
+    impl {
+        pub find(pin: GitPin): Option[Locked] ->
+            case [item | item <- packages, item.pin == pin] {
+                [item] -> Some(item);
+                _ -> None
+            }.
+    }
+}.
+
+assign(field: Entry, key: String, value: String): Option[Entry] ->
+    case key {
+        "alias" -> Some(field {alias: value});
+        "name" -> Some(field {name: value});
+        "url" -> Some(field {url: value});
+        "rev" -> Some(field {revision: value});
+        "checksum" -> Some(field {checksum: value});
+        "source" where value == "git" -> Some(field);
+        "version" where value != "" -> Some(field);
+        _ -> None
+    }.
+
+fields(r: Reader, at: Int, entry: Entry, seen: Set[String]): Option[{Locked, Int}] ->
+    if {
+        at == r.text.byte_size() or r.byte(at) == 91 ->
+            let pin = GitPin(entry.alias, entry.url, entry.revision);
+            when {
+                true <- pin.valid() and entry.name != "" and seen.contains("source") and seen.contains("version");
+                Some({"git-tree", tree}) <- entry.checksum.split_once(":");
+                true <- object_id(tree)
+            } else { _ -> None };
+            Some({Locked(pin, entry.name, tree), at});
+        _ ->
+            when {
+                Ok({key, end}) <- r.key(at);
+                false <- seen.contains(key);
+                Ok(value) <- r.expect(end, 61)
+            } else { _ -> None };
+            let _mark = seen.add(key);
+            if {
+                key == "capabilities" ->
+                    when { Ok({[], stop}) <- r.strings(value); Ok(next) <- r.end_line(stop) } else { _ -> None };
+                    fields(r, next, entry, seen);
+                _ ->
+                    when {
+                        Ok({text, stop}) <- r.string(value);
+                        Some(updated) <- assign(entry, key, text);
+                        Ok(next) <- r.end_line(stop)
+                    } else { _ -> None };
+                    fields(r, next, updated, seen)
+            }
+    }.
+
+entries(r: Reader, at: Int, aliases: Set[String], output: List[Locked]): Result[Lockfile, Failure] ->
+    when { true <- at < r.text.byte_size() } else { _ -> Ok(Lockfile(output)) };
+    when {
+        true <- output.length() < 128 and r.byte(at) == 91 and r.byte(at + 1) == 91;
+        Ok({"package", end}) <- r.key(at + 2);
+        Ok(close) <- r.expect(end, 93);
+        Ok(stop) <- r.expect(close, 93);
+        Ok(first) <- r.end_line(stop);
+        Some({item, next}) <- fields(r, first, Entry(), Set[String]());
+        false <- aliases.contains(item.pin.alias)
+    } else { _ -> Err(r.issue(at, DiagnosticCode.PACKAGE_LOCK)) };
+    let _claim = aliases.add(item.pin.alias);
+    let _save = output.push(item);
+    entries(r, next, aliases, output).
+
+pub parse(path: String, text: String): Result[Lockfile, Failure] ->
+    let r = Reader(path, text);
+    let first = r.skip(0);
+    when {
+        Ok({"version", end}) <- r.key(first);
+        Ok(start) <- r.expect(end, 61);
+        Ok(one) <- r.expect(start, 49);
+        Ok(line) <- r.end_line(one);
+        Ok({"resolver", name}) <- r.key(line);
+        Ok(at) <- r.expect(name, 61);
+        Ok({resolver, stop}) <- r.string(at);
+        true <- resolver != "";
+        Ok(next) <- r.end_line(stop)
+    } else { _ -> Err(r.issue(first, DiagnosticCode.PACKAGE_LOCK)) };
+    entries(r, next, Set[String](), []).

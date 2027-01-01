@@ -21,146 +21,148 @@ module std.js.Dom.HTMLButtonElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement)
  */
-pub opaque type HTMLButtonElement.
+pub opaque type HTMLButtonElement {
+    impl {
+        /**
+         * The **`HTMLButtonElement.disabled`** property indicates whether the control is disabled, meaning that it does not accept any clicks.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/disabled)
+         */
+        @compiler.intrinsic
+        pub disabled(): Bool.
 
-/**
- * The **`HTMLButtonElement.disabled`** property indicates whether the control is disabled, meaning that it does not accept any clicks.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/disabled)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) disabled(): Bool.
+        /**
+         * The **`form`** read-only property of the HTMLButtonElement interface returns an HTMLFormElement object that owns this button, or `null` if this button is not owned by any form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the HTMLButtonElement interface returns an HTMLFormElement object that owns this button, or `null` if this button is not owned by any form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/form)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`formAction`** property of the HTMLButtonElement interface is the URL of the program that is executed on the server when the form that owns this control is submitted.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formAction)
+         */
+        @compiler.intrinsic
+        pub form_action(): JsString.
 
-/**
- * The **`formAction`** property of the HTMLButtonElement interface is the URL of the program that is executed on the server when the form that owns this control is submitted.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formAction)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form_action(): JsString.
+        /**
+         * The **`formEnctype`** property of the HTMLButtonElement interface is the MIME_type of the content sent to the server when the form is submitted.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formEnctype)
+         */
+        @compiler.intrinsic
+        pub form_enctype(): JsString.
 
-/**
- * The **`formEnctype`** property of the HTMLButtonElement interface is the MIME_type of the content sent to the server when the form is submitted.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formEnctype)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form_enctype(): JsString.
+        /**
+         * The **`formMethod`** property of the HTMLButtonElement interface is the HTTP method used to submit the form if the button element is the control that submits the form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formMethod)
+         */
+        @compiler.intrinsic
+        pub form_method(): JsString.
 
-/**
- * The **`formMethod`** property of the HTMLButtonElement interface is the HTTP method used to submit the form if the button element is the control that submits the form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formMethod)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form_method(): JsString.
+        /**
+         * The **`formNoValidate`** property of the HTMLButtonElement interface is a boolean value indicating if the form will bypass constraint validation when submitted via the button.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formNoValidate)
+         */
+        @compiler.intrinsic
+        pub form_no_validate(): Bool.
 
-/**
- * The **`formNoValidate`** property of the HTMLButtonElement interface is a boolean value indicating if the form will bypass constraint validation when submitted via the button.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formNoValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form_no_validate(): Bool.
+        /**
+         * The **`formTarget`** property of the HTMLButtonElement interface is the tab, window, or iframe where the response of the submitted form is to be displayed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formTarget)
+         */
+        @compiler.intrinsic
+        pub form_target(): JsString.
 
-/**
- * The **`formTarget`** property of the HTMLButtonElement interface is the tab, window, or iframe where the response of the submitted form is to be displayed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/formTarget)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) form_target(): JsString.
+        /**
+         * The **`HTMLButtonElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<button>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
 
-/**
- * The **`HTMLButtonElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<button>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/labels)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
+        /**
+         * The **`name`** property of the HTMLButtonElement interface indicates the name of the button element or the empty string if the element has no name.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the HTMLButtonElement interface indicates the name of the button element or the empty string if the element has no name.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/name)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) name(): JsString.
+        /**
+         * The **`validationMessage`** read-only property of the HTMLButtonElement interface returns a string representing a localized message that describes the validation constraints that the button control does not satisfy (if any).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/validationMessage)
+         */
+        @compiler.intrinsic
+        pub validation_message(): JsString.
 
-/**
- * The **`validationMessage`** read-only property of the HTMLButtonElement interface returns a string representing a localized message that describes the validation constraints that the button control does not satisfy (if any).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/validationMessage)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) validation_message(): JsString.
+        /**
+         * The **`validity`** read-only property of the HTMLButtonElement interface returns a ValidityState object that represents the validity states this element is in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/validity)
+         */
+        @compiler.intrinsic
+        pub validity(): std.js.Dom.ValidityState.
 
-/**
- * The **`validity`** read-only property of the HTMLButtonElement interface returns a ValidityState object that represents the validity states this element is in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/validity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) validity(): std.js.Dom.ValidityState.
+        /**
+         * The **`value`** property of the HTMLButtonElement interface represents the value of the button element as a string, or the empty string if no value is set.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsString.
 
-/**
- * The **`value`** property of the HTMLButtonElement interface represents the value of the button element as a string, or the empty string if no value is set.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) value(): JsString.
+        /**
+         * The **`willValidate`** read-only property of the HTMLButtonElement interface indicates whether the button element is a candidate for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/willValidate)
+         */
+        @compiler.intrinsic
+        pub will_validate(): Bool.
 
-/**
- * The **`willValidate`** read-only property of the HTMLButtonElement interface indicates whether the button element is a candidate for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/willValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) will_validate(): Bool.
+        /**
+         * The **`checkValidity()`** method of the HTMLButtonElement interface returns a boolean value which indicates if the element meets any constraint validation rules applied to it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the HTMLButtonElement interface returns a boolean value which indicates if the element meets any constraint validation rules applied to it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) check_validity(): Bool.
+        /**
+         * The **`reportValidity()`** method of the HTMLButtonElement interface performs the same validity checking steps as the HTMLButtonElement.checkValidity method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the HTMLButtonElement interface performs the same validity checking steps as the HTMLButtonElement.checkValidity method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) report_validity(): Bool.
+        /**
+         * The **`setCustomValidity()`** method of the HTMLButtonElement interface sets the custom validity message for the button element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/setCustomValidity)
+         */
+        @compiler.intrinsic
+        pub set_custom_validity(error: JsString): Unit.
 
-/**
- * The **`setCustomValidity()`** method of the HTMLButtonElement interface sets the custom validity message for the button element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLButtonElement/setCustomValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) set_custom_validity(error: JsString): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLButtonElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -490,18 +490,12 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
     } else if let Some(id) = primitive {
         core_primitive_expr(id, args, expr.span.into())
     } else {
-        super::core_intrinsic_lowering::core_runtime_intrinsic_or_args(
-            &checked.module,
-            &checked.function,
-            args,
-            expr.span.into(),
-        )
-        .unwrap_or_else(|args| CoreExpr::RemoteCall {
+        CoreExpr::RemoteCall {
             type_args: checked.type_arguments,
             module: checked.module,
             function: checked.function,
             args,
-        })
+        }
     };
     let call = match bound_result {
         Some(target_type) => CoreExpr::Cast {

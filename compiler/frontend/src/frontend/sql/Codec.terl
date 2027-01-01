@@ -1,0 +1,19 @@
+import std.core.Option.{None, Option, Some}.
+
+module frontend.sql.Codec.
+
+pub type Codec: Int =
+    INTEGER = 1 // Signed integral columns and object identifiers.
+    | TEXT = 2  // PostgreSQL character strings.
+    | BOOL = 3  // PostgreSQL boolean.
+    | JSON = 4. // JSON or binary JSON decoded as std.data.Json.
+
+pub postgres(namespace: String, name: String): Option[Codec] ->
+    when { true <- namespace == "pg_catalog" } else { _ -> None };
+    if {
+        name == "int2" or name == "int4" or name == "int8" or name == "oid" -> Some(Codec.INTEGER);
+        name == "text" or name == "varchar" or name == "bpchar" or name == "name" or name == "char" -> Some(Codec.TEXT);
+        name == "bool" -> Some(Codec.BOOL);
+        name == "json" or name == "jsonb" -> Some(Codec.JSON);
+        _ -> None
+    }.

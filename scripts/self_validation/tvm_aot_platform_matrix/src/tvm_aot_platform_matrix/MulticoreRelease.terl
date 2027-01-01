@@ -1,272 +1,61 @@
-import release_reports.ReportContract.
+import release_reports.{MulticoreFixture, MulticoreInputs}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Option, String}.
-import std.crypto.Hash.{sha256}.
+import std.core.Result.{Ok}.
+import std.core.String.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all}.
-import std.io.File.{read_text}.
-import std.regex.Regex.
 import std.system.Environment.
-import std.vcs.Git.{SourceTreeIdentity, source_tree_identity}.
-import tvm_aot_platform_matrix.Core.{child, is_sha256, json_bool, json_equals, json_string, json_value, load_json, write_json}.
+import std.vcs.Git.
+import tvm_aot_platform_matrix.Core.{child, write_json}.
 import tvm_aot_platform_matrix.MulticoreContract.{validate_repository}.
 
 /**
- * Validates and records the distributed multicore VM release closeout.
+ * Record local measurements or check sealed evidence without replacing it.
  */
 module tvm_aot_platform_matrix.MulticoreRelease.
 
-pub schema(): String ->
-    ReportContract.multicore_closeout().
-
-is_revision(value: String): Bool ->
-    case Regex.compile("^[0-9a-f]{40}$") {
-        Ok(pattern) -> Regex.is_match(pattern, value);
-        Err(_reason) -> false
-    }.
-
 failure(message: String): Bool ->
-    let _printed = eprintln(String.append("error[vm.multicore.release]: ", message));
+    let _printed = eprintln("error[vm.multicore.release]: " + message);
     false.
-
-required_json(path: String, message: String): Option[Json] ->
-    case load_json(path) {
-        Some(value) -> Some(value);
-        None ->
-            let _reported = failure(message);
-            None
-    }.
-
-required_source_identity(root: String): Option[SourceTreeIdentity] ->
-    case source_tree_identity(root) {
-        Ok(value) -> Some(value);
-        Err(_reason) ->
-            let _reported = failure("current Git source-tree identity cannot be resolved");
-            None
-    }.
-
-measurement(path: String, message: String): Option[{Json, String}] ->
-    when {
-        Ok(source) <- read_text(path);
-        Ok(report) <- Json.parse(source)
-    } else {
-        _ ->
-            let _reported = failure(message);
-            None
-    };
-    Some({report, sha256(source)}).
-
-json_clone(value: Json): Option[Json] ->
-    when {
-        Ok(source) <- Json.stringify(value);
-        Ok(copy) <- Json.parse(source)
-    } else {
-        _ -> None
-    };
-    Some(copy).
-
-digest_field_valid(value: Json, field: String): Bool ->
-    case json_string(value, field) {
-        Some(digest) -> is_sha256(digest);
-        None -> false
-    }.
-
-pub validate_closeout(report: Json): Bool ->
-    when {
-        Some(report_schema) <- json_string(report, "schema");
-        Some(decision) <- json_string(report, "decision");
-        Some(scope) <- json_string(report, "evidence_scope");
-        Some(source_revision) <- json_string(report, "source_revision");
-        Some(mode) <- json_string(report, "provenance_mode");
-        Some(_source_clean) <- json_bool(report, "source_tree_clean");
-        Some(source_digest) <- json_string(report, "source_tree_sha256");
-        Some(evidence) <- json_value(report, "evidence");
-        Some(memory_model) <- json_value(evidence, "memory_model");
-        Some(thread_sanitizer) <- json_value(evidence, "thread_sanitizer")
-    } else {
-        _ -> false
-    };
-    if {
-        report_schema != schema() or decision != "pass" -> false;
-        scope != "technical" or mode != "composed" -> false;
-        not is_revision(source_revision) or not is_sha256(source_digest) -> false;
-        not digest_field_valid(memory_model, "sha256") -> false;
-        _ -> digest_field_valid(thread_sanitizer, "sha256")
-    }.
-
-memory_model_report(memory_model_digest: String): Json ->
-    Json.object()
-        .put("path", Json.string("target/quality/vm-multicore-memory-model.json"))
-        .put("schema", Json.string(ReportContract.memory_model()))
-        .put("sha256", Json.string(memory_model_digest)).
-
-thread_sanitizer_report(thread_sanitizer_digest: String): Json ->
-    Json.object()
-        .put("path", Json.string("target/quality/vm-multicore-thread-sanitizer-report.json"))
-        .put("schema", Json.string(ReportContract.multicore_sanitizer()))
-        .put("sha256", Json.string(thread_sanitizer_digest)).
-
-release_report(
-    source_revision: String,
-    source_digest: String,
-    source_clean: Bool,
-    memory_model_digest: String,
-    thread_sanitizer_digest: String,
-): Json ->
-    let evidence =
-        Json.object()
-            .put("memory_model", memory_model_report(memory_model_digest))
-            .put("thread_sanitizer", thread_sanitizer_report(thread_sanitizer_digest));
-    Json.object()
-        .put("schema", Json.string(schema()))
-        .put("decision", Json.string("pass"))
-        .put("source_revision", Json.string(source_revision))
-        .put("source_tree_sha256", Json.string(source_digest))
-        .put("evidence_scope", Json.string("technical"))
-        .put("provenance_mode", Json.string("composed"))
-        .put("source_tree_clean", Json.bool(source_clean))
-        .put("evidence", evidence).
-
-pub build_closeout(
-    memory_model: Json,
-    thread_sanitizer: Json,
-    source_revision: String,
-    source_digest: String,
-    source_clean: Bool,
-    memory_model_digest: String,
-    thread_sanitizer_digest: String,
-): Option[Json] ->
-    when {
-        Some(memory_schema) <- json_string(memory_model, "schema");
-        Some(memory_decision) <- json_string(memory_model, "decision");
-        Some(sanitizer_schema) <- json_string(thread_sanitizer, "schema");
-        Some(sanitizer_decision) <- json_string(thread_sanitizer, "decision");
-        Some(sanitizer_revision) <- json_string(thread_sanitizer, "source_revision");
-        Some(sanitizer_digest) <- json_string(thread_sanitizer, "source_tree_sha256")
-    } else {
-        _ -> None
-    };
-    if {
-        memory_schema != ReportContract.memory_model() or memory_decision != "pass" -> None;
-        sanitizer_schema != ReportContract.multicore_sanitizer() or sanitizer_decision != "pass" -> None;
-        sanitizer_revision != source_revision or sanitizer_digest != source_digest -> None;
-        not is_sha256(memory_model_digest) or not is_sha256(thread_sanitizer_digest) -> None;
-        _ -> let report =
-            release_report(
-                source_revision,
-                source_digest,
-                source_clean,
-                memory_model_digest,
-                thread_sanitizer_digest,
-            );
-        if {
-            validate_closeout(report) -> Some(report);
-            _ -> None
-        }
-    }.
-
-compose(root: String, identity: SourceTreeIdentity): Option[Json] ->
-    let memory_model_path = child(root, "target/quality/vm-multicore-memory-model.json");
-    let thread_sanitizer_path = child(root, "target/quality/vm-multicore-thread-sanitizer-report.json");
-    when {
-        Some({memory_model, memory_model_digest}) <- measurement(memory_model_path, "memory-model evidence is missing or malformed");
-        Some({thread_sanitizer, thread_sanitizer_digest}) <- measurement(thread_sanitizer_path, "thread-sanitizer evidence is missing or malformed")
-    } else {
-        _ -> None
-    };
-    build_closeout(
-        memory_model,
-        thread_sanitizer,
-        identity.revision,
-        identity.sha256,
-        identity.clean,
-        memory_model_digest,
-        thread_sanitizer_digest,
-    ).
 
 pub record(): Bool ->
     let root = Environment.current_directory();
-    let output =
-        case Environment.get("TERLAN_MULTICORE_RELEASE_OUTPUT") {
-            Some(path) -> path;
-            None -> child(root, "target/quality/vm-multicore-release-closeout.json")
-        };
-    when {
-        Some(identity) <- required_source_identity(root);
-        Some(report) <- compose(root, identity);
-        Ok(_created) <- create_all(child(root, "target/quality"))
-    } else {
-        _ -> false
+    let output = case Environment.get("TERLAN_MULTICORE_RELEASE_OUTPUT") {
+        Some(path) -> path;
+        None -> child(root, MulticoreInputs.CloseoutPath)
     };
+    when {
+        Ok(identity) <- Git.source_tree_identity(root);
+        Some(inputs) <- MulticoreInputs.load(root);
+        Some(report) <- inputs.compose(identity);
+        Ok(_) <- create_all(child(root, "target/quality"))
+    } else { _ -> failure("missing measurements or mismatched source identity") };
     if {
         not write_json(output, report) -> false;
-        _ -> let _printed = println(String.append("VM multicore release closeout passed: ", identity.revision));
+        _ -> let _printed = println("VM multicore release closeout passed: " + identity.revision);
         true
     }.
 
-/**
- * Verifies the sealed closeout against the current clean source identity and
- * every file digest used to construct it. This is intentionally read-only so
- * publication retries cannot silently replace candidate evidence.
- */
 pub verify(): Bool ->
     let root = Environment.current_directory();
-    let report_path = child(root, "target/quality/vm-multicore-release-closeout.json");
-    when {
-        Some(actual) <- required_json(report_path, "sealed closeout is missing or malformed");
-        Some(identity) <- required_source_identity(root);
-        Some(expected) <- compose(root, identity)
-    } else {
-        _ -> failure("sealed evidence does not match its source identity and contracts")
+    when { true <- MulticoreInputs.verify(root) } else {
+        _ -> failure("sealed evidence does not match the clean checkout and its measurements")
     };
-    if {
-        not identity.clean -> failure("publication evidence requires a clean source tree");
-        not validate_closeout(actual) -> failure("sealed publication evidence is invalid");
-        not json_equals(actual, expected) -> failure("sealed publication evidence is stale");
-        _ -> let _printed =
-            println(
-                String.append("VM multicore publication evidence verified: ", identity.revision),
-            );
-        true
-    }.
-
-mutation_rejected(report: Json, field: String, value: Json): Bool ->
-    case json_clone(report) {
-        None -> false;
-        Some(copy) ->
-            let changed = copy.put(field, value);
-            not validate_closeout(changed)
-    }.
+    let _printed = println("VM multicore publication evidence verified");
+    true.
 
 pub self_test(): Bool ->
     let root = Environment.current_directory();
-    when {
-        Some(identity) <- required_source_identity(root);
-        Some(closeout) <-
-            build_closeout(
-                Json.object()
-                    .put("schema", Json.string(ReportContract.memory_model()))
-                    .put("decision", Json.string("pass")),
-                Json.object()
-                    .put("schema", Json.string(ReportContract.multicore_sanitizer()))
-                    .put("decision", Json.string("pass"))
-                    .put("source_revision", Json.string(identity.revision))
-                    .put("source_tree_sha256", Json.string(identity.sha256)),
-                identity.revision,
-                identity.sha256,
-                true,
-                "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-            )
-    } else {
-        _ -> false
+    when { Ok(identity) <- Git.source_tree_identity(root) } else {
+        _ -> failure("current Git source-tree identity cannot be resolved")
     };
-    if {
-        not validate_repository(root) -> failure("multicore validation wiring drifted");
-        not validate_closeout(closeout) -> failure("valid release closeout was rejected");
-        not mutation_rejected(closeout, "source_tree_sha256", Json.string("not-a-digest")) -> failure("invalid source digest was accepted");
-        _ -> let _printed = println("VM multicore release composition self-test passed");
-        true
-    }.
+    let inputs = MulticoreFixture.measurements(identity);
+    when {
+        Some(report) <- inputs.compose(identity);
+        true <- inputs.matches(report, identity);
+        false <- inputs.matches(report.put("source_tree_sha256", Json.string("not-a-digest")), identity)
+    } else { _ -> failure("multicore report integrity check failed") };
+    when { true <- validate_repository(root) } else { _ -> false };
+    let _printed = println("VM multicore release composition self-test passed");
+    true.

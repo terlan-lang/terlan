@@ -21,55 +21,57 @@ module std.js.Dom.Headers.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers)
  */
-pub opaque type Headers.
+pub opaque type Headers {
+    impl {
+        /**
+         * The **`append()`** method of the Headers interface appends a new value onto an existing header inside a `Headers` object, or adds the header if it does not already exist.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)
+         */
+        @compiler.intrinsic
+        pub append(name: JsString, value: JsString): Unit.
 
-/**
- * The **`append()`** method of the Headers interface appends a new value onto an existing header inside a `Headers` object, or adds the header if it does not already exist.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)
- */
-@compiler.intrinsic
-pub (receiver: Headers) append(name: JsString, value: JsString): Unit.
+        /**
+         * The **`delete()`** method of the Headers interface deletes a header from the current `Headers` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)
+         */
+        @compiler.intrinsic
+        pub delete(name: JsString): Unit.
 
-/**
- * The **`delete()`** method of the Headers interface deletes a header from the current `Headers` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)
- */
-@compiler.intrinsic
-pub (receiver: Headers) delete(name: JsString): Unit.
+        /**
+         * The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a `Headers` object with a given name.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)
+         */
+        @compiler.intrinsic
+        pub get(name: JsString): Option[JsString].
 
-/**
- * The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a `Headers` object with a given name.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)
- */
-@compiler.intrinsic
-pub (receiver: Headers) get(name: JsString): Option[JsString].
+        /**
+         * The **`getSetCookie()`** method of the Headers interface returns an array containing the values of all Set-Cookie headers associated with a response.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/getSetCookie)
+         */
+        @compiler.intrinsic
+        pub get_set_cookie(): Array[JsString].
 
-/**
- * The **`getSetCookie()`** method of the Headers interface returns an array containing the values of all Set-Cookie headers associated with a response.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/getSetCookie)
- */
-@compiler.intrinsic
-pub (receiver: Headers) get_set_cookie(): Array[JsString].
+        /**
+         * The **`has()`** method of the Headers interface returns a boolean stating whether a `Headers` object contains a certain header.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/has)
+         */
+        @compiler.intrinsic
+        pub has(name: JsString): Bool.
 
-/**
- * The **`has()`** method of the Headers interface returns a boolean stating whether a `Headers` object contains a certain header.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/has)
- */
-@compiler.intrinsic
-pub (receiver: Headers) has(name: JsString): Bool.
-
-/**
- * The **`set()`** method of the Headers interface sets a new value for an existing header inside a `Headers` object, or adds the header if it does not already exist.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)
- */
-@compiler.intrinsic
-pub (receiver: Headers) set(name: JsString, value: JsString): Unit.
+        /**
+         * The **`set()`** method of the Headers interface sets a new value for an existing header inside a `Headers` object, or adds the header if it does not already exist.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)
+         */
+        @compiler.intrinsic
+        pub set(name: JsString, value: JsString): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

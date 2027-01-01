@@ -14,121 +14,123 @@ import std.js.String.{JsString}.
  */
 module std.js.RegExpConstructor.
 
-pub opaque type RegExpConstructor.
+pub opaque type RegExpConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.RegExp.
 
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) prototype(): std.js.RegExp.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_1(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_1(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_2(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_2(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_3(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_3(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_4(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_4(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_5(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_5(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_6(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_6(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_7(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_7(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_8(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_8(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_9(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_9(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub input(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) input(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value_(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value_(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub last_match(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) last_match(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value__overload_2(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value__overload_2(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub last_paren(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) last_paren(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value__overload_3(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value__overload_3(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub left_context(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) left_context(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value__overload_4(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value__overload_4(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub right_context(): JsString.
 
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) right_context(): JsString.
-
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExpConstructor) value__overload_5(): JsString.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub value__overload_5(): JsString.
+    }
+}.

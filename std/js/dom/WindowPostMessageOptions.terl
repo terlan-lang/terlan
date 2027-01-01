@@ -12,7 +12,9 @@
  */
 module std.js.Dom.WindowPostMessageOptions.
 
-pub opaque type WindowPostMessageOptions.
-
-@compiler.intrinsic
-pub (receiver: WindowPostMessageOptions) target_origin(): std.core.Option[std.js.String.JsString].
+pub opaque type WindowPostMessageOptions {
+    impl {
+        @compiler.intrinsic
+        pub target_origin(): std.core.Option[std.js.String.JsString].
+    }
+}.

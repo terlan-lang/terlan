@@ -1,0 +1,154 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.runtime.ServiceClass.{ServiceClass}.
+import vm.runtime.StealingError.{StealingError}.
+import vm.runtime.WorkDirective.{Backoff, ServeLocal, Sleep, Steal, WorkDirective}.
+import vm.runtime.{ServiceCounts, ServiceCycle, WorkSnapshot}.
+
+/**
+ * Each scheduler owns its rotation and backoff. Decisions consume one
+ * complete observation of the pool and return the next state together
+ * with the requested action. Rejected observations cannot spend a turn.
+ */
+module vm.runtime.WorkStealing.
+
+pub struct Limits {
+    local_budget: Int = 8,
+    batch: Int = 4,
+    threshold: Int = 1,
+    minimum_delay: Int = 1,
+    maximum_delay: Int = 64,
+    starvation: ServiceCounts = ServiceCounts(6, 12, 24),
+
+    impl {
+        pub start(owner: Int, width: Int): Result[WorkStealing, StealingError] ->
+            if {
+                owner < 0 or owner >= width -> Err(StealingError.TOPOLOGY);
+                local_budget < 1 or batch < 1 or threshold < 0
+                    or minimum_delay < 1 or minimum_delay > maximum_delay
+                    or not starvation.within(1, 0x1fffffffffffff) -> Err(StealingError.LIMITS);
+                _ -> Ok(WorkStealing {#owner: owner, #width: width, #limits: Limits {local_budget, batch, threshold,
+                    minimum_delay, maximum_delay, starvation}})
+            }.
+    }
+}.
+
+pub struct WorkStealing {
+    #owner: Int,
+    #width: Int,
+    #limits: Limits,
+    #victim: Int = 0,
+    #slot: Int = 0,
+    #local: Int = 0,
+    #penalty: Int = 0,
+    #remaining: Int = 0,
+
+    impl {
+        scan(rows: List[WorkSnapshot], index: Int, local: WorkSnapshot,
+            best: Option[Candidate]): Result[{WorkSnapshot, Option[Candidate]}, StealingError] ->
+            case rows {
+                [] -> Ok({local, best});
+                [row | rest] -> if {
+                    row.owner != index or not row.ready.within(0, 0x2aaaaaaaaaaaaaaa)
+                        or not row.waited.within(0, 0x1fffffffffffff) -> Err(StealingError.SNAPSHOT);
+                    row.owner == #owner -> scan(rest, index + 1, row, best);
+                    #remaining > 0 or row.load() == 0 -> scan(rest, index + 1, local, best);
+                    _ -> scan(rest, index + 1, local, compare(row, best))
+                }
+            }.
+
+        compare(row: WorkSnapshot, best: Option[Candidate]): Option[Candidate] ->
+            let distance = row.owner - #victim;
+            let offset = if { distance < 0 -> distance + #width; _ -> distance };
+            let bounds = #limits.starvation;
+            let priority = row.rank(ServiceClass.PRIORITY, bounds);
+            let normal = row.rank(ServiceClass.NORMAL, bounds);
+            let background = row.rank(ServiceClass.BACKGROUND, bounds);
+            let next = if {
+                preferred(background, priority) and preferred(background, normal) ->
+                    Candidate(row, ServiceClass.BACKGROUND, background, offset);
+                preferred(normal, priority) -> Candidate(row, ServiceClass.NORMAL, normal, offset);
+                _ -> Candidate(row, ServiceClass.PRIORITY, priority, offset)
+            };
+            case best {
+                Some(other) where not next.precedes(other) -> best;
+                _ -> Some(next)
+            }.
+
+        /**
+         * Search the cycle without constructing a new policy for each empty class.
+         * Only the selected slot advances the published cursor.
+         */
+        serve(ready: ServiceCounts, slots: List[ServiceClass], index: Int, count: Int): {WorkDirective, WorkStealing} ->
+            let level = slots[index];
+            let position = (index + 1) rem slots.length();
+            when { true <- ready.at(level) > 0 } else { _ -> serve(ready, slots, position, count) };
+            {ServeLocal(level), WorkStealing {#owner, #width, #limits, #victim, #slot: position,
+                #local: count, #penalty, #remaining}}.
+
+        // One pass validates every row, even during backoff. Bound the depth
+        // sum and the fixed-point product before performing either operation.
+        pub decide(rows: List[WorkSnapshot]): Result[{WorkDirective, WorkStealing}, StealingError] ->
+            when { true <- rows.length() == #width } else { _ -> Err(StealingError.SNAPSHOT) };
+            when { Ok({local, best}) <- scan(rows, 0, WorkSnapshot(#owner), None) } else { Err(reason) };
+            if {
+                #remaining > 0 ->
+                    let remaining = #remaining - 1;
+                    Ok({Backoff(remaining), WorkStealing {#owner, #width, #limits, #victim, #slot, #local, #penalty, #remaining: remaining}});
+                _ ->
+                    let load = local.load();
+                    let limits = #limits;
+                    let spent = #local >= limits.local_budget;
+                    case best {
+                        Some(peer) where peer.urgency > 0 or load == 0
+                            or (spent and peer.row.load() - load > limits.threshold) ->
+                            let maximum = peer.row.ready.at(peer.level).min(limits.batch);
+                            let plan = Steal(#owner, peer.row.owner, peer.level, maximum);
+                            let victim = (peer.row.owner + 1) rem #width;
+                            Ok({plan, WorkStealing {#owner, #width, #limits, #victim: victim, #slot, #local: 0, #penalty, #remaining}});
+                        _ where load == 0 -> Ok({Sleep, WorkStealing {#owner, #width, #limits, #victim, #slot, #local, #penalty, #remaining}});
+                        _ ->
+                            let count = if { spent -> 1; _ -> #local + 1 };
+                            Ok(serve(local.ready, ServiceCycle.slots(), #slot, count))
+                    }
+            }.
+
+        pub record(transferred: Int): Result[WorkStealing, StealingError] ->
+            let limits = #limits;
+            if {
+                transferred < 0 or transferred > limits.batch -> Err(StealingError.BATCH);
+                transferred > 0 -> Ok(WorkStealing {#owner, #width, #limits, #victim, #slot, #local, #penalty: 0, #remaining: 0});
+                _ ->
+                    let delay = if {
+                        #penalty == 0 -> limits.minimum_delay;
+                        #penalty > limits.maximum_delay div 2 -> limits.maximum_delay;
+                        _ -> #penalty * 2
+                    };
+                    Ok(WorkStealing {#owner, #width, #limits, #victim, #slot, #local, #penalty: delay, #remaining: delay})
+            }.
+    }
+}.
+
+struct Candidate {
+    row: WorkSnapshot,
+    level: ServiceClass,
+    urgency: Int,
+    distance: Int,
+
+    impl {
+        precedes(other: Candidate): Bool ->
+            if {
+                urgency != other.urgency -> urgency > other.urgency;
+                row.load() != other.row.load() -> row.load() > other.row.load();
+                _ -> distance < other.distance
+            }.
+    }
+}.
+
+/**
+ * For equal overdue ranks prefer the class with the lower service weight.
+ * For equal nonpositive ranks keep the first class in service order.
+ */
+preferred(rank: Int, prior: Int): Bool ->
+    rank > prior or (rank > 0 and rank == prior).

@@ -1,0 +1,94 @@
+import frontend.bindings.Generator.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import vm.runtime.NativeGrant.{admit}.
+
+module frontend.runtime.CppBindingTest.
+
+@test
+pub nullable_ownership_and_mutable_borrows_have_distinct_grants(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Nullable.json", 4096);
+        Ok([api, _, catalog, adapter]) <- Generator.generate(input, "pkg");
+        Some(grant) <- admit("/worker", catalog.contents);
+        Some(1) <- grant.permission("demo.Api make function demo.open result demo.Api.Frame Int");
+        Some(0) <- grant.permission("demo.Api adjust method demo.adjust value Bool demo.Api.Frame Float");
+        Some(2) <- grant.permission("demo.Api dispose method demo.dispose value Unit demo.Api.Frame");
+        None <- grant.permission("demo.Api make function demo.open value demo.Api.Frame Int");
+        Some(_) <- grant.error_code("demo_empty");
+        Some(_) <- grant.error_code("demo_invalid");
+        None <- grant.error_code("demo.invalid")
+    } else { _ -> false };
+    grant.errors().length() == 2 and not api.contents.contains("take_status")
+        and api.contents.contains("pub make(count: Int): Result[Frame, Error].")
+        and adapter.path == "pkg/native/rust/src/null_failure.rs".
+
+@test
+pub nullable_status_probe_must_be_private_bindable_and_infallible(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Nullable.json", 4096);
+        Err(_) <- Generator.generate(input.replace("null_failure", "other"), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"status\",\"disposition\":\"bind\"", "\"status\",\"disposition\":\"skip\""), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"parameters\":[]", "\"parameters\":[{}]"), "pkg");
+        Err(_) <- Generator.generate(input.replace("std::int64_t", "double"), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"noexcept\":true", "\"noexcept\":false"), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"cpp_symbol\":\"open\"", "\"cpp_symbol\":\"status\""), "pkg")
+    } else { _ -> false };
+    true.
+
+@test
+pub status_codes_and_messages_must_be_finite_and_unambiguous(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Nullable.json", 4096);
+        Err(_) <- Generator.generate(input.replace("\"value\":2", "\"value\":1"), "pkg");
+        Err(_) <- Generator.generate(input.replace("demo.empty", "demo.invalid"), "pkg");
+        Err(_) <- Generator.generate(input.replace("demo.empty", "demo-invalid"), "pkg");
+        Err(_) <- Generator.generate(input.replace("Empty frame", "line\\nbreak"), "pkg");
+        Err(_) <- Generator.generate(input.replace("Unknown failure", "  "), "pkg")
+    } else { _ -> false };
+    true.
+
+@test
+pub cpp_owners_and_argument_types_must_match_their_declarations(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Nullable.json", 4096);
+        Err(_) <- Generator.generate(input.replace("std::unique_ptr<example::Frame>", "std::unique_ptr<example::Other>"), "pkg");
+        Err(_) <- Generator.generate(input.replace("thread_confined", "send"), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"receiver_mutable\":true", "\"receiver_mutable\":false"), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"ty\":\"Float\"", "\"ty\":\"Int\""), "pkg");
+        Err(_) <- Generator.generate(input.replace("\"returns\":\"Bool\"", "\"returns\":\"Int\""), "pkg")
+    } else { _ -> false };
+    true.
+
+@test
+pub mutable_borrows_do_not_require_a_status_probe(): Bool ->
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Nullable.json", 4096);
+        raw <- input.replace("nullable_handle", "opaque_handle").replace("null_failure", "other");
+        Ok([_, _, catalog]) <- Generator.generate(raw, "pkg");
+        Some(grant) <- admit("/worker", catalog.contents);
+        Some(1) <- grant.permission("demo.Api make function demo.open value demo.Api.Frame Int");
+        Some(0) <- grant.permission("demo.Api adjust method demo.adjust value Bool demo.Api.Frame Float");
+        Err(_) <- Generator.generate(raw.replace("\"receiver\":\"example::Frame\"", "\"receiver\":\"example::Other\""), "pkg");
+        Err(_) <- Generator.generate(raw.replace("\"dispose_handle\"", "\"borrowed_handle\""), "pkg")
+    } else { _ -> false };
+    grant.errors().is_empty().
+
+@test
+pub only_unique_foreign_handles_can_be_selected_by_short_name(): Bool ->
+    let foreign = "{\"module\":\"demo.Factory\",\"functions\":[{\"name\":\"copy\","
+        + "\"operation\":\"demo.copy\",\"args\":[],\"role\":\"constructor\","
+        + "\"resource\":\"opaque_handle\",\"returns\":\"Frame\"}]}";
+    let second = "{\"module\":\"demo.Other\",\"types\":[{\"name\":\"Frame\",\"kind\":\"opaque_resource\"}]}";
+    when {
+        Ok(input) <- File.read_text_bounded("../programs/inputs/bindings/Resource.json", 4096);
+        unique <- input.replace("\"modules\":[", "\"modules\":[" + foreign + ",");
+        Ok([api, _, _, catalog]) <- Generator.generate(unique, "pkg");
+        true <- api.contents.contains("import demo.Api.{Frame}.");
+        true <- catalog.contents.contains("own demo.Factory copy function demo.copy value demo.Api.Frame");
+        ambiguous <- unique.replace("\"modules\":[", "\"modules\":[" + second + ",");
+        Err(_) <- Generator.generate(ambiguous, "pkg");
+        Ok(_) <- Generator.generate(ambiguous.replace("\"returns\":\"Frame\"", "\"returns\":\"demo.Api.Frame\""), "pkg")
+    } else { _ -> false };
+    true.

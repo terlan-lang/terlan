@@ -14,13 +14,15 @@ import std.js.Dom.{Event}.
  */
 module std.js.Dom.MediaSourceEventMap.
 
-pub opaque type MediaSourceEventMap.
+pub opaque type MediaSourceEventMap {
+    impl {
+        @compiler.intrinsic
+        pub sourceclose(): Event.
 
-@compiler.intrinsic
-pub (receiver: MediaSourceEventMap) sourceclose(): Event.
+        @compiler.intrinsic
+        pub sourceended(): Event.
 
-@compiler.intrinsic
-pub (receiver: MediaSourceEventMap) sourceended(): Event.
-
-@compiler.intrinsic
-pub (receiver: MediaSourceEventMap) sourceopen(): Event.
+        @compiler.intrinsic
+        pub sourceopen(): Event.
+    }
+}.

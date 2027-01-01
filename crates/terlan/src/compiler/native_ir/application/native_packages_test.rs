@@ -269,10 +269,7 @@ fn vm_tokens_keep_intrinsic_storage_without_exempting_package_namesakes() {
         pub opaque type Entry[T].\n\
         pub opaque type Timer.\n\
         pub opaque type Monitor[T].\n\
-        pub opaque type ResourceKind[T].\n\
-        pub opaque type Resource[T].\n\
-        pub opaque type ExitReason.\n\
-        pub opaque type SchedulingClass.\n";
+        pub opaque type ExitReason.\n";
     for module in ["std.vm.Process", "package.Process"] {
         let syntax = parse_module_as_syntax_output(&format!("module {module}.\n{declarations}"))
             .expect("parse opaque token declarations");
@@ -293,9 +290,9 @@ fn vm_tokens_keep_intrinsic_storage_without_exempting_package_namesakes() {
                 "VM tokens are not worker resource handles"
             );
         } else {
-            assert_eq!(aliases.len(), 8);
-            assert_eq!(layouts.len(), 8);
-            for name in ["Timer", "ExitReason", "SchedulingClass"] {
+            assert_eq!(aliases.len(), 5);
+            assert_eq!(layouts.len(), 5);
+            for name in ["Timer", "ExitReason"] {
                 assert!(matches!(
                     &aliases[&format!("{module}.{name}")].1,
                     CoreType::Struct { name: canonical, .. }

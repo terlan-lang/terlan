@@ -1,5 +1,4 @@
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Storage.
+import vm.backend.amd64.{Assembler, Storage}.
 
 /**
  * Return the first index of each managed allocation. Index links use
@@ -11,18 +10,25 @@ import vm.backend.amd64.Storage.
 module vm.backend.amd64.ReferenceIndex.
 
 pub emit(out: Assembler): Assembler ->
-    let each = {-141, out.position};
-    let probe = {-142, out.position};
-    let more = {-143, out.position};
-    let insert = {-144, out.position};
-    let store = {-145, out.position};
-    let clear = {-146, out.position};
-    let done = {-147, out.position};
     // RSI = input slots, RDI = output slots, RCX = remaining length.
     let list = out.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73});
     let count = list.emit([0x49, 0x8b, 0x0c, 4, 0x49, 0x29, 0xcf]).branch([0x0f, 0x82], {-2, 71});
     let source = count.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 0x01, 0xe6]);
     let target = Storage.allocate(source, true);
+    index_slots(target).
+
+/**
+ * Index RCX tagged slots at RSI into disjoint storage at RDI. Both
+ * references must remain private until the last link is cleared.
+ */
+pub index_slots(target: Assembler): Assembler ->
+    let each = {-141, target.position};
+    let probe = {-142, target.position};
+    let more = {-143, target.position};
+    let insert = {-144, target.position};
+    let store = {-145, target.position};
+    let clear = {-146, target.position};
+    let done = {-147, target.position};
     let zero = target.emit([0x50, 0x52, 0x57, 0x51, 0x31, 0xc0, 0x48, 1, 0xc9, 0xf3, 0x48, 0xab, 0x59, 0x5f]);
     let start = zero.emit([0x45, 0x31, 0xc9, 0x48, 0x85, 0xc9]).branch([0x0f, 0x84], done);
     // R10 = first bucket, R8 = length, R9 = current byte offset.
@@ -36,7 +42,7 @@ pub emit(out: Assembler): Assembler ->
     let scaled = mixed.emit([0x49, 0x0f, 0xaf, 0xc0, 0x48, 0xc1, 0xe8, 32, 0x89, 0xc2]);
     let head = scaled.emit([0x48, 0xc1, 0xe2, 4, 0x4c, 1, 0xd2, 0x8b, 2]).label(probe);
     let bucket = head.emit([0x85, 0xc0]).branch([0x0f, 0x84], insert);
-    let budget = bucket.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let budget = bucket.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 91});
     let typed = budget.emit([0xff, 0xc8, 0x4c, 0x3b, 0x5c, 6, 8]).branch([0x0f, 0x85], more);
     let matched = typed.emit([0x4c, 0x8b, 0x1c, 6, 0x4e, 0x3b, 0x1c, 0x0e]).branch([0x0f, 0x84], store);
     // Each tag holds a 32-bit bucket head and a 32-bit predecessor.

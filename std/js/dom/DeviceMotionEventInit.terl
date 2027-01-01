@@ -15,16 +15,18 @@ import std.js.Dom.{DeviceMotionEventAccelerationInit}.
  */
 module std.js.Dom.DeviceMotionEventInit.
 
-pub opaque type DeviceMotionEventInit.
+pub opaque type DeviceMotionEventInit {
+    impl {
+        @compiler.intrinsic
+        pub acceleration(): Option[DeviceMotionEventAccelerationInit].
 
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventInit) acceleration(): Option[DeviceMotionEventAccelerationInit].
+        @compiler.intrinsic
+        pub acceleration_including_gravity(): Option[DeviceMotionEventAccelerationInit].
 
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventInit) acceleration_including_gravity(): Option[DeviceMotionEventAccelerationInit].
+        @compiler.intrinsic
+        pub interval(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventInit) interval(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventInit) rotation_rate(): Option[std.js.Dom.DeviceMotionEventRotationRateInit].
+        @compiler.intrinsic
+        pub rotation_rate(): Option[std.js.Dom.DeviceMotionEventRotationRateInit].
+    }
+}.

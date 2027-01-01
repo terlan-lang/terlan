@@ -19,20 +19,22 @@ module std.js.Dom.HTMLCollectionBase.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLCollection)
  */
-pub opaque type HTMLCollectionBase.
+pub opaque type HTMLCollectionBase {
+    impl {
+        /**
+         * The **`HTMLCollection.length`** property returns the number of items in a HTMLCollection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLCollection/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`HTMLCollection.length`** property returns the number of items in a HTMLCollection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLCollection/length)
- */
-@compiler.intrinsic
-pub (receiver: HTMLCollectionBase) length(): JsNumber.
-
-/**
- * The HTMLCollection method `item()` returns the element located at the specified offset into the collection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLCollection/item)
- */
-@compiler.intrinsic
-pub (receiver: HTMLCollectionBase) item(index: JsNumber): std.core.Option[std.js.Dom.Element].
+        /**
+         * The HTMLCollection method `item()` returns the element located at the specified offset into the collection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLCollection/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): std.core.Option[std.js.Dom.Element].
+    }
+}.

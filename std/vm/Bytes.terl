@@ -30,8 +30,235 @@ pub type Byte = Int.
  * Transformation: keeps runtime binary representation behind the selected VM
  * contract while exposing a typed protocol-frame value in Terlan source.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Bytes.
+pub opaque type Bytes {
+    impl {
+        /**
+         * Returns the byte length of a buffer.
+         *
+         * Input: one `Bytes` receiver.
+         * Output: count of octets in the buffer.
+         * Transformation: delegates to the runtime binary size operation while preserving
+         * the opaque source-level representation.
+         */
+        @pure
+        @compiler.intrinsic
+        pub length(): Int.
+
+        /**
+         * Return the lowercase SHA-256 digest of exactly the visible byte range.
+         */
+        @pure
+        @compiler.intrinsic
+        pub sha256(): String.
+
+        /**
+         * Concatenates two byte buffers.
+         *
+         * Input: two `Bytes` values.
+         * Output: a new buffer with `left` followed by `right`.
+         * Transformation: asks the selected VM runtime to join binary buffers without copying
+         * byte lists through portable collection code.
+         */
+        @pure
+        @compiler.intrinsic
+        pub concat(right: Bytes): Bytes.
+
+        /**
+         * Extracts an immutable byte range.
+         *
+         * Input: a byte buffer, a zero-based start offset, and a byte length.
+         * Output: a new `Bytes` value containing exactly the selected octets.
+         * Transformation: validates the complete range before copying the selected
+         * bytes into VM-owned immutable storage.
+         */
+        @compiler.intrinsic
+        pub slice(start: Int, length: Int): Bytes.
+
+        /**
+         * Reads one unsigned big-endian integer from an arbitrary bit range.
+         *
+         * Input: a byte buffer, a zero-based bit offset measured from the most
+         * significant bit of the first byte, and a bit width in `1..63`.
+         * Output: the selected bits as a non-negative Terlan `Int`.
+         * Transformation: validates the complete bit range before accumulating bits in
+         * network order without exposing host pointers or backend bit syntax.
+         */
+        @compiler.intrinsic
+        pub read_uint_be(bit_offset: Int, bit_width: Int): Int.
+
+        /**
+         * Reads one signed big-endian integer from an arbitrary bit range.
+         *
+         * Input: a byte buffer, a zero-based bit offset measured from the most
+         * significant bit of the first byte, and a bit width in `1..63`.
+         * Output: the selected bits interpreted as a two's-complement Terlan `Int`.
+         * Transformation: validates and accumulates the complete bit range in network
+         * order before sign-extending the declared width.
+         */
+        @compiler.intrinsic
+        pub read_int_be(bit_offset: Int, bit_width: Int): Int.
+
+        /**
+         * Reads one unsigned little-endian integer from an arbitrary bit range.
+         *
+         * Input: a byte buffer, a zero-based bit offset measured from the most
+         * significant bit of the first byte, and a bit width in `1..63`.
+         * Output: the selected bits as a non-negative Terlan `Int`.
+         * Transformation: reads network-order bits in groups of at most eight and
+         * assigns each successive group increasing numeric significance.
+         */
+        pub read_uint_le(bit_offset: Int, bit_width: Int): Int ->
+            let wire = read_uint_be(bit_offset, bit_width);
+            little_groups(wire, bit_width, 0, 0).
+
+        /**
+         * Reads one signed little-endian integer from an arbitrary bit range.
+         *
+         * Input: a byte buffer, a zero-based bit offset measured from the most
+         * significant bit of the first byte, and a bit width in `1..63`.
+         * Output: the selected little-endian groups interpreted as a two's-complement
+         * Terlan `Int`.
+         * Transformation: accumulates successive groups from least to most
+         * significant before sign-extending the declared width.
+         */
+        pub read_int_le(bit_offset: Int, bit_width: Int): Int ->
+            let value = read_uint_le(bit_offset, bit_width);
+            let sign = 1 << (bit_width - 1);
+            (value ^ sign) - sign.
+
+        @pure
+        @compiler.intrinsic
+        utf8_prefix(): {String, Bool}.
+
+        /**
+         * Decodes the entire buffer, preserving NULs and line endings.
+         * Returns an error instead of inserting replacement characters.
+         */
+        @pure
+        pub to_utf8(): Result[String, Utf8Error] ->
+            let {text, valid} = utf8_prefix();
+            if {
+                not valid -> Err(InvalidUtf8);
+                text.byte_size() != length() -> Err(TruncatedUtf8);
+                _ -> Ok(text)
+            }.
+
+        /**
+         * Returns a byte buffer as unsigned octets.
+         *
+         * Input: one `Bytes` receiver.
+         * Output: the byte values in buffer order.
+         * Read from the end so each octet can be prepended in constant time.
+         */
+        @pure
+        pub to_list(): List[Byte] ->
+            unpack(length(), []).
+
+        @pure
+        unpack(remaining: Int, output: List[Byte]): List[Byte] ->
+            if {
+                remaining == 0 -> output;
+                _ ->
+                    let index = remaining - 1;
+                    let value = read_uint_be(index * 8, 8);
+                    unpack(index, [value | output])
+            }.
+
+        /**
+         * Return the first byte other than space, tab, LF or CR, or -1 if absent.
+         */
+        @pure
+        pub first_non_ascii_whitespace(): Int ->
+            first_content(0, length()).
+
+        @pure
+        first_content(at: Int, stop: Int): Int ->
+            if {
+                at == stop -> -1;
+                _ ->
+                    let byte = read_uint_be(at * 8, 8);
+                    if {
+                        byte == 32 or byte == 9 or byte == 10 or byte == 13 -> first_content(at + 1, stop);
+                        _ -> at
+                    }
+            }.
+
+        /**
+         * Returns whether this buffer begins with the complete prefix buffer.
+         */
+        @pure
+        pub starts_with(prefix: Bytes): Bool ->
+            let size = prefix.length();
+            if {
+                size == 0 -> true;
+                size > length() -> false;
+                _ -> slice(0, size) == prefix
+            }.
+
+        /**
+         * Look for a contiguous sequence of octets. The empty sequence always
+         * matches. Binary data need not be valid UTF-8.
+         */
+        @pure
+        pub contains(needle: Bytes): Bool ->
+            let size = needle.length();
+            let stop = length();
+            if {
+                size == 1 and stop >= 7 ->
+                    let repeated = needle.read_uint_be(0, 8) * 0x01010101010101;
+                    includes_octet(repeated, 0, (stop - 7) * 8);
+                size == 0 -> true;
+                size > stop -> false;
+                size == stop -> slice(0, size) == needle;
+                _ ->
+                    let prefixes = prefix_lengths(needle, size, 1, 0, [0]);
+                    search(stop, needle, size, prefixes, 0, 0)
+            }.
+
+        @pure
+        three_blocks(offset: Int, repeated: Int): Int ->
+            different_bytes(read_uint_be(offset, 56) ^ repeated)
+                & different_bytes(read_uint_be(offset + 56, 56) ^ repeated)
+                & different_bytes(read_uint_be(offset + 112, 56) ^ repeated).
+
+        /**
+         * Seven bytes fit in a positive Int. Combine up to six blocks per iteration
+         * for long buffers. Overlap the last block to keep every read in bounds.
+         */
+        @pure
+        includes_octet(repeated: Int, offset: Int, last: Int): Bool ->
+            let high_bits = 0x80808080808080;
+            if {
+                last - offset >= 280 ->
+                    let flags = three_blocks(offset, repeated) & three_blocks(offset + 168, repeated);
+                    if {
+                        (flags & high_bits) != high_bits -> true;
+                        last == offset + 280 -> false;
+                        _ -> includes_octet(repeated, offset + 336, last)
+                    };
+                last - offset >= 112 ->
+                    let flags = three_blocks(offset, repeated);
+                    if {
+                        (flags & high_bits) != high_bits -> true;
+                        last == offset + 112 -> false;
+                        _ -> includes_octet(repeated, offset + 168, last)
+                    };
+                offset >= last -> (different_bytes(read_uint_be(last, 56) ^ repeated) & high_bits) != high_bits;
+                (different_bytes(read_uint_be(offset, 56) ^ repeated) & high_bits) != high_bits -> true;
+                _ -> includes_octet(repeated, offset + 56, last)
+            }.
+
+        @pure
+        search(stop: Int, needle: Bytes, size: Int, prefixes: List[Int], at: Int, matched: Int): Bool ->
+            if {
+                matched == size -> true;
+                at == stop -> false;
+                _ ->
+                    let next = advance(needle, prefixes, matched, read_uint_be(at * 8, 8));
+                    search(stop, needle, size, prefixes, at + 1, next)
+            }.
+    }
+}.
 
 /**
  * Encodes UTF-8 text into its exact byte representation.
@@ -42,12 +269,10 @@ pub opaque type Bytes.
  * transcoding, replacement characters, or an intermediate byte list.
  */
 @pure
-@target.vm {process_mailbox: true}
 pub from_utf8(text: String): Bytes ->
     from_utf8_native(text).
 
 @pure
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 from_utf8_native(text: String): Bytes.
 
@@ -72,30 +297,10 @@ pub type Utf8Error = InvalidUtf8 | TruncatedUtf8.
  */
 pub opaque type Utf8Decoder = Bytes.
 
-@pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-utf8_prefix(bytes: Bytes): {String, Bool}.
-
-/**
- * Decodes the entire buffer, preserving NULs and line endings.
- * Returns an error instead of inserting replacement characters.
- */
-@pure
-@target.vm {process_mailbox: true}
-pub (bytes: Bytes) to_utf8(): Result[String, Utf8Error] ->
-    let {text, valid} = utf8_prefix(bytes);
-    if {
-        not valid -> Err(InvalidUtf8);
-        text.byte_size() != bytes.length() -> Err(TruncatedUtf8);
-        _ -> Ok(text)
-    }.
-
 /**
  * Starts a strict UTF-8 stream with no pending bytes.
  */
 @pure
-@target.vm {process_mailbox: true}
 pub utf8_decoder(): Utf8Decoder ->
     Utf8Decoder(from_list([])).
 
@@ -104,7 +309,6 @@ pub utf8_decoder(): Utf8Decoder ->
  * An empty input leaves a pending scalar intact. Call finish at EOF.
  */
 @pure
-@target.vm {process_mailbox: true}
 pub (decoder: Utf8Decoder) feed(chunk: Bytes): Result[{String, Utf8Decoder}, Utf8Error] ->
     let pending = pending_bytes(decoder);
     let bytes =
@@ -112,7 +316,7 @@ pub (decoder: Utf8Decoder) feed(chunk: Bytes): Result[{String, Utf8Decoder}, Utf
             pending.length() == 0 -> chunk;
             _ -> pending.concat(chunk)
         };
-    let {text, valid} = utf8_prefix(bytes);
+    let {text, valid} = bytes.utf8_prefix();
     let used = text.byte_size();
     if {
         not valid -> Err(InvalidUtf8);
@@ -124,7 +328,6 @@ pub (decoder: Utf8Decoder) feed(chunk: Bytes): Result[{String, Utf8Decoder}, Utf
  * Checks the final chunk ended at a scalar boundary.
  */
 @pure
-@target.vm {process_mailbox: true}
 pub (decoder: Utf8Decoder) finish(): Result[Unit, Utf8Error] ->
     if {
         pending_bytes(decoder).length() == 0 -> Ok(Unit);
@@ -132,7 +335,6 @@ pub (decoder: Utf8Decoder) finish(): Result[Unit, Utf8Error] ->
     }.
 
 @pure
-@target.vm {process_mailbox: true}
 pending_bytes(decoder: Utf8Decoder): Bytes ->
     decoder.
 
@@ -145,134 +347,49 @@ pending_bytes(decoder: Utf8Decoder): Bytes ->
  * the values into a binary protocol frame.
  */
 @pure
-@target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub from_list(values: List[Byte]): Bytes.
 
 /**
- * Returns a byte buffer as unsigned octets.
- *
- * Input: one `Bytes` receiver.
- * Output: the byte values in buffer order.
- * Read from the end so each octet can be prepended in constant time.
+ * All eight bytes of a signed machine integer in network order.
+ * Keep the high bit even for negative values.
+ */
+pub from_int64_be(value: Int): Bytes ->
+    from_list([(value >> 56) & 255, (value >> 48) & 255, (value >> 40) & 255, (value >> 32) & 255,
+        (value >> 24) & 255, (value >> 16) & 255, (value >> 8) & 255, value & 255]).
+
+/**
+ * XOR makes the requested byte zero. Adding 127 to each low seven bits
+ * sets its high bit exactly when those low bits are nonzero. No sum
+ * carries into a neighbouring byte. Include the original high bits so
+ * that bytes differing only by bit seven remain distinct.
  */
 @pure
-@target.vm {process_mailbox: true}
-pub (bytes: Bytes) to_list(): List[Byte] ->
-    bytes.unpack(bytes.length(), []).
+different_bytes(delta: Int): Int ->
+    ((delta & 0x7f7f7f7f7f7f7f) + 0x7f7f7f7f7f7f7f) | delta.
 
+/**
+ * Retain the longest prefix that is also a suffix after a mismatch.
+ * Only the needle needs a table. Read the input once without copying
+ * candidate slices or expanding either byte buffer into a list.
+ */
 @pure
-@target.vm {process_mailbox: true}
-(bytes: Bytes) unpack(remaining: Int, output: List[Byte]): List[Byte] ->
+advance(needle: Bytes, prefixes: List[Int], matched: Int, octet: Int): Int ->
     if {
-        remaining == 0 -> output;
-        _ ->
-            let index = remaining - 1;
-            let value = bytes.read_uint_be(index * 8, 8);
-            bytes.unpack(index, [value | output])
+        needle.read_uint_be(matched * 8, 8) == octet -> matched + 1;
+        matched == 0 -> 0;
+        _ -> advance(needle, prefixes, prefixes[matched - 1], octet)
     }.
 
-/**
- * Returns the byte length of a buffer.
- *
- * Input: one `Bytes` receiver.
- * Output: count of octets in the buffer.
- * Transformation: delegates to the runtime binary size operation while preserving
- * the opaque source-level representation.
- */
 @pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) length(): Int.
-
-/**
- * Returns whether this buffer begins with the complete prefix buffer.
- */
-@pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) starts_with(prefix: Bytes): Bool.
-
-/**
- * Returns whether this buffer contains the complete needle buffer.
- */
-@pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) contains(needle: Bytes): Bool.
-
-/**
- * Returns the first non-ASCII-whitespace byte index, or `-1` when absent.
- */
-@pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) first_non_ascii_whitespace(): Int.
-
-/**
- * Concatenates two byte buffers.
- *
- * Input: two `Bytes` values.
- * Output: a new buffer with `left` followed by `right`.
- * Transformation: asks the selected VM runtime to join binary buffers without copying
- * byte lists through portable collection code.
- */
-@pure
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (left: Bytes) concat(right: Bytes): Bytes.
-
-/**
- * Extracts an immutable byte range.
- *
- * Input: a byte buffer, a zero-based start offset, and a byte length.
- * Output: a new `Bytes` value containing exactly the selected octets.
- * Transformation: validates the complete range before copying the selected
- * bytes into VM-owned immutable storage.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) slice(start: Int, length: Int): Bytes.
-
-/**
- * Reads one unsigned big-endian integer from an arbitrary bit range.
- *
- * Input: a byte buffer, a zero-based bit offset measured from the most
- * significant bit of the first byte, and a bit width in `1..63`.
- * Output: the selected bits as a non-negative Terlan `Int`.
- * Transformation: validates the complete bit range before accumulating bits in
- * network order without exposing host pointers or backend bit syntax.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) read_uint_be(bit_offset: Int, bit_width: Int): Int.
-
-/**
- * Reads one signed big-endian integer from an arbitrary bit range.
- *
- * Input: a byte buffer, a zero-based bit offset measured from the most
- * significant bit of the first byte, and a bit width in `1..63`.
- * Output: the selected bits interpreted as a two's-complement Terlan `Int`.
- * Transformation: validates and accumulates the complete bit range in network
- * order before sign-extending the declared width.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) read_int_be(bit_offset: Int, bit_width: Int): Int.
-
-/**
- * Reads one unsigned little-endian integer from an arbitrary bit range.
- *
- * Input: a byte buffer, a zero-based bit offset measured from the most
- * significant bit of the first byte, and a bit width in `1..63`.
- * Output: the selected bits as a non-negative Terlan `Int`.
- * Transformation: reads network-order bits in groups of at most eight and
- * assigns each successive group increasing numeric significance.
- */
-@target.vm {process_mailbox: true}
-pub (bytes: Bytes) read_uint_le(bit_offset: Int, bit_width: Int): Int ->
-    let wire = bytes.read_uint_be(bit_offset, bit_width);
-    little_groups(wire, bit_width, 0, 0).
+prefix_lengths(needle: Bytes, size: Int, at: Int, matched: Int, prefixes: List[Int]): List[Int] ->
+    if {
+        at == size -> prefixes;
+        _ ->
+            let next = advance(needle, prefixes, matched, needle.read_uint_be(at * 8, 8));
+            let _added = prefixes.push(next);
+            prefix_lengths(needle, size, at + 1, next, prefixes)
+    }.
 
 /**
  * The checked read already selected the exact field. Move complete
@@ -286,19 +403,3 @@ little_groups(wire: Int, remaining: Int, offset: Int, value: Int): Int ->
             let octet = (wire >> rest) & 255;
             little_groups(wire, rest, offset + 8, value | (octet << offset))
     }.
-
-/**
- * Reads one signed little-endian integer from an arbitrary bit range.
- *
- * Input: a byte buffer, a zero-based bit offset measured from the most
- * significant bit of the first byte, and a bit width in `1..63`.
- * Output: the selected little-endian groups interpreted as a two's-complement
- * Terlan `Int`.
- * Transformation: accumulates successive groups from least to most
- * significant before sign-extending the declared width.
- */
-@target.vm {process_mailbox: true}
-pub (bytes: Bytes) read_int_le(bit_offset: Int, bit_width: Int): Int ->
-    let value = bytes.read_uint_le(bit_offset, bit_width);
-    let sign = 1 << (bit_width - 1);
-    (value ^ sign) - sign.

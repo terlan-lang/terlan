@@ -18,12 +18,14 @@ module std.js.Dom.MIDIMessageEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIMessageEvent)
  */
-pub opaque type MIDIMessageEvent.
-
-/**
- * The **`data`** read-only property of the MIDIMessageEvent interface returns the MIDI data bytes of a single MIDI message.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIMessageEvent/data)
- */
-@compiler.intrinsic
-pub (receiver: MIDIMessageEvent) data(): std.core.Option[std.js.Uint8Array[std.js.ArrayBuffer]].
+pub opaque type MIDIMessageEvent {
+    impl {
+        /**
+         * The **`data`** read-only property of the MIDIMessageEvent interface returns the MIDI data bytes of a single MIDI message.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIMessageEvent/data)
+         */
+        @compiler.intrinsic
+        pub data(): std.core.Option[std.js.Uint8Array[std.js.ArrayBuffer]].
+    }
+}.

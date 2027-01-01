@@ -1,9 +1,11 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.
+import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits, Token, defaults}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
+import vm.executable.Provider.{Provider}.
 
 module frontend.lexing.LexerTest.
 
@@ -71,6 +73,26 @@ pub lookup_checks_collision_bytes_in_the_destination_document(): Bool ->
         and x.id == a.symbol and y.id == b.symbol and z == x
         and Lexer.same_spelling(text, first, other, a) and not Lexer.same_spelling(text, first, other, b)
         and Lexer.lookup(text, first, other, Lexer.scan("dzrbhuqhs", defaults()).symbols) == None.
+
+@test
+pub resumed_trivia_preserves_exact_and_colliding_identifiers(): Bool ->
+    let first = " \t\r\nzzzzzzzz";
+    let line = first + "  // λ\n";
+    let block = line + "  /*文*/";
+    let text = block + "gcmeytqpf dzrbhuqhs zzzzzzzz dzrbhuqhs  ";
+    let word = Lexer.Scanner(text, SourceKind.MODULE, defaults()).through(1);
+    let comment = word.through(first.byte_size() + 1);
+    let next = comment.through(line.byte_size() + 1);
+    let {_, _, _, scan, _} = next.through(text.byte_size() - 1).finish();
+    when {
+        [short, left, right, repeated, hit, end] <- scan.tokens
+    } else { _ -> false };
+    word.scanned() == first.byte_size() and comment.scanned() == line.byte_size()
+        and next.scanned() == block.byte_size() and left.start == block.byte_size()
+        and scan == Lexer.scan(text, defaults()) and scan.diagnostics == []
+        and scan.trivia_bytes == text.byte_size() - 43 and end.start == text.byte_size()
+        and short.symbol == repeated.symbol and left.symbol != right.symbol and right.symbol == hit.symbol
+        and scan.symbols.size() == 3 and scan.hits == 2 and scan.collisions == 2.
 
 @test
 pub synthetic_names_must_match_the_entire_span(): Bool ->
@@ -163,6 +185,17 @@ pub raw_names_and_metadata_keep_distinct_brace_rules(): Bool ->
         and matches(path.tokens, [Tag.AT, Tag.NAME, Tag.DOT, Tag.NAME, Tag.LC, Tag.NAME, Tag.RC]).
 
 @test
+pub resumed_words_end_an_unrelated_context_before_selecting_their_own(): Bool ->
+    let head = "@meta.name ";
+    let text = head + "render_42{λ} html render_42 {value} render_42";
+    let start = Lexer.Scanner(text, SourceKind.MODULE, defaults()).through(head.byte_size() - 1);
+    let {_, _, _, resumed, _} = start.through(head.byte_size() + 9).finish();
+    resumed == Lexer.scan(text, defaults()) and resumed.diagnostics == []
+        and matches(resumed.tokens, [Tag.AT, Tag.NAME, Tag.DOT, Tag.NAME, Tag.NAME, Tag.RAW,
+            Tag.HTML, Tag.NAME, Tag.LC, Tag.NAME, Tag.RC, Tag.NAME])
+        and resumed.hits == 2.
+
+@test
 pub decimal_suffixes_preserve_delimiters_and_separators(): Bool ->
     let scan = Lexer.scan("  1_234, 2.3_4E-5_6, 9..10, 0xFE, 1.e", defaults());
     scan.diagnostics == [] and scan.trivia_bytes == 6 and matches(scan.tokens,
@@ -218,6 +251,23 @@ pub block_comments_close_on_the_first_star_slash_at_either_alignment(): Bool ->
     }.
 
 @test
+pub resumed_comments_preserve_every_closing_alignment(): Bool ->
+    comment_alignment("/*λ文//x", 16).
+
+comment_alignment(head: String, remaining: Int): Bool ->
+    let text = head + "*/next/*outside*/";
+    let prefix = Lexer.Scanner(text, SourceKind.MODULE, defaults()).through(2);
+    let {_, _, _, scan, _} = prefix.finish();
+    when {
+        [token, end] <- scan.tokens;
+        Tag.NAME <- token.tag;
+        Tag.END <- end.tag;
+        true <- token.start == head.byte_size() + 2 and token.stop == token.start + 4;
+        true <- scan == Lexer.scan(text, defaults()) and scan.diagnostics == []
+    } else { _ -> false };
+    remaining == 1 or comment_alignment(head + "x", remaining - 1).
+
+@test
 pub an_opening_star_and_a_trailing_star_cannot_close_a_comment(): Bool ->
     let short = Lexer.scan("/*/", defaults());
     let text = "a /*λ**";
@@ -225,5 +275,39 @@ pub an_opening_star_and_a_trailing_star_cannot_close_a_comment(): Bool ->
     case {short.diagnostics, trailing.diagnostics} {
         {[a], [b]} -> a.code == DiagnosticCode.LEX_UNTERMINATED_COMMENT and a.start == 0 and a.stop == 3
             and b.code == a.code and b.start == 2 and b.stop == text.byte_size();
+        _ -> false
+    }.
+
+@test
+pub resumed_literals_preserve_named_providers(): Bool ->
+    let head = "1 false 2.5 \"abc\" type_of ";
+    let text = head + "Int Bool Float String Type 2 true 1.0 \"abc\" is_type";
+    let prefix = Lexer.Scanner(text, SourceKind.MODULE, defaults()).through(head.byte_size() - 1);
+    let {_, _, _, scan, _} = prefix.through(text.byte_size()).finish();
+    let {_, _, _, replay, _} = prefix.finish();
+    when {
+        [_, _, _, _, _, integer, boolean, decimal, string, kind | _] <- scan.tokens
+    } else { _ -> false };
+    scan == replay and scan == Lexer.scan(text, defaults()) and scan.diagnostics == []
+        and scan.primitives.get(Provider.INTEGER) == Some(integer.symbol)
+        and scan.primitives.get(Provider.BOOL) == Some(boolean.symbol)
+        and scan.primitives.get(Provider.FLOAT) == Some(decimal.symbol)
+        and scan.primitives.get(Provider.STRING) == Some(string.symbol)
+        and scan.primitives.get(Provider.TYPE) == Some(kind.symbol).
+
+@test
+pub checkpoint_precedes_token_limit_and_error_limit_precedes_eof(): Bool ->
+    let limits = defaults();
+    let paused = Lexer.Scanner("a  b", SourceKind.MODULE, limits {tokens: 1}).through(1);
+    let {_, _, _, stopped, _} = paused.finish();
+    let exact = Lexer.scan("a", limits {tokens: 1});
+    let open = Lexer.scan("\"\${µ", limits {errors: 1});
+    case {stopped.diagnostics, open.diagnostics} {
+        {[limit], [bad]} ->
+            not paused.complete() and paused.scanned() == 1 and stopped.count == 1
+                and stopped.trivia_bytes == 0 and limit.code == DiagnosticCode.LIMIT_TOKENS
+                and limit.start == 1 and exact.count == 1 and exact.diagnostics == []
+                and bad.code == DiagnosticCode.LEX_UNEXPECTED_CHARACTER
+                and open.tokens.length() == open.count + 1 and open.tokens[open.count].tag == Tag.END;
         _ -> false
     }.

@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FilePropertyBag.
 
-pub opaque type FilePropertyBag.
-
-@compiler.intrinsic
-pub (receiver: FilePropertyBag) last_modified(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type FilePropertyBag {
+    impl {
+        @compiler.intrinsic
+        pub last_modified(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

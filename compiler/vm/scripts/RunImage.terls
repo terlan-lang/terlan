@@ -1,15 +1,19 @@
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
-import std.io.{Console, File}.
-import std.system.Arguments.
+import std.core.{String, Unit}.
+import std.data.Json.
+import std.io.{Console, Directory, File}.
+import std.system.{Arguments, ExitStatus, Ipv4, Process}.
 import std.time.Clock.
-import vm.backend.HostImage.
-import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.{HostImage, OutputTarget}.
 import vm.image.ImageDecoder.
+import vm.release.ReleaseImage.
+import vm.release.Toolchain.{RELEASE}.
+import vm.runtime.ExecutionPolicy.{EntryLimits, image_limits, parse_entry_limit}.
 import vm.runtime.FilePermission.{FilePermission, permission}.
 import vm.runtime.RuntimeValue.{describe}.
+import vm.runtime.SchedulerPool.{parse_width}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, TrapIssue}.
 import vm.runtime.{Launch, Runner}.
@@ -20,26 +24,50 @@ arguments(index: Int, items: List[String]): List[String] ->
         Some(item) -> (items.push(item); arguments(index + 1, items))
     }.
 
-diagnostic(trap: Trap): String ->
+diagnostic(trap: Trap, tests: Bool): String ->
     let {index, id} = trap.address;
-    "${trap.issue.message()} at ${index}/${id} bytes ${trap.issue.start}..${trap.issue.stop}".
+    "${trap.issue.message(tests)} at ${index}/${id} bytes ${trap.issue.start}..${trap.issue.stop}".
 
-runner_permission(flag: String): Option[FilePermission] ->
-    case flag {
-        "--allow-create" -> Some(FilePermission.CREATE);
-        "--allow-write" -> Some(FilePermission.WRITE);
-        "--allow-delete" -> Some(FilePermission.DELETE);
-        "--allow-git" -> Some(FilePermission.GIT);
-        "--allow-metadata" -> Some(FilePermission.METADATA);
-        "--allow-remove-tree" -> Some(FilePermission.REMOVE_TREE);
-        _ -> permission(flag)
-    }.
-
-options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}], keys: List[String], processes: Bool): Option[Launch] ->
+options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}], keys: List[String], packages: List[{String, String}], processes: Bool,
+    limits: Option[EntryLimits] = None, postgres: Option[String] = None, schedulers: Int = 0, tcp: Set[Int] = Set[Int]()): Option[{Launch, Option[EntryLimits], List[{String, String}]}] ->
     case Arguments.get(index) {
-        None -> Some(Launch([], grants, directory_links = links, processes = processes).admit(keys));
-        Some("--") -> Some(Launch(arguments(index + 1, []), grants, directory_links = links, processes = processes).admit(keys));
-        Some("--allow-process") where not processes -> options(index + 1, grants, links, keys, true);
+        None -> Some({Launch([], grants, directory_links = links, processes = processes, tcp = tcp, postgres = postgres, schedulers = schedulers.max(1)).admit(keys), limits, packages});
+        Some("--") -> Some({Launch(arguments(index + 1, []), grants, directory_links = links, processes = processes, tcp = tcp, postgres = postgres, schedulers = schedulers.max(1)).admit(keys), limits, packages});
+        Some("--schedulers") where schedulers == 0 ->
+            when {
+                Some(raw) <- Arguments.get(index + 1);
+                Some(width) <- parse_width(raw)
+            } else { _ -> None };
+            options(index + 2, grants, links, keys, packages, processes, limits, postgres, width, tcp);
+        Some(flag) where flag.starts_with("--entry-") ->
+            when {
+                Some(raw) <- Arguments.get(index + 1);
+                Some(limit) <- parse_entry_limit(flag, raw, limits, vm_tests = true)
+            } else { _ -> None };
+            options(index + 2, grants, links, keys, packages, processes, Some(limit), postgres, schedulers, tcp);
+        Some("--allow-native") ->
+            when {
+                Some(catalog) <- Arguments.get(index + 1);
+                Some(helper) <- Arguments.get(index + 2);
+                true <- catalog != "" and not catalog.starts_with("--") and helper.starts_with("/") and helper != "/"
+            } else { _ -> None };
+            let _package = packages.push({catalog, helper});
+            options(index + 3, grants, links, keys, packages, processes, limits, postgres, schedulers, tcp);
+        Some("--allow-postgres") where postgres == None ->
+            when {
+                Some(path) <- Arguments.get(index + 1);
+                true <- path.starts_with("/")
+            } else { _ -> None };
+            options(index + 2, grants, links, keys, packages, processes, limits, Some(path), schedulers, tcp);
+        Some("--allow-tcp") ->
+            when {
+                Some(host) <- Arguments.get(index + 1);
+                Some(ip) <- Ipv4.address(host);
+                false <- tcp.contains(ip)
+            } else { _ -> None };
+            let _grant = tcp.add(ip);
+            options(index + 2, grants, links, keys, packages, processes, limits, postgres, schedulers, tcp);
+        Some("--allow-process") where not processes -> options(index + 1, grants, links, keys, packages, true, limits, postgres, schedulers, tcp);
         Some("--allow-environment") ->
             when {
                 Some(key) <- Arguments.get(index + 1);
@@ -48,7 +76,7 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
                 _ -> None
             };
             let _key = keys.push(key);
-            options(index + 2, grants, links, keys, processes);
+            options(index + 2, grants, links, keys, packages, processes, limits, postgres, schedulers, tcp);
         Some("--allow-directory-link") ->
             when {
                 Some(target) <- Arguments.get(index + 1);
@@ -58,65 +86,215 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
                 _ -> None
             };
             let _link = links.add({target, path});
-            options(index + 3, grants, links, keys, processes);
+            options(index + 3, grants, links, keys, packages, processes, limits, postgres, schedulers, tcp);
         Some(flag) ->
             when {
-                Some(right) <- runner_permission(flag);
+                Some(right) <- case flag {
+                    "--allow-git" -> Some(FilePermission.GIT);
+                    _ -> permission(flag, mutations = true)
+                };
                 Some(path) <- Arguments.get(index + 1);
                 true <- path != "" and not path.starts_with("--")
             } else {
                 _ -> None
             };
             let _allow = grants.add({right, path});
-            options(index + 2, grants, links, keys, processes)
+            options(index + 2, grants, links, keys, packages, processes, limits, postgres, schedulers, tcp)
     }.
 
 emit_host(target: OutputTarget): Bool ->
     when {
         Some(path) <- Arguments.get(1);
         Some(destination) <- Arguments.get(2);
-        None <- Arguments.get(3)
+        Some(limits) <- case Arguments.get(3) {
+            None -> Some(None);
+            Some(flag) ->
+                when {
+                    Some(raw) <- Arguments.get(4);
+                    None <- Arguments.get(5);
+                    Some(value) <- parse_entry_limit(flag, raw, native_tests = target == OutputTarget.LINUX_X86_64_TESTS);
+                    true <- OutputTarget.accepts_limits(target, Some(value))
+                } else { _ -> None };
+                Some(Some(value))
+        }
     } else {
-        _ -> (Console.eprintln("Pass --emit-host or --emit-tests followed by a trusted image and a new executable path"); false)
+        _ -> (Console.eprintln("Pass --emit-host or --emit-tests followed by a trusted image and a new executable path. Use --entry-depth <levels> or --entry-bytes <bytes> with --emit-host or --entry-fuel <steps> with --emit-tests"); false)
     };
     case File.read_bytes_bounded(path, 67108864) {
         Err(_) -> (Console.eprintln("Cannot read ${path} within 64 MiB"); false);
-        Ok(data) -> case HostImage.materialize(data, destination, target) {
+        Ok(data) -> case HostImage.materialize(data, destination, target, limits) {
             Ok(_) -> true;
             Err(issue) -> (Console.eprintln(issue); false)
         }
     }.
 
-entry(): Bool ->
-    when { Some(path) <- Arguments.get(0) } else { _ -> (Console.eprintln("Pass an executable image"); false) };
-    when { false <- path == "--emit-host" or path == "--emit-tests" } else {
-        _ -> emit_host(if { path == "--emit-host" -> OutputTarget.LINUX_X86_64_HOST; _ -> OutputTarget.LINUX_X86_64_TESTS })
+/**
+ * Release images carry all metadata. Only a missing directory entry rules
+ * out a sidecar, including a dangling symbolic link.
+ */
+absent(path: String): Bool ->
+    case Directory.entry_info(path) {
+        Err(issue) -> issue.code == File.NotFound;
+        Ok(_) -> false
+    }.
+
+standalone(path: String): Bool ->
+    absent(path + ".json") and absent(path + ".reuse")
+        and (not path.ends_with(".tvm") or absent(path.utf8_slice(0, path.byte_size() - 4) + ".json")).
+
+/** Publish only an image whose timer handoff was observed by the VM. */
+emit_release(source: String, destination: String): Bool ->
+    when { true <- standalone(destination) } else {
+        _ -> (Console.eprintln("tvm.image.sidecar: cannot exclude sidecars for ${destination}"); false)
+    };
+    when {
+        Ok(data) <- File.read_bytes_bounded(source, 65536);
+        Some(image) <- ReleaseImage.prepare(data);
+        Ok(text) <- image.metadata.stringify();
+        Ok(_) <- HostImage.publish(OutputTarget.LINUX_X86_64, destination, image.bytes)
+    } else { _ -> (Console.eprintln("Cannot emit release probe from ${source} to ${destination}"); false) };
+    let _printed = Console.println(text);
+    true.
+
+/**
+ * An archive keeps its manifest at the root. Installation moves it next
+ * to the runtime. Accept exactly one manifest and one matching probe,
+ * including direct validation of an installed share directory.
+ */
+release_paths(root: String): Option[{String, String}] ->
+    let nested = root + "/share/terlan";
+    let outer = root + "/terlan-release.json";
+    let inner = nested + "/terlan-release.json";
+    let local = root + "/" + ReleaseImage.path();
+    let image = nested + "/" + ReleaseImage.path();
+    case {File.exists(outer), File.exists(inner), File.exists(local), File.exists(image)} {
+        {true, false, false, true} -> Some({outer, image});
+        {false, true, false, true} -> Some({inner, image});
+        {true, false, true, false} -> Some({outer, local});
+        _ -> None
+    }.
+
+execute_release(image: ReleaseImage, path: String): Bool ->
+    when {
+        Ok(_) <- HostImage.publish(OutputTarget.LINUX_X86_64, path, image.bytes);
+        Ok(output) <- Process.command(path).with_timeout_ms(10000).with_output_limit_bytes(1024).run()
+    } else { _ -> false };
+    output.status == 0 and output.stdout == "true\n" and output.stderr == "".
+
+read_probe(path: String): Option[ReleaseImage] ->
+    when {
+        Ok(bytes) <- File.read_bytes_bounded(path, 4194304);
+        Some(image) <- ReleaseImage.admit(bytes)
+    } else { _ -> (Console.eprintln("tvm.image.native_format: rejected release probe at ${path}"); None) };
+    Some(image).
+
+support_bundle(path: String): Bool ->
+    when { true <- standalone(path) } else {
+        _ -> (Console.eprintln("tvm.image.sidecar: cannot exclude sidecars for ${path}"); false)
+    };
+    when {
+        Some(image) <- read_probe(path);
+        Ok(report) <- image.support.stringify()
+    } else { _ -> false };
+    let _printed = Console.println(report);
+    true.
+
+/**
+ * Read once and run the regenerated executable from an exclusive scratch
+ * directory. No path in the manifest is used for file lookup or execution.
+ */
+validate_release(root: String): Bool ->
+    when {
+        false <- root == "";
+        Some({manifest_path, image_path}) <- release_paths(root)
+    } else { _ -> (Console.eprintln("Release manifest or probe rejected at ${root}"); false) };
+    when { true <- standalone(image_path) } else {
+        _ -> (Console.eprintln("tvm.package.sidecar: cannot exclude sidecars for ${image_path}"); false)
+    };
+    when {
+        Ok(text) <- File.read_text_bounded(manifest_path, 1048576);
+        Ok(manifest) <- Json.parse(text);
+        Ok("terlan.release-artifact.v1") <- manifest.get[String]("schema");
+        Ok(metadata) <- manifest.get[Json]("native_self_test")
+    } else { _ -> (Console.eprintln("Release manifest or probe rejected at ${root}"); false) };
+    when { true <- manifest.get[String]("target_triple") == Ok(ReleaseImage.target()) } else {
+        _ -> (Console.eprintln("tvm.package.release_target: incompatible target at ${root}"); false)
+    };
+    when { Some(image) <- read_probe(image_path) } else { _ -> false };
+    when { true <- image.matches(metadata) } else {
+        _ -> (Console.eprintln("tvm.package.metadata_drift: probe metadata mismatch at ${root}"); false)
+    };
+    when { Ok(scratch) <- Directory.create_temporary("terlan-release-admission.") } else {
+        _ -> (Console.eprintln("Cannot create release admission directory"); false)
+    };
+    let passed = execute_release(image, scratch + "/probe");
+    if {
+        Directory.remove_all(scratch) != Ok(Unit) -> (Console.eprintln("Cannot remove ${scratch}"); false);
+        not passed -> (Console.eprintln("Native release probe failed at ${root}"); false);
+        _ -> true
+    }.
+
+status(ok: Bool): Int -> if { ok -> 0; _ -> 80 }.
+
+entry(): Int ->
+    when { Some(mode) <- Arguments.get(0) } else { _ -> (Console.eprintln("Pass an executable image"); 80) };
+    when { false <- mode == "--version" } else {
+        _ -> case Arguments.get(1) {
+            None -> (Console.println("terlan-vm " + RELEASE); 0);
+            Some(_) -> 80
+        }
+    };
+    when { false <- mode == "--emit-release" or mode == "validate-package" or mode == "support-bundle" } else {
+        _ -> case {mode, Arguments.get(1), Arguments.get(2), Arguments.get(3)} {
+            {"support-bundle", Some(path), None, None} -> status(support_bundle(path));
+            {"--emit-release", Some(source), Some(path), None} -> status(emit_release(source, path));
+            {"validate-package", Some(root), None, None} -> status(validate_release(root));
+            _ -> 80
+        }
+    };
+    when { false <- mode == "--emit-host" or mode == "--emit-tests" } else {
+        _ -> status(emit_host(if { mode == "--emit-host" -> OutputTarget.LINUX_X86_64_HOST; _ -> OutputTarget.LINUX_X86_64_TESTS }))
+    };
+    let compiler = mode == "--compiler-host";
+    let index = if { compiler -> 1; _ -> 0 };
+    when { Some(path) <- Arguments.get(index) } else {
+        _ -> (Console.eprintln("Pass --compiler-host followed by a trusted compiler image"); 80)
     };
     let started = Clock.monotonic_time_ns();
-    let profile = Arguments.get(1) == Some("--profile");
-    let offset = if { profile -> 2; _ -> 1 };
+    let profile = Arguments.get(index + 1) == Some("--profile");
+    let offset = if { profile -> index + 2; _ -> index + 1 };
     when {
-        Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}](), [], false)
+        Some({base, limits, packages}) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}](), [], [], false);
+        true <- not compiler or (limits == None and packages.is_empty() and base.schedulers == 1)
     } else {
-        _ -> (Console.eprintln("Pass an image [--profile] [--allow-process] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-temporary-publish <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-replace <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+        _ -> (Console.eprintln("Pass an image [--profile] [--schedulers <1..32>] [--entry-fuel <steps>] [--entry-bytes <bytes>] [--entry-depth <depth>] [--allow-process] [--allow-tcp <IPv4>]... [--allow-native <catalog> <absolute-helper>]... [--allow-postgres <absolute-path>] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-temporary-directory <prefix>/<leaf>]... [--allow-temporary-publish <prefix>]... [--allow-temporary-append <prefix>/<leaf>]... [--allow-temporary-delete <prefix>/<leaf>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-replace <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); 80)
+    };
+    when { Ok(launch) <- base.with_native_packages(packages) } else {
+        Err(issue) -> (Console.eprintln(issue); 80)
     };
     when {
         Ok(data) <- File.read_bytes_bounded(path, 67108864)
     } else {
-        _ -> (Console.eprintln("Cannot read ${path} within 64 MiB"); false)
+        _ -> (Console.eprintln("Cannot read ${path} within 64 MiB"); 80)
     };
     let ready = Clock.monotonic_time_ns();
     when {
-        Some({program, tests}) <- ImageDecoder.decode(data)
+        Some({program, tests, plan}) <- ImageDecoder.decode_with_plan(data)
     } else {
-        _ -> (Console.eprintln("Invalid executable image"); false)
+        _ -> (Console.eprintln("Invalid executable image"); 80)
+    };
+    when { true <- image_limits(limits, tests) } else {
+        _ -> (Console.eprintln("The requested entry allowance requires a test image"); 80)
     };
     let loaded = Clock.monotonic_time_ns();
     let io = ready - started;
     let decode = loaded - ready;
     let _print = Console.println("bytes=${data.length()} instructions=${program.instructions} read_ns=${nanoseconds(io)} decode_ns=${nanoseconds(decode)}");
-    let total = Runner.run(program, launch.profiled(profile), tests, (index: Int) -> None, describe, diagnostic);
-    total.failed == 0.
+    let request = launch {profile, coverage: not plan.declarations.is_empty()};
+    let total = if {
+        compiler -> Runner.run_compiler(program, request, tests, (trap: Trap) -> diagnostic(trap, tests));
+        _ -> Runner.run(program, request, tests, (id: Int) -> None, describe, (trap: Trap) -> diagnostic(trap, tests), limits)
+    };
+    if { total.entered.report(plan) and total.failed == 0 -> total.exit_code; _ -> 80 }.
 
-assert(entry());
-Unit.
+ExitStatus(entry()).

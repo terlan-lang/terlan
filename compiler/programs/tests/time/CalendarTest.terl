@@ -1,0 +1,11 @@
+import std.core.Option.{None, Some}.
+import time.Calendar.{since_february_28}.
+
+/** Only the dependency imports Date and resolves its receiver. */
+module time.CalendarTest.
+
+@test
+pub transitive_date_receiver_keeps_the_leap_day(): Bool ->
+    since_february_28("2024-03-01") == Some(2)
+        and since_february_28("2024-02-30") == None
+        and since_february_28("2025-03-01") == None.

@@ -1,7 +1,12 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map, Set}.
-import std.core.Option.{None, Some}.
-import std.system.Environment.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.File.
+import std.system.{Child, Environment}.
 import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.NativeGrant.{NativeGrant, admit as admit_package, namespace}.
+import vm.runtime.TemporaryRoot.
 
 /**
  * Only arguments following the runner's separator reach the application.
@@ -19,39 +24,176 @@ pub struct Launch {
     directory_links: Set[{String, String}] = Set[{String, String}](),
     // Trusted process execution includes the parent environment and filesystem.
     processes: Bool = false,
+    tcp: Set[Int] = Set[Int](),
+    postgres: Option[String] = None,
     environment: Map[String, String] = Map[String, String](),
+    // An embedded VM may retain journals across actor restarts in this
+    // launch alone. Names are exact and never grant filesystem access.
+    local_stores: Set[String] = Set[String](),
+    packages: Map[String, NativeGrant] = Map[String, NativeGrant](),
+    schedulers: Int = 1, // Cooperative VM owners, selected by the host for this launch.
+
+    impl {
+        /** Disjoint package prefixes select the helper. The signature still needs its own grant. */
+        pub native_package(owner: String): Option[NativeGrant] ->
+            when { Some({root, _}) <- owner.split_once(".") } else { _ -> None };
+            case packages.get(root) {
+                Some(grant) -> Some(grant);
+                None -> packages.fold[Option[NativeGrant]](None, (found, row) ->
+                    let {scope, grant} = row;
+                    if { owner.starts_with(scope + ".") -> Some(grant); _ -> found })
+            }.
+
+        pub allows_service(command: Child.Request, chunk: Int, staged: Bool): Bool ->
+            when {
+                Some(path) <- postgres;
+                Some(approved) <- Child.postgres_request(path);
+                true <- chunk == 65_536 and staged and command == approved
+            } else { _ -> false };
+            true.
+
+        pub allows(right: FilePermission, path: String): Bool ->
+            grants.contains({right, path}).
+
+        pub temporary(prefix: String): Bool ->
+            allows(FilePermission.TEMPORARY, prefix) or allows(FilePermission.TEMPORARY_PUBLISH, prefix).
+
+        pub bind_deletion(bound: Map[String, String], prefix: String): Bool ->
+            bound.get(prefix) == None and delete_prefix(grants.iterator(), prefix + "/").
+
+        /**
+         * Replayed setup must never repeat an authorized side effect.
+         */
+        pub read_only(): Bool ->
+            not processes and tcp.is_empty() and postgres == None and packages.is_empty()
+                and grants.is_empty() and directory_links.is_empty() and local_stores.is_empty().
+
+        descendant(roots: Iterator[{String, TemporaryRoot}], path: String): Bool ->
+            case roots.next() {
+                None -> false;
+                Some(Step({root, owner}, next)) ->
+                    let size = root.byte_size();
+                    if {
+                        size < path.byte_size() and path.utf8_byte_at(size) == 47 and path.starts_with(root) ->
+                            allows(FilePermission.TEMPORARY_PUBLISH, owner.prefix) and safe_suffix(path, size + 1, size + 1);
+                        _ -> descendant(next, path)
+                    }
+            }.
+
+        pub publish(roots: Map[String, TemporaryRoot], path: String): Bool ->
+            allows(FilePermission.CREATE, path)
+                or (path.byte_size() <= 4095 and roots.size() > 0 and descendant(roots.iterator(), path)).
+
+        /**
+         * Match one component immediately below a live root, with no path
+         * normalization. Keep each operation independent and retain the original identity.
+         */
+        owned_leaf(roots: Iterator[{String, TemporaryRoot}], path: String, right: FilePermission): Option[{String, TemporaryRoot}] ->
+            case roots.next() {
+                None -> None;
+                Some(Step({root, owner}, next)) ->
+                    let start = root.byte_size() + 1;
+                    if {
+                        start < path.byte_size() and path.starts_with(root) and path.utf8_byte_at(start - 1) == 47 ->
+                            let leaf = path.utf8_slice(start, path.byte_size() - start);
+                            if {
+                                not leaf.contains("/") and safe_suffix(path, start, start)
+                                    and allows(right, owner.prefix + "/" + leaf) -> Some({root, owner});
+                                _ -> None
+                            };
+                        _ -> owned_leaf(next, path, right)
+                    }
+            }.
+
+        /** Resolve an append grant without letting the caller choose the parent identity. */
+        pub append_parent(roots: Map[String, TemporaryRoot], path: String): Option[TemporaryRoot] ->
+            when {
+                true <- path.byte_size() <= 4095 and not roots.is_empty();
+                Some({_, owner}) <- owned_leaf(roots.iterator(), path, FilePermission.TEMPORARY_APPEND)
+            } else { _ -> None };
+            Some(owner).
+
+        /** Resolve only a direct child of a root owned by this launch. */
+        pub directory_parent(roots: Map[String, TemporaryRoot], path: String): Option[String] ->
+            when {
+                true <- path.byte_size() <= 4095 and not roots.is_empty();
+                Some({root, _}) <- owned_leaf(roots.iterator(), path, FilePermission.TEMPORARY_DIRECTORY)
+            } else { _ -> None };
+            Some(root).
+
+        pub store(roots: Map[String, TemporaryRoot], path: String): Bool ->
+            when { true <- path.byte_size() > 0 and path.byte_size() <= 4095 } else { _ -> false };
+            let file = allows(FilePermission.STORE, path)
+                or (not roots.is_empty() and owned_leaf(roots.iterator(), path, FilePermission.TEMPORARY_STORE) != None);
+            file != local_stores.contains(path).
+
+        pub temporary_delete(roots: Map[String, TemporaryRoot], bound: Map[String, String], path: String): Bool ->
+            when {
+                true <- not bound.is_empty() and path.byte_size() > 0 and path.byte_size() <= 4095;
+                Some({root, owner}) <- owned_leaf(roots.iterator(), path, FilePermission.TEMPORARY_DELETE)
+            } else { _ -> false };
+            bound.get(owner.prefix) == Some(root).
+
+        /**
+         * Resolve only requested names, once per launch. Nested runners can only
+         * delegate a key that their own execution received. No value enters an image.
+         */
+        pub admit(keys: List[String]): Launch ->
+            let values = keys.fold(environment, (current, key) -> case Environment.get(key) {
+                None -> current;
+                Some(value) -> (current.put(key, value); current)
+            });
+            let _provider = case postgres {
+                None -> Unit;
+                Some(path) -> (values.put("TERLAN_POSTGRES_PROVIDER", path); Unit)
+            };
+            Launch {arguments, grants, profile, coverage, directory_links, processes, tcp,
+                postgres, environment: values, local_stores, packages, schedulers}.
+
+        /** Register each namespace once per launch. No process grant is implied. */
+        pub allow_native(grant: NativeGrant): Option[Launch] ->
+            let available = packages;
+            let key = grant.namespace();
+            let overlap = packages.fold(false, (used, row) ->
+                let {name, _} = row;
+                used or key == name or key.starts_with(name + ".") or name.starts_with(key + "."));
+            when { false <- overlap } else { _ -> None };
+            let _grant = available.put(key, grant);
+            Some(Launch {arguments, grants, profile, coverage, directory_links, processes, tcp,
+                postgres, environment, local_stores, packages: available, schedulers}).
+
+        /**
+         * Catalogs are supplied by the caller of the compiler or runner. Load each
+         * once before execution. Invalid entries and duplicate namespaces fail the
+         * entire launch, without starting any workers or consulting guest code.
+         */
+        pub with_native_packages(paths: List[{String, String}]): Result[Launch, String] ->
+            case paths {
+                [] -> Ok(Launch {arguments, grants, profile, coverage, directory_links, processes, tcp,
+                    postgres, environment, local_stores, packages, schedulers});
+                [{path, helper} | more] ->
+                    when { Ok(text) <- File.read_text_bounded(path, 8_388_608) } else {
+                        _ -> Err("Cannot read native catalog ${path} within 8 MiB")
+                    };
+                    when { Some(grant) <- admit_package(helper, text) } else {
+                        _ -> Err("Invalid native catalog or helper for ${path}")
+                    };
+                    when { Some(next) <- allow_native(grant) } else {
+                        _ -> Err("Duplicate native package ${grant.namespace()}")
+                    };
+                    next.with_native_packages(more)
+            }.
+
+        pub allow_git(roots: List[String]): Launch ->
+            let rights = roots.fold(grants, (current, root) -> (current.add({FilePermission.GIT, root}); current));
+            Launch {arguments, grants: rights, profile, coverage, directory_links, processes,
+                tcp, postgres, environment, local_stores, packages, schedulers}.
+
+        pub profiled(enabled: Bool): Launch ->
+            Launch {arguments, grants, profile: enabled, coverage, directory_links,
+                processes, tcp, postgres, environment, local_stores, packages, schedulers}.
+    }
 }.
-
-/**
- * Resolve only requested names, once per launch. Nested runners can only
- * delegate a key that their own execution received. No value enters an image.
- */
-pub (launch: Launch) admit(keys: List[String]): Launch ->
-    case keys {
-        [] -> launch;
-        [key | more] -> case Environment.get(key) {
-            None -> launch.admit(more);
-            Some(value) ->
-                let environment = launch.environment;
-                let _added = environment.put(key, value);
-                (launch {environment}).admit(more)
-        }
-    }.
-
-pub (launch: Launch) allow_git(roots: List[String]): Launch ->
-    case roots {
-        [] -> launch;
-        [root | more] ->
-            let grants = launch.grants;
-            let _added = grants.add({FilePermission.GIT, root});
-            (launch {grants}).allow_git(more)
-    }.
-
-pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
-    launch.grants.contains({right, path}).
-
-pub (launch: Launch) temporary(prefix: String): Bool ->
-    launch.allows(FilePermission.TEMPORARY, prefix) or launch.allows(FilePermission.TEMPORARY_PUBLISH, prefix).
 
 /**
  * Do not normalize aliases. The host opens every component without
@@ -68,49 +210,9 @@ safe_suffix(path: String, start: Int, at: Int): Bool ->
         _ -> safe_suffix(path, at + 1, at + 1)
     }.
 
-(launch: Launch) descendant(roots: Iterator[{String, String}], path: String): Bool ->
-    case roots.next() {
+delete_prefix(grants: Iterator[{FilePermission, String}], start: String): Bool ->
+    case grants.next() {
         None -> false;
-        Some({value: {root, prefix}, next}) ->
-            let size = root.byte_size();
-            if {
-                size < path.byte_size() and path.utf8_byte_at(size) == 47 and path.starts_with(root) ->
-                    launch.allows(FilePermission.TEMPORARY_PUBLISH, prefix) and safe_suffix(path, size + 1, size + 1);
-                _ -> launch.descendant(next, path)
-            }
+        Some(Step({FilePermission.TEMPORARY_DELETE, name}, _)) where name.starts_with(start) -> true;
+        Some(Step(_, next)) -> delete_prefix(next, start)
     }.
-
-pub (launch: Launch) publish(roots: Map[String, String], path: String): Bool ->
-    launch.allows(FilePermission.CREATE, path)
-        or (path.byte_size() <= 4095 and roots.size() > 0 and launch.descendant(roots.iterator(), path)).
-
-/**
- * A temporary store grant names a prefix and one leaf. The separate
- * creation grant must have produced its still-live parent in this launch.
- */
-(launch: Launch) temporary_store(roots: Iterator[{String, String}], path: String): Bool ->
-    case roots.next() {
-        None -> false;
-        Some({value: {root, prefix}, next}) ->
-            let start = root.byte_size() + 1;
-            if {
-                start < path.byte_size() and path.starts_with(root) and path.utf8_byte_at(start - 1) == 47 ->
-                    let leaf = path.utf8_slice(start, path.byte_size() - start);
-                    not leaf.contains("/") and safe_suffix(path, start, start)
-                        and launch.allows(FilePermission.TEMPORARY_STORE, prefix + "/" + leaf);
-                _ -> launch.temporary_store(next, path)
-            }
-    }.
-
-pub (launch: Launch) store(roots: Map[String, String], path: String): Bool ->
-    path.byte_size() > 0 and path.byte_size() <= 4095 and (launch.allows(FilePermission.STORE, path)
-        or (not roots.is_empty() and launch.temporary_store(roots.iterator(), path))).
-
-/**
- * Replayed setup must never repeat an authorized side effect.
- */
-pub (launch: Launch) read_only(): Bool ->
-    not launch.processes and launch.grants.is_empty() and launch.directory_links.is_empty().
-
-pub (launch: Launch) profiled(enabled: Bool): Launch ->
-    launch {profile: enabled}.

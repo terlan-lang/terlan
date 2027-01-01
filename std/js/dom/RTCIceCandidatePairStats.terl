@@ -17,67 +17,69 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCIceCandidatePairStats.
 
-pub opaque type RTCIceCandidatePairStats.
+pub opaque type RTCIceCandidatePairStats {
+    impl {
+        @compiler.intrinsic
+        pub available_incoming_bitrate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) available_incoming_bitrate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub available_outgoing_bitrate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) available_outgoing_bitrate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub bytes_discarded_on_send(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) bytes_discarded_on_send(): Option[JsNumber].
+        @compiler.intrinsic
+        pub bytes_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) bytes_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub bytes_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) bytes_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub consent_requests_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) consent_requests_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub current_round_trip_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) current_round_trip_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub last_packet_received_timestamp(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) last_packet_received_timestamp(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub last_packet_sent_timestamp(): Option[DOMHighResTimeStamp].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) last_packet_sent_timestamp(): Option[DOMHighResTimeStamp].
+        @compiler.intrinsic
+        pub local_candidate_id(): JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) local_candidate_id(): JsString.
+        @compiler.intrinsic
+        pub nominated(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) nominated(): Option[Bool].
+        @compiler.intrinsic
+        pub packets_discarded_on_send(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) packets_discarded_on_send(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packets_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) packets_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packets_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) packets_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub remote_candidate_id(): JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) remote_candidate_id(): JsString.
+        @compiler.intrinsic
+        pub requests_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) requests_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub requests_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) requests_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub responses_received(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) responses_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub responses_sent(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) responses_sent(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total_round_trip_time(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) total_round_trip_time(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCIceCandidatePairStats) transport_id(): JsString.
+        @compiler.intrinsic
+        pub transport_id(): JsString.
+    }
+}.

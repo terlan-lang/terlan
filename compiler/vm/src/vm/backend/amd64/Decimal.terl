@@ -1,9 +1,7 @@
 import std.core.Option.{Option}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Buffers.
-import vm.backend.amd64.Floating.
-import vm.backend.amd64.Storage.
+import vm.backend.amd64.{Buffers, Floating, Storage}.
 import vm.executable.Variants.
 
 /**
@@ -20,7 +18,7 @@ convert(out: Assembler): Assembler ->
     let entry = {-104, 0};
     let done = {-105, 0};
     let called = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> called };
+    when { false <- out.defined(entry) } else { called };
     assembled(called.branch([0xe9], done)).label(done).
 
 payload(out: Assembler): Assembler ->
@@ -372,3 +370,17 @@ assembled(out: Assembler): Assembler ->
     let layout_part = layout(nearest_part);
     let limbs_part = limbs(layout_part);
     ordering(limbs_part).
+
+pub integer_line(out: Assembler, suffix: Int = 10): Assembler ->
+    // Save the sign in R8. Negating the minimum integer gives its
+    // unsigned magnitude for the unsigned division below.
+    let start = out.emit([0x49, 0x89, 0xc0, 0x48, 0x85, 0xc0, 0x79, 3, 0x48, 0xf7, 0xd8]);
+    // Reserve room for 19 digits, sign and the final byte. RSI walks backwards.
+    let buffer = start.emit([0x48, 0x83, 0xec, 32, 0x48, 0x8d, 0x74, 0x24, 31, 0xc6, 6, suffix]);
+    let radix = buffer.emit([0xb9, 10, 0, 0, 0]);
+    let digits = {-438, out.position};
+    let loop = radix.label(digits).emit([0x31, 0xd2, 0x48, 0xf7, 0xf1, 0x80, 0xc2, 48]);
+    let stored = loop.emit([0x48, 0xff, 0xce, 0x88, 0x16, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], digits);
+    let signed = stored.emit([0x4d, 0x85, 0xc0, 0x79, 6, 0x48, 0xff, 0xce, 0xc6, 6, 45]);
+    // RDX = end of buffer - RSI
+    signed.emit([0x48, 0x8d, 0x54, 0x24, 32, 0x48, 0x29, 0xf2]).

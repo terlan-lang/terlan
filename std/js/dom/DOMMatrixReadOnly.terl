@@ -22,298 +22,300 @@ module std.js.Dom.DOMMatrixReadOnly.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly)
  */
-pub opaque type DOMMatrixReadOnly.
+pub opaque type DOMMatrixReadOnly {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub a(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) a(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub b(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) b(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub c(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) c(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub d(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) d(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub e(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) e(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub f(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) f(): JsNumber.
+        /**
+         * The readonly **`is2D`** property of the DOMMatrixReadOnly interface is a Boolean flag that is `true` when the matrix is 2D.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/is2D)
+         */
+        @compiler.intrinsic
+        pub is2_d(): Bool.
 
-/**
- * The readonly **`is2D`** property of the DOMMatrixReadOnly interface is a Boolean flag that is `true` when the matrix is 2D.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/is2D)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) is2_d(): Bool.
+        /**
+         * The readonly **`isIdentity`** property of the DOMMatrixReadOnly interface is a Boolean whose value is `true` if the matrix is the identity matrix.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/isIdentity)
+         */
+        @compiler.intrinsic
+        pub is_identity(): Bool.
 
-/**
- * The readonly **`isIdentity`** property of the DOMMatrixReadOnly interface is a Boolean whose value is `true` if the matrix is the identity matrix.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/isIdentity)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) is_identity(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m11(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m11(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m12(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m12(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m13(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m13(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m14(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m14(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m21(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m21(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m22(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m22(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m23(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m23(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m24(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m24(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m31(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m31(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m32(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m32(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m33(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m33(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m34(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m34(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m41(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m41(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m42(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m42(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m43(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m43(): JsNumber.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
+         */
+        @compiler.intrinsic
+        pub m44(): JsNumber.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly#instance_properties)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) m44(): JsNumber.
+        /**
+         * The **`flipX()`** method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix flipped about the x-axis.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/flipX)
+         */
+        @compiler.intrinsic
+        pub flip_x(): DOMMatrix.
 
-/**
- * The **`flipX()`** method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix flipped about the x-axis.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/flipX)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) flip_x(): DOMMatrix.
+        /**
+         * The **`flipY()`** method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix flipped about the y-axis.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/flipY)
+         */
+        @compiler.intrinsic
+        pub flip_y(): DOMMatrix.
 
-/**
- * The **`flipY()`** method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix flipped about the y-axis.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/flipY)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) flip_y(): DOMMatrix.
+        /**
+         * The **`inverse()`** method of the DOMMatrixReadOnly interface creates a new matrix which is the inverse of the original matrix.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/inverse)
+         */
+        @compiler.intrinsic
+        pub inverse(): DOMMatrix.
 
-/**
- * The **`inverse()`** method of the DOMMatrixReadOnly interface creates a new matrix which is the inverse of the original matrix.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/inverse)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) inverse(): DOMMatrix.
+        /**
+         * The **`multiply()`** method of the DOMMatrixReadOnly interface creates and returns a new matrix which is the dot product of the matrix and the `otherMatrix` parameter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/multiply)
+         */
+        @compiler.intrinsic
+        pub multiply(other: Option[std.js.Dom.DOMMatrixInit]): DOMMatrix.
 
-/**
- * The **`multiply()`** method of the DOMMatrixReadOnly interface creates and returns a new matrix which is the dot product of the matrix and the `otherMatrix` parameter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/multiply)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) multiply(other: Option[std.js.Dom.DOMMatrixInit]): DOMMatrix.
+        /**
+         * The `rotate()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by rotating the source matrix around each of its axes by the specified number of degrees.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotate)
+         */
+        @compiler.intrinsic
+        pub rotate(rot_x: Option[JsNumber], rot_y: Option[JsNumber], rot_z: Option[JsNumber]): DOMMatrix.
 
-/**
- * The `rotate()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by rotating the source matrix around each of its axes by the specified number of degrees.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotate)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) rotate(rot_x: Option[JsNumber], rot_y: Option[JsNumber], rot_z: Option[JsNumber]): DOMMatrix.
+        /**
+         * The `rotateAxisAngle()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by rotating the source matrix by the given vector and angle.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotateAxisAngle)
+         */
+        @compiler.intrinsic
+        pub rotate_axis_angle(
+            x: Option[JsNumber],
+            y: Option[JsNumber],
+            z: Option[JsNumber],
+            angle: Option[JsNumber],
+        ): DOMMatrix.
 
-/**
- * The `rotateAxisAngle()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by rotating the source matrix by the given vector and angle.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotateAxisAngle)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) rotate_axis_angle(
-    x: Option[JsNumber],
-    y: Option[JsNumber],
-    z: Option[JsNumber],
-    angle: Option[JsNumber],
-): DOMMatrix.
+        /**
+         * The `rotateFromVector()` method of the DOMMatrixReadOnly interface is returns a new DOMMatrix created by rotating the source matrix by the angle between the specified vector and `(1, 0)`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotateFromVector)
+         */
+        @compiler.intrinsic
+        pub rotate_from_vector(x: Option[JsNumber], y: Option[JsNumber]): DOMMatrix.
 
-/**
- * The `rotateFromVector()` method of the DOMMatrixReadOnly interface is returns a new DOMMatrix created by rotating the source matrix by the angle between the specified vector and `(1, 0)`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/rotateFromVector)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) rotate_from_vector(x: Option[JsNumber], y: Option[JsNumber]): DOMMatrix.
+        /**
+         * The **`scale()`** method of the original matrix with a scale transform applied.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/scale)
+         */
+        @compiler.intrinsic
+        pub scale(
+            scale_x: Option[JsNumber],
+            scale_y: Option[JsNumber],
+            scale_z: Option[JsNumber],
+            origin_x: Option[JsNumber],
+            origin_y: Option[JsNumber],
+            origin_z: Option[JsNumber],
+        ): DOMMatrix.
 
-/**
- * The **`scale()`** method of the original matrix with a scale transform applied.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/scale)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) scale(
-    scale_x: Option[JsNumber],
-    scale_y: Option[JsNumber],
-    scale_z: Option[JsNumber],
-    origin_x: Option[JsNumber],
-    origin_y: Option[JsNumber],
-    origin_z: Option[JsNumber],
-): DOMMatrix.
+        /**
+         * The **`scale3d()`** method of the DOMMatrixReadOnly interface creates a new matrix which is the result of a 3D scale transform being applied to the matrix.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/scale3d)
+         */
+        @compiler.intrinsic
+        pub scale3d(
+            scale: Option[JsNumber],
+            origin_x: Option[JsNumber],
+            origin_y: Option[JsNumber],
+            origin_z: Option[JsNumber],
+        ): DOMMatrix.
 
-/**
- * The **`scale3d()`** method of the DOMMatrixReadOnly interface creates a new matrix which is the result of a 3D scale transform being applied to the matrix.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/scale3d)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) scale3d(
-    scale: Option[JsNumber],
-    origin_x: Option[JsNumber],
-    origin_y: Option[JsNumber],
-    origin_z: Option[JsNumber],
-): DOMMatrix.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub scale_non_uniform(scale_x: Option[JsNumber], scale_y: Option[JsNumber]): DOMMatrix.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) scale_non_uniform(scale_x: Option[JsNumber], scale_y: Option[JsNumber]): DOMMatrix.
+        /**
+         * The `skewX()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by applying the specified skew transformation to the source matrix along its x-axis.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/skewX)
+         */
+        @compiler.intrinsic
+        pub skew_x(sx: Option[JsNumber]): DOMMatrix.
 
-/**
- * The `skewX()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by applying the specified skew transformation to the source matrix along its x-axis.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/skewX)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) skew_x(sx: Option[JsNumber]): DOMMatrix.
+        /**
+         * The `skewY()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by applying the specified skew transformation to the source matrix along its y-axis.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/skewY)
+         */
+        @compiler.intrinsic
+        pub skew_y(sy: Option[JsNumber]): DOMMatrix.
 
-/**
- * The `skewY()` method of the DOMMatrixReadOnly interface returns a new DOMMatrix created by applying the specified skew transformation to the source matrix along its y-axis.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/skewY)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) skew_y(sy: Option[JsNumber]): DOMMatrix.
+        /**
+         * The **`toFloat32Array()`** method of the DOMMatrixReadOnly interface returns a new Float32Array containing all 16 elements (`m11`, `m12`, `m13`, `m14`, `m21`, `m22`, `m23`, `m24`, `m31`, `m32`, `m33`, `m34`, `m41`, `m42`, `m43`, `m44`) which comprise the matrix.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/toFloat32Array)
+         */
+        @compiler.intrinsic
+        pub to_float32_array(): std.js.Float32Array[ArrayBuffer].
 
-/**
- * The **`toFloat32Array()`** method of the DOMMatrixReadOnly interface returns a new Float32Array containing all 16 elements (`m11`, `m12`, `m13`, `m14`, `m21`, `m22`, `m23`, `m24`, `m31`, `m32`, `m33`, `m34`, `m41`, `m42`, `m43`, `m44`) which comprise the matrix.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/toFloat32Array)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) to_float32_array(): std.js.Float32Array[ArrayBuffer].
+        /**
+         * The **`toFloat64Array()`** method of the DOMMatrixReadOnly interface returns a new Float64Array containing all 16 elements (`m11`, `m12`, `m13`, `m14`, `m21`, `m22`, `m23`, `m24`, `m31`, `m32`, `m33`, `m34`, `m41`, `m42`, `m43`, `m44`) which comprise the matrix.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/toFloat64Array)
+         */
+        @compiler.intrinsic
+        pub to_float64_array(): std.js.Float64Array[ArrayBuffer].
 
-/**
- * The **`toFloat64Array()`** method of the DOMMatrixReadOnly interface returns a new Float64Array containing all 16 elements (`m11`, `m12`, `m13`, `m14`, `m21`, `m22`, `m23`, `m24`, `m31`, `m32`, `m33`, `m34`, `m41`, `m42`, `m43`, `m44`) which comprise the matrix.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/toFloat64Array)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) to_float64_array(): std.js.Float64Array[ArrayBuffer].
+        /**
+         * The **`transformPoint`** method of the You can also create a new `DOMPoint` by applying a matrix to a point with the DOMPointReadOnly.matrixTransform() method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/transformPoint)
+         */
+        @compiler.intrinsic
+        pub transform_point(point: Option[std.js.Dom.DOMPointInit]): std.js.Dom.DOMPoint.
 
-/**
- * The **`transformPoint`** method of the You can also create a new `DOMPoint` by applying a matrix to a point with the DOMPointReadOnly.matrixTransform() method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/transformPoint)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) transform_point(point: Option[std.js.Dom.DOMPointInit]): std.js.Dom.DOMPoint.
+        /**
+         * The `translate()` method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix with a translation applied.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/translate)
+         */
+        @compiler.intrinsic
+        pub translate(tx: Option[JsNumber], ty: Option[JsNumber], tz: Option[JsNumber]): DOMMatrix.
 
-/**
- * The `translate()` method of the DOMMatrixReadOnly interface creates a new matrix being the result of the original matrix with a translation applied.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMMatrixReadOnly/translate)
- */
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) translate(tx: Option[JsNumber], ty: Option[JsNumber], tz: Option[JsNumber]): DOMMatrix.
-
-@compiler.intrinsic
-pub (receiver: DOMMatrixReadOnly) to_string(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub to_string(): std.js.String.JsString.
+    }
+}.

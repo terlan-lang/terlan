@@ -1,0 +1,197 @@
+import std.collections.{List, Map, Set}.
+import std.core.Effect.{Failed, FailureReason as EffectCause}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Effect, FailureReason, Task, Unit}.
+import std.vm.Process.{ActorMessage, Entry, PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.vm.{Bytes, Message, Process}.
+
+/**
+ * Send one typed payload through a mailbox, fail a deferred callback
+ * with it and observe the cause after the original actor is gone.
+ */
+module supervision.Reasons.
+
+struct Position {x: Int, y: Int}.
+struct Payload[T] implements ActorMessage {value: T, linked: Process[Int]}.
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+pub spawn_9373(): Unit ->
+    let _parked = Process.receive[Int]();
+    Unit.
+
+fail[T](): Unit ->
+    let item = Process.receive[Payload[T]]().unwrap();
+    _ <- item.linked.link();
+    let job = Task.deferred[Unit](() ->
+        _ <- Process.timer(1).sleep();
+        Effect.fail[T, Unit](item.value).run());
+    _ <- job.result();
+    Unit.
+
+// Monitors and effects expose one opaque cause across the module boundary.
+same_cause(observed: FailureReason, expected: EffectCause): Bool ->
+    observed == expected.
+
+check[T](entry: Entry[Payload[T]], value: T, expected: String): Bool ->
+    let root = Supervisor(1, OneForOne, 1, 10);
+    let child = ChildSpec(1, entry, Temporary, 0, 0, 0, 0);
+    when { Ok(peer) <- root.start_child(child) } else { _ -> false };
+    let linked = Process.entry[Int](9373).spawn();
+    let indirect = linked.monitor();
+    let direct = peer.monitor();
+    let watch = peer.monitor();
+    when { None <- direct.failure() } else { _ -> false };
+    _ <- peer.send(Message.wrap[Payload[T]](Payload[T](value, linked)));
+    when {
+        Err(PeerDown) <- watch.receive_reply[Int](10, (_value: Int) -> true);
+        Failed(cause) <- Effect.fail[T, Unit](value);
+        Some(first) <- direct.failure();
+        Some(second) <- indirect.failure();
+        true <- same_cause(first, cause) and same_cause(second, cause);
+        true <- direct.demonitor() and indirect.demonitor();
+        None <- direct.failure();
+        None <- indirect.failure();
+        Ok(snapshot) <- root.snapshot();
+        [event] <- snapshot.restart_history
+    } else { _ -> false };
+    let prefix = "[exec.failed] Effect execution failed (" + expected;
+    event.outcome == "NotRestarted" and event.old_process_id > 0 and event.new_process_id == 0 and if {
+        expected == "record(" or expected == "variant(" -> event.reason.starts_with(prefix) and event.reason.ends_with("))");
+        _ -> event.reason == prefix + ")"
+    }.
+
+pub spawn_9351(): Unit -> fail[Int]().
+
+@test
+pub integer_reason(): Bool ->
+    check[Int](Process.entry[Payload[Int]](9351), -42, "-42").
+
+pub spawn_9352(): Unit -> fail[Float]().
+
+@test
+pub floating_reason(): Bool ->
+    check[Float](Process.entry[Payload[Float]](9352), -1.25, "-1.25").
+
+pub spawn_9353(): Unit -> fail[Bool]().
+
+@test
+pub boolean_reason(): Bool ->
+    check[Bool](Process.entry[Payload[Bool]](9353), true, "true").
+
+pub spawn_9354(): Unit -> fail[String]().
+
+@test
+pub text_reason(): Bool ->
+    check[String](Process.entry[Payload[String]](9354), "žluť", "žluť").
+
+pub spawn_9355(): Unit -> fail[Unit]().
+
+@test
+pub unit_reason(): Bool ->
+    check[Unit](Process.entry[Payload[Unit]](9355), Unit, "unit").
+
+pub spawn_9356(): Unit -> fail[Position]().
+
+@test
+pub record_reason(): Bool ->
+    check[Position](Process.entry[Payload[Position]](9356), Position(3, 2), "record(").
+
+pub spawn_9357(): Unit -> fail[Side]().
+
+@test
+pub enumeration_reason(): Bool ->
+    check[Side](Process.entry[Payload[Side]](9357), Side.UP, "variant(").
+
+pub spawn_9358(): Unit -> fail[{Int, Bool}]().
+
+@test
+pub tuple_reason(): Bool ->
+    check[{Int, Bool}](Process.entry[Payload[{Int, Bool}]](9358), {1, true}, "tuple of 2").
+
+pub spawn_9359(): Unit -> fail[{Int, {Int, Int}}]().
+
+@test
+pub nested_tuple_reason(): Bool ->
+    check[{Int, {Int, Int}}](Process.entry[Payload[{Int, {Int, Int}}]](9359), {3, {4, 5}}, "tuple of 2").
+
+pub spawn_9360(): Unit -> fail[List[Int]]().
+
+@test
+pub integers_reason(): Bool ->
+    check[List[Int]](Process.entry[Payload[List[Int]]](9360), [1, 2], "list of 2").
+
+pub spawn_9361(): Unit -> fail[List[Bool]]().
+
+@test
+pub flags_reason(): Bool ->
+    check[List[Bool]](Process.entry[Payload[List[Bool]]](9361), [true], "list of 1").
+
+pub spawn_9362(): Unit -> fail[List[String]]().
+
+@test
+pub strings_reason(): Bool ->
+    check[List[String]](Process.entry[Payload[List[String]]](9362), ["x", "y", "z"], "list of 3").
+
+pub spawn_9363(): Unit -> fail[List[List[Int]]]().
+
+@test
+pub nested_lists_reason(): Bool ->
+    check[List[List[Int]]](Process.entry[Payload[List[List[Int]]]](9363), [[3], [2]], "list of 2").
+
+pub spawn_9364(): Unit -> fail[List[Position]]().
+
+@test
+pub records_reason(): Bool ->
+    check[List[Position]](Process.entry[Payload[List[Position]]](9364), [Position(2, 1)], "list of 1").
+
+pub spawn_9365(): Unit -> fail[Map[Int, Bool]]().
+
+@test
+pub dictionary_reason(): Bool ->
+    check[Map[Int, Bool]](Process.entry[Payload[Map[Int, Bool]]](9365), Map[Int, Bool]({1, true}), "map of 1").
+
+pub spawn_9366(): Unit -> fail[Set[Int]]().
+
+@test
+pub set_reason(): Bool ->
+    check[Set[Int]](Process.entry[Payload[Set[Int]]](9366), Set[Int](5, 7), "set of 2").
+
+pub spawn_9367(): Unit -> fail[Option[Bool]]().
+
+@test
+pub present_reason(): Bool ->
+    check[Option[Bool]](Process.entry[Payload[Option[Bool]]](9367), Some(false), "variant(").
+
+pub spawn_9368(): Unit -> fail[Option[Int]]().
+
+@test
+pub absent_reason(): Bool ->
+    check[Option[Int]](Process.entry[Payload[Option[Int]]](9368), None, "none").
+
+pub spawn_9369(): Unit -> fail[Result[Int, Bool]]().
+
+@test
+pub success_reason(): Bool ->
+    check[Result[Int, Bool]](Process.entry[Payload[Result[Int, Bool]]](9369), Ok(7), "variant(").
+
+pub spawn_9370(): Unit -> fail[Result[Int, String]]().
+
+@test
+pub failure_reason(): Bool ->
+    check[Result[Int, String]](Process.entry[Payload[Result[Int, String]]](9370), Err("reason"), "variant(").
+
+pub spawn_9371(): Unit -> fail[Option[Position]]().
+
+@test
+pub optional_record_reason(): Bool ->
+    check[Option[Position]](Process.entry[Payload[Option[Position]]](9371), Some(Position(1, 2)), "variant(").
+
+pub spawn_9372(): Unit -> fail[Bytes]().
+
+@test
+pub bytes_reason(): Bool ->
+    check[Bytes](Process.entry[Payload[Bytes]](9372), Bytes.from_utf8("å"), "bytes of 2").

@@ -1,12 +1,12 @@
 import release_promotion.ActivityField.{flag, hex, integer, nullable}.
-import release_promotion.ProcessActivity.ProcessInventory.
+import release_promotion.ProcessActivity.{ProcessInventory}.
 import release_promotion.{OwnerStorage, ProcessActivity}.
 import std.collections.Map.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.data.Json.
-import std.io.{Console, File}.
+import std.io.Console.
 
 /**
  * Bounded single-pass validation of interleaved native and process observations.
@@ -258,13 +258,7 @@ pub validate(source: String): Result[Json, String] ->
  * Validates a caller-owned inventory without compiling, repairing, or deleting it.
  */
 pub read(path: String): Result[Json, String] ->
-    when {
-        Ok(size) <- File.size(path);
-        true <- size <= 16_777_216;
-        Ok(source) <- File.read_text(path)
-    } else {
-        _ -> Err("native activity log is missing, unreadable, or oversized")
-    };
+    when { Ok(source) <- OwnerStorage.snapshot(path) } else { Err(reason) };
     validate(source).
 
 /**

@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.HashChangeEventInit.
 
-pub opaque type HashChangeEventInit.
+pub opaque type HashChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub new_url(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: HashChangeEventInit) new_url(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: HashChangeEventInit) old_url(): Option[JsString].
+        @compiler.intrinsic
+        pub old_url(): Option[JsString].
+    }
+}.

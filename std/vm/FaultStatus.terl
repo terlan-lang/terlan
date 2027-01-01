@@ -1,0 +1,11 @@
+/**
+ * The fault state for a single monitored node.
+ */
+module std.vm.FaultStatus.
+
+pub type FaultStatus: Int =
+    RECOVERED = 1 // Healthy, including the initial state.
+    | SUSPECTED = 2 // A heartbeat missed its deadline.
+    | DEGRADED = 3 // Quorum is uncertain.
+    | ISOLATED = 4 // The peer is excluded from active work.
+    | RECOVERING = 5. // The peer is catching up before rejoining.

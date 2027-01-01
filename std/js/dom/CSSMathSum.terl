@@ -17,12 +17,14 @@ module std.js.Dom.CSSMathSum.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathSum)
  */
-pub opaque type CSSMathSum.
-
-/**
- * The **`CSSMathSum.values`** read-only property of the CSSMathSum interface returns a CSSNumericArray object which contains one or more CSSNumericValue objects.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathSum/values)
- */
-@compiler.intrinsic
-pub (receiver: CSSMathSum) values(): std.js.Dom.CSSNumericArray.
+pub opaque type CSSMathSum {
+    impl {
+        /**
+         * The **`CSSMathSum.values`** read-only property of the CSSMathSum interface returns a CSSNumericArray object which contains one or more CSSNumericValue objects.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSMathSum/values)
+         */
+        @compiler.intrinsic
+        pub values(): std.js.Dom.CSSNumericArray.
+    }
+}.

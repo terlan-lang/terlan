@@ -1,0 +1,117 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.vm.Bytes.
+
+/**
+ * RFC 3492 encoding and decoding on scalar values. Bound both quadratic
+ * passes at the same label sizes as the package's IDNA implementation.
+ */
+module std.net.uri.Punycode.
+
+adjust(value: Int, k: Int): Int ->
+    if {
+        value > 455 -> adjust(value div 35, k + 36);
+        _ -> k + (36 * value) div (value + 38)
+    }.
+
+adapt(delta: Int, size: Int, first: Bool): Int ->
+    let reduced = if { first -> delta div 700; _ -> delta div 2 };
+    adjust(reduced + reduced div size, 0).
+
+threshold(k: Int, bias: Int): Int ->
+    if { k <= bias -> 1; k >= bias + 26 -> 26; _ -> k - bias }.
+
+digit(n: Int): Int ->
+    if { n < 26 -> n + 97; _ -> n + 22 }.
+
+write(n: Int, bias: Int, k: Int, output: List[Int]): List[Int] ->
+    let t = threshold(k, bias);
+    if {
+        n < t ->
+            let _added = output.push(digit(n));
+            output;
+        _ ->
+            let _added = output.push(digit(t + (n - t) rem (36 - t)));
+            write((n - t) div (36 - t), bias, k + 36, output)
+    }.
+
+minimum(points: List[Int], start: Int, best: Int): Int ->
+    case points {
+        [] -> best;
+        [point | more] where point >= start and point < best -> minimum(more, start, point);
+        [_ | more] -> minimum(more, start, best)
+    }.
+
+encode_next(points: List[Int], remaining: List[Int], n: Int, delta: Int, bias: Int,
+    basic: Int, handled: Int, output: List[Int]): List[Int] ->
+    case remaining {
+        [] where handled == points.length() -> output;
+        [] ->
+            let next = minimum(points, n + 1, 0x110000);
+            let gap = delta + 1 + (next - n - 1) * (handled + 1);
+            encode_next(points, points, next, gap, bias, basic, handled, output);
+        [point | rest] where point == n ->
+            let encoded = write(delta, bias, 36, output);
+            let next = adapt(delta, handled + 1, handled == basic);
+            encode_next(points, rest, n, 0, next, basic, handled + 1, encoded);
+        [point | rest] ->
+            let gap = if { point < n -> delta + 1; _ -> delta };
+            encode_next(points, rest, n, gap, bias, basic, handled, output)
+    }.
+
+pub encode(points: List[Int]): Option[String] ->
+    let ascii = [point | point <- points, point < 128];
+    let basic = ascii.length();
+    when { true <- basic == points.length() or points.length() <= 1000 } else { _ -> None };
+    let bytes = if {
+        basic == points.length() -> ascii;
+        _ ->
+            let first = minimum(points, 128, 0x110000);
+            let initial = if { basic == 0 -> [120, 110, 45, 45]; _ -> [120, 110, 45, 45].concat(ascii).concat([45]) };
+            encode_next(points, points, first, (first - 128) * (basic + 1), 72, basic, basic, initial)
+    };
+    case Bytes.from_list(bytes).to_utf8() { Ok(text) -> Some(text); _ -> None }.
+
+read(input: List[Int], bias: Int, k: Int, weight: Int, value: Int): Option[{Int, List[Int]}] ->
+    when { [ch | rest] <- input } else { _ -> None };
+    let d = if { ch >= 97 and ch <= 122 -> ch - 97; ch >= 48 and ch <= 57 -> ch - 22; _ -> 36 };
+    let t = threshold(k, bias);
+    let next = value + d * weight;
+    if {
+        d >= 36 or next > 0xffffffff -> None;
+        d < t -> Some({next, rest});
+        weight * (36 - t) > 0xffffffff -> None;
+        _ -> read(rest, bias, k + 36, weight * (36 - t), next)
+    }.
+
+insert(points: List[Int], i: Int, point: Int, prefix: List[Int]): List[Int] ->
+    when { true <- i > 0; [first | rest] <- points } else { _ -> prefix.concat([point | points]) };
+    let _added = prefix.push(first);
+    insert(rest, i - 1, point, prefix).
+
+decode_next(input: List[Int], n: Int, offset: Int, bias: Int, points: List[Int]): Option[List[Int]] ->
+    when { false <- input.is_empty() } else { _ -> Some(points) };
+    when {
+        Some({delta, rest}) <- read(input, bias, 36, 1, 0);
+        size <- points.length() + 1;
+        point <- n + (offset + delta) div size;
+        true <- point <= 0x10ffff and (point < 0xd800 or point > 0xdfff)
+    } else { _ -> None };
+    let i = (offset + delta) rem size;
+    decode_next(rest, point, i + 1, adapt(delta, size, offset == 0), insert(points, i, point, [])).
+
+split(input: List[Int], reversed: List[Int]): Option[List[Int]] ->
+    case input {
+        [] -> decode_next(reversed, 128, 0, 72, []);
+        [45] -> None;
+        [45 | more] -> decode_next(reversed, 128, 0, 72, more.reverse());
+        [ch | more] -> split(more, [ch | reversed])
+    }.
+
+pub decode(points: List[Int]): Option[List[Int]] ->
+    if {
+        points.is_empty() or points.length() > 2000 -> None;
+        _ -> split(points.reverse(), [])
+    }.

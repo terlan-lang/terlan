@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ReportingObserverOptions.
 
-pub opaque type ReportingObserverOptions.
+pub opaque type ReportingObserverOptions {
+    impl {
+        @compiler.intrinsic
+        pub buffered(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ReportingObserverOptions) buffered(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: ReportingObserverOptions) types(): Option[std.js.Array[std.js.String.JsString]].
+        @compiler.intrinsic
+        pub types(): Option[std.js.Array[std.js.String.JsString]].
+    }
+}.

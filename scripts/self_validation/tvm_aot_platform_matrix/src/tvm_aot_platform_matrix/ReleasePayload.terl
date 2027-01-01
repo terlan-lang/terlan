@@ -2,12 +2,13 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Option, String, Unit}.
+import std.core.{Option, String, StringSearch, Unit}.
 import std.crypto.Hash.
 import std.crypto.Hash.{LabeledFile}.
 import std.data.Json.
 import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
+import std.vm.Bytes.
 import tvm_aot_platform_matrix.ReleasePlatform.{target_triple}.
 import tvm_aot_platform_matrix.{ReleaseChecksums, ReleasePlatform}.
 
@@ -76,6 +77,21 @@ payload_roots(root: String): List[PayloadRoot] ->
         ),
     ].
 
+/** Check all excluded words during one traversal of the folded path. */
+excluded_doc(path: String, at: Int): Bool ->
+    if {
+        at == path.byte_size() -> false;
+        _ ->
+            let excluded = case path.utf8_byte_at(at) {
+                97 -> StringSearch.matches_at(path, at, "archive");
+                98 -> StringSearch.matches_at(path, at, "baseline");
+                114 -> StringSearch.matches_at(path, at, "roadmap") or StringSearch.matches_at(path, at, "research");
+                115 -> StringSearch.matches_at(path, at, "scratch");
+                _ -> false
+            };
+            excluded or excluded_doc(path, at + 1)
+    }.
+
 publishable_doc_rows(
     root: String,
     rows: List[String],
@@ -99,11 +115,7 @@ publishable_doc_rows(
                         if {
                             not String.starts_with(path, "docs/") or String.contains(path, "..") -> None;
                             prior != "" and String.compare(prior, path) != Lt -> None;
-                            String.contains(String.lowercase(path), "roadmap") -> None;
-                            String.contains(String.lowercase(path), "archive") -> None;
-                            String.contains(String.lowercase(path), "baseline") -> None;
-                            String.contains(String.lowercase(path), "scratch") -> None;
-                            String.contains(String.lowercase(path), "research") -> None;
+                            excluded_doc(path.lowercase(), 0) -> None;
                             not File.exists(source) -> None;
                             _ -> publishable_doc_rows(
                                 root,
@@ -131,6 +143,20 @@ pub publishable_docs_valid(root: String): Bool ->
         Some(files) -> files.length() > 0
     }.
 
+/**
+ * Ship the starter and locked browser tools. Platform-specific Node modules
+ * are provisioned only on a host that builds browser assets.
+ */
+pub web_starter(): List[String] ->
+    ["Page.terl", "Site.terl", "app.ts", "hello.txt", "page.terl.html", "site.css", "theme.css"].
+
+pub web_driver(): List[String] ->
+    ["build-page.mjs", "css-bundle.mjs", "package.json", "package-lock.json"].
+
+web_payloads(root: String): List[Payload] ->
+    [payload(child(root, "compiler/programs/inputs/web/" + name), "share/terlan/templates/web/" + name) | name <- web_starter()]
+        .concat([payload(child(root, "tools/web-toolchain/" + name), "share/terlan/web-toolchain/" + name) | name <- web_driver()]).
+
 fixed_payloads(root: String): List[Payload] ->
     [
         payload(child(root, "README.md"), "share/terlan/README.md"),
@@ -139,25 +165,32 @@ fixed_payloads(root: String): List[Payload] ->
             child(root, "tests/template/INTERPOLATION_TOOLING_FIXTURES.tsv"),
             "share/terlan/tests/template/INTERPOLATION_TOOLING_FIXTURES.tsv",
         ),
-    ].
+    ].concat(web_payloads(root)).
 
-relative_path(root: String, path: String): Option[String] ->
-    let normalized_root = String.replace(root, "\\", "/");
-    let normalized_path = String.replace(path, "\\", "/");
-    let prefix =
-        if {
-            String.ends_with(normalized_root, "/") -> normalized_root;
-            _ -> String.append(normalized_root, "/")
-        };
+source_prefix(root: String): Bytes ->
+    let normalized = root.replace("\\", "/");
+    Bytes.from_utf8(if { normalized.ends_with("/") -> normalized; _ -> normalized + "/" }).
+
+/**
+ * Compare the encoded prefix before slicing. A matching prefix always
+ * ends on a scalar boundary, even when the root contains non-ASCII text.
+ * A path using a different separator needs normalization before comparison.
+ */
+relative_path(prefix: Bytes, path: String, separator: Bytes): Option[String] ->
+    let size = prefix.length();
+    let length = path.byte_size();
     if {
-        not String.starts_with(normalized_path, prefix) -> None;
-        _ -> Some(
-            String.utf8_slice(
-                normalized_path,
-                String.length(prefix),
-                String.length(normalized_path) - String.length(prefix),
-            ),
-        )
+        length < size -> None;
+        Bytes.from_utf8(path).slice(0, size) == prefix ->
+            let tail = path.utf8_slice(size, length - size);
+            Some(if { Bytes.from_utf8(tail).contains(separator) -> tail.replace("\\", "/"); _ -> tail });
+        _ ->
+            let normalized = path.replace("\\", "/");
+            if {
+                Bytes.from_utf8(normalized).starts_with(prefix) ->
+                    Some(normalized.utf8_slice(size, length - size));
+                _ -> None
+            }
     }.
 
 /**
@@ -165,28 +198,30 @@ relative_path(root: String, path: String): Option[String] ->
  */
 @pure
 pub accepted(path: String): Bool ->
-    not String.ends_with(path, ".pyc")
-        and not String.ends_with(path, ".vsix")
-        and not String.ends_with(path, ".typi.deps").
+    path.byte_size() == 0 or case path.utf8_byte_at(path.byte_size() - 1) {
+        99 -> not path.ends_with(".pyc");
+        120 -> not path.ends_with(".vsix");
+        115 -> not path.ends_with(".typi.deps");
+        _ -> true
+    }.
 
 root_payloads(
-    root: PayloadRoot,
+    prefix: Bytes,
+    separator: Bytes,
+    archive: String,
     paths: List[String],
-    reversed: List[Payload],
+    values: List[Payload],
 ): Option[List[Payload]] ->
     case paths {
-        [] -> Some(reverse(reversed, []));
+        [] -> Some(values);
         [path | rest] ->
             if {
-                not accepted(path) -> root_payloads(root, rest, reversed);
-                _ -> case relative_path(root.source, path) {
+                not accepted(path) -> root_payloads(prefix, separator, archive, rest, values);
+                _ -> case relative_path(prefix, path, separator) {
                     None -> None;
                     Some(relative) ->
-                        root_payloads(
-                            root,
-                            rest,
-                            [payload(path, child(root.archive, relative)) | reversed],
-                        )
+                        let _added = values.push(Payload(source = path, archive = archive + relative));
+                        root_payloads(prefix, separator, archive, rest, values)
                 }
             }
     }.
@@ -207,11 +242,11 @@ all_roots(roots: List[PayloadRoot], values: List[Payload]): Option[List[Payload]
                         root.source,
                         ["node_modules", "target", "__pycache__"],
                     );
-                Some(found) <- root_payloads(root, paths, [])
+                Some(found) <- root_payloads(source_prefix(root.source), Bytes.from_utf8("\\"), root.archive + "/", paths, values)
             } else {
                 _ -> None
             };
-            all_roots(rest, values.concat(found))
+            all_roots(rest, found)
     }.
 
 fixed_exist(values: List[Payload]): Bool ->
@@ -266,6 +301,39 @@ pub tree_hash(values: List[Payload], prefix: String): Option[String] ->
         _ -> None
     };
     Some(digest).
+
+/**
+ * The archive and cross-platform report describe the same portable trees.
+ * The executable images are host-specific and checked separately.
+ */
+pub struct PayloadHashes {
+    stdlib: String,
+    editor: String,
+    tree_sitter: String,
+    docs: String,
+    web_driver: String,
+    web_starter: String,
+}.
+
+pub hashes(values: List[Payload]): Option[PayloadHashes] ->
+    when {
+        Some(stdlib) <- tree_hash(values, "share/terlan/std/");
+        Some(editor) <- tree_hash(values, "share/terlan/editors/");
+        Some(tree_sitter) <- tree_hash(values, "share/terlan/tree-sitter-terlan/");
+        Some(docs) <- tree_hash(values, "share/terlan/docs/");
+        Some(web_driver) <- tree_hash(values, "share/terlan/web-toolchain/");
+        Some(web_starter) <- tree_hash(values, "share/terlan/templates/web/")
+    } else { _ -> None };
+    Some(PayloadHashes {stdlib, editor, tree_sitter, docs, web_driver, web_starter}).
+
+pub (hashes: PayloadHashes) to_json(): Json ->
+    Json.object()
+        .put("stdlib", Json.string(hashes.stdlib))
+        .put("editor", Json.string(hashes.editor))
+        .put("tree_sitter", Json.string(hashes.tree_sitter))
+        .put("docs", Json.string(hashes.docs))
+        .put("web_driver", Json.string(hashes.web_driver))
+        .put("web_starter", Json.string(hashes.web_starter)).
 
 copy_plans(
     values: List[Payload],
@@ -333,14 +401,45 @@ pub write_install_metadata(
     };
     Some(GeneratedMetadata(checksums = checksum_path, install_manifest = install_path)).
 
+/** The source spelling and its normalized archive name have different roles. */
+@test
+pub release_paths_keep_utf8_boundaries_and_discovery_order(): Bool ->
+    let prefix = source_prefix("/rīga/std/");
+    let separator = Bytes.from_utf8("\\");
+    let paths = [
+        "/rīga/std/日本語/文.terl", "/rīga/std/old.pyc", "/rīga/std/plugin.vsix",
+        "/rīga/std/draft.typi.deps", "/rīga/std/lib\\δ.terl", "/rīga/std/last.pyc.txt",
+    ];
+    let expected = [
+        payload("/rīga/std/日本語/文.terl", "std/日本語/文.terl"),
+        payload("/rīga/std/lib\\δ.terl", "std/lib/δ.terl"),
+        payload("/rīga/std/last.pyc.txt", "std/last.pyc.txt"),
+    ];
+    root_payloads(prefix, separator, "std/", paths, []) == Some(expected)
+        and relative_path(prefix, "/rīga/std2/extra", separator) == None
+        and relative_path(prefix, "short", separator) == None
+        and relative_path(source_prefix("a"), "x🔥", separator) == None
+        and relative_path(source_prefix("C:\\órg"), "C:\\órg\\a\\b", separator) == Some("a/b").
+
+@test
+pub documentation_exclusions_match_inside_path_components(): Bool ->
+    excluded_doc("docs/plan-RoadMap.md".lowercase(), 0)
+        and excluded_doc("docs/archive", 0)
+        and excluded_doc("docs/δbaseline.md", 0)
+        and excluded_doc("docs/SCRATCH.md".lowercase(), 0)
+        and excluded_doc("docs/a_research.md", 0)
+        and not excluded_doc("docs/search.md", 0)
+        and not excluded_doc("docs/archiv", 0).
+
 /**
  * Contract probe for payload path filtering.
  */
 pub self_test(): Bool ->
+    let separator = Bytes.from_utf8("\\");
     let relative_paths =
         case {
-            relative_path("/repo/std", "/repo/std/core/A.terl"),
-            relative_path("C:/repo/std", "C:\\repo\\std\\core\\A.terl"),
+            relative_path(source_prefix("/repo/std"), "/repo/std/core/A.terl", separator),
+            relative_path(source_prefix("C:/repo/std"), "C:\\repo\\std\\core\\A.terl", separator),
         } {
             {Some(unix), Some(windows)} -> unix == "core/A.terl" and windows == unix;
             _ -> false

@@ -1,11 +1,12 @@
 import release_reports.ReportContract.
 import std.collections.List.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String, Unit}.
-import std.crypto.Hash.
+import std.crypto.{FileDigest, Hash}.
 import std.data.Json.
-import std.data.Json.RequiredFieldRow.
-import std.io.File.{CopyPlan}.
+import std.data.Json.{RequiredFieldRow}.
+import std.io.File.{CopyPlan, TextWritePlan}.
 import std.io.{Directory, File}.
 
 /**
@@ -32,7 +33,9 @@ artifact_path(path: String): Bool ->
             path.starts_with("dist/") -> path.utf8_slice(5, path.byte_size() - 5);
             _ -> ""
         };
-    suffix != "" and not suffix.contains("/") and not path.contains("..").
+    suffix != "" and suffix != "." and not suffix.contains("/") and not path.contains("..")
+        and not suffix.contains("\\") and not suffix.contains("\n")
+        and not suffix.contains("\r") and not suffix.contains("\t").
 
 artifact_plans(
     root: String,
@@ -51,10 +54,9 @@ artifact_plans(
                     when {
                         true <- artifact_path(path);
                         true <- contains(regular_files, source);
+                        true <- size > 0 and digest.starts_with("sha256:");
                         Ok(actual_size) <- File.size(source);
-                        true <- actual_size == size;
-                        Ok(actual_digest) <- Hash.sha256_file(source);
-                        true <- digest == "sha256:" + actual_digest
+                        true <- actual_size == size
                     } else {
                         _ ->
                             Err(
@@ -72,19 +74,21 @@ artifact_plans(
             }
     }.
 
-manifest_rows(staging: String, paths: List[String], output: String): Result[String, String] ->
-    case paths {
+/**
+ * Hash the copies in the staging directory. A source change after the
+ * inventory was collected cannot be certified by hashing a different file.
+ */
+manifest_rows(staging: String, rows: List[RequiredFieldRow], output: String): Result[String, String] ->
+    case rows {
         [] -> Ok(output);
-        [path | rest] ->
-            let prefix = staging + "/";
+        [row | rest] ->
             when {
-                true <- path.starts_with(prefix);
-                Ok(digest) <- Hash.sha256_file(path)
-            } else {
-                _ -> Err("cannot hash sealed publication bundle")
-            };
-            let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
-            manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n")
+                [path, digest] <- row.strings;
+                [size] <- row.ints;
+                Ok(file) <- FileDigest.read_beneath(staging, path, size);
+                true <- file.byte_count == size and digest == "sha256:" + file.hex
+            } else { _ -> Err("staged artifact does not match the candidate") };
+            manifest_rows(staging, rest, output + file.hex + "  ./" + path + "\n")
     }.
 
 candidate_plan_source(root: String, publication_plan: Json): Result[String, String] ->
@@ -93,7 +97,11 @@ candidate_plan_source(root: String, publication_plan: Json): Result[String, Stri
         Ok(publication_version) <- publication_version_value.as_string();
         Ok(publication_revision_value) <- publication_plan.get("source_revision");
         Ok(publication_revision) <- publication_revision_value.as_string();
-        Ok(source) <- File.read_text(child(root, "target/quality/release-candidate-plan.json"));
+        true <- publication_version != "" and ReportContract.revision_valid(publication_revision);
+        Ok(bytes) <- File.read_regular_bytes_bounded(child(root, "target/quality/release-candidate-plan.json"), 16_777_216);
+        Some(digest) <- ReportContract.text(publication_plan, "candidate_plan_sha256");
+        true <- digest == "sha256:" + Hash.sha256_bytes(bytes);
+        Ok(source) <- bytes.to_utf8();
         Ok(candidate) <- Json.parse(source);
         Ok(schema_value) <- candidate.get("schema");
         Ok(schema) <- schema_value.as_string();
@@ -121,47 +129,34 @@ stage(root: String, staging: String, plan: Json): Result[Unit, String] ->
         Ok(plans) <- artifact_plans(root, staging, regular_files, values, []);
         Ok(candidate_source) <- candidate_plan_source(root, plan);
         Ok(plan_source) <- Json.stringify(plan);
-        Ok(_candidate) <- File.write_text(child(staging, "candidate-plan.json"), candidate_source);
-        Ok(_plan) <- File.write_text(child(staging, "publication-plan.json"), plan_source + "\n");
-        Ok(_artifacts) <- File.copy_many(plans);
-        Ok(paths) <- Directory.files_recursive(staging);
-        Ok(manifest) <- manifest_rows(staging, paths, "");
-        Ok(_manifest) <- File.write_text(child(staging, "bundle.sha256"), manifest)
+        Ok(_) <- File.copy_many(plans);
+        Ok(artifacts) <- manifest_rows(staging, values, "");
+        publication <- plan_source + "\n";
+        manifest <- Hash.sha256(candidate_source) + "  ./candidate-plan.json\n"
+            + Hash.sha256(publication) + "  ./publication-plan.json\n" + artifacts;
+        Ok(_) <- File.write_text_many([
+            TextWritePlan(child(staging, "candidate-plan.json"), candidate_source),
+            TextWritePlan(child(staging, "publication-plan.json"), publication),
+            TextWritePlan(child(staging, "bundle.sha256"), manifest),
+        ])
     } else {
         _ -> Err("cannot construct sealed publication bundle")
     };
     Ok(Unit).
 
 /**
- * Builds in private temporary storage and publishes only into an absent output
- * directory. Failed staging and existing destinations never receive partial
- * files.
+ * Claim a staging directory beside the output. Both names are exclusive.
+ * A concurrent producer's directory must never be reused or cleaned up.
  */
 pub seal_plan(root: String, plan: Json, output: String): Bool ->
-    case Directory.create_temporary("terlan-publication-bundle-") {
-        Err(_reason) -> false;
-        Ok(staging) ->
-            let staged =
-                case stage(root, staging, plan) {
-                    Ok(Unit) -> true;
-                    Err(_reason) -> false
-                };
-            let parent_ready =
-                case Directory.create_all(child(root, "target")) {
-                    Ok(Unit) -> true;
-                    Err(_reason) -> false
-                };
-            let published =
-                staged
-                    and parent_ready
-                    and (case Directory.copy_tree_excluding(staging, output, []) {
-                        Ok(Unit) -> true;
-                        Err(_reason) -> false
-                    });
-            let cleaned =
-                case Directory.remove_all(staging) {
-                    Ok(Unit) -> true;
-                    Err(_reason) -> false
-                };
-            staged and published and cleaned
-    }.
+    let staging = output + ".building";
+    when {
+        Ok(_) <- Directory.create_all(child(root, "target"));
+        Ok(_) <- Directory.create_new(staging)
+    } else { _ -> false };
+    let published = case stage(root, staging, plan) {
+        Ok(Unit) -> Directory.copy_tree_excluding(staging, output, []) == Ok(Unit);
+        Err(_) -> false
+    };
+    let cleaned = Directory.remove_all(staging) == Ok(Unit);
+    published and cleaned.

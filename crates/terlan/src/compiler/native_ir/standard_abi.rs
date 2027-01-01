@@ -80,10 +80,8 @@ pub(super) fn process_scalar(name: &str) -> bool {
         name,
         "Timer"
             | "ExitReason"
-            | "SchedulingClass"
             | "std.vm.Process.Timer"
             | "std.vm.Process.ExitReason"
-            | "std.vm.Process.SchedulingClass"
     )
 }
 
@@ -178,19 +176,11 @@ pub(super) fn mailbox_handle(name: &str) -> bool {
     )
 }
 
-pub(super) fn process_handle(name: &str) -> bool {
-    mailbox_handle(name)
-        || matches!(
-            name,
-            "ResourceKind" | "Resource" | "std.vm.Process.ResourceKind" | "std.vm.Process.Resource"
-        )
-}
-
 /// A process handle stores a VM identifier. Its protocol participates in
 /// type checking and mailbox selection, but no value of that type resides
 /// in the handle. Message[T] and ordinary applications still carry values.
 pub(super) fn stored_arguments<'a, T>(constructor: &str, args: &'a [T]) -> &'a [T] {
-    if args.len() == 1 && process_handle(constructor) {
+    if args.len() == 1 && mailbox_handle(constructor) {
         &[]
     } else {
         args
@@ -380,7 +370,7 @@ pub check(): Bool ->
             };
             native_type(Some(&ty), &ty.contract_text())
         };
-        for handle in ["Process", "Entry", "Monitor", "ResourceKind", "Resource"] {
+        for handle in ["Process", "Entry", "Monitor"] {
             assert_eq!(applied(handle), Some(NativeType::Int));
             assert_eq!(
                 applied(&format!("std.vm.Process.{handle}")),

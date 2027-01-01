@@ -1,0 +1,21 @@
+/** Additional detail for a failed grouped constructor argument. */
+module frontend.diagnostics.ConstructorParameter.
+
+pub type MissingParameter(name: String).
+pub type DuplicateParameter(name: String).
+pub type UnknownParameter(name: String).
+pub type MistypedParameter(name: String).
+pub type ConstructorParameter = MissingParameter | DuplicateParameter | UnknownParameter | MistypedParameter.
+
+/** An unknown name is supplied by a string literal. Keep diagnostics on one line. */
+quoted(name: String): String ->
+    let escaped = name.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+    "\"" + escaped + "\"".
+
+pub describe(problem: ConstructorParameter, reason: String): String ->
+    case problem {
+        MissingParameter(name) -> reason + ". Missing constructor parameter " + quoted(name);
+        DuplicateParameter(name) -> reason + ". Duplicate constructor parameter " + quoted(name);
+        UnknownParameter(name) -> reason + ". Unknown constructor parameter " + quoted(name);
+        MistypedParameter(name) -> reason + " " + quoted(name)
+    }.

@@ -6,12 +6,13 @@ import std.time.Clock.
 import std.vm.Execution.
 import vm.executable.Program.{entry_budget}.
 import vm.executable.{EntryPoint, Program}.
+import vm.runtime.ExecutionPolicy.{EntryLimits}.
 import vm.runtime.Prepared.{Initializers, Prepared, Stored}.
-import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
+import vm.runtime.RunSummary.{RunSummary, prepared as include_setup}.
+import vm.runtime.RuntimeValue.{IntValue, RuntimeValue, describe}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, invalid}.
-import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{CallSite, ExecutionProfile, Launch, RunSummary, TestSetup}.
+import vm.runtime.{CallSite, ExecutionPolicy, ExecutionProfile, Launch, TestSetup, TrapCode}.
 
 /**
  * Direct source and decoded images run the same entries with the same
@@ -33,13 +34,17 @@ samples(profile: ExecutionProfile): Unit ->
     if { profile.samples.is_empty() -> Unit; _ -> Console.eprintln(profile.render()) }.
 
 execute(worker: Prepared, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
-    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary): RunSummary ->
+    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary, policy: ExecutionPolicy = ExecutionPolicy.APPLICATION,
+    limits: Option[EntryLimits] = None): RunSummary ->
     let {index, _} = entry.address;
     let file = path(index);
     let name = case file { None -> entry.name; Some(source) -> "${source} ${entry.name}" };
+    // Saved images omit source paths. The address still identifies the
+    // module when two test functions have the same unqualified name.
+    let metric = if { launch.profile and tests -> "module_id=${index} ${name}"; _ -> name };
     let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
     let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
-    let result = worker.run(launch);
+    let result = worker.run(launch, policy, limits);
     let host = if {
         launch.profile ->
             let remaining = Execution.remaining_fuel();
@@ -49,42 +54,57 @@ execute(worker: Prepared, launch: Launch, tests: Bool, path: (Int) -> Option[Str
     let elapsed = if { launch.profile -> Clock.monotonic_time_ns() - begin; _ -> 0 };
     case result {
         Err(trap) ->
-            let failed = total.trapped(trap);
+            let failed = total.trapped(trap, policy, limits);
             let _budget = case trap.remaining {
                 Some(left) where launch.profile or file == None ->
                     Console.eprintln("remaining_fuel=${left.fuel} remaining_bytes=${left.bytes}");
                 _ -> Unit
             };
             let prefix = if {
-                launch.profile and trap.remaining == None -> "${name} execute_ns=${nanoseconds(elapsed)}${host} unmetered=true ok=false";
+                launch.profile and trap.remaining == None -> "${metric} execute_ns=${nanoseconds(elapsed)}${host} unmetered=true ok=false";
                 launch.profile ->
                     let steps = failed.trapped_steps - total.trapped_steps;
                     let bytes = failed.allocated_bytes - total.allocated_bytes;
-                    "${name} execute_ns=${nanoseconds(elapsed)}${host} steps=${steps} allocated_bytes=${bytes} ok=false";
+                    "${metric} execute_ns=${nanoseconds(elapsed)}${host} steps=${steps} allocated_bytes=${bytes} ok=false";
                 _ -> name
             };
             let _failed = Console.eprintln(prefix + " " + diagnostic(trap));
+            let _resources = case trap.resource_report(policy, limits) {
+                Some(usage) -> Console.eprintln(usage);
+                None -> Unit
+            };
+            let _resumes = case trap.remaining {
+                Some(left) where launch.profile -> Console.eprintln(trap.profile.resume_report(left.fuel));
+                _ -> Unit
+            };
             let _samples = samples(trap.profile);
             let _trace = if { launch.profile or file == None -> trace(path, trap.callers); _ -> Unit };
             failed;
         Ok(done) ->
-            let {ok, status} = case entry.outcome(done.value) {
-                Err(problem) -> {false, describe(problem)};
-                Ok(item) where not tests -> {true, display(item)};
-                Ok(_) where done.passed_test() -> {true, "ok"};
-                Ok(_) -> {false, "FAILED"}
+            let {ok, status, code} = case EntryPoint.outcome(entry, done.value) {
+                Err(problem) -> {false, describe(problem), 0};
+                Ok(IntValue(n)) where not tests and entry.exit_tag != None -> {true, "", n};
+                Ok(item) where not tests -> {true, display(item), 0};
+                Ok(_) where done.passed_test() -> {true, "ok", 0};
+                Ok(_) -> {false, "FAILED", 0}
             };
             let _profile = if {
                 launch.profile ->
-                    Console.eprintln("${name} execute_ns=${nanoseconds(elapsed)}${host} steps=${done.steps} allocated_bytes=${done.allocated_bytes} ok=${ok}");
+                    Console.eprintln("${metric} execute_ns=${nanoseconds(elapsed)}${host} steps=${done.steps} allocated_bytes=${done.allocated_bytes} ok=${ok}");
+                _ -> Unit
+            };
+            let _resumes = if {
+                launch.profile -> Console.eprintln(done.profile.resume_report(ExecutionPolicy.budget(policy, limits).fuel - done.steps));
                 _ -> Unit
             };
             let _samples = samples(done.profile);
             let _row = if {
                 not tests and not ok -> Console.eprintln(status);
+                entry.exit_tag != None -> Unit;
                 _ -> Console.println("${name} = ${status}")
             };
-            total.completed(done, ok)
+            let counted = total.completed(done, ok);
+            if { code == 0 -> counted; _ -> counted {exit_code: code} }
     }.
 
 /**
@@ -93,24 +113,24 @@ execute(worker: Prepared, launch: Launch, tests: Bool, path: (Int) -> Option[Str
  * replaying its effects. A guest has no process creation capability.
  */
 dispatch(worker: () -> Option[Prepared], launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
-    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary): RunSummary ->
+    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary, limits: Option[EntryLimits] = None): RunSummary ->
     if {
         not tests or not Execution.supports_isolation() ->
             case worker() {
-                Some(ready) -> execute(ready, launch, tests, path, display, diagnostic, entry, total);
+                Some(ready) -> execute(ready, launch, tests, path, display, diagnostic, entry, total, limits = limits);
                 None -> total.trapped(invalid(entry.address))
             };
         _ -> when {
             Some(bytes) <- Execution.isolate(() -> case worker() {
-                Some(ready) -> execute(ready, launch, true, path, display, diagnostic, entry, RunSummary()).encode_entry();
+                Some(ready) -> execute(ready, launch, true, path, display, diagnostic, entry, RunSummary(), limits = limits).encode_entry();
                 None -> RunSummary().trapped(invalid(entry.address)).encode_entry()
             });
-            Some(updated) <- total.include_entry(bytes)
+            Some(updated) <- total.include_entry(bytes, limits)
         } else {
             _ ->
                 let {index, _} = entry.address;
                 let name = case path(index) { Some(file) -> "${file} ${entry.name}"; None -> entry.name };
-                let _issue = Console.eprintln(name + " " + TrapCode.WORKER.message());
+                let _issue = Console.eprintln(name + " " + TrapCode.message(TrapCode.WORKER));
                 total {executed: total.executed + 1, failed: total.failed + 1, unmetered: total.unmetered + 1}
         };
         updated
@@ -124,7 +144,7 @@ dispatch(worker: () -> Option[Prepared], launch: Launch, tests: Bool, path: (Int
 pub run_test(worker: Prepared, name: String, launch: Launch): RunSummary ->
     let {_, callback} = worker.binding();
     let entry = EntryPoint(callback.address, name, None);
-    dispatch(() -> Some(worker), launch, true, (index: Int) -> None, describe, (trap: Trap) -> trap.issue.message(), entry, RunSummary()).
+    dispatch(() -> Some(worker), launch, true, (index: Int) -> None, describe, (trap: Trap) -> trap.issue.message(true), entry, RunSummary()).
 
 /**
  * One cache per suite, keyed by linked initializer address. A rejected
@@ -159,7 +179,7 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
             last_uses(program, more, last)
     }.
 
-(fixtures: Fixtures) load(worker: Prepared, address: {Int, Int}, remaining: Int, launch: Launch,
+load_fixture(fixtures: Fixtures, worker: Prepared, address: {Int, Int}, remaining: Int, launch: Launch,
     total: RunSummary): {Fixtures, Result[Stored, Trap], RunSummary, Bool} ->
     let keep = fixtures.last.get(address) != Some(remaining);
     case fixtures.ready.get(address) {
@@ -181,7 +201,7 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
                 Err(issue) -> Err(issue)
             };
             let _saved = if { keep -> ready.put(address, result); _ -> Unit };
-            {fixtures {ready}, result, total.prepared(setup.groups, []), false}
+            {fixtures {ready}, result, include_setup(total, setup.groups, []), false}
     }.
 
 /**
@@ -200,7 +220,7 @@ initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{{I
     Some({address, checked, fixtures {table: Some(next)}}).
 
 entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
-    diagnostic: (Trap) -> String, pending: List[EntryPoint], total: RunSummary, fixtures: Fixtures): RunSummary ->
+    diagnostic: (Trap) -> String, pending: List[EntryPoint], total: RunSummary, fixtures: Fixtures, limits: Option[EntryLimits]): RunSummary ->
     case pending {
         [] -> total;
         [entry | more] ->
@@ -211,11 +231,11 @@ entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
             let {cache, next} = case selected {
                 None ->
                     let worker = Prepared(program.functions, entry.address);
-                    {fixtures, dispatch(() -> Some(worker), launch, tests, path, display, diagnostic, entry, total)};
+                    {fixtures, dispatch(() -> Some(worker), launch, tests, path, display, diagnostic, entry, total, limits)};
                 Some({address, prepared, indexed}) ->
                     let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
                     let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
-                    let {used, result, measured, reused} = indexed.load(prepared, address, more.length(), launch, total);
+                    let {used, result, measured, reused} = load_fixture(indexed, prepared, address, more.length(), launch, total);
                     let _profile = if {
                         launch.profile ->
                             let stages = measured.setup_stages - total.setup_stages;
@@ -242,19 +262,39 @@ entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
                                 None -> None;
                                 Some(ready) -> ready.assertion(entry)
                             };
-                            {used, dispatch(worker, launch, true, path, display, diagnostic, entry, measured)}
+                            {used, dispatch(worker, launch, true, path, display, diagnostic, entry, measured, limits)}
                     }
             };
-            entries(program, launch, tests, path, display, diagnostic, more, next, cache)
+            entries(program, launch, tests, path, display, diagnostic, more, next, cache, limits)
     }.
 
 pub run(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
-    diagnostic: (Trap) -> String): RunSummary ->
+    diagnostic: (Trap) -> String, limits: Option[EntryLimits] = None): RunSummary ->
     let started = Clock.monotonic_time_ns();
     let last = Map[{Int, Int}, Int]();
     let uses = if { tests and launch.read_only() -> last_uses(program, program.entries, last); _ -> last };
     let table = if { uses.is_empty() -> None; _ -> Some(Initializers(program.functions)) };
-    let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(table, uses));
+    let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(table, uses), limits);
+    report(total, started).
+
+/**
+ * Only the launcher can select the trusted compiler. Its own --run and
+ * --test commands start ordinary entries through run, with fresh limits.
+ */
+pub run_compiler(program: Program, launch: Launch, tests: Bool, diagnostic: (Trap) -> String): RunSummary ->
+    when {
+        false <- tests;
+        [entry] <- program.entries;
+        Some(_) <- entry.result
+    } else {
+        _ -> (Console.eprintln("Expected a single trusted compiler command image"); RunSummary {failed: 1})
+    };
+    let started = Clock.monotonic_time_ns();
+    let worker = Prepared(program.functions, entry.address);
+    let total = execute(worker, launch, false, (index: Int) -> None, describe, diagnostic, entry, RunSummary(), ExecutionPolicy.COMPILER);
+    report(total, started).
+
+report(total: RunSummary, started: Int): RunSummary ->
     let elapsed = Clock.monotonic_time_ns() - started;
     let summary = "executed=${total.executed} failed=${total.failed} completed_steps=${total.completed_steps} execute_ns=${nanoseconds(elapsed)}";
     let _setup = if {

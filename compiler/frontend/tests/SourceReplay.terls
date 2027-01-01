@@ -7,7 +7,7 @@ import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begi
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.collections.List.
-import std.core.Option.{None, Option, Some}.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 import std.io.{Console, File}.
@@ -66,7 +66,7 @@ compare_tables(project: ProjectFiles, staged: Package): Bytes ->
         Ok(cold) <- link_project(project, None);
         true <- cold.calls == staged.calls and cold.plans == staged.plans
             and cold.scopes == staged.scopes and cold.layouts == staged.layouts
-            and cold.incoming == staged.incoming and cold.outgoing == staged.outgoing
+            and cold.incoming.entries() == staged.incoming.entries() and cold.outgoing == staged.outgoing
             and cold.fresh == staged.fresh
     } else {
         _ -> Bytes.from_utf8("")
@@ -75,18 +75,21 @@ compare_tables(project: ProjectFiles, staged: Package): Bytes ->
     Bytes.from_utf8("matched").
 
 /**
- * The image can exceed the worker reply limit. Publish it directly
- * to the temporary destination after matching every byte. A failed
- * handoff fails the build and must never retry publication.
+ * Lower and encode in tail position, as the compiler driver does.
+ * A fork here would pin the entire linked package in the child's
+ * inherited stack while it encodes the executable.
  */
-emit(package: Package, mode: Mode, tests: Bool, destination: String, reference_path: String): Bytes ->
+emit(package: Package, mode: Mode, tests: Bool, destination: String, reference_path: String): Bool ->
     let before = Execution.remaining_fuel();
     when {
         Ok(plan) <- begin_lowering(package, mode, false);
         Ok(compiled) <- lower_steps(plan, 0, 0)
     } else {
-        Err(issue) -> (Console.eprintln("failed source=" + issue.path); Bytes.from_utf8(""))
+        Err(issue) -> (Console.eprintln("failed source=" + issue.path); false)
     };
+    publish(compiled, tests, destination, reference_path, before).
+
+publish(compiled: Program, tests: Bool, destination: String, reference_path: String, before: Int): Bool ->
     let lowered = Execution.remaining_fuel();
     when {
         Some(data) <- ImageEncoder.encode(compiled, tests);
@@ -95,17 +98,17 @@ emit(package: Package, mode: Mode, tests: Bool, destination: String, reference_p
         true <- data == reference;
         Ok(_) <- HostImage.publish(OutputTarget.VM, destination, data)
     } else {
-        _ -> Bytes.from_utf8("")
+        _ -> false
     };
     let _row = Console.println("lower_steps=${before-lowered} encode_steps=${lowered-encoded} compare_and_publish_steps=${encoded-Execution.remaining_fuel()} image_bytes=${data.length()}");
-    Bytes.from_utf8("published").
+    true.
 
 /**
  * Compile using only the worker snapshots. The reference image enters
  * the comparison after encoding. No native parse supplies a source,
  * module list or expected declaration to this build.
  */
-rebuild(parser: SourceParser, destination: String, tests: Bool, reference_path: String): Option[{Int, List[String]}] ->
+rebuild(parser: SourceParser, destination: String, tests: Bool, reference_path: String): Bool ->
     let roots = if { tests -> ["src", "../vm/src", "tests", "../vm/tests"]; _ -> ["../programs"] };
     let mode = if { tests -> Mode.TEST; _ -> Mode.RUN };
     let action = if { tests -> "--build-tests"; _ -> "--build" };
@@ -113,24 +116,36 @@ rebuild(parser: SourceParser, destination: String, tests: Bool, reference_path: 
     let start = Execution.remaining_fuel();
     when {
         Ok(command) <- parser.discover(args)
-    } else { Err(issue) -> (Console.eprintln(issue); None) };
+    } else { Err(issue) -> (Console.eprintln(issue); false) };
     when {
         Some(project) <- command.snapshot();
         true <- project.sources.length() == project.scans;
         ready <- Execution.remaining_fuel();
-        Ok(session) <- begin_link(project);
-        Ok(package) <- resolve_calls(session, 0, 0);
-        linked <- Execution.remaining_fuel();
-        Some(comparison) <- Execution.isolate(() -> compare_tables(project, package));
-        true <- comparison == Bytes.from_utf8("matched");
-        Some(result) <- Execution.isolate(() -> emit(package, mode, tests, destination, reference_path));
-        true <- result == Bytes.from_utf8("published")
+        true <- validate(project, roots, tests);
+        checked <- Execution.remaining_fuel();
+        Ok(session) <- begin_link(project, parser.indexer());
+        Ok(package) <- resolve_calls(session, 0, 0)
     } else {
-        Err(issue) -> (Console.eprintln("failed source=" + issue.path); None);
-        _ -> None
+        Err(issue) -> (Console.eprintln("failed source=" + issue.path); false);
+        _ -> false
     };
-    let _row = Console.println("staged_sources=${project.scans} discover_steps=${start-ready} link_steps=${ready-linked} remaining=${Execution.remaining_fuel()}");
-    validate(project, roots, tests).
+    let linked = Execution.remaining_fuel();
+    let _row = Console.println("staged_sources=${project.scans} discover_steps=${start-ready} link_steps=${checked-linked} remaining=${linked}");
+    verify_link(project, package, mode, tests, destination, reference_path).
+
+/**
+ * Drop both worker images, the command and the original link session
+ * before an isolated child builds the independent reference tables.
+ */
+verify_link(project: ProjectFiles, package: Package, mode: Mode, tests: Bool, destination: String, reference_path: String): Bool ->
+    when {
+        Some(comparison) <- Execution.isolate(() -> compare_tables(project, package));
+        true <- comparison == Bytes.from_utf8("matched")
+    } else {
+        None -> (Console.eprintln("Reference link worker failed"); false);
+        _ -> (Console.eprintln("Reference link tables differ"); false)
+    };
+    emit(package, mode, tests, destination, reference_path).
 
 /**
  * Use cold discovery only to select files. Preparing them in reverse
@@ -166,24 +181,42 @@ prepare_library(paths: List[String], start: Int, count: Int, session: SourceSess
             true
     }.
 
-check(): Bool ->
+/**
+ * Check reverse-order library preparation independently. No parser image
+ * or staged syntax is live when this worker enters the compiler.
+ */
+check_library(): Bytes ->
     when {
-        Some(file) <- Arguments.get(0);
-        Some(destination) <- Arguments.get(1);
-        Ok(parser) <- SourceParser.open(file)
-    } else {
-        _ -> false
-    };
-    when { Some({start, paths}) <- case Arguments.get(2) {
+        Ok(project) <- discover(["../programs"], Some("../../std"), false, defaults(), None);
+        Some(start) <- project.platform_start;
+        true <- start < project.sources.length()
+    } else { _ -> Bytes.from_utf8("") };
+    compare_library(reverse_paths(project.sources, start, []), start).
+
+compare_library(paths: List[String], start: Int): Bytes ->
+    if {
+        prepare_library(paths, start, paths.length(), SourceSession("../../std", defaults())) -> Bytes.from_utf8("matched");
+        _ -> Bytes.from_utf8("")
+    }.
+
+check(): Bool ->
+    let reference = Arguments.get(3);
+    when {
+        Some(planner) <- Arguments.get(0);
+        Some(file) <- Arguments.get(1);
+        Some(destination) <- Arguments.get(2);
+        true <- reference != None or Execution.isolate(() -> check_library()) == Some(Bytes.from_utf8("matched"));
+        Ok(parser) <- SourceParser.open(planner, file)
+    } else { _ -> false };
+    case reference {
         None -> rebuild(parser, destination, false, "_build/native/compiler.bin");
-        Some(reference) -> rebuild(parser, destination, true, reference)
-    } } else { _ -> false };
-    Arguments.get(2) != None or prepare_library(paths, start, paths.length(), SourceSession("../../std", defaults())).
+        Some(path) -> rebuild(parser, destination, true, path)
+    }.
 
 /**
- * Compare against independent native discovery only after the staged
- * build. Ignore timing fields. Check all arenas and lexical indexes,
- * including unused nodes that cannot affect the executable.
+ * Compare both source graphs before allocating the link tables. Check
+ * all arenas and lexical indexes, including unused nodes that cannot
+ * affect the executable. Ignore timing fields.
  */
 same_sources(actual: List[Source], expected: List[Source]): Bool ->
     case {actual, expected} {
@@ -206,7 +239,7 @@ reverse_paths(files: List[Source], start: Int, names: List[String]): List[String
         _ -> reverse_paths(files, start + 1, [files[start].path | names])
     }.
 
-validate(actual: ProjectFiles, roots: List[String], tests: Bool): Option[{Int, List[String]}] ->
+validate(actual: ProjectFiles, roots: List[String], tests: Bool): Bool ->
     let before = Execution.remaining_fuel();
     when {
         Ok(project) <- discover(roots, Some("../../std"), tests, defaults(), None);
@@ -214,10 +247,10 @@ validate(actual: ProjectFiles, roots: List[String], tests: Bool): Option[{Int, L
         true <- start < project.sources.length() and actual.platform_start == project.platform_start
             and actual.entry_start == project.entry_start and same_sources(actual.sources, project.sources)
     } else {
-        _ -> None
+        _ -> false
     };
     let _row = Console.println("verify_sources_steps=${before - Execution.remaining_fuel()} remaining=${Execution.remaining_fuel()}");
-    Some({start, reverse_paths(project.sources, start, [])}).
+    true.
 
 assert(check());
 Unit.

@@ -1,0 +1,78 @@
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.{Arguments, Process}.
+
+/**
+ * A temporary append grant is attached to one direct name and the
+ * directory this launch created. No other mutation is implied.
+ */
+module io.TemporaryAppend.
+
+denied(path: String): Bool ->
+    case File.append_text(path, "unexpected") {
+        Err(issue) -> issue.code == File.PermissionDenied and issue.path == path;
+        Ok(_) -> false
+    }.
+
+command(program: String, args: List[String]): Bool ->
+    when { Ok(done) <- Process.command(program).with_arguments(args).run() } else { _ -> false };
+    done.status == 0.
+
+replaced(root: String, path: String): Bool ->
+    let original = root + "-original";
+    when {
+        true <- command("/bin/mv", [root, original]);
+        true <- command("/bin/mkdir", [root])
+    } else { _ -> false };
+    let safe = denied(path) and not File.exists(path);
+    command("/bin/rmdir", [root]) and command("/bin/mv", [original, root]) and safe.
+
+special(root: String, path: String, mode: String): Bool ->
+    let keep = root + "/keep";
+    when {
+        true <- command("/bin/touch", [keep]);
+        true <- case mode {
+            "link" -> command("/bin/ln", ["-s", keep, path]);
+            "hard" -> command("/bin/ln", [keep, path]);
+            "pipe" -> command("/usr/bin/mkfifo", [path]);
+            "directory" -> command("/bin/mkdir", [path]);
+            _ -> false
+        };
+        Err(issue) <- File.append_text(path, "unexpected")
+    } else { _ -> false };
+    issue.path == path and File.read_text(keep) == Ok("").
+
+append(root: String, path: String): Bool ->
+    when {
+        Ok(info) <- Directory.entry_info(root);
+        Err(_) <- File.append_text_checked(path, info.device, -1, "wrong");
+        Err(_) <- File.append_text_checked(path, -1, info.inode, "wrong");
+        false <- File.exists(path);
+        Ok(_) <- File.append_text(path, "A");
+        Ok(_) <- File.append_text_checked(path, info.device, info.inode, "δ");
+        Ok(_) <- File.append_text(path, "B");
+        Err(_) <- File.write_text(path, "overwritten");
+        Err(_) <- File.delete(path);
+        Err(_) <- File.append_text_checked(root + "/other", info.device, info.inode, "wrong")
+    } else { _ -> false };
+    File.read_text(path) == Ok("AδB") and not File.exists(root + "/other").
+
+pub main(): Bool ->
+    when {
+        Some(mode) <- Arguments.get(0);
+        Ok(root) <- Directory.create_temporary("append-")
+    } else { _ -> false };
+    let path = root + "/δ";
+    let safe = denied(root + "/other") and denied(root + "/../δ") and denied(root + "//δ")
+        and denied(root + "/./δ") and denied(root + "/nested/δ") and denied(root + "-sibling/δ");
+    let passed = case mode {
+        "denied" -> denied(path) and not File.exists(path);
+        "append" -> append(root, path);
+        "nested" -> append(root, path) and denied(root + "/outer") and denied(root + "/inner")
+            and not File.exists(root + "/outer") and not File.exists(root + "/inner");
+        "replaced" -> replaced(root, path);
+        _ -> special(root, path, mode)
+    };
+    Directory.remove_all(root) == Ok(Unit) and denied(path) and safe and passed.

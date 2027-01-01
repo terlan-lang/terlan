@@ -1,0 +1,166 @@
+import std.collections.{List, Map, Set}.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import vm.runtime.ActorDirectory.{ActorDirectory, Route}.
+import vm.runtime.ServiceClass.{ServiceClass}.
+import vm.runtime.WorkDirective.{Backoff, ServeLocal, Sleep, Steal}.
+import vm.runtime.WorkStealing.{Limits, WorkStealing}.
+import vm.runtime.{Fiber, Fifo, ServiceCounts, WorkSnapshot}.
+
+/**
+ * Cooperatively poll scheduler owners at VM safepoints. The shared FIFO
+ * stores continuations by actor address. A transfer changes the owner of
+ * every queued task in one publication without changing their order.
+ */
+module vm.runtime.SchedulerPool.
+
+pub const Maximum: Int = 32.
+
+// Bound imports using the runtime's existing per-owner inbox capacity.
+const Capacity: Int = 1024.
+
+pub parse_width(text: String): Option[Int] ->
+    when {
+        true <- text.byte_size() <= 2;
+        Some(width) <- Int.from_string(text);
+        true <- width > 0 and width <= Maximum and width.to_string() == text
+    } else { _ -> None };
+    Some(width).
+
+pub struct SchedulerPool {
+    width: Int,
+    #cursor: Int = 0,
+    #policies: Map[Int, WorkStealing] = Map[Int, WorkStealing](),
+    active: Int = 0,
+    tick: Int = 0,
+    transfers: Int = 0,
+    rejected: Int = 0,
+
+    impl {
+        migrate(directory: ActorDirectory, items: List[Runnable], plan: Steal,
+            space: Int, left: Int): Option[ActorDirectory] ->
+            when { true <- left > 0 } else { _ -> Some(directory) };
+            when { [entry | rest] <- items } else { _ -> None };
+            if {
+                entry.route.owner != plan.victim or entry.level != plan.level -> migrate(directory, rest, plan, space, left);
+                _ -> when {
+                    Some(moved) <- directory.transfer(entry.id, entry.route, plan.thief, width, space)
+                } else { _ -> None };
+                migrate(moved, rest, plan, space - 1, left - 1)
+            }.
+
+        pub home(id: Int): Int ->
+            if {
+                id == 0 or width == 1 -> 0;
+                _ -> (id - 1) rem width
+            }.
+
+        policy(owner: Int): Option[WorkStealing] ->
+            case #policies.get(owner) {
+                Some(policy) -> Some(policy);
+                None -> when { Ok(policy) <- Limits().start(owner, width) } else { _ -> None };
+                Some(policy)
+            }.
+
+        advance(owner: Int, policy: WorkStealing): SchedulerPool ->
+            let policies = #policies;
+            let _updated = policies.put(owner, policy);
+            SchedulerPool {width, #policies: policies, #cursor: (owner + 1) rem width,
+                active, tick: tick + 1, transfers, rejected}.
+
+        /**
+         * Placement and service are distinct. All owners share one service
+         * cycle. A successful steal cannot buy an extra priority turn or move a
+         * later message ahead of a ready continuation.
+         */
+        pub balance(directory: ActorDirectory, queue: Fifo[Fiber]): Option[{ActorDirectory, SchedulerPool, Int}] ->
+            let demand = observe(Observation(), directory, queue, tick);
+            when { [oldest | rest] <- demand.actors } else { _ -> None };
+            // A lone actor already has an owner. Avoid bouncing it between
+            // idle schedulers on every voluntary yield.
+            let owner = if { rest.is_empty() -> oldest.route.owner; _ -> #cursor };
+            when {
+                Some(policy) <- policy(owner);
+                Ok({action, next}) <- policy.decide(demand.snapshots(width, []))
+            } else { _ -> None };
+            let cost = demand.inspected + width;
+            case action {
+                ServeLocal(_) -> Some({directory, advance(owner, next), cost});
+                Steal(thief, victim, level, maximum) ->
+                    let space = Capacity - demand.row(thief).load();
+                    // Publish the entire batch or keep all original routes on failure.
+                    let moved = migrate(directory, demand.actors, Steal(thief, victim, level, maximum), space, maximum);
+                    when {
+                        Ok(updated) <- next.record(case moved { Some(_) -> maximum; None -> 0 })
+                    } else { _ -> None };
+                    let advanced = advance(owner, updated);
+                    case moved {
+                        Some(published) -> Some({published, advanced {transfers: transfers + maximum}, cost});
+                        None -> Some({directory, advanced {rejected: rejected + 1}, cost})
+                    };
+                Backoff(_) -> Some({directory, advance(owner, next), cost});
+                Sleep -> None
+            }.
+    }
+}.
+
+// The launch width and process address never change. A migration only
+// updates the live route. Address zero belongs to the launch itself.
+
+struct Runnable {
+    id: Int,
+    route: Route,
+    level: ServiceClass,
+}.
+
+struct Observation {
+    seen: Set[Int] = Set[Int](),
+    actors: List[Runnable] = [],
+    rows: Map[Int, WorkSnapshot] = Map[Int, WorkSnapshot](),
+    inspected: Int = 0,
+
+    impl {
+        snapshots(left: Int, result: List[WorkSnapshot]): List[WorkSnapshot] ->
+            if {
+                left == 0 -> result;
+                _ -> snapshots(left - 1, [row(left - 1) | result])
+            }.
+
+        row(owner: Int): WorkSnapshot ->
+            case rows.get(owner) {
+                Some(row) -> row;
+                None -> WorkSnapshot(owner)
+            }.
+    }
+}.
+
+measured(counts: ServiceCounts, level: ServiceClass, value: Int): ServiceCounts ->
+    case level {
+        ServiceClass.PRIORITY -> counts {priority: value};
+        ServiceClass.NORMAL -> counts {normal: value};
+        ServiceClass.BACKGROUND -> counts {background: value}
+    }.
+
+// Count a runnable actor once, even if several of its tasks are ready.
+// The first fiber supplies the longest wait. Retired entries cannot
+// contribute demand or be imported into another owner's partition.
+observe(observed: Observation, directory: ActorDirectory, queue: Fifo[Fiber], now: Int): Observation ->
+    when { Some({job, rest}) <- queue.pop() } else { observed };
+    let next = observed {inspected: observed.inspected + 1};
+    when {
+        false <- observed.seen.contains(job.actor);
+        Some(actor) <- directory.get(job.actor)
+    } else { _ -> observe(next, directory, rest, now) };
+    let route = directory.route(job.actor);
+    let level = actor.level;
+    let row = observed.row(route.owner);
+    let ready = measured(row.ready, level, row.ready.at(level) + 1);
+    let waited = measured(row.waited, level, row.waited.at(level).max(now - job.queued_at));
+    let rows = observed.rows;
+    let seen = observed.seen;
+    let actors = observed.actors;
+    let _counted = rows.put(route.owner, row {ready, waited});
+    let _marked = seen.add(job.actor);
+    let _added = actors.push(Runnable(job.actor, route, level));
+    observe(next {rows, seen, actors}, directory, rest, now).

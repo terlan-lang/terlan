@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.MediaSessionActionDetails.
 
-pub opaque type MediaSessionActionDetails.
+pub opaque type MediaSessionActionDetails {
+    impl {
+        @compiler.intrinsic
+        pub fast_seek(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaSessionActionDetails) fast_seek(): Option[Bool].
+        @compiler.intrinsic
+        pub seek_offset(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaSessionActionDetails) seek_offset(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: MediaSessionActionDetails) seek_time(): Option[JsNumber].
+        @compiler.intrinsic
+        pub seek_time(): Option[JsNumber].
+    }
+}.

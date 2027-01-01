@@ -88,8 +88,7 @@ compare_steps(doc: Document, body: Function, steps: List[Step], changes: List[Di
             true <- item.start == node.start and item.stop == node.stop;
             true <- item.op == step.op and item.provider == step.kind and item.operator == step.operator;
             true <- item.binary == None and item.target == None;
-            true <- item.intrinsic == None and item.unit == None and item.dispatch == None;
-            true <- item.arms.is_empty() and item.clauses.is_empty() and item.layout.is_empty();
+            true <- item.metadata == None and item.layout.is_empty();
             true <- item.inputs.length() == step.inputs.length()
         } else { _ -> None };
         if {

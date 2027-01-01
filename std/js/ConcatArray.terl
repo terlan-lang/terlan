@@ -16,13 +16,15 @@ import std.js.String.{JsString}.
  */
 module std.js.ConcatArray.
 
-pub opaque type ConcatArray[T].
+pub opaque type ConcatArray[T] {
+    impl {
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: ConcatArray[T]) length(): JsNumber.
+        @compiler.intrinsic
+        pub join(separator: Option[JsString]): JsString.
 
-@compiler.intrinsic
-pub (receiver: ConcatArray[T]) join(separator: Option[JsString]): JsString.
-
-@compiler.intrinsic
-pub (receiver: ConcatArray[T]) slice(start: Option[JsNumber], end: Option[JsNumber]): std.js.Array[T].
+        @compiler.intrinsic
+        pub slice(start: Option[JsNumber], end: Option[JsNumber]): std.js.Array[T].
+    }
+}.

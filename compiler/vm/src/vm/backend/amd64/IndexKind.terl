@@ -8,5 +8,5 @@ pub type IndexKind: Int =
     MAP = 9    // Insertion-ordered key-value tuples.
     | SET = 10. // Distinct values in first insertion order.
 
-pub (kind: IndexKind) code(): Int ->
+pub code(kind: IndexKind): Int ->
     case kind { IndexKind.MAP -> 9; IndexKind.SET -> 10 }.

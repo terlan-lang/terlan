@@ -2,31 +2,36 @@ import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.
 import frontend.linking.Declarations.{binder, constructor_slots}.
 import frontend.linking.Modules.{Failure, Source}.
-import frontend.lowering.AggregateLowering.{assemble_record, homogeneous, list_layout}.
-import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, mutable_receiver, output, parameters, put, record_slot, synthetic, unit_name}.
+import frontend.linking.Owner.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.AggregateLowering.{assemble_record, homogeneous, layout_closure, list_layout, write_path}.
+import frontend.lowering.Emission.{Build, Frame, available, emit, instruction, is_unit, mutable_receiver, output, parameters, put, record_slot, storage_projection, synthetic, unit_name}.
 import frontend.lowering.Expectations.{parameter}.
 import frontend.lowering.FileResults.{bind_result}.
 import frontend.lowering.Intrinsics.{result_owners, variants}.
-import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, scalar, shape}.
-import frontend.lowering.{JsonFields, JsonResults, PayloadType, StateLayout, ValuedParsing}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, complete_in, payload, scalar, shape}.
+import frontend.lowering.{JsonFields, JsonResults, LayoutArguments, PayloadType, ValuedParsing}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node, Token}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.CallTargets.{Target, entry_target}.
+import frontend.typing.CallTargets.{Target, entry_target, ordered_inputs}.
+import frontend.typing.CallbackInputs.{incompatible_parameter}.
 import frontend.typing.InferenceMode.{InferenceMode}.
-import frontend.typing.Primitives.{identify, managed_container}.
+import frontend.typing.LayoutDemand.{Checkpoint, Fingerprint, LayoutDemand, Physical}.
+import frontend.typing.Primitives.{identify}.
 import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.ReturnChecks.{argument_failure, list_variant_argument}.
 import frontend.typing.Substitutions.{instantiate, receiver_types}.
-import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, WidthArgument, atom_value, collection, constructor_arity, indexed_element, provider, resolved_width, substitute, type_at, width_binder}.
-import frontend.typing.{Bounds, Call, ExplicitArguments, FieldWitness, Obligation, TupleIndex, Witness}.
+import frontend.typing.Unification.{variant}.
+import frontend.typing.ValueTypes.{BoundMethod, Context, ValueType, WidthArgument, argument_pair, collection, constructor_arity, indexed_element, resolved_width, substitute, type_at, unit_type, width_binder}.
+import frontend.typing.{Bounds, Call, FieldWitness, Obligation, TupleIndex, Witness}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.executable.Op.{Op}.
-import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{AtomName, Binding, ResultTags}.
-import vm.runtime.RuntimeValue.{BytesValue, IntValue, RuntimeValue, symbol}.
+import vm.executable.{Binding, Primitive, ResultTags}.
+import vm.runtime.RuntimeValue.{IntValue}.
 
 /**
  * Lower applications and callbacks with the resolved receiver, bindings and witnesses.
@@ -57,15 +62,17 @@ arguments(frame: Frame, build: Build, origin: Int, bindings: Map[Int, ValueType]
             };
         {[p | ps], [a | rest]} ->
             let kind = if {
-                deferred or frame.package.sources[origin].doc.tree.nodes[p].kind == Kind.RECEIVER ->
+                a < 0 or deferred or frame.package.sources[origin].doc.tree.nodes[p].kind == Kind.RECEIVER ->
                     parameter(frame.context, origin, p, bindings);
                 _ -> frame.expectations.required(a)
             };
             if {
                 frame.package.sources[origin].doc.tree.nonempty.contains(p) and not nonempty_argument(build, a) ->
-                    Some(frame.source.failure(a, DiagnosticCode.LOWER_TYPE));
+                    Some(frame.source.failure(if { a < 0 -> site; _ -> a }, DiagnosticCode.LOWER_TYPE));
                 not kind.known() -> Some(frame.package.sources[origin].failure(p, DiagnosticCode.LOWER_FORM));
-                not accepts(frame.context, kind, output(build, a)) -> Some(frame.source.failure(a, DiagnosticCode.LOWER_TYPE));
+                not accepts(frame.context, kind, output(build, a))
+                    and not list_variant_argument(frame.context, origin, p, a, kind, output(build, a).applied, frame.expectations.table) ->
+                    Some(argument_failure(frame.context, if { a < 0 -> site; _ -> a }, kind, output(build, a).applied));
                 _ -> arguments(frame, build, origin, bindings, deferred, ps, rest, site)
             };
         _ -> Some(frame.source.failure(site, DiagnosticCode.LOWER_CALL))
@@ -87,55 +94,6 @@ construct(frame: Frame, build: Build, id: Int, args: List[Int]): Result[Build, F
             _ -> Ok(put(frame, build, id, Op.CONSTRUCT, contract.result, args, None, None))
         }
     }.
-
-opaque_resource(frame: Frame, item: ValueType): Bool ->
-    when {
-        Some(owner) <- item.owner;
-        source <- frame.package.sources[owner.module_id];
-        node <- source.doc.tree.nodes[owner.declaration];
-        true <- node.kind == Kind.ALIAS and node.start < node.anchor.start
-    } else {
-        _ -> false
-    };
-    owner.module_id < frame.package.platform_start or not managed_container(source, owner.symbol).
-
-layout_field(frame: Frame, build: Build, node: Node, kind: Shape, value: RuntimeValue): {Build, Int} ->
-    let slot = synthetic(frame, build);
-    let item = instruction(frame, node, Op.CONSTANT, kind, [], Some(value), None, [], [], [], None);
-    {record_slot(build, slot, item, kind, build.lambdas, build.dependencies), slot}.
-
-/**
- * Resolve the type before erasure. Emit an ordinary Layout record so the
- * VM and native backends consume the same target constants.
- */
-memory_layout(frame: Frame, build: Build, id: Int, kind: Shape, target: Target, explicit: Option[ExplicitArguments],
-    bindings: Map[Int, ValueType]): Result[Build, Failure] ->
-    when {
-        Some(args) <- explicit;
-        [_] <- args.parameters;
-        [generic] <- target.signature.generics;
-        Some(item) <- bindings.get(binder(frame.package.sources[target.module_id].doc, generic));
-        subject <- shape(frame.context, item);
-        true <- subject.variable == None and complete(frame.context, subject, 0);
-        Some(layout) <- kind.applied;
-        Some(3) <- frame.context.record_size(layout)
-    } else {
-        _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
-    };
-    let family = provider(frame.context, item);
-    let {size, alignment, storage} = if {
-        is_unit(frame.package, subject) or family == Provider.UNIT -> {0, 1, AtomName("Inline")};
-        family == Provider.BOOL -> {1, 1, AtomName("Inline")};
-        family == Provider.INTEGER or family == Provider.FLOAT -> {8, 8, AtomName("Inline")};
-        family == Provider.ATOM or atom_value(frame.context, item) -> {4, 4, AtomName("Inline")};
-        opaque_resource(frame, item) -> {0, 1, AtomName("Opaque")};
-        _ -> {8, 8, AtomName("Managed")}
-    };
-    let node = frame.source.doc.tree.nodes[id];
-    let {first, width} = layout_field(frame, build, node, scalar(Provider.INTEGER), IntValue(size));
-    let {second, boundary} = layout_field(frame, first, node, scalar(Provider.INTEGER), IntValue(alignment));
-    let {last, category} = layout_field(frame, second, node, scalar(Provider.ATOM), symbol(storage));
-    Ok(emit(frame, last, id, Op.RECORD, kind, [width, boundary, category], None, None, [], [], [0, 1, 2], None)).
 
 /**
  * Resolve a static process tag in the declaring module. A valid entry
@@ -163,19 +121,36 @@ process_entry(frame: Frame, build: Build, id: Int, kind: Shape, subject: ValueTy
     Ok(emit(frame, build, id, Op.INTRINSIC, kind, [], None, Some(child), [], [], layout, Some(binding))).
 
 primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, args: List[Int],
-    origin: Option[Target] = None): Result[Build, Failure] ->
+    origin: Option[Target] = None, destination: Option[Int] = None): Result[Build, Failure] ->
+    let optional = Primitive.option_result(op);
     let tags = if {
-        op.launch_lookup() -> variants(frame.context, kind, Some(Provider.STRING));
-        op.option_result() -> variants(frame.context, kind, None);
+        Primitive.launch_lookup(op) -> variants(frame.context, kind, Some(Provider.STRING));
+        optional -> variants(frame.context, kind, None);
         op == Primitive.MAP_TAKE and kind.parts.length() == 2 -> variants(frame.context, kind.parts[0], None);
         _ -> None
     };
+    let writes = Primitive.writes(op);
     let slot = case args {
-        [first | _] -> frame.package.calls[frame.module_id].references.get(first);
-        [] -> None
+        [first | _] where writes and destination != None -> destination;
+        // A lexical name can lower to a projection of an opaque root.
+        // Only a direct local can receive the replacement without repacking.
+        [first | _] where writes -> case build.code.get(first) {
+            Some(item) where item.op == Op.LOCAL -> frame.package.calls[frame.module_id].references.get(first);
+            _ -> None
+        };
+        _ -> None
     };
+    when { false <- writes and slot == None } else {
+        _ ->
+            when {
+                [receiver | rest] <- args;
+                Some(path) <- write_path(frame, build, receiver, [])
+            } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING)) };
+            temporary_update(frame, Op.INTRINSIC, build, id, origin, receiver, rest, kind, args, Some(path), Some(op))
+    };
+    let fallible = Primitive.result_tags(op);
     let result = if {
-        op.result_tags() -> when {
+        fallible -> when {
             Some(value) <- kind.applied;
             Some({ok, err}) <- result_owners(frame.context, value)
         } else {
@@ -184,21 +159,22 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
         Some(ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration}));
         _ -> None
     };
-    let json = if { op.json_read() -> JsonResults.projection(frame.context, kind, op); _ -> None };
-    let file = if { op.file_result() -> bind_result(frame.context, kind, op); _ -> None };
+    let projection = Primitive.json_read(op);
+    let filesystem = Primitive.file_result(op);
+    let json = if { projection -> JsonResults.projection(frame.context, kind, op); _ -> None };
+    let file = if { filesystem -> bind_result(frame.context, kind, op, build.last_file); _ -> None };
     if {
-        op.host_text() and kind.primitive != Provider.STRING ->
+        Primitive.host_text(op) and kind.primitive != Provider.STRING ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op == Primitive.SUPPORTS_ISOLATION and kind.primitive != Provider.BOOL -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op == Primitive.REMAINING_FUEL and kind.primitive != Provider.INTEGER -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op.json_read() and json == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op.result_tags() and result == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op.file_result() and file == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        (op.console() or op.process_command()) and (not is_unit(frame.package, kind) or unit_name(frame.context, kind) == None) ->
+        (op == Primitive.SUPPORTS_ISOLATION or Primitive.delivery_status(op)) and kind.primitive != Provider.BOOL -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        (op == Primitive.REMAINING_FUEL or op == Primitive.REFERENCE_OPEN) and kind.primitive != Provider.INTEGER -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        (projection and json == None) or (fallible and result == None) or (filesystem and file == None) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        (op.option_result() or op == Primitive.MAP_TAKE) and tags == None ->
+        (Primitive.console(op) or Primitive.process_command(op)) and (not is_unit(frame.package, kind) or unit_name(frame.context, kind) == None) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        op.writes() and (slot == None or unit_name(frame.context, kind) == None) ->
+        (optional or op == Primitive.MAP_TAKE) and tags == None ->
+            Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        writes and (slot == None or unit_name(frame.context, kind) == None) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING));
         _ ->
             let base = Binding(op, tags, slot, file, result);
@@ -209,28 +185,27 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
                         Some(declaration) -> JsonFields.prepare(frame, build, id, kind, args, declaration.module_id);
                         None -> None
                     };
+                // Keep the image operand order. The private monitor poll
+                // takes two local handles and a cursor. Never move a call
+                // or an expression with effects across the receiver.
+                op == Primitive.MESSAGE_POLL -> when {
+                    [watch, actor, cursor] <- args;
+                    Some(first) <- build.code.get(watch);
+                    Some(second) <- build.code.get(actor);
+                    true <- first.op == Op.LOCAL and second.op == Op.LOCAL
+                } else { _ -> None };
+                Some({build, [actor, watch, cursor]});
+                filesystem -> Some({build {last_file: file}, args});
                 _ -> Some({build, args})
             };
             when { Some({next, inputs}) <- prepared } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
             case origin {
-                Some(target) where op.json_body() -> when {
+                Some(target) where Primitive.json_body(op) -> when {
                     Some(helper) <- JsonResults.body(frame.context, target, inputs.length(), op, json)
                 } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_CALL)) };
                 Ok(emit(frame, next, id, Op.INTRINSIC, kind, inputs, None, Some(helper), [], [], [], Some(binding)));
                 _ -> Ok(emit(frame, next, id, Op.INTRINSIC, kind, inputs, None, origin, [], [], [], Some(binding)))
             }
-    }.
-
-// A symbolic width has the same zero lower bound as a literal one.
-// Leave dynamic indices and arithmetic failures to execution.
-outside_array(frame: Frame, item: ValueType, index: Int): Bool ->
-    when {
-        Some(FixedArray(size, _)) <- item.fixed;
-        Some(position) <- TupleIndex.array_position(frame.source.doc, index)
-    } else { _ -> false };
-    position < 0 or case size {
-        KnownWidth(length) -> position >= length;
-        _ -> false
     }.
 
 pub index_value(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
@@ -260,7 +235,7 @@ pub index_value(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     };
     let kind = shape(frame.context, part);
     if {
-        outside_array(frame, list, index) -> Err(frame.source.failure(index, DiagnosticCode.LOWER_TYPE));
+        TupleIndex.outside_array(frame.source.doc, list, index) -> Err(frame.source.failure(index, DiagnosticCode.LOWER_TYPE));
         not kind.known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         _ -> primitive_call(frame, build, id, kind, Primitive.LIST_INDEX, args)
     }.
@@ -281,13 +256,15 @@ method_call(frame: Frame, build: Build, id: Int, target: Target, args: List[Int]
         None ->
             let op = if { frame.checked.contains(id) -> Op.CHECK_CALL; _ -> Op.CALL };
             Ok(put(frame, build, id, op, kind, args, None, Some(target)));
-        Some(_) -> write_call(frame, build, id, Some(target), args, kind, args)
+        Some(slot) ->
+            let local = frame.package.sources[target.module_id].doc.tree.nodes[slot].anchor.tag == Tag.IMPL;
+            write_call(frame, build, id, Some(target), args, kind, args, local)
     }.
 
 /**
- * A fresh result can flow into a value-returning builder. A projection or
- * the result of a local update would lose its writeback destination here.
- * A command needs a destination even when its public result is Unit.
+ * A fresh result can flow into a value-returning builder. A projection
+ * still needs its destination. Only writing methods with a distinct
+ * expression result can continue a chain after updating a local.
  */
 fresh_receiver(op: Op): Bool ->
     op == Op.CALL or op == Op.LOCAL_CALL or op == Op.INVOKE or op == Op.CONSTRUCT or op == Op.RECORD
@@ -298,8 +275,9 @@ fresh_receiver(op: Op): Bool ->
  * Evaluate it once, before the arguments, and direct normal writeback
  * to a private local. A discarded command still needs a named owner.
  */
-temporary_command(frame: Frame, build: Build, id: Int, address: Option[Target], receiver: Int,
-    arguments: List[Int], kind: Shape, inputs: List[Int]): Result[Build, Failure] ->
+temporary_update(frame: Frame, op: Op, build: Build, id: Int, address: Option[Target], receiver: Int,
+    arguments: List[Int], kind: Shape, inputs: List[Int], projection: Option[{Int, List[Int]}] = None,
+    primitive: Option[Primitive] = None): Result[Build, Failure] ->
     let node = frame.source.doc.tree.nodes[id];
     let owner = output(build, receiver);
     let slot = synthetic(frame, build);
@@ -310,33 +288,81 @@ temporary_command(frame: Frame, build: Build, id: Int, address: Option[Target], 
     let ready = record_slot(saved, local, read, owner, saved.lambdas, saved.dependencies);
     let args = [local | arguments];
     let operands = if { address == None -> [inputs[0] | args]; _ -> args };
-    let called = put(frame, ready, id, Op.COMMAND, kind, operands, None, address);
+    when { Ok(called) <- case primitive {
+        Some(action) -> primitive_call(frame, ready, id, kind, action, args, address, Some(slot));
+        None -> Ok(put(frame, ready, id, op, kind, operands, None, address))
+    } } else { Err(issue) };
     when { Some(command) <- called.code.get(id) } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING)) };
     let entry = synthetic(frame, called);
     let next = record_slot(called, entry, command, kind, called.lambdas, called.dependencies);
-    Ok(put(frame, next, id, Op.SEQUENCE, kind, [slot, entry], None, None)).
+    when { Some({root, path}) <- projection } else {
+        _ -> Ok(put(frame, next, id, Op.SEQUENCE, kind, [slot, entry], None, None))
+    };
+    // Only successful calls reach the field write. Read the updated temporary
+    // and patch the current root so argument effects on other fields survive.
+    when { Some(unit_shape) <- if {
+        is_unit(frame.package, kind) -> Some(kind);
+        _ -> case unit_type(frame.context) { Some(unit) -> Some(shape(frame.context, unit)); None -> None }
+    } } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let commit = instruction(frame, node, Op.FIELD_WRITE, unit_shape, [root, local], None, None, [], [], path, None);
+    let write = synthetic(frame, next);
+    let applied = record_slot(next, write, commit, unit_shape, next.lambdas, next.dependencies);
+    when { false <- is_unit(frame.package, kind) } else {
+        _ -> Ok(put(frame, applied, id, Op.SEQUENCE, kind, [slot, entry, write], None, None))
+    };
+    let answer = synthetic(frame, applied);
+    let capture = instruction(frame, node, Op.STORE, kind, [entry], None, None, [], [], [], None);
+    let held = record_slot(applied, answer, capture, kind, applied.lambdas, applied.dependencies);
+    let value = synthetic(frame, held);
+    let load = instruction(frame, node, Op.LOCAL, kind, [answer], None, None, [], [], [], None);
+    let done = record_slot(held, value, load, kind, held.lambdas, held.dependencies);
+    Ok(put(frame, done, id, Op.SEQUENCE, kind, [slot, answer, write, value], None, None)).
 
-write_call(frame: Frame, build: Build, id: Int, address: Option[Target], args: List[Int], kind: Shape, inputs: List[Int]): Result[Build, Failure] ->
+write_call(frame: Frame, build: Build, id: Int, address: Option[Target], args: List[Int], kind: Shape, inputs: List[Int], local: Bool = false): Result[Build, Failure] ->
     when {
         [receiver | rest] <- args;
         Some(value) <- build.code.get(receiver);
         command <- is_unit(frame.package, kind);
-        true <- value.op == Op.LOCAL or fresh_receiver(value.op)
+        true <- value.op == Op.LOCAL or value.op == Op.FIELD_READ or value.op == Op.PROJECT
+            or fresh_receiver(value.op) or build.method_results.contains(receiver)
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING))
     };
     let owner = output(build, receiver);
     if {
+        value.op == Op.FIELD_READ or value.op == Op.PROJECT ->
+            // A command returning its replacement can also update hidden
+            // storage. The projection must still lead to a writable root.
+            when {
+                true <- local or (command and storage_projection(receiver, value));
+                Some(path) <- write_path(frame, build, receiver, [])
+            } else {
+                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING))
+            };
+            let op = if { command -> Op.COMMAND; _ -> Op.UPDATE };
+            when { Ok(changed) <- temporary_update(frame, op, build, id, address, receiver, rest, kind, inputs, Some(path)) }
+            else { Err(issue) };
+            let results = changed.method_results;
+            let _recorded = if { not command -> results.add(id); _ -> Unit };
+            Ok(changed {method_results: results});
         command and value.op != Op.LOCAL -> if {
             // An indexed assignment must write back to the caller's binding,
             // even when the enclosing function expects Unit.
             frame.source.doc.tree.nodes[id].anchor.tag == Tag.ASSIGN ->
                 Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING));
             is_unit(frame.package, frame.expectations.required(id)) ->
-                temporary_command(frame, build, id, address, receiver, rest, kind, inputs);
+                temporary_update(frame, Op.COMMAND, build, id, address, receiver, rest, kind, inputs);
             _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING))
         };
         command -> Ok(put(frame, build, id, Op.COMMAND, kind, inputs, None, address));
+        local ->
+            when { Ok(updated) <- if {
+                value.op == Op.LOCAL -> Ok(put(frame, build, id, Op.UPDATE, kind, inputs, None, address));
+                _ -> temporary_update(frame, Op.UPDATE, build, id, address, receiver, rest, kind, inputs)
+            } } else { Err(issue) };
+            let results = updated.method_results;
+            let _result = results.add(id);
+            Ok(updated {method_results: results});
         not accepts(frame.context, owner, kind) or not accepts(frame.context, kind, owner) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         value.op == Op.LOCAL -> Ok(put(frame, build, id, Op.UPDATE, kind, inputs, None, address));
@@ -367,7 +393,7 @@ bound_parameters(frame: Frame, origin: Int, ids: List[Int], bindings: Map[Int, V
             let valid = if {
                 doc.tree.nodes[id].anchor.tag == Tag.CONST -> when {
                     true <- width_binder(doc, id);
-                    Some(WidthArgument(size)) <- item.fixed
+                    Some(WidthArgument(size)) <- item.fixed()
                 } else { _ -> false };
                 resolved_width(frame.context, size);
                 _ -> when {
@@ -377,20 +403,15 @@ bound_parameters(frame: Frame, origin: Int, ids: List[Int], bindings: Map[Int, V
                 } else { _ -> false };
                 let arity = constructor_slots(doc, bounds, []).length();
                 if {
+                    // An inferred clause may discard the inactive arm of a union.
+                    // Only its own unused_slots marker proves this binder is erased.
+                    item.absent() -> key < 0 and bounds.is_empty() and item.module_id == origin and item.node == id;
                     arity == 0 -> complete(frame.context, shape(frame.context, item), 0);
                     _ -> constructor_arity(frame.context, item, arity)
                 }
             };
             valid and bound_parameters(frame, origin, more, bindings)
     }.
-
-executable_signature(frame: Frame, target: Target, explicit: Option[ExplicitArguments], bindings: Map[Int, ValueType]): Bool ->
-    let ids = target.signature.generics;
-    let valid = case explicit {
-        None -> true;
-        Some(args) -> args.parameters.length() == args.binders(ids).length()
-    };
-    valid and bound_parameters(frame, target.module_id, ids, bindings).
 
 /**
  * A bound call in a closure needs its method slot as well as its receiver.
@@ -404,7 +425,9 @@ hidden_slots(methods: List[Witness], seen: Set[Int], slots: List[Int]): {Set[Int
                 seen.add(id);
                 slots.push(id);
                 hidden_slots(more, seen, slots));
-            _ -> hidden_slots(more, seen, slots)
+            _ ->
+                let {known, saved} = capture_readers(item.readers, seen, slots);
+                hidden_slots(more, known, saved)
         }
     }.
 
@@ -424,21 +447,9 @@ capture_readers(items: List[FieldWitness], seen: Set[Int], slots: List[Int]): {S
 
 pub capture_bounds(frame: Frame, call: Call, seen: Set[Int], slots: List[Int]): {Set[Int], List[Int]} ->
     let {bound, captures} = PayloadType.capture(frame, call, seen, slots);
-    let {known, saved} = capture_readers(call.readers, bound, captures);
-    hidden_slots(call.witnesses, known, saved).
-
-/**
- * A named callback accepts every input promised by the expected signature.
- * The callee's return type must in turn satisfy the caller's requirement.
- */
-compatible_parameters(frame: Frame, origin: Int, bindings: Map[Int, ValueType], formals: List[Int], inputs: List[Shape]): Bool ->
-    case {formals, inputs} {
-        {[], []} -> true;
-        {[p | more], [kind | rest]} ->
-            let accepted = parameter(frame.context, origin, p, bindings);
-            accepts(frame.context, accepted, kind) and compatible_parameters(frame, origin, bindings, more, rest);
-        _ -> false
-    }.
+    let {read, layout} = LayoutArguments.capture(frame, call, bound, captures);
+    let {known, saved} = capture_readers(call.readers(), read, layout);
+    hidden_slots(call.witnesses(), known, saved).
 
 /**
  * A bodyless method has no function address. Named callbacks and trait
@@ -446,7 +457,7 @@ compatible_parameters(frame: Frame, origin: Int, bindings: Map[Int, ValueType], 
  */
 callback_primitive(frame: Frame, target: Target): Option[Primitive] ->
     case identify(frame.package.sources, frame.package.calls, frame.package.platform_start, target) {
-        Some(op) where op.measures_value() or op == Primitive.FLOAT_TEXT
+        Some(op) where Primitive.measures_value(op) or op == Primitive.FLOAT_TEXT
             or op == Primitive.JSON_STRING or op == Primitive.JSON_INT or op == Primitive.JSON_BOOL
             or op == Primitive.JSON_NULL or op == Primitive.JSON_OBJECT or op == Primitive.JSON_ARRAY -> Some(op);
         _ -> None
@@ -456,10 +467,10 @@ primitive_closure(frame: Frame, build: Build, node: Node, slot: Int, signature: 
     inputs: List[Shape], op: Primitive, target: Target): Option[Build] ->
     // A native JSON callback needs the same checked Terlan body as a direct call.
     let helper = if {
-        op.json_body() -> JsonResults.body(frame.context, target, inputs.length(), op, None);
+        Primitive.json_body(op) -> JsonResults.body(frame.context, target, inputs.length(), op, None);
         _ -> None
     };
-    when { false <- op.json_body() and helper == None } else { _ -> None };
+    when { false <- Primitive.json_body(op) and helper == None } else { _ -> None };
     let {start, params} = adapter_parameters(frame, build, node, inputs, []);
     let entry = synthetic(frame, start);
     let binding = Binding(op, None, None, None, None);
@@ -472,15 +483,156 @@ primitive_closure(frame: Frame, build: Build, node: Node, slot: Int, signature: 
     let closure = instruction(frame, node, Op.CLOSURE, signature, [entry | params], None, Some({frame.module_id, slot}), [], [], [], None);
     Some(record_slot(next, slot, closure, signature, [slot | next.lambdas], next.dependencies)).
 
-pub named_callback(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+/** Project each explicit group once, preserving tuple-valued leaves. */
+constructor_inputs(frame: Frame, build: Build, node: Node, pending: List[Int], inputs: List[Int], fuel: Int): Option[{Build, List[Int]}] ->
+    case pending {
+        [] -> Some({build, inputs});
+        _ where fuel <= 0 -> None;
+        [slot | more] -> when {
+            Some(item) <- output(build, slot).applied;
+            Some({left, right}) <- argument_pair(frame.context, item)
+        } else {
+            _ -> (inputs.push(slot); constructor_inputs(frame, build, node, more, inputs, fuel - 1))
+        };
+        let a = synthetic(frame, build);
+        let first = shape(frame.context, left);
+        let read = instruction(frame, node, Op.PROJECT, first, [slot, 0], None, None, [], [], [], None);
+        let next = record_slot(build, a, read, first, build.lambdas, build.dependencies);
+        let b = synthetic(frame, next);
+        let second = shape(frame.context, right);
+        let rest = instruction(frame, node, Op.PROJECT, second, [slot, 1], None, None, [], [], [], None);
+        let ready = record_slot(next, b, rest, second, next.lambdas, next.dependencies);
+        constructor_inputs(frame, ready, node, [a, b | more], inputs, fuel - 1)
+    }.
+
+project_named(frame: Frame, build: Build, node: Node, slots: List[Int], order: List[Int],
+    types: List[ValueType], result: List[Int]): {Build, List[Int]} ->
+    case {order, types} {
+        {[index | rest], [value | more]} ->
+            let slot = synthetic(frame, build);
+            let kind = shape(frame.context, value);
+            let read = instruction(frame, node, Op.PROJECT, kind, [slots[index], 0], None, None, [], [], [], None);
+            let next = record_slot(build, slot, read, kind, build.lambdas, build.dependencies);
+            let _slot = result.push(slot);
+            project_named(frame, next, node, slots, rest, more, result);
+        _ -> {build, result}
+    }.
+
+grouped_callback(frame: Frame, build: Build, id: Int, target: Target, bindings: Map[Int, ValueType],
+    kind: Shape, result: Shape, inputs: List[Shape]): Result[Build, Failure] ->
+    let node = frame.source.doc.tree.nodes[id];
+    let {start, params} = adapter_parameters(frame, build, node, inputs, []);
+    when {
+        Some({projected, slots}) <- constructor_inputs(frame, start, node, params, [], target.signature.parameters.length() * 2);
+        applied <- [item | slot <- slots, Some(item) <- [output(projected, slot).applied]];
+        Some({types, order}) <- ordered_inputs(frame.context, target, applied)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let {ready, flat} = case order {
+        [] -> {projected, slots};
+        _ -> project_named(frame, projected, node, slots, order, types, [])
+    };
+    when {
+        None <- incompatible_parameter(frame.context, target.module_id, bindings, target.signature.parameters, [output(ready, slot) | slot <- flat], 1)
+    } else {
+        Some(position) ->
+            let issue = frame.source.doc.issue(id, DiagnosticCode.LOWER_TYPE);
+            Err(frame.source.diagnostic(issue {constructor_argument: Some(position)}))
+    };
+    let entry = synthetic(frame, ready);
+    let invoke = instruction(frame, node, Op.CALL, result, flat, None, Some({target.module_id, target.function}), [], [], [], None);
+    let next = record_slot(ready, entry, invoke, result, ready.lambdas, [target | ready.dependencies]);
+    Ok(emit(frame, next, id, Op.CLOSURE, kind, [entry | params], None, None, [], [], [], None)).
+
+/** Evaluate the subject once, before the callback escapes. Only the
+ * explicit method parameters belong to the callable signature. */
+receiver_closure(frame: Frame, build: Build, id: Int, target: Target, kind: Shape, result: Shape, inputs: List[Shape]): Result[Build, Failure] ->
+    when {
+        Some(value) <- frame.expectations.table.values.get(id);
+        true <- accepts(frame.context, kind, shape(frame.context, value));
+        true <- bound_parameters(frame, target.module_id, target.signature.generics, value.bindings);
+        Some(subject) <- target.signature.receiver;
+        None <- arguments(frame, build, target.module_id, value.bindings, false, [subject], [id - 1], id);
+        None <- incompatible_parameter(frame.context, target.module_id, value.bindings, target.signature.parameters, inputs, 1);
+        true <- frame.package.mailboxes.operations(target).is_empty() and frame.package.mailboxes.requests(target).is_empty();
+        None <- identify(frame.package.sources, frame.package.calls, frame.package.platform_start, target)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let node = frame.source.doc.tree.nodes[id];
+    let receiver = output(build, id - 1);
+    let saved = synthetic(frame, build);
+    let store = instruction(frame, node, Op.STORE, receiver, [id - 1], None, None, [], [], [], None);
+    let ready = record_slot(build, saved, store, receiver, build.lambdas, build.dependencies);
+    let read = synthetic(frame, ready);
+    let local = instruction(frame, node, Op.LOCAL, receiver, [saved], None, None, [], [], [], None);
+    let bound = record_slot(ready, read, local, receiver, ready.lambdas, ready.dependencies);
+    let {start, params} = adapter_parameters(frame, bound, node, inputs, []);
+    let entry = synthetic(frame, start);
+    let address = Some({target.module_id, target.function});
+    let invoke = instruction(frame, node, Op.CALL, result, [read | params], None, address, [], [], [], None);
+    let next = record_slot(start, entry, invoke, result, start.lambdas, [target | start.dependencies]);
+    // Closure addresses are module-wide. Temporary slots are only unique
+    // within a single body, so use the selector's own adapter address.
+    let slot = frame.source.doc.tree.nodes.length() + id;
+    let closure = instruction(frame, node, Op.CLOSURE, kind, [entry | params], None, Some({frame.module_id, slot}), [], [], [saved], None);
+    let done = record_slot(next, slot, closure, kind, [slot | next.lambdas], next.dependencies);
+    Ok(put(frame, done, id, Op.SEQUENCE, kind, [saved, slot], None, None)).
+
+/** A tagged constructor has a signature but no executable body. Reuse
+ * the direct construction contract, including generic union bindings.
+ * Emit the concrete tag even when the callback returns a wider union. */
+variant_callback(frame: Frame, build: Build, id: Int, target: Target, kind: Shape, result: Shape,
+    inputs: List[Shape]): Result[Build, Failure] ->
+    when {
+        Some(outer) <- result.applied;
+        nodes <- frame.package.sources[target.module_id].doc.tree.nodes;
+        owner <- Owner(target.function, target.module_id, nodes[nodes[target.function].first].anchor.symbol);
+        Some(member) <- variant(frame.context, outer, owner);
+        Some(fields) <- payload(frame.context, result, owner);
+        concrete <- shape(frame.context, member);
+        true <- complete(frame.context, concrete, 0)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let node = frame.source.doc.tree.nodes[id];
+    let {ready, params} = adapter_parameters(frame, build, node, inputs, []);
+    when { true <- payload_matches(frame, ready, params, fields) }
+    else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    let entry = synthetic(frame, ready);
+    let construct = instruction(frame, node, Op.CONSTRUCT, concrete, params, None, concrete.address(), [], [], [], None);
+    let next = record_slot(ready, entry, construct, concrete, ready.lambdas, ready.dependencies);
+    Ok(emit(frame, next, id, Op.CLOSURE, kind, [entry | params], None, None, [], [], [], None)).
+
+pub named_callback(outer: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    let frame = case {outer.expectations.named.get(id), outer.expectations.table.values.get(id)} {
+        {Some(target), Some(value)} where target.signature.receiver != None and not target.signature.generics.is_empty() ->
+            // The adapter forwards method variables unchanged. Each call supplies its own concrete types.
+            outer {context: outer.context.with_variables(value.bindings)};
+        _ -> outer
+    };
     let expected = frame.expectations.required(id);
     let kind = case frame.expectations.table.values.get(id) {
         Some(value) where not expected.known() -> shape(frame.context, value);
         _ -> expected
     };
+    let site = frame.expectations.table.sites.get(id);
     when {
         [output | inputs] <- kind.callback;
-        true <- complete(frame.context, kind, 0);
+        true <- complete(frame.context, kind, 0)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    case {frame.expectations.named.get(id), site} {
+        {Some(target), _} where frame.package.sources[target.module_id].doc.tree.nodes[target.function].kind == Kind.ALIAS ->
+            variant_callback(frame, build, id, target, kind, output, inputs);
+        {Some(target), _} where target.signature.receiver != None -> receiver_closure(frame, build, id, target, kind, output, inputs);
+        {_, Some(call)} where call.decision.kind == Resolution.RECORD ->
+            when {
+                Some(instance) <- call.instance;
+                Some(item) <- instance.result
+            } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+            let {start, params} = adapter_parameters(frame, build, frame.source.doc.tree.nodes[id], inputs, []);
+            layout_closure(frame, start, id, kind, params, item, call.defaults());
+        _ -> direct_callback(frame, build, id, kind, output, inputs, site)
+    }.
+
+direct_callback(frame: Frame, build: Build, id: Int, kind: Shape, output: Shape, inputs: List[Shape],
+    site: Option[Call]): Result[Build, Failure] ->
+    when {
         Some(target) <- frame.expectations.named.get(id);
         declaration <- frame.package.sources[target.module_id].doc.tree.nodes[target.function].kind;
         true <- declaration == Kind.FUNCTION or declaration == Kind.CONSTRUCTOR_CLAUSE;
@@ -493,7 +645,6 @@ pub named_callback(frame: Frame, build: Build, id: Int): Result[Build, Failure] 
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
     };
-    let site = frame.expectations.table.sites.get(id);
     when {
         Some(bindings) <- case site {
             Some(call) -> case call.instance {
@@ -504,13 +655,22 @@ pub named_callback(frame: Frame, build: Build, id: Int): Result[Build, Failure] 
                 Some(Map[Int, ValueType]());
             _ -> None
         };
-        true <- executable_signature(frame, target, None, bindings)
+        true <- bound_parameters(frame, target.module_id, target.signature.generics, bindings)
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
     };
     when {
-        true <- accepts(frame.context, output, shape(frame.context, substitute(frame.context, target.module_id, result, bindings)));
-        true <- compatible_parameters(frame, target.module_id, bindings, target.signature.parameters, inputs)
+        true <- accepts(frame.context, output, shape(frame.context, substitute(frame.context, target.module_id, result, bindings)))
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    when { false <- declaration == Kind.CONSTRUCTOR_CLAUSE and inputs.length() < target.signature.parameters.length() } else {
+        _ -> when {
+            true <- target.signature.constraints.is_empty();
+            true <- frame.package.mailboxes.operations(target).is_empty() and frame.package.mailboxes.requests(target).is_empty()
+        } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC)) };
+        grouped_callback(frame, build, id, target, bindings, kind, output, inputs)
+    };
+    when {
+        None <- incompatible_parameter(frame.context, target.module_id, bindings, target.signature.parameters, inputs, 1)
     } else {
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
     };
@@ -520,8 +680,8 @@ pub named_callback(frame: Frame, build: Build, id: Int): Result[Build, Failure] 
             None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_CALL))
         };
         _ -> case site {
-            Some(call) where not call.witnesses.is_empty() or not call.readers.is_empty()
-                or not frame.package.mailboxes.operations(target).is_empty() ->
+            Some(call) where call.has_evidence()
+                or not frame.package.mailboxes.operations(target).is_empty() or not frame.package.mailboxes.requests(target).is_empty() ->
                 supply(frame, build, id, target, [], kind, call);
             _ -> Ok(put(frame, build, id, Op.CLOSURE, kind, [], None, Some(target)))
         }
@@ -550,7 +710,7 @@ bound_closure(frame: Frame, build: Build, id: Int, target: Target, kind: Shape, 
 callback_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Failure] ->
     let actual = output(build, call.callee);
     when {
-        None <- call.explicit;
+        None <- call.explicit();
         [result | params] <- actual.callback;
         true <- complete(frame.context, actual, 0) and payload_matches(frame, build, call.arguments, params)
     } else {
@@ -649,26 +809,38 @@ adapter_inputs(required: List[Obligation], bound: Int, slots: Map[{Int, {Int, In
         adapter_inputs(more, bound, slots, inputs)
     }.
 
+/** Keep caller-supplied evidence in the same order on methods and their
+ * adapters. The adapter supplies the enclosing trait's own methods last. */
+pub call_parameters(package: Package, context: Context, target: Target, explicit: List[Int]): List[Int] ->
+    let readers = PayloadType.parameters(package.mailboxes.operations(target), explicit);
+    let params = LayoutArguments.parameters(package.mailboxes.requests(target), readers);
+    case package.scopes[target.module_id].bounds.get(target.function) {
+        None -> params;
+        Some(bounds) -> Bounds.slots(context, target.module_id, bounds, params)
+    }.
+
 adapter(frame: Frame, build: Build, node: Node, slot: Int, witness: Witness, signature: Shape,
     slots: Map[{Int, {Int, Int}}, Int]): Option[Build] ->
     let target = witness.method;
     when {
         [result | parts] <- signature.callback;
         Some({_, required}) <- Bounds.default_methods(frame.context, target);
-        hidden <- case frame.context.scopes[target.module_id].bounds.get(target.function) {
-            None -> [];
-            Some(bounds) -> [scalar(Provider.ORDINARY) | _ <- Bounds.slots(frame.context, target.module_id, bounds, [])]
-        };
+        hidden <- [scalar(Provider.ORDINARY) | _ <- call_parameters(frame.package, frame.context, target, [])];
         {start, params} <- adapter_parameters(frame, build, node, parts.concat(hidden), []);
         Some(inputs) <- adapter_inputs(required, witness.bound, slots, params)
     } else {
         _ -> None
     };
+    adapter_closure(frame, start, node, slot, target, signature, result, params, inputs).
+
+adapter_closure(frame: Frame, start: Build, node: Node, slot: Int, target: Target, signature: Shape,
+    result: Shape, params: List[Int], inputs: List[Int], fields: List[FieldWitness] = []): Option[Build] ->
     let entry = synthetic(frame, start);
     let address = Some({target.module_id, target.function});
     let call = instruction(frame, node, Op.CALL, result, inputs, None, address, [], [], [], None);
     let next = record_slot(start, entry, call, result, start.lambdas, [target | start.dependencies]);
-    let closure = instruction(frame, node, Op.CLOSURE, signature, [entry | params], None, Some({frame.module_id, slot}), [], [], [], None);
+    let {_, captures} = capture_readers(fields, Set[Int](), []);
+    let closure = instruction(frame, node, Op.CLOSURE, signature, [entry | params], None, Some({frame.module_id, slot}), [], [], captures, None);
     Some(record_slot(next, slot, closure, signature, [slot | next.lambdas], next.dependencies)).
 
 /**
@@ -681,7 +853,7 @@ witness_slots(size: Int, slot: Int, items: List[Witness], slots: Map[{Int, {Int,
         [item | more] ->
             let key = {item.bound, item.declaration};
             let _added = slots.put(key, slot);
-            witness_slots(size, slot + size, more, slots)
+            witness_slots(size, slot + size * (1 + item.readers.length()), more, slots)
     }.
 
 /**
@@ -707,6 +879,16 @@ reader(frame: Frame, build: Build, node: Node, slot: Int, field: FieldWitness): 
             record_slot(next, slot, closure, signature, [slot | next.lambdas], next.dependencies)
     }.
 
+/** Lower a type-qualified field using the same projection as a structural bound. */
+pub field_reader(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    let table = frame.expectations.table;
+    when {
+        Some(position) <- table.projections.get(id);
+        Some(item) <- table.values.get(id);
+        [result, subject] <- item.signature()
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    Ok(reader(frame, build, frame.source.doc.tree.nodes[id], id, FieldWitness(subject, result, position))).
+
 readers(frame: Frame, build: Build, node: Node, slot: Int, fields: List[FieldWitness], args: List[Int]): {Build, List[Int], Int} ->
     case fields {
         [] -> {build, args, slot};
@@ -716,42 +898,65 @@ readers(frame: Frame, build: Build, node: Node, slot: Int, fields: List[FieldWit
             readers(frame, next, node, slot + frame.source.doc.tree.nodes.length(), more, args)
     }.
 
+/** Bind the field projections once at selection. The trait's public
+ * callback still receives only its declared receiver and arguments. */
+constrained_adapter(frame: Frame, build: Build, node: Node, slot: Int, witness: Witness, signature: Shape): Option[Build] ->
+    when { [result | parts] <- signature.callback } else { _ -> None };
+    let {start, params} = adapter_parameters(frame, build, node, parts, []);
+    let offset = slot + frame.source.doc.tree.nodes.length();
+    let {ready, inputs, _} = readers(frame, start, node, offset, witness.readers, params);
+    adapter_closure(frame, ready, node, slot, witness.method, signature, result, params, inputs, witness.readers).
+
 supply(frame: Frame, build: Build, id: Int, target: Target, args: List[Int], kind: Shape, call: Call): Result[Build, Failure] ->
-    let fields = call.readers;
-    let remaining = call.witnesses;
+    let fields = call.readers();
+    let remaining = call.witnesses();
     let operations = frame.package.mailboxes.operations(target);
+    let requests = frame.package.mailboxes.requests(target);
     if {
-        remaining.is_empty() and fields.is_empty() and operations.is_empty() -> method_call(frame, build, id, target, args, kind);
+        remaining.is_empty() and fields.is_empty() and operations.is_empty() and requests.is_empty() -> method_call(frame, build, id, target, args, kind);
         _ ->
             let nodes = frame.source.doc.tree.nodes;
             let size = nodes.length();
             when {
-                Some({carrying, supplied, offset}) <- PayloadType.supply(frame, build, id, target, call, operations, JsonFields.available(build, id + size, size), args)
+                Some({loaded, params, offset}) <- PayloadType.supply(frame, build, id, target, call, operations, available(build, id + size, size), args);
+                Ok({carrying, supplied}) <- LayoutArguments.supply(frame, loaded, id, call, requests, params)
             } else {
+                Err(problem) -> Err(problem);
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
             };
-            let {start, inputs, slot} = readers(frame, carrying, nodes[id], offset, fields, supplied);
-            let slots = witness_slots(size, slot, remaining, Map[{Int, {Int, Int}}, Int]());
-            supply_next(frame, start, id, target, inputs, kind, remaining, slots, call.decision.kind == Resolution.TRAIT)
+            when { Ok({next, arguments}) <- evidence_arguments(frame, carrying, id, offset, supplied, fields, remaining) }
+            else { Err(issue) };
+            if {
+                call.decision.kind == Resolution.TRAIT -> case {mutable_receiver(frame.package, target), arguments} {
+                    {Some(_), [_ | actual]} -> write_call(frame, next, id, None, actual, kind, arguments);
+                    _ -> Ok(put(frame, next, id, Op.INVOKE, kind, arguments, None, None))
+                };
+                nodes[id].kind == Kind.REF or nodes[id].kind == Kind.SELECT ->
+                    bound_closure(frame, next, id, target, kind, arguments);
+                _ -> method_call(frame, next, id, target, arguments, kind)
+            }
     }.
 
-supply_next(frame: Frame, build: Build, id: Int, target: Target, args: List[Int], kind: Shape,
-    remaining: List[Witness], slots: Map[{Int, {Int, Int}}, Int], invoke: Bool): Result[Build, Failure] ->
+/** Method evidence uses the same argument order for calls and omitted fields. */
+pub evidence_arguments(frame: Frame, build: Build, id: Int, offset: Int, args: List[Int], fields: List[FieldWitness],
+    remaining: List[Witness]): Result[{Build, List[Int]}, Failure] ->
+    let nodes = frame.source.doc.tree.nodes;
+    let {start, inputs, slot} = readers(frame, build, nodes[id], offset, fields, args);
+    let slots = witness_slots(nodes.length(), slot, remaining, Map[{Int, {Int, Int}}, Int]());
+    supply_next(frame, start, id, inputs, remaining, slots).
+
+supply_next(frame: Frame, build: Build, id: Int, args: List[Int], remaining: List[Witness],
+    slots: Map[{Int, {Int, Int}}, Int]): Result[{Build, List[Int]}, Failure] ->
     case remaining {
-        [] where invoke -> case {mutable_receiver(frame.package, target), args} {
-            {Some(_), [_ | actual]} -> write_call(frame, build, id, None, actual, kind, args);
-            _ -> Ok(put(frame, build, id, Op.INVOKE, kind, args, None, None))
-        };
-        [] where frame.source.doc.tree.nodes[id].kind == Kind.REF or frame.source.doc.tree.nodes[id].kind == Kind.SELECT -> bound_closure(frame, build, id, target, kind, args);
-        [] -> method_call(frame, build, id, target, args, kind);
+        [] -> Ok({build, args});
         [witness | more] ->
             let method = witness.method;
             when {
-                Some(result) <- method.signature.result;
+                Some({definition, result}) <- witness_result(frame.context, witness);
                 site <- witness_context(frame.context, witness);
-                value <- shape(site, substitute(site, method.module_id, result, witness.bindings));
+                value <- shape(site, substitute(site, definition, result, witness.bindings));
                 signature <- method_type(site, method, witness.bindings, value);
-                true <- complete(site, signature, 0)
+                true <- complete_in(site, signature, 0, frame.context)
             } else {
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
             };
@@ -761,6 +966,8 @@ supply_next(frame: Frame, build: Build, id: Int, target: Target, args: List[Int]
             when {
                 Some(slot) <- slots.get(key);
                 Some(next) <- case witness.forwarded {
+                    None where not witness.readers.is_empty() ->
+                        constrained_adapter(frame, build, node, slot, witness, signature);
                     None where frame.package.sources[method.module_id].defaults.bodies.contains_key(method.function) ->
                         adapter(frame, build, node, slot, witness, signature, slots);
                     Some(source) ->
@@ -779,7 +986,7 @@ supply_next(frame: Frame, build: Build, id: Int, target: Target, args: List[Int]
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
             };
             let _slot = args.push(slot);
-            supply_next(frame, next, id, target, args, kind, more, slots, invoke)
+            supply_next(frame, next, id, args, more, slots)
     }.
 
 pub application(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
@@ -794,12 +1001,52 @@ pub application(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         Resolution.COMPUTED -> callback_call(frame, build, id, call);
         Resolution.TRAIT where call.decision.binding != None -> direct_call(frame, build, id, call);
         Resolution.DIRECT -> direct_call(frame, build, id, call);
-        Resolution.RECORD where call.instance != None -> assemble_record(frame, build, id, call.arguments, call.defaults);
+        Resolution.RECORD where call.instance != None -> assemble_record(frame, build, id, call.arguments, call.defaults());
         Resolution.RECORD -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_CALL))
     }.
 
+/**
+ * Store intermediate results outside the syntax arena. A later level
+ * consumes the slot of each pair without reevaluating the original inputs.
+ */
+grouped_call(frame: Frame, build: Build, id: Int, call: Call, steps: List[Call], slots: Map[Int, Int]): Result[Build, Failure] ->
+    let args = case steps { [step | _] -> step.arguments; [] -> call.arguments };
+    let actual = [case slots.get(arg) { Some(slot) -> slot; None -> arg } | arg <- args];
+    when {
+        [step | more] <- steps
+    } else { _ -> resolved_call(frame, build, id, call {arguments: actual}) };
+    when {
+        Ok(done) <- resolved_call(frame, build, id, step {arguments: actual})
+    } else { Err(issue) };
+    when {
+        Some(operation) <- done.code.get(id)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_CALL)) };
+    let slot = synthetic(frame, done);
+    let moved = record_slot(done, slot, operation, output(done, id), done.lambdas, done.dependencies);
+    let _slot = slots.put(args[0], slot);
+    grouped_call(frame, moved, id, call, more, slots).
+
+/**
+ * Generated default and labelled entries take a receiver first. Extract
+ * it once from the already evaluated callback, before its arguments.
+ */
 direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Failure] ->
+    when { [] <- call.groups() } else { steps -> grouped_call(frame, build, id, call, steps, Map[Int, Int]()) };
+    when {
+        true <- call.receiver == Some(call.callee);
+        Some(value) <- frame.expectations.table.values.get(call.callee);
+        BoundMethod(_, receiver, origin, selector) <- value.representation()
+    } else { _ -> resolved_call(frame, build, id, call) };
+    let slot = synthetic(frame, build);
+    let address = {origin, frame.package.sources[origin].doc.tree.nodes.length() + selector};
+    let subject = shape(frame.context, receiver);
+    let read = instruction(frame, frame.source.doc.tree.nodes[call.callee], Op.BOUND_RECEIVER,
+        subject, [call.callee], None, Some(address), [], [], [], None);
+    let next = record_slot(build, slot, read, subject, build.lambdas, build.dependencies);
+    resolved_call(frame, next, id, call {receiver: Some(slot)}).
+
+resolved_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Failure] ->
     when {
         Some(target) <- call.decision.target;
         Some(original) <- call.instance
@@ -811,7 +1058,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
     };
     let deferred = case call.receiver {
         None -> false;
-        Some(subject) where call.open_receiver ->
+        Some(subject) where call.open_receiver() ->
             call.arguments.is_empty() or not frame.expectations.required(subject).known();
         Some(subject) -> case frame.expectations.table.values.get(subject) {
             Some(prior) where frame.context.sources[prior.module_id].doc.tree.nodes[prior.node].kind == Kind.RETURN_TYPE ->
@@ -828,7 +1075,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
         Some(subject) where deferred ->
             let actual = output(build, subject).applied;
             let bound = receiver_types(frame.context, target.module_id, target.signature, actual, InferenceMode.RECEIVER);
-            instantiate(frame.context, target.module_id, target.signature, Some(bound), call.explicit, call.arguments,
+            instantiate(frame.context, target.module_id, target.signature, Some(bound), call.explicit(), call.arguments,
                 frame.package.calls[frame.module_id].values);
         _ -> original
     };
@@ -846,29 +1093,55 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
     if {
         frame.package.sources[target.module_id].doc.tree.nodes[target.function].kind == Kind.ALIAS ->
             construct(frame, build, id, args);
-        primitive == Some(Primitive.STATE_SCHEMA) -> when {
-            [name, version] <- args;
+        primitive == Some(Primitive.STATE_SCHEMA) and args.is_empty() -> when {
+            [generic] <- target.signature.generics;
+            Some(state) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic));
+            Ok({ready, _}) <- LayoutArguments.resolve(frame, build, id, LayoutDemand(Fingerprint, state), true)
+        } else {
+            Err(problem) -> Err(problem);
+            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+        };
+        Ok(ready);
+        primitive == Some(Primitive.STATE_SCHEMA) or primitive == Some(Primitive.ENCODE_TERM) -> when {
+            [first, second] <- args;
             [generic] <- target.signature.generics;
             Some(state) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic));
             None <- arguments(frame, build, target.module_id, instance.bindings, deferred, parameters(target.signature), args, id);
-            Some(bytes) <- StateLayout.encode(frame.context, state)
-        } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC)) };
-        let node = frame.source.doc.tree.nodes[id];
-        let {ready, wire} = layout_field(frame, build, node, scalar(Provider.BINARY), BytesValue(bytes));
-        Ok(emit(frame, ready, id, Op.RECORD, kind, [name, version, wire], None, None, [], [], [0, 1, 2], None));
+            Ok({ready, wire}) <- LayoutArguments.resolve(frame, build, id, LayoutDemand(Checkpoint, state), false)
+        } else {
+            Err(problem) -> Err(problem);
+            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+        };
+        if {
+            primitive == Some(Primitive.ENCODE_TERM) ->
+                primitive_call(frame, ready, id, kind, Primitive.ENCODE_TERM, [first, second, wire]);
+            _ -> Ok(emit(frame, ready, id, Op.RECORD, kind, [first, second, wire], None, None, [], [], [0, 1, 2], None))
+        };
         primitive == Some(Primitive.MEMORY_LAYOUT) ->
-            memory_layout(frame, build, id, kind, target, call.explicit, instance.bindings);
-        primitive == Some(Primitive.LIST_ITEMS) -> case call.explicit {
+            when {
+                Some(types) <- call.explicit();
+                [_] <- types.parameters;
+                [generic] <- target.signature.generics;
+                Some(param) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic));
+                Some(result_id) <- target.signature.result;
+                request <- LayoutDemand(Physical(target.module_id, result_id), param);
+                Ok({ready, _}) <- LayoutArguments.resolve(frame, build, id, request, true)
+            } else {
+                Err(problem) -> Err(problem);
+                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
+            };
+            Ok(ready);
+        primitive == Some(Primitive.LIST_ITEMS) -> case call.explicit() {
             Some(types) where types.parameters.length() != 1 -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
             _ ->
-                let annotation = if { call.explicit == None -> None; _ -> Some(result) };
+                let annotation = if { call.explicit() == None -> None; _ -> Some(result) };
                 case list_layout(frame, build, id, args, annotation) {
                     Err(issue) -> Err(issue);
                     Ok(layout) -> packed_call(frame, build, id, target, [], args, layout, layout, call)
                 }
         };
         (primitive == Some(Primitive.MAP_ENTRIES) or primitive == Some(Primitive.SET_ITEMS))
-            and args.is_empty() and call.explicit == None -> when {
+            and args.is_empty() and call.explicit() == None -> when {
                 Some(operation) <- primitive;
                 Some(item) <- frame.expectations.empty_type(frame.context, id, result)
             } else {
@@ -878,7 +1151,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
         primitive == Some(Primitive.MAP_ENTRIES) or primitive == Some(Primitive.SET_ITEMS) ->
             when {
                 Some(operation) <- primitive;
-                true <- executable_signature(frame, target, call.explicit, instance.bindings);
+                true <- bound_parameters(frame, target.module_id, target.signature.generics, instance.bindings);
                 true <- complete(frame.context, kind, 0);
                 [rest] <- target.signature.parameters;
                 part <- parameter(frame.context, target.module_id, rest, instance.bindings);
@@ -887,7 +1160,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
             };
             primitive_call(frame, build, id, kind, operation, args, Some(target));
-        not executable_signature(frame, target, call.explicit, instance.bindings) ->
+        not bound_parameters(frame, target.module_id, target.signature.generics, instance.bindings) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC));
         not kind.known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM));
         _ -> case arguments(frame, build, target.module_id, instance.bindings, deferred, parameters(target.signature), args, id) {
@@ -900,7 +1173,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                     let local = record_slot(build, callee, load, signature, build.lambdas, build.dependencies);
                     let inputs = [callee | args];
                     if {
-                        not call.witnesses.is_empty() or not call.readers.is_empty() ->
+                        call.has_evidence() ->
                             supply(frame, local, id, target, inputs, kind, call);
                         _ -> case mutable_receiver(frame.package, target) {
                             None -> Ok(put(frame, local, id, Op.INVOKE, kind, inputs, None, None));
@@ -922,7 +1195,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                     Some(subject) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic))
                 } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC)) };
                 process_entry(frame, build, id, kind, subject, args);
-                {_, _, Some(op)} where op.mailbox() -> when {
+                {_, _, Some(op)} where Primitive.mailbox(op) -> when {
                     [generic] <- target.signature.generics;
                     Some(subject) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic));
                     Some(done) <- PayloadType.invoke(frame, build, id, call.callee, kind, op, subject)
@@ -930,7 +1203,7 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                     _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_GENERIC))
                 };
                 Ok(done);
-                {_, _, Some(op)} where op.json_body() -> primitive_call(frame, build, id, kind, op, args, Some(target));
+                {_, _, Some(op)} where Primitive.json_body(op) -> primitive_call(frame, build, id, kind, op, args, Some(target));
                 {_, _, Some(op)} -> primitive_call(frame, build, id, kind, op, args);
                 _ where target.signature.variadic ->
                     pack_rest(frame, build, id, target, instance.bindings, parameters(target.signature), args, [], kind, call);
@@ -943,5 +1216,21 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                     }
                 }
             }
+        }
+    }.
+
+/** A constant implementation may omit its annotation. Its contract always
+ * declares the result, in the same scope as the witness bindings. */
+witness_result(context: Context, witness: Witness): Option[{Int, Int}] ->
+    let {origin, id} = witness.declaration;
+    let doc = context.sources[origin].doc;
+    if {
+        doc.tree.nodes[id].kind == Kind.CONSTANT -> case doc.children(id) {
+            [_, result | _] -> Some({origin, result});
+            _ -> None
+        };
+        _ -> case witness.method.signature.result {
+            Some(result) -> Some({witness.method.module_id, result});
+            None -> None
         }
     }.

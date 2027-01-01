@@ -1,7 +1,7 @@
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
-import std.io.File.{InvalidPath, NotFound, PermissionDenied}.
+import std.io.File.{InvalidPath, NotFound, PermissionDenied, write_text}.
 import std.system.Arguments.
 
 module io.Temporary.
@@ -34,6 +34,35 @@ pair(prefix: String, restricted: Bool): Bool ->
         _ -> true
     }.
 
+denied(path: String): Bool ->
+    case Directory.create_all(path) {
+        Err(issue) -> issue.code == PermissionDenied and issue.path == path;
+        Ok(_) -> false
+    }.
+
+child(root: String, allowed: Bool): Bool ->
+    let path = root + "/δ";
+    if {
+        not allowed -> denied(path);
+        _ ->
+            when {
+                Err(exclusive) <- Directory.create_new(path);
+                Ok(_) <- Directory.create_all(path);
+                Ok(_) <- Directory.create_all(path);
+                Ok([]) <- Directory.entries(path);
+                Err(file) <- write_text(path + "/file", "unexpected");
+                Err(remove) <- Directory.remove_all(path)
+            } else { _ -> false };
+            exclusive.code == PermissionDenied and file.code == PermissionDenied and remove.code == PermissionDenied
+                and denied(root + "/other") and denied(path + "/deeper") and denied(root + "/./δ")
+    }.
+
+nested(prefix: String, allowed: Bool): Bool ->
+    when { Ok(root) <- Directory.create_temporary(prefix) } else { _ -> false };
+    let result = child(root, allowed);
+    when { Ok(_) <- Directory.remove_all(root) } else { _ -> false };
+    result and denied(root + "/δ").
+
 pub main(): Bool ->
     let prefix = "A.b-2_x";
     case Arguments.get(0) {
@@ -41,6 +70,8 @@ pub main(): Bool ->
             Err(reason) -> reason.code == PermissionDenied and reason.path == prefix;
             Ok(path) -> (Directory.remove_all(path); false)
         };
+        Some("child") -> nested(prefix, true);
+        Some("plain") -> nested(prefix, false);
         Some("link") -> invalid(prefix);
         Some("absent") -> case Directory.create_temporary(prefix) {
             Err(reason) -> reason.code == NotFound;

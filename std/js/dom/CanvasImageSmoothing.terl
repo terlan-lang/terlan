@@ -12,10 +12,12 @@
  */
 module std.js.Dom.CanvasImageSmoothing.
 
-pub opaque type CanvasImageSmoothing.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/imageSmoothingEnabled)
- */
-@compiler.intrinsic
-pub (receiver: CanvasImageSmoothing) image_smoothing_enabled(): Bool.
+pub opaque type CanvasImageSmoothing {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/imageSmoothingEnabled)
+         */
+        @compiler.intrinsic
+        pub image_smoothing_enabled(): Bool.
+    }
+}.

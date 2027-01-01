@@ -1,11 +1,11 @@
 import release_control.Support.
-import release_reports.ReportContract.
+import release_reports.{CompilerInputs, ReportContract, Target}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, Result, String}.
+import std.core.{Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
-import std.time.Clock.
+import std.vm.Bytes.
 
 /**
  * Deterministic inputs and execution contract for one release candidate.
@@ -24,14 +24,47 @@ pub input_paths(): List[String] ->
         "crates/terlan/Cargo.toml",
         "crates/terlan-test-orchestrator/Cargo.toml",
         "scripts/release_control/terlan.toml",
+        "scripts/release_control/src/release_control/CompilerBundle.terl",
         "scripts/publish_release_from_dist.sh",
+        "scripts/check_publication_plan.sh",
+        "scripts/download_publication_bundle.sh",
+        "install.sh",
+        "install.ps1",
         "Makefile",
         "mk/release-publish.mk",
+        "mk/vm-checks.mk",
         "mk/rust-quality-checks.mk",
         "compiler/build.sh",
+        "compiler/pack_seed.sh",
+        "compiler/frontend/tests/SuiteParity.terls",
+        "compiler/programs/inputs/release_validation/Distribution.terl",
+        "compiler/programs/inputs/release_validation/Main.terl",
         "compiler/test.sh",
+        "compiler/web-test.sh",
         "compiler/toolchain.mk",
+        "tools/web-toolchain/build-page.mjs",
+        "tools/web-toolchain/css-bundle.mjs",
+        "tools/web-toolchain/package.json",
+        "tools/web-toolchain/package-lock.json",
         "scripts/ci/fetch_seed.sh",
+        "scripts/ci/verify_compiler_run.sh",
+        "scripts/ci/download_candidate_plan.sh",
+        "scripts/ci/candidate_plan.sh",
+        "scripts/ci/aot_report.sh",
+        "scripts/ci/managed_list.sh",
+        "scripts/ci/release_promotion.sh",
+        "scripts/self_validation/TvmPackageInstallConsumer.terls",
+        "scripts/self_validation/TvmPackageInstallConsumerMain.terl",
+        "compiler/vm/scripts/ProfileManagedList.terls",
+        "compiler/vm/src/vm/runtime/ListBlock.terl",
+        "compiler/vm/src/vm/runtime/ListProfile.terl",
+        "compiler/vm/src/vm/runtime/ManagedList.terl",
+        "scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
+        "scripts/ci/admit_compiler.sh",
+        "scripts/ci/download_compiler.sh",
+        "scripts/ci/check_tree_sitter.sh",
+        "editors/editor.mk",
+        "tree-sitter-terlan/package-lock.json",
         ".github/workflows/source-preflight.yml",
         ".github/workflows/proof.yml",
         ".github/workflows/ci.yml",
@@ -63,14 +96,34 @@ hash_inputs(root: String, paths: List[String], rows: Json): Result[Json, String]
             }
     }.
 
-targets(): Json ->
-    Json.array()
-        .push(Json.string("linux-x86_64"))
-        .push(Json.string("linux-aarch64"))
-        .push(Json.string("macos-x86_64"))
-        .push(Json.string("macos-aarch64"))
-        .push(Json.string("windows-x86_64"))
-        .push(Json.string("windows-aarch64")).
+/**
+ * Both jobs must reproduce all three outputs, even if the versions agree.
+ * Paths are relative to the build directory or the relocated bundle.
+ */
+pub tool_files(): List[String] ->
+    ["Compile", "RunImage", "compiler.bin"].
+
+pub toolchain(directory: String): Result[Json, String] ->
+    hash_inputs(directory, tool_files(), Json.array()).
+
+/**
+ * Validate the extracted compiler against the independently admitted plan.
+ * The archive must contain only the three tools and that exact document.
+ */
+pub matches_bundle(plan: Json, directory: String): Bool ->
+    let path = directory + "/release-candidate-plan.json";
+    when {
+        Ok(names) <- Directory.entries(directory);
+        true <- names == [directory + "/" + name | name <- tool_files()].concat([path]);
+        Ok(true) <- File.is_executable(directory + "/Compile");
+        Ok(true) <- File.is_executable(directory + "/RunImage");
+        Ok(false) <- File.is_executable(directory + "/compiler.bin");
+        Ok(false) <- File.is_executable(path);
+        Ok(source) <- Support.render(plan);
+        true <- CompilerInputs(directory + "/Compile", directory + "/RunImage", directory + "/compiler.bin").matches(plan)
+    } else { _ -> false };
+    let canonical = Bytes.from_utf8(source + "\n");
+    File.read_regular_bytes_bounded(path, canonical.length()) == Ok(canonical).
 
 commands(): Json ->
     Json.object()
@@ -97,6 +150,9 @@ budgets(): Json ->
  * Builds one candidate plan from already resolved immutable identities.
  */
 pub build(root: String, revision: String, tree: String, version: String): Result[Json, String] ->
+    when {
+        Ok(tools) <- toolchain(child(root, "compiler/frontend/_build/native"))
+    } else { Err(reason) -> Err(reason) };
     case hash_inputs(root, input_paths(), Json.array()) {
         Err(reason) -> Err(reason);
         Ok(inputs) ->
@@ -107,8 +163,11 @@ pub build(root: String, revision: String, tree: String, version: String): Result
                     .put("source_tree", Json.string(tree))
                     .put("version", Json.string(version))
                     .put("inputs", inputs)
-                    .put("features", Json.array().push(Json.string("validation-union")))
-                    .put("targets", targets())
+                    .put("toolchain", tools)
+                    .put("compiler_builder", Json.string("terlan"))
+                    .put("compiler_target", Json.string("linux-x86_64-host"))
+                    .put("features", Json.array())
+                    .put("targets", Target.ids())
                     .put("commands", commands())
                     .put("stages", stages())
                     .put("budgets", budgets())
@@ -145,37 +204,12 @@ pub preparation_target(document: Json, stage: String): Result[String, String] ->
  * Atomically writes the inspectable candidate plan below the selected root.
  */
 pub write(root: String, document: Json): Result[Unit, String] ->
-    case Support.render(document) {
-        Err(reason) -> Err(reason);
-        Ok(source) ->
-            case Directory.create_all(child(root, "target/quality")) {
-                Err(reason) -> Err(reason.message);
-                Ok(_directory) ->
-                    let pending =
-                        String.concat(
-                            [
-                                child(root, "target/quality/release-candidate-plan."),
-                                Int.to_string(Clock.unix_time_ns()),
-                                ".pending",
-                            ],
-                        );
-                    case File.write_text(pending, String.append(source, "\n")) {
-                        Err(reason) -> Err(reason.message);
-                        Ok(_written) ->
-                            case Support.run(
-                                "mv",
-                                [
-                                    "--",
-                                    pending,
-                                    child(root, "target/quality/release-candidate-plan.json"),
-                                ],
-                                30_000,
-                            ) {
-                                Err(reason) -> Err(reason);
-                                Ok(_moved) -> Ok(Unit)
-                            }
-                    }
-            }
+    when { Ok(source) <- Support.render(document) } else { Err(reason) -> Err(reason) };
+    when { Ok(_) <- Directory.create_all(child(root, "target/quality")) } else { Err(issue) -> Err(issue.message) };
+    let path = child(root, "target/quality/release-candidate-plan.json");
+    case File.replace_bytes(path, Bytes.from_utf8(source + "\n")) {
+        Err(issue) -> Err(issue.message);
+        Ok(_) -> Ok(Unit)
     }.
 
 /**
@@ -194,11 +228,12 @@ pub verify(
     } else {
         Err(reason) -> Err(reason)
     };
-    case File.read_text(path) {
+    let canonical = Bytes.from_utf8(expected_source + "\n");
+    case File.read_regular_bytes_bounded(path, canonical.length()) {
         Err(reason) -> Err(reason.message);
         Ok(source) ->
             if {
-                source.trim() == expected_source -> Ok(expected);
+                source == canonical -> Ok(expected);
                 _ -> Err("release candidate plan differs from the checked-out inputs")
             }
     }.

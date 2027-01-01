@@ -1,0 +1,87 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.syntax.Document.{Document, children, parse_snapshot, roots}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Token, defaults}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.String.
+
+/** The public declaration subset of TL0006 for authored Terlan modules. */
+module frontend.analysis.PublicDocs.
+
+/** Scripts and test modules have no documentation requirement. */
+pub applies(path: String): Bool ->
+    path.ends_with(".terl") and not path.ends_with("Test.terl").
+
+/** Only the trivia between a declaration and the preceding token can
+ * document it. This excludes lookalike comments in strings and bodies. */
+previous(tokens: List[Token], start: Int, lo: Int, hi: Int): Int ->
+    if {
+        lo == hi -> if { lo == 0 -> 0; _ -> tokens[lo - 1].stop };
+        _ ->
+            let mid = lo + (hi - lo) div 2;
+            if {
+                tokens[mid].start < start -> previous(tokens, start, mid + 1, hi);
+                _ -> previous(tokens, start, lo, mid)
+            }
+    }.
+
+documented(trivia: String): Bool ->
+    let text = trivia.trim_start();
+    if {
+        text.starts_with("//") ->
+            let {line, rest} = case text.split_once("\n") {
+                Some(parts) -> parts;
+                None -> {text, ""}
+            };
+            (line.starts_with("///") and line.trim_end().byte_size() > 3) or documented(rest);
+        text.starts_with("/*") ->
+            case text.split_once("*/") {
+                None -> false;
+                Some({body, rest}) ->
+                    (body.starts_with("/**") and body.utf8_slice(3, body.byte_size() - 3).replace("*", "").trim() != "")
+                        or documented(rest)
+            };
+        _ -> false
+    }.
+
+required(kind: Kind): Bool ->
+    kind == Kind.FUNCTION or kind == Kind.ALIAS or kind == Kind.STRUCTURE
+        or kind == Kind.TRAIT_DECL or kind == Kind.IMPLEMENTATION
+        or kind == Kind.CONSTRUCTOR_DECL or kind == Kind.SCHEMA.
+
+declarations(doc: Document, tokens: List[Token], path: String, ids: List[Int], errors: List[String]): List[String] ->
+    case ids {
+        [] -> errors;
+        [id | rest] ->
+            let nodes = doc.tree.nodes;
+            let node = nodes[id];
+            if {
+                node.kind != Kind.EXPORTED -> declarations(doc, tokens, path, rest, errors);
+                _ ->
+                    let body = if { nodes[id - 1].kind == Kind.ANNOTATED -> id - 2; _ -> id - 1 };
+                    let kind = nodes[body].kind;
+                    let first = previous(tokens, node.start, 0, tokens.length());
+                    let _report = if {
+                        required(kind) and not documented(doc.text.utf8_slice(first, node.start - first)) ->
+                            errors.push(Diagnostics.render_at(path, doc.text, node.anchor.start, node.anchor.stop,
+                                "[TL0006] Public API declarations should have documentation"));
+                        _ -> Unit
+                    };
+                    let pending = if {
+                        kind == Kind.TRAIT_DECL -> doc.children(body).concat(rest);
+                        _ -> rest
+                    };
+                    declarations(doc, tokens, path, pending, errors)
+            }
+    }.
+
+/** Parse before reporting missing docs. A rejected or truncated source
+ * cannot count as a successful audit with no public declarations. */
+pub check(path: String, text: String): List[String] ->
+    let {doc, scan, _} = parse_snapshot(text, SourceKind.MODULE, defaults());
+    case doc.tree.errors {
+        [first | _] -> [Diagnostics.render(first, path, text)];
+        [] -> declarations(doc, scan.tokens, path, doc.roots(), [])
+    }.

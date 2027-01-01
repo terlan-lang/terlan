@@ -612,7 +612,6 @@ fn command_has_usage(command: &str) -> bool {
             | "hover"
             | "lsp"
             | "version"
-            | "syntax-contract"
     )
 }
 

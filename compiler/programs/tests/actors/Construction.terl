@@ -1,0 +1,126 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.FaultStatus.{FaultStatus}.
+import std.vm.Process.
+
+module actors.Construction.
+
+struct Point {x: Int, y: Int}.
+struct Row {id: Int, name: String}.
+struct Box {rows: List[Row]}.
+
+pub spawn_9680(): Unit ->
+    _ <- Process.receive[Int]();
+    Unit.
+
+// Cross the collector watermark without relying on a particular
+// instruction schedule. The large value dies before the tail call.
+grow(n: Int, text: String): String ->
+    when { true <- n > 0 } else { text };
+    grow(n - 1, text + text).
+
+rows(): List[Row] ->
+    _ <- Process.timer(1).sleep();
+    [Row(42, "live")].
+
+verify(box: Box): Bool ->
+    box.rows.length() == 1 and box.rows[0].id == 42 and box.rows[0].name == "live".
+
+@test
+pub fresh_record_keeps_a_field_created_after_suspension(): Bool ->
+    _ <- Process.entry[Int](9680).spawn();
+    let scratch = grow(20, "x");
+    verify(Box {rows: rows()}).
+
+@test
+pub copied_record_keeps_a_field_created_after_suspension(): Bool ->
+    _ <- Process.entry[Int](9680).spawn();
+    let scratch = grow(20, "x");
+    let prior = Box([]);
+    verify(prior {rows: rows()}).
+
+struct Envelope[T] {items: List[T]}.
+
+delayed[T](value: T): List[T] ->
+    _ <- Process.timer(1).sleep();
+    [value].
+
+read[T](envelope: Envelope[T], expected: T): Bool ->
+    envelope.items.length() == 1 and envelope.items[0] == expected.
+
+construct[T](item: T, copy: Bool): Bool ->
+    let scratch = grow(20, "x");
+    let empty = Envelope[T]([]);
+    if {
+        copy -> read[T](empty {items: delayed(item)}, item);
+        _ -> read[T](Envelope[T](delayed(item)), item)
+    }.
+
+round_trip[T](value: T): Bool ->
+    _ <- Process.entry[Int](9680).spawn();
+    construct[T](value, false) and construct[T](value, true).
+
+@test
+pub pinned_integer(): Bool -> round_trip[Int](42).
+
+@test
+pub pinned_float(): Bool -> round_trip[Float](-1.25).
+
+@test
+pub pinned_boolean(): Bool -> round_trip[Bool](true).
+
+@test
+pub pinned_text(): Bool -> round_trip[String]("row").
+
+@test
+pub pinned_unit(): Bool -> round_trip[Unit](Unit).
+
+@test
+pub pinned_record(): Bool -> round_trip[Point](Point {x: 4, y: 1}).
+
+@test
+pub pinned_enumeration(): Bool -> round_trip[FaultStatus](FaultStatus.RECOVERING).
+
+@test
+pub pinned_tuple(): Bool -> round_trip[{Int, Bool}]({1, true}).
+
+@test
+pub pinned_nested_tuple(): Bool -> round_trip[{String, {Int, Bool}}]({"v", {2, true}}).
+
+@test
+pub pinned_integers(): Bool -> round_trip[List[Int]]([1, 2]).
+
+@test
+pub pinned_flags(): Bool -> round_trip[List[Bool]]([true]).
+
+@test
+pub pinned_strings(): Bool -> round_trip[List[String]](["a"]).
+
+@test
+pub pinned_nested_lists(): Bool -> round_trip[List[List[Int]]]([[1, 2]]).
+
+@test
+pub pinned_records(): Bool -> round_trip[List[Point]]([Point {x: 1, y: 2}]).
+
+@test
+pub pinned_dictionary(): Bool -> round_trip[Map[Int, Bool]](Map[Int, Bool]({1, true})).
+
+@test
+pub pinned_set(): Bool -> round_trip[Set[Int]](Set[Int](3, 1)).
+
+@test
+pub pinned_present(): Bool -> round_trip[Option[Bool]](Some(true)).
+
+@test
+pub pinned_absent(): Bool -> round_trip[Option[Int]](None).
+
+@test
+pub pinned_success(): Bool -> round_trip[Result[Bool, Int]](Ok(false)).
+
+@test
+pub pinned_failure(): Bool -> round_trip[Result[Int, String]](Err("bad")).
+
+@test
+pub pinned_optional_record(): Bool -> round_trip[Option[Point]](Some(Point {x: 9, y: 4})).

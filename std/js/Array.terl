@@ -20,14 +20,66 @@ module std.js.Array.
  * Transformation: preserves the target-native array identity while keeping it
  * distinct from portable `std.collections.List`.
  */
-pub opaque type Array[T] implements Iterable[T], IndexGet[Int, T].
+pub opaque type Array[T] implements Iterable[T], IndexGet[Int, T] {
+    impl {
+        /**
+         * Constructs an empty JavaScript array. Convert existing lists with `to_array()`.
+         */
+        pub constructor {
+            (): Array[T] ->
+                from_list([])
+        }.
 
-/**
- * Constructs an empty JavaScript array. Convert existing lists with `to_array()`.
- */
-pub constructor Array[T] {
-    (): Array[T] ->
-        from_list([])
+        /**
+         * Uses the same native array through its readonly binding type.
+         */
+        @compiler.intrinsic
+        pub as_readonly(): ReadonlyArray[T].
+
+        /**
+         * Converts a JavaScript-native array into a portable list.
+         *
+         * Input: one `Array[T]`.
+         * Output: one portable `List[T]` preserving array order.
+         * Transformation: asks the JavaScript target backend to copy or view the
+         * array as a portable list at the platform boundary.
+         */
+        @compiler.intrinsic
+        pub to_list(): List[T].
+
+        /**
+         * Returns the number of values in a JavaScript-native array.
+         *
+         * Input: one `Array[T]`.
+         * Output: the current array length.
+         * Transformation: observes the target-native array length without changing
+         * array contents.
+         */
+        @compiler.intrinsic
+        pub length(): Int.
+
+        /**
+         * Returns the value at a zero-based index.
+         *
+         * Input: one `Array[T]` and one `Int` index.
+         * Output: the value at that index.
+         * Transformation: delegates indexed read semantics to the JavaScript target
+         * backend and backs read-only bracket syntax through `IndexGet`.
+         */
+        @compiler.intrinsic
+        pub get_at(index: Int): T.
+
+        /**
+         * Returns an iterator over a JavaScript-native array.
+         *
+         * Input: one `Array[T]`.
+         * Output: an `Iterator[T]` positioned at the first array value.
+         * Transformation: bridges JavaScript array iteration into Terlan's portable
+         * iterator contract without exposing JavaScript iterator protocol details.
+         */
+        @compiler.intrinsic
+        pub iterator(): Iterator[T].
+    }
 }.
 
 /**
@@ -51,53 +103,3 @@ pub impl ToArray[T] for List[T] {
  */
 @compiler.intrinsic
 from_list[T](values: List[T]): Array[T].
-
-/**
- * Uses the same native array through its readonly binding type.
- */
-@compiler.intrinsic
-pub (array: Array[T]) as_readonly(): ReadonlyArray[T].
-
-/**
- * Converts a JavaScript-native array into a portable list.
- *
- * Input: one `Array[T]`.
- * Output: one portable `List[T]` preserving array order.
- * Transformation: asks the JavaScript target backend to copy or view the
- * array as a portable list at the platform boundary.
- */
-@compiler.intrinsic
-pub (array: Array[T]) to_list(): List[T].
-
-/**
- * Returns the number of values in a JavaScript-native array.
- *
- * Input: one `Array[T]`.
- * Output: the current array length.
- * Transformation: observes the target-native array length without changing
- * array contents.
- */
-@compiler.intrinsic
-pub (array: Array[T]) length(): Int.
-
-/**
- * Returns the value at a zero-based index.
- *
- * Input: one `Array[T]` and one `Int` index.
- * Output: the value at that index.
- * Transformation: delegates indexed read semantics to the JavaScript target
- * backend and backs read-only bracket syntax through `IndexGet`.
- */
-@compiler.intrinsic
-pub (array: Array[T]) get_at(index: Int): T.
-
-/**
- * Returns an iterator over a JavaScript-native array.
- *
- * Input: one `Array[T]`.
- * Output: an `Iterator[T]` positioned at the first array value.
- * Transformation: bridges JavaScript array iteration into Terlan's portable
- * iterator contract without exposing JavaScript iterator protocol details.
- */
-@compiler.intrinsic
-pub (array: Array[T]) iterator(): Iterator[T].

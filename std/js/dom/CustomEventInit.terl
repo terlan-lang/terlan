@@ -12,7 +12,9 @@
  */
 module std.js.Dom.CustomEventInit.
 
-pub opaque type CustomEventInit[T].
-
-@compiler.intrinsic
-pub (receiver: CustomEventInit[T]) detail(): std.core.Option[T].
+pub opaque type CustomEventInit[T] {
+    impl {
+        @compiler.intrinsic
+        pub detail(): std.core.Option[T].
+    }
+}.

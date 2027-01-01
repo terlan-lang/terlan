@@ -21,15 +21,17 @@ module std.js.Dom.WEBGL_draw_buffers.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_draw_buffers)
  */
-pub opaque type WEBGL_draw_buffers.
-
-/**
- * The **`WEBGL_draw_buffers.drawBuffersWEBGL()`** method is part of the WebGL API and allows you to define the draw buffers to which all fragment colors are written.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_draw_buffers/drawBuffersWEBGL)
- */
-@compiler.intrinsic
-pub (receiver: WEBGL_draw_buffers) draw_buffers_webgl(buffers: Array[GLenum]): Unit.
+pub opaque type WEBGL_draw_buffers {
+    impl {
+        /**
+         * The **`WEBGL_draw_buffers.drawBuffersWEBGL()`** method is part of the WebGL API and allows you to define the draw buffers to which all fragment colors are written.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_draw_buffers/drawBuffersWEBGL)
+         */
+        @compiler.intrinsic
+        pub draw_buffers_webgl(buffers: Array[GLenum]): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

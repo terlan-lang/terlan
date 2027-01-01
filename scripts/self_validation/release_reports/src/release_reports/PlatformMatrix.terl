@@ -1,0 +1,195 @@
+import release_reports.ReportContract.
+import release_reports.Target.{Target, targets}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.data.Json.
+import std.io.Console.{eprintln}.
+
+/**
+ * Construct and verify the same six independently produced platform rows
+ * during aggregation, preparation, readiness and offline preflight.
+ */
+module release_reports.PlatformMatrix.
+
+json_failure(code: String, message: String): Option[Json] ->
+    let _printed = eprintln("error[tvm_aot_platform_matrix." + code + "]: " + message);
+    None.
+
+json_int(report: Json, name: String): Option[Int] ->
+    when { Ok(value) <- report.get(name); Ok(number) <- value.as_int() } else { _ -> None };
+    Some(number).
+
+pub struct Report {
+    target_id: String,
+    value: Json,
+}.
+
+pub matrix_schema(): String ->
+    ReportContract.platform_matrix().
+
+pub official_repository(): String -> "terlan-lang/terlan".
+
+pub json_equals(left: Json, right: Json): Bool ->
+    case {Json.stringify(left), Json.stringify(right)} {
+        {Ok(left_text), Ok(right_text)} -> left_text == right_text;
+        _ -> false
+    }.
+
+pub find_report(reports: List[Report], id: String): Option[Json] ->
+    case reports {
+        [] -> None;
+        [report | rest] ->
+            if {
+                report.target_id == id -> Some(report.value);
+                _ -> find_report(rest, id)
+            }
+    }.
+
+/**
+ * The matrix and each sanitizer must identify an actual producer attempt.
+ * Independent jobs can be retried without changing the commit.
+ */
+pub hosted(report: Json, revision: String): Bool ->
+    when {
+        Ok(fields) <- report.string_fields(["execution_environment", "repository", "commit_sha", "source_revision"]);
+        true <- fields == [Some("github-actions"), Some(official_repository()), Some(revision), Some(revision)];
+        Some(workflow) <- ReportContract.text(report, "workflow_ref");
+        Some(run) <- json_int(report, "run_id");
+        Some(attempt) <- json_int(report, "run_attempt")
+    } else { _ -> false };
+    workflow != "" and run > 0 and attempt > 0.
+
+common_provenance(report: Json, reference: Json): Bool ->
+    when {
+        Some(revision) <- ReportContract.text(reference, "source_revision");
+        true <- hosted(report, revision);
+        Some(version) <- ReportContract.text(reference, "version");
+        true <- version != "";
+        Ok(expected) <- reference.string_fields(["workflow_ref", "version"]);
+        Ok(actual) <- report.string_fields(["workflow_ref", "version"])
+    } else { _ -> false };
+    actual == expected and json_int(report, "run_id") == json_int(reference, "run_id").
+
+append_valid_targets(
+    values: List[Target],
+    reports: List[Report],
+    reference: Json,
+    array: Json,
+): Option[Json] ->
+    case values {
+        [] -> Some(array);
+        [target | rest] ->
+            case find_report(reports, target.id) {
+                None ->
+                    json_failure(
+                        "aggregate",
+                        String.append(
+                            "missing platform attestation `",
+                            String.append(target.id, "`"),
+                        ),
+                    );
+                Some(report) ->
+                    if {
+                        not target.accepts(report) -> json_failure(
+                            "aggregate",
+                            String.append(
+                                "invalid platform attestation `",
+                                String.append(target.id, "`"),
+                            ),
+                        );
+                        not common_provenance(report, reference) -> json_failure(
+                            "aggregate",
+                            "platform attestations do not describe one CI workflow run",
+                        );
+                        _ -> append_valid_targets(rest, reports, reference, array.push(report))
+                    }
+            }
+    }.
+
+pub build_matrix(reports: List[Report]): Option[Json] ->
+    if {
+        reports.length() != 6 -> json_failure("aggregate", "platform attestation count is not six");
+        _ -> case reports {
+            [] -> json_failure("aggregate", "platform attestations are empty");
+            [first | _rest] ->
+                let reference = first.value;
+                when {
+                    Some(revision) <- ReportContract.text(reference, "source_revision");
+                    true <- ReportContract.revision_valid(revision);
+                    Some(target_rows) <- append_valid_targets(targets(), reports, reference, Json.array());
+                    Some(version) <- ReportContract.text(reference, "version");
+                    Some(workflow_ref) <- ReportContract.text(reference, "workflow_ref");
+                    Some(run_id) <- json_int(reference, "run_id");
+                    Some(commit) <- ReportContract.text(reference, "commit_sha")
+                } else {
+                    _ -> None
+                };
+                let identity =
+                    Json.object()
+                        .put("schema", Json.string(matrix_schema()))
+                        .put("decision", Json.string("pass"))
+                        .put("version", Json.string(version))
+                        .put("source_revision", Json.string(revision));
+                let execution =
+                    identity
+                        .put("execution_environment", Json.string("github-actions"))
+                        .put("repository", Json.string(official_repository()))
+                        .put("workflow_ref", Json.string(workflow_ref))
+                        .put("run_id", Json.int(run_id))
+                        .put("run_attempt_policy", Json.string("independent-target-producers"))
+                        .put("commit_sha", Json.string(commit));
+                Some(
+                    execution
+                        .put("target_count", Json.int(6))
+                        .put("targets", target_rows)
+                        .put("static_or_skipped_rows", Json.int(0)),
+                )
+        }
+    }.
+
+matrix_reports_at(
+    values: Json,
+    index: Int,
+    count: Int,
+    reports: List[Report],
+): Option[List[Report]] ->
+    if {
+        index >= count -> Some(reports);
+        _ -> when {
+            Ok(value) <- values.at(index);
+            Some(target_id) <- ReportContract.text(value, "target_id");
+            Some(result) <- matrix_reports_at(values, index + 1, count, [Report {target_id, value} | reports])
+        } else {
+            _ -> None
+        };
+        Some(result)
+    }.
+
+/**
+ * Rebuilds one hosted aggregate through the target/provenance validator and
+ * binds it to the exact candidate commit selected by publication.
+ */
+pub validated_reports(value: Json, revision: String): Option[List[Report]] ->
+    when {
+        Some(source_revision) <- ReportContract.text(value, "source_revision");
+        true <- source_revision == revision;
+        Some(commit_sha) <- ReportContract.text(value, "commit_sha");
+        true <- commit_sha == revision;
+        Ok(values) <- value.get("targets");
+        Ok(6) <- values.length();
+        Some(reports) <- matrix_reports_at(values, 0, 6, []);
+        Some(expected) <- build_matrix(reports);
+        true <- json_equals(value, expected)
+    } else { _ -> None };
+    Some(reports).
+
+/**
+ * Checks every hosted target and its binding to the candidate revision.
+ */
+pub hosted_matrix_valid(value: Json, revision: String): Bool ->
+    case validated_reports(value, revision) {
+        Some(_) -> true;
+        None -> false
+    }.

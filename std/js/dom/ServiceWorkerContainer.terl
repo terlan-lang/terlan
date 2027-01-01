@@ -23,69 +23,71 @@ module std.js.Dom.ServiceWorkerContainer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer)
  */
-pub opaque type ServiceWorkerContainer.
+pub opaque type ServiceWorkerContainer {
+    impl {
+        /**
+         * The **`controller`** read-only property of the ServiceWorkerContainer interface returns a `activated` (the same object returned by `null` if the request is a force refresh (_Shift_ + refresh) or if there is no active worker.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/controller)
+         */
+        @compiler.intrinsic
+        pub controller(): Option[std.js.Dom.ServiceWorker].
 
-/**
- * The **`controller`** read-only property of the ServiceWorkerContainer interface returns a `activated` (the same object returned by `null` if the request is a force refresh (_Shift_ + refresh) or if there is no active worker.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/controller)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) controller(): Option[std.js.Dom.ServiceWorker].
+        /**
+         * The **`ready`** read-only property of the ServiceWorkerContainer interface provides a way of delaying code execution until a service worker is active.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/ready)
+         */
+        @compiler.intrinsic
+        pub ready(): Promise[ServiceWorkerRegistration].
 
-/**
- * The **`ready`** read-only property of the ServiceWorkerContainer interface provides a way of delaying code execution until a service worker is active.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/ready)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) ready(): Promise[ServiceWorkerRegistration].
+        /**
+         * The **`getRegistration()`** method of the client URL.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/getRegistration)
+         */
+        @compiler.intrinsic
+        pub get_registration(client_url: Option[URL | JsString]): Promise[Option[ServiceWorkerRegistration]].
 
-/**
- * The **`getRegistration()`** method of the client URL.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/getRegistration)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) get_registration(client_url: Option[URL | JsString]): Promise[Option[ServiceWorkerRegistration]].
+        /**
+         * The **`getRegistrations()`** method of the `ServiceWorkerContainer`, in an array.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/getRegistrations)
+         */
+        @compiler.intrinsic
+        pub get_registrations(): Promise[std.js.Array[ServiceWorkerRegistration]].
 
-/**
- * The **`getRegistrations()`** method of the `ServiceWorkerContainer`, in an array.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/getRegistrations)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) get_registrations(): Promise[std.js.Array[ServiceWorkerRegistration]].
+        /**
+         * The **`register()`** method of the ServiceWorkerContainer interface creates or updates a ServiceWorkerRegistration for the given scope.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/register)
+         */
+        @compiler.intrinsic
+        pub register(
+            script_url: URL | JsString,
+            options: Option[std.js.Dom.RegistrationOptions],
+        ): Promise[ServiceWorkerRegistration].
 
-/**
- * The **`register()`** method of the ServiceWorkerContainer interface creates or updates a ServiceWorkerRegistration for the given scope.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/register)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) register(
-    script_url: URL | JsString,
-    options: Option[std.js.Dom.RegistrationOptions],
-): Promise[ServiceWorkerRegistration].
+        /**
+         * The **`startMessages()`** method of the ServiceWorkerContainer interface explicitly starts the flow of messages being dispatched from a service worker to pages under its control (e.g., sent via Client.postMessage()).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/startMessages)
+         */
+        @compiler.intrinsic
+        pub start_messages(): Unit.
 
-/**
- * The **`startMessages()`** method of the ServiceWorkerContainer interface explicitly starts the flow of messages being dispatched from a service worker to pages under its control (e.g., sent via Client.postMessage()).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerContainer/startMessages)
- */
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) start_messages(): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: ServiceWorkerContainer) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

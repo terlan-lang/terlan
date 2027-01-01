@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ImageEncodeOptions.
 
-pub opaque type ImageEncodeOptions.
+pub opaque type ImageEncodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub quality(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ImageEncodeOptions) quality(): Option[std.js.Number.JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ImageEncodeOptions) type_(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub type_(): Option[std.js.String.JsString].
+    }
+}.

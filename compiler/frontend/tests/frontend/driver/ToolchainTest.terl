@@ -1,15 +1,22 @@
 import frontend.backend.Artifact.
 import frontend.driver.{Command, Compiler, Coverage}.
+import frontend.fixtures.Executable.{Images, from_input, input_images}.
+import frontend.fixtures.Project.{Project, single}.
+import frontend.fixtures.TestBuild.{Cold, Prepared, Run, command}.
+import frontend.linking.Modules.{Failure}.
 import frontend.linking.Package.{load_project}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
 import std.io.File.
-import std.system.Arguments.
+import std.system.{Arguments, ExitStatus}.
+import std.test.Fixture.{Stage, run as verify}.
+import std.vm.Bytes.
 import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
 import vm.image.ImageDecoder.
 import vm.runtime.Launch.
 
@@ -34,6 +41,34 @@ pub partially_linked_commands_run_from_the_same_discovery(): Bool ->
     };
     true.
 
+/** A compact staged link must preserve the original checked program. */
+@test
+pub staged_and_uninterrupted_commands_keep_the_same_instructions(): Bool ->
+    when {
+        Ok(input) <- Compiler.prepare(["--run", "../programs/tests/output/MixedBinary.terl"]);
+        Ok(first) <- input.start_link();
+        {nodes, active} <- first.arena_sizes();
+        true <- nodes > 0 and active == nodes;
+        0 <- first.resolution_window(610000, 610000);
+        24 <- first.resolution_window(1000000, 610000);
+        Ok(last) <- first.advance(1024);
+        true <- last.resolved();
+        Ok(checks) <- last.start_checks();
+        Ok(partial) <- checks.advance();
+        Ok(build) <- partial.start_package(retain_plans = false);
+        true <- build.complete();
+        Ok(linked) <- build.finish();
+        Ok(start) <- linked.start_lower();
+        true <- start.starting_nodes() > 0;
+        Ok(done) <- start.advance(1024);
+        true <- done.complete();
+        Ok(staged) <- done.program();
+        Ok(original) <- first.finish();
+        Ok(full) <- original.start_lower();
+        Ok(reference) <- full.program()
+    } else { _ -> false };
+    staged.instructions > 0 and staged == reference.
+
 @test
 pub driver_reports_and_replays_the_same_source(): Bool ->
     let platform = "../programs/inputs/platform";
@@ -50,79 +85,157 @@ pub driver_reports_and_replays_the_same_source(): Bool ->
     };
     File.exists(path) and not File.exists(path + "/invalid").
 
+nested_command(): List[String] ->
+    ["--test", "--std", "../../std", "--profile", "../programs/tests/interpolation/JsonEvents.terl",
+        "../programs/tests/memory/Ownership.terl", "../programs/tests/io/DirectorySnapshot.terl"].
+
+nested(): Stage[Run] -> command(nested_command()).
+
+// Keep the three original roots in one invocation. Only compilation is
+// staged. The assertion must still execute every nested test itself.
 @test
 pub nested_tests_execute_json_mutation_and_storage_identity(): Bool ->
-    let paths = ["../programs/tests/interpolation/JsonEvents.terl", "../programs/tests/memory/Ownership.terl",
-        "../programs/tests/io/DirectorySnapshot.terl"];
-    Compiler.execute(["--test", "--std", "../../std", "--profile" | paths]) == Ok(Unit).
+    verify(nested(), (input) -> case input {
+        Cold -> Compiler.execute(nested_command()) == Ok(Unit);
+        Prepared(work) -> work.finish() == Ok(Unit);
+        _ -> false
+    }).
+
+restore_host(): Stage[Option[Images]] ->
+    input_images("../programs/inputs/store/Restore.terl", "restore_host", hosts = true, tests = true).
+
+@test
+pub native_restore_emits_the_same_code_after_image_replay(): Bool ->
+    verify(restore_host(), (input) ->
+        let host = OutputTarget.LINUX_X86_64_TESTS;
+        when { Some(images) <- input } else { _ -> false };
+        images.matching_hosts()
+            and HostImage.encoding_error(images.program, host, "supported") == "supported"
+            and HostImage.encoding_error(images.copy, OutputTarget.VM, "portable") == "portable").
+
+fallible(): Stage[Option[Project]] -> single("../programs/tests/output/Fallible.terl", false).
 
 @test
 pub host_materialization_preserves_the_typed_entry_and_rejects_a_bad_destination(): Bool ->
-    let path = "../programs/tests/output/Fallible.terl";
-    let host = OutputTarget.LINUX_X86_64_HOST;
-    when {
-        Ok(package) <- load_project([path], Some("../../std"), false, defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
-        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(direct) <- Artifact.encode(program, Mode.RUN, host);
-        Some(replay) <- Artifact.encode(copy, Mode.RUN, host);
-        Err(message) <- HostImage.materialize(data, path + "/invalid", host)
-    } else {
-        _ -> false
-    };
-    direct == replay and message != "Expected a supported executable host image"
-        and File.exists(path) and not File.exists(path + "/invalid").
+    verify(fallible(), (input) ->
+        let path = "../programs/tests/output/Fallible.terl";
+        let host = OutputTarget.LINUX_X86_64_HOST;
+        when {
+            Some(project) <- input;
+            package <- project.package;
+            Ok(program) <- lower_package(package, Mode.RUN);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(direct) <- Artifact.encode(program, Mode.RUN, host);
+            Some(replay) <- Artifact.encode(copy, Mode.RUN, host);
+            Err(message) <- HostImage.materialize(data, path + "/invalid", host)
+        } else {
+            _ -> false
+        };
+        direct == replay and message != "Expected a supported executable host image"
+            and File.exists(path) and not File.exists(path + "/invalid")).
+
+file_reads(): Stage[Option[Project]] -> single("../programs/tests/io/FileReads.terl", true).
 
 @test
-pub isolated_coverage_rejects_missing_sources_and_vm_images(): Bool ->
-    let path = "../programs/tests/io/FileReads.terl";
-    when {
-        Some(command) <- Command.parse(["--build-tests", "--target", "linux-x86_64-tests", "--coverage", "suite", path]);
-        None <- Command.parse(["--build-tests", "--coverage", "suite", path]);
-        Ok(package) <- load_project([path], Some("../../std"), true, defaults());
-        Ok(program) <- lower_package(package, Mode.TEST);
-        Some(plan) <- Coverage(true, [path, "../programs/tests/io"], 100).select(package);
-        Some(application) <- Coverage(true, [], 100).select(package);
-        true <- application.declarations == plan.declarations;
-        Some(library) <- Coverage(true, ["../../std/collections/List.terl"], 100).select(package);
-        true <- library.required() > 0;
-        None <- Coverage(true, [path, "missing"]).select(package);
-        Some(data) <- Artifact.encode_with(program, Mode.TEST, command.output, plan);
-        None <- Artifact.encode_with(program, Mode.TEST, OutputTarget.VM, plan);
-        Some(image) <- Artifact.encode(program, Mode.TEST, OutputTarget.VM);
-        Some({copy, true}) <- ImageDecoder.decode(image);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.run_entry(entry, Launch([path]))
-    } else {
-        _ -> false
-    };
-    command.coverage and plan.required() == 4 and done.passed_test() and data.length() > 0.
+pub isolated_coverage_retains_native_and_plain_image_behavior(): Bool ->
+    verify(file_reads(), (input) ->
+        let path = "../programs/tests/io/FileReads.terl";
+        when {
+            Some(command) <- Command.parse(["--build-tests", "--target", "linux-x86_64-tests", "--coverage", "suite", path]);
+            None <- Command.parse(["--build", "--coverage", "application", path]);
+            Some(project) <- input;
+            package <- project.package;
+            Ok(program) <- lower_package(package, Mode.TEST);
+            Some(plan) <- Coverage(true, [path, "../programs/tests/io"], 100).select(package);
+            Some(application) <- Coverage(true, [], 100).select(package);
+            true <- application.declarations == plan.declarations;
+            Some(library) <- Coverage(true, ["../../std/collections/List.terl"], 100).select(package);
+            true <- library.required() > 0;
+            None <- Coverage(true, [path, "missing"]).select(package);
+            Some(data) <- Artifact.encode_with(program, Mode.TEST, command.output, plan);
+            None <- Artifact.encode_with(program, Mode.RUN, OutputTarget.VM, plan);
+            Some(image) <- Artifact.encode(program, Mode.TEST, OutputTarget.VM);
+            Some({copy, true}) <- ImageDecoder.decode(image);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.run_entry(entry, Launch([path]))
+        } else { _ -> false };
+        command.coverage and plan.required() == 4 and done.passed_test() and data.length() > 0).
+
+@test
+pub isolated_coverage_preserves_source_selection_in_saved_tests(): Bool ->
+    verify(file_reads(), (input) ->
+        let path = "../programs/tests/io/FileReads.terl";
+        when {
+            Some(saved) <- Command.parse(["--build-tests", "--coverage", "suite", path]);
+            Some(project) <- input;
+            Ok(program) <- lower_package(project.package, Mode.TEST);
+            Some(plan) <- Coverage(true, [path], 100).select(project.package);
+            Some(covered) <- Artifact.encode_with(program, Mode.TEST, saved.output, plan);
+            None <- ImageDecoder.decode(covered);
+            Some({decoded, true, selection}) <- ImageDecoder.decode_with_plan(covered);
+            true <- selection == plan and program.entries == decoded.entries;
+            [entry] <- decoded.entries;
+            Ok(done) <- program.run_entry(entry, Launch([path]));
+            Ok(measured) <- decoded.run_entry(entry, Launch([path], coverage = true))
+        } else {
+            _ -> false
+        };
+        saved.coverage and plan.required() == 4
+            and done.passed_test() and measured.passed_test() and done.steps == measured.steps
+            and measured.profile.entered.report(selection)).
+
+access_test(): Stage[Option[Project]] -> single("../programs/tests/io/FileAccess.terl", true).
+access_host(): Stage[Result[Program, Failure]] -> from_input("../programs/tests/io/FileAccess.terl", "access_host").
+writes_host(): Stage[Result[Program, Failure]] -> from_input("../programs/tests/io/FileWrites.terl", "writes_host").
+tree_host(): Stage[Result[Program, Failure]] -> from_input("../programs/tests/io/FileTree.terl", "tree_host").
+link_host(): Stage[Result[Program, Failure]] -> from_input("../programs/inputs/io/DirectoryLink.terl", "link_host").
 
 /**
  * Compile mutations without invoking the resulting native applications.
- * Only the saved test entry may run with an empty file permission set.
+ * Only the original test entry runs with an empty file permission set.
  */
 @test
 pub host_io_programs_compile_and_ungranted_writes_are_denied(): Bool ->
-    let base = "../programs/tests/io/";
+    verify(access_test(), (input) ->
+        when {
+            Some(access) <- input;
+            Ok(program) <- lower_package(access.package, Mode.TEST);
+            [entry] <- program.entries;
+            Ok(done) <- program.run_entry(entry, Launch([]))
+        } else { _ -> false };
+        done.passed_test()).
+
+host_image(input: Result[Program, Failure], path: String): Bool ->
     when {
-        Ok(access) <- load_project([base + "FileAccess.terl"], Some("../../std"), true, defaults());
-        Ok(program) <- lower_package(access, Mode.TEST);
-        [entry] <- program.entries;
-        Ok(done) <- program.run_entry(entry, Launch([]))
-    } else {
-        _ -> false
-    };
-    done.passed_test() and host(base + "FileAccess.terl") and host(base + "FileWrites.terl") and host(base + "FileTree.terl")
-        and host("../programs/inputs/io/DirectoryLink.terl").
+        Ok(program) <- input;
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
+    } else { _ -> false };
+    // Compare the independently discovered project in the cold control.
+    data.length() > 0 and (Arguments.get(0) != Some("--cold-library") or host(path, Some(data))).
+
+@test
+pub file_access_compiles_for_the_host(): Bool ->
+    verify(access_host(), (input) -> host_image(input, "../programs/tests/io/FileAccess.terl")).
+
+@test
+pub file_writes_compile_for_the_host(): Bool ->
+    verify(writes_host(), (input) -> host_image(input, "../programs/tests/io/FileWrites.terl")).
+
+@test
+pub file_tree_compiles_for_the_host(): Bool ->
+    verify(tree_host(), (input) -> host_image(input, "../programs/tests/io/FileTree.terl")).
+
+@test
+pub directory_link_compiles_for_the_host(): Bool ->
+    verify(link_host(), (input) -> host_image(input, "../programs/inputs/io/DirectoryLink.terl")).
 
 @test
 pub signed_identity_checks_reports_and_compiles_for_the_host(): Bool ->
     let path = "../programs/tests/memory/SignedIdentity.terl";
     Compiler.execute(["--package", "--std", "../../std", "--pending", path]) == Ok(Unit) and host(path).
 
-host(path: String): Bool ->
+host(path: String, expected: Option[Bytes] = None): Bool ->
     when {
         Ok(package) <- load_project([path], Some("../../std"), false, defaults());
         Ok(program) <- lower_package(package, Mode.RUN);
@@ -130,7 +243,11 @@ host(path: String): Bool ->
     } else {
         _ -> false
     };
-    data.length() > 0.
+    data.length() > 0 and (expected == None or expected == Some(data)).
+
+@test
+pub explicit_status_survives_the_command_driver(): Bool ->
+    Compiler.run_command(["--run", "--std", "../../std", "../programs/inputs/system/Exit.terl"]) == Ok(ExitStatus(2)).
 
 @test
 pub pending_report_preserves_the_lexical_callback(): Bool ->

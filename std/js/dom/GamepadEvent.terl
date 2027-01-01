@@ -17,12 +17,14 @@ module std.js.Dom.GamepadEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadEvent)
  */
-pub opaque type GamepadEvent.
-
-/**
- * The **`GamepadEvent.gamepad`** property of the **GamepadEvent interface** returns a Gamepad object, providing access to the associated gamepad data for fired A Gamepad object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadEvent/gamepad)
- */
-@compiler.intrinsic
-pub (receiver: GamepadEvent) gamepad(): std.js.Dom.Gamepad.
+pub opaque type GamepadEvent {
+    impl {
+        /**
+         * The **`GamepadEvent.gamepad`** property of the **GamepadEvent interface** returns a Gamepad object, providing access to the associated gamepad data for fired A Gamepad object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadEvent/gamepad)
+         */
+        @compiler.intrinsic
+        pub gamepad(): std.js.Dom.Gamepad.
+    }
+}.

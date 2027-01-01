@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.FileSystemFlags.
 
-pub opaque type FileSystemFlags.
+pub opaque type FileSystemFlags {
+    impl {
+        @compiler.intrinsic
+        pub create(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: FileSystemFlags) create(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: FileSystemFlags) exclusive(): Option[Bool].
+        @compiler.intrinsic
+        pub exclusive(): Option[Bool].
+    }
+}.

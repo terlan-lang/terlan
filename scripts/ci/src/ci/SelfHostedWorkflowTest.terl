@@ -17,14 +17,17 @@ pub compiler_jobs_require_the_pinned_seed(): Bool ->
     when {
         Ok(ci) <- File.read_text(".github/workflows/ci.yml");
         Ok(proof) <- File.read_text(".github/workflows/proof.yml");
+        Ok(receipt) <- File.read_text("scripts/ci/verify_compiler_run.sh");
         Ok(release) <- File.read_text(".github/workflows/release.yml")
     } else { _ -> false };
     compiler_path(ci) and compiler_path(proof) and compiler_path(release)
-        and ci.contains("run: make test test-image")
+        and ci.contains("run: make ci-plan test test-image")
         and proof.contains("run: make proof-check calculus-check")
-        and release.contains("run: make check calculus-check")
-        and release.contains(".head_sha == env.EXPECTED_REVISION")
-        and release.contains(".[0].conclusion == \"success\"").
+        and release.contains("run: make ci-verify-plan seed check calculus-check")
+        and release.contains("run: bash scripts/ci/verify_compiler_run.sh")
+        and release.contains("needs.revision.outputs.seed_digest")
+        and receipt.contains(".head_sha == env.EXPECTED_REVISION")
+        and receipt.contains(".[0].conclusion == \"success\"").
 
 @test
 pub an_unpinned_seed_or_compiler_fallback_fails_the_contract(): Bool ->

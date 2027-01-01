@@ -14,28 +14,30 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.ElementContentEditable.
 
-pub opaque type ElementContentEditable.
+pub opaque type ElementContentEditable {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/contentEditable)
+         */
+        @compiler.intrinsic
+        pub content_editable(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/contentEditable)
- */
-@compiler.intrinsic
-pub (receiver: ElementContentEditable) content_editable(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/enterKeyHint)
+         */
+        @compiler.intrinsic
+        pub enter_key_hint(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/enterKeyHint)
- */
-@compiler.intrinsic
-pub (receiver: ElementContentEditable) enter_key_hint(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/inputMode)
+         */
+        @compiler.intrinsic
+        pub input_mode(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/inputMode)
- */
-@compiler.intrinsic
-pub (receiver: ElementContentEditable) input_mode(): JsString.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/isContentEditable)
- */
-@compiler.intrinsic
-pub (receiver: ElementContentEditable) is_content_editable(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/isContentEditable)
+         */
+        @compiler.intrinsic
+        pub is_content_editable(): Bool.
+    }
+}.

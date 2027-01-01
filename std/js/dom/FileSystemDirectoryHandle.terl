@@ -22,47 +22,49 @@ module std.js.Dom.FileSystemDirectoryHandle.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle)
  */
-pub opaque type FileSystemDirectoryHandle.
+pub opaque type FileSystemDirectoryHandle {
+    impl {
+        /**
+         * The **`getDirectoryHandle()`** method of the within the directory handle on which the method is called.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/getDirectoryHandle)
+         */
+        @compiler.intrinsic
+        pub get_directory_handle(
+            name: JsString,
+            options: Option[std.js.Dom.FileSystemGetDirectoryOptions],
+        ): Promise[FileSystemDirectoryHandle].
 
-/**
- * The **`getDirectoryHandle()`** method of the within the directory handle on which the method is called.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/getDirectoryHandle)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemDirectoryHandle) get_directory_handle(
-    name: JsString,
-    options: Option[std.js.Dom.FileSystemGetDirectoryOptions],
-): Promise[FileSystemDirectoryHandle].
+        /**
+         * The **`getFileHandle()`** method of the directory the method is called.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/getFileHandle)
+         */
+        @compiler.intrinsic
+        pub get_file_handle(
+            name: JsString,
+            options: Option[std.js.Dom.FileSystemGetFileOptions],
+        ): Promise[std.js.Dom.FileSystemFileHandle].
 
-/**
- * The **`getFileHandle()`** method of the directory the method is called.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/getFileHandle)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemDirectoryHandle) get_file_handle(
-    name: JsString,
-    options: Option[std.js.Dom.FileSystemGetFileOptions],
-): Promise[std.js.Dom.FileSystemFileHandle].
+        /**
+         * The **`removeEntry()`** method of the directory handle contains a file or directory called the name specified.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/removeEntry)
+         */
+        @compiler.intrinsic
+        pub remove_entry(
+            name: JsString,
+            options: Option[std.js.Dom.FileSystemRemoveOptions],
+        ): Promise[std.core.Unit].
 
-/**
- * The **`removeEntry()`** method of the directory handle contains a file or directory called the name specified.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/removeEntry)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemDirectoryHandle) remove_entry(
-    name: JsString,
-    options: Option[std.js.Dom.FileSystemRemoveOptions],
-): Promise[std.core.Unit].
-
-/**
- * The **`resolve()`** method of the directory names from the parent handle to the specified child entry, with the name of the child entry as the last array item.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/resolve)
- */
-@compiler.intrinsic
-pub (receiver: FileSystemDirectoryHandle) resolve(
-    possible_descendant: std.js.Dom.FileSystemHandle,
-): Promise[Option[std.js.Array[JsString]]].
+        /**
+         * The **`resolve()`** method of the directory names from the parent handle to the specified child entry, with the name of the child entry as the last array item.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryHandle/resolve)
+         */
+        @compiler.intrinsic
+        pub resolve(
+            possible_descendant: std.js.Dom.FileSystemHandle,
+        ): Promise[Option[std.js.Array[JsString]]].
+    }
+}.

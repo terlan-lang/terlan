@@ -12,7 +12,9 @@
  */
 module std.js.Dom.Algorithm.
 
-pub opaque type Algorithm.
-
-@compiler.intrinsic
-pub (receiver: Algorithm) name(): std.js.String.JsString.
+pub opaque type Algorithm {
+    impl {
+        @compiler.intrinsic
+        pub name(): std.js.String.JsString.
+    }
+}.

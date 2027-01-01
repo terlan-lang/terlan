@@ -3,11 +3,13 @@ module tests.language.ExplicitConstructorScopeTest.
 struct Source[Scope, T] {
     keys: List[Scope],
     value: T,
-}.
 
-constructor Source[Scope, T] {
-    (value: T): Source[Scope, T] ->
-        Source {keys: [], value: value}
+    impl {
+        constructor {
+            (value: T): Source[Scope, T] ->
+                Source {keys: [], value: value}
+        }.
+    }
 }.
 
 struct Scalar[Scope, T] {

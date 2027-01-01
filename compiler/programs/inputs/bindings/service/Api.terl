@@ -1,0 +1,4 @@
+module demo.Api.
+
+@compiler.native {demo.echo}
+pub echo(value: Int): Int.

@@ -1,4 +1,9 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result, Unit}.
+import std.system.{Ipv4, Socket}.
+import std.time.Clock.
+import std.vm.Process.{yield_now}.
 import std.vm.{Bytes, Timeout}.
 
 /**
@@ -41,129 +46,123 @@ pub type TcpEndOfStream.
 pub type TcpIoFailed.
 
 /**
- * TcpSocket represents a connected TCP socket owned by the selected VM runtime.
- *
- * Input: no runtime input.
- * Output: an opaque target-owned socket handle.
- * Transformation: keeps runtime socket identity and lifecycle out of portable
- * Terlan values while allowing typed send/receive operations.
+ * Copies share an actor-owned serial. Closing a socket or listener
+ * invalidates every copy, including those held across a yield.
  */
-@target.vm {process_mailbox: true}
-pub opaque type TcpSocket.
+pub opaque type TcpSocket = Int.
+
+pub opaque type TcpListener = Int.
+
+(socket: TcpSocket) serial(): Int -> socket.
+
+(listener: TcpListener) serial(): Int -> listener.
+
+pause(): Unit ->
+    _ <- yield_now();
+    let _wait = Clock.sleep_ms(1);
+    Unit.
+
+expired(timeout: Timeout, started: Int): Bool ->
+    timeout.wakes_after((Clock.monotonic_time_ns() - started) div 1_000_000).
 
 /**
- * TcpListener represents a VM-owned TCP listener.
- *
- * Input: no runtime input.
- * Output: an opaque target-owned listener handle.
- * Transformation: keeps listener identity and accept backlog ownership inside
- * the VM while allowing typed accept and lifecycle operations.
+ * Bind an IPv4 address. Use port zero for a system-assigned port.
  */
-@target.vm {process_mailbox: true}
-pub opaque type TcpListener.
+pub listen(address: String): Result[TcpListener, Error] ->
+    listen_with_backlog(address, 128).
+
+pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error] ->
+    when { true <- backlog > 0 and backlog <= 2147483647 } else {
+        _ -> Err(Error(InvalidTcpBacklog, "Expected a positive TCP backlog"))
+    };
+    when { Some({ip, port}) <- Ipv4.endpoint(address) } else {
+        _ -> Err(Error(InvalidTcpAddress, "Expected an IPv4 address and port"))
+    };
+    let id = Socket.listen(ip, port, backlog);
+    if {
+        id > 0 -> Ok(TcpListener(id));
+        _ -> Err(Error(TcpIoFailed, "Cannot start TCP listener"))
+    }.
+
+pub (listener: TcpListener) local_port(): Result[Int, Error] ->
+    let port = Socket.local_port(listener.serial());
+    if {
+        port > 0 -> Ok(port);
+        _ -> Err(Error(TcpIoFailed, "Cannot read TCP listener port"))
+    }.
+
+pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error] ->
+    listener.poll_accept(timeout, Clock.monotonic_time_ns()).
+
+(listener: TcpListener) poll_accept(timeout: Timeout, started: Int): Result[TcpSocket, Error] ->
+    let id = Socket.accept(listener.serial());
+    if {
+        id > 0 -> Ok(TcpSocket(id));
+        id < 0 -> Err(Error(TcpIoFailed, "TCP accept failed"));
+        expired(timeout, started) -> Err(Error(TcpTimeout, "TCP accept timed out"));
+        _ -> (pause(); listener.poll_accept(timeout, started))
+    }.
 
 /**
- * Starts listening on a TCP address.
- *
- * Input: a runtime address such as `127.0.0.1:8080`.
- * Output: `Ok(TcpListener)` when the VM owns the listener, otherwise
- * `Err(Error)`.
- * Transformation: delegates address binding, listener ownership, and resource
- * diagnostics to the selected VM runtime.
+ * Connect to a dotted IPv4 address or localhost. Preserve a single
+ * deadline through all scheduler turns while the connection completes.
  */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub listen(address: String): Result[TcpListener, Error].
+pub connect(host: String, port: Int, timeout: Timeout): Result[TcpSocket, Error] ->
+    when {
+        true <- port >= 1 and port <= 65535;
+        Some(ip) <- Ipv4.address(host)
+    } else { _ -> Err(Error(InvalidTcpAddress, "Invalid TCP endpoint")) };
+    let started = Clock.monotonic_time_ns();
+    let id = Socket.connect(ip, port);
+    when { true <- id > 0 } else { _ -> Err(Error(TcpIoFailed, "Cannot open TCP socket")) };
+    connected(id, timeout, started).
 
-/**
- * Starts listening on a TCP address with an explicit accept backlog.
- *
- * Input: a runtime address and positive backlog capacity.
- * Output: `Ok(TcpListener)` when the VM owns the listener, otherwise
- * `Err(Error)`.
- * Transformation: delegates bounded accept queue setup to the VM runtime so
- * overloaded listeners expose backpressure instead of hidden host queues.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error].
+connected(id: Int, timeout: Timeout, started: Int): Result[TcpSocket, Error] ->
+    let status = Socket.connected(id);
+    if {
+        status > 0 -> Ok(TcpSocket(id));
+        status < 0 ->
+            let _closed = Socket.close(id);
+            Err(Error(TcpIoFailed, "TCP connection failed"));
+        expired(timeout, started) ->
+            let _closed = Socket.close(id);
+            Err(Error(TcpTimeout, "TCP connection timed out"));
+        _ -> (pause(); connected(id, timeout, started))
+    }.
 
-/**
- * Returns the bound port, including the port assigned by the operating system
- * when the listener was opened on port zero.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (listener: TcpListener) local_port(): Result[Int, Error].
+pub (socket: TcpSocket) send(bytes: Bytes): Result[Unit, Error] ->
+    socket.write_remaining(bytes, 0).
 
-/**
- * Accepts a connected socket from a listener.
- *
- * Input: a listener receiver and timeout.
- * Output: `Ok(TcpSocket)` when a connection is accepted, otherwise
- * `Err(Error)`.
- * Transformation: parks or resumes through the VM scheduler while preserving
- * listener ownership inside the VM runtime.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error].
+(socket: TcpSocket) write_remaining(bytes: Bytes, offset: Int): Result[Unit, Error] ->
+    let sent = Socket.write(socket.serial(), bytes, offset);
+    if {
+        sent < 0 -> Err(Error(TcpIoFailed, "TCP write failed"));
+        offset + sent == bytes.length() -> Ok(Unit);
+        sent == 0 -> (pause(); socket.write_remaining(bytes, offset));
+        _ -> socket.write_remaining(bytes, offset + sent)
+    }.
 
-/**
- * Connects to a TCP endpoint.
- *
- * Input: host name or address, port number, and timeout.
- * Output: `Ok(TcpSocket)` on connection, otherwise `Err(Error)`.
- * Transformation: delegates DNS, socket creation, and connection failure
- * normalization to the selected VM runtime.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub connect(host: String, port: Int, timeout: Timeout): Result[TcpSocket, Error].
+pub (socket: TcpSocket) receive(max_bytes: Int, timeout: Timeout): Result[Bytes, Error] ->
+    when { true <- max_bytes > 0 } else {
+        _ -> Err(Error(InvalidTcpReadSize, "Expected a positive TCP read size"))
+    };
+    let capacity = if { max_bytes > 65536 -> 65536; _ -> max_bytes };
+    socket.poll_read(capacity, timeout, Clock.monotonic_time_ns()).
 
-/**
- * Sends bytes on a connected socket.
- *
- * Input: a socket receiver and a byte buffer.
- * Output: `Ok(Unit)` on successful write, otherwise `Err(Error)`.
- * Transformation: asks the selected VM runtime to send the binary frame and
- * report target socket failures through the standard error channel.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (socket: TcpSocket) send(bytes: Bytes): Result[Unit, Error].
+(socket: TcpSocket) poll_read(capacity: Int, timeout: Timeout, started: Int): Result[Bytes, Error] ->
+    let {status, data} = Socket.read(socket.serial(), capacity);
+    if {
+        status > 0 -> Ok(data);
+        status == -1 -> Err(Error(TcpEndOfStream, "TCP peer closed its output"));
+        status < 0 -> Err(Error(TcpIoFailed, "TCP read failed"));
+        expired(timeout, started) -> Err(Error(TcpTimeout, "TCP receive timed out"));
+        _ -> (pause(); socket.poll_read(capacity, timeout, started))
+    }.
 
-/**
- * Receives bytes from a connected socket.
- *
- * Input: a socket receiver, maximum byte count, and timeout.
- * Output: `Ok(Bytes)` when bytes are read, otherwise `Err(Error)`.
- * Transformation: delegates receive buffering and timeout behavior to the
- * selected VM runtime while keeping the protocol frame typed as `Bytes`.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (socket: TcpSocket) receive(max_bytes: Int, timeout: Timeout): Result[Bytes, Error].
+pub (mut socket: TcpSocket) close(): Unit ->
+    let _closed = Socket.close(socket.serial());
+    TcpSocket(0).
 
-/**
- * Closes a connected socket.
- *
- * Input: a mutable socket receiver.
- * Output: `Unit`.
- * Transformation: asks the selected VM runtime to close and release the socket handle.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (mut socket: TcpSocket) close(): Unit.
-
-/**
- * Closes a TCP listener.
- *
- * Input: a mutable listener receiver.
- * Output: `Unit`.
- * Transformation: asks the selected VM runtime to close and release the
- * listener handle.
- */
-@target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (mut listener: TcpListener) close_listener(): Unit.
+pub (mut listener: TcpListener) close_listener(): Unit ->
+    let _closed = Socket.close(listener.serial());
+    TcpListener(0).

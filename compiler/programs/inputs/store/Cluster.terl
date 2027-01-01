@@ -1,0 +1,33 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Ok, Result}.
+import std.core.Unit.
+import std.vm.BitString.{BitString, from_uint_be}.
+import std.vm.Bytes.
+import std.vm.Cluster.{Accepted, NeedsAck, SendAcrossNode, SendResult, Session, profile}.
+import std.vm.ClusterError.{ClusterError}.
+
+module store.Cluster.
+
+struct Row {
+    quantity: Int,
+    items: Map[String, Set[Int]],
+    binary: Bytes,
+    bits: BitString,
+    rate: Float,
+    status: ClusterError,
+    marker: {Bool, Unit},
+}.
+
+forward[T: SendAcrossNode](session: Session, value: T): SendResult ->
+    session.send_with("items", value, NeedsAck).
+
+pub main(): Bool ->
+    let a = profile("shop", "one", "a", "cart", "1", "items");
+    let b = profile("shop", "two", "b", "cart", "1", "items");
+    let items = Map({"tea", Set(5, 1, 2)}, {"a", Set(9, -1)});
+    let payload = Row(3, items, Bytes.from_list([0, 255]), from_uint_be(5, 3), -1.25, ClusterError.LIMIT, {true, Unit});
+    let sent = forward[Result[Option[Row], String]](a.open(b, 1024), Ok(Some(payload)));
+    let received = b.open(a, 1024).accept(sent.frame);
+    let ack = sent.session.acknowledge(sent.frame);
+    received.outcome == Accepted and ack.message_id == 1 and ack.session.pending_ack_count() == 0.

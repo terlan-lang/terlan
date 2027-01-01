@@ -22,72 +22,74 @@ module std.js.Dom.WebTransport.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport)
  */
-pub opaque type WebTransport.
+pub opaque type WebTransport {
+    impl {
+        /**
+         * The **`closed`** read-only property of the WebTransport interface returns a promise that resolves when the transport is closed.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/closed)
+         */
+        @compiler.intrinsic
+        pub closed(): Promise[WebTransportCloseInfo].
 
-/**
- * The **`closed`** read-only property of the WebTransport interface returns a promise that resolves when the transport is closed.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/closed)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) closed(): Promise[WebTransportCloseInfo].
+        /**
+         * The **`datagrams`** read-only property of the WebTransport interface returns a WebTransportDatagramDuplexStream instance that can be used to send and receive datagrams — unreliable data transmission.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/datagrams)
+         */
+        @compiler.intrinsic
+        pub datagrams(): std.js.Dom.WebTransportDatagramDuplexStream.
 
-/**
- * The **`datagrams`** read-only property of the WebTransport interface returns a WebTransportDatagramDuplexStream instance that can be used to send and receive datagrams — unreliable data transmission.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/datagrams)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) datagrams(): std.js.Dom.WebTransportDatagramDuplexStream.
+        /**
+         * The **`incomingBidirectionalStreams`** read-only property of the WebTransport interface represents one or more bidirectional streams opened by the server.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingBidirectionalStreams)
+         */
+        @compiler.intrinsic
+        pub incoming_bidirectional_streams(): ReadableStream.
 
-/**
- * The **`incomingBidirectionalStreams`** read-only property of the WebTransport interface represents one or more bidirectional streams opened by the server.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingBidirectionalStreams)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) incoming_bidirectional_streams(): ReadableStream.
+        /**
+         * The **`incomingUnidirectionalStreams`** read-only property of the WebTransport interface represents one or more unidirectional streams opened by the server.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingUnidirectionalStreams)
+         */
+        @compiler.intrinsic
+        pub incoming_unidirectional_streams(): ReadableStream.
 
-/**
- * The **`incomingUnidirectionalStreams`** read-only property of the WebTransport interface represents one or more unidirectional streams opened by the server.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingUnidirectionalStreams)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) incoming_unidirectional_streams(): ReadableStream.
+        /**
+         * The **`ready`** read-only property of the WebTransport interface returns a promise that resolves when the transport is ready to use.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/ready)
+         */
+        @compiler.intrinsic
+        pub ready(): Promise[Unit].
 
-/**
- * The **`ready`** read-only property of the WebTransport interface returns a promise that resolves when the transport is ready to use.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/ready)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) ready(): Promise[Unit].
+        /**
+         * The **`close()`** method of the WebTransport interface closes an ongoing WebTransport session.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/close)
+         */
+        @compiler.intrinsic
+        pub close(close_info: Option[WebTransportCloseInfo]): Unit.
 
-/**
- * The **`close()`** method of the WebTransport interface closes an ongoing WebTransport session.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/close)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) close(close_info: Option[WebTransportCloseInfo]): Unit.
+        /**
+         * The **`createBidirectionalStream()`** method of the WebTransport interface asynchronously opens and returns a bidirectional stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createBidirectionalStream)
+         */
+        @compiler.intrinsic
+        pub create_bidirectional_stream(
+            options: Option[WebTransportSendStreamOptions],
+        ): Promise[std.js.Dom.WebTransportBidirectionalStream].
 
-/**
- * The **`createBidirectionalStream()`** method of the WebTransport interface asynchronously opens and returns a bidirectional stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createBidirectionalStream)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) create_bidirectional_stream(
-    options: Option[WebTransportSendStreamOptions],
-): Promise[std.js.Dom.WebTransportBidirectionalStream].
-
-/**
- * The **`createUnidirectionalStream()`** method of the WebTransport interface asynchronously opens a unidirectional stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createUnidirectionalStream)
- */
-@compiler.intrinsic
-pub (receiver: WebTransport) create_unidirectional_stream(
-    options: Option[WebTransportSendStreamOptions],
-): Promise[std.js.Dom.WritableStream].
+        /**
+         * The **`createUnidirectionalStream()`** method of the WebTransport interface asynchronously opens a unidirectional stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createUnidirectionalStream)
+         */
+        @compiler.intrinsic
+        pub create_unidirectional_stream(
+            options: Option[WebTransportSendStreamOptions],
+        ): Promise[std.js.Dom.WritableStream].
+    }
+}.

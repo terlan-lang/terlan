@@ -1,8 +1,6 @@
 import vm.executable.Provider.{Provider}.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.Remaining.
 import vm.runtime.RuntimeValue.{BoolValue, RuntimeValue}.
-import vm.runtime.State.
+import vm.runtime.{ExecutionProfile, Remaining, State}.
 
 module vm.runtime.Output.
 
@@ -12,14 +10,14 @@ pub struct Output {
     steps: Int,
     allocated_bytes: Int,
     profile: ExecutionProfile,
-}.
 
-@pure
-pub (done: Output) passed_test(): Bool ->
-    done.kind == Provider.BOOL and done.value == BoolValue(true).
+    impl {
+        @pure
+        pub passed_test(): Bool ->
+            kind == Provider.BOOL and value == BoolValue(true).
 
-pub constructor Output {
-    (kind: Provider, initial: Remaining, done: State): Output ->
-        Output {kind: kind, value: done.value, steps: initial.fuel - done.fuel,
-            allocated_bytes: initial.bytes - done.bytes, profile: done.profile}
+        pub constructor(kind: Provider, initial: Remaining, done: State) ->
+            Output {kind: kind, value: done.value, steps: initial.fuel - done.fuel,
+                allocated_bytes: initial.bytes - done.bytes, profile: done.profile}.
+    }
 }.

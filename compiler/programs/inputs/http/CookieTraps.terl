@@ -1,0 +1,37 @@
+import std.http.Cookies.{set_header_with_options}.
+import std.http.Response.
+
+/**
+ * A rejected cookie must stop the response builder. Any returned
+ * header, even an empty one, fails this test contract.
+ */
+module compiler.http.CookieTraps.
+
+@test
+pub rejected_name(): Bool -> set_header_with_options("$sid", "value") == "" or true.
+
+@test
+pub rejected_value(): Bool -> set_header_with_options("sid", "a; Secure") == "" or true.
+
+@test
+pub rejected_path(): Bool -> set_header_with_options("sid", "a", "relative") == "" or true.
+
+@test
+pub rejected_domain(): Bool ->
+    set_header_with_options("sid", "a", domain = "example.org; Secure") == "" or true.
+
+@test
+pub rejected_date(): Bool ->
+    set_header_with_options("sid", "a", expires = "31 Feb 2020 00:00:00 GMT") == "" or true.
+
+@test
+pub rejected_policy(): Bool -> set_header_with_options("sid", "a", same_site = "other") == "" or true.
+
+@test
+pub rejected_response(): Bool ->
+    let response = Response.text("ok");
+    response.cookie("sid", "value\r\nX-Test: forged");
+    true.
+
+@test
+pub survived(): Bool -> set_header_with_options("sid", "a") == "sid=a; Path=/".

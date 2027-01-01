@@ -17,12 +17,14 @@ module std.js.Dom.CSSNestedDeclarations.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNestedDeclarations)
  */
-pub opaque type CSSNestedDeclarations.
-
-/**
- * The read-only **`style`** property of the CSSNestedDeclarations interface represents the styles associated with the nested rules.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNestedDeclarations/style)
- */
-@compiler.intrinsic
-pub (receiver: CSSNestedDeclarations) style(): std.js.Dom.CSSStyleDeclaration.
+pub opaque type CSSNestedDeclarations {
+    impl {
+        /**
+         * The read-only **`style`** property of the CSSNestedDeclarations interface represents the styles associated with the nested rules.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSNestedDeclarations/style)
+         */
+        @compiler.intrinsic
+        pub style(): std.js.Dom.CSSStyleDeclaration.
+    }
+}.

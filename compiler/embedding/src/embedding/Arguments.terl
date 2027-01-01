@@ -1,8 +1,9 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.image.LiteralKind.{LiteralKind}.
-import vm.image.{Codebook, LiteralCodec, Reader}.
+import vm.image.{Codebook, LiteralCodec}.
 import vm.runtime.RuntimeValue.{RuntimeValue}.
 
 /** Read only scalar data. No addresses, symbols or executable handles. */

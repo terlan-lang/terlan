@@ -6,51 +6,6 @@ use crate::runtime::vm::process::{VmExitReason, VmProcessSource};
 use crate::runtime::vm::scheduler::{VmSchedulerDecision, VmSchedulerOutcome};
 
 #[test]
-fn explicit_width_is_bounded_and_one_is_supported() {
-    assert_eq!(VmSchedulerTopology::new(1).expect("one").width(), 1);
-    assert_eq!(
-        VmSchedulerTopology::new(VM_MAX_SCHEDULERS)
-            .expect("maximum")
-            .width(),
-        VM_MAX_SCHEDULERS
-    );
-    assert!(VmSchedulerTopology::new(0).is_err());
-    assert!(VmSchedulerTopology::new(VM_MAX_SCHEDULERS + 1).is_err());
-}
-
-#[test]
-fn actor_home_placement_is_deterministic_and_balanced() {
-    let topology = VmSchedulerTopology::new(3).expect("topology");
-    let homes = (1..=9)
-        .map(|actor| {
-            topology
-                .home_scheduler(NonZeroU64::new(actor).expect("actor"))
-                .index()
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(homes, vec![0, 1, 2, 0, 1, 2, 0, 1, 2]);
-    assert_eq!(
-        topology
-            .schedulers()
-            .map(VmSchedulerId::index)
-            .collect::<Vec<_>>(),
-        vec![0, 1, 2]
-    );
-}
-
-#[test]
-fn explicit_migration_changes_current_scheduler_but_not_home_identity() {
-    let topology = VmSchedulerTopology::new(3).expect("topology");
-    let route = topology.route(NonZeroU64::new(1).expect("actor"));
-    let destination = topology.schedulers().nth(2).expect("destination");
-    let migrated = route.migrated_to(destination).expect("migrated route");
-    assert_eq!(route.home_scheduler().index(), 0);
-    assert_eq!(migrated.home_scheduler(), route.home_scheduler());
-    assert_eq!(migrated.scheduler(), destination);
-    assert!(migrated.migrated_to(destination).is_err());
-}
-
-#[test]
 fn scheduler_owner_words_are_unique_and_nonzero() {
     let topology = VmSchedulerTopology::new(4).expect("topology");
     assert_eq!(

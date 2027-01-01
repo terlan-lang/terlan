@@ -1,6 +1,10 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, Map, Set}.
 import std.core.Option.{None, Option, Some}.
-import vm.image.{Reader, Writer}.
+import std.io.Console.
+import std.vm.binary.Reader.
+import vm.executable.CoveragePlan.
+import vm.image.Writer.
 
 /**
  * Each source owns a separate declaration namespace. Repeated visits
@@ -12,52 +16,92 @@ module vm.runtime.DeclarationHits.
 pub struct DeclarationHits {
     #sources: Map[Int, Set[Int]] = Map[Int, Set[Int]](),
     #count: Int = 0,
+
+    impl {
+        pub enter(address: {Int, Int}): DeclarationHits ->
+            let {source, id} = address;
+            let sources = #sources;
+            let ids = case sources.get(source) {
+                Some(found) -> found;
+                None -> Set[Int]()
+            };
+            if {
+                ids.contains(id) -> DeclarationHits {#sources, #count};
+                _ ->
+                    let _id = ids.add(id);
+                    let _source = sources.put(source, ids);
+                    DeclarationHits(sources, #count + 1)
+            }.
+
+        include_ids(source: Int, ids: Iterator[Int]): DeclarationHits ->
+            case ids.next() {
+                None -> DeclarationHits {#sources, #count};
+                Some(Step(value, next)) -> enter({source, value}).include_ids(source, next)
+            }.
+
+        include_sources(items: Iterator[{Int, Set[Int]}]): DeclarationHits ->
+            case items.next() {
+                None -> DeclarationHits {#sources, #count};
+                Some(Step({source, ids}, next)) -> include_ids(source, ids.iterator()).include_sources(next)
+            }.
+
+        pub merge(other: DeclarationHits): DeclarationHits ->
+            if {
+                is_empty() -> other;
+                other.is_empty() -> DeclarationHits {#sources, #count};
+                _ -> include_sources(other.#sources.iterator())
+            }.
+
+        /**
+         * The source plan includes bodies removed before emission. Direct and
+         * saved execution must count those same misses and round thresholds up.
+         */
+        covered(items: List[{{Int, Int}, String}], count: Int): Int ->
+            case items {
+                [] -> count;
+                [{address, message} | rest] -> if {
+                    contains(address) -> covered(rest, count + 1);
+                    _ -> (Console.eprintln(message); covered(rest, count))
+                }
+            }.
+
+        pub report(plan: CoveragePlan): Bool ->
+            let total = plan.declarations.length();
+            when { true <- total > 0 } else { _ -> true };
+            let hit = covered(plan.declarations, 0);
+            let percent = hit * 100 div total;
+            let _summary = Console.eprintln("coverage declarations=${total} covered=${hit} percent=${percent} threshold=${plan.threshold}");
+            hit >= plan.required().
+
+        pub size(): Int -> #count.
+
+        pub is_empty(): Bool -> #count == 0.
+
+        pub contains(address: {Int, Int}): Bool ->
+            let {source, id} = address;
+            case #sources.get(source) {
+                None -> false;
+                Some(ids) -> ids.contains(id)
+            }.
+
+        pub write(out: Writer): Writer ->
+            write_sources(out.number(size()), #sources.iterator()).
+
+        pub read(input: Reader, count: Int): Option[{DeclarationHits, Reader}] ->
+            if {
+                count == 0 -> Some({DeclarationHits {#sources, #count}, input});
+                count < 0 or count > input.remaining() div 2 -> None;
+                _ -> when {
+                    Some({address, next}) <- input.pair();
+                    {index, id} <- address;
+                    true <- index >= 0 and id >= 0
+                } else {
+                    _ -> None
+                };
+                enter(address).read(next, count - 1)
+            }.
+    }
 }.
-
-pub (hits: DeclarationHits) size(): Int -> hits.#count.
-
-pub (hits: DeclarationHits) is_empty(): Bool -> hits.#count == 0.
-
-pub (hits: DeclarationHits) contains(address: {Int, Int}): Bool ->
-    let {source, id} = address;
-    case hits.#sources.get(source) {
-        None -> false;
-        Some(ids) -> ids.contains(id)
-    }.
-
-pub (hits: DeclarationHits) enter(address: {Int, Int}): DeclarationHits ->
-    let {source, id} = address;
-    let sources = hits.#sources;
-    let ids = case sources.get(source) {
-        Some(found) -> found;
-        None -> Set[Int]()
-    };
-    if {
-        ids.contains(id) -> hits;
-        _ ->
-            let _id = ids.add(id);
-            let _source = sources.put(source, ids);
-            DeclarationHits(sources, hits.#count + 1)
-    }.
-
-(hits: DeclarationHits) include_ids(source: Int, ids: Iterator[Int]): DeclarationHits ->
-    case ids.next() {
-        None -> hits;
-        Some({value, next}) -> hits.enter({source, value}).include_ids(source, next)
-    }.
-
-(hits: DeclarationHits) include_sources(items: Iterator[{Int, Set[Int]}]): DeclarationHits ->
-    case items.next() {
-        None -> hits;
-        Some({value: {source, ids}, next}) -> hits.include_ids(source, ids.iterator()).include_sources(next)
-    }.
-
-pub (hits: DeclarationHits) merge(other: DeclarationHits): DeclarationHits ->
-    if {
-        hits.is_empty() -> other;
-        other.is_empty() -> hits;
-        _ -> hits.include_sources(other.#sources.iterator())
-    }.
 
 /**
  * Both setup and assertion replies use a count followed by complete
@@ -66,28 +110,11 @@ pub (hits: DeclarationHits) merge(other: DeclarationHits): DeclarationHits ->
 write_ids(out: Writer, source: Int, ids: Iterator[Int]): Writer ->
     case ids.next() {
         None -> out;
-        Some({value, next}) -> write_ids(out.pair({source, value}), source, next)
+        Some(Step(value, next)) -> write_ids(out.pair({source, value}), source, next)
     }.
 
 write_sources(out: Writer, items: Iterator[{Int, Set[Int]}]): Writer ->
     case items.next() {
         None -> out;
-        Some({value: {source, ids}, next}) -> write_sources(write_ids(out, source, ids.iterator()), next)
-    }.
-
-pub (hits: DeclarationHits) write(out: Writer): Writer ->
-    write_sources(out.number(hits.size()), hits.#sources.iterator()).
-
-pub (hits: DeclarationHits) read(input: Reader, count: Int): Option[{DeclarationHits, Reader}] ->
-    if {
-        count == 0 -> Some({hits, input});
-        count < 0 or count > input.remaining() div 2 -> None;
-        _ -> when {
-            Some({address, next}) <- input.pair();
-            {index, id} <- address;
-            true <- index >= 0 and id >= 0
-        } else {
-            _ -> None
-        };
-        hits.enter(address).read(next, count - 1)
+        Some(Step({source, ids}, next)) -> write_sources(write_ids(out, source, ids.iterator()), next)
     }.

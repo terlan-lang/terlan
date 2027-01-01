@@ -1,0 +1,85 @@
+import std.collections.List.
+import std.core.String.
+import std.net.uri.Component.{Component}.
+
+/**
+ * Scan ASCII delimiters in UTF-8 input. Escape components only after
+ * splitting so encoded separators can never change the parse tree.
+ */
+module std.net.uri.Syntax.
+
+pub suffix(text: String, start: Int): String ->
+    text.utf8_slice(start, text.byte_size() - start).
+
+pub letter(byte: Int): Bool ->
+    (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122).
+
+pub digit(byte: Int): Bool -> byte >= 48 and byte <= 57.
+
+pub scheme(text: String, i: Int): Bool ->
+    when { true <- i < text.byte_size() } else { _ -> i > 0 };
+    let byte = text.utf8_byte_at(i);
+    if {
+        letter(byte) or (i > 0 and (digit(byte) or byte == 43 or byte == 45 or byte == 46)) -> scheme(text, i + 1);
+        _ -> false
+    }.
+
+pub special(protocol: String): Bool ->
+    protocol == "http" or protocol == "https" or protocol == "ws"
+        or protocol == "wss" or protocol == "ftp" or protocol == "file".
+
+edge(text: String, i: Int, step: Int): Int ->
+    if {
+        i < 0 or i >= text.byte_size() or text.utf8_byte_at(i) > 32 -> i;
+        _ -> edge(text, i + step, step)
+    }.
+
+pub clean(text: String): String ->
+    let start = edge(text, 0, 1);
+    when { true <- start < text.byte_size() } else { _ -> "" };
+    let stop = edge(text, text.byte_size() - 1, -1) + 1;
+    let input = text.utf8_slice(start, stop - start);
+    if {
+        input.utf8_find_any_byte(0, "\t\r\n") < 0 -> input;
+        _ -> input.replace("\t", "").replace("\n", "").replace("\r", "")
+    }.
+
+escape(byte: Int, kind: Component): Bool ->
+    if {
+        byte < 32 or byte >= 127 -> true;
+        kind == Component.QUERY_VALUE ->
+            not (letter(byte) or digit(byte) or byte == 45 or byte == 46 or byte == 95 or byte == 126);
+        kind == Component.OPAQUE -> false;
+        byte == 32 or byte == 34 or byte == 60 or byte == 62 -> true;
+        kind == Component.FRAGMENT -> byte == 96;
+        byte == 35 -> true;
+        kind == Component.QUERY -> false;
+        kind == Component.SPECIAL_QUERY -> byte == 39;
+        byte == 63 or byte == 94 or byte == 96 or byte == 123 or byte == 125 -> true;
+        _ -> kind == Component.USER and (byte == 47 or byte == 58 or byte == 59 or byte == 61
+            or byte == 64 or (byte >= 91 and byte <= 93) or byte == 124)
+    }.
+
+const Hex: String = "0123456789ABCDEF".
+
+encoded(text: String, kind: Component, i: Int, start: Int, parts: List[String]): String ->
+    if {
+        i == text.byte_size() and start == 0 -> text;
+        i == text.byte_size() ->
+            parts.push(suffix(text, start));
+            String.concat(parts);
+        _ ->
+            let byte = text.utf8_byte_at(i);
+            if {
+                escape(byte, kind) ->
+                    // A continuation byte has no unescaped prefix. Its
+                    // offset cannot serve as a UTF-8 slice boundary.
+                    let prefix = if { i == start -> ""; _ -> text.utf8_slice(start, i - start) };
+                    parts.push(prefix + "%" + Hex.utf8_slice(byte >> 4, 1) + Hex.utf8_slice(byte & 15, 1));
+                    encoded(text, kind, i + 1, i + 1, parts);
+                _ -> encoded(text, kind, i + 1, start, parts)
+            }
+    }.
+
+pub encode(text: String, kind: Component): String ->
+    encoded(text, kind, 0, 0, []).

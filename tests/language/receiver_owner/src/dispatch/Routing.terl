@@ -3,11 +3,12 @@ import std.core.Option.{Option}.
 module dispatch.Routing.
 
 pub struct Router {
-}.
-
-pub constructor Router {
-    (): Router ->
-        Router {}
+    impl {
+        pub constructor {
+            (): Router ->
+                Router {}
+        }.
+    }
 }.
 
 pub trait Route[R, Input] {

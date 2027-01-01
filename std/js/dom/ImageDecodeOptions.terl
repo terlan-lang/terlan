@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ImageDecodeOptions.
 
-pub opaque type ImageDecodeOptions.
+pub opaque type ImageDecodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub complete_frames_only(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ImageDecodeOptions) complete_frames_only(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: ImageDecodeOptions) frame_index(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub frame_index(): Option[std.js.Number.JsNumber].
+    }
+}.

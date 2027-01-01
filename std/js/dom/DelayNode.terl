@@ -17,12 +17,14 @@ module std.js.Dom.DelayNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DelayNode)
  */
-pub opaque type DelayNode.
-
-/**
- * The `delayTime` property of the DelayNode interface is an a-rate AudioParam representing the amount of delay to apply.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DelayNode/delayTime)
- */
-@compiler.intrinsic
-pub (receiver: DelayNode) delay_time(): std.js.Dom.AudioParam.
+pub opaque type DelayNode {
+    impl {
+        /**
+         * The `delayTime` property of the DelayNode interface is an a-rate AudioParam representing the amount of delay to apply.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DelayNode/delayTime)
+         */
+        @compiler.intrinsic
+        pub delay_time(): std.js.Dom.AudioParam.
+    }
+}.

@@ -117,6 +117,16 @@ pub checked_mul_div_round_preserves_width_and_rejects_invalid_results(): Bool ->
         and assert_equal(None, minimum_value().checked_mul_div_round(-1, 1)).
 
 @test
+pub checked_mul_div_round_handles_signed_products_before_widening(): Bool ->
+    let low = minimum_value();
+    low.checked_mul_div_round(1, -1) == None
+        and low.checked_mul_div_round(1, 1) == Some(low)
+        and 1.checked_mul_div_round(3, -6) == Some(-1)
+        and (-1).checked_mul_div_round(3, -6) == Some(1)
+        and 1.checked_mul_div_round(2, -6) == Some(0)
+        and 0.checked_mul_div_round(low, -1) == Some(0).
+
+@test
 pub checked_mul_div_keeps_the_minimum_magnitude_through_scaling(): Bool ->
     let low = minimum_value();
     let high = 9_223_372_036_854_775_807;

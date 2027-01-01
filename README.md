@@ -182,18 +182,132 @@ example. The [embedding guide](compiler/embedding/README.md) covers library
 loading, worker lifetimes and invocation. The optional PostgreSQL binding
 generator lives in the `functions` directory of [terlan-postgres](https://github.com/terlan-lang/terlan-postgres).
 
+### Generate C++ bindings
+
+Use the self-hosted compiler with a `terlan.cpp.binding.v1` manifest for
+a package using the `cxx` adapter. Choose a fresh output directory.
+
+```sh
+bin/terlc bind cpp --manifest ../terlan-opencv/bindings/opencv.native-binding.json \
+  --out _build/opencv
+```
+
+The command publishes `terlan.toml`, Terlan modules under `src/` and
+`native/terlan-vm.catalog` together. An existing destination file prevents
+publication. The package supplies its own compiled worker. Generation
+neither builds the worker nor grants it permission to run.
+
+The catalog records fully qualified operation signatures, including
+closed choices, typed opaque handles and ordered copied records. A copied
+record can contain up to 64 public `Int`, `Float` or `Bool` fields. The worker
+must return the declared name, field order and scalar types.
+
+### Run a package with a native helper
+
+In `terlan.toml`, use a full version for `package.compiler`, for example
+`compiler = ">= 0.0.11, < 0.1.0"`. Commas require every comparison to
+match. Use `=` for an exact version, `~` for compatible patch releases and
+`^` for compatibility up to the first nonzero component. A bare version
+means the same as a caret requirement.
+
+Checking a package reads its `[native.rust]` declaration without executing
+the helper. Grant access at launch with the package's signature catalog
+and the absolute path to a trusted executable. For example, from the
+compiler checkout with a Polars checkout alongside it, run
+
+```sh
+compiler="$PWD"
+cd ../terlan-polars
+pkg="$PWD"
+catalog="$pkg/native/terlan-vm.catalog"
+helper="$pkg/native/target/debug/terlan-polars-native-boundary"
+"$compiler/bin/terlc" --test --std "$compiler/std" --allow-native "$catalog" "$helper" \
+  src test/polars/CsvCursorTest.terl
+```
+
+The same option works with `--run`. For saved VM images pass it to
+`RunImage` after the image path. The grant belongs to that invocation.
+
+For a standalone Linux x86-64 executable, select the matching Terlan VM
+sources at build time. The compiler checks the reachable package calls
+against the catalog. The executable needs a fresh grant at launch. Put
+application arguments after `--`.
+
+```sh
+out=$(mktemp -d)
+"$compiler/bin/terlc" --build-tests --target linux-x86_64-tests \
+  --std "$compiler/std" --native-runtime "$compiler/compiler/vm/src" \
+  --allow-native "$catalog" "$helper" "$out/tests" src test/polars/CsvCursorTest.terl
+"$out/tests" --allow-native "$catalog" "$helper" --
+```
+
+For an application, use `--build --target linux-x86_64-host` with the
+same options. Linked helpers currently require sequential execution.
+Each returned handle is independently owned, including the elements of
+a tuple and the payload of `Some`. Dispose each handle once. A `None`
+result carries no resource.
+Building from source preserves the runtime types used for conversion.
+Emitting a host executable from a saved VM image with helper calls
+is unsupported.
+
+### Offline SQL verification
+
+Set `build.sql_verifier` to the alias of a Git dependency in `terlan.toml`.
+The dependency must match `terlan.lock` and be available in the project's
+local Git package cache. For queries on a PostgreSQL pool or connection,
+supply a trusted WebAssembly host and the SHA-256 digest of the schema
+snapshot. From the compiler checkout, with `project` and `digest` set,
+run the following commands.
+
+```sh
+cargo build --locked --manifest-path std/native/wasmi/Cargo.toml --target-dir std/native/wasmi/_build
+host="$PWD/std/native/wasmi/_build/debug/terlan-wasm-host"
+bin/terlc --package --std std --sql-wasm-host "$host" \
+    --sql-schema "$project/db/schema.snapshot.json" --sql-schema-sha256 "$digest" "$project"
+```
+
+Only the optional host needs Cargo. Each query runs the locked
+`sql-verifier-v1.wasm` in a fresh instance without imports or a start
+function. The host checks the module bytes against the Git blob ID and
+limits execution to 100 million fuel units and 64 MiB of linear memory.
+Packages without typed SQL can omit these options. The direct
+`--sql-verifier` option cannot replace a package's locked module.
+
 ### Scoped file operations on the self-hosted VM
 
 Pass grants before source paths with `terlc --run` or `terlc --test`.
 For a saved image, pass them after the image name to `terlan-vm`.
 Each grant lasts for one launch. Building an image never records the grant.
 
+- `--allow-create PATH` grants creation at that exact path. Use it for
+  `Directory.create_all` or a new file in a batch. Grant each destination
+  separately. A directory grant does not cover its children or permit
+  replacing existing files.
 - `--allow-temporary PREFIX` lets the guest create a private directory with
   that exact prefix and remove the directory it received.
+- `--allow-temporary-directory PREFIX/LEAF` permits `Directory.create_all`
+  for one named child of a live temporary directory created by this entry.
+  For example, `--allow-temporary work- --allow-temporary-directory work-/nested`
+  allows `nested` directly under a `work-` root. It grants no file writes,
+  further descendants or separate removal of the child.
 - `--allow-temporary-publish PREFIX` also permits `File.write_text_many`
   and `File.write_bytes_many` to create new files inside those directories.
   Removing a directory revokes publication there. Existing files, sibling
   paths and paths containing relative traversal components are excluded.
+- `--allow-temporary-append PREFIX/LEAF` lets `File.append_text` create
+  or extend one named regular file directly inside a live temporary
+  directory. Pair it with `--allow-temporary PREFIX` or
+  `--allow-temporary-publish PREFIX`. For example, `--allow-temporary log-
+  --allow-temporary-append log-/events` permits appending to `events`.
+  It grants no overwrite or deletion. The host checks the original
+  directory identity and rejects symbolic links and multiply linked files.
+- `--allow-temporary-delete PREFIX/LEAF` lets `File.delete` remove a regular
+  file directly inside the first temporary directory this entry creates
+  with that prefix. Pair it with `--allow-temporary` or
+  `--allow-temporary-publish`. Removing the directory retires the grant.
+  Siblings, nested paths and symbolic links are excluded. For example,
+  `--allow-temporary-publish log- --allow-temporary-delete log-/old`
+  allows rotation of `old` while retaining `current`.
 - `--allow-replace PATH` permits `File.replace_bytes` at that exact path.
   Use a directory whose mutations you control. The Linux backend syncs a
   private file, renames it over the destination, then syncs the directory.
@@ -204,6 +318,10 @@ Each grant lasts for one launch. Building an image never records the grant.
 - `--allow-temporary-store PREFIX/LEAF` permits the same operations on
   one filename under a live temporary directory created by this launch.
   Pair it with `--allow-temporary PREFIX`.
+
+On the self-hosted Linux backend, file deletion refuses symbolic links
+in parent components. An explicit image `--allow-delete PATH` can still
+remove a final link itself.
 
 The VM checks these grants independently of `--allow-process`. A program
 launched as a native child has the host user's filesystem access.
@@ -238,11 +356,131 @@ pub main(): Bool ->
 Use a concrete payload type at `current` and `receive`. The sender
 requires an `ActorMessage` implementation. The VM rejects callbacks
 and execution-local handles inside messages. The entry's allocation
-budget bounds queued messages. Spawning separate actors, filtering with
-`receive_where` and sending to other actors remain unsupported on this VM.
+budget bounds queued messages. Each spawned actor has its own mailbox.
+`receive_where` leaves rejected messages available to a later receive.
 
-Standalone native applications can read completed tasks created with
-`Task.done` or `Task.failed`. Scheduled work requires the VM.
+### VM entry limits
+
+The VM gives `main` and each test a fresh allowance. Use these options
+on `terlc --run`, `terlc --test` or an ordinary saved image. Supply a
+positive decimal integer without a sign, separators or leading zeros.
+Each option may appear once, in any order, before the sources or the
+guest argument separator.
+
+| Option | Default | Application maximum | Test maximum | Failure |
+| --- | ---: | ---: | ---: | --- |
+| `--entry-fuel N` | 1,000,000 instructions | 4,294,967,296 | 8,589,934,592 | `[exec.fuel]` |
+| `--entry-bytes N` | 16,777,216 charged bytes | 4,294,967,296 | 17,179,869,184 | `[exec.limit]` |
+| `--entry-depth N` | 128 levels | 1,024 | 1,024 | `[exec.depth]` |
+
+The higher VM limits require explicit options on `terlc --test` or
+a saved test suite. Each resource has its own limit. The saved runner
+checks the image kind before executing any entry. An application image
+rejects test-only allowances even when the source also contains tests.
+
+The byte allowance counts cumulative VM allocation. It does not bound
+host process memory. Depth includes intermediate expressions, so
+ordinary recursion can reach the limit before 128 calls. A tail call
+can reuse its caller's continuation.
+
+```sh
+bin/terlc --test --entry-fuel 2000000 --std std compiler/programs/inputs/system/EntryFuelTest.terl
+bin/terlc --build-tests --std std suite.bin compiler/programs/inputs/system/EntryFuelTest.terl
+bin/terlan-vm suite.bin --profile --entry-fuel 2000000 --entry-bytes 33554432 --entry-depth 512
+```
+
+Only the selected limits change for this invocation. Fixture setup keeps
+its own budgets. The image stores no override. Set the limits separately
+for each child command. Trusted `--compiler-host` runs reject these options.
+
+Native test suites also accept `--entry-fuel` at emission. Each test
+starts with 1,073,741,824 work units by default. Native test emission
+allows up to 8,589,934,592 per case on both emission paths. The generated code
+checks instruction work and comparison work separately. These units
+are specific to the backend. Native tests keep their fixed depth.
+Native tests keep a fixed arena and reject `--entry-bytes`.
+
+```sh
+bin/terlc --build-tests --target linux-x86_64-tests --entry-fuel 2147483648 --std std suite compiler/programs/inputs/system/EntryFuelTest.terl
+bin/terlan-vm --emit-tests suite.bin replay --entry-fuel 2147483648
+```
+
+For a native application, set `--entry-depth` when building the executable.
+Both `linux-x86_64` and `linux-x86_64-host` default to 128 levels and
+allow up to 1,024. The ordinary `linux-x86_64` target also accepts
+`--entry-fuel` up to 4,294,967,296 work units and `--entry-bytes` from
+16,777,216 (the default) to 268,435,456 bytes. This sets the size of
+the native allocation arena. VM invocations charge cumulative bytes.
+The host target keeps its own storage and work policy. Host emission
+from a trusted image accepts a trailing `--entry-depth` only.
+
+```sh
+bin/terlc --build --target linux-x86_64 --entry-depth 1024 --entry-fuel 2000000 --entry-bytes 33554432 --std std app src
+bin/terlan-vm --emit-host app.bin replay --entry-depth 1024
+```
+
+A `linux-x86_64-host` executable reports resource failures on stderr.
+Exit 71 identifies the exhausted instruction or comparison counter
+with `[exec.fuel]`. Exit 72 reports `[exec.depth]` and exit 75 reports
+`[exec.limit]` for native storage. A failed expression check also
+prints the module, function and byte range described under
+[Development Checks](#development-checks). A runtime helper can fail
+without a source location. Ordinary `linux-x86_64` applications keep
+their silent resource exits.
+
+Add `--source-map` when building a hosted executable or native test suite
+from source to report declaration names, paths and one-based line numbers.
+For a depth trap, `caller at` identifies the last non-tail Terlan call
+when one exists. These labels belong to the compiled source snapshot.
+The executable includes build paths, so omit the flag for builds that
+must keep them private. Portable images do not carry source maps.
+
+```sh
+bin/terlc --build --target linux-x86_64-host --source-map --std std app-debug src
+bin/terlc --build-tests --target linux-x86_64-tests --source-map --std std suite-debug tests
+```
+
+### Continuation profiles
+
+With `--profile`, direct and saved VM runs report a line for each metered
+entry, including traps. `resumes` counts the pending operations the VM
+resumed after computing a value. `uninterrupted` counts resumes since
+the last handoff. `resume_peak` includes the current interval. The
+`handoffs` count and `last_handoff` field describe completed timers,
+accepted messages and changes of actor or task. The initial label is
+`launch`. A timer or receive takes precedence over a simultaneous switch.
+
+Polling, an idle quantum boundary and yielding back to the same task
+leave the interval open. Synchronous host calls stay in that interval.
+`remaining_fuel` is the available instruction budget for the entry.
+Handoffs never refill it. Resume counts are diagnostic only.
+
+### Cooperative scheduler owners
+
+Use `--schedulers N` with `--run`, `--test` or a saved VM image to run
+with 1 to 32 scheduler owners. Each launch defaults to one. The owners
+share a single execution thread and take turns at VM scheduling boundaries.
+New actors start on owners in round-robin order. The launch itself starts
+on owner zero. Moving an actor changes its current owner and leaves its
+original home unchanged.
+An actor moves with its mailbox and tasks. A failed transfer leaves it with
+its previous owner. All owners share the same service order and fuel budget.
+Inspecting runnable work on multiple owners costs additional fuel.
+
+```sh
+bin/terlc --test --profile --schedulers 2 --std std compiler/programs/tests/mail
+bin/terlc --build-tests --std std mail.bin compiler/programs/tests/mail
+bin/terlan-vm mail.bin --profile --schedulers 2
+```
+
+When multiple owners make scheduling decisions, the profile includes
+`scheduler_turns`, `owner_switches`, `transferred_actors` and `rejected_transfers`.
+An owner switch counts a resumption on a different scheduler. The transfer
+count includes each move, even when the same actor moves again.
+Rejections count batches rolled back before any actor could resume.
+
+Standalone native applications support task scheduling. The
+`--schedulers` option applies only to VM launches.
 
 `./bin/terlan-vm --emit-host trusted.bin new-executable` creates a standalone
 native host without running it. Only use this for trusted tool images.
@@ -326,6 +564,65 @@ pub dimensions(h: Height, w: Width): {Int, Int} ->
 Here each type defines its own `plus` method. Importing both methods under
 the bare name `plus` creates a conflicting binding. A public type may have
 a private constructor. In that case, use a public factory from its module.
+
+### Comparing union members
+
+An equality comparison can infer a shared union when exactly one visible
+declaration fits both operands and their type arguments.
+
+```terlan
+type Before[T](value: T).
+type After[T](value: T).
+type Revision[T] = Before[T] | After[T].
+
+changed(): Bool -> Before(3) != After(3).
+```
+
+The comparison returns `true` because the tags differ. Comparing
+`Before(3)` with `After(true)` fails type checking because the two
+payloads cannot supply the same `T`. An argument declared as `Before[Int]`
+still requires that specific alternative.
+
+### Defaults for included private fields
+
+When a local parent declares a required private field, the child can
+supply its default without repeating the type.
+
+```terlan
+struct Values[State] {#state: State, current: State = self.#state}.
+struct Change includes Values[Int] {#state = 7}.
+```
+
+Here `Change().current` is `7`. The compiler checks the default against
+`Int` from `Values[Int]`. The field remains private. This shorthand
+requires a single matching field with no previous default.
+
+### Constructors
+
+A short constructor returns the type named in its header, including its
+type arguments. Its parameter names are the labels callers can use.
+
+```terlan
+pub struct Box[T] {value: T}.
+
+pub constructor Box[T](item: T) -> Box {value: item}.
+```
+
+For example, `Box(item = 7)` returns a `Box[Int]`. To select a body by
+pattern, end the signature with a period and give each clause the same
+name and arity. The clauses match in declaration order.
+
+```terlan
+pub struct Sign {value: Int}.
+
+pub constructor Sign(number: Int).
+Sign(0) -> Sign {value: 0};
+Sign(n) where n > 0 -> Sign {value: 1};
+Sign(_) -> Sign {value: -1}.
+```
+
+Use the grouped constructor form to give overloads explicit return types,
+including `Result` for fallible construction.
 
 ## Function Head Migration
 
@@ -488,10 +785,33 @@ methods, and generated standard-library declarations.
 
 ## Development Checks
 
+To run selected test files with the package's source roots and dependencies,
+pass the manifest first. Each following path is relative to its directory
+and must name a distinct `.terl` file under `tests/`. Include any test
+helpers those files import. Only the selected files contribute test entries.
+
+```sh
+./bin/terlc --test --std std my-app/terlan.toml tests/OrdersTest.terl tests/Fixtures.terl
+```
+
+The same selection works with `--build-tests`. Pass just the manifest
+for the complete package suite. A list of raw source files continues to
+use only the supplied roots.
+
 Run `make test` to rebuild from the local seed and run the complete compiler
 and VM test set as a standalone Linux executable. Every test starts in its
-own process. A failure or signal fails the suite after the remaining tests
-run. The test target can also be used independently.
+own process. Native suites print one result line per test on stdout and
+exit 80 after the last case if any failed. Stderr names the case and
+distinguishes a false return, a child exit and a signal. A native work
+limit reports `[exec.fuel]` (child exit 71) and a depth limit reports
+`[exec.depth]` (child exit 72). By default, a failed expression budget
+check prints `native at MODULE/FUNCTION bytes START..STOP`
+before the parent reports the case. The indices identify the instruction
+in the checked image. Count `phase=source` lines from zero in the matching
+`--profile` build to find its module. Byte offsets are zero-based and
+exclude the end. Shared runtime helpers can exhaust a budget without an
+expression site. The test target can also be used
+independently.
 
 ```sh
 ./bin/terlc --build-tests --target linux-x86_64-tests --std std suite tests

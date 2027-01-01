@@ -21,75 +21,77 @@ module std.js.Dom.FileReader.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader)
  */
-pub opaque type FileReader.
+pub opaque type FileReader {
+    impl {
+        /**
+         * The **`error`** read-only property of the FileReader interface returns the error that occurred while reading the file.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/error)
+         */
+        @compiler.intrinsic
+        pub error(): Option[std.js.Dom.DOMException].
 
-/**
- * The **`error`** read-only property of the FileReader interface returns the error that occurred while reading the file.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/error)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) error(): Option[std.js.Dom.DOMException].
+        /**
+         * The **`result`** read-only property of the FileReader interface returns the file's contents.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/result)
+         */
+        @compiler.intrinsic
+        pub result(): Option[std.js.ArrayBuffer | JsString].
 
-/**
- * The **`result`** read-only property of the FileReader interface returns the file's contents.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/result)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) result(): Option[std.js.ArrayBuffer | JsString].
+        /**
+         * The **`abort()`** method of the FileReader interface aborts the read operation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/abort)
+         */
+        @compiler.intrinsic
+        pub abort(): Unit.
 
-/**
- * The **`abort()`** method of the FileReader interface aborts the read operation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/abort)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) abort(): Unit.
+        /**
+         * The **`readAsArrayBuffer()`** method of the FileReader interface is used to start reading the contents of a specified Blob or File.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsArrayBuffer)
+         */
+        @compiler.intrinsic
+        pub read_as_array_buffer(blob: Blob): Unit.
 
-/**
- * The **`readAsArrayBuffer()`** method of the FileReader interface is used to start reading the contents of a specified Blob or File.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsArrayBuffer)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) read_as_array_buffer(blob: Blob): Unit.
+        /**
+         * The **`readAsBinaryString()`** method of the FileReader interface is used to start reading the contents of the specified Blob or File.
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsBinaryString)
+         */
+        @compiler.intrinsic
+        pub read_as_binary_string(blob: Blob): Unit.
 
-/**
- * The **`readAsBinaryString()`** method of the FileReader interface is used to start reading the contents of the specified Blob or File.
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsBinaryString)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) read_as_binary_string(blob: Blob): Unit.
+        /**
+         * The **`readAsDataURL()`** method of the FileReader interface is used to read the contents of the specified file's data as a base64 encoded string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsDataURL)
+         */
+        @compiler.intrinsic
+        pub read_as_data_url(blob: Blob): Unit.
 
-/**
- * The **`readAsDataURL()`** method of the FileReader interface is used to read the contents of the specified file's data as a base64 encoded string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsDataURL)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) read_as_data_url(blob: Blob): Unit.
+        /**
+         * The **`readAsText()`** method of the FileReader interface is used to read the contents of the specified Blob or File.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsText)
+         */
+        @compiler.intrinsic
+        pub read_as_text(blob: Blob, encoding: Option[JsString]): Unit.
 
-/**
- * The **`readAsText()`** method of the FileReader interface is used to read the contents of the specified Blob or File.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileReader/readAsText)
- */
-@compiler.intrinsic
-pub (receiver: FileReader) read_as_text(blob: Blob, encoding: Option[JsString]): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: FileReader) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: FileReader) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

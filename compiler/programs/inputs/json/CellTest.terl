@@ -1,0 +1,41 @@
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+module json.CellTest.
+
+struct Document {object: Json, array: Json}.
+
+double(text: String, depth: Int): String ->
+    if { depth == 0 -> text; _ -> double(text + text, depth - 1) }.
+
+// Cross the hosted collection threshold without returning a JSON root.
+pressure(): Bool -> double("a", 20).byte_size() == 1048576.
+
+publish(document: Document, text: String): Bool ->
+    let alias = document.object;
+    _ <- alias.put("child", "discarded");
+    _ <- document.array.push(Json.object().put("value", text));
+    _ <- alias.put("child", text);
+    pressure().
+
+@test
+pub caller_observes_update(): Bool ->
+    let document = Document(Json.object(), Json.array());
+    let first = publish(document, "one");
+    let second = publish(document, "two");
+    first and second and document.object.get[String]("child") == Ok("two")
+        and document.array.stringify() == Ok("[{\"value\":\"one\"},{\"value\":\"two\"}]").
+
+relocate(): Document ->
+    let document = Document(Json.object().put("child", "before"), Json.array().push(false));
+    _ <- pressure();
+    document.
+
+@test
+pub relocated_cells_accept_new_writes(): Bool ->
+    let document = relocate();
+    let updated = publish(document, "after");
+    updated and document.object.get[String]("child") == Ok("after")
+        and document.array.stringify() == Ok("[false,{\"value\":\"after\"}]").
+
+pub main(): Bool -> caller_observes_update() and relocated_cells_accept_new_writes().

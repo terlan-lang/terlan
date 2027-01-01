@@ -1,0 +1,155 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.Bytes.
+
+module constants.Values.
+
+struct Position {x: Int, y: Int}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+same[T](value: T, expected: T): Bool -> value == expected.
+
+const Mask = 0xffffffff.
+const Base: Int = Mask + 1.
+
+@test
+pub inferred_operands_are_typed_before_arithmetic(): Bool ->
+    let short = 5 & Mask;
+    Base - short == 4294967291 and Mask + Mask == 8589934590.
+
+const INTEGER: Int = -42.
+
+@test
+pub integer_constant(): Bool ->
+    same[Int](INTEGER, -42).
+
+const FLOAT_VALUE: Float = -1.25.
+
+@test
+pub float_value_constant(): Bool ->
+    same[Float](FLOAT_VALUE, -1.25).
+
+const BOOLEAN: Bool = true.
+
+@test
+pub boolean_constant(): Bool ->
+    same[Bool](BOOLEAN, true).
+
+const TEXT: String = "žluť".
+
+@test
+pub text_constant(): Bool ->
+    same[String](TEXT, "žluť").
+
+const UNIT_VALUE: Unit = Unit.
+
+@test
+pub unit_value_constant(): Bool ->
+    same[Unit](UNIT_VALUE, Unit).
+
+const RECORD_VALUE: Position = Position(3, 2).
+
+@test
+pub record_value_constant(): Bool ->
+    same[Position](RECORD_VALUE, Position(3, 2)).
+
+const ENUMERATION: Side = Side.UP.
+
+@test
+pub enumeration_constant(): Bool ->
+    same[Side](ENUMERATION, Side.UP).
+
+const PAIR: {Int, Bool} = {1, true}.
+
+@test
+pub pair_constant(): Bool ->
+    same[{Int, Bool}](PAIR, {1, true}).
+
+const NESTED_TUPLE: {Int, {Int, Int}} = {3, {4, 5}}.
+
+@test
+pub nested_tuple_constant(): Bool ->
+    same[{Int, {Int, Int}}](NESTED_TUPLE, {3, {4, 5}}).
+
+const INTEGERS: List[Int] = [1, 2].
+
+@test
+pub integers_constant(): Bool ->
+    same[List[Int]](INTEGERS, [1, 2]).
+
+const FLAGS: List[Bool] = [true].
+
+@test
+pub flags_constant(): Bool ->
+    same[List[Bool]](FLAGS, [true]).
+
+const STRINGS: List[String] = ["x", "y", "z"].
+
+@test
+pub strings_constant(): Bool ->
+    same[List[String]](STRINGS, ["x", "y", "z"]).
+
+const NESTED_LISTS: List[List[Int]] = [[3], [2]].
+
+@test
+pub nested_lists_constant(): Bool ->
+    same[List[List[Int]]](NESTED_LISTS, [[3], [2]]).
+
+const RECORDS: List[Position] = [Position(2, 1)].
+
+@test
+pub records_constant(): Bool ->
+    same[List[Position]](RECORDS, [Position(2, 1)]).
+
+const MAPPING: Map[Int, Bool] = Map[Int, Bool]({1, true}).
+
+@test
+pub mapping_constant(): Bool ->
+    same[Map[Int, Bool]](MAPPING, Map[Int, Bool]({1, true})).
+
+const MEMBERSHIP: Set[Int] = Set[Int](5, 7).
+
+@test
+pub membership_constant(): Bool ->
+    same[Set[Int]](MEMBERSHIP, Set[Int](5, 7)).
+
+const PRESENT: Option[Bool] = Some(false).
+
+@test
+pub present_constant(): Bool ->
+    same[Option[Bool]](PRESENT, Some(false)).
+
+const ABSENT: Option[Int] = None.
+
+@test
+pub absent_constant(): Bool ->
+    same[Option[Int]](ABSENT, None).
+
+const SUCCESS: Result[Int, Bool] = Ok(7).
+
+@test
+pub success_constant(): Bool ->
+    same[Result[Int, Bool]](SUCCESS, Ok(7)).
+
+const FAILURE: Result[Int, String] = Err("reason").
+
+@test
+pub failure_constant(): Bool ->
+    same[Result[Int, String]](FAILURE, Err("reason")).
+
+const OPTIONAL_RECORD: Option[Position] = Some(Position(1, 2)).
+
+@test
+pub optional_record_constant(): Bool ->
+    same[Option[Position]](OPTIONAL_RECORD, Some(Position(1, 2))).
+
+const BINARY: Bytes = Bytes.from_utf8("å").
+
+@test
+pub binary_constant(): Bool ->
+    same[Bytes](BINARY, Bytes.from_utf8("å")).

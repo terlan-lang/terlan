@@ -12,7 +12,9 @@
  */
 module std.js.Dom.VideoEncoderEventMap.
 
-pub opaque type VideoEncoderEventMap.
-
-@compiler.intrinsic
-pub (receiver: VideoEncoderEventMap) dequeue(): std.js.Dom.Event.
+pub opaque type VideoEncoderEventMap {
+    impl {
+        @compiler.intrinsic
+        pub dequeue(): std.js.Dom.Event.
+    }
+}.

@@ -181,29 +181,6 @@ pub struct User {
 }
 
 #[test]
-fn parses_public_macro_declaration() {
-    let source = r#"
-module mathx.
-
-pub macro unless(X: Expr, Y: Expr): Expr ->
-    quote X.
-"#;
-
-    let tokens = crate::terlan_syntax::lexer::lex(source).unwrap();
-    for token in tokens {
-        println!("{:?} {:?} {:?}", token.kind, token.text, token.span());
-    }
-
-    let module = parse_module(source).expect("parse");
-    assert_eq!(module.name, "mathx");
-    assert_eq!(module.declarations.len(), 1);
-    match &module.declarations[0] {
-        Decl::Function(function) => assert!(function.is_macro),
-        _ => panic!("expected function declaration"),
-    }
-}
-
-#[test]
 fn parses_public_trait_as_decl() {
     let source = r#"
 module trait_demo.

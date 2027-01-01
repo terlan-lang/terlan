@@ -19,28 +19,30 @@ module std.js.Dom.TimeRanges.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges)
  */
-pub opaque type TimeRanges.
+pub opaque type TimeRanges {
+    impl {
+        /**
+         * The **`TimeRanges.length`** read-only property returns the number of ranges in the object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`TimeRanges.length`** read-only property returns the number of ranges in the object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/length)
- */
-@compiler.intrinsic
-pub (receiver: TimeRanges) length(): JsNumber.
+        /**
+         * The **`end()`** method of the TimeRanges interface returns the time offset (in seconds) at which a specified time range ends.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/end)
+         */
+        @compiler.intrinsic
+        pub end(index: JsNumber): JsNumber.
 
-/**
- * The **`end()`** method of the TimeRanges interface returns the time offset (in seconds) at which a specified time range ends.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/end)
- */
-@compiler.intrinsic
-pub (receiver: TimeRanges) end(index: JsNumber): JsNumber.
-
-/**
- * The **`start()`** method of the TimeRanges interface returns the time offset (in seconds) at which a specified time range begins.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/start)
- */
-@compiler.intrinsic
-pub (receiver: TimeRanges) start(index: JsNumber): JsNumber.
+        /**
+         * The **`start()`** method of the TimeRanges interface returns the time offset (in seconds) at which a specified time range begins.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TimeRanges/start)
+         */
+        @compiler.intrinsic
+        pub start(index: JsNumber): JsNumber.
+    }
+}.

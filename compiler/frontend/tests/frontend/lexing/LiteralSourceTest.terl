@@ -5,8 +5,7 @@ import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue, StringValue}.
 
 module frontend.lexing.LiteralSourceTest.

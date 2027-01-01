@@ -17,10 +17,12 @@ module std.js.Dom.TextEncoderStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoderStream)
  */
-pub opaque type TextEncoderStream.
+pub opaque type TextEncoderStream {
+    impl {
+        @compiler.intrinsic
+        pub readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
 
-@compiler.intrinsic
-pub (receiver: TextEncoderStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
-
-@compiler.intrinsic
-pub (receiver: TextEncoderStream) writable(): std.js.Dom.WritableStream[std.js.String.JsString].
+        @compiler.intrinsic
+        pub writable(): std.js.Dom.WritableStream[std.js.String.JsString].
+    }
+}.

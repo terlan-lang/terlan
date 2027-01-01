@@ -1,0 +1,18 @@
+/**
+ * An invalid placement or migration plan stops the owning execution.
+ */
+module std.vm.SchedulerError.
+
+pub type SchedulerError: Int =
+    EMPTY_ID = 1 // An identifier or a terminal reason is empty.
+    | STATE = 2 // The node state is unknown.
+    | MEMBERSHIP = 3 // Membership contains duplicates or no active nodes.
+    | LOAD = 4 // A load is negative or names an inactive node.
+    | FALLBACK = 5 // The requested shard fallback is unknown.
+    | INACTIVE = 6 // The policy requires a node outside active membership.
+    | CONFLICT = 7 // A scope already has a different policy.
+    | PRESSURE = 8 // The migration budget for this tick is exhausted.
+    | REQUEST = 9 // Endpoints are invalid or the actor already has a request.
+    | STALE = 10 // The descriptor or retry does not match the plan.
+    | PHASE = 11 // The requested migration transition is out of order.
+    | CURSOR = 12. // Event cursors cannot be negative.

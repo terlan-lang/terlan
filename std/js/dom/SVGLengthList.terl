@@ -20,76 +20,78 @@ module std.js.Dom.SVGLengthList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList)
  */
-pub opaque type SVGLengthList.
+pub opaque type SVGLengthList {
+    impl {
+        /**
+         * The **`length`** property of the SVGLengthList interface returns the number of items in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** property of the SVGLengthList interface returns the number of items in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/length)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) length(): JsNumber.
+        /**
+         * The **`numberOfItems`** property of the SVGLengthList interface returns the number of items in the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/numberOfItems)
+         */
+        @compiler.intrinsic
+        pub number_of_items(): JsNumber.
 
-/**
- * The **`numberOfItems`** property of the SVGLengthList interface returns the number of items in the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/numberOfItems)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) number_of_items(): JsNumber.
+        /**
+         * The **`appendItem()`** method of the SVGLengthList interface inserts a new item at the end of the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/appendItem)
+         */
+        @compiler.intrinsic
+        pub append_item(new_item: SVGLength): SVGLength.
 
-/**
- * The **`appendItem()`** method of the SVGLengthList interface inserts a new item at the end of the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/appendItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) append_item(new_item: SVGLength): SVGLength.
+        /**
+         * The **`clear()`** method of the SVGLengthList interface clears all existing items from the list, with the result being an empty list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): std.core.Unit.
 
-/**
- * The **`clear()`** method of the SVGLengthList interface clears all existing items from the list, with the result being an empty list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/clear)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) clear(): std.core.Unit.
+        /**
+         * The **`getItem()`** method of the SVGLengthList interface returns the specified item from the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/getItem)
+         */
+        @compiler.intrinsic
+        pub get_item(index: JsNumber): SVGLength.
 
-/**
- * The **`getItem()`** method of the SVGLengthList interface returns the specified item from the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/getItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) get_item(index: JsNumber): SVGLength.
+        /**
+         * The **`initialize()`** method of the SVGLengthList interface clears all existing items from the list and re-initializes the list to hold the single item specified by the parameter.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/initialize)
+         */
+        @compiler.intrinsic
+        pub initialize(new_item: SVGLength): SVGLength.
 
-/**
- * The **`initialize()`** method of the SVGLengthList interface clears all existing items from the list and re-initializes the list to hold the single item specified by the parameter.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/initialize)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) initialize(new_item: SVGLength): SVGLength.
+        /**
+         * The **`insertItemBefore()`** method of the SVGLengthList interface inserts a new item into the list at the specified position.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/insertItemBefore)
+         */
+        @compiler.intrinsic
+        pub insert_item_before(new_item: SVGLength, index: JsNumber): SVGLength.
 
-/**
- * The **`insertItemBefore()`** method of the SVGLengthList interface inserts a new item into the list at the specified position.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/insertItemBefore)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) insert_item_before(new_item: SVGLength, index: JsNumber): SVGLength.
+        /**
+         * The **`removeItem()`** method of the SVGLengthList interface removes an existing item at the given index from the list.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/removeItem)
+         */
+        @compiler.intrinsic
+        pub remove_item(index: JsNumber): SVGLength.
 
-/**
- * The **`removeItem()`** method of the SVGLengthList interface removes an existing item at the given index from the list.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/removeItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) remove_item(index: JsNumber): SVGLength.
-
-/**
- * The **`replaceItem()`** method of the SVGLengthList interface replaces an existing item in the list with a new item.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/replaceItem)
- */
-@compiler.intrinsic
-pub (receiver: SVGLengthList) replace_item(new_item: SVGLength, index: JsNumber): SVGLength.
+        /**
+         * The **`replaceItem()`** method of the SVGLengthList interface replaces an existing item in the list with a new item.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLengthList/replaceItem)
+         */
+        @compiler.intrinsic
+        pub replace_item(new_item: SVGLength, index: JsNumber): SVGLength.
+    }
+}.

@@ -1,0 +1,97 @@
+import frontend.analysis.Origin.{Origin}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.driver.FileTemplateTest.
+
+@test
+pub files_use_module_symbols_and_keep_their_own_locations(): Bool ->
+    let text = "module app.Card. pub template Card from \"../templates/card.terl.html\" {title: String, #id: Int = 2}.";
+    when {
+        Ok(source) <- read("tests/pages/Card.terl", text, defaults());
+        [item] <- source.analysis.templates;
+        [guard] <- source.analysis.pure;
+        Kind.GUARD <- source.doc.tree.nodes[guard].kind;
+        Origin.FILE <- item.origin;
+        Some(id) <- item.body;
+        [name, count] <- item.properties;
+        [_, value | _] <- source.doc.children(id);
+        node <- source.doc.tree.nodes[value];
+        Kind.TEMPLATE_VALUE <- node.kind;
+        error <- source.failure(value, DiagnosticCode.LOWER_TYPE)
+    } else { _ -> false };
+    node.anchor.symbol == name.name.symbol and count.private and count.default_node != None
+        and error.path == "tests/templates/card.terl.html"
+        and error.issue.start == 8 and error.issue.stop == 13
+        and source.failure(item.declaration, DiagnosticCode.LOWER_TYPE).text == text
+        and error.text.starts_with("<title>") and source.doc.roots().length() == 2.
+
+@test
+pub file_parse_errors_are_relative_to_the_included_bytes(): Bool ->
+    let text = "module app.Card. template Card from \"broken.terl.html\" {title: String}.";
+    case read("tests/templates/Card.terl", text, defaults()) {
+        Ok(_) -> false;
+        Err(issue) -> issue.path == "tests/templates/broken.terl.html" and issue.text.starts_with("λ\n")
+            and issue.issue.start >= 7 and issue.issue.stop <= issue.text.byte_size()
+    }.
+
+@test
+pub missing_files_and_exhausted_module_limits_never_form_callables(): Bool ->
+    let text = "module app.Card. template Card from \"missing.html\" {}.";
+    let limits = defaults();
+    when {
+        Err(missing) <- read("tests/templates/Card.terl", text, limits);
+        Err(full) <- read("tests/templates/Card.terl", text, limits {bytes: text.byte_size()})
+    } else { _ -> false };
+    missing.path == "tests/templates/missing.html" and missing.issue.code == DiagnosticCode.PACKAGE_READ
+        and full.path == "tests/templates/Card.terl" and full.issue.code == DiagnosticCode.LIMIT_BYTES.
+
+@test
+pub asset_attributes_keep_their_types_across_quoted_fragments(): Bool ->
+    let text = "module app.Assets. template Assets from \"assets.terl.html\" {links: List[String], sheet: String, "
+        + "disabled: Bool, script: String, deferred: Bool, parallel: Bool, legacy: Bool}.";
+    when {
+        Ok(source) <- read("../../std/template/Assets.terl", text, defaults());
+        [{_, TemplateSlot.TOKENS}, {sheet, TemplateSlot.URL}, {_, TemplateSlot.FLAG}, {script, TemplateSlot.URL},
+            {_, TemplateSlot.FLAG}, {_, TemplateSlot.FLAG}, {_, TemplateSlot.FLAG}] <- source.analysis.slots.entries();
+        css <- source.failure(sheet, DiagnosticCode.LOWER_TYPE);
+        js <- source.failure(script, DiagnosticCode.LOWER_TYPE)
+    } else { _ -> false };
+    css.text.utf8_slice(css.issue.start, css.issue.stop - css.issue.start) == "sheet"
+        and js.text.utf8_slice(js.issue.start, js.issue.stop - js.issue.start) == "script".
+
+@test
+pub attributes_cannot_mix_quoted_values_with_literal_suffixes(): Bool ->
+    let text = "module app.Card. template Card from \"partial.terl.html\" {title: String}.";
+    case read("tests/templates/Card.terl", text, defaults()) {
+        Ok(_) -> false;
+        Err(issue) -> issue.path == "tests/templates/partial.terl.html"
+            and issue.issue.code == DiagnosticCode.TEMPLATE_CONTEXT and issue.issue.start == 10
+    }.
+
+@test
+pub nested_components_are_checked_calls_with_html_children(): Bool ->
+    let owner = "module app.Pair. template Pair from \"pair.terl.html\" {title: String}.";
+    let panel = " template Panel from \"child-panel.terl.html\" {title: String}.";
+    when {
+        Ok(source) <- read("tests/templates/Pair.terl", owner + panel, defaults());
+        [pair, _] <- source.analysis.templates;
+        Some(body) <- pair.body;
+        [_, outer, _] <- source.doc.children(body);
+        [call] <- source.doc.children(outer);
+        Kind.APPLY <- source.doc.tree.nodes[call].kind;
+        [_, title, content] <- source.doc.children(call);
+        Kind.NAMED_ARGUMENT <- source.doc.tree.nodes[title].kind;
+        Kind.NAMED_ARGUMENT <- source.doc.tree.nodes[content].kind;
+        children <- content - 1;
+        Kind.TEMPLATE_OUTPUT <- source.doc.tree.nodes[children].kind;
+        [_, inner, _] <- source.doc.children(children - 1);
+        Err(issue) <- read("tests/templates/Pair.terl", owner.replace("pair.", "open.") + panel, defaults())
+    } else { _ -> false };
+    source.doc.tree.nodes[inner - 1].kind == Kind.APPLY
+        and issue.path == "tests/templates/open.terl.html" and issue.issue.code == DiagnosticCode.TEMPLATE_BODY.

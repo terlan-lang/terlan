@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.RTCOfferOptions.
 
-pub opaque type RTCOfferOptions.
+pub opaque type RTCOfferOptions {
+    impl {
+        @compiler.intrinsic
+        pub ice_restart(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCOfferOptions) ice_restart(): Option[Bool].
+        @compiler.intrinsic
+        pub offer_to_receive_audio(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: RTCOfferOptions) offer_to_receive_audio(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: RTCOfferOptions) offer_to_receive_video(): Option[Bool].
+        @compiler.intrinsic
+        pub offer_to_receive_video(): Option[Bool].
+    }
+}.

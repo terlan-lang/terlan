@@ -13,17 +13,29 @@ pub type FilePermission: Int =
     | REPLACE = 8 // Atomically publish one exact destination without granting arbitrary sibling writes.
     | TEMPORARY_PUBLISH = 9 // Also allow new byte and text batches inside this launch's temporary roots.
     | STORE = 10 // Allow one exact path for supervised checkpoint and replay.
-    | TEMPORARY_STORE = 11. // Allow one named leaf in a live temporary directory for this prefix.
+    | TEMPORARY_STORE = 11 // Allow one named leaf in a live temporary directory for this prefix.
+    | TEMPORARY_DELETE = 12 // Remove one named regular file in the first private directory for this prefix.
+    | TEMPORARY_DIRECTORY = 13 // Create one named subdirectory of a live temporary root.
+    | TEMPORARY_APPEND = 14. // Append text to one direct child of a live temporary root.
 
 /**
- * Direct source execution and image replay share these grants.
+ * The test harness and image runner can opt into exact mutation paths.
+ * Direct application launches retain their narrower set of grants.
  */
-pub permission(flag: String): Option[FilePermission] ->
+pub permission(flag: String, mutations: Bool = false): Option[FilePermission] ->
     case flag {
+        "--allow-write" where mutations -> Some(FilePermission.WRITE);
+        "--allow-delete" where mutations -> Some(FilePermission.DELETE);
+        "--allow-metadata" where mutations -> Some(FilePermission.METADATA);
+        "--allow-remove-tree" where mutations -> Some(FilePermission.REMOVE_TREE);
+        "--allow-create" -> Some(FilePermission.CREATE);
         "--allow-temporary" -> Some(FilePermission.TEMPORARY);
         "--allow-temporary-publish" -> Some(FilePermission.TEMPORARY_PUBLISH);
         "--allow-replace" -> Some(FilePermission.REPLACE);
         "--allow-store" -> Some(FilePermission.STORE);
         "--allow-temporary-store" -> Some(FilePermission.TEMPORARY_STORE);
+        "--allow-temporary-append" -> Some(FilePermission.TEMPORARY_APPEND);
+        "--allow-temporary-delete" -> Some(FilePermission.TEMPORARY_DELETE);
+        "--allow-temporary-directory" -> Some(FilePermission.TEMPORARY_DIRECTORY);
         _ -> None
     }.

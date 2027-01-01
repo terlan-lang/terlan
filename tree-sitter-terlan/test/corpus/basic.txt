@@ -743,6 +743,8 @@ Compile-time constants
 
 module app.Constants.
 pub const ANSWER: Int = 42.
+const seed = 7.
+const NEXT = seed.
 pub const twice(value: Int): Int -> value * 2.
 pub type Buffer[const SIZE: Int, T] = {T}.
 pub type Status: Int = OK = 200 | NOT_FOUND = 404.
@@ -761,6 +763,14 @@ impl HasCode for Int { const CODE = ANSWER. }.
       (type_identifier))
     value: (expression
       (number)))
+  (constant_declaration
+    name: (identifier)
+    value: (expression
+      (number)))
+  (constant_declaration
+    name: (type_identifier)
+    value: (expression
+      (identifier)))
   (const_function_declaration
     (pub_keyword)
     name: (identifier)
@@ -893,3 +903,30 @@ pub widen(value: Int): Float -> value as Float.
           (identifier))
         (type_expression
           (type_identifier))))))
+
+==================
+Inferred constant with a field reference and a chained call
+==================
+
+module fixture.Constants.
+const VALUE = build(Field.value)
+    .next().
+
+---
+
+(source_file
+  (module_declaration
+    name: (qualified_identifier))
+  (constant_declaration
+    name: (type_identifier)
+    value: (expression
+      (method_call_expression
+        (expression
+          (call_expression
+            (identifier)
+            (arguments
+              (argument
+                (expression
+                  (qualified_identifier))))))
+        (field_identifier)
+        (arguments)))))

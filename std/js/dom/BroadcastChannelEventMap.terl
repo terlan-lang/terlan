@@ -14,10 +14,12 @@ import std.js.Dom.{MessageEvent}.
  */
 module std.js.Dom.BroadcastChannelEventMap.
 
-pub opaque type BroadcastChannelEventMap.
+pub opaque type BroadcastChannelEventMap {
+    impl {
+        @compiler.intrinsic
+        pub message(): MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: BroadcastChannelEventMap) message(): MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: BroadcastChannelEventMap) messageerror(): MessageEvent.
+        @compiler.intrinsic
+        pub messageerror(): MessageEvent.
+    }
+}.

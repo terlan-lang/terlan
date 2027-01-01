@@ -1,20 +1,28 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result}.
+import std.core.{Error, Option, Result, String}.
+import std.net.PercentEncoding.
+import std.net.uri.Component.{Component}.
+import std.net.uri.ParseIssue.{ParseIssue}.
+import std.net.uri.{Path, Syntax}.
 
 /**
- * Portable URI parsing contract.
- *
- * `std.net.Uri` exposes URI parsing, rendering, and common component accessors
- * through a target-neutral Terlan API. Parsing uses the package-owned `url`
- * adapter once; values, accessors, and portable errors are Terlan-owned.
+ * Parse absolute URIs once and retain their normalized components.
  */
 module std.net.Uri.
 
 /**
  * Decodes raw form-url-encoded query text in wire order, retaining duplicate keys.
  */
-@compiler.native
-pub query_pairs(query: String): List[{String, String}].
+pub query_pairs(query: String): List[{String, String}] ->
+    [pair(field) | field <- query.split("&"), field != ""].
+
+pair(field: String): {String, String} ->
+    case field.split_once("=") {
+        Some({key, value}) -> {PercentEncoding.field(key), PercentEncoding.field(value)};
+        _ -> {PercentEncoding.field(field), ""}
+    }.
 
 /**
  * Uri represents a parsed URI value.
@@ -30,12 +38,90 @@ pub struct Uri {
     #path: String,
     #query: Option[String],
     #fragment: Option[String],
+
+    impl {
+        /**
+         * Renders a URI value as text.
+         *
+         * Input: one parsed `Uri`.
+         * Output: the normalized URI text chosen by the selected target parser.
+         * Transformation: returns the normalized text stored at parse time.
+         */
+        pub to_string(): String ->
+            #as_str.
+
+        /**
+         * Returns the URI scheme.
+         *
+         * Input: one parsed `Uri`.
+         * Output: the URI scheme such as `https`.
+         * Transformation: reads the parsed scheme without reparsing source text.
+         */
+        pub scheme(): String ->
+            #scheme.
+
+        /**
+         * Returns the URI host when present.
+         *
+         * Input: one parsed `Uri`.
+         * Output: `Some(host)` when the URI has a host, otherwise `None`.
+         * Transformation: reads the parsed host component without exposing backend
+         * component storage.
+         */
+        pub host(): Option[String] ->
+            #host_str.
+
+        /**
+         * Returns the URI path.
+         *
+         * Input: one parsed `Uri`.
+         * Output: the path component as UTF-8 text.
+         * Transformation: reads the parsed path component without reparsing source
+         * text.
+         */
+        pub path(): String ->
+            #path.
+
+        /**
+         * Returns the URI query when present.
+         *
+         * Input: one parsed `Uri`.
+         * Output: `Some(query)` when the URI has a query component, otherwise `None`.
+         * Transformation: reads the parsed query component without exposing backend
+         * component storage.
+         */
+        pub query(): Option[String] ->
+            #query.
+
+        /**
+         * Returns the URI fragment when present.
+         *
+         * Input: one parsed `Uri`.
+         * Output: `Some(fragment)` when the URI has a fragment component, otherwise
+         * `None`.
+         * Transformation: reads the parsed fragment component without exposing backend
+         * component storage.
+         */
+        pub fragment(): Option[String] ->
+            #fragment.
+    }
 }.
 
 const ParseFailure = "uri.parse".
 
-@compiler.native
-parse_parts(text: String): Result[Uri, String].
+split(text: String, delimiter: String): {String, Option[String]} ->
+    case text.split_once(delimiter) {
+        None -> {text, None};
+        Some({head, tail}) -> {head, Some(tail)}
+    }.
+
+component(raw: Option[String], mark: String, kind: Component): {String, Option[String]} ->
+    case raw {
+        None -> {"", None};
+        Some(text) ->
+            let value = Syntax.encode(text, kind);
+            {mark + value, Some(value)}
+    }.
 
 /**
  * UriError is the portable error returned by URI parsing and accessors.
@@ -57,76 +143,22 @@ pub struct UriError includes Error {
  *
  * Input: one UTF-8 string containing URI text.
  * Output: `Ok(uri)` when parsing succeeds, otherwise `Err(UriError)`.
- * Transformation: delegates parsing to the selected target URI capability and
- * maps parser failures into `UriError`.
+ * Split the fragment before the query so a question mark in the
+ * fragment cannot create a query. Preserve empty delimiters.
  */
 pub parse(text: String): Result[Uri, UriError] ->
-    case parse_parts(text) {
-        Ok(uri) -> Ok(uri);
-        Err(message) -> Err(UriError(code = ParseFailure, message = message, offset = 0))
-    }.
-
-/**
- * Renders a URI value as text.
- *
- * Input: one parsed `Uri`.
- * Output: the normalized URI text chosen by the selected target parser.
- * Transformation: returns the normalized text stored at parse time.
- */
-pub (uri: Uri) to_string(): String ->
-    uri.#as_str.
-
-/**
- * Returns the URI scheme.
- *
- * Input: one parsed `Uri`.
- * Output: the URI scheme such as `https`.
- * Transformation: reads the parsed scheme without reparsing source text.
- */
-pub (uri: Uri) scheme(): String ->
-    uri.#scheme.
-
-/**
- * Returns the URI host when present.
- *
- * Input: one parsed `Uri`.
- * Output: `Some(host)` when the URI has a host, otherwise `None`.
- * Transformation: reads the parsed host component without exposing backend
- * component storage.
- */
-pub (uri: Uri) host(): Option[String] ->
-    uri.#host_str.
-
-/**
- * Returns the URI path.
- *
- * Input: one parsed `Uri`.
- * Output: the path component as UTF-8 text.
- * Transformation: reads the parsed path component without reparsing source
- * text.
- */
-pub (uri: Uri) path(): String ->
-    uri.#path.
-
-/**
- * Returns the URI query when present.
- *
- * Input: one parsed `Uri`.
- * Output: `Some(query)` when the URI has a query component, otherwise `None`.
- * Transformation: reads the parsed query component without exposing backend
- * component storage.
- */
-pub (uri: Uri) query(): Option[String] ->
-    uri.#query.
-
-/**
- * Returns the URI fragment when present.
- *
- * Input: one parsed `Uri`.
- * Output: `Some(fragment)` when the URI has a fragment component, otherwise
- * `None`.
- * Transformation: reads the parsed fragment component without exposing backend
- * component storage.
- */
-pub (uri: Uri) fragment(): Option[String] ->
-    uri.#fragment.
+    when {
+        Some({name, rest}) <- Syntax.clean(text).split_once(":");
+        true <- Syntax.scheme(name, 0)
+    } else { _ -> Err(UriError(ParseFailure, ParseIssue.RELATIVE.message(), 0)) };
+    let scheme = name.lowercase();
+    let {body, hash} = split(rest, "#");
+    let {location, search} = split(body, "?");
+    when { Ok(path) <- Path.parse(scheme, location) } else {
+        Err(issue) -> Err(UriError(ParseFailure, issue.message(), 0))
+    };
+    let kind = if { Syntax.special(scheme) -> Component.SPECIAL_QUERY; _ -> Component.QUERY };
+    let {query_text, query} = component(search, "?", kind);
+    let {fragment_text, fragment} = component(hash, "#", Component.FRAGMENT);
+    let rendered = scheme + ":" + path.prefix + path.value + query_text + fragment_text;
+    Ok(Uri {#as_str: rendered, #scheme: scheme, #host_str: path.host, #path: path.value, #query: query, #fragment: fragment}).

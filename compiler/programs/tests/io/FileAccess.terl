@@ -1,5 +1,4 @@
 import std.core.Result.{Err, Ok}.
-import std.io.File.{BytesWritePlan, CopyPlan, NotFound, PermissionDenied, TextWritePlan}.
 import std.io.{Directory, File}.
 import std.vm.Bytes.
 
@@ -12,25 +11,28 @@ module io.FileAccess.
 
 denied(): Bool ->
     when {
+        Ok(parent) <- Directory.entry_info("files");
+        Err(append) <- File.append_text_checked("files/new", parent.device, parent.inode, "changed");
         Err(write) <- File.write_text("files/new", "changed");
         Err(remove) <- File.delete("files/new");
         Err(tree) <- Directory.remove_all("files");
         Err(mode) <- File.set_executable("files/new", true);
         Err(time) <- File.set_timestamps("files/new", 0, 0);
-        Err(copy) <- File.copy_many([CopyPlan("files/new", "files/part"), CopyPlan("files/new", "files/other")]);
-        Err(batch) <- File.write_text_many([TextWritePlan("files/part", "a"), TextWritePlan("files/other", "b")]);
-        Err(other) <- File.write_bytes_many([BytesWritePlan("files/part", Bytes.from_list([255])),
-            BytesWritePlan("files/other", Bytes.from_list([0]))])
+        Err(copy) <- File.copy_many([File.CopyPlan("files/new", "files/part"), File.CopyPlan("files/new", "files/other")]);
+        Err(batch) <- File.write_text_many([File.TextWritePlan("files/part", "a"), File.TextWritePlan("files/other", "b")]);
+        Err(other) <- File.write_bytes_many([File.BytesWritePlan("files/part", Bytes.from_list([255])),
+            File.BytesWritePlan("files/other", Bytes.from_list([0]))])
     } else {
         _ -> false
     };
-    write.code == PermissionDenied and write.path == "files/new"
-        and remove.code == PermissionDenied and remove.path == "files/new"
-        and tree.code == PermissionDenied and tree.path == "files"
-        and mode.code == PermissionDenied and time.code == PermissionDenied
-        and copy.code == PermissionDenied and copy.path == "files/other"
-        and batch.code == PermissionDenied and batch.path == "files/other"
-        and other.code == PermissionDenied and other.path == "files/other"
+    append.code == File.PermissionDenied and append.path == "files/new"
+        and write.code == File.PermissionDenied and write.path == "files/new"
+        and remove.code == File.PermissionDenied and remove.path == "files/new"
+        and tree.code == File.PermissionDenied and tree.path == "files"
+        and mode.code == File.PermissionDenied and time.code == File.PermissionDenied
+        and copy.code == File.PermissionDenied and copy.path == "files/other"
+        and batch.code == File.PermissionDenied and batch.path == "files/other"
+        and other.code == File.PermissionDenied and other.path == "files/other"
         and not File.exists("files/part") and not File.exists("files/other").
 
 @test
@@ -39,21 +41,23 @@ pub no_implicit_file_permissions(): Bool ->
         Err(directory) <- Directory.create_all("ungranted");
         Err(link) <- Directory.create_symbolic_link("missing", "ungranted");
         Err(edit) <- File.append_text("ungranted", "data");
+        Err(checked) <- File.append_text_checked("ungranted", 0, 0, "data");
         Err(remove) <- File.delete("ungranted")
     } else {
         _ -> false
     };
-    directory.path == "ungranted" and link.code == PermissionDenied and link.path == "ungranted"
-        and edit.code == PermissionDenied and remove.code == PermissionDenied.
+    directory.path == "ungranted" and link.code == File.PermissionDenied and link.path == "ungranted"
+        and checked.code == File.PermissionDenied and checked.path == "ungranted"
+        and edit.code == File.PermissionDenied and remove.code == File.PermissionDenied.
 
 pub main(): Bool ->
     let octets = Bytes.from_list([0, 10, 128, 255]);
     when {
         Ok(_) <- Directory.create_all("files");
-        Ok(_) <- File.write_text_many([TextWritePlan("files/new", "α")]);
+        Ok(_) <- File.write_text_many([File.TextWritePlan("files/new", "α")]);
         true <- denied();
         Ok("α") <- File.read_text("files/new");
-        Err(_) <- File.write_text_many([TextWritePlan("files/part", "1"), TextWritePlan("files/part", "2")]);
+        Err(_) <- File.write_text_many([File.TextWritePlan("files/part", "1"), File.TextWritePlan("files/part", "2")]);
         false <- File.exists("files/part");
         Ok(_) <- File.write_text("files/edit", "a");
         Ok(_) <- File.append_text("files/edit", "é");
@@ -65,12 +69,12 @@ pub main(): Bool ->
         Ok(data) <- File.read_bytes("files/copy");
         true <- data == octets;
         Err(metadata) <- File.set_executable("files/edit", true);
-        true <- metadata.code == PermissionDenied;
+        true <- metadata.code == File.PermissionDenied;
         Err(denial) <- File.delete("files/edit");
-        true <- denial.code == PermissionDenied;
+        true <- denial.code == File.PermissionDenied;
         Ok(_) <- File.delete("files/copy");
         Err(missing) <- File.delete("files/copy")
     } else {
         _ -> false
     };
-    missing.code == NotFound and missing.path == "files/copy" and not File.exists("files/copy").
+    missing.code == File.NotFound and missing.path == "files/copy" and not File.exists("files/copy").

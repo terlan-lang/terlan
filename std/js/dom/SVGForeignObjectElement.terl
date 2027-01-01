@@ -21,50 +21,52 @@ module std.js.Dom.SVGForeignObjectElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement)
  */
-pub opaque type SVGForeignObjectElement.
+pub opaque type SVGForeignObjectElement {
+    impl {
+        /**
+         * The **`height`** read-only property of the SVGForeignObjectElement interface describes the height of the `<foreignObject>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): SVGAnimatedLength.
 
-/**
- * The **`height`** read-only property of the SVGForeignObjectElement interface describes the height of the `<foreignObject>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/height)
- */
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) height(): SVGAnimatedLength.
+        /**
+         * The **`width`** read-only property of the SVGForeignObjectElement interface describes the width of the `<foreignObject>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): SVGAnimatedLength.
 
-/**
- * The **`width`** read-only property of the SVGForeignObjectElement interface describes the width of the `<foreignObject>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/width)
- */
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) width(): SVGAnimatedLength.
+        /**
+         * The **`x`** read-only property of the SVGForeignObjectElement interface describes the x-axis coordinate of the `<foreignObject>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLength.
 
-/**
- * The **`x`** read-only property of the SVGForeignObjectElement interface describes the x-axis coordinate of the `<foreignObject>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) x(): SVGAnimatedLength.
+        /**
+         * The **`y`** read-only property of the SVGForeignObjectElement interface describes the y-axis coordinate of the `<foreignObject>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLength.
 
-/**
- * The **`y`** read-only property of the SVGForeignObjectElement interface describes the y-axis coordinate of the `<foreignObject>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGForeignObjectElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) y(): SVGAnimatedLength.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGForeignObjectElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

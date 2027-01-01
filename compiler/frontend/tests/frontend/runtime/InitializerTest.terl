@@ -1,11 +1,14 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
 import frontend.fixtures.Library.{scalar}.
+import frontend.linking.Declarations.{collect}.
 import frontend.linking.Modules.{read}.
-import frontend.linking.Package.{assemble, link_source}.
+import frontend.linking.Package.{assemble, link_project, link_source}.
+import frontend.linking.ProjectFiles.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{None, Some}.
+import frontend.syntax.Syntax.{ArgumentTypes, PrivateAccess, TypeDetail, defaults}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Fixture.{run as verify}.
 import vm.executable.Program.
@@ -15,10 +18,10 @@ module frontend.runtime.InitializerTest.
 
 check(text: String, valid: Bool): Bool ->
     when {
-        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
-        Ok(package) <- assemble([source])
-    } else {
-        _ -> false
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults())
+    } else { _ -> false };
+    when { Ok(package) <- assemble([source]) } else {
+        Err(issue) -> not valid and issue.issue.code == DiagnosticCode.LOWER_TYPE
     };
     case lower_package(package, Mode.RUN) {
         Err(_) -> not valid;
@@ -40,6 +43,67 @@ wrong_count(text: String, provided: Int): Bool ->
         _ -> false
     };
     issue.issue.code == DiagnosticCode.ARGUMENT_COUNT and counts.provided == provided.
+
+@test
+pub short_constructors_apply_the_owner_and_keep_labels(): Bool ->
+    let head = "struct Box[T] {value:T, rank:Int, impl { pub constructor(item:T, score:Int = 4) -> ";
+    let body = "let rank = score + 1; Box {value:item, rank}. } }. pub main():Bool -> ";
+    check(head + body + "Box(score=6,item=true).value and Box(3).rank == 5.", true).
+
+@test
+pub short_constructor_binds_public_labels_before_calling_a_receiver(): Bool ->
+    let types = "module lib.Model. struct Fields {depot:String, label:String}. ";
+    let prepare = "struct Inputs {impl {prepare(key:String, name:String):NewWarehouse -> Fields {depot:key, label:name}. }}. "
+        + "const INPUTS = Inputs {}. ";
+    let create = "pub type NewWarehouse = Fields { impl { pub constructor(depot:String, label:String) -> INPUTS.prepare(depot, label). } }. ";
+    let head = "import lib.Model.{NewWarehouse as Draft}. module app.Main. pub main():Bool -> let w = Draft(";
+    let tail = "); w.depot == \"main\" and w.label == \"Central\".";
+    when {
+        Ok(model) <- read("lib/Model.terl", types + prepare + create, defaults());
+        Ok(client) <- read("app/Main.terl", head + "label=\"Central\", depot=\"main\"" + tail, defaults());
+        Ok(invalid) <- read("app/Main.terl", head + "name=\"Central\", key=\"main\"" + tail, defaults());
+        Ok(package) <- assemble([model, client]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Err(issue) <- assemble([model, invalid])
+    } else { _ -> false };
+    done.value == BoolValue(true) and issue.issue.code == DiagnosticCode.ARGUMENT_LABEL.
+
+@test
+pub constructor_patterns_match_after_named_arguments_are_ordered(): Bool ->
+    let head = "struct Warehouse {depot:String, label:String, impl { pub constructor(depot:String, label:String). ";
+    let cases = "Warehouse(key, \"\") -> Warehouse {depot:key, label:key}; Warehouse(key, name) -> Warehouse {depot:key, label:name}. } }. ";
+    let body = "pub main():Bool -> let a = Warehouse(label=\"\", depot=\"main\"); let b = Warehouse(label=\"Central\", depot=\"west\"); ";
+    check(head + cases + body + "a.depot == \"main\" and a.label == \"main\" and b.depot == \"west\" and b.label == \"Central\".", true).
+
+@test
+pub constructor_clauses_accept_contextual_parameter_names(): Bool ->
+    let head = "struct Code {n:Int, impl { pub constructor(target:Int, template:Int). ";
+    let cases = "Code(0, n) -> Code {n}; Code(n, _) -> Code {n}. } }. ";
+    check(head + cases + "pub main():Bool -> Code(template=7, target=0).n == 7 and Code(target=42, template=7).n == 42.", true).
+
+@test
+pub short_constructors_distinguish_arity_and_match_values(): Bool ->
+    let head = "struct Sign {n:Int, impl { constructor() -> Sign(0). constructor(value:Int). ";
+    let cases = "Sign(0) -> Sign {n:0}; Sign(x) where x > 0 -> Sign {n:1}; Sign(_) -> Sign {n:-1}. } }. ";
+    check(head + cases + "pub main():Bool -> Sign().n == 0 and Sign(5).n == 1 and Sign(-3).n == -1.", true).
+
+wrong_constructor(prefix: String, value: String, suffix: String): Bool ->
+    let head = "module app.Main. struct Box {item:Int, impl { constructor" + prefix;
+    let text = head + value + suffix + ". } }.";
+    let issues = [problem.issue | call <- ["", " pub main():Bool -> Box(1).item == 1."],
+        Ok(source) <- [read("app/Main.terl", text + call, defaults())],
+        Err(problem) <- [assemble([source])]];
+    when { [first, second] <- issues } else { _ -> false };
+    first == second and first.code == DiagnosticCode.LOWER_TYPE and first.start == head.byte_size()
+        and first.stop == head.byte_size() + value.byte_size().
+
+@test
+pub constructors_check_each_exit_even_without_a_caller(): Bool ->
+    wrong_constructor("(n:Int) -> ", "n", "")
+        and wrong_constructor(" { (n:Int):Box -> ", "n", " }")
+        and wrong_constructor("(n:Int). Box(0) -> ", "0", "; Box(n) -> Box {item:n}").
 
 @test
 pub implicit_constructor_preserves_generic_bindings(): Bool ->
@@ -66,9 +130,20 @@ pub omitted_fields_use_the_declaration_scope(): Bool ->
     let head = "d():Int -> 42. struct Answer {answer:Int = d()}. pub main():Bool -> ";
     check(head + "let d = 0; Answer().answer == 42 and Answer(7).answer == 7.", true).
 
+/**
+ * Eight earlier fields fit the operand mask. The ninth is the result
+ * of that first default and must survive the switch to ordinary reads.
+ */
+@test
+pub field_defaults_use_declaration_order_across_the_operand_limit(): Bool ->
+    let head = "struct Key {name:String}. struct Row {key:Key, a:Int, b:Int, c:Int, d:Int, e:Int, f:Int, suffix:String, "
+        + "label:String=key.name+suffix, full:String=label+suffix}. ";
+    let body = "pub main():Bool -> let row = Row {suffix:\"!\", f:6, e:5, d:4, c:3, b:2, a:1, key:Key(\"main\")}; ";
+    check(head + body + "row.label==\"main!\" and row.full==\"main!!\" and row.a==1 and row.f==6.", true).
+
 @test
 pub explicit_constructors_protect_invariants(): Bool ->
-    let head = "struct Word {n:Int}. constructor Word { ():Word -> Word {n:7} }. pub main():Bool -> ";
+    let head = "struct Word {n:Int, impl { constructor { ():Word -> Word {n:7} }. } }. pub main():Bool -> ";
     check(head + "Word().n == 7.", true) and wrong_count(head + "Word(3).n == 3.", 1).
 
 /**
@@ -77,16 +152,32 @@ pub explicit_constructors_protect_invariants(): Bool ->
  */
 @test
 pub explicit_constructors_keep_private_default_helpers(): Bool ->
-    let model = "seed(): Int -> 7. struct Box[T] {#item:T, rank:Int=seed(), valid:Bool=true}. ";
-    let ctor = "constructor Box[T] { (value:T): Box[T] -> Box {#item:value} }. ";
+    let model = "seed(): Int -> 7. struct Box[T] {#item:T, rank:Int=seed(), valid:Bool=true, impl { ";
+    let ctor = "constructor { (value:T): Box[T] -> Box {#item:value} }. } }. ";
     let head = model + ctor + "pub main():Bool -> ";
     check(head + "let seed = 4; let b = Box(true); b.#item and b.valid and b.rank == 7.", true)
         and wrong_count(head + "Box(false,42,true).valid.", 3).
 
+invalid_default(text: String, expected: DiagnosticCode = DiagnosticCode.LOWER_TYPE): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Err(failure) <- assemble([source])
+    } else { _ -> false };
+    failure.issue.code == expected.
+
+@test
+pub default_field_reads_respect_visibility_and_declaration_order(): Bool ->
+    check("struct Row {#state:Int=5, id:Int=#state, copy:Int=id}. pub main():Bool -> Row().copy==5.", true)
+        and invalid_default("struct Row {#state:Int=5, id:Int=state}.", DiagnosticCode.LOWER_BINDING)
+        and invalid_default("struct Row {state:Int=5, id:Int=#state}.", DiagnosticCode.LOWER_BINDING)
+        and invalid_default("struct Row {id:Int=#state, #state:Int=5}.", DiagnosticCode.LOWER_BINDING)
+        and invalid_default("struct Row {id:Int=5, copy:Int=self.id}.", DiagnosticCode.LOWER_BINDING).
+
 @test
 pub invalid_initializers_fail_before_execution(): Bool ->
-    check("struct Bad {n:Int = true}. pub main():Bool -> Bad().n == 1.", false)
-        and check("struct Bad {first:Int=self.last+1,last:Int=2}. pub main():Bool -> Bad().first==3.", false).
+    invalid_default("struct Bad {n:Int = true}. pub main():Bool -> Bad().n == 1.")
+        and invalid_default("struct Bad {first:Int=last+1,last:Int=2}. pub main():Bool -> Bad().first==3.", DiagnosticCode.LOWER_BINDING)
+        and invalid_default("struct Bad {first:Int=unknown}. pub main():Bool -> true.", DiagnosticCode.LOWER_BINDING).
 
 @test
 pub imported_defaults_keep_the_declaring_module_identity(): Bool ->
@@ -140,8 +231,42 @@ pub implicit_constructors_preserve_private_storage(): Bool ->
     };
     done.value == BoolValue(true).
 
+// The only public positional overload is Box(). Explicit labels may
+// skip the private default, but cannot supply it by name or position.
+private_first(imports: String, expression: String, accepted: Bool): Bool ->
+    let owner = "module lib.Box. pub struct Box {#seed:Int=3, a:Int=1, b:Int=2, "
+        + "impl {pub total():Int -> #seed + a + b. }}.";
+    let caller = imports + " module app.Main. pub main():Bool -> " + expression + ".total() == 12.";
+    when {
+        Ok(one) <- read("lib/Box.terl", owner, defaults());
+        Ok(two) <- read("app/Main.terl", caller, defaults())
+    } else { _ -> false };
+    case assemble([one, two]) {
+        Err(problem) -> not accepted and problem.issue.code == DiagnosticCode.ARGUMENT_LABEL;
+        Ok(package) -> case lower_package(package, Mode.RUN) {
+            Err(problem) -> not accepted and problem.issue.code == DiagnosticCode.ARGUMENT_LABEL;
+            Ok(program) -> when {
+                [entry] <- program.entries;
+                Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+            } else { _ -> false };
+            accepted and done.value == BoolValue(true)
+        }
+    }.
+
+@test
+pub imported_labels_can_skip_a_leading_private_default(): Bool ->
+    private_first("import lib.Box.", "Box(a=7)", true)
+        and private_first("import lib.Box.{Box}.", "Box(b=4,a=5)", true)
+        and private_first("import lib.Box.{Box as Parcel}.", "Parcel(b=8)", true).
+
+@test
+pub reordered_labels_do_not_expose_private_defaults(): Bool ->
+    private_first("import lib.Box.", "Box(seed=9)", false)
+        and private_first("import lib.Box.", "Box(3,b=8)", false)
+        and private_first("import lib.Box.{Box}.", "Box(b=2,seed=9)", false).
+
 rejects_private_input(expression: String, expected: DiagnosticCode): Bool ->
-    let owner = "module lib.Vault. pub struct Vault {#n:Int=42}. pub (v:Vault) number():Int -> v.#n.";
+    let owner = "module lib.Vault. pub struct Vault {#n:Int=42, impl {pub number():Int -> #n. }}.";
     let caller = "import lib.Vault. module app.Main. pub main():Bool -> " + expression + ".number()==42.";
     when {
         Ok(one) <- read("lib/Vault.terl", owner, defaults());
@@ -165,8 +290,7 @@ pub imported_record_patterns_cannot_expose_private_fields(): Bool ->
     when {
         Ok(one) <- read("lib/Vault.terl", lib, defaults());
         Ok(two) <- read("app/Main.terl", caller, defaults());
-        Ok(package) <- assemble([one, two]);
-        Err(problem) <- lower_package(package, Mode.RUN)
+        Err(problem) <- assemble([one, two])
     } else {
         _ -> false
     };
@@ -176,6 +300,74 @@ pub imported_record_patterns_cannot_expose_private_fields(): Bool ->
 pub imported_private_defaults_are_not_literal_or_update_inputs(): Bool ->
     rejects_private_input("Vault {#n:1}", DiagnosticCode.LOWER_TYPE)
         and rejects_private_input("let v=Vault(); let changed=v {#n:1}; changed", DiagnosticCode.LOWER_TYPE).
+
+/** Include a private dependency after another parent so its storage slot moves. */
+owned_update(body: String, expected: Option[DiagnosticCode]): Bool ->
+    let lib = "module lib.Model. pub struct Value {n:Int}. struct Header {rank:Int=1}. "
+        + "struct Fields[T] {#state:T, handle:T=#state, label:Int=7}. "
+        + "struct Storage includes Header,Fields[Value]. pub type Item=Storage { impl { "
+        + "pub constructor(n:Int) -> Storage {#state:Value(n)}. } }. "
+        + "pub reset(item:Item):Item -> item {handle:item.#state}.";
+    let caller = "import lib.Model.{Item,reset}. import std.core.Unit. module app.Main. struct Box {item:Item}. "
+        + "pub main():Bool -> let first=Item(1); let second=Item(2); let box=Box(second); " + body;
+    when {
+        Ok(owner) <- read("lib/Model.terl", lib, defaults());
+        Ok(client) <- read("app/Main.terl", caller, defaults());
+        Ok(unit) <- read("std/core/Unit.terl", "module std.core.Unit. pub type Unit.", defaults());
+        Ok(package) <- link_project(ProjectFiles([client, owner, unit], 0, Some(2), 3), None)
+    } else { _ -> false };
+    case lower_package(package, Mode.RUN) {
+        Err(problem) -> expected == Some(problem.issue.code);
+        Ok(program) -> when {
+            None <- expected;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 2000, 100, 1048576)
+        } else { _ -> false };
+        done.value == BoolValue(true)
+    }.
+
+@test
+pub imported_private_dependencies_are_readable_but_not_replaceable(): Bool ->
+    owned_update("let mixed=second {handle:first.handle}; mixed.handle.n==1.", Some(DiagnosticCode.LOWER_TYPE))
+        and owned_update("second.handle=first.handle; second.handle.n==1.", Some(DiagnosticCode.LOWER_BINDING))
+        and owned_update("box.item.handle.n=3; box.item.handle.n==3.", Some(DiagnosticCode.LOWER_BINDING)).
+
+@test
+pub ordinary_defaults_and_owner_updates_still_work(): Bool ->
+    owned_update("let copy=second {label:3}; box.item.label=4; "
+        + "copy.label==3 and box.item.label==4 and reset(copy).handle.n==2 and first.handle.n==1.", None).
+
+@test
+pub private_update_with_an_empty_list_reports_the_copy(): Bool ->
+    empty_replacement("v {rows:[], n:0}", None)
+        and empty_replacement("v {#rows:[], n:0}", Some(PrivateAccess("rows"))).
+
+empty_replacement(update: String, detail: Option[TypeDetail]): Bool ->
+    let owner = "import std.collections.List. module lib.Vault. "
+        + "pub struct Vault {#rows:List[Int], visible:List[Int], n:Int}. "
+        + "pub make():Vault -> Vault {#rows:[], visible:[], n:3}. "
+        + "pub (v:Vault) clear():Vault -> v {#rows:[]}.";
+    let main = "import lib.Vault.{Vault, make}. module app.Main. pub main():Bool -> let v=make(); let changed=";
+    when {
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(lib) <- read("lib/Vault.terl", owner, defaults());
+        Ok(good) <- read("app/Main.terl", main + "v {visible:[]}; changed.clear().n == 3.", defaults());
+        Ok(bad) <- read("app/Main.terl", main + update + "; changed.n == 3.", defaults());
+        Ok(accepted) <- link_project(ProjectFiles([good, lib, list], 0, Some(2), 3), None);
+        Ok(program) <- lower_package(accepted, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Err(problem) <- case link_project(ProjectFiles([bad, lib, list], 0, Some(2), 3), None) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and problem.issue.code == DiagnosticCode.LOWER_TYPE
+        and problem.path == "app/Main.terl" and problem.issue.start == main.byte_size()
+        and problem.issue.stop == main.byte_size() + update.byte_size()
+        and problem.issue.type_detail == detail.
 
 @test
 pub parameter_defaults_run_in_the_defining_module(): Bool ->
@@ -271,8 +463,36 @@ pub constructor_labels_preserve_ownership_and_visibility(): Bool ->
     done.value == BoolValue(true) and issue.issue.code == DiagnosticCode.ARGUMENT_LABEL.
 
 @test
+pub inherited_layout_preserves_explicit_alias_constructors(): Bool ->
+    let lib = "module lib.Score. struct Base {key:Int}. struct Fields includes Base {label:Int}. "
+        + "pub type Draft = Fields { impl { pub constructor { (id:Int,label:Int):Draft -> Fields {key:id+1,label:label} }. } }. ";
+    let app = "import lib.Score. import lib.Score.{Draft as Input}. module app.Main. pub main():Bool -> "
+        + "Input(label=2,id=1).key==2 and Score.Draft(3,4).key==4.";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", app, defaults());
+        Ok(package) <- assemble([one, two]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub inherited_layout_cannot_replace_a_private_alias_constructor(): Bool ->
+    let lib = "module lib.Score. pub struct Base {key:Int}. pub struct Fields includes Base {label:Int}. "
+        + "pub type Draft = Fields { impl { constructor { (id:Int,label:Int):Draft -> Fields {key:id+1,label:label} }. } }. ";
+    let app = "import lib.Score.{Draft as Input}. module app.Main. pub main():Bool -> Input(1,2).key==1.";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", app, defaults());
+        Err(issue) <- assemble([one, two])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.PRIVATE_CONSTRUCTOR.
+
+@test
 pub named_fields_cannot_bypass_an_explicit_constructor(): Bool ->
-    let model = "module app.Main. struct Safe {value:Int,checked:Bool}. constructor Safe { (n:Int):Safe -> Safe {value:n,checked:true} }. ";
+    let model = "module app.Main. struct Safe {value:Int,checked:Bool, impl { constructor { (n:Int):Safe -> Safe {value:n,checked:true} }. } }. ";
     when {
         Ok(source) <- read("app/Main.terl", model + "pub main():Bool -> Safe(checked=false,value=1).checked.", defaults());
         Err(issue) <- assemble([source])
@@ -289,6 +509,375 @@ pub inherited_calls_reject_incomplete_duplicate_and_incompatible_arguments(): Bo
         and check(head + "Child(3,value=4).active.", false)
         and check(head + "Child(3,unknown=true).active.", false)
         and check(head + "Child[Int](false,true).active.", false).
+
+@test
+pub omitted_struct_bodies_preserve_inherited_layouts_and_defaults(): Bool ->
+    let base = "struct Base[T] {value:T}. struct Visible {active:Bool=true}. ";
+    let head = base + "pub struct Child[T] includes Base[T], Visible";
+    let body = " pub main():Bool -> let a = Child[Int](7); let b = Child {value:9,active:false}; "
+        + "a.value==7 and a.active and b.value==9 and not b.active.";
+    check(head + "." + body, true) and check(head + " {}." + body, true)
+        and check("struct Empty. pub main():Bool -> Empty() == Empty {}.", true)
+        and check(head + ". pub main():Bool -> Child[Int](false).active.", false).
+
+@test
+pub included_private_state_drives_typed_defaults_in_its_own_module(): Bool ->
+    let head = "struct Slot[T] {value:T}. struct Base[T] {#state:T, value:Slot[T]=Slot(#state)}. "
+        + "struct Insert includes Base[Int] {key: Int}. struct Edit includes Base[Bool]. pub main():Bool -> ";
+    check(head + "let a=Insert(7,key=3); let b=Edit(true); a.value.value==7 and a.key==3 and b.value.value.", true)
+        and check(head + "Insert(false,key=3).value.value==7.", false)
+        and check(head + "Edit(state=true).value.value.", false).
+
+@test
+pub inherited_constructor_callbacks_keep_required_order_and_private_state(): Bool ->
+    let head = "struct Slot[T] {value:T}. struct Key {key:Int}. "
+        + "struct Base[S] {#state:S, value:Slot[S]=Slot(#state)}. "
+        + "struct Item includes Key, Base[Bool]. ";
+    let use = "make(build:(Int,Bool)->Item):Item -> build(7,true). pub main():Bool -> ";
+    check(head + use + "let a=make(Item); a.value.value and a.key==7.", true)
+        and check(head + "make(build:(Bool,Int)->Item):Item -> build(true,7). pub main():Bool -> make(Item).value.value.", false)
+        and check(head.replace("Base[Bool].", "Base[Bool] { impl {") + "constructor { (key:Int):Item -> Item {key, #state:true} }. } }. " + use + "make(Item).value.value.", false).
+
+@test
+pub inherited_constructor_callbacks_default_private_state_only_for_the_child(): Bool ->
+    let head = "struct Slot[T] {value:T}. struct Base[S] {#state:S, value:Slot[S]=Slot(#state)}. "
+        + "struct Change includes Base[Int] {#state:Int=7}. struct Insert includes Base[Int]. ";
+    let use = "build(make:(Int)->Change):Change -> make(9). pub main():Bool -> ";
+    check(head + use + "Change().value.value==7 and build(Change).value.value==9 and Insert(1).value.value==1.", true)
+        and check(head + use + "Insert().value.value==7.", false).
+
+@test
+pub inherited_private_inputs_preserve_local_default_dependencies(): Bool ->
+    let head = "struct Slot[T] {value:T}. struct Base[S] {#state:S, inner:Slot[S]=Slot(#state)}. "
+        + "struct Change includes Base[Int] {#state:Int=7, outer:Slot[Int]=Slot(#state)}. "
+        + "struct Insert includes Base[Int] {#state:Int, key:Int, outer:Slot[Int]=Slot(#state+key)}. ";
+    check(head + "pub main():Bool -> let a=Insert(4,key=6); let b=Change(); "
+        + "a.inner.value==4 and a.outer.value==10 and b.inner.value==7 and b.outer.value==7.", true).
+
+@test
+pub child_defaults_read_required_parent_fields_without_redeclaration(): Bool ->
+    let base = "struct Box[T] {value:T}. struct Base[S] {#state:S, inner:Box[S]=Box(#state)}. ";
+    let child = "struct Insert includes Base[Int] {key:Int, outer:Box[Int]=Box(#state+key)}. ";
+    let use = "make(f:(Int,Int)->Insert):Insert -> f(4,6). pub main():Bool -> "
+        + "let x=make(Insert); let y=Insert(9,key=2); x.inner.value==4 and x.outer.value==10 and y.outer.value==11.";
+    check(base + child + use, true)
+        and check(child + base + use, true)
+        and check(base + child + "pub main():Bool -> Insert(4,6).state==4.", false)
+        and check(base + child + "pub main():Bool -> Insert(4,6,false).outer.value==4.", false).
+
+@test
+pub child_defaults_preserve_multiple_parent_positions_and_visibility(): Bool ->
+    let base = "struct Left {skip:Int, #left:Int}. struct Right[S] {right:S}. ";
+    let child = "struct Pair includes Left,Right[Int] {n:Int, total:Int=right+#left+n}. ";
+    check(base + child + "pub main():Bool -> Pair(90,2,4,8).total==14.", true)
+        and invalid_default(base + "struct Child includes Left {bad:Int=left}. pub main():Bool -> Child(1,2).bad==2.", DiagnosticCode.LOWER_BINDING)
+        and check(base + "struct Child includes Right[Bool] {bad:Int=right}. pub main():Bool -> Child(true).bad==1.", false).
+
+@test
+pub layout_callbacks_use_the_expected_generic_child(): Bool ->
+    let head = "struct Base[T] {item:T}. struct Child[T] includes Base[T] {key:Int=3}. "
+        + "make(f:(Int)->Child[Int]):Child[Int] -> f(9). "
+        + "other(f:(Bool)->Child[Bool]):Child[Bool] -> f(true). ";
+    check(head + "pub main():Bool -> let a=make(Child); let b=other(Child); "
+        + "a.key==3 and a.item==9 and b.key==3 and b.item.", true)
+        and check(head + "wrong(f:(Bool)->Child[Int]):Child[Int] -> f(true). pub main():Bool -> wrong(Child).key==3.", false).
+
+@test
+pub layout_callbacks_substitute_nested_inputs_through_every_parent(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Root[T] {id:Int,item:Box[T]}. "
+        + "struct Middle[U] includes Root[U] {n:Int}. struct Child includes Middle[Bool] {key:Int=3}. ";
+    check(head + "make(f:(Int,Box[Bool],Int)->Child):Child -> f(1,Box(true),8). "
+        + "pub main():Bool -> let x=make(Child); x.id==1 and x.n==8 and x.key==3 and x.item.value.", true)
+        and check(head + "make(f:(Int,Box[Int],Int)->Child):Child -> f(1,Box(2),8). "
+            + "pub main():Bool -> make(Child).n==8.", false).
+
+@test
+pub layout_callbacks_infer_from_an_earlier_argument(): Bool ->
+    check("struct Base[T] {v:T}. struct Child[T] includes Base[T] {key:Int}. "
+        + "make[T](v:T,f:(T,Int)->Child[T]):Child[T] -> f(v,3). "
+        + "pub main():Bool -> let x=make(9,Child); x.key==3 and x.v==9.", true).
+
+@test
+pub layout_callbacks_preserve_an_option_argument(): Bool ->
+    let text = "import std.core.Option.{Option,Some,None}. module app.Main. "
+        + "struct Base[T] {item:Option[T]}. struct Child includes Base[Int] {n:Int=7}. "
+        + "make(f:(Option[Int])->Child):Child -> f(Some(42)). "
+        + "pub main():Bool -> let x=make(Child); x.n==7 and x.item==Some(42).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub layout_callbacks_keep_required_fields_in_the_declaring_module(): Bool ->
+    let lib = "module lib.Score. pub struct Score[T] {active:T,key:Int}.";
+    let head = "import lib.Score.{Score}. module app.Main. struct Child includes Score[Bool] {n:Int=13}. "
+        + "make(f:(Bool,Int)->Child):Child -> f(true,3). ";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", head + "pub main():Bool -> let x=make(Child); x.active and x.key==3 and x.n==13.", defaults());
+        Ok(package) <- assemble([one, two]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576);
+        Ok(source) <- read("lib/Score.terl", "module lib.Score. pub struct Score[T] {#active:T,key:Int}.", defaults());
+        Ok(main) <- read("app/Main.terl", head + "pub main():Bool -> make(Child).key==3.", defaults());
+        Ok(linked) <- assemble([source, main]);
+        Err(problem) <- lower_package(linked, Mode.RUN)
+    } else { _ -> false };
+    done.value == BoolValue(true) and problem.issue.code == DiagnosticCode.LOWER_TYPE.
+
+@test
+pub layout_callbacks_can_supply_the_decoders_result_type(): Bool ->
+    let make = "make[T,M](v:T,f:(T)->M):M -> f(v). ";
+    check("struct Box[A] {v:A}. struct Base[T] {v:Box[T]}. struct Child[T] includes Base[T] {id:Int=3}. "
+        + make + "pub main():Bool -> let x=make(Box(9),Child); x.id==3 and x.v.v==9.", true)
+        and check("struct Base {k:Bool}. struct Mid includes Base. struct Child includes Mid {n:Int=7}. "
+            + make + "pub main():Bool -> let x=make(true,Child); x.n==7 and x.k.", true).
+
+@test
+pub layout_callbacks_preserve_qualified_constructors_and_local_defaults(): Bool ->
+    let lib = "module lib.Score. pub struct Root[T] {k:T,copy:T=k}. pub struct Child[T] includes Root[T] {n:Int=7}.";
+    let main = "import lib.Score. module app.Main. make(f:(Bool)->Score.Child[Bool]):Bool -> "
+        + "let x=f(true); let y=f(false); x.k and x.copy and not y.k and not y.copy and y.n==7. "
+        + "pub main():Bool -> make(Score.Child).";
+    when {
+        Ok(source) <- read("lib/Score.terl", lib, defaults());
+        Ok(client) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([source, client]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub layout_callbacks_keep_arity_result_identity_and_explicit_constructors(): Bool ->
+    let head = "struct Base[T] {x:T}. struct Child[T] includes Base[T] {id:Int=3}. ";
+    let body = "pub main():Bool -> make(Child).id==3.";
+    check(head + "make(f:()->Child[Int]):Child[Int] -> f(). " + body, false)
+        and check(head + "make(f:(Int,Int)->Child[Int]):Child[Int] -> f(3,5). " + body, false)
+        and check(head + "struct Other[T] includes Base[T] {id:Int=3}. "
+            + "make(f:(Int)->Other[Int]):Other[Int] -> f(3). " + body, false)
+        and check(head.replace("id:Int=3}.", "id:Int=3, impl {") + "constructor { (x:T,n:Int):Child[T] -> Child {x:x,id:n} }. } }. "
+            + "make(f:(Int)->Child[Int]):Child[Int] -> f(3). " + body, false).
+
+@test
+pub layout_callbacks_keep_local_read_ids_separate_from_constructor_symbols(): Bool ->
+    let head = "struct Parent {item:Int}. struct A includes Parent {key:Int=3}. make(f:(Int)->A):A -> f(9). "
+        + "pub main():Bool -> let v=1; let q=";
+    let tail = "; let x=make(A); x.key==3 and x.item==9 and q==";
+    check(head + "v" + tail + "1.", true)
+        and check(head + "v+v+v+v+v+v" + tail + "6.", true)
+        and check(head + "v+v+v+v+v+v+v" + tail + "7.", true).
+
+@test
+pub layout_callbacks_check_effects_of_inherited_defaults(): Bool ->
+    let text = "import std.time.Clock. module app.Main. "
+        + "struct Base[T] {item:T,stamp:Int=Clock.unix_time_ns()}. struct Child[T] includes Base[T]. "
+        + "make(f:(Int)->Child[Int]):Child[Int] -> f(9). "
+        + "@pure pub main():Bool -> make(Child).item==9.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Err(problem) <- link_source(source, "../../std", defaults())
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.EFFECT_PURE.
+
+@test
+pub later_specialization_keeps_parent_and_child_indices(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Base[T] {key:Int,#state:T,mirror:Box[T]=Box(#state)}. "
+        + "struct Change includes Base[Int] {#state:Int=7,copy:Int=#state}. "
+        + "make(f:(Int)->Change):Change -> f(3). rebuild(f:(Int,Int)->Change):Change -> f(41,9). ";
+    check(head + "pub main():Bool -> let a=make(Change); let b=rebuild(Change); let c=Change(13,11); "
+        + "a.key==3 and a.mirror.value==7 and a.copy==7 and b.key==41 and b.mirror.value==9 "
+        + "and b.copy==9 and c.key==13 and c.mirror.value==11 and c.copy==11.", true).
+
+@test
+pub earlier_child_default_can_follow_its_consumer_in_storage(): Bool ->
+    let head = "struct Base[T] {key:Int,#state:T,mirror:T=#state}. "
+        + "struct Change includes Base[Int] {extra:Int=11,#state:Int=extra+7,copy:Int=#state+extra}. ";
+    check(head + "pub main():Bool -> let a=Change(3); let b=Change(5,extra=17); "
+        + "a.key==3 and a.mirror==18 and a.copy==29 and b.key==5 and b.mirror==24 and b.copy==41.", true).
+
+@test
+pub two_specializations_keep_distinct_same_typed_arguments(): Bool ->
+    let head = "struct Base {key:Int,#left:Int,lf:Int=#left+key,#right:Int,rt:Int=#right+lf}. "
+        + "struct Change includes Base {#left:Int=7,#right:Int=#left+2,copy:Int=#left*100+#right}. ";
+    check(head + "pub main():Bool -> let a=Change(3); a.key==3 and a.lf==10 and a.rt==19 and a.copy==709.", true).
+
+@test
+pub specialization_follows_the_inclusion_path_in_both_directions(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Header {tag:Int}. "
+        + "struct Base[T] {key:Int,#state:T,mirror:Box[T]=Box(#state)}. "
+        + "struct Middle[S] includes Base[Box[S]] {side:Int=13}. "
+        + "struct Change includes Header,Middle[Int] {#state:Box[Int]=Box(7),copy:Int=#state.value}. "
+        + "struct Leaf includes Change {mark:Int=19}. ";
+    check(head + "pub main():Bool -> let x=Leaf(5,3); x.tag==5 and x.key==3 and x.mirror.value.value==7 "
+        + "and x.copy==7 and x.side==13 and x.mark==19.", true).
+
+duplicate_field(text: String): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Err(problem) <- assemble([source])
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.RECORD_DUPLICATE.
+
+@test
+pub specialization_rejects_unrelated_owners_and_mismatched_substitutions(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Base[T] {key:Int,#state:T}. "
+        + "struct Middle[S] includes Base[Box[S]]. ";
+    duplicate_field(head + "struct Child includes Middle[Int] {#state:Box[Bool]=Box(true)}.")
+        and duplicate_field(head + "struct A {v:Int}. struct B {v:Int}. struct Child includes Middle[A] {#state:Box[B]}.")
+        and duplicate_field(head + "struct Other {#state:Int=7}. struct Child includes Base[Int],Other.")
+        and duplicate_field("struct Base {key:Int,#state:Int=1}. struct Child includes Base {#state:Int=7}.").
+
+@test
+pub specialization_cannot_replace_imported_storage_or_expose_a_rebuild(): Bool ->
+    let lib = "module lib.Score. pub struct Base[T] {key:Int,#state:T,copy:T=#state}. "
+        + "pub struct Change includes Base[Int] {#state:Int=7}.";
+    let head = "import lib.Score.{Base,Change}. module app.Main. ";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", head + "struct Other includes Base[Int] {#state:Int=8}.", defaults());
+        Err(wrong) <- assemble([one, two]);
+        Ok(source) <- read("lib/Score.terl", lib, defaults());
+        Ok(client) <- read("app/Main.terl", head + "use(f:(Int,Int)->Change):Change -> f(3,8). "
+            + "pub main():Bool -> use(Change).copy==8.", defaults());
+        Ok(package) <- assemble([source, client]);
+        Err(exposed) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    wrong.issue.code == DiagnosticCode.RECORD_DUPLICATE and exposed.issue.code == DiagnosticCode.LOWER_TYPE.
+
+@test
+pub inherited_private_defaults_reject_mismatched_and_public_fields(): Bool ->
+    let head = "module app.Main. struct Base[S] {#state:S}. struct Child includes Base[Int] ";
+    when {
+        Ok(one) <- read("app/Main.terl", head + "{#state:Bool=true}.", defaults());
+        Err(wrong) <- assemble([one]);
+        Ok(two) <- read("app/Main.terl", head + "{state:Int=1}.", defaults());
+        Err(exposed) <- assemble([two])
+    } else { _ -> false };
+    wrong.issue.code == DiagnosticCode.RECORD_DUPLICATE and exposed.issue.code == DiagnosticCode.RECORD_DUPLICATE.
+
+@test
+pub inherited_constructor_callbacks_respect_import_visibility(): Bool ->
+    let lib = "module lib.Score. pub struct Base {#score:Int}. pub struct Child includes Base {active:Bool=true}.";
+    let visible = "module lib.Score. pub struct Base {score:Int}. pub struct Child includes Base {active:Bool=true}.";
+    let main = "import lib.Score.{Child}. module app.Main. make(build:(Int)->Child):Child -> build(7). pub main():Bool -> make(Child).active.";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([one, two]);
+        Err(problem) <- lower_package(package, Mode.RUN);
+        Ok(public_source) <- read("lib/Score.terl", visible, defaults());
+        Ok(consumer) <- read("app/Main.terl", main, defaults());
+        Ok(linked) <- assemble([public_source, consumer]);
+        Ok(program) <- lower_package(linked, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and done.value == BoolValue(true).
+
+@test
+pub field_readers_use_the_declared_owner_and_selected_position(): Bool ->
+    let head = "struct Base[T] {#state:T}. struct Item includes Base[Int] {value:Int}. "
+        + "struct Other {value:Int}. read(f:(Item)->Int):Int -> f(Item(3,42)). pub main():Bool -> ";
+    check(head + "read(Item.#state)==3 and read(Item.value)==42.", true)
+        and check(head + "read(Item.state)==3.", false)
+        and check(head + "read(Item.#value)==42.", false)
+        and check(head + "read(Other.value)==42.", false)
+        and check("type Key = {scope:String, local:String}. read(f:(Key)->String):String -> f(Key(\"east\",\"main\")). "
+            + "pub main():Bool -> read(Key.local)==\"main\" and read(Key.scope)==\"east\".", true).
+
+@test
+pub field_readers_expand_concrete_generic_aliases(): Bool ->
+    let head = "struct Box[T] {#item:T}. type Number = Box[Int]. type Flag = Box[Bool]. "
+        + "read(f:(Number)->Int):Int -> f(Box(7)). pub main():Bool -> ";
+    check(head + "read(Number.#item)==7.", true)
+        and check(head + "read(Flag.#item)==7.", false)
+        and check(head + "read(Box.#item)==7.", false).
+
+denied_reader(model: String, prefix: String, suffix: String): Bool ->
+    let name = "secret";
+    when {
+        Ok(source) <- read("lib/Score.terl", model, defaults());
+        Ok(client) <- read("app/Main.terl", prefix + name + suffix, defaults());
+        Err(problem) <- assemble([source, client])
+    } else { _ -> false };
+    let issue = problem.issue;
+    problem.path == "app/Main.terl" and issue.code == DiagnosticCode.INACCESSIBLE_FIELD
+        and issue.start == prefix.byte_size() and issue.stop == prefix.byte_size() + name.byte_size()
+        and Diagnostics.render(issue, problem.path, problem.text).contains("[field.private]").
+
+@test
+pub imported_private_readers_point_at_the_field_in_both_callback_forms(): Bool ->
+    let model = "module lib.Score. pub struct Score {value:Int, #secret:Int=42}.";
+    let head = "import lib.Score.{Score}. module app.Main. read(f:(Score)->Int):Int -> f(Score(7)). pub main():Bool -> ";
+    denied_reader(model, head + "let get = Score.#", "; get(Score(7))==42.")
+        and denied_reader("module lib.Score. pub struct Box[T] {#secret:T}. pub type Score = Box[Int].",
+            "import lib.Score.Score. module app.Main. pub main():Bool -> let get=Score.#", "; true.")
+        and denied_reader(model, head + "read(Score.#", ")==42.").
+
+@test
+pub private_readers_preserve_the_field_owner_across_imports(): Bool ->
+    let head = "import lib.Score.{Score as Points}. module app.Main. ";
+    let use = "pub main():Bool -> let get = Points.#";
+    let plain = "module lib.Score. pub struct Score {#secret:Int}.";
+    let base = "module lib.Score. pub struct Base {#secret:Int=42}.";
+    denied_reader(plain, head + use, "; true.")
+        and denied_reader(base + " pub struct Score includes Base.", head + use, "; true.")
+        and denied_reader(base, "import lib.Score.{Base}. module app.Main. struct Points includes Base. " + use, "; true.").
+
+@test
+pub misspelled_and_public_fields_are_not_private_reader_errors(): Bool ->
+    let model = "module lib.Score. pub struct Score {value:Int, #secret:Int=42}.";
+    let head = "import lib.Score.{Score}. module app.Main. pub main():Bool -> let get = Score.#";
+    when {
+        Ok(one) <- read("lib/Score.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", head + "value; true.", defaults());
+        Err(marker) <- assemble([one, two]);
+        Ok(source) <- read("lib/Score.terl", model, defaults());
+        Ok(main) <- read("app/Main.terl", head + "missing; true.", defaults());
+        Err(absent) <- assemble([source, main])
+    } else { _ -> false };
+    marker.issue.code == DiagnosticCode.LOWER_TYPE and absent.issue.code == DiagnosticCode.LOWER_TYPE.
+
+@test
+pub field_readers_respect_import_visibility(): Bool ->
+    let lib = "module lib.Score. pub struct Score {value:Int, #secret:Int=42}.";
+    let head = "import lib.Score.{Score}. module app.Main. read(f:(Score)->Int):Int -> f(Score(7)). pub main():Bool -> ";
+    when {
+        Ok(source) <- read("lib/Score.terl", lib, defaults());
+        Ok(main) <- read("app/Main.terl", head + "let get=Score.value; read(Score.value)==7 and get(Score(8))==8.", defaults());
+        Ok(linked) <- assemble([source, main]);
+        Ok(program) <- lower_package(linked, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub inherited_private_defaults_keep_rebuild_callbacks_local(): Bool ->
+    let lib = "module lib.Score. pub struct Base[T] {#score:T}. "
+        + "pub struct Child includes Base[Int] {#score:Int=1, active:Bool=#score==1}.";
+    let head = "import lib.Score.{Child}. module app.Main. ";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", head + "make(f:(Int)->Child):Child -> f(7). pub main():Bool -> make(Child).active.", defaults());
+        Ok(package) <- assemble([one, two]);
+        Err(problem) <- lower_package(package, Mode.RUN);
+        Ok(source) <- read("lib/Score.terl", lib, defaults());
+        Ok(main) <- read("app/Main.terl", head + "pub main():Bool -> Child().active.", defaults());
+        Ok(linked) <- assemble([source, main]);
+        Ok(program) <- lower_package(linked, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and done.value == BoolValue(true).
 
 @test
 pub inherited_private_fields_are_not_positional_inputs(): Bool ->
@@ -309,9 +898,16 @@ pub inherited_private_fields_are_not_positional_inputs(): Bool ->
  * grant an importer permission to assemble the underlying fields.
  */
 @test
-pub imported_generic_constructor_is_the_only_construction_path(): Bool ->
-    let model = "module lib.Decision. pub struct Decision[T] {value:T,accepted:Bool,rank:Int,locked:Bool}. "
-        + "pub constructor Decision[T] { (value:T):Decision[T] -> Decision {value:value,accepted:true,rank:7,locked:true} }.";
+pub explicit_constructor_parameters_preserve_the_only_construction_path(): Bool ->
+    explicit_only("module lib.Decision. pub struct Decision[T] {value:T,accepted:Bool,rank:Int,locked:Bool, impl { "
+        + "pub constructor[T] { (value:T):Decision[T] -> Decision {value:value,accepted:true,rank:7,locked:true} }. } }.").
+
+@test
+pub an_impl_constructor_also_blocks_imported_field_literals(): Bool ->
+    explicit_only("module lib.Decision. pub struct Decision[T] {value:T,accepted:Bool,rank:Int,locked:Bool, "
+        + "impl {pub constructor { (value:T):Decision[T] -> Decision {value:value,accepted:true,rank:7,locked:true} }.} }.").
+
+explicit_only(model: String): Bool ->
     let head = "import lib.Decision.{Decision}. module app.Main. pub main():Bool -> let d=";
     let tail = "; d.value==9 and d.accepted and d.rank==7 and d.locked.";
     when {
@@ -332,6 +928,7 @@ pub imported_generic_constructor_is_the_only_construction_path(): Bool ->
         _ -> false
     };
     done.value == BoolValue(true) and denied.issue.code == DiagnosticCode.LOWER_TYPE
+        and denied.path == "app/Main.terl" and denied.issue.start == head.byte_size()
         and labels.issue.code == DiagnosticCode.ARGUMENT_LABEL and missing.issue.code == DiagnosticCode.ARGUMENT_COUNT.
 
 /**
@@ -339,9 +936,9 @@ pub imported_generic_constructor_is_the_only_construction_path(): Bool ->
  * caller must never acquire a field constructor by renaming the type.
  */
 factory_denies(expression: String, expected: DiagnosticCode): Bool ->
-    let model = "module boundary.Model. pub struct Ticket {count:Int,valid:Bool}. "
-        + "constructor Ticket { (n:Int):Ticket -> Ticket {count:n,valid:true} }. "
-        + "pub constructor Open { (count:Int):Ticket -> Ticket(count) }.";
+    let model = "module boundary.Model. pub struct Ticket {count:Int,valid:Bool, impl { "
+        + "constructor { (n:Int):Ticket -> Ticket {count:n,valid:true} }. "
+        + "pub constructor Open { (count:Int):Ticket -> Ticket(count) }. } }.";
     let caller = "import boundary.Model.{Ticket as Hidden,Open as Wrapped}. module boundary.Check. pub main():Bool -> ";
     when {
         Ok(source) <- read("boundary/Model.terl", model, defaults());
@@ -365,7 +962,7 @@ pub a_private_constructor_blocks_every_imported_field_constructor(): Bool ->
         and factory_denies("let t=Hidden {count:3,valid:false}; t.valid", DiagnosticCode.LOWER_TYPE).
 
 denied_call(name: String, arguments: String): Bool ->
-    let model = "module boundary.Seal. pub struct Ticket {n:Int}. constructor Ticket { (n:Int):Ticket -> Ticket {n} }.";
+    let model = "module boundary.Seal. pub struct Ticket {n:Int, impl { constructor { (n:Int):Ticket -> Ticket {n} }. } }.";
     let caller = "import boundary.Seal. import boundary.Seal.{Ticket as Hidden}. module app.Main. pub main():Bool -> ";
     when {
         Ok(source) <- read("boundary/Seal.terl", model, defaults());
@@ -385,9 +982,9 @@ pub private_constructors_precede_label_and_empty_list_inference(): Bool ->
 
 @test
 pub a_visible_overload_controls_the_public_arity_error(): Bool ->
-    let first = "module boundary.Seal. pub struct Ticket {n:Int}. ";
-    let hidden = "constructor Ticket { (x:Int, y:Int):Ticket -> Ticket {n:x+y} }. ";
-    let visible = "pub constructor Ticket { (x:Int):Ticket -> Ticket(x, 1) }.";
+    let first = "module boundary.Seal. pub struct Ticket {n:Int, impl { ";
+    let hidden = "constructor { (x:Int, y:Int):Ticket -> Ticket {n:x+y} }. ";
+    let visible = "pub constructor { (x:Int):Ticket -> Ticket(x, 1) }. } }.";
     let head = "import boundary.Seal.{Ticket}. module app.Main. pub main():Bool -> ";
     when {
         Ok(source) <- read("boundary/Seal.terl", first + hidden + visible, defaults());
@@ -411,24 +1008,26 @@ pub factory_calls_check_their_own_signature(): Bool ->
         and factory_denies("Wrapped(3,4).valid", DiagnosticCode.ARGUMENT_COUNT)
         and factory_denies("Wrapped(unknown=3).valid", DiagnosticCode.ARGUMENT_LABEL).
 
-@test
-pub imported_error_rejects_swapped_code_and_message(): Bool ->
+rejects_swapped_error(args: String): Bool ->
     let head = "import std.core.Error. import std.core.Result.{Err, Result}. module app.Main. "
         + "pub const InvalidMinuteBarCursorCode = \"trading.data.invalid_minute_bar_cursor\". "
         + "pub main():Result[Int, Error] -> Err(Error(";
-    let args = "\"invalid source\", InvalidMinuteBarCursorCode";
-    let named = "code = \"invalid source\", message = InvalidMinuteBarCursorCode";
     when {
-        Ok(one) <- read("app/Main.terl", head + args + ")).", defaults());
-        Ok(two) <- read("app/Main.terl", head + named + ")).", defaults());
-        Ok(positional) <- link_source(one, "../../std", defaults());
-        Ok(labelled) <- link_source(two, "../../std", defaults());
-        Err(a) <- lower_package(positional, Mode.RUN);
-        Err(b) <- lower_package(labelled, Mode.RUN)
-    } else {
-        _ -> false
-    };
-    a.issue.code == DiagnosticCode.LOWER_TYPE and b.issue.code == DiagnosticCode.LOWER_TYPE.
+        Ok(source) <- read("app/Main.terl", head + args + ")).", defaults());
+        Err(problem) <- link_source(source, "../../std", defaults())
+    } else { _ -> false };
+    let value = "\"invalid source\"";
+    let offset = head.byte_size() + if { args == value + ", InvalidMinuteBarCursorCode" -> 0; _ -> "code = ".byte_size() };
+    problem.issue.code == DiagnosticCode.LOWER_TYPE and problem.issue.start == offset
+        and problem.issue.stop == offset + value.byte_size().
+
+@test
+pub imported_error_rejects_swapped_code_and_message(): Bool ->
+    rejects_swapped_error("\"invalid source\", InvalidMinuteBarCursorCode").
+
+@test
+pub imported_error_rejects_swapped_named_code_and_message(): Bool ->
+    rejects_swapped_error("code = \"invalid source\", message = InvalidMinuteBarCursorCode").
 
 @test
 pub only_omitted_inherited_defaults_add_effect_edges(): Bool ->
@@ -468,16 +1067,16 @@ pub partial_literals_only_inherit_effects_from_omitted_fields(): Bool ->
 pub inherited_defaults_cannot_change_types_or_remove_required_fields(): Bool ->
     let invalid = "struct Base {x:Int=false}. struct Derived includes Base {active:Bool=true}. pub main():Bool -> ";
     let required = "struct Base {x:Int=1}. struct Derived includes Base {active:Bool}. pub main():Bool -> ";
-    check(invalid + "Derived().active.", false)
+    invalid_default(invalid + "Derived().active.")
         and check(required + "Derived().active.", false)
         and check(required + "Derived(active=true).x==1.", true)
         and check(required + "Derived(active=1).x==1.", false).
 
 @test
 pub transparent_alias_constructors_keep_their_own_visibility(): Bool ->
-    let model = "module boundary.Seal. pub struct Source {#n:Int}. pub (s:Source) read():Int -> s.#n. "
-        + "pub type Query = Source. pub constructor Query { (n:Int):Query -> Source {#n:n+1} }. "
-        + "pub type Hidden = Source. constructor Hidden { (n:Int):Hidden -> Source {#n:n+2} }.";
+    let model = "module boundary.Seal. pub struct Source {#n:Int, impl {pub read():Int -> #n. }}. "
+        + "pub type Query = Source { impl { pub constructor { (n:Int):Query -> Source {#n:n+1} }. } }. "
+        + "pub type Hidden = Source { impl { constructor { (n:Int):Hidden -> Source {#n:n+2} }. } }.";
     let caller = "import boundary.Seal.{Query as Select, Hidden}. module app.Main. pub main():Bool -> ";
     when {
         Ok(source) <- read("boundary/Seal.terl", model, defaults());
@@ -490,3 +1089,189 @@ pub transparent_alias_constructors_keep_their_own_visibility(): Bool ->
         Err(issue) <- assemble([source, denied])
     } else { _ -> false };
     done.value == BoolValue(true) and issue.issue.code == DiagnosticCode.PRIVATE_CONSTRUCTOR.
+
+@test
+pub appended_functions_preserve_the_original_interface_and_overload_order(): Bool ->
+    let source = "module app.Main. struct Parent {n: Int = 4}. struct Child includes Parent {active: Bool = true}. "
+        + "scale(x: Int, by: Int = 2, offset: Int = 1): Int -> x * by + offset. "
+        + "pub main(): Bool -> let child = Child(); child.active and scale(child.n, offset = 3) == 11 "
+        + "and scale(4, offset = 1, by = 3) == 13 and scale(4) == 9.";
+    when {
+        Ok(original) <- read("app/Main.terl", source, defaults());
+        before <- collect(original.doc);
+        Ok(package) <- assemble([original]);
+        updated <- package.sources[0];
+        reference <- collect(updated.doc);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true) and original.definitions == before.definitions
+        and updated.definitions.entries() == reference.definitions.entries()
+        and updated.data == before.data and updated.defaults == original.defaults
+        and updated.doc.tree.nodes.length() > original.doc.tree.nodes.length().
+
+@test
+pub named_inputs_can_skip_a_default_before_a_required_argument(): Bool ->
+    let gauge = "struct Gauge {n:Int}. (mut g:Gauge) add(delta:Int):Gauge -> Gauge(g.n+delta). ";
+    let body = "f(a:Gauge,b:Int=a.n+1,c:Gauge):Int -> 100*a.n+10*b+c.n. pub main():Bool -> ";
+    check(gauge + body + "let g=Gauge(0); let z=f(c=g.add(1),a=g.add(2)); z==341 and g.n==3.", true)
+        and wrong_count(gauge + body + "f(Gauge(3),Gauge(1))==341.", 2).
+
+@test
+pub named_imports_bind_skipped_defaults_in_the_defining_module(): Bool ->
+    let lib = "module lib.Score. seed():Int -> 3. pub f(x:Int,y:Int=seed(),z:Int):Int -> 100*x+10*y+z.";
+    let main = "import lib.Score.{f as compute}. module app.Main. seed():Int -> 9. pub main():Bool -> compute(z=5,x=1)==135.";
+    when {
+        Ok(one) <- read("lib/Score.terl", lib, defaults());
+        Ok(two) <- read("app/Main.terl", main, defaults());
+        Ok(package) <- assemble([one, two]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub nontrailing_default_retains_its_receiver(): Bool ->
+    let owner = "struct R {x:Int, impl {f(a:Int,b:Int=a+x,c:Int):Int -> b+c. }}. ";
+    check(owner + "pub main():Bool -> R(1).f(c=4,a=2)==7.", true).
+
+@test
+pub a_middle_default_and_a_trailing_default_share_one_declaration(): Bool ->
+    let body = "f(a:Int,b:Int=a+1,c:Int,d:Int=c+1):Int -> a*1000+b*100+c*10+d. ";
+    check(body + "pub main():Bool -> f(c=4,a=1)==1245 and f(1,c=4)==1245.", true).
+
+private_detail(head: String, site: String, tail: String, name: String): Bool ->
+    let model = "module lib.Store. pub struct Key {id:Int}. "
+        + "pub struct Store {#key:Key=Key(7), n:Int=0}.";
+    let start = "import lib.Store.{Store, Key}. module app.Main. helper(v:Store):Int -> " + head;
+    when {
+        Ok(one) <- read("lib/Store.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", start + site + tail + " pub main():Int -> helper(Store()).", defaults());
+        Err(problem) <- case assemble([one, two]) {
+            Err(issue) -> Err(issue);
+            Ok(package) -> lower_package(package, Mode.RUN)
+        }
+    } else { _ -> false };
+    let issue = problem.issue;
+    let rendered = Diagnostics.render(issue, problem.path, problem.text);
+    issue.code == DiagnosticCode.LOWER_TYPE and problem.path == "app/Main.terl"
+        and issue.start == start.byte_size() and issue.stop == issue.start + site.byte_size()
+        and if {
+            name == "" -> issue.type_detail == None and not rendered.contains("private field");
+            _ -> issue.type_detail == Some(PrivateAccess(name))
+                and rendered.contains("[lower.type] Cannot access private field #" + name)
+        }.
+
+@test
+pub private_update_reports_the_inaccessible_slot_on_the_original_copy(): Bool ->
+    private_detail("let changed=", "v {n:1,#key:Key(9)}", "; changed.n.", "key").
+
+@test
+pub private_projection_reports_the_hidden_intermediate_field(): Bool ->
+    private_detail("", "v.#key.id", ".", "key").
+
+@test
+pub private_marker_alone_does_not_establish_a_hidden_field(): Bool ->
+    private_detail("let changed=", "v {#bad:1}", "; changed.n.", "")
+        and private_detail("let changed=", "v {#n:1}", "; changed.n.", "").
+
+@test
+pub private_default_follows_reordered_parameters_through_local_includes(): Bool ->
+    let layout = "struct Base[T] {#state:T}. struct Mid[A,B] includes Base[B]. "
+        + "struct Outer[V] includes Mid[Bool,V] {copy:V=#state}. "
+        + "struct Row includes Outer[Int] {#state=7}. ";
+    check(layout + "pub main():Bool -> Row().copy==7.", true)
+        and check(layout.replace("copy:V", "copy:Bool") + "pub main():Bool -> Row().copy.", false)
+        and check(layout.replace("#state=7", "#state=false") + "pub main():Bool -> Row().copy==7.", false).
+
+@test
+pub inherited_private_default_uses_the_concrete_storage_type(): Bool ->
+    let head = "struct Box[T] {value:T}. struct Base[T] {#state:T,copy:T=#state}. "
+        + "struct Middle[U] includes Base[Box[U]]. "
+        + "struct Change includes Middle[Int] {#state=Box(7)}. "
+        + "struct Flag includes Base[Bool] {#state=true}. "
+        + "make(f:(Box[Int])->Change):Change -> f(Box(11)). ";
+    check(head + "pub main():Bool -> Change().copy.value==7 and make(Change).copy.value==11 and Flag().copy.", true)
+        and check(head.replace("#state=Box(7)", "#state=Box(false)") + "pub main():Bool -> Change().copy.value==7.", false).
+
+@test
+pub inferred_private_default_selects_the_only_parent_with_that_field(): Bool ->
+    let parents = "struct Header {id:Int}. struct Values[T] {#state:T,copy:T=#state}. ";
+    let child = "struct Change includes Header,Values[Int] {#state=7}. ";
+    let readback = "pub main():Bool -> let change=Change(id=3); change.id==3 and change.copy==7.";
+    check(parents + child + readback, true)
+        and check(parents + child.replace("Header,Values[Int]", "Values[Int],Header") + readback, true)
+        and check(parents + child.replace("#state=7", "#state=false") + "pub main():Bool -> true.", false).
+
+@test
+pub inherited_private_default_requires_one_local_required_field(): Bool ->
+    let prefix = "module app.Main. ";
+    let parents = "struct Left {#state:Int}. struct Right {#state:Int}. ";
+    when {
+        Err(missing) <- read("app/Main.terl", prefix + "struct Item {#state=1}.", defaults());
+        Err(visible) <- read("app/Main.terl", prefix + "struct Base {state:Int}. struct Item includes Base {#state=1}.", defaults());
+        Err(repeated) <- read("app/Main.terl", prefix + "struct Base {#state:Int=1}. struct Item includes Base {#state=2}.", defaults());
+        Err(imported) <- read("app/Main.terl", "import lib.Model.Base. " + prefix + "struct Item includes Base {#state=1}.", defaults())
+    } else { _ -> false };
+    missing.issue.code == DiagnosticCode.DECL_FIELD_TYPE and visible.issue.code == DiagnosticCode.DECL_FIELD_TYPE
+        and repeated.issue.code == DiagnosticCode.DECL_FIELD_TYPE and imported.issue.code == DiagnosticCode.DECL_FIELD_TYPE
+        and duplicate_field(parents + "struct Child includes Left,Right {#state=3}.").
+
+@test
+pub inferred_storage_keeps_receiver_labels_and_sibling_types(): Bool ->
+    let head = "struct Edits[Owner,Columns] {enabled:Bool}. struct Columns. "
+        + "struct Members {impl {edit(enabled:Bool):Edits[Change,Columns] -> Edits[Change,Columns](enabled). }}. "
+        + "const MEMBERS = Members(). "
+        + "struct Values[S,T] {#state:S,#label:T,copy:S=#state,title:T=#label}. "
+        + "struct Change includes Values[Edits[Change,Columns],String] {#state=MEMBERS.edit(enabled=true),#label=\"main\"}. ";
+    let body = "pub main():Bool -> let change=Change(); change.copy.enabled and change.title==\"main\".";
+    check(head + body, true)
+        and check(head.replace("#label=\"main\"", "#label=false") + body, false).
+
+@test
+pub cyclic_includes_cannot_supply_a_missing_private_default(): Bool ->
+    let text = "module app.Main. struct Left includes Right,Right. struct Right includes Left,Left. "
+        + "struct Change includes Left {#state=3}.";
+    case read("app/Main.terl", text, defaults()) {
+        Err(issue) -> issue.issue.code == DiagnosticCode.DECL_FIELD_TYPE;
+        Ok(_) -> false
+    }.
+
+foreign_edits(actual: String): Bool ->
+    let expected = "Edits[Change, Columns]";
+    let head = "module app.Main. struct Other. struct Columns. struct Edits[Owner, Key] {enabled:Bool}. "
+        + "struct Members {impl {edit():" + actual + " -> " + actual + "(true). }}. const MEMBERS = Members(). "
+        + "struct Values[State] {#state:State}. struct Change includes Values[" + expected + "] {#state = ";
+    let call = "MEMBERS.edit()";
+    when {
+        Ok(source) <- read("app/Main.terl", head + call + "}. pub main():Bool -> true.", defaults());
+        Err(problem) <- assemble([source])
+    } else { _ -> false };
+    let issue = problem.issue;
+    issue.code == DiagnosticCode.LOWER_TYPE and issue.type_detail == Some(ArgumentTypes(expected, actual))
+        and issue.start == head.byte_size() and issue.stop == head.byte_size() + call.byte_size().
+
+@test
+pub unused_inherited_defaults_check_both_owner_and_columns_at_the_factory_call(): Bool ->
+    foreign_edits("Edits[Other, Columns]") and foreign_edits("Edits[Change, Other]").
+
+@test
+pub inferred_state_preserves_private_constructor_access(): Bool ->
+    let model = "module lib.Score. pub struct Base[T] {#score:T,copy:T=#score}. "
+        + "pub struct Child includes Base[Int] {#score=7}.";
+    let client = "import lib.Score.Child. module app.Main. pub main():Bool -> ";
+    when {
+        Ok(one) <- read("lib/Score.terl", model, defaults());
+        Ok(two) <- read("app/Main.terl", client + "Child().#score==7.", defaults());
+        Err(denied) <- assemble([one, two]);
+        DiagnosticCode.LOWER_TYPE <- denied.issue.code;
+        Some(PrivateAccess("score")) <- denied.issue.type_detail;
+        Ok(allowed) <- read("app/Main.terl", client + "Child().copy==7.", defaults());
+        Ok(other) <- assemble([one, allowed]);
+        Ok(program) <- lower_package(other, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).

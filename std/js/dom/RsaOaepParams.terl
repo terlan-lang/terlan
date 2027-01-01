@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RsaOaepParams.
 
-pub opaque type RsaOaepParams.
-
-@compiler.intrinsic
-pub (receiver: RsaOaepParams) label(): std.core.Option[std.js.Dom.BufferSource].
+pub opaque type RsaOaepParams {
+    impl {
+        @compiler.intrinsic
+        pub label(): std.core.Option[std.js.Dom.BufferSource].
+    }
+}.

@@ -1,24 +1,64 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.fixtures.Library.{buffers, mapping, options, scalar}.
-import frontend.linking.LibraryPreparation.{Complete, Detach, LibraryPreparation, Scan}.
+import frontend.linking.Imports.{Dependencies}.
+import frontend.linking.LibraryPreparation.{Bind, Complete, Detach, Imported, LibraryPreparation, Scan, advance_preparation}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{Package, assemble}.
-import frontend.linking.SourceSession.
-import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
+import frontend.linking.Scopes.{Scope}.
+import frontend.linking.SourceSession.{LibraryScan, SourceSession}.
+import frontend.lowering.CompilerSession.{Compiled, CompilerSession, Relink, Relinking, lower_package}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{Some}.
+import frontend.syntax.Syntax.{Node, defaults}.
+import frontend.transfer.SyntaxWriter.
+import frontend.typing.Calls.{Table}.
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import std.system.Arguments.
 import std.test.Fixture.{Pending, Ready, Stage, run as verify}.
-import std.vm.Storage.
+import std.vm.{Bytes, Storage}.
 import vm.executable.Program.
 import vm.image.ImageEncoder.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.linking.SourceSessionTest.
+
+@test
+pub changed_union_owners_invalidate_the_index_at_the_same_slot(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let prefix = "module app.Main. type A(n:Int). type B(n:Int). type C(n:Int). type Choice = A | ";
+    let body = ". make():Choice -> B(9). pub main():Int -> case make() { A(n) -> n; _ -> 4 }.";
+    let before = prefix + "B" + body;
+    let after = prefix + "C" + body;
+    when {
+        Ok({first, original}) <- session.link(path, before);
+        Err(edited) <- first.link(path, after);
+        Err(cold) <- session.link(path, after);
+        Ok({again, reused}) <- first.link(path, before)
+    } else { _ -> false };
+    edited == cold and cold.issue.code == DiagnosticCode.LOWER_TYPE and again.unchanged
+        and original.scopes[0].variants == reused.scopes[0].variants and runs(original, 4) and runs(reused, 4).
+
+@test
+pub changed_patterns_cannot_reuse_an_old_test_at_the_same_slot(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let head = "module app.Main. pub main():Int -> case 1 { ";
+    let tail = " -> 7; _ -> 11 }.";
+    when {
+        Ok({first, original}) <- session.link(path, head + "1" + tail);
+        Ok({next, changed}) <- first.link(path, head + "2" + tail);
+        Ok({_, fresh}) <- session.link(path, head + "2" + tail);
+        Err(edited) <- next.link(path, head + "true" + tail);
+        Err(cold) <- session.link(path, head + "true" + tail)
+    } else { _ -> false };
+    changed.calls == fresh.calls and not changed.calls[0].patterns.is_empty()
+        and original.calls[0].patterns != changed.calls[0].patterns
+        and edited == cold and cold.issue.code == DiagnosticCode.LOWER_PATTERN
+        and runs(original, 7) and runs(changed, 11).
 
 @test
 pub single_platform_members_reuse_the_declaring_module(): Bool ->
@@ -98,39 +138,43 @@ pub scalar_contracts_require_providers_only_for_dispatch(): Bool ->
 
 type Revision = Result[{SourceSession, Package}, Failure].
 
-prepare_revision(state: LibraryPreparation, n: Int): Stage[Revision] ->
-    case state.advance() {
-        Ok(Detach(checks)) -> Ready(() -> checks.checked_session());
-        Ok(next) -> Pending(n, () -> prepare_revision(next, n + 1));
-        Err(issue) -> Ready(() -> Err(issue))
+// Materialize the session in the assertion launch. The checked application
+// and its session share most of their trees and need only one handoff.
+prepare_revision[T](state: LibraryPreparation, n: Int, context: T): Stage[{Revision, T}] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) -> Ready(() -> {checks.checked_session(), context});
+        Ok(next) -> Pending(n, () -> prepare_revision(next, n + 1, context));
+        Err(issue) -> Ready(() -> {Err(issue), context})
+    }.
+
+revision[T](text: String, context: T, n: Int = 1): Stage[{Revision, T}] ->
+    let root = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> Ready(() -> {root.link(path, text), context})
+    };
+    case root.start_library(path, text) {
+        Ok(start) -> prepare_revision(Scan(start), n, context);
+        Err(issue) -> Ready(() -> {Err(issue), context})
     }.
 
 map_text(items: String): String ->
     "import std.collections.Map. module app.Main. pub main():Int -> Map(" + items + ").size().".
 
-map_revision(): Stage[Revision] ->
-    let root = SourceSession("../../std", defaults());
-    let original = map_text("{1, true}");
-    when { false <- Arguments.get(0) == Some("--cold-library") } else {
-        _ ->
-            let _marker = Console.println("cold_library=map_revision");
-            Ready(() -> root.link("app/Main.terl", original))
-    };
-    case root.start_library("app/Main.terl", original) {
-        Ok(start) -> prepare_revision(Scan(start), 1);
-        Err(issue) -> Ready(() -> Err(issue))
-    }.
+map_revision(): Stage[{Revision, Unit}] ->
+    let _marker = if { Arguments.get(0) == Some("--cold-library") -> Console.println("cold_library=map_revision"); _ -> Unit };
+    revision(map_text("{1, true}"), Unit).
 
 @test
 pub replay_reuses_only_unchanged_sources_and_preserves_snapshots(): Bool ->
     verify(map_revision(), (input) -> verify_revision(input)).
 
-verify_revision(input: Revision): Bool ->
+verify_revision(input: {Revision, Unit}): Bool ->
     let path = "app/Main.terl";
     let original = map_text("{1, true}");
     let edited = map_text("{1, true}, {2, false}");
     when {
-        Ok({first, one}) <- input;
+        {Ok({first, one}), _} <- input;
         session <- if {
             Arguments.get(0) == Some("--cold-library") -> SourceSession("../../std", defaults());
             _ -> first.library()
@@ -149,63 +193,209 @@ verify_revision(input: Revision): Bool ->
         and two.scopes == fresh.scopes and two.outgoing == fresh.outgoing and two.calls == fresh.calls
         and runs(one, 1) and runs(cached, 1) and runs(two, 2) and runs(fresh, 2).
 
+with_bytes(): String ->
+    "import std.core.Int. import std.vm.Bytes. module app.Main. pub main():Int -> Bytes.from_list([7]).length().".
+
+without_bytes(): String ->
+    "import std.core.Int. import std.collections.Set. module app.Main. pub main():Int -> Set(2,7,2).size().".
+
 @test
 pub import_edits_rebuild_indices_without_leaking_prior_bindings(): Bool ->
-    verify(buffers(), (input) -> case input {
-        Ok(library) -> resize_imports(library.session);
-        Err(_) -> false
-    }).
+    verify(buffers(), (input) ->
+        let path = "app/Main.terl";
+        when {
+            Ok(library) <- input;
+            Ok({first, original}) <- library.session.link(path, with_bytes());
+            Err(bad) <- first.link(path, "import std.missing.NoSuchModule. module app.Main.");
+            Ok({changed, two}) <- first.link(path, without_bytes());
+            Ok({_, fresh}) <- library.session.link(path, without_bytes())
+        } else { _ -> false };
+        original.sources.length() == two.sources.length() + 1 and two.linked_modules == 1
+            and bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and changed.resolved == 1
+            and two.incoming == fresh.incoming and two.calls == fresh.calls
+            and two.scopes == fresh.scopes and two.outgoing == fresh.outgoing
+            and runs(two, 2) and runs(fresh, 2)).
 
-resize_imports(session: SourceSession): Bool ->
+// Keep only the original indices across the edit. The session itself
+// must come from the version in which Bytes is no longer reachable.
+type ImportEdit = Result[{SourceSession, Map[Int, List[Int]], List[Table], List[Scope], List[Dependencies]}, Failure].
+
+remove_bytes(first: SourceSession): Stage[ImportEdit] ->
     let path = "app/Main.terl";
-    // Bytes leaves the dependency closure when only Set is imported.
-    let a = "import std.vm.Bytes. module app.Main. pub main():Int -> Bytes.from_list([7]).length().";
-    let b = "import std.collections.Set. module app.Main. pub main():Int -> Set(2,7,2).size().";
     when {
-        Ok({first, original}) <- session.link(path, a);
-        Err(bad) <- first.link(path, "import std.missing.NoSuchModule. module app.Main.");
-        Ok({changed, two}) <- first.link(path, b);
-        Ok({again, one}) <- changed.link(path, a);
-        Ok({_, fresh}) <- session.link(path, b)
-    } else {
-        _ -> false
+        Ok({_, original}) <- first.link(path, with_bytes());
+        Ok({changed, _}) <- first.link(path, without_bytes())
+    } else { Err(issue) -> Ready(() -> Err(issue)) };
+    let {incoming, calls, scopes, outgoing} = {original.incoming, original.calls, original.scopes, original.outgoing};
+    Ready(() -> Ok({changed, incoming, calls, scopes, outgoing})).
+
+prepare_removal(state: LibraryPreparation, n: Int): Stage[ImportEdit] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) ->
+            when { Ok({first, _}) <- checks.checked_session() } else { Err(issue) -> Ready(() -> Err(issue)) };
+            Pending(n, () -> remove_bytes(first));
+        Ok(next) -> Pending(n, () -> prepare_removal(next, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+removed_bytes(): Stage[ImportEdit] ->
+    let root = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> case root.link(path, with_bytes()) {
+            Ok({first, _}) -> remove_bytes(first);
+            Err(issue) -> Ready(() -> Err(issue))
+        }
     };
-    original.sources.length() == two.sources.length() + 1
-        and two.linked_modules == 1 and one.linked_modules == 2
-        and two.incoming == fresh.incoming and one.incoming == original.incoming
-        and bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and changed.resolved == 1
-        and again.files_read == 0 and again.scans == 1 and again.resolved == 2
-        and two.calls == fresh.calls and two.scopes == fresh.scopes and two.outgoing == fresh.outgoing
-        and one.calls == original.calls and one.scopes == original.scopes and one.outgoing == original.outgoing
-        and runs(two, 2) and runs(fresh, 2) and runs(one, 1).
+    case root.start_library(path, with_bytes()) {
+        Ok(scan) -> prepare_removal(Scan(scan), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+@test
+pub restoring_an_import_reuses_the_file_and_rebuilds_its_indices(): Bool ->
+    verify(removed_bytes(), (input) ->
+        when {
+            Ok({changed, incoming, calls, scopes, outgoing}) <- input;
+            Ok({again, one}) <- changed.link("app/Main.terl", with_bytes())
+        } else { _ -> false };
+        again.files_read == 0 and again.scans == 1 and again.resolved == 2 and one.linked_modules == 2
+            and one.incoming == incoming and one.calls == calls and one.scopes == scopes and one.outgoing == outgoing
+            and runs(one, 1)).
+
+// Compile the edited program from scratch first. Pass only that program
+// to the second cold walk, so no document or typed slot can be shared.
+type Comparison = {Revision, Result[Program, Failure]}.
+
+map_comparison(reference: Revision, n: Int): Stage[Comparison] ->
+    when {
+        Ok({source, _}) <- reference;
+        Ok({_, _, program}) <- CompilerSession(source, Mode.RUN).compile("app/Main.terl", map_text("{1, true}, {2, false}"))
+    } else { Err(issue) -> Ready(() -> {Err(issue), Err(issue)}) };
+    revision(map_text("{1, true}"), Ok(program), n).
+
+map_reference(state: LibraryPreparation, n: Int): Stage[Comparison] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) -> Pending(n, () -> map_comparison(checks.checked_session(), n + 1));
+        Ok(next) -> Pending(n, () -> map_reference(next, n + 1));
+        Err(issue) -> Ready(() -> {Err(issue), Err(issue)})
+    }.
+
+map_inputs(): Stage[Comparison] ->
+    let session = SourceSession("../../std", defaults());
+    let edited = map_text("{1, true}, {2, false}");
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> map_comparison(session.link("app/Main.terl", edited), 1)
+    };
+    case session.start_library("app/Main.terl", edited) {
+        Ok(start) -> map_reference(Scan(start), 1);
+        Err(issue) -> Ready(() -> {Err(issue), Err(issue)})
+    }.
+
+@test
+pub replay_of_cached_dependencies_matches_an_independent_cold_link(): Bool ->
+    verify(map_inputs(), (input) ->
+        let path = "app/Main.terl";
+        let original = map_text("{1, true}");
+        let edited = map_text("{1, true}, {2, false}");
+        when {
+            {Ok({initial, _}), Ok(cold)} <- input;
+            Ok({first, _, a}) <- CompilerSession(initial, Mode.RUN).compile(path, original);
+            Ok({again, _, b}) <- first.compile(path, original);
+            Ok({next, _, c}) <- again.compile(path, edited)
+        } else { _ -> false };
+        not first.program_reused and again.program_reused and not next.program_reused
+            and first.lowered > 1 and first.reused == 0 and again.lowered == 0 and again.reused == first.lowered
+            and again.sources().resolved == 0 and a.instructions == b.instructions
+            and next.lowered == 1 and next.reused == first.lowered - 1
+            and c.functions.size() == cold.functions.size() and c.instructions == cold.instructions
+            and same_image(c, cold) and returns(a, IntValue(1)) and returns(b, IntValue(1))
+            and returns(c, IntValue(2)) and returns(cold, IntValue(2))).
+
+// Store programs and counters only. The worker executes all three
+// revisions and checks which bodies survived each dependency reorder.
+struct Output {
+    program: Program,
+    first: String,
+    lowered: Int,
+    reused: Int,
+    reads: Int,
+}.
+
+type Changes = Result[List[Output], Failure].
+
+output(session: CompilerSession, package: Package, program: Program): Output ->
+    Output(program, package.sources[1].path, session.lowered, session.reused, session.sources().files_read).
+
+edited_map(session: CompilerSession, texts: List[String], outputs: List[Output], n: Int): Stage[Changes] ->
+    when { [text | more] <- texts } else { _ -> Ready(() -> Ok(outputs)) };
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> case session.compile(path, text) {
+            Err(issue) -> Ready(() -> Err(issue));
+            Ok({next, package, program}) ->
+                let _added = outputs.push(output(next, package, program));
+                edited_map(next, more, outputs, n)
+        }
+    };
+    case session.start_relink(path, text) {
+        Err(issue) -> Ready(() -> Err(issue));
+        Ok(work) -> Pending(n, () -> relink_map(work, more, outputs, n + 1))
+    }.
+
+relink_map(work: Relink, texts: List[String], outputs: List[Output], n: Int): Stage[Changes] ->
+    case work.advance() {
+        Err(issue) -> Ready(() -> Err(issue));
+        Ok(Compiled(next, package, program)) ->
+            let _added = outputs.push(output(next, package, program));
+            edited_map(next, texts, outputs, n);
+        Ok(Relinking(pending)) -> Pending(n, () -> relink_map(pending, texts, outputs, n + 1))
+    }.
+
+map_with_set(items: String): String ->
+    "import std.collections.Set. " + map_text(items).
+
+change_map(initial: Revision, n: Int): Stage[Changes] ->
+    let path = "app/Main.terl";
+    let original = map_with_set("{1, true}");
+    when {
+        Ok({start, _}) <- initial;
+        Ok({first, _, _}) <- CompilerSession(start, Mode.RUN).compile(path, original);
+        Ok({again, _, _}) <- first.compile(path, original);
+        Ok({next, package, program}) <- again.compile(path, map_with_set("{1, true}, {2, false}"))
+    } else { Err(issue) -> Ready(() -> Err(issue)) };
+    let removed = "import std.collections.Map. module app.Main. pub main():Bool -> true.";
+    let changed = "import std.collections.Set. module app.Main. pub main():Int -> Set(1,1).size().";
+    edited_map(next, [removed, changed], [output(next, package, program)], n).
+
+prepare_map(state: LibraryPreparation, n: Int): Stage[Changes] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) -> Pending(n, () -> change_map(checks.checked_session(), n + 1));
+        Ok(next) -> Pending(n, () -> prepare_map(next, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+map_changes(): Stage[Changes] ->
+    let root = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    let text = map_with_set("{1, true}");
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> change_map(root.link(path, text), 1)
+    };
+    case root.start_library(path, text) {
+        Ok(scan) -> prepare_map(Scan(scan), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
 
 @test
 pub replay_follows_cached_dependencies_and_drops_unreachable_code(): Bool ->
-    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
-    let path = "app/Main.terl";
-    let header = "import std.collections.Map. module app.Main. pub main():";
-    let original = header + "Int -> Map({1, true}).size().";
-    let edited = header + "Int -> Map({1, true}, {2, false}).size().";
-    let changed = "import std.collections.Set. module app.Main. pub main():Int -> Set(1,1).size().";
-    when {
-        Ok({first, _, a}) <- session.compile(path, original);
-        Ok({again, _, b}) <- first.compile(path, original);
-        Ok({next, _, c}) <- again.compile(path, edited);
-        Ok({_, _, cold}) <- session.compile(path, edited);
-        Ok({removed, _, d}) <- next.compile(path, header + "Bool -> true.");
-        Ok({last, _, e}) <- removed.compile(path, changed)
-    } else {
-        _ -> false
-    };
-    not first.program_reused and again.program_reused and not next.program_reused
-        and first.lowered > 1 and first.reused == 0 and again.lowered == 0 and again.reused == first.lowered
-        and again.sources().resolved == 0 and a.instructions == b.instructions
-        and next.lowered == 1 and next.reused == first.lowered - 1
-        and c.functions.size() == cold.functions.size() and c.instructions == cold.instructions
-        and removed.lowered == 1 and removed.reused == 0 and d.functions.size() == 1
-        and last.reused == 0 and returns(a, IntValue(1)) and returns(b, IntValue(1))
-        and returns(c, IntValue(2)) and returns(cold, IntValue(2)) and returns(d, BoolValue(true))
-        and returns(e, IntValue(1)).
+    verify(map_changes(), (input) ->
+        when { Ok([before, removed, last]) <- input } else { _ -> false };
+        before.first != removed.first and removed.first != last.first
+            and before.reused > 0 and removed.reads == 0 and last.reads == 0
+            and removed.lowered == 1 and removed.reused == 0 and removed.program.functions.size() == 1
+            and last.reused == 0 and returns(before.program, IntValue(2))
+            and returns(removed.program, BoolValue(true)) and returns(last.program, IntValue(1))).
 
 @test
 pub test_session_keeps_callback_entries_and_recovers_after_an_invalid_edit(): Bool ->
@@ -325,7 +515,7 @@ pub moved_constructor_and_implementation_reuse_their_callable_members(): Bool ->
     let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
     let path = "app/Main.terl";
     let header = "module app.Main. seed(): Int -> ";
-    let model = ". struct Cell {n: Int}. constructor Cell { (n: Int): Cell -> Cell {n: n + 1} }. ";
+    let model = ". struct Cell {n: Int, impl { constructor { (n: Int): Cell -> Cell {n: n + 1} }. } }. ";
     let contract = "trait Read[T] { (value: T) read(): Int. }. impl Read for Cell { (value: Cell) read(): Int -> value.n. }. ";
     let body = model + contract + "pub main(): Int -> Cell(seed()).read().";
     let changed = header + "100 + 100" + body;
@@ -342,6 +532,43 @@ pub moved_constructor_and_implementation_reuse_their_callable_members(): Bool ->
 @test
 pub translated_callbacks_keep_current_spans_and_old_snapshots(): Bool ->
     callback_snapshot("0x00") and callback_snapshot("1 - 1").
+
+@test
+pub moved_bound_receiver_calls_match_cold_images(): Bool ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "module app.Main. seed(): Int -> ";
+    let tail = ". struct Cell {value:Int}. (c:Cell) read(x:Int=c.value):Int -> x. "
+        + "pub main():Int -> let f=Cell(seed()).read; f().";
+    let before = header + "1" + tail;
+    let after = header + "20 + 2" + tail;
+    when {
+        Ok({first, _, a}) <- session.compile(path, before);
+        Ok({next, _, b}) <- first.compile(path, after);
+        Ok({_, _, cold}) <- session.compile(path, after);
+        Ok({_, _, restored}) <- next.compile(path, before)
+    } else { _ -> false };
+    next.reused > 0 and same_image(b, cold) and same_image(restored, a)
+        and returns(b, IntValue(22)) and returns(a, IntValue(1)).
+
+@test
+pub moved_local_paths_relocate_the_root_and_keep_field_positions(): Bool ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let head = "module app.Main. seed():Int -> ";
+    let types = ". struct Pair {x:Int, y:Int}. struct Row {ok:Bool, data:Pair}. ";
+    let check = "read(r:Row):Int -> case r.ok { true -> if { r.data.y == 3 -> r.data.x; _ -> 0 }; false -> 0 }. ";
+    let tail = types + check + "pub main():Int -> read(Row(true, Pair(seed(), 3))).";
+    let before = head + "1" + tail;
+    let after = head + "20 + 2" + tail;
+    when {
+        Ok({first, _, a}) <- session.compile(path, before);
+        Ok({next, _, b}) <- first.compile(path, after);
+        Ok({_, _, cold}) <- session.compile(path, after);
+        Ok({_, _, restored}) <- next.compile(path, before)
+    } else { _ -> false };
+    next.reused > 0 and next.lowered == 1 and same_image(b, cold) and same_image(restored, a)
+        and returns(b, IntValue(22)) and returns(a, IntValue(1)).
 
 @test
 pub relocated_patterns_and_witnesses_match_cold_images(): Bool ->
@@ -391,27 +618,162 @@ pub membership_respects_receiver_visibility_across_modules(): Bool ->
     problem.issue.code == DiagnosticCode.LOWER_TYPE and text.utf8_slice(problem.issue.start, problem.issue.stop - problem.issue.start) == "2 in c"
         and returns(program, BoolValue(true)).
 
+response_header(): String ->
+    "import std.http.Response. module app.Main. pub main():Bool -> ".
+
+named_request(): String ->
+    "Response.file(\"f\", content_type = \"x\") == Response.file(\"f\", 200, \"x\").".
+
+plain_request(): String ->
+    response_header() + "Response.file(\"f\") == Response.file(\"f\", 200, \"\").".
+
+named_response(): Stage[{Revision, Unit}] ->
+    revision(response_header() + named_request(), Unit).
+
+// Keep only the original arena and edit counters across the handoff.
+// Retaining the entire checked package here also retains all call tables.
+struct LabelEdit {
+    files: SourceSession,
+    original: List[Node],
+    cold_reads: Int,
+    named_count: Int,
+}.
+
+named_imports(files: SourceSession): Result[LibraryScan, Failure] ->
+    when {
+        Ok(start) <- files.start_library("app/Main.terl", response_header() + " " + named_request())
+    } else { Err(issue) -> Err(issue) };
+    start.prepare_imports().
+
+label_edit(scan: LibraryScan, original: List[Node], reads: Int): Result[LabelEdit, Failure] ->
+    when {
+        Ok(named) <- scan.bindings();
+        Ok({before, files}) <- named.documents()
+    } else { Err(issue) -> Err(issue) };
+    Ok(LabelEdit(files, original, reads, before[1].doc.tree.nodes.length())).
+
+named_edit(input: Revision): Stage[Result[LabelEdit, Failure]] ->
+    when {
+        Ok({cold, fresh}) <- input;
+        Ok(scan) <- named_imports(cold)
+    } else { Err(issue) -> Ready(() -> Err(issue)) };
+    let original = fresh.sources[1].doc.tree.nodes;
+    let reads = cold.files_read;
+    Ready(() -> label_edit(scan, original, reads)).
+
+prepare_labels(state: LibraryPreparation, n: Int): Stage[Result[LabelEdit, Failure]] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) -> Pending(n, () -> named_edit(checks.checked_session()));
+        Ok(next) -> Pending(n, () -> prepare_labels(next, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+plain_response(): Stage[Result[LabelEdit, Failure]] ->
+    let root = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> named_edit(root.link(path, plain_request()))
+    };
+    case root.start_library(path, plain_request()) {
+        Ok(scan) -> prepare_labels(Scan(scan), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
 @test
 pub named_arguments_do_not_accumulate_in_cached_dependencies(): Bool ->
-    let session = SourceSession("../../std", defaults());
+    verify(named_response(), (input) ->
+        let path = "app/Main.terl";
+        when {
+            {Ok({first, one}), _} <- input;
+            Ok({second, two}) <- first.link(path, response_header() + " " + named_request());
+            Ok(program) <- lower_package(two, Mode.RUN)
+        } else { _ -> false };
+        second.files_read == 0 and second.resolved == 1 and two.linked_modules == two.sources.length()
+            and one.sources[1].doc.tree.nodes == two.sources[1].doc.tree.nodes
+            and returns(program, BoolValue(true))).
+
+// No call table can change the syntax returned by binding. Compare the
+// prepared edit with a complete cold link, and also check the converse
+// below with a fully typed edit and the independent cold syntax.
+@test
+pub removing_a_label_restores_the_independent_cold_document(): Bool ->
+    verify(plain_response(), (input) ->
+        let path = "app/Main.terl";
+        when {
+            Ok(data) <- input;
+            files <- data.files;
+            Ok(edit) <- files.start_library(path, plain_request());
+            Ok(plain) <- edit.bindings();
+            Ok({after, snapshot}) <- plain.documents()
+        } else { _ -> false };
+        data.cold_reads > 0 and files.files_read == 0 and snapshot.files_read == 0
+            and files.scans == 1 and files.parses == 1 and snapshot.resolved == 0
+            and data.named_count > after[1].doc.tree.nodes.length()
+            and after[1].doc.tree.nodes == data.original).
+
+type ResponseEdit = {Revision, Option[Bytes]}.
+
+cold_response_edit(): ResponseEdit ->
     let path = "app/Main.terl";
-    let header = "import std.http.Response. module app.Main. pub main():Bool -> ";
-    let named = "Response.file(\"f\", content_type = \"x\") == Response.file(\"f\", 200, \"x\").";
-    let plain = "Response.file(\"f\") == Response.file(\"f\", 200, \"\").";
+    let root = SourceSession("../../std", defaults());
     when {
-        Ok({first, one}) <- session.link(path, header + named);
-        Ok({second, two}) <- first.link(path, header + " " + named);
-        Ok({third, three}) <- second.link(path, header + plain);
-        Ok({_, fresh}) <- session.link(path, header + plain);
-        Ok(program) <- lower_package(two, Mode.RUN)
-    } else {
-        _ -> false
+        Ok({first, _}) <- root.link(path, response_header() + named_request());
+        Ok({second, _}) <- first.link(path, response_header() + " " + named_request());
+        Ok({_, fresh}) <- root.link(path, plain_request())
+    } else { Err(issue) -> {Err(issue), None} };
+    {second.link(path, plain_request()), SyntaxWriter().arena(fresh.sources[1].doc)}.
+
+edit_response(scan: LibraryScan, expected: Option[Bytes], n: Int): Stage[ResponseEdit] ->
+    when {
+        Ok(bound) <- scan.bindings();
+        Ok({_, next}) <- bound.documents()
+    } else { Err(issue) -> Ready(() -> {Err(issue), None}) };
+    Pending(n, () ->
+        when {
+            Ok(plain) <- next.start_library("app/Main.terl", plain_request());
+            Ok(loaded) <- plain.prepare_imports()
+        } else { Err(issue) -> Ready(() -> {Err(issue), None}) };
+        Pending(n + 1, () -> prepare_revision(Imported(loaded), n + 2, expected))).
+
+prepare_response(state: LibraryPreparation, n: Int): Stage[ResponseEdit] ->
+    case advance_preparation(state) {
+        Ok(Bind(bindings)) -> case bindings.documents() {
+            Ok({raw, files}) ->
+                // Keep the entire reference arena without carrying a second
+                // tree of node records through every subsequent capture.
+                let doc = raw[1].doc;
+                Pending(n, () ->
+                    let expected = SyntaxWriter().arena(doc);
+                    Pending(n + 1, () -> case named_imports(files) {
+                        Ok(scan) -> Pending(n + 2, () -> edit_response(scan, expected, n + 3));
+                        Err(issue) -> Ready(() -> {Err(issue), None})
+                    }));
+            Err(issue) -> Ready(() -> {Err(issue), None})
+        };
+        Ok(next) -> Pending(n, () -> prepare_response(next, n + 1));
+        Err(issue) -> Ready(() -> {Err(issue), None})
+    }.
+
+response_edit(): Stage[ResponseEdit] ->
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> Ready(cold_response_edit)
     };
-    second.files_read == 0 and second.resolved == 1 and third.files_read == 0
-        and two.linked_modules == two.sources.length() and three.linked_modules == three.sources.length()
-        and one.sources[1].doc.tree.nodes == two.sources[1].doc.tree.nodes
-        and three.sources[1].doc.tree.nodes == fresh.sources[1].doc.tree.nodes
-        and returns(program, BoolValue(true)).
+    let root = SourceSession("../../std", defaults());
+    case root.start_library("app/Main.terl", plain_request()) {
+        Ok(scan) -> prepare_response(Scan(scan), 1);
+        Err(issue) -> Ready(() -> {Err(issue), None})
+    }.
+
+@test
+pub a_rebuilt_unlabelled_caller_matches_the_original_response_arena(): Bool ->
+    verify(response_edit(), (input) ->
+        when {
+            {Ok({third, three}), Some(expected)} <- input;
+            Some(actual) <- SyntaxWriter().arena(three.sources[1].doc);
+            Ok(program) <- lower_package(three, Mode.RUN)
+        } else { _ -> false };
+        third.files_read == 0 and three.linked_modules == three.sources.length()
+            and actual == expected and returns(program, BoolValue(true))).
 
 @test
 pub moved_default_adapters_preserve_sibling_methods_and_match_a_cold_image(): Bool ->
@@ -440,36 +802,118 @@ relocate_defaults(sources: SourceSession): Bool ->
     next.lowered == 1 and next.reused == 5 and back.lowered == 1 and back.reused == 5
         and same_image(b, cold) and same_image(restored, a) and returns(b, IntValue(45)) and returns(a, IntValue(3)).
 
+task_header(): String ->
+    "import std.core.{Task, Error}. import std.core.Result.{Result}. module app.Main. ".
+
+task_text(): String ->
+    task_header() + "pub main(): Result[Int, Error] -> Task.done(42).result().".
+
+task_revision(): Stage[{Revision, Unit}] ->
+    revision(task_text(), Unit).
+
 @test
 pub completed_tasks_reject_incompatible_payloads_and_callbacks_across_edits(): Bool ->
-    let session = SourceSession("../../std", defaults());
+    verify(task_revision(), (input) -> check_task_edits(input)).
+
+task_error(edit: Revision, site: String): Bool ->
+    let result = case edit {
+        Err(issue) -> Err(issue);
+        Ok({_, package}) -> lower_package(package, Mode.RUN)
+    };
+    when { Err(failure) <- result } else { _ -> false };
+    let issue = failure.issue;
+    issue.code == DiagnosticCode.LOWER_TYPE and failure.text.utf8_slice(issue.start, issue.stop - issue.start) == site.
+
+check_task_edits(input: {Revision, Unit}): Bool ->
     let path = "app/Main.terl";
-    let header = "import std.core.{Task, Error}. import std.core.Result.{Result}. module app.Main. ";
-    let original = header + "pub main(): Result[Int, Error] -> Task.done(42).result().";
+    let header = task_header();
+    let original = task_text();
     when {
-        Ok({ready, initial}) <- session.link(path, original);
+        {Ok({ready, initial}), _} <- input;
         Ok(_) <- lower_package(initial, Mode.RUN);
-        Ok({_, nested}) <- ready.link(path, header + "pub main(): Task[Task[Bool]] -> Task.done(Task.done(\"no\")).");
-        Err(nested_issue) <- lower_package(nested, Mode.RUN);
-        Ok({_, transform}) <- ready.link(path, header + "positive(n: Int): Bool -> n > 0. pub main(): Task[Bool] -> Task.done(\"abc\").map(positive).");
-        Err(transform_issue) <- lower_package(transform, Mode.RUN);
-        Ok({_, recover}) <- ready.link(path, header + "fallback(n: Int): Int -> 0. pub main(): Task[Int] -> Task.done(1).recover(fallback).");
-        Err(recover_issue) <- lower_package(recover, Mode.RUN);
-        Ok({_, observe}) <- ready.link(path, header + "pub main(): Result[Int, Error] -> Task.done(\"abc\").result().");
-        Err(observe_issue) <- lower_package(observe, Mode.RUN);
-        Ok({_, chain}) <- ready.link(path, header + "positive(n: Int): Bool -> n > 0. pub main(): Task[Bool] -> Task.done(42).then(positive).");
-        Err(chain_issue) <- lower_package(chain, Mode.RUN);
-        Ok({_, explicit}) <- ready.link(path, header + "pub main(): Task[Bool] -> Task.done[Bool](42).");
-        Err(explicit_issue) <- lower_package(explicit, Mode.RUN);
+        true <- task_error(ready.link(path, header + "positive(n: Int): Bool -> n > 0. pub main(): Task[Bool] -> Task.done(\"abc\").map(positive)."), "positive");
+        true <- task_error(ready.link(path, header + "fallback(n: Int): Int -> 0. pub main(): Task[Int] -> Task.done(1).recover(fallback)."), "fallback");
+        true <- task_error(ready.link(path, header + "pub main(): Result[Int, Error] -> Task.done(\"abc\").result()."), "Task.done(\"abc\").result()");
+        true <- task_error(ready.link(path, header + "positive(n: Int): Bool -> n > 0. pub main(): Task[Bool] -> Task.done(42).then(positive)."), "positive");
         Ok({again, restored}) <- ready.link(path, original);
         Ok(_) <- lower_package(restored, Mode.RUN)
     } else {
         _ -> false
     };
-    again.files_read == 0 and again.scans == 0
-        and nested_issue.issue.code == DiagnosticCode.LOWER_TYPE and transform_issue.issue.code == DiagnosticCode.LOWER_TYPE
-        and recover_issue.issue.code == DiagnosticCode.LOWER_TYPE and observe_issue.issue.code == DiagnosticCode.LOWER_TYPE
-        and chain_issue.issue.code == DiagnosticCode.LOWER_TYPE and explicit_issue.issue.code == DiagnosticCode.LOWER_TYPE.
+    again.files_read == 0 and again.scans == 0.
+
+// Task moves ahead of Result. Carry over the original files, never their old typed slots.
+nested_task(value: String): String ->
+    task_header() + "pub main(): Task[Task[Bool]] -> Task.done(Task.done(" + value + ")).".
+
+type Reordered = {Revision, String}.
+
+reorder_task(original: Revision, value: String, n: Int): Stage[Reordered] ->
+    when { Ok({ready, initial}) <- original } else { Err(issue) -> Ready(() -> {Err(issue), ""}) };
+    let first = initial.sources[1].path;
+    let path = "app/Main.terl";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> Ready(() -> {ready.link(path, nested_task(value)), first})
+    };
+    case ready.start_library(path, nested_task(value)) {
+        Ok(scan) -> prepare_revision(Scan(scan), n, first);
+        Err(issue) -> Ready(() -> {Err(issue), first})
+    }.
+
+prepare_task(state: LibraryPreparation, value: String, n: Int): Stage[Reordered] ->
+    case advance_preparation(state) {
+        Ok(Detach(checks)) -> Pending(n, () -> reorder_task(checks.checked_session(), value, n + 1));
+        Ok(next) -> Pending(n, () -> prepare_task(next, value, n + 1));
+        Err(issue) -> Ready(() -> {Err(issue), ""})
+    }.
+
+reordered_task(value: String): Stage[Reordered] ->
+    let root = SourceSession("../../std", defaults());
+    let path = "app/Main.terl";
+    let original = "import std.core.Result.{Result}. import std.core.{Task, Error}. module app.Main. "
+        + "pub main(): Result[Int, Error] -> Task.done(42).result().";
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ -> reorder_task(root.link(path, original), value, 1)
+    };
+    case root.start_library(path, original) {
+        Ok(scan) -> prepare_task(Scan(scan), value, 1);
+        Err(issue) -> Ready(() -> {Err(issue), ""})
+    }.
+
+/**
+ * Each fixture has its own zero-argument entry. The runner keys staged
+ * setup by declaration, so the two revisions must remain distinct.
+ */
+invalid_task_revision(): Stage[Reordered] -> reordered_task("\"no\"").
+
+valid_task_revision(): Stage[Reordered] -> reordered_task("true").
+
+@test
+pub completed_tasks_reject_an_invalid_payload_during_import_reordering(): Bool ->
+    verify(invalid_task_revision(), (input) ->
+        when { {Err(issue), before} <- input } else { _ -> false };
+        before != "" and issue.issue.code == DiagnosticCode.LOWER_TYPE
+            and issue.text.utf8_slice(issue.issue.start, issue.issue.stop - issue.issue.start) == "\"no\"").
+
+@test
+pub completed_tasks_recheck_nested_and_explicit_payloads_after_imports_move(): Bool ->
+    verify(valid_task_revision(), (input) ->
+        let path = "app/Main.terl";
+        let text = task_header() + "pub main(): Task[Bool] -> Task.done[Bool](42).";
+        when {
+            {Ok({moved, nested}), before} <- input;
+            Ok(_) <- lower_package(nested, Mode.RUN);
+            Err(nested_issue) <- moved.link(path, nested_task("\"no\""));
+            Err(explicit_issue) <- moved.link(path, text);
+            Ok({again, corrected}) <- moved.link(path, task_header() + "pub main(): Task[Bool] -> Task.done[Bool](true).");
+            Ok(_) <- lower_package(corrected, Mode.RUN)
+        } else { _ -> false };
+        moved.files_read == 0 and again.files_read == 0 and nested.sources[1].path != before
+            and moved.resolved == nested.sources.length() and again.resolved == 1
+            and nested_issue.issue.code == DiagnosticCode.LOWER_TYPE
+            and nested_issue.text.utf8_slice(nested_issue.issue.start, nested_issue.issue.stop - nested_issue.issue.start) == "\"no\""
+            and explicit_issue.issue.code == DiagnosticCode.LOWER_TYPE
+            and text.utf8_slice(explicit_issue.issue.start, explicit_issue.issue.stop - explicit_issue.issue.start) == "42").
 
 @test
 pub stable_body_edits_replace_all_local_inference_facts(): Bool ->
@@ -664,6 +1108,66 @@ pub library_forks_invalidate_on_shadowing_or_a_new_dependency_graph(): Bool ->
         and same_image(next, cold).
 
 /**
+ * Two modules declare the same receiver method. The method name alone
+ * cannot distinguish a boxed value from an Int returned by another module.
+ */
+@test
+pub imported_receiver_demands_follow_checked_values_across_edits(): Bool ->
+    let platform = "../programs/inputs/platform";
+    let session = CompilerSession(SourceSession(platform, defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let body = " as Select. module app.Main. pub main(): Int -> Select.first(7, 3).";
+    let nominal = "import std.receivers.Values" + body;
+    let scalar = "import std.receivers.Scalar" + body;
+    when {
+        Ok({first, small, program}) <- session.compile(path, nominal);
+        Err(missing) <- first.compile(path, scalar);
+        Err(cold) <- session.compile(path, scalar);
+        Ok({again, _, retained}) <- first.compile(path, nominal)
+    } else { _ -> false };
+    small.sources.length() == 2 and first.sources().files_read == 1
+        and missing == cold and missing.issue.code == DiagnosticCode.PACKAGE_READ
+        and missing.path == platform + "/core/Int.terl"
+        and again.program_reused and retained == program and returns(retained, IntValue(7)).
+
+@test
+pub imported_receiver_keeps_opaque_identity_through_generic_calls(): Bool ->
+    let platform = "../programs/inputs/platform";
+    let session = CompilerSession(SourceSession(platform, defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "import std.receivers.Ticket. module app.Main. pub main(): Int -> let target = ";
+    let text = header + "Ticket.issue(7); let next = target.keep[Bool](true); next.min(3).";
+    let scalar = header + "Ticket.issue(7).min(3); target.min(3).";
+    when {
+        Ok({first, package, linked}) <- session.compile(path, text);
+        Err(missing) <- first.compile(path, scalar);
+        Err(cold) <- session.compile(path, scalar);
+        Ok({again, _, retained}) <- first.compile(path, text)
+    } else { _ -> false };
+    package.sources.length() == 2 and first.sources().files_read == 1
+        and missing == cold and missing.issue.code == DiagnosticCode.PACKAGE_READ
+        and missing.path == platform + "/core/Int.terl"
+        and again.program_reused and retained == linked and returns(linked, IntValue(7)).
+
+@test
+pub imported_receivers_reuse_confirmed_tables_after_a_paused_walk(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let text = "import std.receivers.Values. module app.Main. pub main(): Int -> Values.first(9, 4).";
+    when {
+        Ok(scan) <- session.start_library(path, text);
+        Ok(next) <- scan.scan_next();
+        Ok(files) <- next.advance(1);
+        true <- files.discovered();
+        Ok(build) <- files.start_link();
+        Ok(ready) <- build.finish();
+        Ok({warm, package}) <- ready.link(path, text);
+        Ok({_, fresh}) <- session.link(path, text)
+    } else { _ -> false };
+    build.completed_modules() == 2 and warm.files_read == 0 and warm.closure_reused
+        and runs(package, 9) and runs(fresh, 9).
+
+/**
  * The sample platform has no core helpers. A static call needs only
  * its defining module, even with an alias. An edit that chains a
  * receiver must still request the real Int implementation.
@@ -806,8 +1310,8 @@ pub isolated_callers_can_add_private_default_helpers(): Bool ->
     let session = SourceSession("../programs/inputs/platform", defaults());
     let root = "import std.scalars.Counter.{seed}. ";
     let path = "app/Other.terl";
-    let model = "module app.Other. struct Box[T] {#value:T, rank:Int=seed()}. ";
-    let factory = "constructor Box[T] { (value:T): Box[T] -> Box {#value:value} }. ";
+    let model = "module app.Other. struct Box[T] {#value:T, rank:Int=seed(), impl { ";
+    let factory = "constructor { (value:T): Box[T] -> Box {#value:value} }. } }. ";
     let text = root + model + factory + "pub main(): Int -> Box(true).rank.";
     when {
         Ok({first, _}) <- session.link("app/First.terl", root + "module app.First.");
@@ -873,12 +1377,15 @@ pub staged_library_keeps_only_the_checked_dependencies(): Bool ->
     let path = "app/Main.terl";
     when {
         Ok(scan) <- session.start_library(path, seed);
-        Ok(scanned) <- Scan(scan).advance();
-        Ok(complete) <- scanned.advance();
-        Ok(detached) <- complete.advance();
+        Ok(scanned) <- advance_preparation(Scan(scan));
+        Ok(indexed) <- advance_preparation(scanned);
+        Imported(_) <- indexed;
+        Ok(complete) <- advance_preparation(indexed);
+        Bind(_) <- complete;
+        Ok(detached) <- advance_preparation(complete);
         Detach(checked) <- detached;
         Ok(application) <- checked.checked_package();
-        Ok(Complete(prepared)) <- detached.advance();
+        Ok(Complete(prepared)) <- advance_preparation(detached);
         Ok(same) <- scan.advance(0);
         true <- scan == same;
         Ok(open) <- same.scan_next();

@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.RTCDtlsFingerprint.
 
-pub opaque type RTCDtlsFingerprint.
+pub opaque type RTCDtlsFingerprint {
+    impl {
+        @compiler.intrinsic
+        pub algorithm(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: RTCDtlsFingerprint) algorithm(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: RTCDtlsFingerprint) value(): Option[JsString].
+        @compiler.intrinsic
+        pub value(): Option[JsString].
+    }
+}.

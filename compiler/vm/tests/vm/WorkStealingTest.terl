@@ -1,0 +1,217 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.ServiceClass.{decode}.
+import vm.runtime.StealingError.{StealingError}.
+import vm.runtime.WorkDirective.{Backoff, ServeLocal, Sleep, Steal}.
+import vm.runtime.WorkStealing.{Limits, WorkStealing}.
+import vm.runtime.{ServiceClass, ServiceCounts, WorkSnapshot}.
+
+module vm.WorkStealingTest.
+
+@test
+pub bounded_steal_owner_transfer_model(): Bool ->
+    let rows = [WorkSnapshot(0), WorkSnapshot(1, ServiceCounts(normal = 10))];
+    when {
+        Ok(policy) <- Limits().start(0, 2);
+        Ok({plan, _}) <- policy.decide(rows)
+    } else { _ -> false };
+    plan == Steal(0, 1, ServiceClass.NORMAL, 4).
+
+@test
+pub wire_levels_match_the_weighted_rotation(): Bool ->
+    when { Ok(policy) <- Limits().start(0, 1) } else { _ -> false };
+    when {
+        Some(_) <- turns(policy, [WorkSnapshot(0, ServiceCounts(1, 1, 1))], [1, 1, 2, 1, 2, 3, 1])
+    } else { _ -> false };
+    decode(0) == None and decode(4) == None.
+
+turns(policy: WorkStealing, rows: List[WorkSnapshot], expected: List[Int]): Option[WorkStealing] ->
+    when { [code | rest] <- expected } else { _ -> Some(policy) };
+    when {
+        Ok({ServeLocal(level), next}) <- policy.decide(rows);
+        true <- ServiceClass.code(level) == code and decode(code) == Some(level)
+    } else { _ -> None };
+    turns(next, rows, rest).
+
+@test
+pub local_service_budget_forces_assistance_under_persistent_imbalance(): Bool ->
+    let rows = [WorkSnapshot(0, ServiceCounts(normal = 1)), WorkSnapshot(1, ServiceCounts(normal = 4))];
+    when {
+        Ok(policy) <- Limits(batch = 3, maximum_delay = 8).start(0, 2);
+        Some(spent) <- turns(policy, rows, [2, 2, 2, 2, 2, 2, 2, 2]);
+        Ok({plan, reset}) <- spent.decide(rows);
+        Some(_) <- turns(reset, rows, [2])
+    } else { _ -> false };
+    plan == Steal(0, 1, ServiceClass.NORMAL, 3).
+
+@test
+pub shard_wide_starvation_overrides_locality_and_priority_floods(): Bool ->
+    let home = WorkSnapshot(0, ServiceCounts(1, 1, 0));
+    let remote = WorkSnapshot(1, ServiceCounts(100, 0, 1), ServiceCounts(0, 0, 24));
+    let tied = remote {waited: ServiceCounts(6, 90, 24)};
+    let older = WorkSnapshot(2, ServiceCounts(normal = 2), ServiceCounts(normal = 13));
+    when {
+        Ok(policy) <- Limits().start(0, 2);
+        Ok({plan, _}) <- policy.decide([home, remote]);
+        Ok({same, _}) <- policy.decide([home, tied]);
+        Ok(wider) <- Limits().start(0, 3);
+        Ok({urgent, _}) <- wider.decide([home, tied, older])
+    } else { _ -> false };
+    plan == Steal(0, 1, ServiceClass.BACKGROUND, 1) and same == plan
+        and urgent == Steal(0, 2, ServiceClass.NORMAL, 2).
+
+@test
+pub equal_victims_rotate_without_abandoning_home_locality(): Bool ->
+    let loaded = ServiceCounts(normal = 4);
+    let rows = [WorkSnapshot(0), WorkSnapshot(1, loaded), WorkSnapshot(2, loaded)];
+    when {
+        Ok(policy) <- Limits().start(0, 3);
+        Ok({Steal(0, 1, _, count), first}) <- policy.decide(rows);
+        Ok(done) <- first.record(count);
+        Ok({Steal(0, 2, _, 4), second}) <- done.decide(rows);
+        Ok({Steal(0, 1, _, 4), _}) <- second.decide(rows)
+    } else { _ -> false };
+    count == 4.
+
+@test
+pub a_threshold_tie_restarts_the_local_budget(): Bool ->
+    let home = WorkSnapshot(0, ServiceCounts(priority = 1));
+    let equal = WorkSnapshot(1, ServiceCounts(background = 2));
+    let busy = WorkSnapshot(1, ServiceCounts(1, 2, 0));
+    when {
+        Ok(policy) <- Limits(local_budget = 2).start(0, 2);
+        Ok({ServeLocal(_), first}) <- policy.decide([home, busy]);
+        Ok({ServeLocal(_), spent}) <- first.decide([home, busy]);
+        Ok({ServeLocal(_), reset}) <- spent.decide([home, equal]);
+        Ok({ServeLocal(_), last}) <- reset.decide([home, busy]);
+        Ok({plan, _}) <- last.decide([home, busy])
+    } else { _ -> false };
+    plan == Steal(0, 1, ServiceClass.PRIORITY, 1).
+
+@test
+pub failed_steals_back_off_exponentially_and_reset_after_progress(): Bool ->
+    let rows = [WorkSnapshot(0)];
+    when {
+        Ok(policy) <- Limits(1, 2, 0, 2, 8, ServiceCounts(1, 1, 1)).start(0, 1);
+        Ok(one) <- policy.record(0);
+        Ok({Backoff(1), tick}) <- one.decide(rows);
+        Ok({Backoff(0), expired}) <- tick.decide(rows);
+        Ok({Sleep, _}) <- expired.decide(rows);
+        Ok(two) <- expired.record(0);
+        Ok({Backoff(3), _}) <- two.decide(rows);
+        Ok(three) <- two.record(0);
+        Ok({Backoff(7), _}) <- three.decide(rows);
+        Ok(four) <- three.record(0);
+        Ok({Backoff(7), _}) <- four.decide(rows);
+        Ok(reset) <- four.record(1);
+        Ok({Sleep, _}) <- reset.decide(rows)
+    } else { _ -> false };
+    reset == policy and reset.record(3) == Err(StealingError.BATCH)
+        and reset.record(-1) == Err(StealingError.BATCH).
+
+@test
+pub malformed_snapshot_sets_fail_before_policy_state_changes(): Bool ->
+    let a = WorkSnapshot(0);
+    let b = WorkSnapshot(1);
+    when {
+        Ok(policy) <- Limits().start(0, 2);
+        Ok(waiting) <- policy.record(0);
+        Err(StealingError.SNAPSHOT) <- waiting.decide([a, b {waited: ServiceCounts(0x20000000000000)}]);
+        Ok({Backoff(0), _}) <- waiting.decide([a, b])
+    } else { _ -> false };
+    policy.decide([a]) == Err(StealingError.SNAPSHOT)
+        and policy.decide([b, a]) == Err(StealingError.SNAPSHOT)
+        and policy.decide([a, a]) == Err(StealingError.SNAPSHOT)
+        and policy.decide([a, b {ready: ServiceCounts(-1)}]) == Err(StealingError.SNAPSHOT)
+        and policy.decide([a, b {ready: ServiceCounts(0x2aaaaaaaaaaaaaab)}]) == Err(StealingError.SNAPSHOT).
+
+@test
+pub invalid_topology_and_limits_are_rejected(): Bool ->
+    Limits().start(0, 0) == Err(StealingError.TOPOLOGY)
+        and Limits().start(-1, 2) == Err(StealingError.TOPOLOGY)
+        and Limits().start(2, 2) == Err(StealingError.TOPOLOGY)
+        and Limits(local_budget = 0).start(0, 1) == Err(StealingError.LIMITS)
+        and Limits(batch = 0).start(0, 1) == Err(StealingError.LIMITS)
+        and Limits(threshold = -1).start(0, 1) == Err(StealingError.LIMITS)
+        and Limits(minimum_delay = 0).start(0, 1) == Err(StealingError.LIMITS)
+        and Limits(minimum_delay = 2, maximum_delay = 1).start(0, 1) == Err(StealingError.LIMITS)
+        and Limits(starvation = ServiceCounts(1, 0, 1)).start(0, 1) == Err(StealingError.LIMITS).
+
+/**
+ * Replay 2,000 rounds with four independent owners. Each consumes
+ * twelve draws from the same 64-bit sequence every fourth round.
+ * Split into words to keep all signed products representable.
+ */
+struct Seed {
+    high: Int,
+    low: Int,
+
+    impl {
+        step(): Seed ->
+            let product = low * 0x4c957f2d + 1;
+            let upper = (high * 0x4c957f2d) & 0xffffffff;
+            let cross = (low * 0x5851f42d) & 0xffffffff;
+            Seed((upper + cross + (product >> 32)) & 0xffffffff, product & 0xffffffff).
+
+        // Compose the same transition 48 times modulo 2^64. The signed low
+        // word of the multiplier borrows one unit from its high word.
+        advance(): Seed ->
+            let product = 0x64dc5a10 - low * 0x2e22953f;
+            let upper = 0xedb50559 - high * 0x2e22953f;
+            let cross = low * 0x0f607834;
+            Seed((upper + cross + (product >> 32)) & 0xffffffff, product & 0xffffffff).
+
+        sample(owner: Int): {WorkSnapshot, Seed} ->
+            let a = step();
+            let b = a.step();
+            let c = b.step();
+            let counts = ServiceCounts(a.high rem 17, b.high rem 17, c.high rem 17);
+            let waited = ServiceCounts((a.high >> 16) rem 65, (b.high >> 16) rem 65, (c.high >> 16) rem 65);
+            {WorkSnapshot(owner, counts, waited), c}.
+    }
+}.
+
+rounds(owner: Int, policy: WorkStealing, seed: Seed, left: Int, trace: Int, expected: Int): Bool ->
+    when { true <- left > 0 } else { _ -> trace == expected };
+    let {a, first} = seed.sample(0);
+    let {b, second} = first.sample(1);
+    let {c, third} = second.sample(2);
+    let {d, _} = third.sample(3);
+    let rows = [a, b, c, d];
+    case policy.decide(rows) {
+        Ok({Steal(thief, victim, level, maximum), changed}) -> when {
+            true <- thief == owner and victim != owner and victim >= 0 and victim < 4;
+            true <- maximum >= 1 and maximum <= 4 and maximum <= rows[victim].ready.at(level);
+            Ok(next) <- changed.record(maximum)
+        } else { _ -> false };
+        let code = victim * 100 + ServiceClass.code(level) * 10 + maximum;
+        rounds(owner, next, seed.advance(), left - 1, (trace * 401 + code) rem 1000000007, expected);
+        Ok({ServeLocal(level), next}) ->
+            rows[owner].ready.at(level) > 0 and rounds(owner, next, seed.advance(), left - 1,
+                (trace * 401 + ServiceClass.code(level)) rem 1000000007, expected);
+        Ok({Sleep, next}) ->
+            a.load() + b.load() + c.load() + d.load() == 0 and rounds(owner, next, seed.advance(),
+                left - 1, (trace * 401) rem 1000000007, expected);
+        _ -> false
+    }.
+
+seeded(owner: Int, seed: Seed, expected: Int): Bool ->
+    when { Ok(policy) <- Limits().start(owner, 4) } else { _ -> false };
+    rounds(owner, policy, seed, 500, 0, expected).
+
+@test
+pub seeded_skew_burst_and_fanout_owner_zero(): Bool ->
+    seeded(0, Seed(0x9e3779b9, 0x7f4a7c15), 251053741).
+
+@test
+pub seeded_skew_burst_and_fanout_owner_one(): Bool ->
+    seeded(1, Seed(0x85a6457b, 0xc5733969), 467939084).
+
+@test
+pub seeded_skew_burst_and_fanout_owner_two(): Bool ->
+    seeded(2, Seed(0x021b6e5c, 0xbdaaba7d), 396690338).
+
+@test
+pub seeded_skew_burst_and_fanout_owner_three(): Bool ->
+    seeded(3, Seed(0xa08f643e, 0xa7467351), 223076075).

@@ -1,13 +1,13 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.LibraryPreparation.{Detach, LibraryPreparation, Scan, advance_preparation}.
 import frontend.linking.Modules.{Failure}.
 import frontend.linking.Package.{Package}.
-import frontend.linking.Relocation.
-import frontend.linking.SourceSession.
-import frontend.lowering.BodyCache.
-import frontend.lowering.BodyRelocation.
-import frontend.lowering.EntrySelection.
-import frontend.lowering.LoweredBody.
-import frontend.lowering.Lowering.{BodySession, begin_body, runtime_parameters}.
+import frontend.linking.{Relocation, SourceSession}.
+import frontend.lowering.Lowering.{BodySession, SuspendedBody, begin_body, runtime_parameters}.
 import frontend.lowering.Mode.{Mode}.
+import frontend.lowering.{BodyCache, BodyRelocation, EntrySelection, HostRuntime, LoweredBody}.
+import frontend.sql.Plan.{Checked}.
+import frontend.sql.Verifier.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.MailboxPlan.
 import std.collections.{List, Map}.
@@ -15,9 +15,9 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import std.time.Clock.
-import vm.executable.EntryPoint.
-import vm.executable.Function.
-import vm.executable.Program.
+import vm.backend.NativeLink.
+import vm.executable.{EntryPoint, Function, Program}.
+import vm.runtime.Launch.
 import vm.runtime.Timing.{nanoseconds}.
 
 /**
@@ -30,6 +30,7 @@ pub struct CompilerSession {
     #sources: SourceSession,
     #mode: Mode,
     #program: Option[Program],
+    #queries: Map[{Int, Int}, Checked] = Map[{Int, Int}, Checked](),
     program_reused: Bool,
     #bodies: BodyCache,
     #mailboxes: Option[MailboxPlan] = None,
@@ -37,16 +38,81 @@ pub struct CompilerSession {
     lower_ns: Int,
     lowered: Int,
     reused: Int,
-}.
 
-pub constructor CompilerSession {
-    (sources: SourceSession, mode: Mode): CompilerSession ->
-        CompilerSession {#sources: sources, #mode: mode, #program: None, program_reused: false, #bodies: BodyCache(),
-            package_ns: 0, lower_ns: 0, lowered: 0, reused: 0}
-}.
+    impl {
+        pub constructor(sources: SourceSession, mode: Mode) ->
+            CompilerSession {#sources: sources, #mode: mode, #program: None, program_reused: false, #bodies: BodyCache(),
+                package_ns: 0, lower_ns: 0, lowered: 0, reused: 0}.
 
-pub (session: CompilerSession) sources(): SourceSession ->
-    session.#sources.
+        pub sources(): SourceSession ->
+            #sources.
+
+        /**
+         * Verify the newly linked package before consulting the body cache.
+         * A changed provider reply invalidates bodies even for identical source.
+         */
+        pub revision(path: String, text: Option[String], checker: Option[Verifier])
+            : Result[{CompilerSession, Package, Program}, String] ->
+            let start = Clock.monotonic_time_ns();
+            when { Ok({sources, linked}) <- case text {
+                Some(content) -> #sources.link(path, content);
+                None -> #sources.project([path], #mode == Mode.TEST)
+            } } else { Err(issue) -> Err(Diagnostics.render(issue.issue, issue.path, issue.text)) };
+            when { Ok(package) <- case checker {
+                Some(verifier) -> verifier.checked(linked);
+                None -> Ok(linked)
+            } } else { Err(issue) };
+            case finish(sources, package, start) {
+                Ok(done) -> Ok(done);
+                Err(issue) -> Err(Diagnostics.render(issue.issue, issue.path, issue.text))
+            }.
+
+        pub compile(path: String, text: String): Result[{CompilerSession, Package, Program}, Failure] ->
+            let start = Clock.monotonic_time_ns();
+            when {
+                Ok({sources, package}) <- #sources.link(path, text)
+            } else { Err(issue) };
+            finish(sources, package, start).
+
+        pub start_relink(path: String, text: String): Result[Relink, Failure] ->
+            let start = Clock.monotonic_time_ns();
+            when { Ok(scan) <- #sources.start_library(path, text) } else { Err(issue) };
+            // A library relink has no verifier and cannot inherit checked SQL bodies.
+            let prior = if { #queries.is_empty() -> #bodies; _ -> BodyCache() };
+            Ok(Relink {#work: Scan(scan), #mode: #mode, #bodies: prior,
+                #mailboxes: #mailboxes, #start: start}).
+
+        pub project(roots: List[String]): Result[{CompilerSession, Package, Program}, Failure] ->
+            let start = Clock.monotonic_time_ns();
+            case #sources.project(roots, #mode == Mode.TEST) {
+                Err(issue) -> Err(issue);
+                Ok({sources, package}) -> finish(sources, package, start)
+            }.
+
+        finish(sources: SourceSession, package: Package, start: Int): Result[{CompilerSession, Package, Program}, Failure] ->
+            let linked = Clock.monotonic_time_ns();
+            let same_plans = #queries == package.queries;
+            // Only an exact source snapshot hit can reuse the reachable graph.
+            // A linked snapshot alone has no program for this session's mode.
+            case #program {
+                Some(program) where sources.unchanged and same_plans ->
+                    let next = CompilerSession {#sources: sources, #mode: #mode, #program: #program,
+                        #queries: package.queries, program_reused: true, #bodies: #bodies, #mailboxes: #mailboxes, package_ns: linked - start,
+                        lower_ns: Clock.monotonic_time_ns() - linked, lowered: 0, reused: #bodies.count};
+                    Ok({next, package, program});
+                _ ->
+                    // Changing mailbox, reflection or layout demand changes the hidden
+                    // parameters of every forwarding caller, even without edits
+                    // to their source signatures.
+                    let prior = if {
+                        not same_plans -> BodyCache();
+                        #mailboxes == None or #mailboxes == Some(package.mailboxes) -> #bodies;
+                        _ -> #bodies.storage_only()
+                    };
+                    rebuild(sources, package, #mode, prior, start, linked)
+            }.
+    }
+}.
 
 struct Assembly {
     active: Option[BodySession] = None,
@@ -61,7 +127,7 @@ struct Assembly {
 install(functions: Map[{Int, Int}, Function], callbacks: List[{{Int, Int}, Function}]): Map[{Int, Int}, Function] ->
     case callbacks {
         [] -> functions;
-        [{key, entry} | more] -> (functions.put(key, entry); install(functions, more))
+        [{key, entry} | more] -> (functions.put(key, entry.stored()); install(functions, more))
     }.
 
 /**
@@ -92,11 +158,11 @@ type FinishedBody(body: LoweredBody, hit: Bool).
 type Selection = PendingBody | FinishedBody.
 
 step(session: BodySession, sliced: Bool): Result[Selection, Failure] ->
-    when { Ok(next) <- if { sliced -> session.advance(48); _ -> Ok(session) } } else { Err(issue) -> Err(issue) };
+    when { Ok(next) <- if { sliced -> session.advance(24); _ -> Ok(session) } } else { Err(issue) };
     if {
         sliced and not next.at_end() -> Ok(PendingBody(next));
         _ ->
-            when { Ok(body) <- next.finish() } else { Err(issue) -> Err(issue) };
+            when { Ok(body) <- next.finish() } else { Err(issue) };
             Ok(FinishedBody(body, false))
     }.
 
@@ -107,10 +173,10 @@ select_body(package: Package, prior: Option[BodyCache], shifts: Relocation,
         Some(body) -> Ok(FinishedBody(body, true));
         None ->
             let previous = case prior {
-                Some(cache) -> cache.get({target.module_id, target.function});
+                Some(cache) -> cache.previous({target.module_id, target.function});
                 None -> None
             };
-            when { Ok(work) <- begin_body(package, target, previous) } else { Err(issue) -> Err(issue) };
+            when { Ok(work) <- begin_body(package, target, previous) } else { Err(issue) };
             step(work, sliced)
     }.
 
@@ -185,64 +251,124 @@ assemble(package: Package, profile: Bool, prior: Option[BodyCache], shifts: Relo
             }
     }.
 
+type BetweenBodies(package: Package).
+type InBody(work: SuspendedBody).
+type Position = BetweenBodies | InBody.
+
 /**
  * A checkpoint owns its validated package, remaining dependency edges
  * and completed functions. A body and its callbacks are installed together.
- * Each visit processes at most 48 arena nodes from the front target.
+ * Each visit processes at most 24 arena nodes from the front target.
  * The queue can contain cycles and repeated targets. Charge each visit,
  * including hits, so a slice cannot drain an unbounded run of duplicates.
  */
 pub struct LoweringSession {
-    #package: Package,
+    #position: Position,
     #profile: Bool,
     #entries: List[EntryPoint],
     #pending: List[List[Target]],
     #state: Assembly,
+
+    impl {
+        pub advance(visits: Int): Result[LoweringSession, Failure] ->
+            if {
+                visits <= 0 or complete() -> Ok(LoweringSession {
+                    #position, #profile, #entries, #pending, #state,
+                });
+                _ ->
+                    when {
+                        {package, initial} <- unpack();
+                        Ok({pending, state}) <- assemble(package, #profile, None, Relocation(),
+                            #pending, initial, visits)
+                    } else { Err(issue) };
+                    let position = case state.active {
+                        None -> BetweenBodies(package);
+                        Some(work) -> InBody(work.suspend())
+                    };
+                    Ok(LoweringSession {
+                        #profile, #entries,
+                        #position: position, #pending: pending, #state: state {active: None}})
+            }.
+
+        pub complete(): Bool ->
+            #pending.is_empty().
+
+        /**
+         * Size of the next body that still needs an initial typing plan.
+         * A duplicate dependency or an already active body needs no new plan.
+         * This is a scheduling hint only. Each visit checks the real worklist.
+         */
+        pub starting_nodes(): Int ->
+            case {#position, #pending} {
+                {BetweenBodies(package), [[target | _] | _]} ->
+                    let state = #state;
+                    let id = target.function;
+                    if {
+                        state.functions.contains_key({target.module_id, id}) or id <= 0 -> 0;
+                        _ -> id - package.sources[target.module_id].doc.tree.nodes[id - 1].first
+                    };
+                _ -> 0
+            }.
+
+        unpack(): {Package, Assembly} ->
+            case #position {
+                BetweenBodies(package) -> {package, #state};
+                InBody(work) ->
+                    let {package, body} = work.resume();
+                    let state = #state;
+                    {package, state {active: Some(body)}}
+            }.
+
+        drain(prior: Option[BodyCache], shifts: Relocation): Result[{Package, Program, Assembly}, Failure] ->
+            when {
+                {package, initial} <- unpack();
+                Ok({_, done}) <- assemble(package, #profile, prior, shifts, #pending, initial, -1)
+            } else { Err(issue) };
+            Ok({package, Program(done.functions, #entries, done.instructions), done}).
+
+        /**
+         * Resolve the runtime only after discovering a reachable package call.
+         * Continue the same worklist so shared bodies are never lowered twice.
+         */
+        pub finish_host(path: String, grants: List[{String, String}])
+            : Result[{Package, Program, Option[NativeLink]}, String] ->
+            when { Ok({package, program, state}) <- drain(None, Relocation()) } else {
+                Err(issue) -> Err(Diagnostics.render(issue.issue, issue.path, issue.text))
+            };
+            when {
+                Ok(launch) <- Launch([]).with_native_packages(grants);
+                Ok({base, targets}) <- HostRuntime.resolve(package, path);
+                Ok(link) <- HostRuntime.required(package, launch, program.functions.records(), base);
+                false <- link.permissions.is_empty()
+            } else {
+                Err(message) -> Err(message);
+                _ -> Ok({package, program, None})
+            };
+            when { Ok({_, done}) <- assemble(package, #profile, None, Relocation(), [targets], state, -1) } else {
+                Err(issue) -> Err(Diagnostics.render(issue.issue, issue.path, issue.text))
+            };
+            Ok({package, Program(done.functions, #entries, done.instructions), Some(link)}).
+
+        pub finish(): Result[{Package, Program}, Failure] ->
+            when { Ok({package, program, _}) <- drain(None, Relocation()) } else { Err(issue) };
+            Ok({package, program}).
+    }
 }.
 
 pub begin_lowering(package: Package, mode: Mode, profile: Bool): Result[LoweringSession, Failure] ->
-    when { Ok(roots) <- EntrySelection.select(package, mode) } else {
-        Err(issue) -> Err(issue)
-    };
+    when { Ok(roots) <- EntrySelection.select(package, mode) } else { Err(issue) };
     Ok(begin_selected(package, roots, profile)).
 
 pub begin_selected(package: Package, roots: EntrySelection, profile: Bool): LoweringSession ->
     let empty = Assembly {functions: Map[{Int, Int}, Function](), bodies: BodyCache(),
         instructions: 0, lowered: 0, reused: 0};
-    LoweringSession {#package: package, #profile: profile, #entries: roots.entries,
+    LoweringSession {#position: BetweenBodies(package), #profile: profile, #entries: roots.entries,
         #pending: [roots.targets], #state: empty}.
 
-pub (session: LoweringSession) complete(): Bool ->
-    session.#pending.is_empty().
-
-pub (session: LoweringSession) advance(visits: Int): Result[LoweringSession, Failure] ->
-    if {
-        visits <= 0 or session.complete() -> Ok(session);
-        _ ->
-            when {
-                Ok({pending, state}) <- assemble(session.#package, session.#profile, None, Relocation(),
-                    session.#pending, session.#state, visits)
-            } else {
-                Err(issue) -> Err(issue)
-            };
-            Ok(session {#pending: pending, #state: state})
-    }.
-
-(session: LoweringSession) drain(prior: Option[BodyCache], shifts: Relocation): Result[{Program, Assembly}, Failure] ->
-    when {
-        Ok({_, done}) <- assemble(session.#package, session.#profile, prior, shifts, session.#pending, session.#state, -1)
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    Ok({Program(done.functions, session.#entries, done.instructions), done}).
-
-pub (session: LoweringSession) finish(): Result[{Package, Program}, Failure] ->
-    when { Ok({program, _}) <- session.drain(None, Relocation()) } else { Err(issue) -> Err(issue) };
-    Ok({session.#package, program}).
-
 build(package: Package, mode: Mode, profile: Bool, prior: Option[BodyCache], shifts: Relocation): Result[{Program, Assembly}, Failure] ->
-    when { Ok(session) <- begin_lowering(package, mode, profile) } else { Err(issue) -> Err(issue) };
-    session.drain(prior, shifts).
+    when { Ok(session) <- begin_lowering(package, mode, profile) } else { Err(issue) };
+    when { Ok({_, program, state}) <- session.drain(prior, shifts) } else { Err(issue) };
+    Ok({program, state}).
 
 pub lower_package(package: Package, mode: Mode): Result[Program, Failure] ->
     lower_profiled(package, mode, false).
@@ -253,42 +379,42 @@ pub lower_profiled(package: Package, mode: Mode, profile: Bool): Result[Program,
         Ok({program, _}) -> Ok(program)
     }.
 
-pub (session: CompilerSession) compile(path: String, text: String): Result[{CompilerSession, Package, Program}, Failure] ->
-    let start = Clock.monotonic_time_ns();
-    when {
-        Ok({sources, package}) <- session.#sources.link(path, text)
-    } else {
-        Err(issue) -> Err(issue)
-    };
-    session.finish(sources, package, start).
+/**
+ * Rewalk an edited application's imports when the caller needs a
+ * checkpoint between discovery and resolution. Keep the raw library
+ * files and the prior lowered bodies. The old scopes and typed tables
+ * cannot follow a module to a new address.
+ */
+pub struct Relink {
+    #work: LibraryPreparation,
+    #mode: Mode,
+    #bodies: BodyCache,
+    #mailboxes: Option[MailboxPlan],
+    #start: Int,
 
-pub (session: CompilerSession) project(roots: List[String]): Result[{CompilerSession, Package, Program}, Failure] ->
-    let start = Clock.monotonic_time_ns();
-    case session.#sources.project(roots, session.#mode == Mode.TEST) {
-        Err(issue) -> Err(issue);
-        Ok({sources, package}) -> session.finish(sources, package, start)
-    }.
+    impl {
+        pub advance(): Result[Revision, Failure] ->
+            case #work {
+                Detach(checks) -> when {
+                    Ok({sources, package}) <- checks.checked_session();
+                    base <- CompilerSession(sources, #mode);
+                    previous <- base {#bodies: #bodies, #mailboxes: #mailboxes};
+                    Ok({next, linked, program}) <- previous.finish(sources, package, #start)
+                } else { Err(issue) };
+                Ok(Compiled(next, linked, program));
+                state -> case advance_preparation(state) {
+                    Ok(next) -> Ok(Relinking(Relink {#mode, #bodies, #mailboxes, #start, #work: next}));
+                    Err(issue) -> Err(issue)
+                }
+            }.
+    }
+}.
 
-(session: CompilerSession) finish(sources: SourceSession, package: Package, start: Int): Result[{CompilerSession, Package, Program}, Failure] ->
-    let linked = Clock.monotonic_time_ns();
-    // Only an exact source snapshot hit can reuse the reachable graph.
-    // A linked snapshot alone has no program for this session's mode.
-    case session.#program {
-        Some(program) where sources.unchanged ->
-            let next = CompilerSession {#sources: sources, #mode: session.#mode, #program: session.#program,
-                program_reused: true, #bodies: session.#bodies, #mailboxes: session.#mailboxes, package_ns: linked - start,
-                lower_ns: Clock.monotonic_time_ns() - linked, lowered: 0, reused: session.#bodies.count};
-            Ok({next, package, program});
-        _ ->
-            // Adding or removing a mailbox operation changes the hidden
-            // parameters of every forwarding caller, even without edits
-            // to their source signatures.
-            let prior = if {
-                session.#mailboxes == None or session.#mailboxes == Some(package.mailboxes) -> session.#bodies;
-                _ -> BodyCache()
-            };
-            rebuild(sources, package, session.#mode, prior, start, linked)
-    }.
+pub type Compiled(session: CompilerSession, package: Package, program: Program).
+pub type Relinking(state: Relink).
+pub type Revision = Relinking | Compiled.
+
+// Keep the last handoff before publication and body lowering.
 
 /**
  * Only cached bodies from the previous revision participate in lowering.
@@ -298,10 +424,8 @@ pub (session: CompilerSession) project(roots: List[String]): Result[{CompilerSes
 rebuild(sources: SourceSession, package: Package, mode: Mode, prior: BodyCache, start: Int, linked: Int): Result[{CompilerSession, Package, Program}, Failure] ->
     when {
         Ok({program, done}) <- build(package, mode, false, Some(prior), package.relocation)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     let next = CompilerSession {#sources: sources, #mode: mode, #program: Some(program),
-        program_reused: false, #bodies: done.bodies, #mailboxes: Some(package.mailboxes), package_ns: linked - start,
+        #queries: package.queries, program_reused: false, #bodies: done.bodies, #mailboxes: Some(package.mailboxes), package_ns: linked - start,
         lower_ns: Clock.monotonic_time_ns() - linked, lowered: done.lowered, reused: done.reused};
     Ok({next, package, program}).

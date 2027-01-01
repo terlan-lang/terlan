@@ -16,25 +16,27 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.VideoConfiguration.
 
-pub opaque type VideoConfiguration.
+pub opaque type VideoConfiguration {
+    impl {
+        @compiler.intrinsic
+        pub bitrate(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) bitrate(): JsNumber.
+        @compiler.intrinsic
+        pub content_type(): JsString.
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) content_type(): JsString.
+        @compiler.intrinsic
+        pub framerate(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) framerate(): JsNumber.
+        @compiler.intrinsic
+        pub has_alpha_channel(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) has_alpha_channel(): Option[Bool].
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) height(): JsNumber.
+        @compiler.intrinsic
+        pub scalability_mode(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) scalability_mode(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: VideoConfiguration) width(): JsNumber.
+        @compiler.intrinsic
+        pub width(): JsNumber.
+    }
+}.

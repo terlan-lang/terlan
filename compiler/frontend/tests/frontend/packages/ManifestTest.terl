@@ -1,9 +1,7 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{read}.
-import frontend.packages.Discovery.
-import frontend.packages.Manifest.
-import frontend.packages.Paths.
-import frontend.packages.SourceRoot.
+import frontend.packages.Dependency.{Local}.
+import frontend.packages.{Discovery, Manifest, Paths, SourceRoot}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -21,7 +19,7 @@ pub read_quoted_fields_comments_and_multiline_roots(): Bool ->
     let text = "# µ\r\n[package]\r\n name = 'my-lib' # label\n[build]\nsource_roots = [\n 'src', # one\n \"gen\", ]\n[dependencies]\nother = {path='../other'}";
     case Manifest.parse("my-lib/terlan.toml", text) {
         Ok(info) -> info.name == "my-lib" and info.namespace == "my_lib" and info.roots == ["src", "gen"]
-            and info.dependencies == ["../other"];
+            and info.dependencies == [Local("other", "../other")];
         _ -> false
     }.
 
@@ -92,3 +90,32 @@ pub explicit_raw_roots_do_not_accept_implicit_dependencies(): Bool ->
     };
     raw.application.length() == 2 and raw.libraries.is_empty()
         and mixed.issue.code == DiagnosticCode.MANIFEST_UNSUPPORTED and missing.issue.code == DiagnosticCode.PACKAGE_READ.
+
+@test
+pub manifest_selection_only_runs_the_named_test_files(): Bool ->
+    let manifest = "../programs/terlan.toml";
+    let first = "tests/generics/Calls.terl";
+    let second = "tests/generics/Batch.terl";
+    when {
+        Ok(plan) <- Discovery.plan([manifest, first, second], true, defaults());
+        [runtime, frontend, app] <- plan.libraries;
+        [one, two] <- plan.application
+    } else { _ -> false };
+    runtime.namespace == Some("vm") and frontend.namespace == Some("frontend")
+        and app.path == "../programs/src" and app.namespace == Some("compiler")
+        and one.path == "../programs/" + first and two.path == "../programs/" + second
+        and one.namespace == None and two.namespace == None.
+
+@test
+pub explicit_test_files_cannot_mix_source_and_manifest_roots(): Bool ->
+    let manifest = "../programs/terlan.toml";
+    let file = "tests/generics/Calls.terl";
+    when {
+        Err(duplicate) <- Discovery.plan([manifest, file, file], true, defaults());
+        Err(escape) <- Discovery.plan([manifest, "tests/../src/compiler/Main.terl"], true, defaults());
+        Err(build) <- Discovery.plan([manifest, file], false, defaults());
+        Err(mixed) <- Discovery.plan([manifest, "src"], true, defaults())
+    } else { _ -> false };
+    duplicate.issue.code == DiagnosticCode.MANIFEST_UNSUPPORTED and duplicate.path == file
+        and escape.issue.code == duplicate.issue.code and build.issue.code == duplicate.issue.code
+        and mixed.issue.code == duplicate.issue.code.

@@ -1,0 +1,219 @@
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Flow.{aggregate}.
+import frontend.typing.ValueTypes.{Context, ValueType}.
+import frontend.typing.{FieldOrder, PatternBindings, PatternTypes, TupleIndex}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Track incomplete products separately from lexical references. A use
+ * of a member can supply a signature without changing the expression
+ * that lowering will evaluate or the locals that its body captures.
+ */
+module frontend.typing.PendingValues.
+
+pub struct PendingValues {
+    #layouts: Map[Int, {List[Int], Bool}] = Map[Int, {List[Int], Bool}](),
+    #origins: Map[Int, Int] = Map[Int, Int](),
+    #uses: Map[Int, List[Int]] = Map[Int, List[Int]](),
+    #parents: Map[Int, List[Int]] = Map[Int, List[Int]](),
+
+    impl {
+        pub alias(site: Int, source: Int): PendingValues ->
+            when { Some(key) <- origin(source) } else { _ -> PendingValues {
+                #layouts, #origins, #uses, #parents,
+            } };
+            let origins = #origins;
+            let _site = origins.put(site, key);
+            PendingValues {
+                #layouts, #parents,
+                #origins: origins, #uses: append(#uses, key, site)}.
+
+        pub product(doc: Document, site: Int, ids: List[Int]): PendingValues ->
+            let sources = [key | id <- ids, Some(key) <- [origin(doc.field_value(id))]];
+            when { false <- sources.is_empty() } else { _ -> PendingValues {#layouts, #origins, #uses, #parents} };
+            let named = doc.tree.nodes[site].kind == Kind.TUPLE and doc.tree.nodes[site - 1].kind == Kind.PAIR;
+            let ordered = if { named -> FieldOrder.slots(doc, ids); _ -> Some(ids) };
+            when { Some(fields) <- ordered } else { _ -> PendingValues {#layouts, #origins, #uses, #parents} };
+            let layouts = #layouts;
+            let _saved = layouts.put(site, {fields, named});
+            let next = start(site);
+            next {#layouts: layouts, #parents: connect(sources, site, #parents)}.
+
+        pub start(site: Int): PendingValues ->
+            let origins = #origins;
+            let _saved = origins.put(site, site);
+            PendingValues {#layouts, #uses, #parents, #origins: origins}.
+
+        /**
+         * Publish once to every alias. Rebuild only products whose last pending
+         * input has just become known. No expression or function body is revisited.
+         */
+        pub resolve(context: Context, key: Int, item: ValueType,
+            types: PatternBindings): {PendingValues, PatternBindings} ->
+            let {aliases, uses} = #uses.take(key);
+            let {outer, parents} = #parents.take(key);
+            let sites = case aliases { Some(ids) -> [key | ids]; None -> [key] };
+            let {origins, typed} = fill(context, sites, item, #origins, types);
+            let next = PendingValues {#layouts, #origins: origins, #uses: uses, #parents: parents};
+            case outer {
+                None -> {next, typed};
+                Some(ids) -> next.complete(context, ids, typed)
+            }.
+
+        /**
+         * Return source edges for patterns that unpack an unfinished literal.
+         * Ordinary pattern checking still proves the layout and visibility.
+         */
+        pub bindings(doc: Document, pattern: Int, source: Int, pairs: List[{Int, Int}]): List[{Int, Int}] ->
+            let node = doc.tree.nodes[pattern];
+            if {
+                node.kind == Kind.BINDING -> (pairs.push({pattern, source}); pairs);
+                node.kind == Kind.CONS_PATTERN or (node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LB) ->
+                    when {
+                        Some(owner) <- origin(source);
+                        Kind.LIST <- doc.tree.nodes[owner].kind;
+                        Some({fields, false}) <- fields(source);
+                        ids <- doc.children(pattern);
+                        heads <- if { node.kind == Kind.CONS_PATTERN -> ids.length() - 1; _ -> ids.length() };
+                        true <- heads <= fields.length() and (node.kind == Kind.CONS_PATTERN or heads == fields.length())
+                    } else { pairs };
+                    let next = members(doc, ids, fields, false, 0, pairs, heads);
+                    if {
+                        node.kind == Kind.CONS_PATTERN and doc.tree.nodes[ids[heads]].kind == Kind.BINDING ->
+                            (next.push({ids[heads], source}); next);
+                        _ -> next
+                    };
+                node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC ->
+                    when {
+                        Some(owner) <- origin(source);
+                        Kind.TUPLE <- doc.tree.nodes[owner].kind;
+                        Some({fields, named}) <- fields(source);
+                        ids <- doc.children(pattern);
+                        true <- named or fields.length() == ids.length()
+                    } else { pairs };
+                    members(doc, ids, fields, named, 0, pairs, ids.length());
+                _ -> pairs
+            }.
+
+        members(doc: Document, ids: List[Int], fields: List[Int], named: Bool, index: Int,
+            pairs: List[{Int, Int}], count: Int): List[{Int, Int}] ->
+            case ids {
+                [] -> pairs;
+                _ where index == count -> pairs;
+                [id | more] ->
+                    let node = doc.tree.nodes[id];
+                    let position = if {
+                        named -> FieldOrder.position(doc, fields, doc.text, node.anchor, 0, fields.length());
+                        _ -> Some(index)
+                    };
+                    when { Some(slot) <- position } else { pairs };
+                    let pattern = if { named and node.kind == Kind.PATTERN_FIELD -> id - 1; _ -> id };
+                    let next = bindings(doc, pattern, doc.field_value(fields[slot]), pairs);
+                    members(doc, more, fields, named, index + 1, next, count)
+            }.
+
+        ready(doc: Document, ids: List[Int]): Bool ->
+            case ids {
+                [] -> true;
+                [id | more] where origin(doc.field_value(id)) == None -> ready(doc, more);
+                _ -> false
+            }.
+
+        pub origin(site: Int): Option[Int] ->
+            #origins.get(site).
+
+        /** An element or a branch result can supply the signature of its peers. */
+        pub peers(doc: Document, site: Int): List[{Int, List[Int]}] ->
+            when {
+                Some(key) <- origin(site);
+                Some(ids) <- #parents.get(key)
+            } else { _ -> [] };
+            [{id, members} | id <- ids, doc.tree.nodes[id].kind != Kind.TUPLE,
+                Some({members, _}) <- [#layouts.get(id)]].
+
+        pub tracked(site: Int): Bool -> #layouts.contains_key(site).
+
+        /** Field order is fixed when the literal is visited, even if a type is missing. */
+        fields(source: Int): Option[{List[Int], Bool}] ->
+            when { Some(id) <- origin(source) } else { _ -> None };
+            #layouts.get(id).
+
+        /** Follow only value-producing arms. A guard never supplies the type of a callback. */
+        pub choices(doc: Document, source: Int): List[Int] ->
+            when {
+                Some(owner) <- origin(source);
+                kind <- doc.tree.nodes[owner].kind;
+                true <- kind == Kind.MATCH or kind == Kind.CONDITIONAL or kind == Kind.SELECT or kind == Kind.INDEX;
+                Some({ids, _}) <- #layouts.get(owner)
+            } else { _ -> [source] };
+            ids.
+
+        pub selected(doc: Document, site: Int, source: Int): Option[{Int, Int}] ->
+            when {
+                Some({labels, true}) <- fields(source);
+                Some(position) <- FieldOrder.position(doc, labels, doc.text, doc.tree.nodes[site].anchor, 0, labels.length())
+            } else { _ -> None };
+            Some({position, doc.field_value(labels[position])}).
+
+        pub indexed(doc: Document, source: Int, index: Int): Option[Int] ->
+            when {
+                Some(owner) <- origin(source);
+                kind <- doc.tree.nodes[owner].kind;
+                true <- kind == Kind.TUPLE or kind == Kind.ARRAY or kind == Kind.LIST;
+                Some({fields, false}) <- fields(source);
+                Some(slot) <- case TupleIndex.position(doc, index) {
+                    None where kind != Kind.TUPLE -> Some(0);
+                    value -> value
+                };
+                true <- slot >= 0 and slot < fields.length()
+            } else { _ -> None };
+            Some(fields[slot]).
+
+        complete(context: Context, ids: List[Int], types: PatternBindings): {PendingValues, PatternBindings} ->
+            case ids {
+                [] -> {PendingValues {#layouts, #origins, #uses, #parents}, types};
+                [id | more] ->
+                    when {
+                        Some(_) <- origin(id);
+                        doc <- context.sources[context.current].doc;
+                        Some({fields, _}) <- #layouts.get(id);
+                        true <- ready(doc, fields);
+                        Some(item) <- aggregate(context, id, fields, types.values)
+                    } else { _ -> complete(context, more, types) };
+                    let {next, typed} = resolve(context, id, item, types);
+                    next.complete(context, more, typed)
+            }.
+    }
+}.
+
+append(edges: Map[Int, List[Int]], key: Int, id: Int): Map[Int, List[Int]] ->
+    let items = case edges.get(key) { None -> []; Some(ids) -> ids };
+    let _item = items.push(id);
+    let _saved = edges.put(key, items);
+    edges.
+
+connect(sources: List[Int], site: Int, edges: Map[Int, List[Int]]): Map[Int, List[Int]] ->
+    case sources {
+        [] -> edges;
+        [key | more] -> connect(more, site, append(edges, key, site))
+    }.
+
+fill(context: Context, sites: List[Int], item: ValueType, origins: Map[Int, Int], types: PatternBindings): {Map[Int, Int], PatternBindings} ->
+    case sites {
+        [] -> {origins, types};
+        [id | more] ->
+            let {_, remaining} = origins.take(id);
+            let values = types.values;
+            let _slot = values.put(id, item);
+            let updated = types {values};
+            let doc = context.sources[context.current].doc;
+            let next = if {
+                doc.tree.nodes[id].kind == Kind.PATTERN_GROUP or doc.tree.nodes[id].kind == Kind.CONS_PATTERN ->
+                    PatternTypes.assign(context, id, item, updated);
+                _ -> updated
+            };
+            fill(context, more, item, remaining, next)
+    }.

@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.BiquadFilterOptions.
 
-pub opaque type BiquadFilterOptions.
+pub opaque type BiquadFilterOptions {
+    impl {
+        @compiler.intrinsic
+        pub q(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: BiquadFilterOptions) q(): Option[JsNumber].
+        @compiler.intrinsic
+        pub detune(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: BiquadFilterOptions) detune(): Option[JsNumber].
+        @compiler.intrinsic
+        pub frequency(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: BiquadFilterOptions) frequency(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: BiquadFilterOptions) gain(): Option[JsNumber].
+        @compiler.intrinsic
+        pub gain(): Option[JsNumber].
+    }
+}.

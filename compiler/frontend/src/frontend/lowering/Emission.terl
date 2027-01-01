@@ -1,23 +1,21 @@
 import frontend.linking.Declarations.{Signature}.
 import frontend.linking.Modules.{Source}.
 import frontend.linking.Package.{Package}.
-import frontend.lowering.Expectations.{Plan, requirements, writeback}.
+import frontend.lowering.Expectations.{Plan, SavedPlan, requirements, writeback}.
 import frontend.lowering.RuntimeTypes.{Shape, scalar, shape}.
-import frontend.lowering.{LoweredBody, ScriptAssertions}.
+import frontend.lowering.{AssertionSites, LoweredBody}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.Flow.
-import frontend.typing.ValueTypes.{Context, atom_name, provider, type_at}.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_name, provider, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Instruction.{Instruction, local_operand_width}.
-import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{AtomName, BinaryOperands, Binding, Rule}.
+import vm.executable.{AtomName, BinaryOperands, Binding, FileResult, Op, Primitive, Rule}.
 import vm.runtime.RuntimeValue.{RuntimeValue, symbol}.
 
 /**
@@ -33,29 +31,56 @@ pub struct Frame {
     package: Package,
     module_id: Int,
     source: Source,
+
+    impl {
+        pub constructor(package: Package, target: Target, context: Context, expected: Shape, script: Bool) ->
+            let source = package.sources[target.module_id];
+            let end = target.function - 1;
+            let address = {target.module_id, target.function};
+            let required = case package.plans.get(address) {
+                Some(saved) -> saved.restore(package.calls[target.module_id]);
+                None -> requirements(context, package.calls[target.module_id], end, expected)
+            };
+            let checks = AssertionSites.sites(package, target.module_id, end, script);
+            let replacement = case target.signature.receiver {
+                Some(receiver) where writeback(source.doc, target.signature) != None and not is_unit(package, expected) ->
+                    case target.signature.result {
+                        Some(result) where is_unit(package, shape(context, type_at(context, target.module_id, result))) ->
+                            Some({receiver, Flow.leaves(source.doc, [end], [])});
+                        _ -> None
+                    };
+                _ -> None
+            };
+            Frame {replacement, checked: checks, expectations: required, context, package,
+                module_id: target.module_id, source}.
+
+        pub suspend(): SavedFrame ->
+            let plan = expectations.save();
+            SavedFrame {#package: package, #module_id: module_id, #variables: context.variables,
+                #plan: plan, #checked: checked, #replacement: replacement}.
+    }
 }.
 
-pub constructor Frame {
-    (package: Package, target: Target, context: Context, expected: Shape, script: Bool): Frame ->
-        let source = package.sources[target.module_id];
-        let end = target.function - 1;
-        let address = {target.module_id, target.function};
-        let required = case package.plans.get(address) {
-            Some(saved) -> saved.restore(package.calls[target.module_id]);
-            None -> requirements(context, package.calls[target.module_id], end, expected)
-        };
-        let checks = ScriptAssertions.sites(package, target.module_id, end, script);
-        let replacement = case target.signature.receiver {
-            Some(receiver) where writeback(source.doc, target.signature) != None and not is_unit(package, expected) ->
-                case target.signature.result {
-                    Some(result) where is_unit(package, shape(context, type_at(context, target.module_id, result))) ->
-                        Some({receiver, Flow.leaves(source.doc, [end], [])});
-                    _ -> None
-                };
-            _ -> None
-        };
-        Frame {replacement, checked: checks, expectations: required, context: context, package: package,
-            module_id: target.module_id, source: source}
+/**
+ * The context and current source both borrow package arenas. Only the
+ * local bindings and refinements need separate storage at a handoff.
+ */
+pub struct SavedFrame {
+    #package: Package,
+    #module_id: Int,
+    #variables: Map[Int, ValueType],
+    #plan: SavedPlan,
+    #checked: Set[Int],
+    #replacement: Option[{Int, List[Int]}],
+
+    impl {
+        pub resume(): Frame ->
+            let package = #package;
+            let module_id = #module_id;
+            let context = Context(package.sources, module_id, package.scopes, package.layouts).with_variables(#variables);
+            Frame {context, module_id, package, source: package.sources[module_id],
+                expectations: #plan.restore(package.calls[module_id]), checked: #checked, replacement: #replacement}.
+    }
 }.
 
 pub struct Build {
@@ -64,6 +89,10 @@ pub struct Build {
     lambdas: List[Int],
     code: Map[Int, Instruction],
     dependencies: List[Target],
+    last_file: Option[FileResult] = None,
+    // Local methods return a value independently of receiver writeback.
+    // Retain that fact across temporary stores and sequencing.
+    method_results: Set[Int] = Set[Int](),
 }.
 
 pub parameters(head: Signature): List[Int] ->
@@ -130,7 +159,7 @@ pub instruction(frame: Frame, node: Node, op: Op, output: Shape, inputs: List[In
     let unit = if {
         op == Op.COMMAND or op == Op.FIELD_WRITE -> unit_name(context, output);
         _ -> case intrinsic {
-            Some(binding) where binding.operation.writes() or binding.operation.console() or binding.operation.process_command() -> unit_name(context, output);
+            Some(binding) where Primitive.writes(binding.operation) or Primitive.console(binding.operation) or Primitive.process_command(binding.operation) -> unit_name(context, output);
             _ -> None
         }
     };
@@ -159,13 +188,13 @@ pub emit(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[
     };
     let dependencies = case target {
         Some(item) -> case intrinsic {
-            Some(binding) where binding.operation.fused_constructor() -> build.dependencies;
+            Some(binding) where Primitive.fused_constructor(binding.operation) -> build.dependencies;
             _ -> [item | build.dependencies]
         };
         None -> build.dependencies
     };
     let direct = if {
-        (op == Op.CALL or op == Op.BINARY or op.masked_fields()) and layout.is_empty() and not inputs.is_empty() and inputs.length() <= local_operand_width() ->
+        (op == Op.CALL or op == Op.BINARY or Op.masked_fields(op)) and layout.is_empty() and not inputs.is_empty() and inputs.length() <= local_operand_width() ->
             local_arguments(frame, build.code, inputs, [], 0);
         _ -> None
     };
@@ -220,17 +249,43 @@ pub is_unit(package: Package, kind: Shape): Bool ->
         and nodes[source.declaration - 1].anchor.symbol == nodes[nodes[definition].first].anchor.symbol.
 
 /**
+ * Give generated callbacks distinct closure addresses at this call site.
+ * Witness adapters for the same call start after these projections.
+ */
+pub available(build: Build, slot: Int, size: Int): Int ->
+    if { build.code.contains_key(slot) -> available(build, slot + size, size); _ -> slot }.
+
+// Exposing storage moves the original instruction into a slot reserved for its source.
+pub displaced(id: Int): Int -> -1 - id.
+
+pub storage_projection(id: Int, item: Instruction): Bool ->
+    case item.inputs {
+        [base, 0] -> item.op == Op.PROJECT and base == displaced(id);
+        _ -> false
+    }.
+
+/**
  * Keep generated instructions below all source slots and their negative
  * projection slots. Checked types retain slots consumed by field reads
  * and record construction, so their removal cannot recycle a live ID.
  */
 pub synthetic(frame: Frame, build: Build): Int ->
-    -1 - frame.source.doc.tree.nodes.length() - build.types.size().
+    -1 - frame.source.doc.tree.nodes.length() - frame.package.mailboxes.layouts.reserved - build.types.size().
 
 /**
  * Only consume a leaf belonging to this source expression. Parameters,
  * generated adapters and shared witness instructions keep their own IDs.
  */
+pub local_path(frame: Frame, code: Map[Int, Instruction], id: Int): Option[{Map[Int, Instruction], List[Int]}] ->
+    when {
+        true <- id >= 0 and id < frame.source.doc.tree.nodes.length();
+        kind <- frame.source.doc.tree.nodes[id].kind;
+        {Some(load), rest} <- code.take(id);
+        true <- (kind == Kind.REF and load.op == Op.LOCAL)
+            or ((kind == Kind.SELECT or kind == Kind.PRIVATE_SELECT) and load.op == Op.FIELD_READ)
+    } else { _ -> None };
+    Some({rest, load.inputs}).
+
 pub local_read(frame: Frame, code: Map[Int, Instruction], id: Int): Option[{Map[Int, Instruction], Int}] ->
     when {
         true <- id >= 0 and id < frame.source.doc.tree.nodes.length();

@@ -1,0 +1,80 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.system.Arguments.
+import std.vm.BitString.{BitString, from_uint_be}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Recovery, Supervisor}.
+import std.vm.{Bytes, Message, Process, Supervisor}.
+
+/**
+ * Every launch must decode the previous engine's state before replacing
+ * it. Keep the sequence and the encoded generation in lockstep.
+ */
+module store.TypedInteropTest.
+
+type Side: Int =
+    UP = 1 // First direction.
+    | DOWN = 2. // Second direction.
+
+struct Inventory {
+    generation: Int,
+    widths: List[Int],
+    values: {Number, Number},
+    active: Bool,
+    side: Side,
+    bins: Map[String, Set[Int]],
+    count: Array[2, Int],
+    label: Result[Option[String], Int],
+    contents: Bytes,
+    flags: BitString,
+}.
+
+stock(n: Int): Inventory ->
+    Inventory(n, [251, 252, 65_535, 65_536, 4_294_967_295, 4_294_967_296, -1],
+        {42, -1.25}, true, Side.DOWN, Map({"tea", Set(5, 1)}, {"café", Set(9, -1)}),
+        #[9, 3], Ok(Some("Rīga")), Bytes.from_list([0, 255]), from_uint_be(5, 3)).
+
+policy(): Supervisor -> Supervisor(73, OneForOne, 2, 1_000).
+
+advance(): Bool ->
+    when {
+        Ok(binding) <- policy().persistence(Supervisor.persistent_schema[Inventory]("Stock", 1))
+    } else { _ -> false };
+    when { true <- Arguments.count() == 0 and Arguments.get(0) == None } else {
+        _ -> Arguments.count() == 1 and Arguments.get(0) == Some("damaged") and Arguments.get(1) == None
+            and binding.restore().is_err() and binding.checkpoint(9, stock(9)).is_err()
+    };
+    when { Ok(previous) <- binding.restore() } else { _ -> false };
+    let n = case previous {
+        None -> 0;
+        Some(snapshot) ->
+            when {
+                true <- snapshot.sequence > 0 and snapshot.state == stock(snapshot.sequence)
+            } else { _ -> -1 };
+            snapshot.sequence
+    };
+    when {
+        true <- n >= 0;
+        Ok(_) <- binding.checkpoint(n + 1, stock(n + 1));
+        Ok(_) <- binding.checkpoint(n + 1, stock(n + 1))
+    } else { _ -> false };
+    true.
+
+pub spawn_764(): Unit ->
+    let parent = Process.receive[Process[Bool]]().unwrap();
+    _ <- parent.send(Message.wrap[Bool](advance()));
+    _ <- Process.receive[Process[Bool]]();
+    Unit.
+
+@test
+pub advance_typed_journal(): Bool ->
+    let owner = policy();
+    let entry = Process.entry[Process[Bool]](764);
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    when {
+        Ok(child) <- owner.start_persistent_child(spec, Recovery("journal", "Stock", 1, entry))
+    } else { _ -> false };
+    _ <- child.send(Message.wrap[Process[Bool]](Process.current[Bool]()));
+    let result = Process.receive[Bool]().unwrap();
+    _ <- owner.stop_child(spec);
+    result.

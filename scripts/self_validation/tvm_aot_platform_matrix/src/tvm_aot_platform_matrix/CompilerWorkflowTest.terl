@@ -1,0 +1,199 @@
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.io.File.
+import tvm_aot_platform_matrix.CompilerWorkflow.
+
+module tvm_aot_platform_matrix.CompilerWorkflowTest.
+
+@test
+pub instrumented_execution_is_separate_from_compiler_builds(): Bool ->
+    when {
+        Ok(ci) <- File.read_text(".github/workflows/ci.yml");
+        Ok(release) <- File.read_text(".github/workflows/release.yml")
+    } else { _ -> false };
+    let task = "\n      - name: Measure scheduler\n        run: make vm-multicore-thread-sanitizer-check\n";
+    let sanitize = "\n  multicore-thread-sanitizer:\n    runs-on: ubuntu-24.04\n    steps:" + task;
+    let aggregate = "\n  release-hosted-validation:\n    runs-on: ubuntu-24.04\n    steps:"
+        + "\n      - name: Aggregate\n        run: make release-hosted-validation-check\n";
+    CompilerWorkflow.compiler(ci + sanitize)
+        and not CompilerWorkflow.compiler(ci + task)
+        and not CompilerWorkflow.compiler(ci + aggregate)
+        and not CompilerWorkflow.compiler(ci + sanitize + sanitize)
+        and CompilerWorkflow.candidate(release + sanitize + aggregate)
+        and not CompilerWorkflow.candidate(release + sanitize + "\n        run: make build").
+
+@test
+pub self_hosted_tools_still_require_hosted_runners(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    let matrix = "name: Build the self-hosted compiler\nruns-on: \${{ matrix.target.runner }}\nrunner: macos-15";
+    let labels = ["macos-15"];
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("runs-on: ubuntu-24.04", "runs-on: self-hosted"))
+        and not CompilerWorkflow.candidate(release + "\n    runs-on: [self-hosted, linux]")
+        and not CompilerWorkflow.candidate(release + "\n    runs-on: \${{ inputs.machine }}")
+        and CompilerWorkflow.hosted_runners(matrix, labels)
+        and not CompilerWorkflow.hosted_runners(matrix.replace("macos-15", "self-hosted"), labels)
+        and not CompilerWorkflow.hosted_runners(matrix + "\nbuild-runner: private", labels)
+        and not CompilerWorkflow.hosted_runners(matrix, [])
+        and not CompilerWorkflow.hosted_runners("# runs-on: ubuntu-24.04", labels).
+
+@test
+pub private_seed_snapshot_is_verified_before_extraction(): Bool ->
+    when { Ok(build) <- File.read_text("compiler/build.sh") } else { _ -> false };
+    CompilerWorkflow.bootstrap(build)
+        and not CompilerWorkflow.bootstrap(build.replace("sha256sum --check", "true"))
+        and not CompilerWorkflow.bootstrap(build.replace("unpack_pair seed.tar.gz pair", "unpack_pair \"$seed\" pair")).
+
+@test
+pub compiler_outputs_cannot_be_restored_from_a_shared_cache(): Bool ->
+    when { Ok(ci) <- File.read_text(".github/workflows/ci.yml") } else { _ -> false };
+    CompilerWorkflow.compiler(ci)
+        and not CompilerWorkflow.compiler(ci + "\n      - uses: actions/cache@v4")
+        and not CompilerWorkflow.compiler(ci + "\n      - uses: actions/cache/restore@v4")
+        and not CompilerWorkflow.compiler(ci + "\n        cache-build: true")
+        and not CompilerWorkflow.compiler(ci.replace("bash scripts/ci/fetch_seed.sh", "target/debug/terlc")).
+
+@test
+pub hosted_compiler_suite_reuses_one_harness(): Bool ->
+    when { Ok(makefile) <- File.read_text("compiler/toolchain.mk") } else { _ -> false };
+    CompilerWorkflow.harness(makefile)
+        and not CompilerWorkflow.harness(makefile.replace("--seed", "--staged"))
+        and not CompilerWorkflow.harness(makefile.replace("test-image: build", "test-image:"))
+        and not CompilerWorkflow.harness(makefile.replace("direct saved;", "direct;"))
+        and not CompilerWorkflow.harness(makefile.replace("test.sh parity", "test.sh direct"))
+        and not CompilerWorkflow.harness(makefile.replace("|| status=1", "|| true")).
+
+@test
+pub source_preflight_checks_the_tree_without_building_a_compiler(): Bool ->
+    when { Ok(source) <- File.read_text(".github/workflows/source-preflight.yml") } else { _ -> false };
+    CompilerWorkflow.preflight(source)
+        and not CompilerWorkflow.preflight(source.replace("check.sh HEAD", "check.sh HEAD~1"))
+        and not CompilerWorkflow.preflight(source.replace("bash scripts/ci/verify_compiler_run_test.sh", "true"))
+        and not CompilerWorkflow.preflight(source.replace("tree-sitter-cli-check", "tree-sitter-package-check"))
+        and not CompilerWorkflow.preflight(source + "\n      - run: make build")
+        and not CompilerWorkflow.preflight(source + "\n      - run: cargo test").
+
+@test
+pub source_contracts_gate_compiler_validation(): Bool ->
+    when { Ok(ci) <- File.read_text(".github/workflows/ci.yml") } else { _ -> false };
+    CompilerWorkflow.compiler(ci)
+        and not CompilerWorkflow.compiler(ci.replace("needs: source-preflight", "# needs: source-preflight"))
+        and not CompilerWorkflow.compiler(ci.replace("needs: source-preflight", "needs: missing"))
+        and not CompilerWorkflow.compiler(ci.replace("    steps:", "    if: always()\n    steps:")).
+
+@test
+pub compiler_preparation_checks_its_own_dependencies_and_inventory(): Bool ->
+    when { Ok(ci) <- File.read_text(".github/workflows/ci.yml") } else { _ -> false };
+    CompilerWorkflow.compiler(ci)
+        and not CompilerWorkflow.compiler(ci.replace("|| vars.TERLAN_SEED_URL", "&& vars.TERLAN_SEED_URL"))
+        and not CompilerWorkflow.compiler(ci.replace("vars.TERLAN_SEED_SHA256", "inputs.digest"))
+        and not CompilerWorkflow.compiler(ci.replace("make ci-plan test test-image", "make ci-plan test")).
+
+@test
+pub compiler_order_contract_is_line_ending_independent(): Bool ->
+    when { Ok(ci) <- File.read_text(".github/workflows/ci.yml") } else { _ -> false };
+    let windows = ci.replace("\r\n", "\n").replace("\n", "\r\n");
+    let swapped = windows.replace("make ci-plan test test-image", "placeholder")
+        .replace("bash scripts/ci/fetch_seed.sh", "make ci-plan test test-image")
+        .replace("placeholder", "bash scripts/ci/fetch_seed.sh");
+    CompilerWorkflow.compiler(windows) and not CompilerWorkflow.compiler(swapped).
+
+@test
+pub installation_requires_matching_compiler_vm_and_image(): Bool ->
+    when { Ok(build) <- File.read_text("compiler/build.sh") } else { _ -> false };
+    CompilerWorkflow.bootstrap(build)
+        and not CompilerWorkflow.bootstrap(build.replace("RunImage compiler.bin; do", "RunImage; do"))
+        and not CompilerWorkflow.bootstrap(build.replace("cmp \"$stage/second/$tool\"", "true"))
+        and not CompilerWorkflow.bootstrap(build.replace("cmp \"$stage/third/$tool\"", "true"))
+        and not CompilerWorkflow.bootstrap(build.replace("verify_seed \"$stage/$archive\"", "true"))
+        and not CompilerWorkflow.bootstrap(build.replace("cmp \"$file\" \"$clean/rebuilt.tar.gz\"", "true"))
+        and not CompilerWorkflow.bootstrap(build.replace("cmp direct nested", "true")).
+
+@test
+pub main_validation_covers_all_sources_after_cancellation(): Bool ->
+    when { Ok(ci) <- File.read_text(".github/workflows/ci.yml") } else { _ -> false };
+    CompilerWorkflow.compiler(ci)
+        and not CompilerWorkflow.compiler(ci.replace("push:", "push:\n    paths: [compiler/**]"))
+        and not CompilerWorkflow.compiler(ci.replace("push:", "push:\n    paths-ignore: [std/**]"))
+        and not CompilerWorkflow.compiler(ci.replace("git rev-parse HEAD", "git rev-parse HEAD~1")).
+
+@test
+pub release_reuse_requires_exact_compiler_evidence(): Bool ->
+    when { Ok(source) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(source)
+        and not CompilerWorkflow.candidate(source.replace("inputs.compiler_run_id", "github.run_id"))
+        and not CompilerWorkflow.candidate(source.replace("inputs.expected_revision", "github.sha")).
+
+@test
+pub seed_for_validation_requires_an_admitted_run(): Bool ->
+    when { Ok(source) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(source)
+        and not CompilerWorkflow.candidate(source.replace("needs.revision.outputs.seed_digest", "vars.TERLAN_SEED_SHA256"))
+        and not CompilerWorkflow.candidate(source.replace("run: bash scripts/ci/verify_compiler_run.sh", "run: true")).
+
+@test
+pub compiler_bundle_requires_the_tested_tools_and_exact_attempt(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    let prepare = "bash scripts/ci/candidate_plan.sh prepare-compiler";
+    let check = "sha256sum --check --strict compiler/frontend/_build/candidate-plan.sha256";
+    let early = release.replace(prepare, "placeholder").replace(check, prepare).replace("placeholder", check);
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(early)
+        and not CompilerWorkflow.candidate(release.replace(prepare, "true")).
+
+@test
+pub compiler_transfer_requires_a_checksum_and_attempt(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("compiler.tar.gz.sha256", "compiler.tar.gz"))
+        and not CompilerWorkflow.candidate(release.replace("verified-compiler-linux-x86_64-", "compiler-")).
+
+@test
+pub distribution_depends_on_the_verified_compiler_and_plan(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("needs: validate", "needs: revision"))
+        and not CompilerWorkflow.candidate(release.replace("needs.validate.outputs.compiler_digest", "inputs.digest"))
+        and not CompilerWorkflow.candidate(release.replace("needs.validate.outputs.plan_digest", "inputs.digest")).
+
+@test
+pub candidate_seed_requires_clean_recovery_and_an_independent_digest(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("ci-verify-plan seed", "ci-verify-plan"))
+        and not CompilerWorkflow.candidate(release.replace("needs.validate.outputs.bootstrap_digest", "needs.revision.outputs.seed_digest")).
+
+@test
+pub bootstrap_transfer_requires_the_candidate_archive_and_checksum(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("verified-seed-linux-x86_64-", "unverified-"))
+        and not CompilerWorkflow.candidate(release.replace("terlan-seed-linux-x86_64.tar.gz.sha256", "other.sha256")).
+
+@test
+pub distribution_requires_a_clean_handoff_without_rebuilding(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("download_compiler.sh", "fetch_seed.sh"))
+        and not CompilerWorkflow.candidate(release.replace("admit_compiler.sh", "fetch_seed.sh"))
+        and not CompilerWorkflow.candidate(release + "\n      - run: make build").
+
+@test
+pub candidate_plan_crosses_the_workflow_boundary(): Bool ->
+    when {
+        Ok(compiler) <- File.read_text(".github/workflows/ci.yml");
+        Ok(release) <- File.read_text(".github/workflows/release.yml")
+    } else {
+        _ -> false
+    };
+    CompilerWorkflow.compiler(compiler) and CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.compiler(compiler.replace("ci-plan test", "test"))
+        and not CompilerWorkflow.compiler(compiler.replace("github.run_attempt", "github.run_number")).
+
+@test
+pub validation_must_use_the_transported_plan(): Bool ->
+    when { Ok(release) <- File.read_text(".github/workflows/release.yml") } else { _ -> false };
+    CompilerWorkflow.candidate(release)
+        and not CompilerWorkflow.candidate(release.replace("needs.revision.outputs.compiler_attempt", "github.run_attempt"))
+        and not CompilerWorkflow.candidate(release.replace("ci-verify-plan", "ci-plan"))
+        and not CompilerWorkflow.candidate(release.replace("if-no-files-found: error", "if-no-files-found: ignore")).

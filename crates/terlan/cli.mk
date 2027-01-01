@@ -615,7 +615,6 @@ formal-cli-a0-55-function-clause-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::interface_and_effects::syntax_output_lowering_to_core_records_function_clause_summaries -- --exact
 
 formal-cli-a0-56-primary-expression-contract-gate:
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_macro_expr_parses_as_primary_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_raw_macro_expr_requires_immediate_raw_block -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_constructor_chain_expr_parses_with_record_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_quoted_atom_literals -- --exact
@@ -627,23 +626,13 @@ formal-cli-a0-56-primary-expression-contract-gate:
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_constructor_chain_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_list_comprehension_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_call_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_profile -- --exact
 
 formal-cli-a0-57-keyword-expression-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_preserves_keyword_expressions -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_if_expression_trees -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_try_expression_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_checks_if_expr_on_formal_path -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_checks_try_expr_on_formal_path -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_supports_try_after_cleanup -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_control_flow_test::syntax_output_lowering_to_core_records_if_core_expr -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_control_flow_test::syntax_output_lowering_to_core_records_try_core_expr -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_receive_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_try_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_quote_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_unquote_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_guarded_case_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_partial_case_branch_for_core_v0_target_profile -- --exact
 
 formal-cli-a0-58-calls-and-references-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_infers_local_calls_on_formal_path -- --exact
@@ -653,7 +642,6 @@ formal-cli-a0-58-calls-and-references-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_index_expr_uses_index_get_call -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_field_access_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_marks_remote_call_proof_model_required -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_rejects_remote_fun_ref_source_syntax -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::receiver_method_test::resolution_and_defaults::syntax_output_resolves_local_receiver_method_calls_on_formal_path -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::receiver_method_test::dispatch_and_identity::syntax_output_rejects_duplicate_receiver_method_identity_on_formal_path -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::receiver_method_test::dispatch_and_identity::syntax_output_rejects_receiver_methods_for_imported_owner_on_formal_path -- --exact
@@ -663,7 +651,6 @@ formal-cli-a0-58-calls-and-references-contract-gate:
 	$(TERLC_EXACT_TEST) tests::check_target_profile_progression_test::constructor_and_lambda_profiles::run_check_single_file_keeps_qualified_calls_out_of_a0_19_vm_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_progression_test::constructor_and_lambda_profiles::run_check_single_file_rejects_method_call_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_call_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::executable_vm_artifact_test::build_command_compiles_project_receiver_method_entrypoint -- --exact
 
 formal-cli-a0-59-data-form-contract-gate:

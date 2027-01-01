@@ -15,28 +15,30 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.AuthenticationExtensionsClientInputs.
 
-pub opaque type AuthenticationExtensionsClientInputs.
+pub opaque type AuthenticationExtensionsClientInputs {
+    impl {
+        @compiler.intrinsic
+        pub appid(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) appid(): Option[JsString].
+        @compiler.intrinsic
+        pub cred_props(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) cred_props(): Option[Bool].
+        @compiler.intrinsic
+        pub credential_protection_policy(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) credential_protection_policy(): Option[JsString].
+        @compiler.intrinsic
+        pub enforce_credential_protection_policy(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) enforce_credential_protection_policy(): Option[Bool].
+        @compiler.intrinsic
+        pub hmac_create_secret(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) hmac_create_secret(): Option[Bool].
+        @compiler.intrinsic
+        pub large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobInputs].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobInputs].
+        @compiler.intrinsic
+        pub min_pin_length(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) min_pin_length(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsClientInputs) prf(): Option[std.js.Dom.AuthenticationExtensionsPRFInputs].
+        @compiler.intrinsic
+        pub prf(): Option[std.js.Dom.AuthenticationExtensionsPRFInputs].
+    }
+}.

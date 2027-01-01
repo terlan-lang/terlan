@@ -16,9 +16,14 @@ pub named_defaults(): Bool ->
     let other = Options(enabled = false, size = Size(value = 8), title = "b");
     basic.size.value == 4 and basic.enabled and other.size.value == 8 and not other.enabled.
 
-struct Explicit { value: Int = 1 }.
-constructor Explicit {
-    (value: Int = 2): Explicit -> Explicit(value = value)
+struct Explicit {
+    value: Int = 1,
+
+    impl {
+        constructor {
+            (value: Int = 2): Explicit -> Explicit {value}
+        }.
+    }
 }.
 
 /** Explicit construction retains its own defaults. */

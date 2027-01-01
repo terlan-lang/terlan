@@ -602,6 +602,10 @@
         "required": true,
         "types": [
           {
+            "type": "identifier",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -609,7 +613,7 @@
       },
       "type": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type_expression",
@@ -634,6 +638,40 @@
       "types": [
         {
           "type": "pub_keyword",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "constructor_arm",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "guard_clause",
+          "named": true
+        },
+        {
+          "type": "pattern",
           "named": true
         }
       ]
@@ -682,7 +720,19 @@
       "required": true,
       "types": [
         {
+          "type": "constructor_arm",
+          "named": true
+        },
+        {
           "type": "constructor_clause",
+          "named": true
+        },
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "parameters",
           "named": true
         },
         {
@@ -788,6 +838,14 @@
           "named": true
         },
         {
+          "type": "private_field_identifier",
+          "named": true
+        },
+        {
+          "type": "qualified_identifier",
+          "named": true
+        },
+        {
           "type": "raw_block_expression",
           "named": true
         },
@@ -834,9 +892,13 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
         {
           "type": "type_expression",
           "named": true
@@ -862,6 +924,25 @@
         },
         {
           "type": "private_field_selector",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "forwarded_variant",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "type_identifier",
           "named": true
         }
       ]
@@ -1955,6 +2036,16 @@
             "named": true
           }
         ]
+      },
+      "fallback": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
       }
     },
     "children": {
@@ -1963,6 +2054,10 @@
       "types": [
         {
           "type": "case_arm",
+          "named": true
+        },
+        {
+          "type": "forwarded_variant",
           "named": true
         }
       ]
@@ -2307,7 +2402,34 @@
           "named": true
         },
         {
+          "type": "struct_includes",
+          "named": true
+        },
+        {
           "type": "type_parameters",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "struct_includes",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "qualified_identifier",
+          "named": true
+        },
+        {
+          "type": "type_identifier",
           "named": true
         }
       ]
@@ -3064,6 +3186,10 @@
   },
   {
     "type": "in",
+    "named": false
+  },
+  {
+    "type": "includes",
     "named": false
   },
   {

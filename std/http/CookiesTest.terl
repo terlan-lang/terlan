@@ -1,9 +1,11 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Option, Unit}.
-import std.http.Cookies.{Jar, Lax, None as CrossSite, Options, SameSite, Strict, delete_header, set_header, set_header_options, set_header_with_options}.
-import std.http.{Cookies, Request, Response}.
+import std.http.Cookies.{Jar, Lax, None as CrossSite, Options, SameSite, Strict, delete_header, set_header, set_header_options, set_header_with_options, try_set_header_with_options}.
+import std.http.{CookieError, Cookies, Request, Response}.
 import std.test.Test.{Row, assert_equal, each, row}.
+import std.vm.Bytes.
 
 module std.http.CookiesTest.
 
@@ -255,3 +257,53 @@ pub cookie_jar_delete_threads_expiring_response_header(): Bool ->
                 ),
             Response.text("ok").with_cookies(jar),
         ).
+
+@test
+pub reject_unsafe_cookie_fields_before_assembly(): Bool ->
+    try_set_header_with_options("", "a") == Err(CookieError.NAME)
+        and try_set_header_with_options("a$b", "b") == Err(CookieError.NAME)
+        and try_set_header_with_options("x=y", "b") == Err(CookieError.NAME)
+        and try_set_header_with_options("x", "abc; Secure") == Err(CookieError.VALUE)
+        and try_set_header_with_options("x", "a,b") == Err(CookieError.VALUE)
+        and try_set_header_with_options("x", "a b") == Err(CookieError.VALUE)
+        and try_set_header_with_options("x", "a\\b") == Err(CookieError.VALUE)
+        and try_set_header_with_options("x", "a\"b") == Err(CookieError.VALUE)
+        and try_set_header_with_options("x", "a", "missing/slash") == Err(CookieError.PATH)
+        and try_set_header_with_options("x", "a", "/; HttpOnly") == Err(CookieError.PATH)
+        and try_set_header_with_options("x", "a", domain = "bad\r\nX: bad") == Err(CookieError.ATTRIBUTE)
+        and try_set_header_with_options("x", "a", expires = "yesterday") == Err(CookieError.ATTRIBUTE)
+        and try_set_header_with_options("x", "a", same_site = "other") == Err(CookieError.SAME_SITE).
+
+@test
+pub wire_values_preserve_unicode_and_normalize_scope(): Bool ->
+    try_set_header_with_options("sid", "a=π", "/café", ".example.org",
+        expires = "01 Jan 2000 01:00 +0100", same_site = "NONE")
+        == Ok("sid=a=π; SameSite=None; Secure; Path=/café; Domain=example.org; Expires=Sat, 01 Jan 2000 00:00:00 GMT").
+
+@test
+pub cookie_diagnostics_retain_their_external_codes(): Bool ->
+    CookieError.message(CookieError.NAME).starts_with("error[http.cookie.invalid_name]")
+        and CookieError.message(CookieError.VALUE).starts_with("error[http.cookie.invalid_value]")
+        and CookieError.message(CookieError.PATH).starts_with("error[http.cookie.invalid_path]")
+        and CookieError.message(CookieError.ATTRIBUTE).starts_with("error[http.cookie.invalid_attribute]")
+        and CookieError.message(CookieError.SAME_SITE).starts_with("error[dispatch.http.cookie.invalid_same_site]").
+
+check_token(code: Int): Bool ->
+    when { true <- code < 256 } else { _ -> true };
+    let bytes = if { code < 128 -> [code]; _ -> [192 + code div 64, 128 + code rem 64] };
+    when { Ok(ch) <- Bytes.from_list(bytes).to_utf8() } else { _ -> false };
+    let accepted = "!#%&'*+-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz|~".contains(ch);
+    let name = "prefix" + ch + "Suffix";
+    let expected = if { accepted -> Ok(name + "=v; Path=/"); _ -> Err(CookieError.NAME) };
+    let single = if { accepted -> Ok(ch + "=v; Path=/"); _ -> Err(CookieError.NAME) };
+    when {
+        true <- try_set_header_with_options(name, "v") == expected;
+        true <- try_set_header_with_options(ch, "v") == single
+    } else { _ -> false };
+    check_token(code + 1).
+
+@test
+pub cookie_names_preserve_exact_ascii_case_and_token_domain(): Bool ->
+    check_token(0)
+        and try_set_header_with_options("K", "v") == Err(CookieError.NAME)
+        and try_set_header_with_options("a🙂", "v") == Err(CookieError.NAME).

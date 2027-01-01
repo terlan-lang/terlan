@@ -2,53 +2,60 @@ module tests.language.ConstructorDelegationTest.
 
 struct Counter {
     value: Int,
-}.
 
-constructor Counter {
-    (): Counter ->
-        Counter {value: 11};
+    impl {
+        constructor {
+            (): Counter ->
+                Counter {value: 11};
 
-    (amount: Int): Counter ->
-        Counter().add(amount);
+            (amount: Int): Counter ->
+                Counter().add(amount);
 
-    (_first: Int, _second: Int): Counter ->
-        Counter()
+            (_first: Int, _second: Int): Counter ->
+                Counter()
+        }.
+    }
 }.
 
 struct Offset {
     value: Int,
-}.
 
-constructor Offset {
-    (initial: Int = 17): Offset ->
-        Offset(value = initial);
+    impl {
+        constructor {
+            (initial: Int = 17): Offset ->
+                Offset {value: initial};
 
-    (_first: Int, _second: Int): Offset ->
-        Offset()
+            (_first: Int, _second: Int): Offset ->
+                Offset()
+        }.
+    }
 }.
 
 struct Bucket[T] {
     size: Int,
     values: List[T],
-}.
 
-constructor Bucket[T] {
-    (): Bucket[T] ->
-        Bucket {size: 12, values: []};
+    impl {
+        constructor {
+            (): Bucket[T] ->
+                Bucket {size: 12, values: []};
 
-    (entry: T): Bucket[T] ->
-        Bucket[T]().push(entry)
+            (entry: T): Bucket[T] ->
+                Bucket[T]().push(entry)
+        }.
+    }
 }.
 
 struct Marker {
 }.
 
 struct Handle {
-}.
-
-constructor Handle {
-    (_id: Int): Handle ->
-        Handle()
+    impl {
+        constructor {
+            (_id: Int): Handle ->
+                Handle {}
+        }.
+    }
 }.
 
 (counter: Counter) add(amount: Int): Counter ->

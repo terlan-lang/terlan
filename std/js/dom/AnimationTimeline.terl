@@ -17,12 +17,14 @@ module std.js.Dom.AnimationTimeline.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationTimeline)
  */
-pub opaque type AnimationTimeline.
-
-/**
- * The **`currentTime`** read-only property of the Web Animations API's AnimationTimeline interface returns the timeline's current time in milliseconds, or `null` if the timeline is inactive.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationTimeline/currentTime)
- */
-@compiler.intrinsic
-pub (receiver: AnimationTimeline) current_time(): std.core.Option[std.js.Dom.CSSNumberish].
+pub opaque type AnimationTimeline {
+    impl {
+        /**
+         * The **`currentTime`** read-only property of the Web Animations API's AnimationTimeline interface returns the timeline's current time in milliseconds, or `null` if the timeline is inactive.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationTimeline/currentTime)
+         */
+        @compiler.intrinsic
+        pub current_time(): std.core.Option[std.js.Dom.CSSNumberish].
+    }
+}.

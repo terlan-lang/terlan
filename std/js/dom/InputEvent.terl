@@ -20,44 +20,46 @@ module std.js.Dom.InputEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent)
  */
-pub opaque type InputEvent.
+pub opaque type InputEvent {
+    impl {
+        /**
+         * The **`data`** read-only property of the characters.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/data)
+         */
+        @compiler.intrinsic
+        pub data(): Option[JsString].
 
-/**
- * The **`data`** read-only property of the characters.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/data)
- */
-@compiler.intrinsic
-pub (receiver: InputEvent) data(): Option[JsString].
+        /**
+         * The **`dataTransfer`** read-only property of the containing information about richtext or plaintext data being added to or removed from editable content.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/dataTransfer)
+         */
+        @compiler.intrinsic
+        pub data_transfer(): Option[std.js.Dom.DataTransfer].
 
-/**
- * The **`dataTransfer`** read-only property of the containing information about richtext or plaintext data being added to or removed from editable content.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/dataTransfer)
- */
-@compiler.intrinsic
-pub (receiver: InputEvent) data_transfer(): Option[std.js.Dom.DataTransfer].
+        /**
+         * The **`inputType`** read-only property of the Possible changes include for example inserting, deleting, and formatting text.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/inputType)
+         */
+        @compiler.intrinsic
+        pub input_type(): JsString.
 
-/**
- * The **`inputType`** read-only property of the Possible changes include for example inserting, deleting, and formatting text.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/inputType)
- */
-@compiler.intrinsic
-pub (receiver: InputEvent) input_type(): JsString.
+        /**
+         * The **`InputEvent.isComposing`** read-only property returns a boolean value indicating if the event is fired after A boolean.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/isComposing)
+         */
+        @compiler.intrinsic
+        pub is_composing(): Bool.
 
-/**
- * The **`InputEvent.isComposing`** read-only property returns a boolean value indicating if the event is fired after A boolean.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/isComposing)
- */
-@compiler.intrinsic
-pub (receiver: InputEvent) is_composing(): Bool.
-
-/**
- * The **`getTargetRanges()`** method of the InputEvent interface returns an array of StaticRange objects that will be affected by a change to the DOM if the input event is not canceled.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/getTargetRanges)
- */
-@compiler.intrinsic
-pub (receiver: InputEvent) get_target_ranges(): std.js.Array[std.js.Dom.StaticRange].
+        /**
+         * The **`getTargetRanges()`** method of the InputEvent interface returns an array of StaticRange objects that will be affected by a change to the DOM if the input event is not canceled.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/getTargetRanges)
+         */
+        @compiler.intrinsic
+        pub get_target_ranges(): std.js.Array[std.js.Dom.StaticRange].
+    }
+}.

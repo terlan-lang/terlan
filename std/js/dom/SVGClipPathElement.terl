@@ -21,34 +21,36 @@ module std.js.Dom.SVGClipPathElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGClipPathElement)
  */
-pub opaque type SVGClipPathElement.
+pub opaque type SVGClipPathElement {
+    impl {
+        /**
+         * The read-only **`clipPathUnits`** property of the SVGClipPathElement interface reflects the clipPathUnits attribute of a clipPath element which defines the coordinate system to use for the content of the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGClipPathElement/clipPathUnits)
+         */
+        @compiler.intrinsic
+        pub clip_path_units(): std.js.Dom.SVGAnimatedEnumeration.
 
-/**
- * The read-only **`clipPathUnits`** property of the SVGClipPathElement interface reflects the clipPathUnits attribute of a clipPath element which defines the coordinate system to use for the content of the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGClipPathElement/clipPathUnits)
- */
-@compiler.intrinsic
-pub (receiver: SVGClipPathElement) clip_path_units(): std.js.Dom.SVGAnimatedEnumeration.
+        /**
+         * The read-only **`transform`** property of the SVGClipPathElement interface reflects the transform attribute of a clipPath element, that is a list of transformations applied to the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGClipPathElement/transform)
+         */
+        @compiler.intrinsic
+        pub transform(): std.js.Dom.SVGAnimatedTransformList.
 
-/**
- * The read-only **`transform`** property of the SVGClipPathElement interface reflects the transform attribute of a clipPath element, that is a list of transformations applied to the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGClipPathElement/transform)
- */
-@compiler.intrinsic
-pub (receiver: SVGClipPathElement) transform(): std.js.Dom.SVGAnimatedTransformList.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGClipPathElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGClipPathElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

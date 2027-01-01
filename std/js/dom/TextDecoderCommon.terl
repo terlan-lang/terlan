@@ -12,28 +12,30 @@
  */
 module std.js.Dom.TextDecoderCommon.
 
-pub opaque type TextDecoderCommon.
+pub opaque type TextDecoderCommon {
+    impl {
+        /**
+         * Returns encoding's name, lowercased.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/encoding)
+         */
+        @compiler.intrinsic
+        pub encoding(): std.js.String.JsString.
 
-/**
- * Returns encoding's name, lowercased.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/encoding)
- */
-@compiler.intrinsic
-pub (receiver: TextDecoderCommon) encoding(): std.js.String.JsString.
+        /**
+         * Returns true if error mode is "fatal", otherwise false.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/fatal)
+         */
+        @compiler.intrinsic
+        pub fatal(): Bool.
 
-/**
- * Returns true if error mode is "fatal", otherwise false.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/fatal)
- */
-@compiler.intrinsic
-pub (receiver: TextDecoderCommon) fatal(): Bool.
-
-/**
- * Returns the value of ignore BOM.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/ignoreBOM)
- */
-@compiler.intrinsic
-pub (receiver: TextDecoderCommon) ignore_bom(): Bool.
+        /**
+         * Returns the value of ignore BOM.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoder/ignoreBOM)
+         */
+        @compiler.intrinsic
+        pub ignore_bom(): Bool.
+    }
+}.

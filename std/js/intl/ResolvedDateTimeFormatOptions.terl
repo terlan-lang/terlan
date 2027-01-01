@@ -15,46 +15,48 @@ import std.js.String.{JsString}.
  */
 module std.js.Intl.ResolvedDateTimeFormatOptions.
 
-pub opaque type ResolvedDateTimeFormatOptions.
+pub opaque type ResolvedDateTimeFormatOptions {
+    impl {
+        @compiler.intrinsic
+        pub locale(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) locale(): JsString.
+        @compiler.intrinsic
+        pub calendar(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) calendar(): JsString.
+        @compiler.intrinsic
+        pub numbering_system(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) numbering_system(): JsString.
+        @compiler.intrinsic
+        pub time_zone(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) time_zone(): JsString.
+        @compiler.intrinsic
+        pub hour12(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) hour12(): Option[Bool].
+        @compiler.intrinsic
+        pub weekday(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) weekday(): Option[JsString].
+        @compiler.intrinsic
+        pub era(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) era(): Option[JsString].
+        @compiler.intrinsic
+        pub year(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) year(): Option[JsString].
+        @compiler.intrinsic
+        pub month(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) month(): Option[JsString].
+        @compiler.intrinsic
+        pub day(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) day(): Option[JsString].
+        @compiler.intrinsic
+        pub hour(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) hour(): Option[JsString].
+        @compiler.intrinsic
+        pub minute(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) minute(): Option[JsString].
+        @compiler.intrinsic
+        pub second(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) second(): Option[JsString].
-
-@compiler.intrinsic
-pub (receiver: ResolvedDateTimeFormatOptions) time_zone_name(): Option[JsString].
+        @compiler.intrinsic
+        pub time_zone_name(): Option[JsString].
+    }
+}.

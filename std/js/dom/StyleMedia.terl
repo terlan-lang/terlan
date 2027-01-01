@@ -17,10 +17,12 @@ module std.js.Dom.StyleMedia.
 /**
  * @deprecated
  */
-pub opaque type StyleMedia.
+pub opaque type StyleMedia {
+    impl {
+        @compiler.intrinsic
+        pub type_(): JsString.
 
-@compiler.intrinsic
-pub (receiver: StyleMedia) type_(): JsString.
-
-@compiler.intrinsic
-pub (receiver: StyleMedia) match_medium(mediaquery: JsString): Bool.
+        @compiler.intrinsic
+        pub match_medium(mediaquery: JsString): Bool.
+    }
+}.

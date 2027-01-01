@@ -1,14 +1,65 @@
-import frontend.linking.Modules.{Source}.
-import frontend.packages.Paths.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.packages.{Checkout, GitPin, Paths}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
+import std.io.Directory.
 
 module frontend.packages.SourceRoot.
 
 pub struct SourceRoot {
     path: String,
     namespace: Option[String],
+    listing: Option[Result[List[String], Failure]] = None,
+    checkout: Option[Checkout] = None,
+    sql_verifier: Option[GitPin] = None,
+    // Local authorization is never serialized in a root plan.
+    sql_checkout: Option[Checkout] = None,
+
+    impl {
+        /**
+         * A captured directory is authoritative, including an empty listing or
+         * a failed lookup. Report it only when the scan reaches that root.
+         * Only explicitly named scripts bypass recursive source discovery.
+         */
+        pub files(): Result[List[String], Failure] ->
+            case listing {
+                Some(result) -> result;
+                None where path.ends_with(".terls") and namespace == None -> Ok([path]);
+                None -> case Directory.files_recursive(path) {
+                    Ok(paths) -> Ok(paths);
+                    Err(_) -> Err(Failure(path, DiagnosticCode.PACKAGE_ROOT))
+                }
+            }.
+
+        pub accepts(source: Source): Bool ->
+            case namespace {
+                None -> true;
+                Some(prefix) ->
+                    let names = segments(source, source.doc.children(source.declaration), []);
+                    let name = String.join(names, ".");
+                    (name == prefix or name.starts_with(prefix + ".")) and
+                        source.path == Paths.join(path, String.join(names, "/") + ".terl")
+            }.
+
+        /**
+         * Validate committed input at admission, including cached and staged reads.
+         * A verifier is only needed at a SQL query. Never send a pinned query to
+         * an unrelated command-line analyzer.
+         */
+        pub validate(source: Source): Result[Source, Failure] ->
+            let verified = case checkout { Some(cache) -> cache.matches(source.path, source.doc.text); None -> true };
+            when { true <- verified } else { _ -> Err(Failure(source.path, DiagnosticCode.PACKAGE_CHECKOUT)) };
+            when { true <- accepts(source) } else {
+                _ -> Err(source.failure(source.declaration, DiagnosticCode.PACKAGE_NAMESPACE))
+            };
+            if {
+                sql_verifier == source.sql_verifier and sql_checkout == source.sql_checkout -> Ok(source);
+                _ -> Ok(source {sql_verifier: sql_verifier, sql_checkout: sql_checkout})
+            }.
+    }
 }.
 
 segments(source: Source, ids: List[Int], names: List[String]): List[String] ->
@@ -18,14 +69,4 @@ segments(source: Source, ids: List[Int], names: List[String]): List[String] ->
             let token = source.doc.tree.nodes[id].anchor;
             let _part = names.push(source.doc.text.utf8_slice(token.start, token.stop - token.start));
             segments(source, more, names)
-    }.
-
-pub (root: SourceRoot) accepts(source: Source): Bool ->
-    case root.namespace {
-        None -> true;
-        Some(prefix) ->
-            let names = segments(source, source.doc.children(source.declaration), []);
-            let name = String.join(names, ".");
-            (name == prefix or name.starts_with(prefix + ".")) and
-                source.path == Paths.join(root.path, String.join(names, "/") + ".terl")
     }.

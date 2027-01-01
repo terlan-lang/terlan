@@ -12,7 +12,9 @@
  */
 module std.js.Dom.BlobPropertyBag.
 
-pub opaque type BlobPropertyBag.
-
-@compiler.intrinsic
-pub (receiver: BlobPropertyBag) type_(): std.core.Option[std.js.String.JsString].
+pub opaque type BlobPropertyBag {
+    impl {
+        @compiler.intrinsic
+        pub type_(): std.core.Option[std.js.String.JsString].
+    }
+}.

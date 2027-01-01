@@ -1,0 +1,146 @@
+==================
+struct bounds in typed and inherited field defaults
+==================
+
+module app.Fields.
+
+struct Description[T: Printable] {
+  value: T,
+  text: String = value.print(),
+}.
+
+struct RowValues[State: FieldBinding[F], F[_, _, _]] {
+  #state: State,
+  label: F[State, String, RequiredValue] = input_label.on(#state),
+}.
+
+pub struct Edit includes RowValues[Changes, EditField] { #state = row.edit() }.
+pub struct Match includes RowValues[Selectors, MatchField].
+
+struct PivotFields[K] {
+  #target: K,
+  key: K = #target,
+  selected: List[K] = [#target],
+}.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (struct_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier)
+      (trait_bounds
+        (type_expression
+          (type_identifier))))
+    (field_declaration
+      (identifier)
+      (type_expression
+        (type_identifier)))
+    (field_declaration
+      (identifier)
+      (type_expression
+        (type_identifier))
+      (expression
+        (method_call_expression
+          (expression
+            (identifier))
+          (field_identifier)
+          (arguments)))))
+  (struct_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier)
+      (trait_bounds
+        (type_expression
+          (generic_type
+            (type_identifier)
+            (type_expression
+              (type_identifier)))))
+      (type_identifier)
+      (higher_kind_arity))
+    (field_declaration
+      (private_field_identifier
+        (identifier))
+      (type_expression
+        (type_identifier)))
+    (field_declaration
+      (identifier)
+      (type_expression
+        (generic_type
+          (type_identifier)
+          (type_expression
+            (type_identifier))
+          (type_expression
+            (type_identifier))
+          (type_expression
+            (type_identifier))))
+      (expression
+        (method_call_expression
+          (expression
+            (identifier))
+          (field_identifier)
+          (arguments
+            (argument
+              (expression
+                (private_field_identifier
+                  (identifier)))))))))
+  (struct_declaration
+    (pub_keyword)
+    (type_identifier)
+    (struct_includes
+      (generic_type
+        (type_identifier)
+        (type_expression
+          (type_identifier))
+        (type_expression
+          (type_identifier))))
+    (field_declaration
+      (private_field_identifier
+        (identifier))
+      (expression
+        (method_call_expression
+          (expression
+            (identifier))
+          (field_identifier)
+          (arguments)))))
+  (struct_declaration
+    (pub_keyword)
+    (type_identifier)
+    (struct_includes
+      (generic_type
+        (type_identifier)
+        (type_expression
+          (type_identifier))
+        (type_expression
+          (type_identifier)))))
+  (struct_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (field_declaration
+      (private_field_identifier
+        (identifier))
+      (type_expression
+        (type_identifier)))
+    (field_declaration
+      (identifier)
+      (type_expression
+        (type_identifier))
+      (expression
+        (private_field_identifier
+          (identifier))))
+    (field_declaration
+      (identifier)
+      (type_expression
+        (generic_type
+          (type_identifier)
+          (type_expression
+            (type_identifier))))
+      (expression
+        (list_expression
+          (expression
+            (private_field_identifier
+              (identifier))))))))

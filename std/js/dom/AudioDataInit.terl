@@ -14,22 +14,24 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AudioDataInit.
 
-pub opaque type AudioDataInit.
+pub opaque type AudioDataInit {
+    impl {
+        @compiler.intrinsic
+        pub data(): std.js.Dom.BufferSource.
 
-@compiler.intrinsic
-pub (receiver: AudioDataInit) data(): std.js.Dom.BufferSource.
+        @compiler.intrinsic
+        pub number_of_channels(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioDataInit) number_of_channels(): JsNumber.
+        @compiler.intrinsic
+        pub number_of_frames(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioDataInit) number_of_frames(): JsNumber.
+        @compiler.intrinsic
+        pub sample_rate(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioDataInit) sample_rate(): JsNumber.
+        @compiler.intrinsic
+        pub timestamp(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioDataInit) timestamp(): JsNumber.
-
-@compiler.intrinsic
-pub (receiver: AudioDataInit) transfer(): std.core.Option[std.js.Array[std.js.ArrayBuffer]].
+        @compiler.intrinsic
+        pub transfer(): std.core.Option[std.js.Array[std.js.ArrayBuffer]].
+    }
+}.

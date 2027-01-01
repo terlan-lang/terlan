@@ -21,28 +21,30 @@ module std.js.Dom.HTMLAllCollection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection)
  */
-pub opaque type HTMLAllCollection.
+pub opaque type HTMLAllCollection {
+    impl {
+        /**
+         * The **`HTMLAllCollection.length`** property returns the number of items in this HTMLAllCollection.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The **`HTMLAllCollection.length`** property returns the number of items in this HTMLAllCollection.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/length)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAllCollection) length(): std.js.Number.JsNumber.
+        /**
+         * The **`item()`** method of the HTMLAllCollection interface returns the element located at the specified offset into the collection, or the element with the specified value for its `id` or `name` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/item)
+         */
+        @compiler.intrinsic
+        pub item(name_or_index: Option[JsString]): Option[Element | HTMLCollection].
 
-/**
- * The **`item()`** method of the HTMLAllCollection interface returns the element located at the specified offset into the collection, or the element with the specified value for its `id` or `name` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/item)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAllCollection) item(name_or_index: Option[JsString]): Option[Element | HTMLCollection].
-
-/**
- * The **`namedItem()`** method of the HTMLAllCollection interface returns the first Element in the collection whose `id` or `name` attribute matches the specified name, or `null` if no element matches.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/namedItem)
- */
-@compiler.intrinsic
-pub (receiver: HTMLAllCollection) named_item(name: JsString): Option[Element | HTMLCollection].
+        /**
+         * The **`namedItem()`** method of the HTMLAllCollection interface returns the first Element in the collection whose `id` or `name` attribute matches the specified name, or `null` if no element matches.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAllCollection/namedItem)
+         */
+        @compiler.intrinsic
+        pub named_item(name: JsString): Option[Element | HTMLCollection].
+    }
+}.

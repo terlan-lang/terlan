@@ -12,7 +12,9 @@
  */
 module std.js.Dom.GetAnimationsOptions.
 
-pub opaque type GetAnimationsOptions.
-
-@compiler.intrinsic
-pub (receiver: GetAnimationsOptions) subtree(): std.core.Option[Bool].
+pub opaque type GetAnimationsOptions {
+    impl {
+        @compiler.intrinsic
+        pub subtree(): std.core.Option[Bool].
+    }
+}.

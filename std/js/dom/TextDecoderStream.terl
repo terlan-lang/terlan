@@ -17,10 +17,12 @@ module std.js.Dom.TextDecoderStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextDecoderStream)
  */
-pub opaque type TextDecoderStream.
+pub opaque type TextDecoderStream {
+    impl {
+        @compiler.intrinsic
+        pub readable(): std.js.Dom.ReadableStream[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: TextDecoderStream) readable(): std.js.Dom.ReadableStream[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: TextDecoderStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].
+        @compiler.intrinsic
+        pub writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].
+    }
+}.

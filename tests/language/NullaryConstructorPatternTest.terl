@@ -5,16 +5,18 @@ const ResumeWorkTag = "resume_work".
 const EnabledTag = "enabled".
 const DisabledTag = "disabled".
 
-pub type Action = PauseWorkTag | {ResumeWorkTag, Int}.
+pub type Action = PauseWorkTag | {ResumeWorkTag, Int} {
+    impl {
+        pub constructor PauseWork {
+            (): Action ->
+                PauseWorkTag
+        }.
 
-pub constructor PauseWork {
-    (): Action ->
-        PauseWorkTag
-}.
-
-pub constructor ResumeWork {
-    (value: Int): Action ->
-        {ResumeWorkTag, value}
+        pub constructor ResumeWork {
+            (value: Int): Action ->
+                {ResumeWorkTag, value}
+        }.
+    }
 }.
 
 pub classify(action: Action): Int ->
@@ -23,16 +25,18 @@ pub classify(action: Action): Int ->
         ResumeWork(value) -> value
     }.
 
-pub type Signal = EnabledTag | DisabledTag.
+pub type Signal = EnabledTag | DisabledTag {
+    impl {
+        pub constructor Enabled {
+            (): Signal ->
+                EnabledTag
+        }.
 
-pub constructor Enabled {
-    (): Signal ->
-        EnabledTag
-}.
-
-pub constructor Disabled {
-    (): Signal ->
-        DisabledTag
+        pub constructor Disabled {
+            (): Signal ->
+                DisabledTag
+        }.
+    }
 }.
 
 pub enabled(signal: Signal): Bool ->

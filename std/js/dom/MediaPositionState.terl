@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.MediaPositionState.
 
-pub opaque type MediaPositionState.
+pub opaque type MediaPositionState {
+    impl {
+        @compiler.intrinsic
+        pub duration(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaPositionState) duration(): Option[JsNumber].
+        @compiler.intrinsic
+        pub playback_rate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: MediaPositionState) playback_rate(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: MediaPositionState) position(): Option[JsNumber].
+        @compiler.intrinsic
+        pub position(): Option[JsNumber].
+    }
+}.

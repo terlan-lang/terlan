@@ -21,39 +21,41 @@ module std.js.Dom.StorageManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager)
  */
-pub opaque type StorageManager.
+pub opaque type StorageManager {
+    impl {
+        /**
+         * The **`estimate()`** method of the StorageManager interface asks the Storage Manager for how much storage the current origin takes up (`usage`), and how much space is available (`quota`).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/estimate)
+         */
+        @compiler.intrinsic
+        pub estimate(): Promise[StorageEstimate].
 
-/**
- * The **`estimate()`** method of the StorageManager interface asks the Storage Manager for how much storage the current origin takes up (`usage`), and how much space is available (`quota`).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/estimate)
- */
-@compiler.intrinsic
-pub (receiver: StorageManager) estimate(): Promise[StorageEstimate].
+        /**
+         * The **`getDirectory()`** method of the StorageManager interface is used to obtain a reference to a FileSystemDirectoryHandle object allowing access to a directory and its contents, stored in the origin private file system (OPFS).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/getDirectory)
+         */
+        @compiler.intrinsic
+        pub get_directory(): Promise[FileSystemDirectoryHandle].
 
-/**
- * The **`getDirectory()`** method of the StorageManager interface is used to obtain a reference to a FileSystemDirectoryHandle object allowing access to a directory and its contents, stored in the origin private file system (OPFS).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/getDirectory)
- */
-@compiler.intrinsic
-pub (receiver: StorageManager) get_directory(): Promise[FileSystemDirectoryHandle].
+        /**
+         * The **`persist()`** method of the StorageManager interface requests permission to use persistent storage, and returns a Promise that resolves to `true` if permission is granted and bucket mode is persistent, and `false` otherwise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persist)
+         */
+        @compiler.intrinsic
+        pub persist(): Promise[Bool].
 
-/**
- * The **`persist()`** method of the StorageManager interface requests permission to use persistent storage, and returns a Promise that resolves to `true` if permission is granted and bucket mode is persistent, and `false` otherwise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persist)
- */
-@compiler.intrinsic
-pub (receiver: StorageManager) persist(): Promise[Bool].
-
-/**
- * The **`persisted()`** method of the StorageManager interface returns a Promise that resolves to `true` if your site's storage bucket is persistent.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persisted)
- */
-@compiler.intrinsic
-pub (receiver: StorageManager) persisted(): Promise[Bool].
+        /**
+         * The **`persisted()`** method of the StorageManager interface returns a Promise that resolves to `true` if your site's storage bucket is persistent.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persisted)
+         */
+        @compiler.intrinsic
+        pub persisted(): Promise[Bool].
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

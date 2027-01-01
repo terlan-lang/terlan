@@ -1,0 +1,141 @@
+import release_reports.ReportContract.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.data.Json.
+
+/**
+ * One target inventory and one executable-report contract for planning,
+ * platform aggregation and admission of staged or cached AOT measurements.
+ */
+module release_reports.Target.
+
+pub struct Target {
+    id: String,
+    os: String,
+    arch: String,
+    triple: String,
+    object_format: String,
+    operating_system: String,
+    calling_convention: String,
+    runner: String,
+}.
+
+pub target_schema(): String -> "terlan.tvm-aot-platform-target".
+
+pub targets(): List[Target] ->
+    [
+        Target(
+            id = "linux-x86_64",
+            os = "linux",
+            arch = "x86_64",
+            triple = "x86_64-unknown-linux-gnu",
+            object_format = "elf",
+            operating_system = "linux",
+            calling_convention = "system_v",
+            runner = "ubuntu-22.04",
+        ),
+        Target(
+            id = "linux-aarch64",
+            os = "linux",
+            arch = "aarch64",
+            triple = "aarch64-unknown-linux-gnu",
+            object_format = "elf",
+            operating_system = "linux",
+            calling_convention = "system_v",
+            runner = "ubuntu-24.04-arm",
+        ),
+        Target(
+            id = "macos-x86_64",
+            os = "macos",
+            arch = "x86_64",
+            triple = "x86_64-apple-darwin",
+            object_format = "mach-o",
+            operating_system = "darwin",
+            calling_convention = "system_v",
+            runner = "macos-15-intel",
+        ),
+        Target(
+            id = "macos-aarch64",
+            os = "macos",
+            arch = "aarch64",
+            triple = "aarch64-apple-darwin",
+            object_format = "mach-o",
+            operating_system = "darwin",
+            calling_convention = "apple_aarch64",
+            runner = "macos-15",
+        ),
+        Target(
+            id = "windows-x86_64",
+            os = "windows",
+            arch = "x86_64",
+            triple = "x86_64-pc-windows-msvc",
+            object_format = "pe",
+            operating_system = "windows",
+            calling_convention = "windows_fastcall",
+            runner = "windows-2025",
+        ),
+        Target(
+            id = "windows-aarch64",
+            os = "windows",
+            arch = "aarch64",
+            triple = "aarch64-pc-windows-msvc",
+            object_format = "pe",
+            operating_system = "windows",
+            calling_convention = "windows_fastcall",
+            runner = "windows-11-arm",
+        ),
+    ].
+
+pub required_checks(): List[String] ->
+    [
+        "compiler-generated-image",
+        "archive-package-admission",
+        "installed-package-admission",
+        "release-binary-smoke",
+        "public-installer-smoke",
+        "native-debug-stack-metadata",
+        "deterministic-support-bundle",
+        "crash-metadata",
+        "hot-reload-replacement",
+        "generation-quarantine",
+        "incompatible-image-rejection",
+    ].
+
+pub string_array(values: List[String]): Json ->
+    string_array_at(values, Json.array()).
+
+string_array_at(values: List[String], result: Json): Json ->
+    case values {
+        [] -> result;
+        [value | rest] ->
+            let _pushed = result.push(Json.string(value));
+            string_array_at(rest, result)
+    }.
+
+pub ids(): Json ->
+    string_array([item.id | item <- targets()]).
+
+pub (target: Target) accepts(report: Json): Bool ->
+    when {
+        Ok(fields) <- report.string_fields([
+            "schema", "decision", "target_id", "os", "arch", "target_triple",
+            "object_format", "operating_system", "calling_convention",
+        ]);
+        true <- fields == [
+            Some(target_schema()), Some("pass"), Some(target.id), Some(target.os), Some(target.arch),
+            Some(target.triple), Some(target.object_format), Some(target.operating_system), Some(target.calling_convention),
+        ];
+        Some(descriptor) <- ReportContract.text(report, "descriptor_digest");
+        Some(image) <- ReportContract.text(report, "image_sha256");
+        true <- ReportContract.is_sha256(descriptor) and ReportContract.is_sha256(image);
+        Ok(continuations) <- report.get("continuation_ids");
+        Ok(count) <- continuations.length();
+        Ok(debug) <- report.get("native_debug_record_count");
+        Ok(records) <- debug.as_int();
+        true <- count > 0 and records >= 2;
+        Ok(checks) <- report.get("executed_checks");
+        Ok(actual) <- checks.stringify();
+        Ok(expected) <- string_array(required_checks()).stringify()
+    } else { _ -> false };
+    actual == expected.

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.RTCRtpSendParameters.
 
-pub opaque type RTCRtpSendParameters.
+pub opaque type RTCRtpSendParameters {
+    impl {
+        @compiler.intrinsic
+        pub encodings(): std.js.Array[std.js.Dom.RTCRtpEncodingParameters].
 
-@compiler.intrinsic
-pub (receiver: RTCRtpSendParameters) encodings(): std.js.Array[std.js.Dom.RTCRtpEncodingParameters].
-
-@compiler.intrinsic
-pub (receiver: RTCRtpSendParameters) transaction_id(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub transaction_id(): std.js.String.JsString.
+    }
+}.

@@ -1,9 +1,14 @@
+import frontend.fixtures.Library.{processes}.
 import frontend.linking.SourceSession.
 import frontend.lowering.Mode.{Mode}.
 import frontend.lowering.{CompilerSession, InstructionReuse}.
 import frontend.syntax.Syntax.{defaults}.
+import frontend.typing.MailboxPlan.{begin, library_edges}.
+import frontend.typing.ValueTypes.{Context}.
+import std.collections.Iterator.{Step}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
 import std.vm.Storage.
 import vm.image.ImageEncoder.
 import vm.runtime.RuntimeValue.{FloatValue, IntValue}.
@@ -28,8 +33,8 @@ pub replay_preserves_fresh_instruction_order_and_nested_match_rules(): Bool ->
         false <- Storage.same_allocation(first.code, second.code);
         shared <- InstructionReuse.compact(second.code, first.code);
         true <- Storage.same_allocation(first.code, shared);
-        Some({value: {id, slot}, next: more}) <- second.code.iterator().next();
-        Some({value: {key, _}, next: _}) <- more.next();
+        Some(Step({id, slot}, more)) <- second.code.iterator().next();
+        Some(Step({key, _}, _)) <- more.next();
         Some(old) <- first.code.get(key);
         Some(independent) <- second.code.get(key);
         false <- Storage.same_allocation(old, independent);
@@ -83,23 +88,62 @@ pub equal_numeric_values_cannot_replace_the_sign_bit_in_an_edited_body(): Bool -
     old != after and after == reference.
 
 @test
+pub changed_mailbox_plans_share_only_rechecked_instructions(): Bool ->
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let session = CompilerSession(library.session, Mode.TEST);
+        let path = "app/Main.terl";
+        let head = "import std.vm.Process. module app.Main. @test pub stable():Bool -> 3 == 3. "
+            + "read[T](value:T):T -> ";
+        let tail = " relay[A](x:A):A -> read(x). @test pub changed():Bool -> relay(9)==9.";
+        let plain = head + "value." + tail;
+        let typed = head + "let p=Process.current[T](); value." + tail;
+        when {
+            Ok({first, before, initial}) <- session.compile(path, plain);
+            Some(original) <- ImageEncoder.encode(initial, true);
+            Ok({second, after, updated}) <- first.compile(path, typed);
+            true <- before.mailboxes != after.mailboxes and second.reused == 0;
+            Ok({_, _, cold}) <- session.compile(path, typed);
+            Some(current) <- ImageEncoder.encode(updated, true);
+            true <- original != current and Some(current) == ImageEncoder.encode(cold, true);
+            [stable, _] <- initial.entries;
+            Some(old) <- initial.functions.get(stable.address);
+            Some(rebuilt) <- updated.functions.get(stable.address);
+            Some(independent) <- cold.functions.get(stable.address);
+            false <- Storage.same_allocation(old.code, independent.code)
+        } else { _ -> false };
+        Storage.same_allocation(old.code, rebuilt.code) and Some(original) == ImageEncoder.encode(initial, true)).
+
+@test
 pub changing_mailbox_requirements_updates_unchanged_callers(): Bool ->
-    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
-    let path = "app/Main.terl";
-    let head = "import std.vm.Process. module app.Main. read[T](value: T): T -> ";
-    let tail = " relay[A](x: A): A -> read(x). pub main(): Int -> relay(9).";
-    let plain = head + "value." + tail;
-    let typed = head + "let p = Process.current[T](); value." + tail;
-    when {
-        Ok({first, _, initial}) <- session.compile(path, plain);
-        Ok({second, _, updated}) <- first.compile(path, typed);
-        Ok({_, _, reference}) <- session.compile(path, typed);
-        Ok({_, _, restored}) <- second.compile(path, plain);
-        Some(original) <- ImageEncoder.encode(initial, false);
-        Some(warm) <- ImageEncoder.encode(updated, false);
-        Some(cold) <- ImageEncoder.encode(reference, false);
-        Some(again) <- ImageEncoder.encode(restored, false);
-        [entry] <- updated.entries;
-        Ok(done) <- updated.execute(entry.address, 500, 60, 4096)
-    } else { _ -> false };
-    original != warm and warm == cold and again == original and done.value == IntValue(9).
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let session = CompilerSession(library.session, Mode.RUN);
+        let path = "app/Main.terl";
+        let head = "import std.vm.Process. module app.Main. read[T](value: T): T -> ";
+        let tail = " relay[A](x: A): A -> read(x). pub main(): Int -> relay(9).";
+        let plain = head + "value." + tail;
+        let typed = head + "let p = Process.current[T](); value." + tail;
+        when {
+            Ok({first, _, initial}) <- session.compile(path, plain);
+            Ok({second, checked, updated}) <- first.compile(path, typed);
+            // Exercise the cached-edge path even when compilation starts
+            // cold. The cache excludes the application call table.
+            1 <- checked.platform_start;
+            [_ | dependencies] <- checked.calls;
+            context <- Context(checked.sources, 0, checked.scopes, checked.layouts);
+            Some(edges) <- library_edges(context, checked.calls, checked.platform_start, dependencies);
+            planning <- begin(context, checked.calls, checked.platform_start, Some(edges));
+            false <- planning.complete();
+            {_, _, resumed} <- planning.advance().finish();
+            true <- resumed == checked.mailboxes;
+            Ok({_, _, reference}) <- session.compile(path, typed);
+            Ok({_, _, restored}) <- second.compile(path, plain);
+            Some(original) <- ImageEncoder.encode(initial, false);
+            Some(warm) <- ImageEncoder.encode(updated, false);
+            Some(cold) <- ImageEncoder.encode(reference, false);
+            Some(again) <- ImageEncoder.encode(restored, false);
+            [entry] <- updated.entries;
+            Ok(done) <- updated.execute(entry.address, 500, 60, 4096)
+        } else { _ -> false };
+        original != warm and warm == cold and again == original and done.value == IntValue(9)).

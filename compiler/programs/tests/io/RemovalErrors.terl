@@ -1,7 +1,6 @@
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.io.File.
-import std.io.File.{InvalidPath}.
 import std.vm.Bytes.
 
 /**
@@ -20,7 +19,7 @@ reject(count: Int): Bool ->
             } else {
                 _ -> false
             };
-            file.code == InvalidPath and link.code == InvalidPath and reject(count - 1)
+            file.code == File.InvalidPath and link.code == File.InvalidPath and reject(count - 1)
     }.
 
 pub main(): Bool ->
@@ -32,5 +31,5 @@ pub main(): Bool ->
     } else {
         _ -> false
     };
-    bad.code == InvalidPath and dot.code == InvalidPath and parent.code == InvalidPath
+    bad.code == File.InvalidPath and dot.code == File.InvalidPath and parent.code == File.InvalidPath
         and reject(64) and File.exists("retained/inside") and File.exists("retained/keep").

@@ -16,8 +16,7 @@ module std.random.RandomPropertyTest.
  *
  * Input: generated deterministic seeds and lower bounds.
  * Output: `true` when every draw stays inside `[min, max)`.
- * Transformation: uses generated values to drive the maintained native random
- * adapter without relying on hidden global RNG state.
+ * Each generated seed starts an independent sequence.
  */
 @test
 pub generated_bounds_keep_bounded_int_inside_range(): Bool ->

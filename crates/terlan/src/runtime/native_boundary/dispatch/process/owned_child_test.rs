@@ -1,6 +1,7 @@
 //! Behavioral coverage of request-owned processes and inherited pipes.
 
 use super::*;
+use std::io::{BufRead, BufReader};
 
 fn request(script: &str) -> ProcessRequest {
     ProcessRequest {
@@ -85,19 +86,6 @@ fn output_limit_terminates_the_group() {
     assert!(started.elapsed() < Duration::from_secs(2));
 }
 
-#[test]
-fn framed_exited_leader_cannot_leave_descendant_pipes() {
-    let request = framed::FramedProcessRequest {
-        command: request("sleep 4 & printf 'Content-Length: 2\\r\\n\\r\\nok'"),
-        exchanges: vec![],
-        length_header: "Content-Length".to_string(),
-    };
-    let started = Instant::now();
-    let result = framed_execution::execute_length_framed(request, None).unwrap();
-    assert_eq!(code(&result), "ok");
-    assert!(started.elapsed() < Duration::from_secs(2));
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn cleanup_terminates_a_live_descendant_not_just_its_pipes() {
@@ -156,23 +144,6 @@ fn cancellation_closes_descendant_pipes() {
     let result = execute(command, Some(&cancellation)).unwrap();
     canceller.join().unwrap();
     assert_eq!(code(&result), "cancelled");
-    assert!(started.elapsed() < Duration::from_secs(2));
-}
-
-#[test]
-fn framed_input_that_is_never_read_still_times_out() {
-    let command = request("sleep 4 & wait");
-    let request = framed::FramedProcessRequest {
-        command,
-        exchanges: vec![framed::FramedExchangeRequest {
-            input: vec![b'x'; MAX_STDIN_BYTES],
-            expected_frames: 1,
-        }],
-        length_header: "Content-Length".to_string(),
-    };
-    let started = Instant::now();
-    let result = framed_execution::execute_length_framed(request, None).unwrap();
-    assert_eq!(code(&result), "timed_out");
     assert!(started.elapsed() < Duration::from_secs(2));
 }
 
@@ -268,47 +239,6 @@ pub(super) mod detached {
             let result = execute(start(dir.path(), script), None).unwrap();
             assert_eq!(code(&result), expected);
             reaped(worker(dir.path()));
-        }
-    }
-
-    #[test]
-    fn stream_close_and_actor_exit_wait_for_detached_workers() {
-        use crate::terlan_native_boundary::resource::{ResourceStore, ResourceValue};
-        for actor_exit in [true, false] {
-            let dir = tempfile::tempdir().unwrap();
-            let stream =
-                stream::start(start(dir.path(), "while :; do echo data; done"), 1).unwrap();
-            let mut store = ResourceStore::new();
-            let handle = store
-                .insert_for_owner(7, ResourceValue::ProcessStream(stream))
-                .unwrap();
-            let pid = worker(dir.path());
-            assert_eq!(store.dispose_owner(8), 0);
-            if actor_exit {
-                assert_eq!(store.dispose_owner(7), 1);
-            } else {
-                let close = NativeBoundaryValue::Record {
-                    name: "StreamAction".into(),
-                    fields: vec![
-                        ("id".into(), NativeBoundaryValue::Int(handle.id as i64)),
-                        (
-                            "generation".into(),
-                            NativeBoundaryValue::Int(handle.generation as i64),
-                        ),
-                        ("close".into(), NativeBoundaryValue::Bool(true)),
-                    ],
-                };
-                let result = stream::dispatch(
-                    &mut store,
-                    7,
-                    "std.system.process.read_stream",
-                    &[close],
-                    None,
-                )
-                .unwrap();
-                assert_eq!(code(&result), "ok");
-            }
-            reaped(pid);
         }
     }
 }

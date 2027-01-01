@@ -2,17 +2,17 @@ import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.ExecutionLimits.{slot_bytes}.
+import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
 import vm.executable.Op.{Op}.
-import vm.executable.Operator.{Operator}.
-import vm.executable.Primitive.{Primitive}.
 import vm.executable.Program.{Program, entry_budget}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.{AtomName, Binding, EntryPoint, Function, Instruction, ResultTags, Variants}.
+import vm.executable.{AtomName, Binding, EntryPoint, FileResult, Function, Instruction, InstructionMetadata, Operator, Primitive, ResultTags, Variants}.
 import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.numeric.Binary64.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, ListValue}.
+import vm.runtime.ManagedList.{from_items}.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, ListValue, RuntimeValue}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{Frame, Launch, ListRoot, RunSummary, State}.
+import vm.runtime.{Frame, Launch, RunSummary, State}.
 
 /**
  * Run with only the VM package and standard library.
@@ -147,12 +147,27 @@ pub saved_float_constants_preserve_the_entire_word(): Bool ->
         and float_image(1.7976931348623157e308).
 
 @test
+pub only_the_declared_method_adapter_can_supply_a_receiver(): Bool ->
+    let key = {0, 9};
+    let read = Instruction(Op.LOCAL, None, Provider.BOOL, None, [], [], [2], [], Operator.NONE, None, None, 2, 4);
+    let invoke = read {op: Op.CALL, inputs: [3, 5], target: Some({1, 7})};
+    let capture = read {op: Op.CLOSURE, inputs: [4, 5], layout: [2], target: Some(key)};
+    let code = Map[Int, Instruction]({3, read}, {4, invoke}, {9, capture});
+    let body = Function(Some({0, 8}), Set[Int](), None, [5], code, 4);
+    let extract = read {op: Op.BOUND_RECEIVER, target: Some(key)};
+    let _change = code.put(3, read {inputs: [5]});
+    extract.valid_form() and not (extract {target: None}).valid_form()
+        and not (extract {inputs: []}).valid_form() and not (extract {layout: [0]}).valid_form()
+        and body.receiver_slot(key) == Some(2) and body.receiver_slot({0, 10}) == None
+        and (body {code}).receiver_slot(key) == None.
+
+@test
 pub invalid_operators_cannot_be_published(): Bool ->
     ImageEncoder.encode(image(Operator.ADD), false) == None
         and ImageEncoder.encode(image(Operator.NONE), false) == None
-        and not Operator.NOT.accepts(Op.BINARY)
-        and not Operator.SUB.accepts(Op.CALL)
-        and Operator.SUB.accepts(Op.UNARY) and Operator.SUB.accepts(Op.BINARY).
+        and not Operator.accepts(Operator.NOT, Op.BINARY)
+        and not Operator.accepts(Operator.SUB, Op.CALL)
+        and Operator.accepts(Operator.SUB, Op.UNARY) and Operator.accepts(Operator.SUB, Op.BINARY).
 
 yield_image(provider: Provider, unit: Option[AtomName], inputs: List[Int]): Program ->
     let yield_op = Binding(Primitive.YIELD_NOW, None, None, None, None);
@@ -195,6 +210,53 @@ linked_json(operation: Primitive, inputs: List[Int], tags: Option[ResultTags]): 
     let call = intrinsic_instruction(operation, inputs, tags);
     call {target: Some({1, 4})}.
 
+with_binding(item: Instruction, binding: Binding): Instruction ->
+    item {metadata: Some(InstructionMetadata {intrinsic: Some(binding)})}.
+
+with_unit(item: Instruction, unit: Option[AtomName]): Instruction ->
+    item {provider: Provider.UNIT, metadata: Some(InstructionMetadata {intrinsic: item.intrinsic(), unit})}.
+
+@test
+pub plain_operands_need_no_metadata_and_primitives_require_a_binding(): Bool ->
+    let local = Instruction(Op.LOCAL, None, Provider.INTEGER, None, [], [], [1], [],
+        Operator.NONE, None, None, 2, 12);
+    let read = intrinsic_instruction(Primitive.ARG_COUNT, [], None);
+    local.metadata == None and local.inputs_only() and local.valid_form()
+        and read.metadata != None and not read.inputs_only()
+        and not (read {metadata: None}).valid_form()
+        and not (read {metadata: Some(InstructionMetadata())}).valid_form()
+        and not (local {metadata: read.metadata}).valid_form().
+
+file_instruction(op: Primitive, inputs: List[Int], payload: FilePayload): Instruction ->
+    let file = FileResult({1, 2}, {1, 3}, {2, 4}, Map[Atom, AtomName](), payload);
+    let binding = Binding(op, None, None, Some(file), None);
+    let item = intrinsic_instruction(op, inputs, None);
+    with_binding(item, binding).
+
+@test
+pub file_admission_requires_a_matching_result_and_operand_count(): Bool ->
+    let record = FileRecord({2, 5});
+    let unit = FileUnit(AtomName("unit"));
+    let page = file_instruction(Primitive.TEXT_PAGE, [1, 2, 3, 4, 5, 6], record);
+    let scan = file_instruction(Primitive.SCAN_BENEATH, [1, 2, 3, 4], record);
+    let text = file_instruction(Primitive.READ_TEXT, [1], FileScalar);
+    let write = file_instruction(Primitive.SET_TIMESTAMPS, [1, 2, 3], unit);
+    let append = file_instruction(Primitive.APPEND_TEXT_CHECKED, [1, 2, 3, 4], unit);
+    page.valid_form() and scan.valid_form() and text.valid_form() and write.valid_form()
+        and append.valid_form() and not (append {inputs: [1, 2]}).valid_form()
+        and not file_instruction(Primitive.APPEND_TEXT_CHECKED, [1, 2, 3, 4], FileScalar).valid_form()
+        and (text {inputs: [1, 2]}).valid_form()
+        and not (page {inputs: [1, 2]}).valid_form() and not (scan {inputs: [1, 2, 3]}).valid_form()
+        and not (text {inputs: []}).valid_form() and not (write {inputs: [1]}).valid_form()
+        and not (text {target: Some({1, 2})}).valid_form()
+        and not file_instruction(Primitive.SCAN_FILE, [1, 2, 3], FileScalar).valid_form()
+        and not file_instruction(Primitive.FILE_SIZE, [1], record).valid_form()
+        and not file_instruction(Primitive.FILE_SIZE, [1], unit).valid_form()
+        and not file_instruction(Primitive.RESERVED_78, [1], record).valid_form()
+        and not intrinsic_instruction(Primitive.RESERVED_78, [1], None).valid_form()
+        and not file_instruction(Primitive.BYTES_DIGEST, [1], FileScalar).valid_form()
+        and not intrinsic_instruction(Primitive.READ_TEXT, [1], None).valid_form().
+
 @test
 pub json_admission_checks_operand_counts_and_nominal_result_tags(): Bool ->
     let tags = Some(ResultTags({1, 2}, {1, 3}));
@@ -219,6 +281,13 @@ pub json_native_operand_requires_the_complete_linked_layout(): Bool ->
         and not (valid {inputs: []}).valid_form() and not (valid {inputs: [1,2]}).valid_form()
         and cell.valid_form() and not (cell {layout}).valid_form()
         and not (cell {target: Some({1, 4})}).valid_form().
+
+@test
+pub term_encoding_requires_a_hidden_layout_and_returns_nominal_bytes(): Bool ->
+    let call = intrinsic_instruction(Primitive.ENCODE_TERM, [1, 2, 3], None);
+    call.valid_form() and not (call {inputs: [1, 2]}).valid_form()
+        and not (call {provider: Provider.BINARY}).valid_form()
+        and not (call {target: Some({1, 2})}).valid_form().
 
 @test
 pub digest_accepts_one_expression_or_local_and_returns_text(): Bool ->
@@ -276,7 +345,7 @@ pub rejected_byte_packs_preserve_unspent_fuel_and_heap(): Bool ->
     let program = Program(Map[{Int, Int}, Function]({{0, 1}, body}), [], 1);
     let frame = Frame(Launch([]), program.functions, {0, 1}, body);
     let octet = IntValue(255);
-    let input = ListValue(ListRoot().prepended([octet, octet, octet, octet, octet, octet,
+    let input = ListValue(from_items[RuntimeValue]([octet, octet, octet, octet, octet, octet,
         octet, octet, octet, octet, octet, octet]));
     let budget = entry_budget();
     let used = 12 * slot_bytes();
@@ -317,14 +386,59 @@ pub fuel_read_is_charged_and_cannot_access_the_parent_budget(): Bool ->
         and not (read {inputs: [1]}).valid_form() and not (read {layout: [0]}).valid_form().
 
 @test
+pub child_capture_admission_checks_the_group_and_single_command_signatures(): Bool ->
+    let single = intrinsic_instruction(Primitive.CHILD_CAPTURE, [1, 2, 3, 4, 5, 6], None);
+    let observed = intrinsic_instruction(Primitive.CHILD_OBSERVE, single.inputs, None);
+    let group = intrinsic_instruction(Primitive.CHILD_BATCH, [1, 2, 3], None);
+    let service = intrinsic_instruction(Primitive.PIPE_SERVICE, [1, 2, 3], None);
+    let pipe = intrinsic_instruction(Primitive.PIPE_OPEN, [1, 2, 3], None);
+    let step = intrinsic_instruction(Primitive.PIPE_STEP, [1, 2, 3], None);
+    let wait = intrinsic_instruction(Primitive.PIPE_WAIT, [1, 2, 3], None);
+    let send = intrinsic_instruction(Primitive.PIPE_SEND, [1, 2, 3], None);
+    let binding = Binding(Primitive.CHILD_BATCH, None, None, None, None);
+    single.valid_form() and group.valid_form() and observed.valid_form()
+        and Primitive.observes_host(Primitive.CHILD_OBSERVE)
+        and not (observed {inputs: group.inputs}).valid_form()
+        and not (observed {provider: Provider.INTEGER}).valid_form()
+        and not service.valid_form() and (service {provider: Provider.INTEGER}).valid_form()
+        and not (service {provider: Provider.INTEGER, inputs: [1, 2]}).valid_form()
+        and not pipe.valid_form() and (pipe {provider: Provider.INTEGER}).valid_form()
+        and step.valid_form() and not (step {provider: Provider.INTEGER}).valid_form()
+        and not (step {inputs: [1, 2]}).valid_form()
+        and wait.valid_form() and not (wait {provider: Provider.INTEGER}).valid_form()
+        and not (wait {inputs: [1, 2]}).valid_form() and Primitive.observes_host(Primitive.PIPE_WAIT)
+        and send.valid_form() and not (send {provider: Provider.INTEGER}).valid_form()
+        and not (send {inputs: [1, 2]}).valid_form()
+        and not (single {inputs: group.inputs}).valid_form()
+        and not (group {inputs: single.inputs}).valid_form()
+        and not (group {provider: Provider.BOOL}).valid_form()
+        and not (group {layout: [1, 1, 2]}).valid_form()
+        and not (group {target: Some({1, 2})}).valid_form()
+        and not with_binding(group, binding {destination: Some(1)}).valid_form().
+
+@test
+pub binary_ports_require_exact_arity_and_result_providers(): Bool ->
+    let open = intrinsic_instruction(Primitive.PORT_OPEN, [1], None);
+    let read = intrinsic_instruction(Primitive.PORT_READ, [1, 2], None);
+    let write = intrinsic_instruction(Primitive.PORT_WRITE, [1, 2, 3], None);
+    not open.valid_form() and (open {provider: Provider.INTEGER}).valid_form()
+        and not (open {provider: Provider.INTEGER, inputs: read.inputs}).valid_form()
+        and read.valid_form() and not (read {provider: Provider.INTEGER}).valid_form()
+        and not (read {inputs: write.inputs}).valid_form()
+        and not write.valid_form() and (write {provider: Provider.INTEGER}).valid_form()
+        and not (write {provider: Provider.INTEGER, inputs: read.inputs}).valid_form()
+        and Primitive.observes_host(Primitive.PORT_OPEN) and Primitive.observes_host(Primitive.PORT_READ)
+        and Primitive.observes_host(Primitive.PORT_WRITE).
+
+@test
 pub worker_admission_requires_a_typed_option_and_one_callback_slot(): Bool ->
     let poll = intrinsic_instruction(Primitive.SUPPORTS_ISOLATION, [], None);
     let flag = poll {provider: Provider.BOOL};
     let tags = Variants({1, 3}, AtomName("none"));
     let call = intrinsic_instruction(Primitive.ISOLATE, [1], None);
-    let linked = call {intrinsic: Some(Binding(Primitive.ISOLATE, Some(tags), None, None, None))};
+    let linked = with_binding(call, Binding(Primitive.ISOLATE, Some(tags), None, None, None));
     flag.valid_form() and not poll.valid_form() and not (flag {inputs: [1]}).valid_form()
-        and linked.valid_form() and not call.valid_form() and not (linked {inputs: []}).valid_form()
+        and linked.valid_form() and (linked {layout: [1]}).valid_form() and not call.valid_form() and not (linked {inputs: []}).valid_form()
         and not (linked {provider: Provider.INTEGER}).valid_form() and not (linked {layout: [0]}).valid_form().
 
 @test
@@ -334,10 +448,10 @@ pub task_instructions_require_one_operand_and_linked_outcome_tags(): Bool ->
     let observe = intrinsic_instruction(Primitive.TASK_OBSERVE, [1], None);
     let tags = ResultTags({1, 2}, {1, 3});
     let duplicate = ResultTags({1, 2}, {1, 2});
-    let linked = observe {intrinsic: Some(Binding(Primitive.TASK_OBSERVE, None, None, None, Some(tags)))};
+    let linked = with_binding(observe, Binding(Primitive.TASK_OBSERVE, None, None, None, Some(tags)));
     deferred.valid_form() and spawn.valid_form() and linked.valid_form()
         and (linked {layout: [1]}).valid_form() and not observe.valid_form()
-        and not (linked {intrinsic: Some(Binding(Primitive.TASK_OBSERVE, None, None, None, Some(duplicate)))}).valid_form()
+        and not with_binding(linked, Binding(Primitive.TASK_OBSERVE, None, None, None, Some(duplicate))).valid_form()
         and not (deferred {inputs: []}).valid_form() and not (spawn {inputs: [1, 2]}).valid_form()
         and not (linked {provider: Provider.BOOL}).valid_form() and not (linked {layout: [2]}).valid_form().
 
@@ -346,8 +460,13 @@ pub mailbox_admission_requires_a_complete_bounded_type_tree(): Bool ->
     let handle = intrinsic_instruction(Primitive.PROCESS_CURRENT, [], None);
     let read = intrinsic_instruction(Primitive.PROCESS_RECEIVE, [], None);
     let post = intrinsic_instruction(Primitive.PROCESS_SEND, [1, 2], None);
+    let limited = intrinsic_instruction(Primitive.PROCESS_TRY_SEND, [1, 2, 3], None);
+    let resize = intrinsic_instruction(Primitive.PROCESS_CAPACITY, [1, 2], None);
+    let issue = intrinsic_instruction(Primitive.REFERENCE_OPEN, [1], None);
+    let reply = intrinsic_instruction(Primitive.ALIAS_SEND, [1, 2, 3], None);
+    let revoke = intrinsic_instruction(Primitive.REFERENCE_REVOKE, [1, 2], None);
     let unit = Some(AtomName("unit"));
-    let key = handle {op: Op.CHANNEL_KEY, intrinsic: None, provider: Provider.TYPE, layout: [0, 2, 0]};
+    let key = handle {op: Op.CHANNEL_KEY, metadata: None, provider: Provider.TYPE, layout: [0, 2, 0]};
     key.valid_form()
         and not (key {layout: [1, 3, 1]}).valid_form()
         and not (key {layout: [0, 2, 0, 0, 2, 0]}).valid_form()
@@ -355,13 +474,28 @@ pub mailbox_admission_requires_a_complete_bounded_type_tree(): Bool ->
         and not (key {provider: Provider.BOOL}).valid_form()
         and (handle {layout: [0, 2, 0]}).valid_form()
         and (read {layout: [1, 3, 1, 0, 2, 0]}).valid_form()
-        and (post {provider: Provider.UNIT, unit}).valid_form()
+        and with_unit(post, unit).valid_form()
+        and (issue {provider: Provider.INTEGER}).valid_form()
+        and not (issue {provider: Provider.BOOL}).valid_form()
+        and not (issue {provider: Provider.INTEGER, inputs: []}).valid_form()
+        and (reply {provider: Provider.BOOL}).valid_form()
+        and not (reply {provider: Provider.INTEGER}).valid_form()
+        and not (reply {provider: Provider.BOOL, inputs: [1, 2]}).valid_form()
+        and (revoke {provider: Provider.BOOL}).valid_form()
+        and not (revoke {provider: Provider.INTEGER}).valid_form()
+        and not (revoke {provider: Provider.BOOL, inputs: [1]}).valid_form()
+        and (resize {provider: Provider.BOOL}).valid_form()
+        and not with_unit(resize, unit).valid_form()
+        and not (resize {provider: Provider.BOOL, inputs: [1]}).valid_form()
+        and (limited {provider: Provider.BOOL}).valid_form()
+        and not with_unit(limited, unit).valid_form()
+        and not (limited {provider: Provider.BOOL, inputs: [1, 2]}).valid_form()
         and not handle.valid_form() and not post.valid_form()
         and not (handle {layout: [0, 99, 0]}).valid_form()
         and not (read {layout: [1, 3, 1]}).valid_form()
         and not (read {layout: [0, 2, 0, 0, 2, 0]}).valid_form()
         and not (read {layout: [0, 2, 0], inputs: [1]}).valid_form()
-        and not (post {provider: Provider.UNIT, unit, inputs: [1]}).valid_form().
+        and not with_unit(post {inputs: [1]}, unit).valid_form().
 
 @test
 pub call_layout_must_name_each_parameter_once(): Bool ->
@@ -403,3 +537,30 @@ pub malformed_elapsed_wait_cannot_be_published(): Bool ->
     ImageEncoder.encode(wait_image(Provider.INTEGER, [1]), false) == None
         and ImageEncoder.encode(wait_image(Provider.BOOL, []), false) == None
         and ImageEncoder.encode(wait_image(Provider.BOOL, [1, 1]), false) == None.
+
+@test
+pub monitor_failure_requires_one_handle_and_option_tags(): Bool ->
+    let tags = Variants({1, 3}, AtomName("none"));
+    let plain = intrinsic_instruction(Primitive.MONITOR_FAILURE, [1], None);
+    let linked = with_binding(plain, Binding(Primitive.MONITOR_FAILURE, Some(tags), None, None, None));
+    linked.valid_form() and (linked {layout: [1]}).valid_form()
+        and not plain.valid_form() and not (linked {provider: Provider.INTEGER}).valid_form()
+        and not (linked {inputs: []}).valid_form() and not (linked {inputs: [1, 2]}).valid_form()
+        and not (linked {layout: [2]}).valid_form().
+
+@test
+pub host_input_and_wait_validate_local_arguments_without_changing_their_types(): Bool ->
+    let tags = Variants({1, 3}, AtomName("none"));
+    let plain = intrinsic_instruction(Primitive.ENTROPY, [1], None);
+    let linked = with_binding(plain, Binding(Primitive.ENTROPY, Some(tags), None, None, None));
+    let input = intrinsic_instruction(Primitive.INPUT_LINE, [1], None);
+    let line = with_binding(input, Binding(Primitive.INPUT_LINE, Some(tags), None, None, None));
+    let wait = intrinsic_instruction(Primitive.WAIT_NS, [1], None);
+    let delay = wait {provider: Provider.BOOL, layout: [1]};
+    linked.valid_form() and (linked {layout: [1]}).valid_form()
+        and line.valid_form() and not input.valid_form() and not (line {inputs: []}).valid_form()
+        and not (line {provider: Provider.INTEGER}).valid_form() and not (line {inputs: [1,2]}).valid_form()
+        and not plain.valid_form() and not (linked {provider: Provider.INTEGER}).valid_form()
+        and not (linked {inputs: []}).valid_form() and not (linked {inputs: [1,2]}).valid_form()
+        and not (linked {layout: [0]}).valid_form() and not (linked {layout: [2]}).valid_form()
+        and delay.valid_form() and not wait.valid_form() and not (delay {layout: [2]}).valid_form().

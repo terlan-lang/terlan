@@ -17,17 +17,30 @@ println(message(name)).
 ```
 
 The compiler derives a stable module identity from the path and synthesizes a
-public typed `main/0` around the top-level expression sequence. Resolution,
-type checking, Core lowering, Cranelift compilation, and VM execution are the
-same maintained AOT pipeline used by applications. There is no script
-interpreter.
+public typed `main/0` around the top-level expression sequence. Scripts use
+the same type checker, lowering and execution paths as applications.
 
 At script top level, `name = value;` is shorthand for an immutable `let`
 binding. Intermediate expression results may be ignored. The final expression
-is the script result: `Unit` is silent and every other value is rendered to the
-calling process. Inline `assert`, `assert_equal`, `assert_false`,
-`assert_not_equal`, and `assert_true` calls use the standard typed test API;
-a failed assertion terminates the script with a nonzero process status.
+is the script result. A failed assertion terminates the script with a nonzero
+process status.
+
+## Process status
+
+Return `std.system.ExitStatus` from a script or public `main` to set the
+process status. For example, this script accepts one argument and reports
+invalid usage with status 2.
+
+```terlan
+import std.system.{Arguments, ExitStatus}.
+
+if { Arguments.count() == 1 -> ExitStatus(0); _ -> ExitStatus(2) }.
+```
+
+The code must be between 0 and 255 inclusive. The launcher consumes the
+status without displaying it as a result. An ordinary `Int` remains data.
+For example, returning `2` prints the value and the program exits successfully.
+Tuples and user-defined types named `ExitStatus` have no special meaning.
 
 Scripts may not declare `module` or `main`; either is a source-mode error.
 Only `.terls` accepts a first-line shebang. `terlc fmt`, `terlc lint`, direct

@@ -1,0 +1,129 @@
+import frontend.bindings.Declarations.{Declaration, member, text}.
+import frontend.linking.Modules.{analyze}.
+import frontend.lowering.NativeSignatures.{enum_signature}.
+import frontend.syntax.Document.{Document, parse_snapshot}.
+import frontend.syntax.SourceKind.
+import frontend.syntax.Tag.
+import frontend.syntax.Syntax.{Token, defaults}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonNode, JsonObject, JsonText}.
+import std.io.File.
+import vm.executable.NativeImport.{identifier_name}.
+
+/**
+ * Only read declared sibling sources. Resolve integer enums with the
+ * same parser and descriptor used by native lowering.
+ */
+module frontend.bindings.Extensions.
+
+struct Body {
+    source: String,
+    slots: List[{Int, String}],
+}.
+
+pub struct Extensions {
+    types: Map[String, Declaration],
+    bodies: Map[String, Body] = Map[String, Body](),
+
+    impl {
+        pub supplied(owner: String, name: String): Bool ->
+            when { Some(body) <- bodies.get(owner) } else { _ -> false };
+            body.slots.fold(false, (found, slot) -> let {_, key} = slot; found or name == key).
+
+        pub body(owner: String, methods: Map[String, List[String]]): String ->
+            when { Some(body) <- bodies.get(owner) } else { _ -> "" };
+            merge(body.source, 0, body.slots, methods, ["\n"]).
+
+        pub load(base: String, owners: List[String], items: List[{String, JsonNode}], remaining: Int)
+            : Result[Extensions, String] ->
+            case items {
+                [] -> Ok(Extensions {types, bodies});
+                [{owner, JsonText(file)} | more] -> when {
+                    true <- owners.fold(false, (found, name) -> found or name == owner);
+                    [stem, "terl"] <- file.split(".");
+                    true <- identifier_name(stem);
+                    Ok(source) <- File.read_text_bounded(base + file, remaining);
+                    prefix <- "module " + owner + ".\n";
+                    {doc, scan, _} <- parse_snapshot(prefix + source, SourceKind.MODULE, defaults());
+                    Ok(unit) <- analyze(file, doc);
+                    true <- unit.analysis.bindings.is_empty();
+                    Some(slots) <- positions(doc.text, scan.tokens, owner, types, prefix.byte_size(), [])
+                } else { _ -> Err("Invalid binding extension " + file) };
+                let enums = [{id, data.constants.entries()} | {id, data} <- unit.data.entries(), not data.constants.is_empty()];
+                when { Some(extra) <- register(unit.doc, owner, enums, types) } else { _ -> Err("Invalid enum in " + file) };
+                let saved = bodies;
+                let _file = saved.put(owner, Body(source, slots));
+                Extensions(extra, saved).load(base, owners, more, remaining - source.byte_size());
+                _ -> Err("Invalid extension file name")
+            }.
+    }
+}.
+
+// Insert native declarations inside the existing local impl. Token offsets
+// come from the original parse, so comments cannot create insertion sites.
+positions(source: String, tokens: List[Token], owner: String, types: Map[String, Declaration],
+    offset: Int, slots: List[{Int, String}]): Option[List[{Int, String}]] ->
+    case tokens {
+        [] -> Some(slots);
+        [a, b, c, name, open, keyword, brace | rest] where a.tag == Tag.PUBLIC and b.tag == Tag.OPAQUE
+            and c.tag == Tag.TYPE and open.tag == Tag.LC and keyword.tag == Tag.IMPL and brace.tag == Tag.LC ->
+            let local = source.utf8_slice(name.start, name.stop - name.start);
+            when {
+                Some(entry) <- types.get(owner + "." + local);
+                true <- entry.handle
+            } else { _ -> None };
+            let _slot = slots.push({brace.stop - offset, local});
+            positions(source, rest, owner, types, offset, slots);
+        [_ | more] -> positions(source, more, owner, types, offset, slots)
+    }.
+
+pub indent(rows: List[String]): String ->
+    let block = String.join(rows, "\n\n");
+    let lines = [if { line == "" -> ""; _ -> "        " + line } | line <- block.split("\n")];
+    String.join(lines, "\n").
+
+merge(source: String, at: Int, slots: List[{Int, String}], methods: Map[String, List[String]], pieces: List[String]): String ->
+    case slots {
+        [] ->
+            let _tail = pieces.push(source.utf8_slice(at, source.byte_size() - at));
+            String.concat(pieces);
+        [{stop, name} | more] ->
+            let _head = pieces.push(source.utf8_slice(at, stop - at));
+            let _impl = case methods.get(name) {
+                Some(rows) -> pieces.push("\n" + indent(rows) + "\n");
+                None -> Unit
+            };
+            merge(source, stop, more, methods, pieces)
+    }.
+
+register(doc: Document, owner: String, enums: List[{Int, List[{Int, Int}]}], types: Map[String, Declaration])
+    : Option[Map[String, Declaration]] ->
+    case enums {
+        [] -> Some(types);
+        [{id, entries} | more] ->
+            let token = doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+            let path = owner + "." + doc.text.utf8_slice(token.start, token.stop - token.start);
+            when {
+                false <- types.contains_key(path);
+                Some(wire) <- enum_signature(doc, path, entries)
+            } else { _ -> None };
+            let _added = types.put(path, Declaration("", wire));
+            register(doc, owner, more, types)
+    }.
+
+pub prepare(package: JsonNode, path: String, modules: List[JsonNode], types: Map[String, Declaration])
+    : Result[Extensions, String] ->
+    case member(package, "terlan_module_extensions") {
+        None -> Ok(Extensions(types));
+        Some(JsonObject(items)) where path != "" ->
+            let owners = [name | group <- modules, Some(name) <- [text(group, "module")]];
+            let base = case path.split("/").reverse() {
+                [_] -> "";
+                [_ | dirs] -> String.join(dirs.reverse(), "/") + "/";
+                _ -> ""
+            };
+            Extensions(types).load(base, owners, items, 8388608);
+        _ -> Err("Expected extension files next to the manifest")
+    }.

@@ -142,6 +142,27 @@ pub rounding_preserves_integers_and_subnormal_direction(): Bool ->
 pub log_returns_natural_logarithm(): Bool ->
     assert_equal(0.0, 1.0.log()).
 
+/**
+ * At these inputs the exact result lies between the adjacent binary64
+ * values shown below. The bounds use the exact binary64 inputs.
+ * Small differences can grow after subtraction.
+ */
+@test
+pub logarithms_near_rounding_boundaries_stay_between_neighbors(): Bool ->
+    let first = 0.7931624689059698.log();
+    let second = 0.885037562242988.log();
+    (first == -0.23172719950993273 or first == -0.2317271995099327)
+        and (second == -0.12212519166247936 or second == -0.12212519166247934).
+
+@test
+pub exponentials_near_rounding_boundaries_stay_between_neighbors(): Bool ->
+    let a = (-0.0010543229607080636).exp();
+    let b = (-0.06534199274676156).exp();
+    let c = (-10.47655988112314).exp();
+    (a == 0.9989462326424657 or a == 0.9989462326424658)
+        and (b == 0.9367470478947105 or b == 0.9367470478947106)
+        and (c == 2.8189531252546258e-5 or c == 2.818953125254626e-5).
+
 @test
 pub atan_returns_principal_radians(): Bool ->
     assert_equal(0.0, 0.0.atan()) and assert_equal(0.7853981633974483, 1.0.atan()).
@@ -305,6 +326,15 @@ pub checked_products_cover_finite_and_overflow_boundaries(): Bool ->
         and 1e300.checked_mul(0.0) == Ok(0.0)
         and 5e-324.checked_mul(2.0) == Ok(1e-323)
         and 5e-324.checked_mul(0.5) == Ok(0.0).
+
+@test
+pub unit_factors_preserve_extreme_finite_values(): Bool ->
+    let largest = 1.7976931348623157e308;
+    let smallest = 5e-324;
+    largest.checked_mul(-1.0) == Ok(0.0 - largest)
+        and largest.checked_div(-1.0) == Ok(0.0 - largest)
+        and smallest.checked_mul(1.0) == Ok(smallest)
+        and smallest.checked_div(1.0) == Ok(smallest).
 
 @test
 pub checked_quotients_distinguish_tiny_divisors_from_zero(): Bool ->

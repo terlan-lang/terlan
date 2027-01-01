@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.AudioEncoderConfig.
 
-pub opaque type AudioEncoderConfig.
+pub opaque type AudioEncoderConfig {
+    impl {
+        @compiler.intrinsic
+        pub bitrate(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderConfig) bitrate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub codec(): std.js.String.JsString.
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderConfig) codec(): std.js.String.JsString.
+        @compiler.intrinsic
+        pub number_of_channels(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderConfig) number_of_channels(): JsNumber.
+        @compiler.intrinsic
+        pub opus(): Option[std.js.Dom.OpusEncoderConfig].
 
-@compiler.intrinsic
-pub (receiver: AudioEncoderConfig) opus(): Option[std.js.Dom.OpusEncoderConfig].
-
-@compiler.intrinsic
-pub (receiver: AudioEncoderConfig) sample_rate(): JsNumber.
+        @compiler.intrinsic
+        pub sample_rate(): JsNumber.
+    }
+}.

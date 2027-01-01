@@ -12,7 +12,9 @@
  */
 module std.js.Dom.WebGLContextEventInit.
 
-pub opaque type WebGLContextEventInit.
-
-@compiler.intrinsic
-pub (receiver: WebGLContextEventInit) status_message(): std.core.Option[std.js.String.JsString].
+pub opaque type WebGLContextEventInit {
+    impl {
+        @compiler.intrinsic
+        pub status_message(): std.core.Option[std.js.String.JsString].
+    }
+}.

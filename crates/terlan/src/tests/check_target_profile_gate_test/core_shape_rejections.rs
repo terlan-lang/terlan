@@ -37,43 +37,6 @@ module core_v0_rejects_remote_call.\n\npub value(): Int ->\n    external.abs(1).
     assert_ne!(exit, ExitCode::SUCCESS);
 }
 
-/// Verifies the `check` command rejects remote function references for CoreIR v0.
-///
-/// Inputs:
-/// - Temporary source file whose function body lowers to a typed remote
-///   function reference CoreIR expression.
-///
-/// Output:
-/// - Test assertion only; the temporary source file is deleted by the OS
-///   temp directory lifecycle.
-///
-/// Transformation:
-/// - Runs the command-level `check` path with `TargetProfile::CoreV0` and
-///   asserts proof-model-required remote function reference CoreIR is
-///   rejected before a successful result is returned.
-#[test]
-pub(super) fn run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_profile() {
-    let dir = make_temp_dir("check_single_file_core_v0_rejects_remote_fun_ref");
-    let path = fixture(
-        &dir,
-        "\
-module core_v0_rejects_remote_fun_ref.\n\npub value(): Dynamic ->\n    fun external:abs/1.\n",
-    );
-
-    let exit = commands::check::run(
-        CliCommand {
-            verb: Some("check".into()),
-            args: vec![path],
-        },
-        CliState {
-            target_profile: TargetProfile::CoreV0,
-            ..Default::default()
-        },
-    );
-
-    assert_ne!(exit, ExitCode::SUCCESS);
-}
-
 /// Verifies the `check` command rejects record construction for CoreIR v0.
 ///
 /// Inputs:

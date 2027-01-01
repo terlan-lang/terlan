@@ -19,6 +19,81 @@ type Container = Elements | Members.
 pub struct Parser {
     fuel: Int,
     slots: Int,
+    // Signed documents must reject repeated decoded names at every depth.
+    reject_duplicates: Bool = false,
+
+    impl {
+        invalid(input: Input): Result[Parsed, CodecIssue] ->
+            let offset = if { input.pos > 0 and input.byte() < 0 -> input.pos - 1; _ -> input.pos };
+            Ok(Parsed(Parser(fuel, slots, reject_duplicates), None, offset)).
+
+        /**
+         * A missing value requests the next token. A completed value must be
+         * attached exactly once before reading another. After a comma neither an
+         * array nor an object may close until its next element has been parsed.
+         */
+        scan(input: Input, stack: List[Container], value: Option[JsonNode]): Result[Parsed, CodecIssue] ->
+            let c = input.byte();
+            case {value, stack} {
+                {None, _} where c == 91 or c == 123 ->
+                    let next = input.advance();
+                    if {
+                        stack.length() >= 127 -> invalid(input);
+                        c == 91 and next.byte() == 93 -> scan(next.advance(), stack, Some(JsonArray([])));
+                        c == 123 and next.byte() == 125 -> scan(next.advance(), stack, Some(JsonObject([])));
+                        c == 91 -> scan(next, [Elements([]) | stack], None);
+                        _ -> case key(next) {
+                            None -> invalid(next);
+                            Some({start, name}) -> scan(start, [Members([], name, 0) | stack], None)
+                        }
+                    };
+                {None, _} -> case input.scalar() {
+                    None -> invalid(input);
+                    Some({end, node}) -> scan(end.spaces(), stack, Some(node))
+                };
+                {Some(_), []} -> if {
+                    c < 0 -> Ok(Parsed(Parser(fuel, slots, reject_duplicates), value, input.pos));
+                    _ -> invalid(input)
+                };
+                {Some(item), [Elements(items) | tail]} ->
+                    when { true <- slots > 0 } else { _ -> Err(CodecIssue.LIMIT) };
+                    let next = Parser(fuel, slots - 1, reject_duplicates);
+                    let _element = items.push(item);
+                    case c {
+                        93 -> next.scan(input.advance(), tail, Some(JsonArray(items)));
+                        44 -> next.scan(input.advance(), [Elements(items) | tail], None);
+                        _ -> next.invalid(input)
+                    };
+                {Some(item), [Members(fields, name, size) | tail]} ->
+                    when { true <- slots >= 2 } else { _ -> Err(CodecIssue.LIMIT) };
+                    let next = Parser(fuel, slots - 2, reject_duplicates);
+                    let bytes = size + name.byte_size() + 1;
+                    let _field = fields.push({name, item});
+                    case c {
+                        125 ->
+                            when {
+                                Some({node, remaining_fuel}) <- ObjectFields.finish(fields, bytes, next.fuel)
+                            } else { _ -> Err(CodecIssue.FUEL) };
+                            let ready = next {fuel: remaining_fuel};
+                            // Sorting has already coalesced equal keys. Compare counts
+                            // before publishing the object, without a second index.
+                            when {
+                                JsonObject(unique) <- node;
+                                true <- not reject_duplicates or fields.length() == unique.length()
+                            } else { _ -> ready.invalid(input) };
+                            ready.scan(input.advance(), tail, Some(node));
+                        44 -> case key(input.advance()) {
+                            None -> next.invalid(input);
+                            Some({start, field}) -> next.scan(start, [Members(fields, field, bytes) | tail], None)
+                        };
+                        _ -> next.invalid(input)
+                    }
+            }.
+
+        pub parse(text: String): Result[Parsed, CodecIssue] ->
+            let start = Input(text, 0);
+            scan(start.spaces(), [], None).
+    }
 }.
 
 pub struct Parsed {
@@ -27,10 +102,6 @@ pub struct Parsed {
     offset: Int,
 }.
 
-(parser: Parser) invalid(input: Input): Result[Parsed, CodecIssue] ->
-    let offset = if { input.pos > 0 and input.byte() < 0 -> input.pos - 1; _ -> input.pos };
-    Ok(Parsed(parser, None, offset)).
-
 key(input: Input): Option[{Input, String}] ->
     when {
         Some({end, name}) <- input.string();
@@ -38,64 +109,3 @@ key(input: Input): Option[{Input, String}] ->
         58 <- colon.byte()
     } else { _ -> None };
     Some({colon.advance(), name}).
-
-/**
- * A missing value requests the next token. A completed value must be
- * attached exactly once before reading another. After a comma neither an
- * array nor an object may close until its next element has been parsed.
- */
-(parser: Parser) scan(input: Input, stack: List[Container], value: Option[JsonNode]): Result[Parsed, CodecIssue] ->
-    let c = input.byte();
-    case {value, stack} {
-        {None, _} where c == 91 or c == 123 ->
-            let next = input.advance();
-            if {
-                stack.length() >= 127 -> parser.invalid(input);
-                c == 91 and next.byte() == 93 -> parser.scan(next.advance(), stack, Some(JsonArray([])));
-                c == 123 and next.byte() == 125 -> parser.scan(next.advance(), stack, Some(JsonObject([])));
-                c == 91 -> parser.scan(next, [Elements([]) | stack], None);
-                _ -> case key(next) {
-                    None -> parser.invalid(next);
-                    Some({start, name}) -> parser.scan(start, [Members([], name, 0) | stack], None)
-                }
-            };
-        {None, _} -> case input.scalar() {
-            None -> parser.invalid(input);
-            Some({end, node}) -> parser.scan(end.spaces(), stack, Some(node))
-        };
-        {Some(_), []} -> if {
-            c < 0 -> Ok(Parsed(parser, value, input.pos));
-            _ -> parser.invalid(input)
-        };
-        {Some(item), [Elements(items) | tail]} ->
-            when { true <- parser.slots > 0 } else { _ -> Err(CodecIssue.LIMIT) };
-            let next = parser {slots: parser.slots - 1};
-            let _element = items.push(item);
-            case c {
-                93 -> next.scan(input.advance(), tail, Some(JsonArray(items)));
-                44 -> next.scan(input.advance(), [Elements(items) | tail], None);
-                _ -> next.invalid(input)
-            };
-        {Some(item), [Members(fields, name, size) | tail]} ->
-            when { true <- parser.slots >= 2 } else { _ -> Err(CodecIssue.LIMIT) };
-            let next = parser {slots: parser.slots - 2};
-            let bytes = size + name.byte_size() + 1;
-            let _field = fields.push({name, item});
-            case c {
-                125 ->
-                    when {
-                        Some({node, fuel}) <- ObjectFields.finish(fields, bytes, next.fuel)
-                    } else { _ -> Err(CodecIssue.FUEL) };
-                    let ready = next {fuel};
-                    ready.scan(input.advance(), tail, Some(node));
-                44 -> case key(input.advance()) {
-                    None -> next.invalid(input);
-                    Some({start, field}) -> next.scan(start, [Members(fields, field, bytes) | tail], None)
-                };
-                _ -> next.invalid(input)
-            }
-    }.
-
-pub (parser: Parser) parse(text: String): Result[Parsed, CodecIssue] ->
-    let start = Input(text, 0);
-    parser.scan(start.spaces(), [], None).

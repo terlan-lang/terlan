@@ -1,0 +1,109 @@
+import release_reports.ReportContract.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Option, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.File.
+import std.vcs.Git.{SourceTreeIdentity, source_tree_identity}.
+
+/**
+ * Compose and check the same three immutable report snapshots for a checkout.
+ */
+module release_reports.MulticoreInputs.
+
+pub const CloseoutPath: String = "target/quality/vm-multicore-release-closeout.json".
+pub const MemoryPath: String = "target/quality/vm-multicore-memory-model.json".
+pub const StressPath: String = "target/quality/vm-multicore-memory-model-tsan.json".
+pub const SanitizerPath: String = "target/quality/vm-multicore-thread-sanitizer-report.json".
+
+pub struct MulticoreInputs {
+    memory: String,
+    stress: String,
+    sanitizer: String,
+}.
+
+/**
+ * Apply the preparation owner's 16 MiB ceiling to the same regular file
+ * whose bytes will be parsed and hashed. Never follow a substituted link.
+ */
+snapshot(path: String): Option[String] ->
+    when {
+        Ok(bytes) <- File.read_regular_bytes_bounded(path, 16_777_216);
+        Ok(text) <- bytes.to_utf8()
+    } else { _ -> None };
+    Some(text).
+
+pub load(root: String): Option[MulticoreInputs] ->
+    when {
+        Some(memory) <- snapshot(root + "/" + MemoryPath);
+        Some(stress) <- snapshot(root + "/" + StressPath);
+        Some(sanitizer) <- snapshot(root + "/" + SanitizerPath)
+    } else { _ -> None };
+    Some(MulticoreInputs {memory, stress, sanitizer}).
+
+entry(path: String, schema: String, source: String): Json ->
+    Json.object()
+        .put("path", Json.string(path))
+        .put("schema", Json.string(schema))
+        .put("sha256", Json.string(Hash.sha256(source))).
+
+/**
+ * A local measurement may describe dirty sources. Its sanitizer must have
+ * observed the same revision, working tree and cleanliness as the caller.
+ */
+pub (inputs: MulticoreInputs) compose(identity: SourceTreeIdentity): Option[Json] ->
+    when {
+        true <- ReportContract.source_valid(identity.revision, identity.sha256);
+        Ok(memory) <- Json.parse(inputs.memory);
+        true <- ReportContract.passed(memory, ReportContract.memory_model());
+        Ok(stress) <- Json.parse(inputs.stress);
+        true <- ReportContract.passed(stress, ReportContract.memory_model());
+        true <- ReportContract.text(stress, "platform") == Some("linux-x86_64");
+        Ok(sanitizer) <- Json.parse(inputs.sanitizer);
+        true <- ReportContract.passed(sanitizer, ReportContract.multicore_sanitizer());
+        Ok(fields) <- sanitizer.string_fields(["source_revision", "source_tree_sha256", "stress_report_sha256"]);
+        true <- fields == [Some(identity.revision), Some(identity.sha256), Some(Hash.sha256(inputs.stress))];
+        Ok(clean) <- sanitizer.get("source_tree_clean");
+        Ok(observed) <- clean.as_bool();
+        true <- observed == identity.clean
+    } else { _ -> None };
+    let evidence = Json.object()
+        .put("memory_model", entry(MemoryPath, ReportContract.memory_model(), inputs.memory))
+        .put("instrumented_memory_model", entry(StressPath, ReportContract.memory_model(), inputs.stress))
+        .put("thread_sanitizer", entry(SanitizerPath, ReportContract.multicore_sanitizer(), inputs.sanitizer));
+    Some(Json.object()
+        .put("schema", Json.string(ReportContract.multicore_closeout()))
+        .put("decision", Json.string("pass"))
+        .put("source_revision", Json.string(identity.revision))
+        .put("source_tree_sha256", Json.string(identity.sha256))
+        .put("evidence_scope", Json.string("technical"))
+        .put("provenance_mode", Json.string("composed"))
+        .put("source_tree_clean", Json.bool(identity.clean))
+        .put("evidence", evidence)).
+
+/**
+ * Reconstruct every field, including the paths, schema names and byte
+ * digests. A report cannot supply its own expected source identity.
+ */
+pub (inputs: MulticoreInputs) matches(report: Json, identity: SourceTreeIdentity): Bool ->
+    when {
+        Some(expected) <- inputs.compose(identity);
+        Ok(canonical) <- expected.stringify();
+        Ok(actual) <- report.stringify()
+    } else { _ -> false };
+    actual == canonical.
+
+/**
+ * Preparation can supply a private staged path. The source identity and
+ * all three measurements always come from the checkout being prepared.
+ */
+pub verify(root: String, path: String = CloseoutPath): Bool ->
+    when {
+        Ok(identity) <- source_tree_identity(root);
+        true <- identity.clean;
+        Some(inputs) <- load(root);
+        Some(source) <- snapshot(root + "/" + path);
+        Ok(report) <- Json.parse(source)
+    } else { _ -> false };
+    inputs.matches(report, identity).

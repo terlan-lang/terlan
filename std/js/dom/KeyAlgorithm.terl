@@ -12,7 +12,9 @@
  */
 module std.js.Dom.KeyAlgorithm.
 
-pub opaque type KeyAlgorithm.
-
-@compiler.intrinsic
-pub (receiver: KeyAlgorithm) name(): std.js.String.JsString.
+pub opaque type KeyAlgorithm {
+    impl {
+        @compiler.intrinsic
+        pub name(): std.js.String.JsString.
+    }
+}.

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::{
-    encode_map_clear_operation, encode_map_contains_operation, encode_map_empty_operation,
+    encode_map_contains_operation, encode_map_empty_operation,
     encode_map_from_entry_list_operation, encode_map_get_option_operation,
     encode_map_is_empty_operation, encode_map_iterator_operation, encode_map_length_operation,
     encode_map_put_operation, encode_map_remove_operation, encode_map_take_operation,
@@ -32,8 +32,7 @@ pub(super) fn infer_map_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nativ
             | CorePrimitiveIntrinsic::MapTake
             | CorePrimitiveIntrinsic::MapIterator
             | CorePrimitiveIntrinsic::MapPut
-            | CorePrimitiveIntrinsic::MapRemove
-            | CorePrimitiveIntrinsic::MapClear,
+            | CorePrimitiveIntrinsic::MapRemove,
         ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
@@ -111,9 +110,6 @@ pub(super) fn lower_map_intrinsic(
         }
         CorePrimitiveIntrinsic::MapRemove if lowered.len() == 2 => {
             encode_map_remove_operation(map_semantic)
-        }
-        CorePrimitiveIntrinsic::MapClear if lowered.len() == 1 => {
-            encode_map_clear_operation(map_semantic)
         }
         CorePrimitiveIntrinsic::MapTake if lowered.len() == 2 => {
             let option = take_option_type(&call.return_type)?;

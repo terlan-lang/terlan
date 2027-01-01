@@ -12,7 +12,9 @@
  */
 module std.js.Dom.EcdsaParams.
 
-pub opaque type EcdsaParams.
-
-@compiler.intrinsic
-pub (receiver: EcdsaParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
+pub opaque type EcdsaParams {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.HashAlgorithmIdentifier.
+    }
+}.

@@ -16,6 +16,20 @@ triple(value: Int): String ->
 nine(value: Int): String ->
     "${triple(value div 1000000)}${triple(value div 1000)}${triple(value)}".
 
+/**
+ * A profile can print 1,024 fuel balances in one launch. Render them
+ * three digits at a time without building a list of powers per sample.
+ * Only the leading group omits zeros. Durations retain their fixed width.
+ */
+pub counter(value: Int): String ->
+    if {
+        value < 0 -> value.to_string();
+        value < 10 -> digit(value);
+        value < 100 -> "${digit(value div 10)}${digit(value)}";
+        value < 1000 -> triple(value);
+        _ -> "${counter(value div 1000)}${triple(value)}"
+    }.
+
 pub nanoseconds(value: Int): String ->
     if {
         value < 0 -> value.to_string();

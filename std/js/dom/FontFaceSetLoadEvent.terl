@@ -17,12 +17,14 @@ module std.js.Dom.FontFaceSetLoadEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSetLoadEvent)
  */
-pub opaque type FontFaceSetLoadEvent.
-
-/**
- * The **`fontfaces`** read-only property of the An array of FontFace instance.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSetLoadEvent/fontfaces)
- */
-@compiler.intrinsic
-pub (receiver: FontFaceSetLoadEvent) fontfaces(): std.js.Array[std.js.Dom.FontFace].
+pub opaque type FontFaceSetLoadEvent {
+    impl {
+        /**
+         * The **`fontfaces`** read-only property of the An array of FontFace instance.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSetLoadEvent/fontfaces)
+         */
+        @compiler.intrinsic
+        pub fontfaces(): std.js.Array[std.js.Dom.FontFace].
+    }
+}.

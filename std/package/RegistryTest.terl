@@ -1,4 +1,5 @@
-import std.core.Result.{Err}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
 import std.package.Registry.
 import std.package.Registry.{PublishRequestProjection, RegistryProtocolError}.
 import std.test.Test.{assert_equal}.
@@ -6,6 +7,13 @@ import std.test.Test.{assert_equal}.
 module std.package.RegistryTest.
 
 const RegistryPublishJson = "registry.publish_json".
+const RegistryAdmission = "registry.publish_admission".
+const Provenance: String = "7045617af2bc87280183f4e0eb176b5628c39033deaf65776b209a765271bd81".
+const Revision: String = "0123456789abcdef0123456789abcdef01234567".
+const RegistryUrl: String = "https://registry.terlan.dev".
+const Repository: String = "https://github.com/terlan-lang/terlan".
+const ArchiveDigest: String = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".
+const DocsDigest: String = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee".
 
 pub accepts_projection(value: PublishRequestProjection): PublishRequestProjection ->
     value.
@@ -20,3 +28,183 @@ pub malformed_publication_metadata_is_rejected(): Bool ->
             assert_equal(RegistryPublishJson, accepts_protocol_error(error).code);
         _ -> false
     }.
+
+digest(value: String): String ->
+    "{\"algorithm\":\"sha256\",\"value\":\"" + value + "\"}".
+
+dependency(source: String, registry: String, requirement: String, extra: String = ""): String ->
+    String.concat([
+        "{\"capabilities\":[\"json\"],\"name\":\"terlan_json\",\"optional\":false,\"options\":[],",
+        "\"registry\":\"", registry, "\",\"requirement\":\"", requirement, "\",",
+        "\"schema\":\"terlan-registry-dependency-v1\",\"source\":\"", source, "\"", extra, "}"
+    ]).
+
+standard(): String -> dependency("terlan-registry", RegistryUrl, ">=1.2.0, <2.0.0").
+
+pinned(source: String, requirement: String): String ->
+    dependency(source, source, requirement,
+        ",\"source_identity\":\"" + requirement + "\",\"integrity\":" + digest(ArchiveDigest)).
+
+artifact(): String ->
+    String.concat([
+        "{\"bytes\":1284,\"digest\":", digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        ",\"executable\":false,\"kind\":\"source\",\"path\":\"src/registry_protocol/Protocol.terl\",",
+        "\"schema\":\"terlan-registry-artifact-v1\"}"
+    ]).
+
+/**
+ * The published v1 protocol vector supplies the path, digest and independent
+ * expected provenance. Never compute the expected value with the decoder.
+ */
+request(deps: String, docs: Bool = true): String ->
+    String.concat([
+        "{\"archive_upload\":\"uploads/a.tar.zst\",",
+        if { docs -> "\"documentation_upload\":\"uploads/d.tar.zst\","; _ -> "" },
+        "\"limits\":{\"max_archive_bytes\":67108864,\"max_files\":4096,\"max_path_bytes\":240,",
+        "\"max_unpacked_bytes\":268435456,\"symlinks\":\"reject\"},\"package_version\":{",
+        "\"archive\":{\"compressed_bytes\":24576,\"digest\":", digest(ArchiveDigest),
+        ",\"file_count\":1,\"format\":\"tar.zst\",\"unpacked_bytes\":98304},",
+        "\"artifacts\":[", artifact(), "],\"built_with\":\"terlan-0.0.11\",",
+        "\"capabilities\":[\"http-client\",\"json\"],\"dependencies\":[", deps, "],",
+        "\"description\":\"Terlan Registry protocol records.\",",
+        if {
+            docs -> "\"documentation\":{\"compressed_bytes\":4096,\"digest\":" + digest(DocsDigest)
+                + ",\"file_count\":2,\"format\":\"tar.zst\",\"unpacked_bytes\":12288},";
+            _ -> ""
+        },
+        "\"license\":\"Apache-2.0\",\"links\":[{\"name\":\"github.com\",\"url\":\"", Repository, "\"}],",
+        "\"package\":{\"name\":\"registry_protocol\",\"version\":\"1.0.0\"},",
+        "\"provenance\":", digest(Provenance), ",\"public_api\":", digest(ArchiveDigest),
+        ",\"repository_url\":\"", Repository, "\",\"requires_terlan\":\">=0.0.11, <0.1.0\",",
+        "\"schema\":\"terlan-registry-package-version-v1\",",
+        "\"source_identity\":{\"kind\":\"artifact-set\",\"value\":\"", Provenance, "\",",
+        "\"verification\":\"registry-derived\"},\"targets\":[\"linux-x86_64\"]},",
+        "\"publisher_key_id\":\"registry-bootstrap-2026\",\"request_id\":\"publish-00000001\",",
+        "\"schema\":\"terlan-registry-publish-request-v1\"}"
+    ]).
+
+malformed(input: String): Bool ->
+    case Registry.parse_publish_request(input) {
+        Err(error) -> error.code == RegistryPublishJson and error.offset > 0;
+        _ -> false
+    }.
+
+denied(input: String): Bool ->
+    case Registry.parse_publish_request(input) {
+        Err(error) -> error.code == RegistryAdmission and error.offset == 0;
+        _ -> false
+    }.
+
+accepted(input: String): Bool ->
+    case Registry.parse_publish_request(input) { Ok(_) -> true; _ -> false }.
+
+@test
+pub admits_documented_package(): Bool ->
+    when { Ok(p) <- Registry.parse_publish_request(request(standard())) } else { _ -> false };
+    accepts_projection(p) == PublishRequestProjection("registry-bootstrap-2026", "publish-00000001",
+        "registry_protocol", "1.0.0", Repository, "Terlan Registry protocol records.", "Apache-2.0",
+        ArchiveDigest, 24576, DocsDigest, 4096, "terlan-0.0.11", ">=0.0.11, <0.1.0",
+        "artifact-set", Provenance, "registry-derived", Provenance, "uploads/a.tar.zst", "uploads/d.tar.zst").
+
+@test
+pub absent_documentation_projects_empty_identity(): Bool ->
+    when { Ok(p) <- Registry.parse_publish_request(request("", false)) } else { _ -> false };
+    p.documentation_bytes == 0 and p.documentation_sha256 == "" and p.documentation_upload == "".
+
+@test
+pub duplicate_names_are_rejected_after_unescaping(): Bool ->
+    let input = request(standard());
+    malformed(input.replace("\"archive_upload\":", "\"archive_upload\":\"uploads/b\",\"archive_upload\":"))
+        and malformed(input.replace("\"bytes\":", "\"\\u0062ytes\":12,\"bytes\":")).
+
+@test
+pub unknown_nested_fields_and_wrong_wire_types_fail(): Bool ->
+    let input = request(standard());
+    malformed(input.replace("\"bytes\":", "\"other\":true,\"bytes\":"))
+        and malformed(input.replace("\"optional\":false", "\"optional\":1"))
+        and malformed(input.replace("\"symlinks\":\"reject\"", "\"symlinks\":\"follow\"")).
+
+@test
+pub protocol_limits_reject_size_and_count_changes(): Bool ->
+    let input = request("");
+    denied(input.replace("67108864", "67108865")) and denied(input.replace("24576", "67108865"))
+        and denied(input.replace("98304", "268435457")) and denied(input.replace("\"file_count\":1", "\"file_count\":2")).
+
+@test
+pub upload_and_documentation_must_agree(): Bool ->
+    denied(request("").replace("\"uploads/d.tar.zst\"", "null"))
+        and denied(request("", false).replace("\"limits\":", "\"documentation_upload\":\"d\",\"limits\":"))
+        and denied(request("").replace("uploads/a", "uploads/../a")).
+
+@test
+pub provenance_covers_inventory_and_verification_mode(): Bool ->
+    let input = request("");
+    denied(input.replace("Protocol.terl", "Other.terl")) and denied(input.replace(Provenance, ArchiveDigest))
+        and denied(input.replace("registry-derived", "maintainer-claimed")).
+
+@test
+pub native_capability_requires_a_native_artifact(): Bool ->
+    let input = request("").replace("http-client", "native.rust");
+    denied(input) and accepted(input.replace("\"source\"", "\"native\"")).
+
+@test
+pub duplicate_paths_do_not_count_as_an_inventory(): Bool ->
+    denied(request("", false).replace("\"file_count\":1", "\"file_count\":2")
+        .replace(artifact(), artifact() + "," + artifact())).
+
+@test
+pub metadata_requires_canonical_name_version_and_digest(): Bool ->
+    let input = request("");
+    denied(input.replace("registry_protocol", "Bad.Name"))
+        and denied(input.replace("1.0.0", "01.0.0")) and denied(input.replace(ArchiveDigest, ArchiveDigest.uppercase())).
+
+@test
+pub bad_or_deprecated_spdx_and_bad_requirement_fail(): Bool ->
+    let input = request("");
+    denied(input.replace("Apache-2.0", "Not-A-License")) and denied(input.replace("Apache-2.0", "GPL-2.0"))
+        and denied(input.replace(">=0.0.11, <0.1.0", "latest")).
+
+@test
+pub public_links_exclude_private_literal_and_local_hosts(): Bool ->
+    let input = request("");
+    denied(input.replace(Repository, "https://127.0.0.1")) and denied(input.replace(Repository, "https://[::1]"))
+        and denied(input.replace(Repository, "https://a.internal")).
+
+@test
+pub registry_dependency_origin_and_version_are_validated(): Bool ->
+    let dep = standard();
+    accepted(request(dep.replace(RegistryUrl, "http://127.0.0.1:8080")))
+        and denied(request(dep.replace(RegistryUrl, "http://example.org")))
+        and denied(request(dep.replace(">=1.2.0, <2.0.0", "latest"))).
+
+@test
+pub registry_dependencies_are_unique_per_target(): Bool ->
+    let dep = standard();
+    denied(request(dep + "," + dep))
+        and accepted(request(dep + "," + dep.replace("\"optional\":", "\"target\":\"web\",\"optional\":"))).
+
+@test
+pub only_immutable_git_revisions_are_admitted(): Bool ->
+    let extra = ",\"source_identity\":\"" + Revision + "\"";
+    accepted(request(dependency("git", Repository, Revision, extra)))
+        and denied(request(dependency("git", Repository, "main", extra)))
+        and denied(request(dependency("git", Repository, Revision))).
+
+@test
+pub path_and_unknown_sources_fail_at_different_boundaries(): Bool ->
+    denied(request(dependency("path", "", "../local")))
+        and malformed(request(dependency("unknown", "", "1.0.0"))).
+
+@test
+pub exact_ecosystem_dependencies_require_integrity(): Bool ->
+    let npm = pinned("npm", "@org/pkg@1.2.3");
+    let cargo = pinned("cargo", "pkg@1.2.3");
+    accepted(request(npm)) and accepted(request(cargo.replace("\"options\":[]", "\"options\":[\"serde\"]")))
+        and denied(request(npm.replace("1.2.3", "^1.2.3")))
+        and denied(request(cargo.replace(ArchiveDigest, "bad"))).
+
+@test
+pub repository_commit_must_be_a_maintainer_claim(): Bool ->
+    let input = request("").replace("\"kind\":\"artifact-set\",\"value\":\"" + Provenance,
+        "\"kind\":\"repository-commit\",\"value\":\"" + Revision);
+    denied(input) and accepted(input.replace("registry-derived", "maintainer-claimed")).

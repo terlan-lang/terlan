@@ -7,14 +7,14 @@ import std.io.{Console, Directory, File}.
 import std.vcs.Git.
 
 /**
- * Production three-owner graph with real Cargo and report composers.
+ * Three-owner recovery with an interruptible profile and real report composers.
  * Fixture admission documents do not certify hosted or sanitizer execution.
  */
 module release_promotion.PreparationReleaseReportsTest.
 
-stage(root: String, label: String): Bool ->
+stage(root: String, digest: String, label: String): Bool ->
     let _printed = Console.println(label);
-    PrepareReleaseReports.run_locked(root, "target/tools/terlan-vm", "target/tools/matrix.tvm").
+    PrepareReleaseReports.run_for_plan(root, "target/tools/terlan-vm", "target/tools/matrix.tvm", digest).
 
 record(root: String, outcome: String, completed: Int, reused: Int, calls: String): Bool ->
     when {
@@ -78,7 +78,7 @@ bound_parent(root: String): Bool ->
     } else {
         _ -> false
     };
-    count == 7
+    count == 11
         and path_count(dependencies, "target/quality/tvm-managed-list-profile.json", 0, count) == 1
         and path_count(
             dependencies,
@@ -107,24 +107,24 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
     let sanitizer = OwnerStorage.child(root, "target/quality/tvm-aot-thread-sanitizer-report.json");
     when {
         true <- PreparationCandidateTest.fixture(root);
-        true <- PreparationAotTest.fixture(root, origin, vm, image);
-        Err(_unsafe) <- PrepareReleaseReports.declare(root, "../outside-vm", "target/tools/matrix.tvm");
-        true <- stage(root, "[release reports rehearsal] cold graph");
+        Some(digest) <- PreparationAotTest.fixture(root, origin, vm, image);
+        Err(_unsafe) <- PrepareReleaseReports.declare(root, "../outside-vm", "target/tools/matrix.tvm", digest);
+        true <- stage(root, digest, "[release reports rehearsal] cold graph");
         true <- record(root, "pass", 3, 0, "run\n") and bound_parent(root);
         Ok(first_aot) <- File.read_text(aot);
         Ok(first_multicore) <- File.read_text(multicore);
-        true <- stage(root, "[release reports rehearsal] unchanged warm graph");
+        true <- stage(root, digest, "[release reports rehearsal] unchanged warm graph");
         true <- record(root, "pass", 0, 3, "run\n");
         Ok(warm_aot) <- File.read_text(aot);
         Ok(warm_multicore) <- File.read_text(multicore);
         true <- first_aot == warm_aot and first_multicore == warm_multicore;
         Ok(_invalid) <- File.write_text(sanitizer, "{\"decision\":\"fail\"}\n");
-        false <- stage(root, "[release reports rehearsal] failed AOT evidence (expected rejection)");
+        false <- stage(root, digest, "[release reports rehearsal] failed AOT evidence (expected rejection)");
         true <- record(root, "failed", 0, 2, "run\n");
         Ok(retained) <- File.read_text(aot);
         true <- retained == first_aot;
         Ok(_removed) <- File.delete(sanitizer);
-        true <- stage(root, "[release reports rehearsal] resume only the AOT owner");
+        true <- stage(root, digest, "[release reports rehearsal] resume only the AOT owner");
         true <- record(root, "pass", 1, 2, "run\n");
         Ok(_interrupt) <- File.write_text(OwnerStorage.child(root, "target/interrupt"), "kill producer");
         Ok(_attempt) <-
@@ -132,13 +132,13 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
                 OwnerStorage.child(root, "target/quality/hosted-candidate-validation.json"),
                 "{\"schema\":\"fixture.hosted.v1\",\"attempt\":2}\n",
             );
-        false <- stage(root, "[release reports rehearsal] killed managed owner (expected rejection)");
+        false <- stage(root, digest, "[release reports rehearsal] killed managed owner (expected rejection)");
         true <- record(root, "failed", 0, 0, "run\nrun\n");
         Ok(prior_aot) <- File.read_text(aot);
         Ok(prior_multicore) <- File.read_text(multicore);
         true <- prior_aot == first_aot and prior_multicore == first_multicore;
         Ok(_cleared) <- File.delete(OwnerStorage.child(root, "target/interrupt"));
-        true <- stage(root, "[release reports rehearsal] resume changed attempt");
+        true <- stage(root, digest, "[release reports rehearsal] resume changed attempt");
         true <- record(root, "pass", 3, 0, "run\nrun\nrun\n") and bound_parent(root);
         Ok(final_aot) <- File.read_text(aot);
         Ok(final_multicore) <- File.read_text(multicore)

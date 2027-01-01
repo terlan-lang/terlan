@@ -1,0 +1,52 @@
+import frontend.linking.Modules.{Source}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import std.collections.Iterator.{Step}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Some}.
+import vm.backend.SourceMap.{SourceMap}.
+import vm.executable.{Function, Program}.
+
+/**
+ * Index only files with emitted code. Capture the enclosing declaration
+ * for callbacks before releasing the syntax arenas. A synthetic entry
+ * may lack a source name but still has an instruction span.
+ */
+module frontend.backend.NativeLocations.
+
+starts(text: String, at: Int, lines: List[Int]): List[Int] ->
+    let next = text.utf8_find_any_byte(at, "\n");
+    when { true <- next >= 0 } else { lines };
+    let _line = lines.push(next + 1);
+    starts(text, next + 1, lines).
+
+label(source: Source, id: Int): String ->
+    let doc = source.doc;
+    let name = if {
+        id < 0 or id >= doc.tree.nodes.length() -> "<generated>";
+        doc.tree.nodes[id].kind == Kind.SCRIPT -> "<script>";
+        _ ->
+            let anchor = doc.tree.nodes[id].anchor;
+            doc.text.utf8_slice(anchor.start, anchor.stop - anchor.start)
+    };
+    let path = source.path.replace("\n", "\\n").replace("\r", "\\r");
+    name + " " + path + ":".
+
+collect(sources: List[Source], items: Iterator[{{Int, Int}, Function}], index: SourceMap): SourceMap ->
+    when { Some(Step({key, body}, more)) <- items.next() } else { index };
+    let {origin, id} = case body.owner { Some(parent) -> parent; None -> key };
+    when { true <- origin >= 0 and origin < sources.length() } else {
+        _ -> collect(sources, more, index)
+    };
+    let source = sources[origin];
+    let lines = index.lines;
+    let labels = index.labels;
+    let _file = case lines.get(origin) {
+        None -> (lines.put(origin, starts(source.doc.text, 0, [0])); true);
+        Some(_) -> false
+    };
+    let _function = labels.put(key, label(source, id));
+    collect(sources, more, index {labels, lines}).
+
+pub capture(package: Package, program: Program): SourceMap ->
+    collect(package.sources, program.functions.records(), SourceMap()).

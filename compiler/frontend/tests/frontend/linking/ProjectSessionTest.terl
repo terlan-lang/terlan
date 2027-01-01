@@ -1,13 +1,13 @@
 import frontend.linking.Modules.{Source, read}.
 import frontend.linking.Package.{discover, link_project, project_roots}.
-import frontend.linking.ProjectFiles.
-import frontend.linking.SourceSession.
+import frontend.linking.{ProjectFiles, SourceSession}.
 import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.vm.Storage.
 import vm.executable.Program.
 import vm.image.ImageEncoder.
 
@@ -28,6 +28,37 @@ same(a: Program, b: Program): Bool ->
         _ -> false
     };
     first == second and before == after.
+
+@test
+pub moved_generic_targets_share_only_matching_instantiations(): Bool ->
+    let text = "import lib.Tools.{keep}. module app.Main. "
+        + "number(n:Int):Int -> n. left():Int -> keep(number(4)). text():String -> keep[String](\"x\"). "
+        + "right():Int -> keep(number(8)). pub main():Bool -> left() == 4 and text() == \"x\" and right() == 8.";
+    when {
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Ok(extra) <- read("app/Extra.terl", "module app.Extra.", defaults());
+        Ok(api) <- read("lib/Tools.terl", "module lib.Tools. pub keep[T](item:T):T -> item.", defaults());
+        [_, _, _, a, b, c, _] <- app.doc.roots();
+        Ok(before) <- link_project(ProjectFiles([app, extra, api], 0, Some(2), 3), None);
+        project <- ProjectFiles([app, api], 0, Some(1), 0);
+        Ok(after) <- link_project(project, Some(before));
+        Ok(cold) <- link_project(project, None);
+        Some(old) <- before.calls[0].sites.get(a - 1);
+        Some(first) <- after.calls[0].sites.get(a - 1);
+        Some(second) <- after.calls[0].sites.get(b - 1);
+        Some(third) <- after.calls[0].sites.get(c - 1);
+        Some(original) <- old.decision.target;
+        Some(current) <- first.decision.target;
+        Ok(live) <- lower_package(after, Mode.RUN);
+        Ok(reference) <- lower_package(cold, Mode.RUN)
+    } else { _ -> false };
+    original.module_id == 2 and current.module_id == 1 and after.calls == cold.calls
+        and first.metadata == None and second.metadata != None
+        and first.instance != second.instance and first.explicit() == None and second.explicit() != None
+        and first.instance == third.instance and first.arguments != third.arguments
+        and Storage.same_allocation(first.instance, third.instance)
+        and Storage.same_allocation(old.arguments, first.arguments)
+        and same(live, reference) and Storage.same_allocation(first.decision, second.decision).
 
 @test
 pub transitive_invalidations_preserve_an_independent_module(): Bool ->

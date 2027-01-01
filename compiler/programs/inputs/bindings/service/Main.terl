@@ -1,0 +1,21 @@
+import control.Barrier.
+import demo.Api.
+import std.core.Unit.
+import std.vm.Process.
+
+/**
+ * Hold an accepted service call until the owning actor has exited.
+ * The next call must consume only its own reply on the original channel.
+ */
+module app.Main.
+
+pub spawn_606(): Unit ->
+    let _answer = Api.echo(1);
+    Unit.
+
+@test
+pub cancellation_discards_the_reply_and_keeps_the_service(): Bool ->
+    let child = Process.entry[Int](606).spawn();
+    when { true <- Barrier.waiting() } else { _ -> false };
+    child.cancel();
+    Barrier.release() and Api.echo(2) == 42.

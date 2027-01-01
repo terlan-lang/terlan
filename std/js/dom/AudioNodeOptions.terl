@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AudioNodeOptions.
 
-pub opaque type AudioNodeOptions.
-
-@compiler.intrinsic
-pub (receiver: AudioNodeOptions) channel_count(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type AudioNodeOptions {
+    impl {
+        @compiler.intrinsic
+        pub channel_count(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

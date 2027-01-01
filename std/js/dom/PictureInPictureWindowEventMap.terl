@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PictureInPictureWindowEventMap.
 
-pub opaque type PictureInPictureWindowEventMap.
-
-@compiler.intrinsic
-pub (receiver: PictureInPictureWindowEventMap) resize(): std.js.Dom.Event.
+pub opaque type PictureInPictureWindowEventMap {
+    impl {
+        @compiler.intrinsic
+        pub resize(): std.js.Dom.Event.
+    }
+}.

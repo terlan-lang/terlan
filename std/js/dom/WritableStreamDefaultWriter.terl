@@ -20,52 +20,54 @@ module std.js.Dom.WritableStreamDefaultWriter.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter)
  */
-pub opaque type WritableStreamDefaultWriter[W].
+pub opaque type WritableStreamDefaultWriter[W] {
+    impl {
+        /**
+         * The **`closed`** read-only property of the the stream errors or the writer's lock is released.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/closed)
+         */
+        @compiler.intrinsic
+        pub closed(): Promise[Unit].
 
-/**
- * The **`closed`** read-only property of the the stream errors or the writer's lock is released.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/closed)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) closed(): Promise[Unit].
+        /**
+         * The **`desiredSize`** read-only property of the to fill the stream's internal queue.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/desiredSize)
+         */
+        @compiler.intrinsic
+        pub desired_size(): Option[std.js.Number.JsNumber].
 
-/**
- * The **`desiredSize`** read-only property of the to fill the stream's internal queue.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/desiredSize)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) desired_size(): Option[std.js.Number.JsNumber].
+        /**
+         * The **`ready`** read-only property of the that resolves when the desired size of the stream's internal queue transitions from non-positive to positive, signaling that it is no longer applying backpressure.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/ready)
+         */
+        @compiler.intrinsic
+        pub ready(): Promise[Unit].
 
-/**
- * The **`ready`** read-only property of the that resolves when the desired size of the stream's internal queue transitions from non-positive to positive, signaling that it is no longer applying backpressure.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/ready)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) ready(): Promise[Unit].
+        /**
+         * The **`close()`** method of the stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/close)
+         */
+        @compiler.intrinsic
+        pub close(): Promise[Unit].
 
-/**
- * The **`close()`** method of the stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/close)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) close(): Promise[Unit].
+        /**
+         * The **`releaseLock()`** method of the corresponding stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/releaseLock)
+         */
+        @compiler.intrinsic
+        pub release_lock(): Unit.
 
-/**
- * The **`releaseLock()`** method of the corresponding stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/releaseLock)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) release_lock(): Unit.
-
-/**
- * The **`write()`** method of the operation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)
- */
-@compiler.intrinsic
-pub (receiver: WritableStreamDefaultWriter[W]) write(chunk: Option[W]): Promise[Unit].
+        /**
+         * The **`write()`** method of the operation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)
+         */
+        @compiler.intrinsic
+        pub write(chunk: Option[W]): Promise[Unit].
+    }
+}.

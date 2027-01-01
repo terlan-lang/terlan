@@ -1,11 +1,10 @@
-import frontend.diagnostics.Diagnostics.
-import frontend.driver.Coverage.
-import frontend.driver.SourceRunner.
+import frontend.driver.{Coverage, SourceRunner}.
 import frontend.lowering.CompilerSession.{CompilerSession}.
 import frontend.lowering.Mode.{Mode}.
+import frontend.sql.Verifier.
 import frontend.syntax.Syntax.{Limits}.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.io.{Console, File}.
@@ -19,7 +18,8 @@ module frontend.driver.SessionRunner.
  * Replay source edits in one process. Keep driver I/O, linking,
  * lowering and execution separate in the measurements.
  */
-pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: Mode, coverage: Coverage): Result[Unit, String] ->
+pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: Mode, coverage: Coverage,
+    launch: Launch, checker: Option[Verifier]): Result[Unit, String] ->
     case paths {
         [] -> Ok(Unit);
         [path | more] ->
@@ -36,12 +36,8 @@ pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: 
                 _ -> Err("Cannot read ${path} as UTF-8 within ${limits.bytes} bytes")
             };
             let ready = Clock.monotonic_time_ns();
-            let result = case input {
-                Some(text) -> session.compile(path, text);
-                None -> session.project([path])
-            };
-            case result {
-                Err(error) -> Err(Diagnostics.render(error.issue, error.path, error.text));
+            case session.revision(path, input, checker) {
+                Err(issue) -> Err(issue);
                 Ok({next, package, program}) ->
                     let sources = next.sources();
                     let io = ready - start;
@@ -64,8 +60,8 @@ pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: 
                     };
                     let lowered = next.lowered;
                     let reused = next.reused;
-                    let passed = SourceRunner(package, program, Launch([], profile = true), mode, next.package_ns, next.lower_ns,
+                    let passed = SourceRunner(package, program, launch, mode, next.package_ns, next.lower_ns,
                         " lowered_bodies=${lowered} reused_bodies=${reused} program_reused=${next.program_reused}", coverage).run();
-                    if { passed -> replay(next, more, limits, mode, coverage); _ -> Err("Source execution failed") }
+                    if { passed -> replay(next, more, limits, mode, coverage, launch, checker); _ -> Err("Source execution failed") }
             }
     }.

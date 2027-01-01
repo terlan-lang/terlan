@@ -37,25 +37,7 @@ pub(crate) fn validate_native_boundary_dispatch(
                 ));
             }
         }
-        let valid_shape = match operation {
-            "std.vm.port.write" => matches!(
-                args,
-                [
-                    NativeBoundaryBridgeValue::Handle(_),
-                    NativeBoundaryBridgeValue::Bytes(_)
-                ]
-            ),
-            "std.vm.port.read" => matches!(
-                args,
-                [
-                    NativeBoundaryBridgeValue::Handle(_),
-                    NativeBoundaryBridgeValue::Int(_),
-                    NativeBoundaryBridgeValue::Record { .. }
-                ]
-            ),
-            "std.vm.port.close" => matches!(args, [NativeBoundaryBridgeValue::Handle(_)]),
-            _ => matches!(args, [NativeBoundaryBridgeValue::Record { .. }]),
-        };
+        let valid_shape = matches!(args, [NativeBoundaryBridgeValue::Record { .. }]);
         if !valid_shape {
             return Err(DispatchError::new(
                 "native_boundary.argument_shape",

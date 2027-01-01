@@ -12,10 +12,12 @@
  */
 module std.js.IArguments.
 
-pub opaque type IArguments.
+pub opaque type IArguments {
+    impl {
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: IArguments) length(): std.js.Number.JsNumber.
-
-@compiler.intrinsic
-pub (receiver: IArguments) callee(): std.js.Function.
+        @compiler.intrinsic
+        pub callee(): std.js.Function.
+    }
+}.

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.HTMLCollectionOf.
 
-pub opaque type HTMLCollectionOf[T].
+pub opaque type HTMLCollectionOf[T] {
+    impl {
+        @compiler.intrinsic
+        pub item(index: std.js.Number.JsNumber): Option[T].
 
-@compiler.intrinsic
-pub (receiver: HTMLCollectionOf[T]) item(index: std.js.Number.JsNumber): Option[T].
-
-@compiler.intrinsic
-pub (receiver: HTMLCollectionOf[T]) named_item(name: std.js.String.JsString): Option[T].
+        @compiler.intrinsic
+        pub named_item(name: std.js.String.JsString): Option[T].
+    }
+}.

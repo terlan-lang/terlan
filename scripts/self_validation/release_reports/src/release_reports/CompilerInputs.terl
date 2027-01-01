@@ -1,0 +1,73 @@
+import release_reports.ReportContract.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Option, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.File.
+
+/**
+ * Validate the same three files under build, archive and installed names.
+ * The reference digest comes from the validation job, outside the archive.
+ */
+module release_reports.CompilerInputs.
+
+pub struct CompilerInputs {
+    compiler: String,
+    vm: String,
+    image: String,
+}.
+
+matches_file(rows: Json, index: Int, name: String, path: String): Bool ->
+    when {
+        Ok(row) <- rows.at(index);
+        Ok(fields) <- row.string_fields(["path", "sha256"]);
+        Ok(digest) <- Hash.sha256_file(path)
+    } else { _ -> false };
+    fields == [Some(name), Some(digest)].
+
+pub (tools: CompilerInputs) matches(plan: Json): Bool ->
+    when {
+        Ok(rows) <- plan.get("toolchain");
+        Ok(3) <- rows.length()
+    } else { _ -> false };
+    matches_file(rows, 0, "Compile", tools.compiler)
+        and matches_file(rows, 1, "RunImage", tools.vm)
+        and matches_file(rows, 2, "compiler.bin", tools.image).
+
+/**
+ * Return the verified snapshot so report producers can record its identities
+ * without opening the candidate plan a second time.
+ */
+pub (tools: CompilerInputs) candidate(
+    path: String,
+    digest: String,
+    revision: String,
+    target: String,
+): Option[Json] ->
+    when {
+        Ok(bytes) <- File.read_regular_bytes_bounded(path, 1_048_576);
+        true <- Hash.sha256_bytes(bytes) == digest;
+        Ok(source) <- bytes.to_utf8();
+        Ok(plan) <- Json.parse(source);
+        Ok(fields) <- plan.string_fields(["schema", "revision", "version", "compiler_builder", "compiler_target"]);
+        [_, _, Some(version), _, _] <- fields;
+        true <- version != "" and fields == [Some(ReportContract.candidate_plan()), Some(revision), Some(version), Some("terlan"), Some(target)];
+        Ok(rebuilds) <- plan.get("publication_rebuilds");
+        Ok(false) <- rebuilds.as_bool();
+        true <- tools.matches(plan)
+    } else { _ -> None };
+    Some(plan).
+
+pub (tools: CompilerInputs) admitted(
+    path: String,
+    digest: String,
+    revision: String,
+    version: String,
+    target: String,
+): Bool ->
+    when {
+        Some(plan) <- tools.candidate(path, digest, revision, target);
+        Ok([Some(actual)]) <- plan.string_fields(["version"])
+    } else { _ -> false };
+    actual == version.

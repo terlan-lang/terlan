@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.MediaEncryptedEventInit.
 
-pub opaque type MediaEncryptedEventInit.
+pub opaque type MediaEncryptedEventInit {
+    impl {
+        @compiler.intrinsic
+        pub init_data(): Option[std.js.ArrayBuffer].
 
-@compiler.intrinsic
-pub (receiver: MediaEncryptedEventInit) init_data(): Option[std.js.ArrayBuffer].
-
-@compiler.intrinsic
-pub (receiver: MediaEncryptedEventInit) init_data_type(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub init_data_type(): Option[std.js.String.JsString].
+    }
+}.

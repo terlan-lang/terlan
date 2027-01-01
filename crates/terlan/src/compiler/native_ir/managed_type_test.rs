@@ -73,22 +73,6 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
             NativeType::Int,
         ),
         (
-            CoreType::Apply {
-                constructor: "ResourceKind".to_owned(),
-                args: vec![CoreType::Int],
-            },
-            "ResourceKind[Int]",
-            NativeType::Int,
-        ),
-        (
-            CoreType::Apply {
-                constructor: "Resource".to_owned(),
-                args: vec![CoreType::Int],
-            },
-            "Resource[Int]",
-            NativeType::Int,
-        ),
-        (
             CoreType::Named("Timer".to_owned()),
             "Timer",
             NativeType::Int,
@@ -96,11 +80,6 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
         (
             CoreType::Named("ExitReason".to_owned()),
             "ExitReason",
-            NativeType::Int,
-        ),
-        (
-            CoreType::Named("SchedulingClass".to_owned()),
-            "SchedulingClass",
             NativeType::Int,
         ),
         (
@@ -334,18 +313,15 @@ fn managed_semantics_collapse_repeated_recursive_union_unrolling() {
 fn typed_public_lifecycle_operations_lower_to_existing_vm_transitions() {
     let syntax = parse_module_as_syntax_output(concat!(
         "module typed_lifecycle.\n\nimport std.vm.Process.\n",
-        "import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
+        "import std.vm.Process.{Entry, ExitReason, Monitor, Process, Timer}.\n\n",
         "pub spawn(entry: Entry[Int]): Process[Int] -> Process.spawn[Int](entry).\n",
         "pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n",
         "pub link(peer: Process[Int]): Unit -> Process.link[Int](peer).\n",
         "pub unlink(peer: Process[Int]): Bool -> Process.unlink[Int](peer).\n",
         "pub monitor(peer: Process[Int]): Monitor[Int] -> Process.monitor[Int](peer).\n",
         "pub demonitor(monitor: Monitor[Int]): Bool -> Process.demonitor[Int](monitor).\n",
-        "pub acquire(kind: ResourceKind[Int]): Resource[Int] -> Process.acquire[Int](kind).\n",
-        "pub release(resource: Resource[Int]): Bool -> Process.release[Int](resource).\n",
         "pub cancel(target: Process[Int]): Unit -> Process.cancel[Int](target).\n",
         "pub fail(reason: ExitReason): Unit -> Process.fail(reason).\n",
-        "pub schedule(class: SchedulingClass): Unit -> Process.schedule(class).\n",
     ))
     .expect("typed lifecycle source");
     let resolved = resolve_syntax_module_output(&syntax).module;
@@ -372,26 +348,11 @@ fn typed_public_lifecycle_operations_lower_to_existing_vm_transitions() {
             NativeType::Bool,
         ),
         (
-            "acquire",
-            NativeTransitionOperation::Resource,
-            NativeType::Int,
-        ),
-        (
-            "release",
-            NativeTransitionOperation::ResourceRelease,
-            NativeType::Bool,
-        ),
-        (
             "cancel",
             NativeTransitionOperation::Cancellation,
             NativeType::Unit,
         ),
         ("fail", NativeTransitionOperation::Failure, NativeType::Unit),
-        (
-            "schedule",
-            NativeTransitionOperation::Scheduling,
-            NativeType::Unit,
-        ),
     ] {
         let function = functions
             .iter()
@@ -557,10 +518,6 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
             "pub receive_string(): String -> Process.receive_string().\n",
             "pub send_bytes(recipient: Int, payload: Bytes): Unit -> Process.send_bytes(recipient, payload).\n",
             "pub receive_bytes(): Bytes -> Process.receive_bytes().\n",
-            "pub send_binary(recipient: Int, payload: Binary): Unit -> Process.send_binary(recipient, payload).\n",
-            "pub receive_binary(): Binary -> Process.receive_binary().\n",
-            "pub send_atom(recipient: Int, payload: Atom): Unit -> Process.send_atom(recipient, payload).\n",
-            "pub receive_atom(): Atom -> Process.receive_atom().\n",
             "pub send_pair(recipient: Process[Pair], payload: Message[Pair]): Unit -> Process.send[Pair](recipient, payload).\n",
             "pub receive_pair(): Message[Pair] -> Process.receive[Pair]().\n",
             "pub wrap_pair(payload: Pair): Message[Pair] -> Message.wrap[Pair](payload).\n",
@@ -576,7 +533,7 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
     let core = lower_syntax_module_output_to_core(&syntax, &resolved);
     let modules = NativeModule::lower_application(&[&core]).expect("typed native mailbox module");
     let functions = &modules[0].functions;
-    for (suffix, tag) in [("string", 5), ("bytes", 9), ("binary", 4), ("atom", 8)] {
+    for (suffix, tag) in [("string", 5), ("bytes", 9)] {
         let send_name = format!("send_{suffix}");
         let send = functions
             .iter()

@@ -31,18 +31,48 @@ pub type TaskCommand[T](
     witness: T
 ).
 
-pub type Task[T](process: Process[TaskCommand[T]], witness: T).
+pub type Task[T](process: Process[TaskCommand[T]], witness: T) {
+    impl {
+        /**
+         * Waits for a correlated task value and preserves replies for other requests.
+         */
+        pub result(request_id: Int): T ->
+            let reply_to = Process.current[TaskReply[T]]();
+            let command = TaskCommand(TaskAwait, request_id, reply_to, witness);
+            let _sent = process.send(Message.wrap(command));
+            await_reply[T](request_id, witness).
 
-@target.vm {process_mailbox: true}
+        /**
+         * Requests cooperative task shutdown without host-runtime task machinery.
+         */
+        pub cancel(): Unit ->
+            let reply_to = Process.current[TaskReply[T]]();
+            let command = TaskCommand(TaskCancel, 0, reply_to, witness);
+            let _sent = process.send(Message.wrap(command));
+            Unit.
+
+        /**
+         * Thin policy wrapper for VM-owned failure monitoring.
+         */
+        pub monitor(): Unit ->
+            let _monitor = process.monitor();
+            Unit.
+
+        /**
+         * Thin policy wrapper for VM-owned symmetric links.
+         */
+        pub relate_peer(): Unit ->
+            process.link().
+    }
+}.
+
 pub impl ActorMessage for TaskCommand[T] {}.
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for TaskReply[T] {}.
 
 /**
  * Publishes a completed value until the owner reads or cancels the task.
  */
-@target.vm {process_mailbox: true}
 pub serve[T](value: T): Unit ->
     let command = Process.receive[TaskCommand[T]]().unwrap();
     case command {
@@ -53,52 +83,6 @@ pub serve[T](value: T): Unit ->
                 serve(value);
                 _ -> Unit
             }
-    }.
-
-/**
- * Waits for a correlated task value and preserves replies for other requests.
- */
-@target.vm {process_mailbox: true}
-pub (task: Task[T]) result(request_id: Int): T ->
-    let reply_to = Process.current[TaskReply[T]]();
-    case task {
-        Task(process, witness) ->
-            let command = TaskCommand(TaskAwait, request_id, reply_to, witness);
-            let _sent = process.send(Message.wrap(command));
-            await_reply[T](request_id, witness)
-    }.
-
-/**
- * Requests cooperative task shutdown without host-runtime task machinery.
- */
-@target.vm {process_mailbox: true}
-pub (task: Task[T]) cancel(): Unit ->
-    let reply_to = Process.current[TaskReply[T]]();
-    case task {
-        Task(process, witness) ->
-            let command = TaskCommand(TaskCancel, 0, reply_to, witness);
-            let _sent = process.send(Message.wrap(command));
-            Unit
-    }.
-
-/**
- * Thin policy wrapper for VM-owned failure monitoring.
- */
-@target.vm {process_mailbox: true}
-pub (task: Task[T]) monitor(): Unit ->
-    case task {
-        Task(process, _witness) ->
-            let _monitor = process.monitor();
-            Unit
-    }.
-
-/**
- * Thin policy wrapper for VM-owned symmetric links.
- */
-@target.vm {process_mailbox: true}
-pub (task: Task[T]) relate_peer(): Unit ->
-    case task {
-        Task(process, _witness) -> process.link()
     }.
 
 /**
@@ -121,20 +105,67 @@ pub await_reply[T](request_id: Int, witness: T): T ->
  */
 pub type Claim[T](request_id: Int, reply_to: Process[TaskReply[T]]).
 
-@target.vm {process_mailbox: true}
 pub impl ActorMessage for Claim[T] {}.
 
 /**
  * A temporary child in its caller's supervision tree. Each admission uses
  * a distinct child ID. The supervisor tears it down if the caller exits.
  */
-pub type Running[T](supervisor: Supervisor, child: ChildSpec[Entry[Claim[T]]]).
+pub type Running[T](supervisor: Supervisor, child: ChildSpec[Entry[Claim[T]]]) {
+    impl {
+        /**
+         * Cancel work, including a child still computing or waiting for its owner.
+         */
+        pub cancel(): Result[Unit, SupervisorError] ->
+            supervisor.stop_child(child).
+
+        /**
+         * Await one result and release the child. Expiry cancels the work.
+         * A terminated or already cancelled task reports PeerDown.
+         */
+        pub result_within(timeout: Timeout): Result[T, ReplyFailure] ->
+            let started = Clock.monotonic_time_ns();
+            let result =
+                if {
+                    timeout.wakes_after(0) -> Err(ReplyTimeout);
+                    _ -> case supervisor.current_child(child) {
+                        Err(_) -> Err(PeerDown);
+                        Ok(pid) ->
+                            let watch = pid.monitor();
+                            let id = watch.request_id();
+                            let address = Process.current[TaskReply[T]]();
+                            let _sent = pid.send(Message.wrap(Claim(id, address)));
+                            let delivery =
+                                watch
+                                    .receive_until[TaskReply[T]](
+                                        () ->
+                                            timeout
+                                                .wakes_after(
+                                                    (Clock.monotonic_time_ns() - started) div 1_000_000,
+                                                ),
+                                        (reply: TaskReply[T]) ->
+                                            case reply {
+                                                TaskReply(key, _) -> key == id
+                                            },
+                                    );
+                            case delivery {
+                                Ok(message) ->
+                                    case message.unwrap() {
+                                        TaskReply(_, value) -> Ok(value)
+                                    };
+                                Err(reason) -> Err(reason)
+                            }
+                    }
+                };
+            let _stopped = cancel();
+            result.
+    }
+}.
 
 /**
  * Start work immediately. The entry computes a value and calls complete.
  * Failures never restart the child or repeat its effects.
  */
-@target.vm {process_mailbox: true}
 pub start[T](
     owner: Supervisor,
     id: Int,
@@ -149,61 +180,9 @@ pub start[T](
 /**
  * Publish one computed value. Use a Result as the value for typed failures.
  */
-@target.vm {process_mailbox: true}
 pub complete[T](value: T): Unit ->
     let claim = Process.receive[Claim[T]]().unwrap();
     case claim {
         Claim(id, address) ->
             address.send(Message.wrap(TaskReply(id, value)))
     }.
-
-/**
- * Cancel work, including a child still computing or waiting for its owner.
- */
-@target.vm {process_mailbox: true}
-pub (task: Running[T]) cancel(): Result[Unit, SupervisorError] ->
-    let Running(owner, spec) = task;
-    owner.stop_child(spec).
-
-/**
- * Await one result and release the child. Expiry cancels the work.
- * A terminated or already cancelled task reports PeerDown.
- */
-@target.vm {process_mailbox: true}
-pub (task: Running[T]) result_within(timeout: Timeout): Result[T, ReplyFailure] ->
-    let Running(owner, spec) = task;
-    let started = Clock.monotonic_time_ns();
-    let result =
-        if {
-            timeout.wakes_after(0) -> Err(ReplyTimeout);
-            _ -> case owner.current_child(spec) {
-                Err(_) -> Err(PeerDown);
-                Ok(child) ->
-                    let watch = child.monitor();
-                    let id = watch.request_id();
-                    let address = Process.current[TaskReply[T]]();
-                    let _sent = child.send(Message.wrap(Claim(id, address)));
-                    let delivery =
-                        watch
-                            .receive_until[TaskReply[T]](
-                                () ->
-                                    timeout
-                                        .wakes_after(
-                                            (Clock.monotonic_time_ns() - started) div 1_000_000,
-                                        ),
-                                (reply: TaskReply[T]) ->
-                                    case reply {
-                                        TaskReply(key, _) -> key == id
-                                    },
-                            );
-                    case delivery {
-                        Ok(message) ->
-                            case message.unwrap() {
-                                TaskReply(_, value) -> Ok(value)
-                            };
-                        Err(reason) -> Err(reason)
-                    }
-            }
-        };
-    let _stopped = task.cancel();
-    result.

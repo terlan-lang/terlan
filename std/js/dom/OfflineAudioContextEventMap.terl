@@ -12,7 +12,9 @@
  */
 module std.js.Dom.OfflineAudioContextEventMap.
 
-pub opaque type OfflineAudioContextEventMap.
-
-@compiler.intrinsic
-pub (receiver: OfflineAudioContextEventMap) complete(): std.js.Dom.OfflineAudioCompletionEvent.
+pub opaque type OfflineAudioContextEventMap {
+    impl {
+        @compiler.intrinsic
+        pub complete(): std.js.Dom.OfflineAudioCompletionEvent.
+    }
+}.

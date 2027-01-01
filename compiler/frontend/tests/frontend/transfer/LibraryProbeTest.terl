@@ -1,0 +1,64 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.LibraryProbe.{DirectoryFiles, LibraryProbe, Listing, ModuleFile, Present, Query, Reply}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.{LibraryIndex, Platform}.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.transfer.RootPlan.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.image.Writer.
+
+module frontend.transfer.LibraryProbeTest.
+
+lookup(query: Query): Option[Reply] ->
+    RootPlan.reply(query, RootPlan.probe(query)).
+
+@test
+pub staged_imports_keep_positive_negative_and_directory_snapshots(): Bool ->
+    let text = "import std.sample.{*}. import std.scalars.{Counter}. module app.Main.";
+    let root = "../programs/inputs/platform";
+    let failed = LibraryProbe((query: Query) -> None);
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok({first, staged}) <- Platform.dependencies(source, root, LibraryIndex(), false, Some(LibraryProbe(lookup)));
+        Ok({again, cached}) <- Platform.dependencies(source, root, first, false, Some(failed));
+        Ok({_, native}) <- Platform.dependencies(source, root, LibraryIndex(), false);
+        Err(broken) <- Platform.dependencies(source, root, LibraryIndex(), false, Some(failed))
+    } else { _ -> false };
+    first.probes() == 4 and again.probes() == 4 and native == staged and staged == cached
+        and broken.issue.code == DiagnosticCode.PACKAGE_READ and broken.path == root + "/sample.terl".
+
+@test
+pub missing_import_and_broken_listing_have_distinct_diagnostics(): Bool ->
+    let text = "import std.unknown.{*}. module app.Main.";
+    let wrong = LibraryProbe((query: Query) -> Some(Present(false)));
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Err(missing) <- Platform.dependencies(source, "absent", LibraryIndex(), false, Some(LibraryProbe(lookup)));
+        Err(broken) <- Platform.dependencies(source, "absent", LibraryIndex(), false, Some(wrong))
+    } else { _ -> false };
+    missing.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and missing.path == source.path
+        and broken.issue.code == DiagnosticCode.PACKAGE_READ and broken.path == "absent/unknown".
+
+@test
+pub library_frames_preserve_query_identity_and_empty_directories(): Bool ->
+    let dir = "π";
+    let file = ModuleFile(dir);
+    let list = DirectoryFiles(dir);
+    let prefix = Writer().text(dir);
+    let empty = prefix.number(3).number(0).finish();
+    let valid = prefix.number(3).number(1).text("π/File.terl").finish();
+    when {
+        ["file", "π"] <- RootPlan.arguments(file);
+        ["directory", "π"] <- RootPlan.arguments(list);
+        Some(Listing(Some([]))) <- RootPlan.reply(list, empty);
+        Some(Listing(Some(["π/File.terl"]))) <- RootPlan.reply(list, valid);
+        None <- RootPlan.reply(file, valid);
+        None <- RootPlan.reply(DirectoryFiles("other"), valid);
+        None <- RootPlan.reply(list, prefix.number(0).finish());
+        None <- RootPlan.reply(file, prefix.number(4).finish());
+        None <- RootPlan.reply(list, valid.slice(0, valid.length() - 1));
+        None <- RootPlan.reply(list, valid.concat(empty));
+        None <- RootPlan.reply(list, prefix.number(3).number(1).text("").finish())
+    } else { _ -> false };
+    true.

@@ -107,29 +107,6 @@ pub cast_int(value: Dynamic): Int ->\n\
 }
 
 #[test]
-fn syntax_output_checks_macro_expr_arity_mismatch() {
-    let diagnostics = check_syntax_output(
-        "\
-module syntax_macro_arity.
-pub macro asserter(X: Int, Y: Int): Ast[Int] ->
-    quote X.
-
-pub bad(X: Int): Bool ->
-    ?asserter(X).
-",
-    );
-
-    assert!(
-        diagnostics.iter().any(
-            |diag| diag.message.contains("wrong arity for macro `asserter`")
-                && diag.message.contains("found 1")
-        ),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
-}
-
-#[test]
 fn syntax_output_rejects_raw_macro_expr_without_macro_resolution() {
     let diagnostics = check_syntax_output(
         "\

@@ -1,4 +1,4 @@
-import std.collections.Iterator.{Iterator, next}.
+import std.collections.Iterator.{Iterator, Step}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Message.{Message}.
 import std.vm.Process.{ActorMessage, Process}.
@@ -97,7 +97,7 @@ pub iterator_does_not_consume_a_list(): Bool ->
     let step = Process.receive[Iterator[Int]]().unwrap();
     let back = Process.receive[List[Int]]().unwrap();
     case step.next() {
-        Some({value: value, next: _}) -> value == 22 and back == plain;
+        Some(Step(value, _)) -> value == 22 and back == plain;
         None -> false
     }.
 
@@ -126,7 +126,7 @@ pub scalar_receive_cannot_consume_a_process_handle(): Bool ->
     let owner = Process.current[Int]();
     _ <- queue[Process[Int]](owner);
     _ <- queue[Int](81);
-    let scalar = Process.receive_int();
+    let scalar = Process.receive[Int]().unwrap();
     let returned = Process.receive[Process[Int]]().unwrap();
     _ <- returned.send(Message.wrap[Int](82));
     let last = Process.receive[Int]().unwrap();

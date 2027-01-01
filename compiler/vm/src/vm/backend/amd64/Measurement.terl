@@ -1,0 +1,118 @@
+import std.vm.ExecutionLimits.{entry_fuel}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{Floating, FrozenRecords, ReferenceIndex, Storage, Value}.
+import vm.executable.AtomName.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * Measure guest payloads in the same units as vm.runtime.Ownership.
+ * All temporaries belong to this call. No allocation, collection or
+ * actor switch can run while the identity index holds arena offsets.
+ */
+module vm.backend.amd64.Measurement.
+
+pub emit(out: Assembler, retained: Bool): Assembler ->
+    let used = {-404, if { retained -> 1; _ -> 0 }};
+    let ready = if { out.defined(used) -> out; _ -> out.label(used) };
+    ready.branch([0xe8], {-404, if { retained -> 3; _ -> 2 }}).
+
+/**
+ * Process and entry descriptors and mutable cells are opaque handles.
+ * They have no guest payload, even when the host uses a record for them.
+ */
+immediate(out: Assembler, skip: {Int, Int}): Assembler ->
+    let scalar = out.emit([0x83, 0xfa, 3]).branch([0x0f, 0x82], skip);
+    let number = scalar.emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x84], skip);
+    let actor = number.emit([0x83, 0xfa, Storage.process_tag()]).branch([0x0f, 0x84], skip);
+    let entry = actor.emit([0x83, 0xfa, Storage.entry_tag()]).branch([0x0f, 0x84], skip);
+    entry.emit([0x83, 0xfa, Storage.cell_tag()]).branch([0x0f, 0x84], skip).
+
+/**
+ * RAX returns bytes, RCX the child count, RSI the relative data word.
+ * Buffer lengths are bytes except for packed bits. Every other managed
+ * header counts tagged slots, including captured closure variables.
+ */
+direct(out: Assembler): Assembler ->
+    let scalar = {-404, 4};
+    let fields = {-404, 5};
+    let done = {-404, 6};
+    let eight = {-404, 7};
+    let one = {-404, 8};
+    let {linked, unit} = out.intern(symbol(AtomName("unit")));
+    let start = immediate(linked.label({-404, 2}).emit([0x31, 0xc9]), scalar);
+    let header = start.emit([0x49, 0x8b, 0x74, 4, 8, 0x49, 0x8b, 4, 4]);
+    let objects = header.emit([0x83, 0xfa, 5]).branch([0x0f, 0x82], fields);
+    let bytes = objects.emit([0x83, 0xfa, 7]).branch([0x0f, 0x82], done).branch([0x0f, 0x87], fields);
+    let bits = bytes.emit([0x48, 0x83, 0xc0, 7, 0x48, 0xc1, 0xe8, 3]).branch([0xe9], done);
+    let slots = bits.label(fields).emit([0x48, 0x89, 0xc1, 0x48, 0xc1, 0xe0, 4]).branch([0xe9], done);
+    let integer = slots.label(scalar).emit([0x85, 0xd2]).branch([0x0f, 0x84], eight);
+    let boolean = integer.emit([0x83, 0xfa, 1]).branch([0x0f, 0x84], one);
+    let number = boolean.emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x84], eight);
+    // Unit is the sole zero-width singleton. Use its linked ordinal.
+    let atom = number.emit([0x3d]).emit(little(unit, 4)).emit([0x0f, 0x95, 0xc0, 0x0f, 0xb6, 0xc0, 0xc1, 0xe0, 2]);
+    let handles = atom.emit([0x83, 0xfa, 2, 0x0f, 0x45, 0xc1]).branch([0xe9], done);
+    let single = handles.label(one).emit([0xb8, 1, 0, 0, 0]).branch([0xe9], done);
+    single.label(eight).emit([0xb8, 8, 0, 0, 0]).label(done).emit([0x31, 0xd2, 0xc3]).
+
+/**
+ * RBP holds the queue, R13 the total bytes and R14 the visited prefix
+ * in bytes. Charge the whole level before indexing. Compact only new
+ * identities in place. R9 reads slots and R10 never writes ahead of it.
+ */
+compact(out: Assembler, half: Int): Assembler ->
+    let visit = {-404, 10};
+    let skip = {-404, 11};
+    let charged = out.label({-404, 9}).emit([0x49, 0x29, 0xcf]).branch([0x0f, 0x82], {-2, 71});
+    let buffers = charged.emit([0x48, 0x89, 0xee, 0x48, 0x8d, 0xbd]).emit(little(half, 4));
+    // R8 returns the number of indexed slots. RDI addresses their first indices.
+    let indexed = ReferenceIndex.index_slots(buffers);
+    let ready = indexed.emit([0x49, 0xc1, 0xe0, 4, 0x4d, 0x89, 0xf1, 0x4d, 0x89, 0xf2]);
+    let first = ready.label(visit).emit([0x4a, 0x8b, 4, 0x0f, 0x48, 0xc1, 0xe0, 4, 0x4c, 0x39, 0xc8]);
+    let unique = first.branch([0x0f, 0x85], skip).emit([0x4a, 0x8b, 0x54, 0x0d, 8]);
+    let managed = immediate(unique, skip).emit([0x4a, 0x8b, 0x44, 0x0d, 0]);
+    let copy = managed.emit([0x4a, 0x89, 0x44, 0x15, 0, 0x4a, 0x89, 0x54, 0x15, 8, 0x49, 0x83, 0xc2, 16]);
+    let next = copy.label(skip).emit([0x49, 0x83, 0xc1, 16, 0x4d, 0x39, 0xc1]);
+    next.branch([0x0f, 0x82], visit).
+
+/**
+ * R9..R14 is the range of new allocations. Append their children at
+ * R11 only after checking both the next level's fuel and scratch space.
+ */
+expand(out: Assembler, half: Int): Assembler ->
+    let visit = {-404, 12};
+    let next = {-404, 13};
+    let finish = {-404, 14};
+    let range = out.emit([0x4d, 0x89, 0xf1, 0x4d, 0x89, 0xd6, 0x4d, 0x89, 0xd3]);
+    let more = range.label(visit).emit([0x4d, 0x39, 0xf1]).branch([0x0f, 0x83], finish);
+    let item = more.emit([0x4a, 0x8b, 0x44, 0x0d, 0, 0x4a, 0x8b, 0x54, 0x0d, 8]);
+    let size = item.branch([0xe8], {-404, 2}).emit([0x49, 1, 0xc5, 0x48, 0x85, 0xc9]).branch([0x0f, 0x84], next);
+    let target = size.emit([0x4a, 0x8d, 0x7c, 0x1d, 0, 0x48, 0x89, 0xc8, 0x48, 0xc1, 0xe0, 4, 0x49, 1, 0xc3]);
+    let count = target.emit([0x4c, 0x89, 0xd8, 0x48, 0xc1, 0xe8, 4, 0x4c, 0x39, 0xf8]).branch([0x0f, 0x87], {-2, 71});
+    let space = count.emit([0x49, 0x81, 0xfb]).emit(little(half, 4)).branch([0x0f, 0x87], {-2, 75});
+    let copy = FrozenRecords.expand(space);
+    let again = copy.label(next).emit([0x49, 0x83, 0xc1, 16]).branch([0xe9], visit);
+    let pending = again.label(finish).emit([0x4c, 0x89, 0xd9, 0x48, 0xc1, 0xe9, 4, 0x4d, 0x39, 0xf3]);
+    let done = pending.branch([0x0f, 0x85], {-404, 9});
+    done.emit([0x4c, 0x89, 0xe8, 0x31, 0xd2, 0x41, 0x5e, 0x41, 0x5d, 0x5d, 0xc3]).
+
+/**
+ * Hosted execution can borrow the idle collector space. An ordinary
+ * application using retained_size gets two private arrays after the
+ * arena and actor storage. Neither array can exceed one slot per step.
+ */
+pub extra(out: Assembler): Int ->
+    if { out.hosted() -> 0; _ -> 2 * entry_fuel() * Value.width() }.
+
+pub routine(out: Assembler, mapped: Int): Assembler ->
+    let retained = out.defined({-404, 1});
+    when { true <- retained or out.defined({-404, 0}) } else { out };
+    let shallow = direct(out);
+    when { true <- retained } else { shallow };
+    let {offset, half} = if {
+        out.hosted() -> {Storage.capacity(out), Storage.capacity(out) div 2};
+        _ -> {mapped - extra(out), extra(out) div 2}
+    };
+    let start = immediate(shallow.label({-404, 3}), {-404, 2});
+    let saved = start.emit([0x55, 0x41, 0x55, 0x41, 0x56, 0x49, 0x8d, 0xac, 0x24]).emit(little(offset, 4));
+    let root = saved.emit([0x48, 0x89, 0x45, 0, 0x48, 0x89, 0x55, 8, 0x45, 0x31, 0xed, 0x45, 0x31, 0xf6, 0xb9, 1, 0, 0, 0]);
+    expand(compact(root, half), half).

@@ -1,0 +1,131 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import frontend.bindings.rust.Graph.{Graph}.
+import frontend.bindings.rust.Specialization.{argument}.
+import frontend.lexing.Lexer.{identifier_tag}.
+import frontend.syntax.Tag.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
+import vm.executable.NativeImport.{identifier_name}.
+
+/**
+ * Only resolved standard library paths get value semantics. A local
+ * struct named Option, for example, must never be treated as core::Option.
+ */
+module frontend.bindings.rust.Types.
+
+pub struct Value {
+    local: String,
+    rust: String,
+    handle: Bool = false,
+    borrowed: Bool = false,
+    fallible: Bool = false,
+    optional: Bool = false,
+
+    impl {
+        pub wire(module_name: String): String ->
+            let name = if { handle -> module_name + "." + local; _ -> local };
+            if { optional -> "Option[" + name + "]"; _ -> name }.
+
+        pub declaration(): String ->
+            let name = if { optional -> "Option[" + local + "]"; _ -> local };
+            if { fallible -> "Result[" + name + ", Error]"; _ -> name }.
+    }
+}.
+
+pub valid_path(path: String): Bool ->
+    path.split("::").fold(true, (ok, part) -> ok and identifier_name(part) and part != "_").
+
+pub handle(path: String): Option[Value] ->
+    when {
+        true <- valid_path(path);
+        [leaf | _] <- path.split("::").reverse();
+        true <- identifier_tag(leaf) == Tag.UPPER;
+        name <- String.join([part.utf8_slice(0, 1).uppercase() + part.utf8_slice(1, part.byte_size() - 1)
+            | part <- path.split("::")], "_");
+        true <- identifier_name(name);
+        false <- Set[String]("Bool", "Int", "String", "Float", "Unit", "Option", "Result", "Error", "List", "Bindings").contains(name)
+    } else { _ -> None };
+    Some(Value(name, "upstream::" + path, true)).
+
+primitive(name: String): Option[Value] ->
+    case name {
+        "bool" -> Some(Value("Bool", name));
+        "f32" -> Some(Value("Float", name));
+        "f64" -> Some(Value("Float", name));
+        "str" -> Some(Value("String", "String"));
+        "char" -> Some(Value("String", name));
+        _ where Set[String]("u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize").contains(name) ->
+            Some(Value("Int", name));
+        _ -> None
+    }.
+
+sequence(value: Value): Option[Value] ->
+    when { false <- value.handle or value.fallible or value.optional or value.borrowed or value.local == "Unit"
+        or value.local.starts_with("List[") } else { _ -> None };
+    Some(Value("List[" + value.local + "]", "Vec<" + value.rust + ">")).
+
+pub struct Context {
+    graph: Graph,
+    owner: String,
+    strings: Set[String],
+
+    impl {
+        resolved(node: JsonNode, output: Bool, limit: Int): Option[Value] ->
+            when { Some(JsonInt(id)) <- member(node, "id") } else { _ -> None };
+            when { false <- graph.result_aliases.contains(id) } else {
+                _ -> when {
+                    true <- output;
+                    Some(success) <- argument(node);
+                    Some(value) <- convert(success, true, limit);
+                    false <- value.fallible
+                } else { _ -> None };
+                Some(value {fallible: true})
+            };
+            when { Some(name) <- graph.paths.get(id) } else {
+                _ -> when { true <- output; Some(path) <- graph.resources.get(id) } else { _ -> None };
+                handle(path)
+            };
+            when { false <- name == "alloc::string::String" } else { _ -> Some(Value("String", "String")) };
+            when {
+                Some(args) <- member(node, "args");
+                Some(group) <- member(args, "angle_bracketed");
+                Some([arg | rest]) <- rows(group, "args");
+                Some(ty) <- member(arg, "type");
+                Some(inner) <- convert(ty, output, limit)
+            } else { _ -> None };
+            case name {
+                "core::option::Option" where output and rest.is_empty() and not inner.optional
+                    and not inner.fallible and inner.local != "Unit" and not inner.local.starts_with("List[") ->
+                    Some(inner {optional: true});
+                "core::result::Result" where output and not inner.fallible and rest.length() == 1 ->
+                    Some(inner {fallible: true});
+                "alloc::vec::Vec" where rest.is_empty() -> sequence(inner);
+                _ -> None
+            }.
+
+        pub convert(node: JsonNode, output: Bool, limit: Int = 5): Option[Value] ->
+            if { limit == 0 -> None; _ -> case node {
+                JsonNull where output -> Some(Value("Unit", "()"));
+                JsonObject([{"tuple", JsonArray([])}]) where output -> Some(Value("Unit", "()"));
+                JsonObject([{"primitive", JsonText(name)}]) -> primitive(name);
+                JsonObject([{"generic", JsonText("Self")}]) where output -> handle(owner);
+                JsonObject([{"generic", JsonText(name)}]) where strings.contains(name) -> Some(Value("String", "String"));
+                JsonObject([{"resolved_path", path}]) -> resolved(path, output, limit - 1);
+                JsonObject([{"borrowed_ref", ref}]) -> when {
+                    Some(JsonBool(false)) <- member(ref, "is_mutable");
+                    Some(ty) <- member(ref, "type");
+                    Some(value) <- case ty {
+                        JsonObject([{"slice", part}]) -> when {
+                            Some(element) <- convert(part, output, limit - 1)
+                        } else { _ -> None };
+                        sequence(element);
+                        _ -> convert(ty, output, limit - 1)
+                    };
+                    false <- value.borrowed or value.handle or value.optional or value.fallible
+                } else { _ -> None };
+                Some(value {borrowed: true});
+                _ -> None
+            } }.
+    }
+}.

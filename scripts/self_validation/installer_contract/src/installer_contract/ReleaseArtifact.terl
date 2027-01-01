@@ -100,6 +100,7 @@ executable(name: String, windows: Bool): String ->
         _ -> name
     }.
 
+@test
 pub aliases_and_artifacts_are_canonical(): Bool ->
     case {
         resolve("Linux", "AMD64"),

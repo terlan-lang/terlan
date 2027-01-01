@@ -1,0 +1,80 @@
+import release_promotion.SealedReports.
+import release_reports.MulticoreFixture.{measurements}.
+import release_reports.MulticoreInputs.
+import release_reports.PlatformMatrix.{Report, build_matrix}.
+import release_reports.Target.{Target, required_checks, string_array, target_schema, targets}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.data.Json.
+import std.io.File.
+import std.vcs.Git.{SourceTreeIdentity}.
+
+/**
+ * Synthetic platform rows and supervisor workload reports for disposable
+ * admission tests. No toolchain or process measurement is inferred here.
+ */
+module release_promotion.SealedFixture.
+
+pub const Revision: String = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".
+const Digest: String = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".
+
+producer(row: Json, revision: String): Json ->
+    row.put("execution_environment", Json.string("github-actions"))
+        .put("repository", Json.string("terlan-lang/terlan"))
+        .put("workflow_ref", Json.string("terlan-lang/terlan/.github/workflows/release.yml@refs/heads/main"))
+        .put("run_id", Json.int(14))
+        .put("run_attempt", Json.int(2))
+        .put("source_revision", Json.string(revision))
+        .put("commit_sha", Json.string(revision)).
+
+platform(target: Target, version: String, revision: String): Report ->
+    let row = Json.object()
+        .put("schema", Json.string(target_schema()))
+        .put("decision", Json.string("pass"))
+        .put("version", Json.string(version))
+        .put("target_id", Json.string(target.id))
+        .put("os", Json.string(target.os))
+        .put("arch", Json.string(target.arch))
+        .put("target_triple", Json.string(target.triple))
+        .put("object_format", Json.string(target.object_format))
+        .put("operating_system", Json.string(target.operating_system))
+        .put("calling_convention", Json.string(target.calling_convention))
+        .put("descriptor_digest", Json.string(Digest))
+        .put("image_sha256", Json.string(Digest))
+        .put("continuation_ids", Json.array().push(Json.int(1)))
+        .put("native_debug_record_count", Json.int(2))
+        .put("executed_checks", string_array(required_checks()));
+    Report(target.id, producer(row, revision)).
+
+sanitizer(revision: String): Json ->
+    producer(Json.object()
+        .put("schema", Json.string("terlan.tvm-aot-thread-sanitizer"))
+        .put("decision", Json.string("pass"))
+        .put("host", Json.string("linux-x86_64"))
+        .put("instrumented_target", Json.string("x86_64-unknown-linux-gnu"))
+        .put("instrumentation", Json.string("rustflags-build-std"))
+        .put("sanitizer", Json.string("thread"))
+        .put("test_filter", Json.string("runtime::vm::pure_native"))
+        .put("toolchain", Json.string("nightly-2026-07-16"))
+        .put("rustc", Json.string("rustc 1.96.0 (fixture)")), revision).
+
+pub write(root: String, version: String, source: SourceTreeIdentity = SourceTreeIdentity(Revision, true, Digest)): Bool ->
+    let inputs = measurements(source);
+    let base = root + "/";
+    when {
+        Ok(local) <- Json.parse(inputs.sanitizer);
+        Ok(hosted) <- producer(local, source.revision).stringify();
+        Some(report) <- (inputs {sanitizer: hosted}).compose(source);
+        Ok(closeout) <- report.stringify();
+        Some(matrix) <- build_matrix([platform(target, version, source.revision) | target <- targets()]);
+        Ok(rows) <- matrix.stringify();
+        Ok(instrumented) <- sanitizer(source.revision).stringify();
+        Ok(_) <- File.write_text(base + MulticoreInputs.MemoryPath, inputs.memory);
+        Ok(_) <- File.write_text(base + MulticoreInputs.StressPath, inputs.stress);
+        Ok(_) <- File.write_text(base + MulticoreInputs.SanitizerPath, hosted);
+        Ok(_) <- File.write_text(base + MulticoreInputs.CloseoutPath, closeout);
+        Ok(_) <- File.write_text(base + SealedReports.Matrix, rows);
+        Ok(_) <- File.write_text(base + SealedReports.Sanitizer, instrumented)
+    } else { _ -> false };
+    true.

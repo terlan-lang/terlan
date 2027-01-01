@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.CloseEventInit.
 
-pub opaque type CloseEventInit.
+pub opaque type CloseEventInit {
+    impl {
+        @compiler.intrinsic
+        pub code(): Option[std.js.Number.JsNumber].
 
-@compiler.intrinsic
-pub (receiver: CloseEventInit) code(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub reason(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: CloseEventInit) reason(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: CloseEventInit) was_clean(): Option[Bool].
+        @compiler.intrinsic
+        pub was_clean(): Option[Bool].
+    }
+}.

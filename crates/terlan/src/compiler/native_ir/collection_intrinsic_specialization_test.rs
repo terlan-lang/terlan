@@ -76,11 +76,6 @@ import std.core.Option.{Some, None}.
 apply[T](value: T, predicate: (T) -> Bool): Bool -> predicate(value).
 size(value: Int): Int -> value + 100.
 pub ordinary(): Int -> size(2).
-pub persistent(): Bool ->
-    let source = [1, 1];
-    let joined = source.concat([2]);
-    let reduced = source.subtract([1]);
-    source.length() == 2 and joined.length() == 3 and reduced.length() == 1.
 pub map_callback(): Bool -> apply("key", (key) ->
     let state = Map({key, 1}); state.contains_key(key) and state.size() == 1).
 pub list_callback(): Bool -> apply(3, (value) ->
@@ -145,7 +140,6 @@ pub set_from_generic_values(): Bool ->
         .expect("emit collection receiver callbacks");
     let invocations = [
         ("ordinary", 102),
-        ("persistent", 1),
         ("map_callback", 1),
         ("list_callback", 1),
         ("shadowed_callback", 1),

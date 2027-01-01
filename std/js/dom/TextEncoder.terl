@@ -17,12 +17,14 @@ module std.js.Dom.TextEncoder.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder)
  */
-pub opaque type TextEncoder.
-
-/**
- * The **`TextEncoder.encode()`** method takes a string as input, and returns a Global_Objects/Uint8Array containing the text given in parameters encoded with the specific method for that TextEncoder object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder/encode)
- */
-@compiler.intrinsic
-pub (receiver: TextEncoder) encode(input: std.core.Option[std.js.String.JsString]): std.js.Uint8Array[std.js.ArrayBuffer].
+pub opaque type TextEncoder {
+    impl {
+        /**
+         * The **`TextEncoder.encode()`** method takes a string as input, and returns a Global_Objects/Uint8Array containing the text given in parameters encoded with the specific method for that TextEncoder object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder/encode)
+         */
+        @compiler.intrinsic
+        pub encode(input: std.core.Option[std.js.String.JsString]): std.js.Uint8Array[std.js.ArrayBuffer].
+    }
+}.

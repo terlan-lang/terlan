@@ -1,6 +1,6 @@
-import release_promotion.OwnerArtifacts.Artifact.
-import release_promotion.OwnerNative.Snapshot.
-import release_promotion.{OwnerArtifacts, OwnerCommit, OwnerNative, OwnerOutputs, OwnerStorage}.
+import release_promotion.OwnerArtifacts.{Artifact}.
+import release_promotion.OwnerNative.{Snapshot}.
+import release_promotion.{OwnerArtifacts, OwnerCommit, OwnerNative, OwnerOutputs, OwnerProcess, OwnerStorage, ProcessScope}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -127,7 +127,7 @@ environment(values: List[EnvironmentEntry], result: Json): Json ->
 
 identity(root: String, owner: Owner): Result[Json, String] ->
     when {
-        Ok(inputs) <- OwnerStorage.files(root, owner.inputs);
+        Ok(inputs) <- OwnerStorage.source_groups(root, owner.inputs);
         Ok(dependencies) <- OwnerOutputs.files(root, owner.dependencies);
         Ok(optional_dependencies) <- OwnerOutputs.optional_files(root, owner.optional_dependencies);
         Ok(environment_digest) <- OwnerStorage.digest(environment(owner.environment, Json.array()))
@@ -136,14 +136,14 @@ identity(root: String, owner: Owner): Result[Json, String] ->
     };
     Ok(
         Json.object()
-            .put("schema", Json.string("terlan.preparation-owner-input.v1"))
+            .put("schema", Json.string("terlan.preparation-owner-input.v2"))
             .put("process_observer", Json.string("terlan.process-activity.v1"))
             .put("owner", Json.string(owner.name))
             .put("candidate", Json.string(owner.candidate))
             .put("target", Json.string(owner.target))
             .put("profile", Json.string(owner.profile))
             .put("tool_identity", Json.string(owner.tool_identity))
-            .put("inputs", inputs)
+            .put("source_groups", inputs)
             .put("dependencies", dependencies)
             .put("optional_dependencies", optional_dependencies)
             .put("program", Json.string(owner.program))
@@ -167,6 +167,9 @@ reusable(root: String, owner: Owner, ledger: Json, fingerprint: String): Bool ->
         Some("pass") <- OwnerStorage.text(ledger, "outcome");
         Some(expected) <- OwnerStorage.text(ledger, "input_sha256");
         true <- expected == fingerprint;
+        Ok(retained) <- ledger.get("inputs");
+        Ok(observed) <- OwnerStorage.digest(retained);
+        true <- observed == fingerprint;
         Ok(prior) <- ledger.get("outputs");
         Ok(actual) <-
             OwnerCommit.final_rows(
@@ -182,7 +185,7 @@ reusable(root: String, owner: Owner, ledger: Json, fingerprint: String): Bool ->
     } else {
         _ -> false
     };
-    OwnerArtifacts.schemas(root, "", artifacts(owner)).
+    OwnerArtifacts.schemas(root, "", artifacts(owner), owner.environment).
 
 primary_artifact(value: Owner): Artifact ->
     case value.primary_artifact {
@@ -367,6 +370,12 @@ workspace(owner: Owner): String ->
     String.concat(["target/quality/preparation/", owner.candidate, "/", owner.name, ".work"]).
 
 /**
+ * Use the same private destination for the child environment and VM grant.
+ */
+pub (owner: Owner) staging_path(root: String, index: Int): String ->
+    OwnerStorage.child(root, OwnerArtifacts.staged(workspace(owner), index)).
+
+/**
  * Raw successful native records are retained and hashed with the owner output.
  */
 pub activity_path(owner: Owner): String ->
@@ -474,7 +483,9 @@ current_recovery(root: String, owner: Owner, recovered: Decision): Decision ->
 run_ready(root: String, owner: Owner): Decision ->
     when {
         Ok(inputs) <- identity(root, owner);
-        Ok(fingerprint) <- OwnerStorage.digest(inputs);
+        Ok(fingerprint) <- OwnerStorage.digest(inputs)
+    } else { Err(reason) -> reject(reason) };
+    when {
         Ok(_directory) <-
             Directory.create_all(
                 OwnerStorage.child(
@@ -484,16 +495,12 @@ run_ready(root: String, owner: Owner): Decision ->
             );
         true <- OwnerStorage.discard_pending(root, ledger_path(owner))
     } else {
-        _ -> reject("owner inputs or ledger directory are unavailable")
+        _ -> reject("owner ledger directory is unavailable")
     };
-    case File.read_text(OwnerStorage.child(root, ledger_path(owner))) {
-        Ok(source) ->
+    case File.read_regular_bytes_bounded(OwnerStorage.child(root, ledger_path(owner)), 16_777_216) {
+        Ok(bytes) ->
             when {
-                true <- source.byte_size() <= 16_777_216
-            } else {
-                _ -> reject("owner ledger exceeds the 16 MiB budget")
-            };
-            when {
+                Ok(source) <- bytes.to_utf8();
                 Ok(ledger) <- Json.parse(source)
             } else {
                 _ -> reject("owner ledger is corrupt")
@@ -645,23 +652,10 @@ state(owner: Owner, inputs: Json, fingerprint: String, outcome: String): Json ->
         .put("outcome", Json.string(outcome))
         .put("outputs", Json.array()).
 
-activity_environment(root: String, owner: Owner): Result[List[EnvironmentEntry], String] ->
-    when {
-        Ok(scope) <- OwnerNative.process_scope(staged_activity(root, owner))
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    Ok(
-        [
-            Process.environment_entry("TERLAN_BUILD_ACTIVITY_LOG", staged_activity(root, owner)),
-            Process.environment_entry("TERLAN_PROCESS_ACTIVITY_LOG", scope),
-        ],
-    ).
-
 execute(root: String, owner: Owner, inputs: Json, fingerprint: String): Decision ->
     let work = workspace(owner);
     when {
-        Ok(environment) <- activity_environment(root, owner);
+        Ok(scope) <- ProcessScope.capture(staged_activity(root, owner));
         true <- OwnerStorage.clean_workspace(root, work);
         Ok(_created) <- Directory.create_all(OwnerStorage.child(root, work));
         Ok(_activity) <- File.write_text(staged_activity(root, owner), "");
@@ -674,23 +668,20 @@ execute(root: String, owner: Owner, inputs: Json, fingerprint: String): Decision
     } else {
         _ -> reject("cannot prepare owner scratch and running checkpoint")
     };
+    let environment = [
+        Process.environment_entry("TERLAN_BUILD_ACTIVITY_LOG", staged_activity(root, owner)),
+        Process.environment_entry(ProcessScope.Variable, scope.encoded),
+    ];
+    let overlay = environment.concat(OwnerArtifacts.environment(root, work, artifacts(owner))).concat(owner.environment);
     let command =
         Process.command("/usr/bin/env")
-            .with_arguments(
-                ["-i" | environment_arguments(
-    List.concat(
-        environment,
-        List.concat(OwnerArtifacts.environment(root, work, artifacts(owner)), owner.environment),
-    ),
-    [owner.program | owner.arguments],
-)],
-            )
+            .with_arguments(["-i" | environment_arguments(overlay, [owner.program | owner.arguments])])
             .with_environment(environment)
             .with_working_directory(root)
             .with_stdin("")
             .with_timeout_ms(owner.timeout_ms)
             .with_output_limit_bytes(8_388_608);
-    let result = command.run();
+    let result = OwnerProcess.run(command, scope);
     let activity = OwnerNative.read_snapshot(staged_activity(root, owner));
     let finished = finish(root, owner, inputs, fingerprint, result, activity);
     if {
@@ -762,7 +753,7 @@ finish(
                     Ok(native_inventory) <- OwnerNative.summary(activity);
                     Some("pass") <- OwnerStorage.text(native_inventory, "decision");
                     true <- OwnerNative.observed_process(native_inventory);
-                    true <- OwnerArtifacts.schemas(root, workspace(owner), artifacts(owner));
+                    true <- OwnerArtifacts.schemas(root, workspace(owner), artifacts(owner), owner.environment);
                     Ok(current_inputs) <- identity(root, owner);
                     Ok(current_fingerprint) <- OwnerStorage.digest(current_inputs);
                     true <- current_fingerprint == fingerprint;

@@ -1,4 +1,4 @@
-import std.collections.{List, Map}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Primitive.{Primitive}.
 import vm.runtime.Fiber.
@@ -18,96 +18,146 @@ struct Reader {
 
 pub struct Mailbox {
     #next: Int = 1,
+    #capacity: Option[Int] = None,
+    #references: Set[Int] = Set[Int](),
+    #next_reference: Int = 1,
     #pending: Map[Int, {Int, RuntimeValue}] = Map[Int, {Int, RuntimeValue}](),
     #reserved: Map[Int, Int] = Map[Int, Int](),
     #readers: List[Reader] = [],
-}.
 
-pub (box: Mailbox) blocked(): Option[Fiber] ->
-    case box.#readers {
-        [first | _] -> Some(first.job);
-        [] -> None
-    }.
+    impl {
+        candidate(items: List[{Int, {Int, RuntimeValue}}], after: Int, peer: Option[Int],
+            held: Map[Int, Int]): Option[{Int, RuntimeValue}] ->
+            case items {
+                [] -> None;
+                [{id, {sender, message}} | more] ->
+                    if {
+                        id > after and (peer == None or peer == Some(sender)) and not held.contains_key(id) -> Some({id, message});
+                        _ -> candidate(more, after, peer, held)
+                    }
+            }.
 
-(box: Mailbox) candidate(items: List[{Int, {Int, RuntimeValue}}], after: Int, peer: Option[Int]): Option[{Int, RuntimeValue}] ->
-    case items {
-        [] -> None;
-        [{id, {sender, message}} | more] ->
+        pub blocked(): Option[Fiber] ->
+            case #readers {
+                [first | _] -> Some(first.job);
+                [] -> None
+            }.
+
+        pub accepts(reference: Int): Bool ->
+            #references.contains(reference).
+
+        allows(limit: Option[Int]): Bool ->
+            case limit { None -> true; Some(n) -> #pending.size() < n }.
+
+        /**
+         * Carry the remaining messages and reservations through the waiting
+         * readers. Publish one mailbox after the last reader has had a turn.
+         */
+        dispatch(readers: List[Reader], waiting: List[Reader], ready: List[Fiber],
+            pending: Map[Int, {Int, RuntimeValue}], held: Map[Int, Int], next: Int): {Mailbox, List[Fiber]} ->
+            case readers {
+                [] -> {Mailbox {#next: next, #capacity, #references, #next_reference,
+                    #pending: pending, #reserved: held, #readers: waiting}, ready};
+                [reader | more] ->
+                    let after = case reader.cursor { Some(id) -> id; None -> 0 };
+                    when { Some({id, message}) <- candidate(pending.entries(), after, None, held) } else {
+                        _ -> (waiting.push(reader); dispatch(more, waiting, ready, pending, held, next))
+                    };
+                    let job = reader.job;
+                    case reader.cursor {
+                        None ->
+                            let _take = pending.remove(id);
+                            let _next = ready.push(job {value: message});
+                            dispatch(more, waiting, ready, pending, held, next);
+                        Some(_) ->
+                            let _hold = held.put(id, job.id);
+                            let _next = ready.push(job {value: IntValue(id)});
+                            dispatch(more, waiting, ready, pending, held, next)
+                    }
+            }.
+
+        /**
+         * Never recycle a reference while its actor exists.
+         */
+        pub open_reference(): {Mailbox, Int} ->
+            let references = #references;
+            _ <- references.add(#next_reference);
+            {Mailbox {#next, #capacity, #references: references, #next_reference: #next_reference + 1,
+                #pending, #reserved, #readers}, #next_reference}.
+
+        pub revoke(reference: Int): Option[Mailbox] ->
+            when { true <- accepts(reference) } else { _ -> None };
+            let references = #references;
+            _ <- references.remove(reference);
+            Some(Mailbox {#next, #capacity, #references: references, #next_reference, #pending, #reserved, #readers}).
+
+        /**
+         * Reservations remain in pending until their reader commits.
+         */
+        pub resized(capacity: Int): Option[Mailbox] ->
             if {
-                id > after and (peer == None or peer == Some(sender)) and not box.#reserved.contains_key(id) -> Some({id, message});
-                _ -> box.candidate(more, after, peer)
-            }
-    }.
+                capacity < #pending.size() -> None;
+                _ -> Some(Mailbox {#next, #capacity: Some(capacity), #references, #next_reference,
+                    #pending, #reserved, #readers})
+            }.
 
-(box: Mailbox) dispatch(readers: List[Reader], waiting: List[Reader], ready: List[Fiber]): {Mailbox, List[Fiber]} ->
-    case readers {
-        [] -> {box {#readers: waiting}, ready};
-        [reader | more] ->
-            let after = case reader.cursor { Some(id) -> id; None -> 0 };
-            when { Some({id, message}) <- box.candidate(box.#pending.entries(), after, None) } else {
-                _ -> (waiting.push(reader); box.dispatch(more, waiting, ready))
-            };
-            let job = reader.job;
-            case reader.cursor {
+        /**
+         * The sender may tighten the channel limit for one attempt.
+         */
+        pub post(sender: Int, message: RuntimeValue, limit: Option[Int]): Option[{Mailbox, List[Fiber]}] ->
+            when { true <- allows(#capacity) and allows(limit) } else { _ -> None };
+            let pending = #pending;
+            let _append = pending.put(#next, {sender, message});
+            Some(dispatch(#readers, [], [], pending, #reserved, #next + 1)).
+
+        pub read(job: Fiber, cursor: Option[Int]): {Mailbox, List[Fiber]} ->
+            let readers = #readers;
+            let _append = readers.push(Reader(job, cursor));
+            dispatch(readers, [], [], #pending, #reserved, #next).
+
+        resolved(job: Fiber, value: RuntimeValue, held: Map[Int, Int],
+            pending: Map[Int, {Int, RuntimeValue}]): {Mailbox, List[Fiber]} ->
+            {Mailbox {#next, #capacity, #references, #next_reference, #pending: pending, #reserved: held, #readers},
+                [job {value}]}.
+
+        pub select_message(job: Fiber, op: Primitive, id: Int): Option[{Mailbox, List[Fiber]}] ->
+            if {
+                op == Primitive.MESSAGE_NEXT and id == 0 -> Some(read(job, Some(0)));
+                #reserved.get(id) != Some(job.id) -> None;
+                _ -> when { Some({_, message}) <- #pending.get(id) } else { _ -> None };
+                let held = #reserved;
+                case op {
+                    Primitive.MESSAGE_INSPECT -> Some(resolved(job, message, held, #pending));
+                    Primitive.MESSAGE_ACCEPT ->
+                        let pending = #pending;
+                        let _release = held.remove(id);
+                        let _consume = pending.remove(id);
+                        Some(resolved(job, message, held, pending));
+                    Primitive.MESSAGE_RELEASE ->
+                        let _release = held.remove(id);
+                        Some(dispatch(#readers, [], [job], #pending, held, #next));
+                    Primitive.MESSAGE_NEXT ->
+                        let _release = held.remove(id);
+                        let readers = #readers;
+                        let _append = readers.push(Reader(job, Some(id)));
+                        Some(dispatch(readers, [], [], #pending, held, #next));
+                    _ -> None
+                }
+            }.
+
+        /**
+         * A peer may have exited after sending. Inspect queued replies before
+         * reporting its exit. A reservation lasts across a yielding predicate.
+         */
+        pub poll(job: Fiber, peer: Int, live: Bool, after: Int): {Mailbox, List[Fiber]} ->
+            case candidate(#pending.entries(), after, Some(peer), #reserved) {
+                Some({id, _}) ->
+                    let held = #reserved;
+                    let _hold = held.put(id, job.id);
+                    resolved(job, IntValue(id), held, #pending);
                 None ->
-                    let pending = box.#pending;
-                    let _take = pending.remove(id);
-                    let _next = ready.push(job {value: message});
-                    (box {#pending: pending}).dispatch(more, waiting, ready);
-                Some(_) ->
-                    let reserved = box.#reserved;
-                    let _hold = reserved.put(id, job.id);
-                    let _next = ready.push(job {value: IntValue(id)});
-                    (box {#reserved: reserved}).dispatch(more, waiting, ready)
-            }
-    }.
-
-pub (box: Mailbox) post(sender: Int, message: RuntimeValue): {Mailbox, List[Fiber]} ->
-    let pending = box.#pending;
-    let _append = pending.put(box.#next, {sender, message});
-    let next = box {#pending: pending, #next: box.#next + 1};
-    next.dispatch(box.#readers, [], []).
-
-pub (box: Mailbox) read(job: Fiber, cursor: Option[Int]): {Mailbox, List[Fiber]} ->
-    let readers = box.#readers;
-    let _append = readers.push(Reader(job, cursor));
-    box.dispatch(readers, [], []).
-
-pub (box: Mailbox) select_message(job: Fiber, op: Primitive, id: Int): Option[{Mailbox, List[Fiber]}] ->
-    if {
-        op == Primitive.MESSAGE_NEXT and id == 0 -> Some(box.read(job, Some(0)));
-        box.#reserved.get(id) != Some(job.id) -> None;
-        _ -> when { Some({_, message}) <- box.#pending.get(id) } else { _ -> None };
-        let reserved = box.#reserved;
-        case op {
-            Primitive.MESSAGE_INSPECT -> Some({box, [job {value: message}]});
-            Primitive.MESSAGE_ACCEPT ->
-                let pending = box.#pending;
-                let _release = reserved.remove(id);
-                let _consume = pending.remove(id);
-                Some({box {#pending: pending, #reserved: reserved}, [job {value: message}]});
-            Primitive.MESSAGE_RELEASE ->
-                let _release = reserved.remove(id);
-                let free = box {#reserved: reserved};
-                Some(free.dispatch(box.#readers, [], [job]));
-            Primitive.MESSAGE_NEXT ->
-                let _release = reserved.remove(id);
-                Some((box {#reserved: reserved}).read(job, Some(id)));
-            _ -> None
-        }
-    }.
-
-/**
- * A peer may have exited after sending. Inspect queued replies before
- * reporting its exit. A reservation lasts across a yielding predicate.
- */
-pub (box: Mailbox) poll(job: Fiber, peer: Int, live: Bool, after: Int): {Mailbox, List[Fiber]} ->
-    case box.candidate(box.#pending.entries(), after, Some(peer)) {
-        Some({id, _}) ->
-            let reserved = box.#reserved;
-            let _hold = reserved.put(id, job.id);
-            {box {#reserved: reserved}, [job {value: IntValue(id)}]};
-        None ->
-            let status = if { live -> 0; _ -> -1 };
-            {box, [job {value: IntValue(status)}]}
-    }.
+                    let status = if { live -> 0; _ -> -1 };
+                    resolved(job, IntValue(status), #reserved, #pending)
+            }.
+    }
+}.

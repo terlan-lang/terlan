@@ -15,40 +15,42 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.PannerOptions.
 
-pub opaque type PannerOptions.
+pub opaque type PannerOptions {
+    impl {
+        @compiler.intrinsic
+        pub cone_inner_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) cone_inner_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub cone_outer_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) cone_outer_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub cone_outer_gain(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) cone_outer_gain(): Option[JsNumber].
+        @compiler.intrinsic
+        pub max_distance(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) max_distance(): Option[JsNumber].
+        @compiler.intrinsic
+        pub orientation_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) orientation_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub orientation_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) orientation_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub orientation_z(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) orientation_z(): Option[JsNumber].
+        @compiler.intrinsic
+        pub position_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) position_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub position_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) position_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub position_z(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) position_z(): Option[JsNumber].
+        @compiler.intrinsic
+        pub ref_distance(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: PannerOptions) ref_distance(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: PannerOptions) rolloff_factor(): Option[JsNumber].
+        @compiler.intrinsic
+        pub rolloff_factor(): Option[JsNumber].
+    }
+}.

@@ -1,0 +1,50 @@
+import std.collections.List.
+import std.core.Memory.
+import std.core.Option.{None, Option}.
+import std.core.Result.{Ok, Result}.
+import std.vm.PersistentActor.{Persistable}.
+import std.vm.{Bytes, Payload, Supervisor}.
+
+/**
+ * A callback must retain every declared alternative. Neither None nor
+ * an empty list contains enough information to reconstruct the schema.
+ */
+module store.Layouts.
+
+struct Box[T] {value: T}.
+
+schema[T: Persistable](value: T): Supervisor.PersistentSchema[T] ->
+    Supervisor.persistent_schema[T]("State", 2).
+
+capture[T: Persistable](value: T): () -> Supervisor.PersistentSchema[T] ->
+    () -> schema(value).
+
+compare[T: Persistable](value: T, expected: Supervisor.PersistentSchema[T], memory: Memory.Layout): Bool ->
+    let read = capture(value);
+    read() == expected and Memory.layout_of[T]() == memory.
+
+nested[T: Persistable](value: T): Supervisor.PersistentSchema[Box[T]] ->
+    Supervisor.persistent_schema[Box[T]]("State", 2).
+
+pair[A: Persistable, B: Persistable](a: A, b: B): Supervisor.PersistentSchema[{A, B}] ->
+    Supervisor.persistent_schema[{A, B}]("State", 2).
+
+wrapped[T: Persistable](value: T): Supervisor.PersistentSchema[Array[2, T]] ->
+    Supervisor.persistent_schema[Array[2, T]]("State", 2).
+
+sealed[T](value: T): () -> Bytes ->
+    () -> Payload.encode_typed(value, 4096).
+
+pub main(): Bool ->
+    let ints = sealed[List[Int]]([]);
+    let names = sealed[List[String]]([]);
+    ints().length() == 79 and ints() != names() and ints() == Payload.encode_typed[List[Int]]([], 79)
+        and Payload.encode_typed[List[Int]]([], 78).length() == 0
+        and compare[Option[Int]](None, Supervisor.persistent_schema[Option[Int]]("State", 2), Memory.layout_of[Option[Int]]())
+        and compare[List[Bool]]([], Supervisor.persistent_schema[List[Bool]]("State", 2), Memory.layout_of[List[Bool]]())
+        and compare[Result[Int, String]](Ok(42), Supervisor.persistent_schema[Result[Int, String]]("State", 2),
+            Memory.layout_of[Result[Int, String]]())
+        and compare(true, Supervisor.persistent_schema[Bool]("State", 2), Memory.layout_of[Bool]())
+        and pair(2, false) == Supervisor.persistent_schema[{Int, Bool}]("State", 2)
+        and nested(3) == Supervisor.persistent_schema[Box[Int]]("State", 2)
+        and wrapped(false) == Supervisor.persistent_schema[Array[2, Bool]]("State", 2).

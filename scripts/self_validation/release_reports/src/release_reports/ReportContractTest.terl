@@ -1,4 +1,5 @@
-import release_reports.ReportContract.
+import release_reports.ManagedProfile.{Operation}.
+import release_reports.{ManagedProfile, ReportContract}.
 import std.data.Json.
 
 module release_reports.ReportContractTest.
@@ -15,11 +16,11 @@ pub real_outcomes_are_required_for_each_measurement(): Bool ->
     let sanitizer = ReportContract.multicore_sanitizer();
     let matrix = ReportContract.platform_matrix();
     let aot = ReportContract.aot_sanitizer();
-    ReportContract.passed(passing(memory), memory)
+    not ReportContract.passed(passing(memory), memory)
         and not ReportContract.passed(passing(memory), sanitizer)
         and ReportContract.valid_output(passing(matrix), matrix)
         and ReportContract.valid_output(passing(aot), aot)
-        and ReportContract.valid_output(passing(sanitizer), sanitizer)
+        and not ReportContract.valid_output(passing(sanitizer), sanitizer)
         and not ReportContract.valid_output(report(memory).put("decision", Json.bool(true)), memory)
         and not ReportContract.valid_output(passing(memory), sanitizer).
 
@@ -32,13 +33,28 @@ pub receipts_require_the_completed_command(): Bool ->
         and not ReportContract.valid_output(complete.put("decision", Json.string("fail")), kind)
         and ReportContract.valid_output(report("auxiliary"), "auxiliary").
 
+profile(ops: List[Operation], rows: Json, update: Int, p95: Int): Json ->
+    case ops {
+        [] -> ManagedProfile.document(rows, 8, 32);
+        [op | rest] ->
+            let count = if { op.name == "update.regular.1024" -> update; _ -> op.maximum };
+            profile(rest, rows.push(op.row(1, p95, 3, count)), update, p95)
+    }.
+
 @test
-pub profile_checks_the_boolean_result(): Bool ->
+pub profile_requires_every_operation_and_structural_bound(): Bool ->
     let kind = ReportContract.managed_list();
-    let value = report(kind);
-    ReportContract.valid_output(value.put("correctness_verified", Json.bool(true)), kind)
-        and not ReportContract.valid_output(value.put("correctness_verified", Json.bool(false)), kind)
-        and not ReportContract.valid_output(value.put("correctness_verified", Json.string("true")), kind).
+    let ops = ManagedProfile.operations();
+    let value = profile(ops, Json.array(), 3, 2);
+    ReportContract.valid_output(value, kind)
+        and not ReportContract.valid_output(report(kind).put("correctness_verified", Json.bool(true)), kind)
+        and not ManagedProfile.valid(profile(ops, Json.array(), 4, 2))
+        and not ManagedProfile.valid(profile(ops, Json.array(), 2, 2))
+        and not ManagedProfile.valid(profile(ops, Json.array(), 3, 0))
+        and not ManagedProfile.valid(profile(ops, Json.array(), 3, 4))
+        and not ManagedProfile.valid(ManagedProfile.document(Json.array(), 8, 32))
+        and not ManagedProfile.valid(value.put("correctness_verified", Json.bool(false)))
+        and not ManagedProfile.valid(value.put("correctness_verified", Json.string("true"))).
 
 @test
 pub preparation_needs_a_candidate_digest_and_product_version(): Bool ->
@@ -65,14 +81,24 @@ pub readiness_and_staging_need_a_candidate_seal(): Bool ->
         and not ReportContract.valid_output(passing(staged), staged)
         and not ReportContract.valid_output(passing(ready).put("candidate_seal", Json.int(1)), ready).
 
+measured(kind: String): Json ->
+    passing(kind)
+        .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+        .put("source_tree_sha256", Json.string("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).
+
+accepts_change(kind: String, name: String, value: String): Bool ->
+    ReportContract.valid_output(measured(kind).put(name, Json.string(value)), kind).
+
 closeout(kind: String): Bool ->
-    let source = passing(kind).put("source_revision", Json.string("revision"));
-    let complete =
-        passing(kind)
-            .put("source_revision", Json.string("revision"))
-            .put("source_tree_sha256", Json.string("digest"));
+    let source = passing(kind).put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+    let complete = measured(kind);
     ReportContract.valid_output(complete, kind)
         and not ReportContract.valid_output(source, kind)
+        and not accepts_change(kind, "source_revision", "aaaaaaaaaaaa")
+        and not accepts_change(kind, "source_revision", "0123456789abcdef0123456789abcdef0123456A")
+        and not accepts_change(kind, "source_revision", "0123456789abcdef0123456789abcdef012345é")
+        and not accepts_change(kind, "source_revision", "0123456789abcdef0123456789abcdef0123456\n")
+        and not accepts_change(kind, "source_tree_sha256", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbz")
         and not ReportContract.valid_output(complete.put("decision", Json.string("fail")), kind).
 
 @test

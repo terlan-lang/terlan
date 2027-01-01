@@ -1,30 +1,18 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
-import vm.executable.AtomName.
-import vm.executable.BinaryOperands.
-import vm.executable.Binding.
-import vm.executable.{EntryPoint, Export, FunctionTable}.
+import std.vm.binary.Reader.
 import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
-import vm.executable.FileResult.
-import vm.executable.Function.
-import vm.executable.Instruction.
-import vm.executable.JsonRead.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Pattern.{Pattern}.
-import vm.executable.Primitive.{Primitive}.
-import vm.executable.Program.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
-import vm.executable.ResultTags.
-import vm.executable.Rule.
 import vm.executable.TestKind.{TestKind}.
-import vm.executable.Variants.
-import vm.image.Codebook.
+import vm.executable.{AtomName, BinaryOperands, Binding, CoveragePlan, EntryPoint, Export, FileResult, Function, FunctionTable, Instruction, JsonRead, Program, ResultTags, Rule, Variants}.
 import vm.image.ImageCodes.{ImageCodes, version}.
 import vm.image.LiteralKind.{LiteralKind}.
-import vm.image.Reader.
-import vm.image.LiteralCodec.
+import vm.image.{Codebook, CoverageCodec, LiteralCodec, NativeCodec}.
 import vm.runtime.RuntimeValue.{RuntimeValue, tagged}.
 
 /**
@@ -125,13 +113,6 @@ file_payload(tag: Int, input: Reader): Option[{FilePayload, Reader}] ->
         _ -> None
     }.
 
-matches_file(op: Primitive, result: FileResult): Bool ->
-    case result.payload {
-        FileScalar -> op.file_result() and not op.file_unit() and not op.file_record();
-        FileUnit(_) -> op.file_unit();
-        FileRecord(_) -> op.file_record()
-    }.
-
 file_result(codes: ImageCodes, input: Reader): Option[{Option[FileResult], Reader}] ->
     case input.number() {
         Some({0, start}) -> Some({None, start});
@@ -165,7 +146,7 @@ variants(input: Reader): Option[{Option[Variants], Reader}] ->
     }.
 
 json_read(codes: ImageCodes, input: Reader, op: Primitive): Option[{Option[JsonRead], Reader}] ->
-    when { true <- op.json_read() } else { _ -> Some({None, input}) };
+    when { true <- Primitive.json_read(op) } else { _ -> Some({None, input}) };
     when {
         Some({provider, cursor}) <- codes.providers.read(input);
         Some({record, next}) <- cursor.pair();
@@ -181,17 +162,20 @@ binding(codes: ImageCodes, input: Reader): Option[{Option[Binding], Reader}] ->
         Some({0, start}) -> Some({None, start});
         Some({1, start}) ->
             when {
-                Some({op, a}) <- codes.primitives.read(start);
-                Some({result, linked}) <- read_result(a, op.result_tags());
+                Some({op, a}) <- codes.primitives.read(start)
+            } else { _ -> None };
+            when { false <- op == Primitive.NATIVE_CALL } else {
+                _ -> when { Some({external, next}) <- NativeCodec.read(a) } else { _ -> None };
+                let value = Binding(op, None, None, None, None);
+                Some({Some(value {external: Some(external)}), next})
+            };
+            when {
+                Some({result, linked}) <- read_result(a, Primitive.result_tags(op));
                 Some({json, cursor}) <- json_read(codes, linked, op);
                 Some({slot, b}) <- cursor.slot();
-                true <- op.writes() or slot == None;
+                true <- Primitive.writes(op) or slot == None;
                 Some({tags, c}) <- variants(b);
-                Some({file, next}) <- file_result(codes, c);
-                true <- case file {
-                    Some(result) -> matches_file(op, result);
-                    None -> not op.file_result()
-                }
+                Some({file, next}) <- file_result(codes, c)
             } else {
                 _ -> None
             };
@@ -313,9 +297,9 @@ instructions(codes: ImageCodes, input: Reader, size: Int, table: Map[{Int, Int},
             Some({Some(owner), parent.code, next})
     }.
 
-functions(codes: ImageCodes, input: Reader, n: Int, table: Map[{Int, Int}, Function], count: Int): Option[{Map[{Int, Int}, Function], Int}] ->
+functions(codes: ImageCodes, input: Reader, n: Int, table: Map[{Int, Int}, Function], count: Int): Option[{Map[{Int, Int}, Function], Int, Reader}] ->
     if {
-        n == 0 -> if { input.remaining() == 0 -> Some({table, count}); _ -> None };
+        n == 0 -> Some({table, count, input});
         _ ->
             when {
                 Some({key, a}) <- input.pair();
@@ -332,7 +316,7 @@ functions(codes: ImageCodes, input: Reader, n: Int, table: Map[{Int, Int}, Funct
             } else {
                 _ -> None
             };
-            let _fn = table.put(key, Function(owner, marked, slot, params, code, result));
+            let _fn = table.put(key, Function(owner, marked, slot, params, code, result).stored());
             functions(codes, next, n - 1, table, count + size)
     }.
 
@@ -347,14 +331,18 @@ read_result(input: Reader, required: Bool): Option[{Option[ResultTags], Reader}]
     };
     Some({Some(ResultTags(success, failure)), next}).
 
-entry_contract(input: Reader, tests: Bool): Option[{Option[ResultTags], Bool, Reader}] ->
+entry_contract(input: Reader, tests: Bool): Option[{Option[ResultTags], Bool, Option[{Int, Int}], Reader}] ->
     case input.number() {
-        Some({0, next}) -> Some({None, false, next});
-        Some({2, next}) where tests -> Some({None, true, next});
-        Some({1, start}) where not tests -> when {
-            Some({tags, next}) <- read_result(start, true)
-        } else { _ -> None };
-        Some({tags, false, next});
+        Some({0, next}) -> Some({None, false, None, next});
+        Some({2, next}) where tests -> Some({None, true, None, next});
+        Some({kind, start}) where not tests and (kind == 1 or kind == 3 or kind == 4) ->
+            when { Some({tags, after_tags}) <- read_result(start, kind != 3) } else { _ -> None };
+            when { false <- kind == 1 } else { _ -> Some({tags, false, None, after_tags}) };
+            when { Some({tag, next}) <- after_tags.pair() } else { _ -> None };
+            case tags {
+                Some(result) where tag == result.success or tag == result.failure -> None;
+                _ -> Some({tags, false, Some(tag), next})
+            };
         _ -> None
     }.
 
@@ -366,11 +354,11 @@ entries(input: Reader, tests: Bool, n: Int, items: List[EntryPoint]): Option[{Li
                 Some({key, a}) <- input.pair();
                 Some({name, b}) <- a.text();
                 false <- name == "";
-                Some({tags, fixture, next}) <- entry_contract(b, tests)
+                Some({tags, fixture, status, next}) <- entry_contract(b, tests)
             } else {
                 _ -> None
             };
-            let _entry = items.push(EntryPoint(key, name, tags, fixture));
+            let _entry = items.push(EntryPoint(key, name, tags, fixture, status));
             entries(next, tests, n - 1, items)
     }.
 
@@ -396,22 +384,84 @@ linked(items: List[EntryPoint], table: Map[{Int, Int}, Function], seen: Set[{Int
         }
     }.
 
-pub decode(data: Bytes): Option[{Program, Bool}] ->
+/**
+ * A prefix is private to this reader. Closure references can use only
+ * functions admitted earlier in the same image. No prefix can be run.
+ */
+pub struct Decoding {
+    #items: List[EntryPoint],
+    #tests: Bool,
+    #codes: ImageCodes,
+    #input: Reader,
+    #left: Int,
+    #table: Map[{Int, Int}, Function],
+    #instructions: Int,
+
+    impl {
+        pub complete(): Bool -> #left == 0.
+
+        pub advance(limit: Int): Option[Decoding] ->
+            when { true <- limit > 0 and not complete() } else {
+                _ -> Some(Decoding(#items, #tests, #codes, #input, #left, #table, #instructions))
+            };
+            let count = if { limit > #left -> #left; _ -> limit };
+            when {
+                Some({table, instructions, input}) <- functions(#codes, #input, count, #table, #instructions)
+            } else { _ -> None };
+            Some(Decoding(#items, #tests, #codes, input, #left - count, table, instructions)).
+
+        /**
+         * Check the final byte and entry links even if a prior advance
+         * consumed the last declared function.
+         */
+        pub finish(): Option[{Program, Bool}] ->
+            when {
+                Some(done) <- advance(#left);
+                true <- done.#input.remaining() == 0 and linked(done.#items, done.#table, Set[{Int, Int}]())
+            } else { _ -> None };
+            Some({Program(done.#table, done.#items, done.#instructions), done.#tests}).
+    }
+}.
+
+header(data: Bytes): Option[{Decoding, CoveragePlan}] ->
     when {
         Some({"TERL", a}) <- Reader(data).text();
         Some({format, b}) <- a.number();
         true <- format == version();
         Some({mode, c}) <- b.number();
-        Some({n, d}) <- c.count();
-        true <- (mode == 0 and n == 1) or (mode == 1 and n > 0);
-        Some({items, e}) <- entries(d, mode == 1, n, []);
-        Some({size, start}) <- e.count();
-        Some({table, instructions}) <- functions(ImageCodes(), start, size, Map[{Int, Int}, Function](), 0);
-        true <- linked(items, table, Set[{Int, Int}]())
-    } else {
-        _ -> None
-    };
-    Some({Program(table, items, instructions), mode == 1}).
+        Some({plan, body}) <- case mode {
+            0 -> Some({CoveragePlan(), c});
+            1 -> Some({CoveragePlan(), c});
+            _ where mode == CoverageCodec.COVERED_TESTS -> CoverageCodec.read(c);
+            _ -> None
+        };
+        Some({n, d}) <- body.count();
+        true <- if { mode == 0 -> n == 1; _ -> n > 0 };
+        Some({items, e}) <- entries(d, mode != 0, n, []);
+        Some({size, start}) <- e.count()
+    } else { _ -> None };
+    let state = Decoding {#items: items, #tests: mode != 0, #codes: ImageCodes(), #input: start, #left: size,
+        #table: Map[{Int, Int}, Function](), #instructions: 0};
+    Some({state, plan}).
+
+/** A caller without a coverage consumer must never drop the threshold. */
+pub begin(data: Bytes): Option[Decoding] ->
+    when {
+        Some({state, plan}) <- header(data);
+        true <- plan.declarations.is_empty()
+    } else { _ -> None };
+    Some(state).
+
+pub decode_with_plan(data: Bytes): Option[{Program, Bool, CoveragePlan}] ->
+    when {
+        Some({state, plan}) <- header(data);
+        Some({program, tests}) <- state.finish()
+    } else { _ -> None };
+    Some({program, tests, plan}).
+
+pub decode(data: Bytes): Option[{Program, Bool}] ->
+    when { Some(state) <- begin(data) } else { _ -> None };
+    state.finish().
 
 contracts(input: Reader, n: Int, names: Set[String], addresses: Set[{Int, Int}],
     items: List[Export]): Option[{List[Export], Reader}] ->
@@ -451,7 +501,7 @@ pub library(data: Bytes): Option[{FunctionTable, List[Export]}] ->
         true <- n > 0 and n <= 256;
         Some({items, e}) <- contracts(d, n, Set[String](), Set[{Int, Int}](), []);
         Some({size, start}) <- e.count();
-        Some({table, _}) <- functions(ImageCodes(), start, size, Map[{Int, Int}, Function](), 0);
-        true <- valid_exports(table, items)
+        Some({table, _, end}) <- functions(ImageCodes(), start, size, Map[{Int, Int}, Function](), 0);
+        true <- end.remaining() == 0 and valid_exports(table, items)
     } else { _ -> None };
     Some({FunctionTable(table), items}).

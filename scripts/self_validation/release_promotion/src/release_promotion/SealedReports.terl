@@ -1,0 +1,74 @@
+import release_reports.PlatformMatrix.{hosted, hosted_matrix_valid}.
+import release_reports.{AotSanitizer, MulticoreInputs, ReportContract}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.crypto.Hash.
+import std.data.Json.
+import std.data.Json.{RequiredFieldRow}.
+import std.vcs.Git.{SourceTreeIdentity}.
+
+/**
+ * Both consumers authenticate the exact bytes they interpret against the
+ * already verified candidate. A report cannot name its own expected revision.
+ */
+module release_promotion.SealedReports.
+
+pub const Matrix: String = "target/quality/tvm-aot-platform-matrix-report.json".
+pub const Sanitizer: String = "target/quality/tvm-aot-thread-sanitizer-report.json".
+
+struct Inventory {
+    root: String,
+    revision: String,
+    rows: List[RequiredFieldRow],
+}.
+
+unique(rows: List[RequiredFieldRow], path: String, digest: String, found: Bool): Bool ->
+    case rows {
+        [] -> found;
+        [row | rest] ->
+            when { [entry, actual] <- row.strings } else { _ -> false };
+            if {
+                entry == path -> not found and actual == digest and unique(rest, path, digest, true);
+                _ -> unique(rest, path, digest, found)
+            }
+    }.
+
+(seal: Inventory) measurement(path: String): Option[Json] ->
+    when {
+        Ok(Some({report, digest})) <- ReportContract.measurement(seal.root + "/" + path);
+        true <- unique(seal.rows, path, "sha256:" + digest, false);
+        true <- ReportContract.text(report, "source_revision") == Some(seal.revision)
+    } else { _ -> None };
+    Some(report).
+
+(seal: Inventory) includes_file(path: String, source: String): Bool ->
+    unique(seal.rows, path, "sha256:" + Hash.sha256(source), false).
+
+(seal: Inventory) multicore(): Bool ->
+    when {
+        Some(report) <- seal.measurement(MulticoreInputs.CloseoutPath);
+        Some(tree) <- ReportContract.text(report, "source_tree_sha256");
+        Some(inputs) <- MulticoreInputs.load(seal.root);
+        true <- seal.includes_file(MulticoreInputs.MemoryPath, inputs.memory);
+        true <- seal.includes_file(MulticoreInputs.StressPath, inputs.stress);
+        true <- seal.includes_file(MulticoreInputs.SanitizerPath, inputs.sanitizer);
+        Ok(sanitizer) <- Json.parse(inputs.sanitizer);
+        true <- hosted(sanitizer, seal.revision)
+    } else { _ -> false };
+    inputs.matches(report, SourceTreeIdentity(seal.revision, true, tree)).
+
+pub valid(root: String, candidate: Json): Bool ->
+    when {
+        Some(revision) <- ReportContract.text(candidate, "source_revision");
+        true <- ReportContract.revision_valid(revision);
+        Ok(reports) <- candidate.get("gate_reports");
+        Ok(rows) <- reports.required_field_rows(["path", "sha256"], [], []);
+        seal <- Inventory {root, revision, rows};
+        true <- seal.multicore();
+        Some(sanitizer) <- seal.measurement(Sanitizer);
+        true <- AotSanitizer.valid(sanitizer) and hosted(sanitizer, revision);
+        Some(matrix) <- seal.measurement(Matrix);
+        true <- ReportContract.text(matrix, "version") == ReportContract.text(candidate, "version")
+    } else { _ -> false };
+    hosted_matrix_valid(matrix, revision).

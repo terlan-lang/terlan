@@ -1,4 +1,4 @@
-import release_control.{Acceptance, CandidatePlan, Fixtures, Status, Submit, Support, Tag, Tests, Version}.
+import release_control.{Acceptance, CandidatePlan, CompilerBundle, Fixtures, Status, Submit, Support, Tag, Tests, Version}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -344,13 +344,19 @@ candidate_plan(revision: String, version: String): Result[Unit, String] ->
     let _printed = println(source);
     Ok(Unit).
 
-verify_candidate_plan(revision: String, version: String, path: String): Result[Unit, String] ->
+verify_candidate_plan(revision: String, version: String, path: String, destination: String): Result[Unit, String] ->
     when {
         Ok(_guarded) <- guard_candidate(revision);
-        Ok(_verified) <- verified_candidate_plan(revision, version, path)
+        Ok(verified) <- verified_candidate_plan(revision, version, path);
+        Ok(source) <- Support.render(verified);
+        Ok(_prepared) <- if {
+            destination == "" -> Ok(Unit);
+            _ -> CompilerBundle.write(verified, destination)
+        }
     } else {
         Err(reason) -> Err(reason)
     };
+    let _printed = println(source);
     Ok(Unit).
 
 execute_candidate_plan(
@@ -392,7 +398,8 @@ guard_candidate(revision: String): Result[Unit, String] ->
             None -> ""
         };
     if {
-        head != revision -> Err("release candidate plan revision changed");
+        head != revision or (ci_revision != "" and ci_revision != revision) ->
+            Err("release candidate plan revision changed");
         changes != "" -> Err("release candidate plan requires clean committed source");
         branch == "main" -> Ok(Unit);
         branch == "" and ci_revision == revision -> Ok(Unit);
@@ -416,6 +423,13 @@ run(command: String, version: String): Result[Unit, String] ->
             revision,
             version,
             argument(2, "target/quality/release-candidate-plan.json"),
+            "",
+        );
+        command == "prepare-compiler" and argument(2, "") != "" -> verify_candidate_plan(
+            revision,
+            version,
+            "target/quality/release-candidate-plan.json",
+            argument(2, ""),
         );
         command == "execute-plan" -> execute_candidate_plan(
             revision,
@@ -465,7 +479,7 @@ run(command: String, version: String): Result[Unit, String] ->
             _ -> Ok(Unit)
         };
         _ -> Err(
-            "usage: Release.terls plan|verify-plan|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
+            "usage: Release.terls plan|verify-plan|prepare-compiler|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
         )
     }.
 

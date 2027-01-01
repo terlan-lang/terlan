@@ -1,0 +1,81 @@
+import std.collections.{List, Map, Set}.
+import std.core.Memory.{retained_size, shallow_size}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.vm.{BitString, Bytes}.
+
+module memory.MeasurementTest.
+
+struct Box[T] {item: T}.
+type Packet(value: String, size: Int).
+
+size[T](item: T, direct: Int, retained: Int): Bool ->
+    shallow_size(item) == direct and retained_size(item) == retained.
+
+@test
+pub immediate_widths_follow_the_runtime_tag(): Bool ->
+    size(42, 8, 8) and size(1.25, 8, 8) and size(false, 1, 1)
+        and size(Unit, 0, 0) and size[Option[Int]](None, 4, 4)
+        and size({42, 1.25, true, Unit}, 64, 64).
+
+@test
+pub buffer_lengths_follow_the_visible_range(): Bool ->
+    let bytes = Bytes.from_utf8("aλb").slice(1, 2);
+    let bits = BitString.from_uint_be(0x123, 9);
+    size("λ", 2, 2) and size(bytes, 2, 2) and size(bits, 2, 2)
+        and size({bytes, bits, bits}, 48, 52).
+
+@test
+pub product_and_variant_sizes_include_only_live_fields(): Bool ->
+    let text = "λ";
+    size(Box(text), 16, 18) and size({value: text, count: 42}, 32, 34)
+        and size(Packet(text, 2), 32, 34) and size[Option[String]](Some(text), 16, 18)
+        and size[Result[Int, String]](Ok(7), 16, 16)
+        and size[Result[Int, String]](Err(text), 16, 18).
+
+@test
+pub collections_exclude_capacity_and_count_shared_payloads_once(): Bool ->
+    let item = Box("abc");
+    let entries = [item, item];
+    let map = Map[Int, Box[String]]({1, item});
+    size[List[Int]]([], 0, 0) and size([1, 2], 32, 32)
+        and size(#[1, 2], 32, 32) and size(entries, 32, 51)
+        and size([entries, entries], 32, 83) and size(Set[Int](1, 2), 32, 32)
+        and size(map, 16, 67) and size({item, map, entries}, 48, 147).
+
+wide(left: Int, items: List[Box[Int]]): List[Box[Int]] ->
+    if {
+        left == 0 -> items;
+        _ ->
+            let item = Box(left rem 3);
+            let _first = items.push(item);
+            let _again = items.push(item);
+            wide(left - 1, items)
+    }.
+
+@test
+pub wide_graph_distinguishes_equal_allocations_and_aliases(): Bool ->
+    let items = wide(2048, []);
+    size(items, 65536, 98304) and retained_size(items) == 98304.
+
+type Tree = Leaf | Fork.
+type Leaf(text: String).
+type Fork(left: Tree, right: Tree).
+
+grow(tree: Tree, levels: Int): Tree ->
+    if { levels == 0 -> tree; _ -> grow(Fork(tree, tree), levels - 1) }.
+
+@test
+pub shared_paths_do_not_expand_exponentially(): Bool ->
+    let leaf = Leaf("x");
+    let tree = grow(leaf, 48);
+    size(tree, 32, 1553) and size({tree, leaf}, 32, 1585).
+
+pub main(): Bool ->
+    immediate_widths_follow_the_runtime_tag()
+        and buffer_lengths_follow_the_visible_range()
+        and product_and_variant_sizes_include_only_live_fields()
+        and collections_exclude_capacity_and_count_shared_payloads_once()
+        and wide_graph_distinguishes_equal_allocations_and_aliases()
+        and shared_paths_do_not_expand_exponentially().

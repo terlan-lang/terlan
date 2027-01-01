@@ -1,21 +1,58 @@
+import frontend.fixtures.Executable.{Images, from_text}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.collections.Set.
+import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import std.vm.Execution.
+import std.test.Fixture.{Stage, run as verify}.
+import std.vm.binary.Reader.
+import std.vm.{Bytes, Execution}.
 import vm.executable.Program.
-import vm.image.{ImageDecoder, ImageEncoder, Reader, Writer}.
+import vm.image.{ImageDecoder, ImageEncoder, Writer}.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Prepared.{Initializers, Prepared, prepare}.
-import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.Prepared.{Initializers, Prepared, Stored, prepare}.
+import vm.runtime.RuntimeValue.{BoolValue, BytesValue, FloatValue, IntValue, RuntimeValue, StringValue}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{Capture, Launch, PreparationWorker, Runner, TestSetup}.
+import vm.runtime.{Capture, Launch, PreparationWorker, ReferencePlan, Runner, TestSetup}.
 
 module frontend.runtime.PreparedTest.
+
+scalar_call(): Stage[Option[Images]] ->
+    let text = "import std.vm.Bytes. module app.Main. "
+        + "accept(i:Int, f:Float, b:Bool, s:String, data:Bytes):Bool -> "
+        + "i == 9 and f == 2.5 and b and s == \"λ\" and data == Bytes.from_list([0,255]). "
+        + "pub main():Bool -> accept(0, 0.0, false, \"\", Bytes.from_list([])).";
+    from_text("app/Main.terl", text, "scalar_call").
+
+/**
+ * Host arguments belong to the new entry alone. A failed bind after a
+ * valid prefix must leave the template reusable, including after replay.
+ */
+@test
+pub host_arguments_preserve_literal_types_and_the_unbound_entry(): Bool ->
+    verify(scalar_call(), (input) ->
+        let data = BytesValue(Bytes.from_list([0, 255]));
+        let values = List[RuntimeValue](IntValue(9), FloatValue(2.5), BoolValue(true), StringValue("λ"), data);
+        let launch = Launch([]);
+        when {
+            Some(images) <- input;
+            [entry] <- images.program.entries;
+            template <- Prepared(images.program.functions, entry.address);
+            saved <- Prepared(images.copy.functions, entry.address);
+            Ok(before) <- template.run(launch);
+            None <- template.bind_arguments([IntValue(9)]);
+            None <- template.bind_arguments([IntValue(9), FloatValue(2.5), BoolValue(true), StringValue("λ"), IntValue(0)]);
+            Some(first) <- template.bind_arguments(values);
+            Some(second) <- saved.bind_arguments(values);
+            None <- first.bind_arguments(values);
+            Ok(a) <- first.run(launch);
+            Ok(b) <- second.run(launch);
+            Ok(after) <- template.run(launch)
+        } else { _ -> false };
+        before.value == BoolValue(false) and before == after and a.value == BoolValue(true) and a == b).
 
 compile(text: String, platform: Bool): Option[Program] ->
     when {
@@ -125,21 +162,17 @@ pub worker_response_keeps_stage_costs_and_the_exact_callback(): Bool ->
         [main] <- program.entries;
         initial <- Prepared(program.functions, main.address);
         true <- PreparationWorker.accepts(program.functions, main.address);
-        None <- initial.isolate(0);
-        None <- initial.isolate(129);
+        None <- initial.transfer(0);
+        None <- initial.transfer(129);
         Ok(first) <- initial.advance(launch);
         Ok(next) <- first.advance(launch);
         {_, expected} <- next.binding();
-        true <- case initial.isolate(2) {
-            None -> not Execution.supports_isolation();
-            Some({worker, [left, right], bytes}) ->
-                when { Ok(done) <- worker.run(Launch([])) } else { _ -> false };
-                Execution.supports_isolation() and bytes > 0 and done.passed_test()
-                    and worker.binding() == next.binding() and left.steps == first.steps and right.steps == next.steps
-                    and left.inspected == first.inspected and right.inspected == next.inspected
-                    and left.allocated_bytes == first.allocated_bytes and right.allocated_bytes == next.allocated_bytes;
-            _ -> false
-        };
+        Some({worker, [left, right], bytes}) <- initial.transfer(2);
+        Ok(done) <- worker.run(Launch([]));
+        true <- bytes > 0 and done.passed_test() and worker.binding() == next.binding();
+        true <- left.steps == first.steps and right.steps == next.steps;
+        true <- left.inspected == first.inspected and right.inspected == next.inspected;
+        true <- left.allocated_bytes == first.allocated_bytes and right.allocated_bytes == next.allocated_bytes;
         Some(base) <- Capture.snapshot([]);
         data <- PreparationWorker.run(initial, 2, Writer(), base);
         Some({copy, [a, b], _}) <- PreparationWorker.response(Reader(data), 2, [], base);
@@ -149,6 +182,53 @@ pub worker_response_keeps_stage_costs_and_the_exact_callback(): Bool ->
         and a.allocated_bytes == first.allocated_bytes and a.profile == first.profile
         and b.steps == next.steps and b.inspected == next.inspected
         and b.allocated_bytes == next.allocated_bytes and b.profile == next.profile.
+
+/**
+ * A later stage can fail after a valid capture. No prefix of that
+ * response is usable. The original entry can still serve one stage.
+ */
+@test
+pub failed_transfer_cannot_publish_a_partial_receipt(): Bool ->
+    let text = "module app.Main. divide(n:Int):Int -> 1 div n. pub main(): () -> Int -> () -> divide(0).";
+    when {
+        Some(program) <- compile(text, false);
+        [entry] <- program.entries;
+        initial <- Prepared(program.functions, entry.address);
+        None <- initial.transfer(2);
+        Some({one, [cost], _}) <- initial.transfer(1);
+        Ok(expected) <- initial.advance(Launch([], profile = true));
+        Err(issue) <- one.run(Launch([]))
+    } else { _ -> false };
+    issue.issue.code == TrapCode.ARITHMETIC and cost.steps == expected.steps and one.binding() == expected.binding().
+
+/**
+ * A saved program rebuilds its own literal table. A closure sent from
+ * the original program must refer to the same literals in both tables,
+ * without carrying values from an earlier handoff.
+ */
+@test
+pub staged_callbacks_reopen_with_the_saved_program_literals(): Bool ->
+    let text = "module app.Main. pub main(): () -> Bool -> let name = \"warehouse\"; () -> name == \"warehouse\".";
+    when {
+        Some(program) <- compile(text, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        [main] <- program.entries;
+        initial <- Prepared(program.functions, main.address);
+        Ok(expected) <- initial.advance(Launch([], profile = true));
+        {_, callback} <- expected.binding();
+        Some(base) <- Capture.snapshot(ReferencePlan.anchors(program.functions));
+        Some(replay) <- Capture.snapshot(ReferencePlan.anchors(saved.functions));
+        Some(empty) <- Capture.snapshot([]);
+        reply <- PreparationWorker.run(initial, 1, Writer(), base);
+        None <- PreparationWorker.response(Reader(reply), 1, [], empty);
+        Some({copy, [cost], retained}) <- PreparationWorker.response(Reader(reply), 1, [], replay);
+        Some(encoded) <- retained.literals().emit(Writer(), copy);
+        Some({restored, _}) <- replay.restore(Reader(encoded.finish()));
+        Ok(outcome) <- expected.run(Launch([]))
+    } else { _ -> false };
+    copy == callback and restored == callback and outcome.passed_test()
+        and cost.steps == expected.steps and cost.allocated_bytes == expected.allocated_bytes.
 
 /**
  * Numbered preparations choose the next stage from guest data. Every
@@ -173,13 +253,13 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         Ok({b, false}) <- a.checkpoint(launch, 2);
         Ok({c, true}) <- b.checkpoint(launch, 3);
         Ok(done) <- c.run(launch);
-        Some(stored) <- c.store().retained();
+        Some(stored) <- Stored(c).retained();
         true <- stored.packed() == Execution.supports_isolation();
         Some(first_copy) <- stored.open();
         Some(second_copy) <- stored.open();
         Ok(replayed) <- first_copy.run(launch);
         true <- done == replayed and first_copy.binding() == second_copy.binding();
-        None <- b.store().retained();
+        None <- Stored(b).retained();
         {_, expected} <- c.binding();
         Some(base) <- Capture.snapshot([]);
         transferred <- PreparationWorker.progress(second, 1, 0, 100000, 100000, launch, Writer(), base, 0);
@@ -187,8 +267,8 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         Some({Some(tag), rest}) <- flag.address();
         true <- c.ready_tag() == Some(tag);
         Some({worker, [one, two, three], _}) <- PreparationWorker.response(rest, 3, [], base);
-        None <- first.store().checkpoint_group(0, Launch([], coverage = true), 1, 1);
-        None <- first.store().checkpoint_group(129, Launch([], coverage = true), 1, 1)
+        Err(_) <- Stored(first).checkpoint_group(0, Launch([], coverage = true), 1, 1);
+        Err(_) <- Stored(first).checkpoint_group(129, Launch([], coverage = true), 1, 1)
     } else { _ -> false };
     done.passed_test() and worker == expected and bare.issue.code == TrapCode.CAPTURE
         and wrong.issue.code == TrapCode.CAPTURE and one.steps == a.steps and two.steps == b.steps
@@ -215,8 +295,8 @@ pub large_terminal_snapshot_keeps_its_bounded_frames(): Bool ->
     } else { _ -> false };
     when { true <- Execution.supports_isolation() } else { _ -> true };
     when {
-        Some({part, false, [a], left}) <- first.store().checkpoint_group(1, Launch([]), 1, 1000);
-        Some({whole, true, [b], right}) <- part.checkpoint_group(2, Launch([]), 1, 1000);
+        Ok({part, false, [a], left}) <- Stored(first).checkpoint_group(1, Launch([]), 1, 1000);
+        Ok({whole, true, [b], right}) <- part.checkpoint_group(2, Launch([]), 1, 1000);
         true <- left + right > 1_048_576;
         Some(kept) <- whole.retained();
         true <- kept.packed();
@@ -256,16 +336,16 @@ pub numbered_preparation_crosses_only_an_isolating_host(): Bool ->
         [entry] <- program.entries;
         first <- Prepared(program.functions, entry.address)
     } else { _ -> false };
-    let partial = first.store().checkpoint_group(1, Launch([], coverage = true), 1, 1000);
-    when { true <- Execution.supports_isolation() } else { _ -> partial == None };
+    let partial = Stored(first).checkpoint_group(1, Launch([], coverage = true), 1, 1000);
+    when { true <- Execution.supports_isolation() } else { _ -> case partial { Err(issue) -> issue.issue.code == TrapCode.WORKER; _ -> false } };
     when {
-        Some({next, false, [a], _}) <- partial;
-        Some({packed, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
+        Ok({next, false, [a], _}) <- partial;
+        Ok({packed, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
         Some(worker) <- packed.open();
         Ok(done) <- worker.run(Launch([]));
         indexed <- Initializers(program.functions).worker(entry.address);
         true <- indexed.binding() == first.binding();
-        Some({combined, true, [left, right], _}) <- indexed.store().checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
+        Ok({combined, true, [left, right], _}) <- Stored(indexed).checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
         Some(whole) <- combined.open();
         Ok(other) <- whole.run(Launch([]));
         true <- packed != combined;
@@ -341,6 +421,76 @@ pub setup_receipts_survive_a_failed_handoff_and_reject_grants(): Bool ->
     done.failed == 0 and done.executed == 1 and rejected.groups.is_empty() and receipt.first == 1
         and a.first == 1 and b.first == 2 and a.stages[0].profile.entered.contains(entry.address)
         and b.stages[0].profile.entered.size() == 1 and b.worker_bytes == 0.
+
+/**
+ * A failed isolated initializer must retain the same issue and launch
+ * charges as a local checkpoint. Even a valid rejection cannot publish
+ * a callback, an incomplete receipt or trailing bytes.
+ */
+setup_rejection(text: String, code: TrapCode): Bool ->
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile("module app.Main. pub main(): Int -> " + text + ".", false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        [entry] <- saved.entries;
+        first <- Prepared(saved.functions, entry.address);
+        Err(expected) <- first.checkpoint(launch, 1);
+        true <- expected.issue.code == code and expected.remaining != None;
+        Some(base) <- Capture.snapshot([]);
+        wire <- PreparationWorker.progress(first, 1, 0, 1000, 1000, launch, Writer(), base, 0);
+        Some({0, body}) <- Reader(wire).number();
+        Some(decoded) <- PreparationWorker.rejected(body, saved.functions);
+        true <- decoded == expected;
+        None <- PreparationWorker.rejected(Reader(Bytes.from_list([255])), saved.functions);
+        Some({0, extra}) <- Reader(Writer().raw(wire).number(0).finish()).number();
+        None <- PreparationWorker.rejected(extra, saved.functions);
+        setup <- TestSetup.start(first, launch, 1000, 1000);
+        Err(issue) <- setup.result
+    } else { _ -> false };
+    issue == expected and setup.groups.is_empty().
+
+@test
+pub setup_arithmetic_retains_the_failing_expression(): Bool ->
+    setup_rejection("1 div 0", TrapCode.ARITHMETIC).
+
+@test
+pub a_missing_setup_callback_is_a_capture_error(): Bool ->
+    setup_rejection("3", TrapCode.CAPTURE).
+
+/**
+ * A valid handoff can run out of stages even though every individual
+ * callback fits its fuel and allocation budgets. Keep all receipts.
+ */
+numbered_setup(last: Int): Option[TestSetup] ->
+    let types = "type Pending(ordinal: Int, resume: () -> Stage). type Ready(run: () -> Bool). type Stage = Pending | Ready. ";
+    let body = "step(n: Int): Stage -> if { n == ${last} -> Ready(() -> true); _ -> Pending(n, () -> step(n + 1)) }. ";
+    when {
+        Some(program) <- compile("module app.Main. " + types + body + "pub main(): Stage -> step(1).", false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        [entry] <- saved.entries
+    } else { _ -> None };
+    Some(TestSetup.start(Prepared(saved.functions, entry.address), Launch([]), 100000, 10000)).
+
+@test
+pub the_terminal_callback_can_use_the_last_setup_stage(): Bool ->
+    when {
+        Some(setup) <- numbered_setup(128);
+        Ok(stored) <- setup.result;
+        Some(ready) <- stored.open();
+        Ok(output) <- ready.run(Launch([]))
+    } else { _ -> false };
+    output.value == BoolValue(true) and setup.groups.fold(0, (n, group) -> n + group.stages.length()) == 128.
+
+@test
+pub a_pending_callback_after_the_last_stage_reports_the_resource_limit(): Bool ->
+    when {
+        Some(setup) <- numbered_setup(129);
+        Err(problem) <- setup.result
+    } else { _ -> false };
+    problem.issue.code == TrapCode.STAGE_LIMIT and problem.issue.message().contains("[exec.stage_limit]")
+        and setup.groups.fold(0, (n, group) -> n + group.stages.length()) == 128.
 
 /**
  * The test expression applies a checked worker to no arguments. Run

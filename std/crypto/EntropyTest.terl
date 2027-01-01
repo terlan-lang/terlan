@@ -16,3 +16,8 @@ pub entropy_returns_exact_requested_byte_counts(): Bool ->
                 {_name, count, expected} -> assert_equal(expected, Entropy.bytes(count).length())
             },
     ).
+
+@test
+pub invalid_counts_cannot_publish_a_buffer(): Bool ->
+    Entropy.try_bytes(-1).is_none() and Entropy.try_bytes(0).is_none()
+        and Entropy.try_bytes(4097).is_none() and Entropy.try_bytes(9223372036854775807).is_none().

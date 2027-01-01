@@ -20,6 +20,12 @@ pub concatenation_is_receiver_oriented(): Bool ->
     ["alpha", "beta"].concat() == "alphabeta" and List[String]().concat() == "".
 
 @test
+pub pairs_preserve_empty_items_and_multibyte_separators(): Bool ->
+    ["", ""].join("→") == "→" and ["λ", ""].join("→") == "λ→"
+        and ["", "λ"].concat() == "λ"
+        and ["α", "", "", "δ", "ε"].join("|") == "α|||δ|ε".
+
+@test
 pub receiver_joins_agree_with_module_calls(): Bool ->
     let parts = ["α", "β", "γ"];
     parts.concat() == String.concat(parts) and parts.join("-") == String.join(parts, "-").

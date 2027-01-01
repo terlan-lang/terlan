@@ -1,6 +1,7 @@
 import frontend.linking.Declarations.{Data, Definition, Signature, binder}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 
@@ -11,8 +12,43 @@ import std.core.Option.{None, Option, Some}.
 module frontend.linking.DefaultMethods.
 
 pub struct DefaultMethods {
-    bodies: Map[Int, Signature],
-    traits: Map[Int, Int],
+    bodies: Map[Int, Signature] = Map[Int, Signature](),
+    traits: Map[Int, Int] = Map[Int, Int](),
+
+    impl {
+        include_methods(doc: Document, owner: Int, param: Int, independent: List[Int], entries: List[Definition]): DefaultMethods ->
+            case entries {
+                [] -> DefaultMethods {bodies, traits};
+                [entry | more] -> when {
+                    Some(head) <- entry.signature;
+                    Some(result) <- head.result;
+                    true <- result < entry.node - 1 and doc.tree.nodes[entry.node - 1].first == result + 1
+                } else {
+                    _ -> include_methods(doc, owner, param, independent, more)
+                };
+                let body = head.with_receiver_parameter(param, independent);
+                let updated_bodies = bodies;
+                let updated_traits = traits;
+                let _body = updated_bodies.put(entry.node, body);
+                let _method = updated_traits.put(entry.node, owner);
+                let _bound = updated_traits.put(doc.tree.nodes[param].first, owner);
+                let next = DefaultMethods {bodies: updated_bodies, traits: updated_traits};
+                next.include_methods(doc, owner, param, independent, more)
+            }.
+
+        collect(doc: Document, declarations: Iterator[{Int, Data}]): DefaultMethods ->
+            case declarations.next() {
+                None -> DefaultMethods {bodies, traits};
+                Some(Step({id, data}, more)) -> when {
+                    Some(info) <- data.contract;
+                    Some(param) <- receiver(doc, doc.children(id), info.receiver)
+                } else {
+                    _ -> collect(doc, more)
+                };
+                let next = include_methods(doc, id, param, data.variables, info.ordered);
+                next.collect(doc, more)
+            }.
+    }
 }.
 
 receiver(doc: Document, ids: List[Int], symbol: Int): Option[Int] ->
@@ -22,39 +58,5 @@ receiver(doc: Document, ids: List[Int], symbol: Int): Option[Int] ->
         [_ | more] -> receiver(doc, more, symbol)
     }.
 
-(index: DefaultMethods) include_methods(doc: Document, owner: Int, param: Int, independent: List[Int], entries: List[Definition]): DefaultMethods ->
-    case entries {
-        [] -> index;
-        [entry | more] -> when {
-            Some(head) <- entry.signature;
-            Some(result) <- head.result;
-            true <- result < entry.node - 1 and doc.tree.nodes[entry.node - 1].first == result + 1
-        } else {
-            _ -> index.include_methods(doc, owner, param, independent, more)
-        };
-        let body = head.with_receiver_parameter(param, independent);
-        let bodies = index.bodies;
-        let traits = index.traits;
-        let _body = bodies.put(entry.node, body);
-        let _method = traits.put(entry.node, owner);
-        let _bound = traits.put(doc.tree.nodes[param].first, owner);
-        let next = DefaultMethods {bodies: bodies, traits: traits};
-        next.include_methods(doc, owner, param, independent, more)
-    }.
-
-(index: DefaultMethods) collect(doc: Document, declarations: Iterator[{Int, Data}]): DefaultMethods ->
-    case declarations.next() {
-        None -> index;
-        Some({value: {id, data}, next: more}) -> when {
-            Some(info) <- data.contract;
-            Some(param) <- receiver(doc, doc.children(id), info.receiver)
-        } else {
-            _ -> index.collect(doc, more)
-        };
-        let next = index.include_methods(doc, id, param, data.variables, info.ordered);
-        next.collect(doc, more)
-    }.
-
 pub defaults_in(doc: Document, data: Map[Int, Data]): DefaultMethods ->
-    let empty = DefaultMethods {bodies: Map[Int, Signature](), traits: Map[Int, Int]()};
-    empty.collect(doc, data.iterator()).
+    DefaultMethods().collect(doc, data.iterator()).

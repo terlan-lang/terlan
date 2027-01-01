@@ -1,0 +1,144 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.archive.Entry.{MAX_BYTES, MAX_ENTRIES}.
+import std.io.archive.{Entry, Fault, Inflate, Wire}.
+import std.vm.{ByteBuilder, Bytes}.
+
+/**
+ * Single-disk ZIP with UTF-8 filenames, Unix modes and stored binary data.
+ * Local records and the central directory share the same metadata bytes.
+ */
+module std.io.archive.Zip.
+
+struct Stream {
+    local: ByteBuilder = ByteBuilder(),
+    central: ByteBuilder = ByteBuilder(),
+    count: Int = 0,
+
+    impl {
+        finish(): Bytes ->
+            let local_count = Wire.short(count);
+            let footer = Wire.word(0x06054b50).concat(Wire.word(0)).concat(local_count).concat(local_count)
+                .concat(Wire.word(central.length())).concat(Wire.word(local.length())).concat(Wire.short(0));
+            local.append(central.finish()).append(footer).finish().
+
+        write(entries: List[Entry], table: List[Int]): Bytes ->
+            case entries {
+                [] -> finish();
+                [entry | more] -> append(entry, table).write(more, table)
+            }.
+
+        append(entry: Entry, table: List[Int]): Stream ->
+            let name = Bytes.from_utf8(if { entry.directory -> entry.name + "/"; _ -> entry.name });
+            let mode = if { entry.directory -> 16877; entry.executable -> 33261; _ -> 33188 };
+            let attributes = if { entry.directory -> 16; _ -> 0 };
+            let size = Wire.word(entry.data.length());
+            let check = Wire.word(Wire.crc32(entry.data, table));
+            let fields = Bytes.from_list([20, 0, 0, 8, 0, 0, 0, 0, 33, 0]).concat(check)
+                .concat(size).concat(size).concat(Wire.short(name.length())).concat(Wire.short(0));
+            let record = Wire.word(0x04034b50).concat(fields).concat(name);
+            let index = Wire.word(0x02014b50).concat(Bytes.from_list([20, 3])).concat(fields)
+                .concat(Wire.fill(0, 6)).concat(Wire.short(attributes)).concat(Wire.short(mode))
+                .concat(Wire.word(local.length())).concat(name);
+            Stream(local.append(record.concat(entry.data)), central.append(index), count + 1).
+    }
+}.
+
+pub encode(entries: List[Entry]): Bytes -> Stream().write(entries, Wire.table()).
+
+struct Reader {
+    data: Bytes,
+    central: Int,
+    end: Int,
+    table: List[Int],
+
+    impl {
+        /**
+         * Require agreement between both copies of each name, method and flag.
+         * Bit 3 defers the local sizes and checksum to a data descriptor.
+         */
+        payload(at: Int, name: Bytes, size: Int, method: Int): Option[Bytes] ->
+            let local_data = data;
+            let offset = Wire.u32(local_data, at + 42);
+            let flags = Wire.u16(local_data, at + 8);
+            let packed = Wire.u32(local_data, at + 20);
+            when {
+                true <- offset + 30 <= central and (flags & 0xf7f1) == 0;
+                true <- Wire.u32(local_data, offset) == 0x04034b50;
+                true <- Wire.u16(local_data, offset + 6) == flags and Wire.u16(local_data, offset + 8) == method;
+                true <- Wire.u16(local_data, offset + 26) == name.length()
+            } else { _ -> None };
+            let start = offset + 30 + name.length() + Wire.u16(local_data, offset + 28);
+            let stop = start + packed;
+            when {
+                true <- stop <= central;
+                true <- local_data.slice(offset + 30, name.length()) == name
+            } else { _ -> None };
+            let deferred = (flags & 8) != 0;
+            let check = if {
+                not deferred -> offset + 14;
+                stop + 4 <= central and Wire.u32(local_data, stop) == 0x08074b50 -> stop + 4;
+                _ -> stop
+            };
+            when {
+                true <- check + 12 <= central;
+                true <- local_data.slice(check, 12) == local_data.slice(at + 16, 12)
+            } else { _ -> None };
+            let raw = local_data.slice(start, packed);
+            if {
+                method == 0 and size == packed -> Some(raw);
+                method == 8 -> Inflate.inflate(raw, size);
+                _ -> None
+            }.
+
+        read(at: Int, count: Int, remaining: Int, entries: List[Entry]): Result[List[Entry], Fault] ->
+            let local_data = data;
+            when { true <- count > 0 } else {
+                _ -> if { at == end -> Ok(entries); _ -> Err(Fault.INVALID) }
+            };
+            when {
+                true <- at + 46 <= end and Wire.u32(local_data, at) == 0x02014b50;
+                true <- Wire.u16(local_data, at + 34) == 0
+            } else { _ -> Err(Fault.INVALID) };
+            let size = Wire.u32(local_data, at + 24);
+            let length = Wire.u16(local_data, at + 28);
+            let next = at + 46 + length + Wire.u16(local_data, at + 30) + Wire.u16(local_data, at + 32);
+            when { true <- next <= end } else { _ -> Err(Fault.INVALID) };
+            let encoded = local_data.slice(at + 46, length);
+            let mode = Wire.u16(local_data, at + 40);
+            let kind = mode >> 12;
+            when { Ok(raw) <- encoded.to_utf8() } else { _ -> Err(Fault.INVALID) };
+            let directory = raw.ends_with("/");
+            let name = if { directory -> raw.utf8_slice(0, raw.byte_size() - 1); _ -> raw };
+            when {
+                true <- Entry.safe(name) and size <= remaining;
+                true <- kind == 0 or (kind == 4 and directory) or (kind == 8 and not directory);
+                true <- not directory or size == 0
+            } else { _ -> Err(Fault.UNSAFE) };
+            when {
+                Some(content) <- payload(at, encoded, size, Wire.u16(local_data, at + 10));
+                true <- Wire.crc32(content, table) == Wire.u32(local_data, at + 16)
+            } else { _ -> Err(Fault.INVALID) };
+            let _append = entries.push(Entry(name, directory, (mode & 73) != 0, content));
+            read(next, count - 1, remaining - size, entries).
+    }
+}.
+
+footer(data: Bytes, at: Int): Int ->
+    if {
+        at < 0 or data.length() - at > 65557 -> -1;
+        Wire.u32(data, at) == 0x06054b50 and at + 22 + Wire.u16(data, at + 20) == data.length() -> at;
+        _ -> footer(data, at - 1)
+    }.
+
+pub decode(data: Bytes): Result[List[Entry], Fault] ->
+    let end = footer(data, data.length() - 22);
+    when { true <- end >= 0 and Wire.u32(data, end + 4) == 0 } else { _ -> Err(Fault.INVALID) };
+    let count = Wire.u16(data, end + 10);
+    let start = Wire.u32(data, end + 16);
+    when {
+        true <- count <= MAX_ENTRIES and Wire.u16(data, end + 8) == count;
+        true <- start + Wire.u32(data, end + 12) == end
+    } else { _ -> Err(Fault.INVALID) };
+    Reader(data, start, end, Wire.table()).read(start, count, MAX_BYTES, []).

@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ConstrainDoubleRange.
 
-pub opaque type ConstrainDoubleRange.
+pub opaque type ConstrainDoubleRange {
+    impl {
+        @compiler.intrinsic
+        pub exact(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ConstrainDoubleRange) exact(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ConstrainDoubleRange) ideal(): Option[JsNumber].
+        @compiler.intrinsic
+        pub ideal(): Option[JsNumber].
+    }
+}.

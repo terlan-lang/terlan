@@ -26,16 +26,18 @@ pub type Op: Int =
     | CLOSURE = 23     // Save the lexical slots used by one checked callback.
     | INVOKE = 24      // Enter a callback with captured locals and evaluated arguments.
     | STRUCTURAL = 25  // Store a structural record in canonical field order.
-    | FIELD_READ = 26  // Read a checked field directly from a lexical slot.
-    | CHECK_CALL = 27   // Fail at a script assertion site if its checked call returns false.
+    | FIELD_READ = 26  // Follow checked field positions from a lexical slot.
+    | CHECK_CALL = 27   // Stop a script or test when a checked assertion returns false.
     | LOCAL_RECORD = 28 // Assemble a checked record from lexical slots in declaration order.
     | LOCAL_CALL = 29 // Bind checked lexical arguments directly to a callee.
-    | LOCAL_LITERAL = 30 // Apply a binary operator to a lexical slot and a same-type literal.
-    | CHANNEL_KEY = 31. // Load an immutable, verified mailbox descriptor.
+    | LOCAL_LITERAL = 30 // Combine a local or its field path with a same-type literal.
+    | CHANNEL_KEY = 31 // Load an immutable, verified mailbox descriptor.
+    | LOCAL_MATCH = 32 // Match a local or a checked field path with no guard continuation.
+    | BOUND_RECEIVER = 33. // Load the receiver of the designated single-capture method adapter.
 
 /**
  * These operations evaluate operands in source order without a field
  * permutation. A single optional mask distinguishes slots from code IDs.
  */
-pub (op: Op) masked_fields(): Bool ->
+pub masked_fields(op: Op): Bool ->
     op == Op.INTRINSIC or op == Op.TUPLE or op == Op.CONSTRUCT.

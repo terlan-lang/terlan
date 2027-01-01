@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCDTMFSenderEventMap.
 
-pub opaque type RTCDTMFSenderEventMap.
-
-@compiler.intrinsic
-pub (receiver: RTCDTMFSenderEventMap) tonechange(): std.js.Dom.RTCDTMFToneChangeEvent.
+pub opaque type RTCDTMFSenderEventMap {
+    impl {
+        @compiler.intrinsic
+        pub tonechange(): std.js.Dom.RTCDTMFToneChangeEvent.
+    }
+}.

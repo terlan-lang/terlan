@@ -22,11 +22,55 @@ pub struct Link {
 }.
 
 pub struct Dependencies {
+    renderer: Option[Int] = None,
     assertions: Option[Int],
     core: Map[Provider, Int],
     links: List[Link],
     unique: List[Int],
     platform: List[Int],
+}.
+
+/**
+ * A namespace can also be a module. Keep its source address even when
+ * another segment follows, since a missing last segment may be a member.
+ */
+pub struct Address {
+    prefix: Int,
+    owner: Option[Int],
+}.
+
+/**
+ * A staged worker supplies checked module addresses for one source at a time.
+ * There is no implicit retry against local edges after a failed lookup.
+ */
+pub struct ImportIndex {
+    catalog: Catalog,
+    names: Option[(Source) -> Option[Map[Int, Address]]] = None,
+
+    impl {
+        pub link(source: Source, platform_loaded: Bool): Result[Dependencies, Failure] ->
+            when { Some(query) <- names; false <- source.imports.is_empty() } else {
+                _ -> connect(Addresses(catalog, None), source, platform_loaded, source.imports, [], [])
+            };
+            when { Some(found) <- query(source) } else { _ -> Err(Failure(source.path, DiagnosticCode.PACKAGE_READ)) };
+            connect(Addresses(catalog, Some(found)), source, platform_loaded, source.imports, [], []).
+    }
+}.
+
+struct Addresses {
+    catalog: Catalog,
+    names: Option[Map[Int, Address]],
+
+    impl {
+        segment(source: Source, parent: Int, id: Int): Option[Address] ->
+            case names {
+                None -> case catalog.segment(parent, source.doc.text, source.doc.tree.nodes[id].anchor) {
+                    Some(prefix) -> Some(Address(prefix, catalog.modules.get(prefix)));
+                    None -> None
+                };
+                Some(local_names) -> local_names.get(id)
+            }.
+    }
 }.
 
 wildcard(site: Int, targets: List[Int], links: List[Link]): List[Link] ->
@@ -37,25 +81,25 @@ wildcard(site: Int, targets: List[Int], links: List[Link]): List[Link] ->
             wildcard(site, more, links))
     }.
 
-selected(catalog: Catalog, source: Source, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
+selected(index: Addresses, source: Source, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
     case ids {
         [] -> Ok(links);
         [id | more] ->
             let node = source.doc.tree.nodes[id];
             if {
-                node.kind == Kind.IMPORT_ALL -> case catalog.children.get(parent) {
+                node.kind == Kind.IMPORT_ALL -> case index.catalog.children.get(parent) {
                     Some(targets) -> Ok(wildcard(id, targets, links));
                     None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
                 };
-                node.kind == Kind.IMPORT_ALIAS -> selected(catalog, source, more, parent, links);
+                node.kind == Kind.IMPORT_ALIAS -> selected(index, source, more, parent, links);
                 _ -> when {
-                    Some(name) <- catalog.segment(parent, source.doc.text, node.anchor);
-                    Some(target) <- catalog.modules.get(name)
+                    Some(address) <- index.segment(source, parent, id);
+                    Some(target) <- address.owner
                 } else {
                     _ -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
                 };
                 links.push(Link {site: id, target: target});
-                selected(catalog, source, more, parent, links)
+                selected(index, source, more, parent, links)
             }
     }.
 
@@ -67,25 +111,25 @@ pub member_tail(source: Source, site: Int, more: List[Int]): Bool ->
         _ -> false
     }.
 
-resolve(catalog: Catalog, source: Source, site: Int, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
+resolve(index: Addresses, source: Source, site: Int, ids: List[Int], parent: Address, links: List[Link]): Result[List[Link], Failure] ->
     case ids {
         [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
-            case catalog.segment(parent, source.doc.text, source.doc.tree.nodes[id].anchor) {
-                Some(next) -> resolve(catalog, source, site, more, next, links);
-                None -> case catalog.modules.get(parent) {
+            case index.segment(source, parent.prefix, id) {
+                Some(next) -> resolve(index, source, site, more, next, links);
+                None -> case parent.owner {
                     Some(target) where member_tail(source, site, more) -> (
                         links.push(Link {site: id, target: target});
                         Ok(links));
                     _ -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
                 }
             };
-        _ -> case catalog.modules.get(parent) {
+        _ -> case parent.owner {
             Some(target) -> (
                 links.push(Link {site: site, target: target});
                 Ok(links));
             None -> case ids {
                 [id | _] where source.doc.tree.nodes[id].kind != Kind.IMPORT_ALIAS ->
-                    selected(catalog, source, ids, parent, links);
+                    selected(index, source, ids, parent.prefix, links);
                 _ -> Err(source.failure(site, DiagnosticCode.IMPORT_UNRESOLVED))
             }
         }
@@ -135,42 +179,61 @@ pub module_path(source: Source, site: Int): List[Int] ->
         _ -> children
     }.
 
-assertion_module(catalog: Catalog): Option[Int] ->
+platform_module(catalog: Catalog, namespace: String, module_name: String): Option[Int] ->
     when {
         Some(root) <- lookup(catalog.edges, 0, "std", 0, 3);
-        Some(group) <- lookup(catalog.edges, root, "test", 0, 4);
-        Some(name) <- lookup(catalog.edges, group, "Test", 0, 4)
+        Some(group) <- lookup(catalog.edges, root, namespace, 0, namespace.byte_size());
+        Some(name) <- lookup(catalog.edges, group, module_name, 0, module_name.byte_size())
     } else {
         _ -> None
     };
     catalog.modules.get(name).
 
-connect(catalog: Catalog, source: Source, platform_loaded: Bool, ids: List[Int], links: List[Link], platform: List[Int]): Result[Dependencies, Failure] ->
+imports_module(links: List[Link], target: Int): Bool ->
+    case links {
+        [] -> false;
+        [link | more] -> link.target == target or imports_module(more, target)
+    }.
+
+connect(index: Addresses, source: Source, platform_loaded: Bool, ids: List[Int], links: List[Link], platform: List[Int]): Result[Dependencies, Failure] ->
     case ids {
         [] ->
             let selected = if { platform_loaded -> helpers(); _ -> [] };
-            let {core, seen, initial} = implicit(catalog, source, selected, Map[Provider, Int](), Set[Int](), []);
+            let {core, seen, initial} = implicit(index.catalog, source, selected, Map[Provider, Int](), Set[Int](), []);
             let assertions = if {
-                not platform_loaded or source.assertions.is_empty() -> None;
-                _ -> assertion_module(catalog)
+                not platform_loaded -> None;
+                not source.assertions.is_empty() -> platform_module(index.catalog, "test", "Test");
+                source.analysis.entries.is_empty() or links.is_empty() -> None;
+                _ -> case platform_module(index.catalog, "test", "Test") {
+                    Some(target) where imports_module(links, target) -> Some(target);
+                    _ -> None
+                }
             };
             let _link = case assertions {
-                Some(target) -> (seen.add(target); initial.push(target));
-                None -> Unit
+                Some(target) where not source.assertions.is_empty() -> (seen.add(target); initial.push(target));
+                _ -> Unit
             };
-            Ok(Dependencies {assertions: assertions, links: links, unique: unique_targets(links, seen, initial), platform: platform, core: core});
+            let renderer = if {
+                not platform_loaded or source.analysis.templates.is_empty() -> None;
+                _ -> platform_module(index.catalog, "template", "Template")
+            };
+            let _render = case renderer {
+                Some(target) where not seen.contains(target) -> (seen.add(target); initial.push(target));
+                _ -> Unit
+            };
+            Ok(Dependencies {renderer, assertions: assertions, links: links, unique: unique_targets(links, seen, initial), platform: platform, core: core});
         [site | more] ->
             let path = module_path(source, site);
             if {
                 not platform_loaded and source.doc.tree.nodes[path[0]].anchor.tag == Tag.STD ->
                     platform.push(site);
-                    connect(catalog, source, platform_loaded, more, links, platform);
-                _ -> case resolve(catalog, source, site, path, 0, links) {
+                    connect(index, source, platform_loaded, more, links, platform);
+                _ -> case resolve(index, source, site, path, Address(0, None), links) {
                     Err(issue) -> Err(issue);
-                    Ok(updated) -> connect(catalog, source, platform_loaded, more, updated, platform)
+                    Ok(updated) -> connect(index, source, platform_loaded, more, updated, platform)
                 }
             }
     }.
 
 pub link(catalog: Catalog, source: Source, platform_loaded: Bool): Result[Dependencies, Failure] ->
-    connect(catalog, source, platform_loaded, source.imports, [], []).
+    connect(Addresses(catalog, None), source, platform_loaded, source.imports, [], []).

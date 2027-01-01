@@ -17,12 +17,14 @@ module std.js.Dom.WaveShaperNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WaveShaperNode)
  */
-pub opaque type WaveShaperNode.
-
-/**
- * The `curve` property of the WaveShaperNode interface is a Float32Array of numbers describing the distortion to apply.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WaveShaperNode/curve)
- */
-@compiler.intrinsic
-pub (receiver: WaveShaperNode) curve(): std.core.Option[std.js.Float32Array[std.js.ArrayBuffer]].
+pub opaque type WaveShaperNode {
+    impl {
+        /**
+         * The `curve` property of the WaveShaperNode interface is a Float32Array of numbers describing the distortion to apply.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WaveShaperNode/curve)
+         */
+        @compiler.intrinsic
+        pub curve(): std.core.Option[std.js.Float32Array[std.js.ArrayBuffer]].
+    }
+}.

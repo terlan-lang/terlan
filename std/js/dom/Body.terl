@@ -14,46 +14,48 @@ import std.js.{ArrayBuffer, Promise, Uint8Array}.
  */
 module std.js.Dom.Body.
 
-pub opaque type Body.
+pub opaque type Body {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/body)
+         */
+        @compiler.intrinsic
+        pub body(): std.core.Option[std.js.Dom.ReadableStream[Uint8Array[ArrayBuffer]]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/body)
- */
-@compiler.intrinsic
-pub (receiver: Body) body(): std.core.Option[std.js.Dom.ReadableStream[Uint8Array[ArrayBuffer]]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/bodyUsed)
+         */
+        @compiler.intrinsic
+        pub body_used(): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/bodyUsed)
- */
-@compiler.intrinsic
-pub (receiver: Body) body_used(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/arrayBuffer)
+         */
+        @compiler.intrinsic
+        pub array_buffer(): Promise[ArrayBuffer].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/arrayBuffer)
- */
-@compiler.intrinsic
-pub (receiver: Body) array_buffer(): Promise[ArrayBuffer].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/blob)
+         */
+        @compiler.intrinsic
+        pub blob(): Promise[std.js.Dom.Blob].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/blob)
- */
-@compiler.intrinsic
-pub (receiver: Body) blob(): Promise[std.js.Dom.Blob].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/bytes)
+         */
+        @compiler.intrinsic
+        pub bytes(): Promise[Uint8Array[ArrayBuffer]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/bytes)
- */
-@compiler.intrinsic
-pub (receiver: Body) bytes(): Promise[Uint8Array[ArrayBuffer]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/formData)
+         */
+        @compiler.intrinsic
+        pub form_data(): Promise[std.js.Dom.FormData].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/formData)
- */
-@compiler.intrinsic
-pub (receiver: Body) form_data(): Promise[std.js.Dom.FormData].
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/text)
- */
-@compiler.intrinsic
-pub (receiver: Body) text(): Promise[std.js.String.JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/text)
+         */
+        @compiler.intrinsic
+        pub text(): Promise[std.js.String.JsString].
+    }
+}.

@@ -12,10 +12,12 @@
  */
 module std.js.Dom.PaymentDetailsInit.
 
-pub opaque type PaymentDetailsInit.
+pub opaque type PaymentDetailsInit {
+    impl {
+        @compiler.intrinsic
+        pub id(): std.core.Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: PaymentDetailsInit) id(): std.core.Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: PaymentDetailsInit) total(): std.js.Dom.PaymentItem.
+        @compiler.intrinsic
+        pub total(): std.js.Dom.PaymentItem.
+    }
+}.

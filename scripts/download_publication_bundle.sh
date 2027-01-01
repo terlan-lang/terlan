@@ -43,25 +43,19 @@ gh run download "$run_id" --name release-publication-bundle --dir "$pending"
   cd "$pending"
   sha256sum --check --strict bundle.sha256
 )
-jq -e '
-  . as $plan
-  | .schema == "terlan.publication-plan"
-  and (.source_revision | test("^[0-9a-f]{12,40}$"))
-  and (.version | test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))
-  and (.artifacts | type == "array" and length > 1)
-  and all(.artifacts[]; .path | startswith("dist/") and (contains("..") | not))
-' "$pending/publication-plan.json" >/dev/null
-
+bash scripts/check_publication_plan.sh "$pending" "$pending/publication-plan.json" \
+  "$pending/candidate-plan.json" "$revision" ""
+[[ ! -L dist && ( ! -e dist || -d dist ) ]]
+artifacts=$(jq -r '.artifacts[].path' "$pending/publication-plan.json")
 while IFS= read -r artifact; do
-  name="${artifact#dist/}"
-  [[ "$name" != "$artifact" && "$name" != */* && -f "$pending/dist/$name" && ! -L "$pending/dist/$name" ]]
-done < <(jq -r '.artifacts[].path' "$pending/publication-plan.json")
+  [[ ! -L $artifact && ( ! -e $artifact || -f $artifact ) ]]
+done <<<"$artifacts"
 
 rm -rf -- "$bundle"
 mv "$pending" "$bundle"
 trap - EXIT
 mkdir -p dist
 while IFS= read -r artifact; do
-  cp -p "$bundle/$artifact" "$artifact"
-done < <(jq -r '.artifacts[].path' "$bundle/publication-plan.json")
+  cp -p --remove-destination -- "$bundle/$artifact" "$artifact"
+done <<<"$artifacts"
 echo "restored sealed publication bundle from release run $run_id"

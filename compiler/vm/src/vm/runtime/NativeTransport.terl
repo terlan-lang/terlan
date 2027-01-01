@@ -1,0 +1,21 @@
+import std.core.Option.{None, Option}.
+import std.system.Child.
+import std.vm.Bytes.
+import vm.runtime.NativeFrames.{frame_limit}.
+import vm.runtime.ProcessTransport.
+
+/**
+ * A host can supply its own service channels when creating a session.
+ * Channel IDs belong to that transport for their entire lifetime.
+ * Package admission, request framing and reply checks stay in the VM.
+ */
+module vm.runtime.NativeTransport.
+
+pub struct NativeTransport {
+    open_service: (Child.Request, Int, Bool) -> Int,
+    send: (Int, String, Bool) -> {Int, Bytes},
+    step: (Int, Int, Bool) -> {Int, Bytes},
+    max_write: Int = frame_limit(),
+    // A service-only host cannot open arbitrary children.
+    processes: Option[ProcessTransport] = None,
+}.

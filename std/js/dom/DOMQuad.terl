@@ -19,44 +19,46 @@ module std.js.Dom.DOMQuad.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad)
  */
-pub opaque type DOMQuad.
+pub opaque type DOMQuad {
+    impl {
+        /**
+         * The **`DOMQuad`** interface's **`p1`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p1)
+         */
+        @compiler.intrinsic
+        pub p1(): DOMPoint.
 
-/**
- * The **`DOMQuad`** interface's **`p1`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p1)
- */
-@compiler.intrinsic
-pub (receiver: DOMQuad) p1(): DOMPoint.
+        /**
+         * The **`DOMQuad`** interface's **`p2`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p2)
+         */
+        @compiler.intrinsic
+        pub p2(): DOMPoint.
 
-/**
- * The **`DOMQuad`** interface's **`p2`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p2)
- */
-@compiler.intrinsic
-pub (receiver: DOMQuad) p2(): DOMPoint.
+        /**
+         * The **`DOMQuad`** interface's **`p3`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p3)
+         */
+        @compiler.intrinsic
+        pub p3(): DOMPoint.
 
-/**
- * The **`DOMQuad`** interface's **`p3`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p3)
- */
-@compiler.intrinsic
-pub (receiver: DOMQuad) p3(): DOMPoint.
+        /**
+         * The **`DOMQuad`** interface's **`p4`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p4)
+         */
+        @compiler.intrinsic
+        pub p4(): DOMPoint.
 
-/**
- * The **`DOMQuad`** interface's **`p4`** property holds the DOMPoint object that represents one of the four corners of the `DOMQuad`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/p4)
- */
-@compiler.intrinsic
-pub (receiver: DOMQuad) p4(): DOMPoint.
-
-/**
- * The DOMQuad method `getBounds()` returns a DOMRect object representing the smallest rectangle that fully contains the `DOMQuad` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/getBounds)
- */
-@compiler.intrinsic
-pub (receiver: DOMQuad) get_bounds(): std.js.Dom.DOMRect.
+        /**
+         * The DOMQuad method `getBounds()` returns a DOMRect object representing the smallest rectangle that fully contains the `DOMQuad` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMQuad/getBounds)
+         */
+        @compiler.intrinsic
+        pub get_bounds(): std.js.Dom.DOMRect.
+    }
+}.

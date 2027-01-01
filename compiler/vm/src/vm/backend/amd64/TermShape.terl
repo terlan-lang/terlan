@@ -1,0 +1,138 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{Storage, TermOrder, TermWire}.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode}.
+import vm.runtime.TermEncoder.
+
+/**
+ * Each schema owns one block of labels. A recursive field calls the
+ * existing node. Code size is proportional to the layout graph.
+ */
+module vm.backend.amd64.TermShape.
+
+struct Column {name: String, slot: Int, child: Int}.
+
+columns(names: List[String], children: List[Int], slot: Int, rows: List[Column]): Option[List[Column]] ->
+    case {names, children} {
+        {[], []} -> Some(rows.sorted_by((a: Column, b: Column) -> a.name < b.name));
+        {[name | more], [child | rest]} where name != "" ->
+            columns(more, rest, slot + 1, [Column(name, slot, child) | rows]);
+        _ -> None
+    }.
+
+/** Use the regular field projection for both frozen and ordinary records. */
+fields(out: Assembler, group: Int, rows: List[Column]): Assembler ->
+    case rows {
+        [] -> out.emit([0x58]);
+        [field | more] ->
+            let start = TermWire.fixed(out, TermEncoder.text(field.name));
+            let read = Storage.field(start.emit([0x48, 0x8b, 0x04, 0x24]), field.slot);
+            fields(read.branch([0xe8], {group, field.child}), group, more)
+    }.
+
+arity(out: Assembler, count: Int): Assembler ->
+    out.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(count, 4)).branch([0x0f, 0x85], {-520, 1}).
+
+record(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    let kind = if { node.kind == StateKind.VARIANT -> TestKind.VARIANT; _ -> TestKind.RECORD };
+    let owner = if { node.kind == StateKind.STRUCTURE -> None; _ -> Some(node.link) };
+    let name = TermEncoder.record_name(node);
+    when {
+        true <- name != "";
+        Some({start, tag}) <- Storage.identity(out, kind, owner);
+        Some(rows) <- columns(TermEncoder.record_labels(node), node.fields, 0, [])
+    } else { _ -> None };
+    let checked = arity(TermWire.require(start, tag), rows.length()).emit([0x50]);
+    let head = TermWire.fixed(checked, TermEncoder.record_header(name, rows.length()));
+    Some(fields(head, group, rows)).
+
+parts(out: Assembler, group: Int, ids: List[Int], slot: Int): Assembler ->
+    case ids {
+        [] -> out.emit([0x58]);
+        [id | more] ->
+            let read = Storage.field(out.emit([0x48, 0x8b, 0x04, 0x24]), slot);
+            parts(read.branch([0xe8], {group, id}), group, more, slot + 1)
+    }.
+
+pair(out: Assembler, group: Int, key: Int, value: Int): Assembler ->
+    let checked = arity(TermWire.require(out, 3), 2);
+    let first = Storage.field(checked.emit([0x50]), 0).branch([0xe8], {group, key}).emit([0x58]);
+    Storage.field(TermOrder.mark(first, 8), 1).branch([0xe8], {group, value}).
+
+element(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    case node.fields {
+        [key, value] where node.kind == StateKind.MAP -> Some(pair(out, group, key, value));
+        [child] where node.kind == StateKind.SET -> Some(TermOrder.mark(out.branch([0xe8], {group, child}), 8));
+        [child] where node.kind != StateKind.MAP -> Some(out.branch([0xe8], {group, child}));
+        _ -> None
+    }.
+
+/**
+ * Lists, sets and maps share the slot cursor. Prefix each with its
+ * element count. A map key and value form a single sortable range.
+ */
+collection(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    let ordered = node.kind == StateKind.MAP or node.kind == StateKind.SET;
+    let {tag, code} = case node.kind {
+        StateKind.MAP -> {9, 11};
+        StateKind.SET -> {10, 12};
+        _ -> {4, 10}
+    };
+    let valid = TermWire.require(out, tag);
+    let checked = if { node.kind == StateKind.ARRAY -> arity(valid, node.width); _ -> valid };
+    let root = TermWire.reserve(checked, 5).emit([0x4d, 0x8b, 0x14, 0x04, 0x4d, 0x8b, 0x5c, 0x04, 0x08, 0x4d, 0x01, 0xe3]);
+    let at = root.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x49, 0x83, 0xc5, 0x05]).emit([0xc6, 0x07, code]);
+    let done = {-526, at.position};
+    let loop = {-527, at.position};
+    let written = at.emit([0x44, 0x89, 0xd0, 0x0f, 0xc8, 0x89, 0x47, 0x01, 0x4d, 0x85, 0xd2]).branch([0x0f, 0x84], done);
+    // Each child needs at least one wire byte. Check before allocating sort ranges.
+    let capacity = if { node.kind == StateKind.MAP -> written.emit([0x48, 0x89, 0xd9, 0x48, 0xd1, 0xe9]); _ -> written.emit([0x48, 0x89, 0xd9]) };
+    let fits = capacity.emit([0x49, 0x39, 0xca]).branch([0x0f, 0x87], {-520, 1});
+    let ready = if { ordered -> TermOrder.begin(fits); _ -> fits };
+    let start = ready.emit([0x41, 0x52, 0x41, 0x53]).label(loop);
+    let saved = if { ordered -> TermOrder.mark(start, 0); _ -> start };
+    let load = saved.emit([0x48, 0x8b, 0x34, 0x24, 0x48, 0x8b, 0x06, 0x48, 0x8b, 0x56, 0x08]);
+    when { Some(body) <- element(load, group, node) } else { _ -> None };
+    let advanced = if { ordered -> TermOrder.advance(body); _ -> body };
+    let next = advanced.emit([0x48, 0x83, 0x04, 0x24, 0x10, 0x48, 0xff, 0x4c, 0x24, 0x08]).branch([0x0f, 0x85], loop);
+    let complete = next.emit([0x48, 0x83, 0xc4, 0x10]);
+    let result = if { ordered -> TermOrder.finish(complete); _ -> complete };
+    Some(result.label(done)).
+
+/**
+ * A failed branch restores the original value, depth and both cursors.
+ * This also handles two alternatives with the same outer tuple shape.
+ * The return address belongs to the emitted block, never to the payload.
+ */
+alternatives(out: Assembler, group: Int, choices: List[Int], done: {Int, Int}): Assembler ->
+    case choices {
+        [] -> out.branch([0xe9], {-520, 1});
+        [last] -> out.branch([0xe8], {group, last});
+        [id | more] ->
+            let retry = {-528, out.position};
+            let saved = out.emit([0x55, 0x41, 0x56, 0x41, 0x55, 0x53, 0x52, 0x50]);
+            let handler = saved.branch([0x48, 0x8d, 0x35], retry).emit([0x56, 0x48, 0x89, 0xe5]);
+            let found = handler.branch([0xe8], {group, id}).emit([0x48, 0x83, 0xc4, 0x30, 0x5d]).branch([0xe9], done);
+            let restored = found.label(retry).emit([0x58, 0x5a, 0x5b, 0x41, 0x5d, 0x41, 0x5e, 0x5d]);
+            alternatives(restored, group, more, done)
+    }.
+
+pub emit(out: Assembler, group: Int, node: StateNode): Option[Assembler] ->
+    let kind = node.kind;
+    if {
+        kind == StateKind.RECORD or kind == StateKind.STRUCTURE or kind == StateKind.VARIANT -> record(out, group, node);
+        kind == StateKind.TUPLE ->
+            let count = node.fields.length();
+            let checked = arity(TermWire.require(out, 3), count).emit([0x50]);
+            let head = TermWire.fixed(checked, TermEncoder.prefix(9, count));
+            Some(parts(head, group, node.fields, 0));
+        kind == StateKind.LIST or kind == StateKind.ARRAY or kind == StateKind.MAP or kind == StateKind.SET ->
+            collection(out, group, node);
+        kind == StateKind.UNION ->
+            let done = {-529, out.position};
+            Some(alternatives(out, group, node.fields, done).label(done));
+        _ -> TermWire.scalar(out, node)
+    }.

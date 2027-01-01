@@ -9,7 +9,9 @@ module vm.executable.CoveragePlan.
 pub struct CoveragePlan {
     declarations: List[{{Int, Int}, String}] = [],
     threshold: Int = 0,
-}.
 
-pub (plan: CoveragePlan) required(): Int ->
-    (plan.declarations.length() * plan.threshold + 99) div 100.
+    impl {
+        pub required(): Int ->
+            (declarations.length() * threshold + 99) div 100.
+    }
+}.

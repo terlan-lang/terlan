@@ -21,66 +21,68 @@ module std.js.Dom.SVGFESpecularLightingElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement)
  */
-pub opaque type SVGFESpecularLightingElement.
+pub opaque type SVGFESpecularLightingElement {
+    impl {
+        /**
+         * The **`in1`** read-only property of the SVGFESpecularLightingElement interface reflects the in attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/in1)
+         */
+        @compiler.intrinsic
+        pub in1(): std.js.Dom.SVGAnimatedString.
 
-/**
- * The **`in1`** read-only property of the SVGFESpecularLightingElement interface reflects the in attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/in1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) in1(): std.js.Dom.SVGAnimatedString.
+        /**
+         * The **`kernelUnitLengthX`** read-only property of the SVGFESpecularLightingElement interface reflects the x value of the kernelUnitLength attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/kernelUnitLengthX)
+         */
+        @compiler.intrinsic
+        pub kernel_unit_length_x(): SVGAnimatedNumber.
 
-/**
- * The **`kernelUnitLengthX`** read-only property of the SVGFESpecularLightingElement interface reflects the x value of the kernelUnitLength attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/kernelUnitLengthX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) kernel_unit_length_x(): SVGAnimatedNumber.
+        /**
+         * The **`kernelUnitLengthY`** read-only property of the SVGFESpecularLightingElement interface reflects the y value of the kernelUnitLength attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/kernelUnitLengthY)
+         */
+        @compiler.intrinsic
+        pub kernel_unit_length_y(): SVGAnimatedNumber.
 
-/**
- * The **`kernelUnitLengthY`** read-only property of the SVGFESpecularLightingElement interface reflects the y value of the kernelUnitLength attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/kernelUnitLengthY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) kernel_unit_length_y(): SVGAnimatedNumber.
+        /**
+         * The **`specularConstant`** read-only property of the SVGFESpecularLightingElement interface reflects the specularConstant attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/specularConstant)
+         */
+        @compiler.intrinsic
+        pub specular_constant(): SVGAnimatedNumber.
 
-/**
- * The **`specularConstant`** read-only property of the SVGFESpecularLightingElement interface reflects the specularConstant attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/specularConstant)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) specular_constant(): SVGAnimatedNumber.
+        /**
+         * The **`specularExponent`** read-only property of the SVGFESpecularLightingElement interface reflects the specularExponent attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/specularExponent)
+         */
+        @compiler.intrinsic
+        pub specular_exponent(): SVGAnimatedNumber.
 
-/**
- * The **`specularExponent`** read-only property of the SVGFESpecularLightingElement interface reflects the specularExponent attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/specularExponent)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) specular_exponent(): SVGAnimatedNumber.
+        /**
+         * The **`surfaceScale`** read-only property of the SVGFESpecularLightingElement interface reflects the surfaceScale attribute of the given feSpecularLighting element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/surfaceScale)
+         */
+        @compiler.intrinsic
+        pub surface_scale(): SVGAnimatedNumber.
 
-/**
- * The **`surfaceScale`** read-only property of the SVGFESpecularLightingElement interface reflects the surfaceScale attribute of the given feSpecularLighting element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpecularLightingElement/surfaceScale)
- */
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) surface_scale(): SVGAnimatedNumber.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFESpecularLightingElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

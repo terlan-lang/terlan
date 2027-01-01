@@ -1,0 +1,150 @@
+import frontend.analysis.Sql.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{binder}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Emission.{Build, Frame, available, instruction, output, put, record_slot, synthetic}.
+import frontend.lowering.RuntimeTypes.{Shape, callback_shape, scalar, shape}.
+import frontend.sql.Cardinality.{Cardinality}.
+import frontend.sql.Codec.{Codec}.
+import frontend.sql.Plan.{Checked}.
+import frontend.sql.Query.{Column}.
+import frontend.syntax.Syntax.{Node}.
+import frontend.typing.CallTargets.{Target, platform_helper}.
+import frontend.typing.ValueTypes.{ValueType, substitute}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Instruction.{literal_provider}.
+import vm.executable.Op.{Op}.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue, StringValue}.
+
+/**
+ * A checked query lowers to ordinary calls and a row constructor.
+ * Keep argument slots in expression order. Projecting the result must
+ * never reorder evaluation or evaluate a bound expression twice.
+ */
+module frontend.lowering.SqlCalls.
+
+struct Site {
+    frame: Frame,
+    node: Node,
+    id: Int,
+    origin: Int,
+
+    impl {
+        dispatch(build: Build, checked: Checked, receiver: Int, body: Int): Option[Build] ->
+            let local_frame = frame;
+            let context = local_frame.context;
+            let size = checked.plan.cardinality;
+            let name = case size {
+                Cardinality.MANY -> "image_rows";
+                Cardinality.OPTIONAL -> "image_optional";
+                Cardinality.AFFECTED -> "image_affected"
+            };
+            let affected = size == Cardinality.AFFECTED;
+            when {
+                Some(target) <- platform_helper(context, origin, name, if { affected -> 3; _ -> 5 }, if { affected -> 0; _ -> 1 });
+                Some(result) <- target.signature.result;
+                parameters <- Sql.parameters(local_frame.source.doc, body);
+                true <- parameters.length() == checked.query.parameters.length()
+            } else { _ -> None };
+            let {start, values} = step(build, Op.LIST, scalar(Provider.LIST), parameters);
+            let bindings = Map[Int, ValueType]();
+            when { false <- affected } else {
+                _ -> Some(put(local_frame, start, id, Op.CALL, shape(context, substitute(context, origin, result, bindings)),
+                    [receiver, body, values], None, Some(target)))
+            };
+            when {
+                [variable] <- target.signature.generics;
+                Some({ready, fields}) <- projection(start, checked.plan.fields, checked.query.columns, []);
+                Some({done, make}) <- constructor_for(ready, checked)
+            } else { _ -> None };
+            let _bound = bindings.put(binder(context.sources[origin].doc, variable), checked.row);
+            let kind = shape(context, substitute(context, origin, result, bindings));
+            Some(put(local_frame, done, id, Op.CALL, kind, [receiver, body, values, fields, make], None, Some(target))).
+
+        projection(build: Build, names: List[String], columns: List[Column], fields: List[Int]): Option[{Build, Int}] ->
+            case {names, columns} {
+                {[], []} -> Some(step(build, Op.LIST, scalar(Provider.LIST), fields));
+                {[name | more], [column | rest]} ->
+                    let {first, label} = literal(build, StringValue(name));
+                    let {second, codec} = literal(first, IntValue(oid(column.codec)));
+                    let {third, optional} = literal(second, BoolValue(column.nullable));
+                    let {next, field} = step(third, Op.TUPLE, scalar(Provider.ORDINARY), [label, codec, optional]);
+                    (fields.push(field); projection(next, more, rest, fields));
+                _ -> None
+            }.
+
+        cells(build: Build, read: Target, slot: Int, count: Int, fields: List[Int], order: List[Int]): {Build, List[Int], List[Int]} ->
+            let index = fields.length();
+            when { true <- index < count } else { _ -> {build, fields, order} };
+            let {base, row} = step(build, Op.LOCAL, scalar(Provider.LIST), [slot]);
+            let {ready, position} = literal(base, IntValue(index));
+            let field = synthetic(frame, ready);
+            let kind = scalar(Provider.ORDINARY);
+            let item = instruction(frame, node, Op.CALL, kind, [row, position], None,
+                Some({read.module_id, read.function}), [], [], [], None);
+            let next = record_slot(ready, field, item, kind, ready.lambdas, [read | ready.dependencies]);
+            let _field = fields.push(field);
+            let _index = order.push(index);
+            cells(next, read, slot, count, fields, order).
+
+        constructor_for(build: Build, checked: Checked): Option[{Build, Int}] ->
+            when {
+                Some(read) <- platform_helper(frame.context, origin, "image_cell", 2);
+                [first | _] <- checked.query.columns
+            } else { _ -> None };
+            let slot = synthetic(frame, build);
+            let {ready, fields, order} = cells(build, read, slot, checked.plan.fields.length(), [], []);
+            let kind = shape(frame.context, checked.row);
+            let op = if {
+                first.name == None -> Op.TUPLE;
+                checked.row.labels().is_empty() -> Op.RECORD;
+                _ -> Op.STRUCTURAL
+            };
+            let layout = if { op == Op.TUPLE -> []; _ -> order };
+            let owner = if { op == Op.RECORD -> kind.address(); _ -> None };
+            let body = synthetic(frame, ready);
+            let result = instruction(frame, node, op, kind, fields, None, owner, [], [], layout, None);
+            let next = record_slot(ready, body, result, kind, ready.lambdas, ready.dependencies);
+            let width = frame.source.doc.tree.nodes.length();
+            let address = available(next, id + width, width);
+            let signature = callback_shape([kind, scalar(Provider.LIST)]);
+            let closure = instruction(frame, node, Op.CLOSURE, signature, [body, slot], None,
+                Some({frame.module_id, address}), [], [], [], None);
+            Some({record_slot(next, address, closure, signature, [address | next.lambdas], next.dependencies), address}).
+
+        step(build: Build, op: Op, kind: Shape, inputs: List[Int], constant: Option[RuntimeValue] = None): {Build, Int} ->
+            let slot = synthetic(frame, build);
+            let item = instruction(frame, node, op, kind, inputs, constant, None, [], [], [], None);
+            {record_slot(build, slot, item, kind, build.lambdas, build.dependencies), slot}.
+
+        literal(build: Build, value: RuntimeValue): {Build, Int} ->
+            step(build, Op.CONSTANT, scalar(literal_provider(Some(value))), [], Some(value)).
+    }
+}.
+
+// Canonical PostgreSQL type identifiers. The driver admits compatible
+// family members and verifies the OID even when the value is SQL NULL.
+oid(codec: Codec): Int ->
+    case codec {
+        Codec.INTEGER -> 20;
+        Codec.TEXT -> 25;
+        Codec.BOOL -> 16;
+        Codec.JSON -> 114
+    }.
+
+pub lower(frame: Frame, build: Build, id: Int, checked: Checked): Result[Build, Failure] ->
+    let doc = frame.source.doc;
+    when {
+        [callee, _, body] <- doc.children(id);
+        [receiver] <- doc.children(callee);
+        Some(actual) <- frame.expectations.table.values.get(receiver);
+        Some(owner) <- actual.owner;
+        true <- owner.module_id >= frame.package.platform_start;
+        true <- output(build, receiver).known() and not (checked.plan.requires_transaction and not checked.query.transaction);
+        site <- Site(frame, doc.tree.nodes[id], id, owner.module_id);
+        Some(done) <- site.dispatch(build, checked, receiver, body)
+    } else { _ -> Err(frame.source.failure(id, DiagnosticCode.SQL_RECEIVER)) };
+    Ok(done).

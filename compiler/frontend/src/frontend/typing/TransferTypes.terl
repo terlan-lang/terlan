@@ -1,35 +1,21 @@
-import frontend.linking.Declarations.{binder}.
+import frontend.linking.Declarations.{Data, binder}.
+import frontend.linking.Owner.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Markers.
-import frontend.typing.TransferRule.
 import frontend.typing.Unification.{tuple_parts}.
-import frontend.typing.ValueTypes.{Context, FixedArray, Owner, ValueType, arguments, provider, substitute, variable}.
+import frontend.typing.ValueTypes.{Context, FixedArray, ValueType, arguments, provider, standard, substitute, variable}.
+import frontend.typing.{Markers, TransferRule}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
-import vm.runtime.StateKind.{StateKind}.
 import vm.executable.Provider.
+import vm.runtime.StateKind.{StateKind}.
 
 /**
  * Check the declared representation before a transfer method can erase it.
  * Empty collections and unselected union alternatives still carry types.
  */
 module frontend.typing.TransferTypes.
-
-named(doc: Document, id: Int): String ->
-    let token = doc.tree.nodes[id].anchor;
-    doc.text.utf8_slice(token.start, token.stop - token.start).
-
-standard(context: Context, target: Owner, space: String): Option[{String, String}] ->
-    let source = context.sources[target.module_id];
-    let doc = source.doc;
-    when {
-        [root, namespace, name] <- doc.children(source.declaration);
-        Tag.STD <- doc.tree.nodes[root].anchor.tag;
-        true <- named(doc, namespace) == space
-    } else { _ -> None };
-    Some({named(doc, name), named(doc, doc.tree.nodes[target.declaration].first)}).
 
 pub rule(context: Context, contract: Owner): Option[TransferRule] ->
     case standard(context, contract, "vm") {
@@ -98,7 +84,7 @@ known(items: List[ValueType], item: ValueType): Bool ->
  * Opaque standard data needs the same representation in the boundary
  * check and in the concrete checkpoint layout.
  */
-pub storage(context: Context, target: Owner): Option[StateKind] ->
+builtin(context: Context, target: Owner): Option[StateKind] ->
     case standard(context, target, "collections") {
         Some({"List", "List"}) -> Some(StateKind.LIST);
         Some({"Set", "Set"}) -> Some(StateKind.SET);
@@ -110,36 +96,63 @@ pub storage(context: Context, target: Owner): Option[StateKind] ->
         }
     }.
 
+pub type Declared.
+pub type Container(kind: StateKind).
+pub type Wrapped(field: ValueType).
+pub type Storage = Declared | Container | Wrapped.
+
+/**
+ * A source-defined opaque value has one private payload. Resolve it in
+ * its declaring module with the actual arguments. Platform types need a
+ * known storage contract. A task or message can declare a representation
+ * which does not describe its runtime handle.
+ */
+pub storage(context: Context, target: Owner, data: Data, bindings: Map[Int, ValueType]): Option[Storage] ->
+    let source = context.sources[target.module_id];
+    let node = source.doc.tree.nodes[target.declaration];
+    when { None <- builtin(context, target) } else { Some(kind) -> Some(Container(kind)); _ -> None };
+    when { true <- node.is_opaque() } else {
+        _ -> if {
+            standard(context, target, "vm") == Some({"Supervisor", "Persistence"}) -> None;
+            _ -> Some(Declared)
+        }
+    };
+    when {
+        Some(head) <- data.representation;
+        [field] <- head.parameters;
+        [root | _] <- source.doc.children(source.declaration);
+        false <- source.doc.tree.nodes[root].anchor.tag == Tag.STD
+    } else { _ -> None };
+    Some(Wrapped(substitute(context, target.module_id, field, bindings))).
+
 nominal(context: Context, walk: Walk, item: ValueType, target: Owner, left: Int): Int ->
+    let local = walk.boundary == TransferRule.LOCAL;
     let identity = standard(context, target, "vm");
-    if {
-        identity == Some({"Process", "Process"}) and walk.boundary == TransferRule.LOCAL -> left;
-        identity == Some({"Supervisor", "Persistence"}) -> -1;
-        _ -> when {
-            Some(data) <- context.union_data(target);
-            doc <- context.sources[target.module_id].doc;
-            node <- doc.tree.nodes[target.declaration];
-            container <- storage(context, target) != None;
-            false <- node.kind == Kind.ALIAS and node.start != node.anchor.start and not container;
-            bindings <- arguments(context, item, target, data.variables)
-        } else { _ -> -1 };
-        if {
-            seen(walk.path, target, bindings) -> left;
-            _ ->
-                let active = walk {path: [{target, bindings} | walk.path]};
-                when {
-                    Some({nested, available}) <- parameters(context, active, doc, bindings, data.variables, left)
-                } else { _ -> -1 };
-                if {
-                    container -> available;
-                    node.kind == Kind.STRUCTURE ->
-                        let inherited = annotations(context, nested, target.module_id, bindings, data.parents, available);
-                        annotations(context, nested, target.module_id, bindings, data.members, inherited);
-                    not data.alternatives.is_empty() -> annotations(context, nested, target.module_id, bindings, data.alternatives, available);
-                    not data.members.is_empty() -> annotations(context, nested, target.module_id, bindings, data.members, available);
-                    data.atom != None or data.tagged or not data.constants.is_empty() -> available;
-                    _ -> -1
-                }
+    when { false <- local and identity == Some({"Process", "Process"}) } else { left };
+    when {
+        Some(data) <- context.union_data(target);
+        doc <- context.sources[target.module_id].doc;
+        bindings <- arguments(context, item, target, data.variables)
+    } else { _ -> -1 };
+    when { false <- seen(walk.path, target, bindings) } else { left };
+    let active = walk {path: [{target, bindings} | walk.path]};
+    when {
+        Some({nested, available}) <- parameters(context, active, doc, bindings, data.variables, left)
+    } else { _ -> -1 };
+    // A local message holds exactly its checked argument.
+    when { false <- local and identity == Some({"Message", "Message"}) } else { available };
+    case storage(context, target, data, bindings) {
+        None -> -1;
+        Some(Container(_)) -> available;
+        Some(Wrapped(field)) -> check(context, nested, field, available);
+        Some(Declared) -> if {
+            doc.tree.nodes[target.declaration].kind == Kind.STRUCTURE ->
+                let inherited = annotations(context, nested, target.module_id, bindings, data.parents, available);
+                annotations(context, nested, target.module_id, bindings, data.members, inherited);
+            not data.alternatives.is_empty() -> annotations(context, nested, target.module_id, bindings, data.alternatives, available);
+            not data.members.is_empty() -> annotations(context, nested, target.module_id, bindings, data.members, available);
+            data.atom != None or data.tagged or not data.constants.is_empty() -> available;
+            _ -> -1
         }
     }.
 
@@ -147,12 +160,12 @@ check(context: Context, walk: Walk, item: ValueType, budget: Int): Int ->
     let left = budget - 1;
     let kind = provider(context, item);
     if {
-        left < 0 or walk.path.length() >= 256 or item.absent or not item.signature.is_empty() -> -1;
+        left < 0 or walk.path.length() >= 256 or item.absent() or not item.signature().is_empty() -> -1;
         kind == Provider.INTEGER or kind == Provider.FLOAT or kind == Provider.STRING or kind == Provider.BOOL
             or kind == Provider.UNIT or kind == Provider.ATOM or kind == Provider.NUMBER or kind == Provider.BINARY -> left;
         known(walk.checked, item) -> left;
         kind != Provider.ORDINARY and kind != Provider.LIST -> -1;
-        _ -> case item.fixed {
+        _ -> case item.fixed() {
             Some(FixedArray(_, element)) -> check(context, walk, element, left);
             Some(_) -> -1;
             None -> case variable(context, item) {
@@ -163,7 +176,7 @@ check(context: Context, walk: Walk, item: ValueType, budget: Int): Int ->
                 None -> case item.owner {
                     Some(target) -> nominal(context, walk, item, target, left);
                     None ->
-                        let fields = if { item.components.is_empty() -> tuple_parts(context, item); _ -> item.components };
+                        let fields = if { item.components().is_empty() -> tuple_parts(context, item); _ -> item.components() };
                         if { fields.is_empty() -> -1; _ -> parts(context, walk, fields, left) }
                 }
             }

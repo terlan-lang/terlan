@@ -19,92 +19,94 @@ module std.js.Dom.CSSCounterStyleRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule)
  */
-pub opaque type CSSCounterStyleRule.
+pub opaque type CSSCounterStyleRule {
+    impl {
+        /**
+         * The **`additiveSymbols`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/additive-symbols descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/additiveSymbols)
+         */
+        @compiler.intrinsic
+        pub additive_symbols(): JsString.
 
-/**
- * The **`additiveSymbols`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/additive-symbols descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/additiveSymbols)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) additive_symbols(): JsString.
+        /**
+         * The **`fallback`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/fallback descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/fallback)
+         */
+        @compiler.intrinsic
+        pub fallback(): JsString.
 
-/**
- * The **`fallback`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/fallback descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/fallback)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) fallback(): JsString.
+        /**
+         * The **`name`** property of the CSSCounterStyleRule interface gets and sets the &lt;custom-ident&gt; defined as the `name` for the associated rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the CSSCounterStyleRule interface gets and sets the &lt;custom-ident&gt; defined as the `name` for the associated rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/name)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) name(): JsString.
+        /**
+         * The **`negative`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/negative descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/negative)
+         */
+        @compiler.intrinsic
+        pub negative(): JsString.
 
-/**
- * The **`negative`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/negative descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/negative)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) negative(): JsString.
+        /**
+         * The **`pad`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/pad descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/pad)
+         */
+        @compiler.intrinsic
+        pub pad(): JsString.
 
-/**
- * The **`pad`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/pad descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/pad)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) pad(): JsString.
+        /**
+         * The **`prefix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/prefix descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/prefix)
+         */
+        @compiler.intrinsic
+        pub prefix(): JsString.
 
-/**
- * The **`prefix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/prefix descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/prefix)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) prefix(): JsString.
+        /**
+         * The **`range`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/range descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/range)
+         */
+        @compiler.intrinsic
+        pub range(): JsString.
 
-/**
- * The **`range`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/range descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/range)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) range(): JsString.
+        /**
+         * The **`speakAs`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/speak-as descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/speakAs)
+         */
+        @compiler.intrinsic
+        pub speak_as(): JsString.
 
-/**
- * The **`speakAs`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/speak-as descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/speakAs)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) speak_as(): JsString.
+        /**
+         * The **`suffix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/suffix descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/suffix)
+         */
+        @compiler.intrinsic
+        pub suffix(): JsString.
 
-/**
- * The **`suffix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/suffix descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/suffix)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) suffix(): JsString.
+        /**
+         * The **`symbols`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/symbols descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/symbols)
+         */
+        @compiler.intrinsic
+        pub symbols(): JsString.
 
-/**
- * The **`symbols`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/symbols descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/symbols)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) symbols(): JsString.
-
-/**
- * The **`system`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/system descriptor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/system)
- */
-@compiler.intrinsic
-pub (receiver: CSSCounterStyleRule) system(): JsString.
+        /**
+         * The **`system`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/system descriptor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/system)
+         */
+        @compiler.intrinsic
+        pub system(): JsString.
+    }
+}.

@@ -1,0 +1,119 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import frontend.lexing.ByteClass.{word_byte}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonNode, JsonText}.
+import std.data.json.Parser.
+import std.io.File.{TextWritePlan}.
+import std.system.Process.
+import std.system.Process.{Command, Output, ProcessError}.
+import vm.executable.NativeImport.{identifier_name}.
+
+/**
+ * Ask Cargo to resolve the direct dependency once. Both rustdoc and the
+ * generated worker use that exact resolution, including renamed libraries.
+ */
+module frontend.bindings.rust.Crate.
+
+pub struct Crate {
+    name: String,
+    version: String,
+    namespace: String,
+    manifest: String,
+    lock: String,
+    api: JsonNode,
+}.
+
+pub struct Request {
+    name: String,
+    requirement: String,
+
+    impl {
+        pub namespace(): String -> name.replace("-", "_").lowercase().
+
+        pub manifest(version: String): String ->
+            String.concat(["[workspace]\n[package]\nname = \"terlan-", name, "-native\"\n",
+                "version = \"0.0.0\"\nedition = \"2021\"\npublish = false\n",
+                "[[bin]]\nname = \"native-boundary-helper\"\npath = \"src/main.rs\"\n[dependencies]\n",
+                "upstream = { package = \"", name, "\", version = \"", version, "\" }\n",
+                "base64 = \"0.22.1\"\n"]).
+
+        pub resolve(folder: String, execute: (Command) -> Result[Output, ProcessError],
+            publish: (List[TextWritePlan]) -> Bool, read: (String, Int) -> Option[String]): Result[Crate, String] ->
+            let path = folder + "/Cargo.toml";
+            let files = [TextWritePlan(path, manifest(requirement)), TextWritePlan(folder + "/src/main.rs", "fn main() {}\n")];
+            when { true <- publish(files) } else { _ -> Err("Could not initialize Cargo probe") };
+            when {
+                Ok(data) <- cargo(execute, folder, ["metadata", "--format-version", "1", "--manifest-path", path]);
+                Some(meta) <- parse_json(data);
+                Some({version, lib}) <- direct_dependency(meta, name)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err("Cargo did not resolve a library for " + name)
+            };
+            when {
+                Ok(_) <- cargo(execute, folder, ["rustdoc", "-Z", "unstable-options", "--output-format", "json", "--locked",
+                    "--manifest-path", path, "--target-dir", folder + "/target", "--lib", "--package", name + "@" + version]);
+                Some(raw) <- read(folder + "/target/doc/" + lib + ".json", 67108864);
+                Some(api) <- parse_json(raw);
+                true <- text(api, "crate_version") == Some(version);
+                Some(lock) <- read(folder + "/Cargo.lock", 8388608)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err("Cannot load rustdoc JSON for " + name)
+            };
+            Ok(Crate(name, version, namespace(), manifest("=" + version), lock, api)).
+    }
+}.
+
+cargo(execute: (Command) -> Result[Output, ProcessError], folder: String, args: List[String]): Result[String, String] ->
+    let cmd = Process.command("cargo").with_arguments(["+nightly" | args]).with_working_directory(folder)
+        .with_timeout_ms(600000).with_output_limit_bytes(16777216);
+    case execute(cmd) {
+        Ok(reply) where reply.status == 0 -> Ok(reply.stdout);
+        Ok(reply) -> Err("Cargo failed while resolving Rust bindings\n" + reply.stderr);
+        Err(issue) -> Err("Could not start cargo +nightly for Rust bindings (" + issue.message + ")")
+    }.
+
+pub parse_json(data: String): Option[JsonNode] ->
+    case Parser(536870912, 4194304).parse(data) { Ok(parsed) -> parsed.value; _ -> None }.
+
+direct_dependency(doc: JsonNode, name: String): Option[{String, String}] ->
+    when {
+        Some(graph) <- member(doc, "resolve");
+        Some(root) <- text(graph, "root");
+        Some(nodes) <- rows(graph, "nodes");
+        [start] <- [node | node <- nodes, text(node, "id") == Some(root)];
+        Some(deps) <- rows(start, "deps");
+        [id] <- [key | dep <- deps, text(dep, "name") == Some("upstream"), Some(key) <- [text(dep, "pkg")]];
+        Some(packages) <- rows(doc, "packages");
+        [item] <- [package | package <- packages, text(package, "id") == Some(id)];
+        true <- text(item, "name") == Some(name);
+        Some(version) <- text(item, "version");
+        true <- version_valid(version, 0);
+        Some(targets) <- rows(item, "targets");
+        [lib] <- [value | target <- targets, Some(kinds) <- [rows(target, "kind")],
+            kinds.fold(false, (ok, kind) -> ok or kind == JsonText("lib") or kind == JsonText("rlib")),
+            Some(value) <- [text(target, "name")]];
+        true <- identifier_name(lib)
+    } else { _ -> None };
+    Some({version, lib}).
+
+version_valid(value: String, i: Int): Bool ->
+    if {
+        i == value.byte_size() -> i > 0;
+        i >= 128 -> false;
+        _ ->
+            let byte = value.utf8_byte_at(i);
+            (word_byte(byte) or (byte < 128 and ".<>=^~*,-+".contains(value.utf8_slice(i, 1)))) and version_valid(value, i + 1)
+    }.
+
+pub parse(spec: String): Result[Request, String] ->
+    let {name, version} = case spec.split_once("@") { Some(pair) -> pair; None -> {spec, "*"} };
+    let request = Request(name, version);
+    when {
+        true <- name.byte_size() <= 64 and not name.starts_with("-") and identifier_name(name.replace("-", "_"));
+        true <- version_valid(version, 0)
+    } else { _ -> Err("Expected a Rust crate name with an optional @version") };
+    Ok(request).

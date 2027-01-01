@@ -1,0 +1,47 @@
+import std.core.Type.{type_of}.
+import std.vm.Bytes.
+
+/**
+ * A retained value can be compared for replay, but cannot be cast back to
+ * a caller-selected type. Keep type identity even for empty collections.
+ */
+module std.vm.Payload.
+
+opaque type Content.
+
+pub struct Payload {
+    #kind: Type,
+    #data: Content,
+}.
+
+/**
+ * Check the complete value graph before retaining any of it.
+ */
+@compiler.intrinsic
+seal[T](value: T): Content.
+
+pub capture[T](value: T): Payload ->
+    Payload {#kind: type_of(value), #data: seal(value)}.
+
+/**
+ * Encode with the concrete checked layout, rejecting nonportable resources.
+ * An empty buffer signals that the wire budget was insufficient.
+ */
+@compiler.intrinsic
+pub encode_term[T](value: T, maximum: Int): Bytes.
+
+@compiler.intrinsic
+schema_identity[T](): String.
+
+/**
+ * The value alone cannot distinguish empty containers. Pair its wire
+ * representation with the portable schema identity in a TETF tuple.
+ */
+pub encode_typed[T](value: T, maximum: Int): Bytes ->
+    let header = Bytes.from_list([9, 0, 0, 0, 2, 6, 0, 0, 0, 64]);
+    when {
+        true <- maximum > 74;
+        body <- encode_term(value, maximum - 74);
+        true <- body.length() > 0
+    } else { _ -> Bytes.from_list([]) };
+    header.concat(Bytes.from_utf8(schema_identity[T]())).concat(body).

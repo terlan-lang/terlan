@@ -12,10 +12,12 @@
  */
 module std.js.Dom.HmacImportParams.
 
-pub opaque type HmacImportParams.
+pub opaque type HmacImportParams {
+    impl {
+        @compiler.intrinsic
+        pub hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-@compiler.intrinsic
-pub (receiver: HmacImportParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
-
-@compiler.intrinsic
-pub (receiver: HmacImportParams) length(): std.core.Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub length(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

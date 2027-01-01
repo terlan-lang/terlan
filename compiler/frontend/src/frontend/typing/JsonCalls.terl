@@ -1,16 +1,17 @@
-import frontend.typing.FieldOrder.
 import frontend.annotations.Word.{Word}.
-import frontend.linking.Declarations.{Slot, binder}.
+import frontend.linking.Declarations.{binder}.
 import frontend.linking.Modules.{Source}.
+import frontend.linking.Owner.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.PatternTypes.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, element, provider, type_at}.
-import std.collections.{List, Map}.
+import frontend.typing.Unification.{empty_list}.
+import frontend.typing.ValueTypes.{Context, ValueType, applied, collection, element, owner, provider, structural_value, type_at}.
+import std.collections.Map.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.Provider.{Provider}.
 
 /**
@@ -36,9 +37,7 @@ pub defaults(context: Context, target: Target, receiver: Option[Map[Int, ValueTy
         Some(op) <- operation(source, target, doc.tree.nodes[name].anchor.symbol);
         true <- op == Primitive.JSON_GET or op == Primitive.JSON_AT;
         Some(annotation) <- doc.formal_annotation(slot)
-    } else {
-        _ -> receiver
-    };
+    } else { receiver };
     let bindings = case receiver { None -> Map[Int, ValueType](); Some(data) -> data };
     let _type = bindings.put(binder(doc, generic), type_at(context, target.module_id, annotation));
     Some(bindings).
@@ -103,7 +102,7 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
     };
     let receiver = if { target.signature.receiver == None -> 0; _ -> 1 };
     case selected {
-        Some(op) where op.json_arity() == Some(target.signature.parameters.length() + receiver) -> selected;
+        Some(op) where Primitive.json_arity(op) == Some(target.signature.parameters.length() + receiver) -> selected;
         _ -> None
     }.
 
@@ -129,65 +128,33 @@ pub encoder(context: Context, contract: Owner): Bool ->
     } else { _ -> false };
     named(doc, doc.tree.nodes[contract.declaration].first) == "JsonEncodable".
 
-/** A structural literal uses canonical order. Named tuples keep declaration order.
- * Resolve every alias member with its actual type arguments before erasure. */
-pub fields(context: Context, item: ValueType): Option[List[{String, ValueType}]] ->
-    if {
-        not item.labels.is_empty() -> structural(context.sources[item.module_id].doc, item.labels, item.components, []);
-        _ -> when {
-            Some(target) <- item.owner;
-            source <- context.sources[target.module_id];
-            kind <- source.doc.tree.nodes[target.declaration].kind;
-            true <- kind == Kind.ALIAS or kind == Kind.STRUCTURE;
-            Some(data) <- source.data.get(target.declaration);
-            false <- data.tagged
-        } else { _ -> None };
-        if {
-            kind == Kind.STRUCTURE and not data.parents.is_empty() -> case context.layout(target) {
-                Some(layout) -> included(context, item, layout.ordered, []);
-                None -> None
-            };
-            data.members.length() != data.fields.size() or (kind == Kind.ALIAS and data.members.is_empty()) -> None;
-            _ -> members(context, item, source.doc, data.members, [])
-        }
-    }.
-
-structural(doc: Document, labels: List[Int], types: List[Option[ValueType]], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
-    case {labels, types} {
-        {[], []} -> Some(result);
-        {[label | more], [Some(field) | rest]} -> when {
-            Some(name) <- FieldOrder.spelling(doc, label)
-        } else { _ -> None };
-        (result.push({name, field}); structural(doc, more, rest, result));
-        _ -> None
-    }.
-
-members(context: Context, item: ValueType, doc: Document, ids: List[Int], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
-    case ids {
-        [] -> Some(result);
-        [id | more] -> when {
-            label <- doc.tree.nodes[id].first - 1;
-            Kind.BINDING <- doc.tree.nodes[label].kind;
-            name <- named(doc, label);
-            Some({index, field}) <- context.public_field(item, name);
-            true <- index == result.length()
-        } else { _ -> None };
-        (result.push({name, field}); members(context, item, doc, more, result))
-    }.
-
 /**
- * An included field uses the spelling from its declaring source and
- * the visibility and instantiated type from the receiving record.
+ * A bare JSON encoder consumes a snapshot. Empty list literals in that
+ * snapshot can use List[Json]. Keep declared fields and typed elements
+ * intact, including when a named generic requires its own witness.
  */
-included(context: Context, item: ValueType, slots: List[Slot], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
-    case slots {
-        [] -> Some(result);
-        [slot | more] -> when {
-            {origin, _} <- slot.origin;
-            doc <- context.sources[origin].doc;
-            name <- named(doc, doc.tree.nodes[slot.field.annotation].first - 1);
-            Some({index, field}) <- context.public_field(item, name);
-            true <- index == result.length()
-        } else { _ -> None };
-        (result.push({name, field}); included(context, item, more, result))
+pub snapshot(context: Context, origin: Int, item: ValueType, depth: Int = 0): ValueType ->
+    if {
+        depth > context.sources[context.current].doc.tree.limits.depth -> item;
+        empty_list(context, item) -> when {
+            source <- context.sources[origin];
+            [_, _, name] <- source.doc.children(source.declaration);
+            Some(target) <- owner(context, origin, source.doc.tree.nodes[name].anchor);
+            Some(list) <- collection(context, item.node, Some(applied(target, Map[Int, ValueType]())))
+        } else { item };
+        list;
+        item.owner != None -> case element(context, item) {
+            Some(part) -> case collection(context, item.node, Some(snapshot(context, origin, part, depth + 1))) {
+                Some(list) -> list;
+                None -> item
+            };
+            None -> item
+        };
+        not item.labels().is_empty() ->
+            let fields = [case part {
+                Some(value) -> Some(snapshot(context, origin, value, depth + 1));
+                None -> None
+            } | part <- item.components()];
+            structural_value(item.module_id, item.node, item.labels(), fields);
+        _ -> item
     }.

@@ -1,6 +1,5 @@
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{CopyPlan, NotFound}.
 
 /**
  * All copy inputs must exist before publication. A later source cannot
@@ -9,13 +8,13 @@ import std.io.File.{CopyPlan, NotFound}.
 module io.CopyInputs.
 
 pub main(): Bool ->
-    let first = CopyPlan("original", "created");
-    let second = CopyPlan("created", "next");
+    let first = File.CopyPlan("original", "created");
+    let second = File.CopyPlan("created", "next");
     when {
         Err(absent) <- File.copy_many([first, second]);
         Ok(text) <- File.read_text("original")
     } else {
         _ -> false
     };
-    absent.code == NotFound and absent.path == "created" and text == "keep"
+    absent.code == File.NotFound and absent.path == "created" and text == "keep"
         and not File.exists("created") and not File.exists("next").

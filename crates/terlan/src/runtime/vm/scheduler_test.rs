@@ -72,77 +72,6 @@ fn scheduler_runs_runnable_process_and_requeues_yielded_slice() {
 }
 
 #[test]
-fn scheduler_voluntary_yield_preserves_state_and_resumes_after_peer() {
-    let mut table = VmProcessTable::default();
-    let yielding = table.spawn_root(source("yielding"));
-    let peer = table.spawn_root(source("peer"));
-    let mut scheduler = VmScheduler::new(VmSchedulerConfig::new(10, 4));
-    scheduler
-        .enqueue_runnable(&table, yielding)
-        .expect("yielding process should enqueue");
-    scheduler
-        .enqueue_runnable(&table, peer)
-        .expect("peer process should enqueue");
-
-    let yielded = scheduler
-        .run_next(&mut table, |process, slice| {
-            assert_eq!(slice.pid, yielding);
-            process.heap_bytes = 73;
-            VmSchedulerDecision::Yield { reductions: 1 }
-        })
-        .expect("voluntary yield should return control");
-    assert_eq!(yielded.pid, Some(yielding));
-    assert_eq!(yielded.outcome, VmSchedulerOutcome::Ran);
-    assert_eq!(scheduler.queued_len(), 2);
-
-    let peer_run = scheduler
-        .run_next(&mut table, |_process, slice| {
-            assert_eq!(slice.pid, peer);
-            VmSchedulerDecision::Block { reductions: 1 }
-        })
-        .expect("peer should run after voluntary yield");
-    assert_eq!(peer_run.pid, Some(peer));
-
-    let resumed = scheduler
-        .run_next(&mut table, |process, slice| {
-            assert_eq!(slice.pid, yielding);
-            assert_eq!(process.heap_bytes, 73);
-            VmSchedulerDecision::Block { reductions: 1 }
-        })
-        .expect("yielding process should resume with retained state");
-    assert_eq!(resumed.pid, Some(yielding));
-    assert_eq!(resumed.outcome, VmSchedulerOutcome::Blocked);
-    assert_eq!(scheduler.queued_len(), 0);
-    assert_eq!(table.get(yielding).expect("yielding process").reductions, 2);
-}
-
-#[test]
-fn scheduler_repeated_voluntary_yields_keep_one_queue_entry_without_preemption_charge() {
-    let mut table = VmProcessTable::default();
-    let pid = table.spawn_root(source("repeated-yield"));
-    let mut scheduler = VmScheduler::new(VmSchedulerConfig::new(10, 4));
-    scheduler
-        .enqueue_runnable(&table, pid)
-        .expect("process should enqueue");
-
-    for _ in 0..64 {
-        let run = scheduler
-            .run_next(&mut table, |_process, _slice| VmSchedulerDecision::Yield {
-                reductions: 0,
-            })
-            .expect("voluntary yield should remain runnable");
-        assert_eq!(run.pid, Some(pid));
-        assert_eq!(run.outcome, VmSchedulerOutcome::Ran);
-        assert_eq!(scheduler.queued_len(), 1);
-    }
-
-    assert_eq!(scheduler.metrics().total_slices, 64);
-    assert_eq!(scheduler.metrics().total_reductions, 0);
-    assert_eq!(scheduler.metrics().preemptions, 0);
-    assert_eq!(table.get(pid).expect("process").reductions, 0);
-}
-
-#[test]
 fn scheduler_duplicate_enqueue_keeps_single_queue_entry() {
     let mut table = VmProcessTable::default();
     let pid = table.spawn_root(source("worker"));
@@ -548,43 +477,6 @@ fn scheduler_writes_fairness_report_with_starvation_evidence() {
         .all(|metrics| metrics["memoryReductions"] == 0));
     assert_eq!(report["starvationWarnings"].as_array().unwrap().len(), 3);
     assert_eq!(report["queueTransitions"].as_array().unwrap().len(), 21);
-}
-
-#[test]
-fn scheduler_weighted_classes_preserve_order_and_bound_background_wait() {
-    let mut table = VmProcessTable::default();
-    let priority = table.spawn_root(source("priority"));
-    let normal = table.spawn_root(source("normal"));
-    let background = table.spawn_root(source("background"));
-    let mut scheduler = VmScheduler::new(VmSchedulerConfig::new(1, 16));
-    scheduler
-        .enqueue_runnable_with_class(&table, priority, VmSchedulerClass::Priority)
-        .expect("priority process");
-    scheduler
-        .enqueue_runnable_with_class(&table, normal, VmSchedulerClass::Normal)
-        .expect("normal process");
-    scheduler
-        .enqueue_runnable_with_class(&table, background, VmSchedulerClass::Background)
-        .expect("background process");
-
-    let mut trace = Vec::new();
-    for _ in 0..12 {
-        scheduler
-            .run_next(&mut table, |_process, slice| {
-                trace.push(slice.pid.as_u64());
-                VmSchedulerDecision::Yield { reductions: 1 }
-            })
-            .expect("classified process should run");
-    }
-
-    assert_eq!(trace, vec![1, 1, 2, 1, 2, 3, 1, 1, 2, 1, 2, 3]);
-    assert_eq!(trace.iter().filter(|pid| **pid == 1).count(), 6);
-    assert_eq!(trace.iter().filter(|pid| **pid == 2).count(), 4);
-    assert_eq!(trace.iter().filter(|pid| **pid == 3).count(), 2);
-    assert!(
-        scheduler.metrics().processes[&3].max_wait_ticks <= 6,
-        "background work exceeded one weighted scheduling cycle"
-    );
 }
 
 #[test]

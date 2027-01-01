@@ -1,0 +1,63 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.lowering.NativeSignatures.{qualified}.
+import frontend.typing.Unification.{tuple_parts}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, element, provider, type_at}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.String.
+import vm.executable.Provider.{Provider}.
+
+/** Closed argument and return shapes consumed by the native entry stubs. */
+module frontend.lowering.HostType.
+
+pub type Integer.
+pub type Text.
+pub type Named(path: String).
+pub type Sequence(member: HostType).
+pub type Optional(member: HostType).
+pub type Pair(first: HostType, second: HostType).
+pub type HostType = Integer | Text | Named | Sequence | Optional | Pair.
+
+pub label(expected: HostType): String ->
+    case expected {
+        Integer -> "Int";
+        Text -> "String";
+        Named(path) -> path;
+        Sequence(member) -> "List[" + label(member) + "]";
+        Optional(member) -> "Option[" + label(member) + "]";
+        Pair(first, second) -> "{" + label(first) + ", " + label(second) + "}"
+    }.
+
+pub accepts(expected: HostType, context: Context, value: ValueType): Bool ->
+    case expected {
+        Integer -> provider(context, value) == Provider.INTEGER;
+        Text -> provider(context, value) == Provider.STRING;
+        Named(path) -> when { Some(owner) <- value.owner } else { _ -> false };
+            qualified(context.sources[owner.module_id], owner) == path;
+        Sequence(member) -> when { Some(part) <- element(context, value) } else { _ -> false };
+            accepts(member, context, part);
+        Optional(member) -> when {
+            Some(owner) <- value.owner;
+            source <- context.sources[owner.module_id];
+            true <- qualified(source, owner) == "std.core.Option.Option";
+            Some(data) <- source.data.get(owner.declaration);
+            [variable] <- data.variables;
+            Some(part) <- arguments(context, value, owner, data.variables).get(binder(source.doc, variable))
+        } else { _ -> false };
+            accepts(member, context, part);
+        Pair(first, second) -> when {
+            None <- value.owner;
+            [Some(left), Some(right)] <- tuple_parts(context, value)
+        } else { _ -> false };
+            accepts(first, context, left) and accepts(second, context, right)
+    }.
+
+pub parameters(context: Context, types: List[HostType], ids: List[Int]): Bool ->
+    case {types, ids} {
+        {[], []} -> true;
+        {[expected | rest], [id | more]} -> when {
+            Some(annotation) <- context.sources[context.current].doc.formal_annotation(id)
+        } else { _ -> false };
+        accepts(expected, context, type_at(context, context.current, annotation)) and parameters(context, rest, more);
+        _ -> false
+    }.

@@ -310,7 +310,7 @@ fetch() {
         "$1" -o "$2"
       ;;
     file://*)
-      curl --fail --location "$1" -o "$2"
+      curl --fail --silent --show-error --location "$1" -o "$2"
       ;;
     *)
       echo "release URL must use https:// or file://: $1" >&2
@@ -430,6 +430,16 @@ fi
 if [ -n "$(LC_ALL=C sort "$internal_paths" | uniq -d)" ]; then
   echo "release artifact contains duplicate SHA256SUMS paths" >&2
   exit 1
+fi
+
+# Starting with the self-hosted release, the VM needs the portable compiler.
+image=share/terlan/runtime/compiler.bin
+patch=${VERSION#v0.0.}
+if [ "$patch" = "$VERSION" ] || ! [ "${patch%%[.-]*}" -lt 11 ]; then
+  if [ ! -s "$image" ] || ! grep -Fxq "$image" "$internal_paths"; then
+    echo "release artifact requires a nonempty checksum-verified $image" >&2
+    exit 1
+  fi
 fi
 
 # This metadata is checksum-verified above. Reject incompatible libc before

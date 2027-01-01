@@ -38,13 +38,28 @@ Important invariants:
 - `join` accepts already trusted fragments only.
 - Template helpers do not introduce template-specific control flow.
 
-## Integration Points
+## Linking scripts and stylesheets
 
-- `terlan_html`: parses and validates template source files.
-- `terlc emit-static`: renders static template output.
-- `std.http.Response`: later accepts rendered template output for HTML
-  responses.
-- Tree-sitter/editor tooling: highlights mixed Terlan/template regions.
+A `.terl.html` file can use a complete URL or a literal local path with
+dynamic query values.
+
+```html
+<link rel="stylesheet" href="/assets/theme.css?v={version}">
+<script src="{script}" defer="{deferred}"></script>
+```
+
+Use `String` for `version` and `script`, and `Bool` for `deferred`.
+The renderer omits a false flag and emits a true flag by presence. This
+also applies to `async` and `nomodule`. Complete URL attributes use the
+same checks with single quotes, double quotes or no quotes. Use trusted
+asset locations. URL scheme checks do not establish trust in a script.
+
+Inside a quoted query, the renderer percent-encodes each dynamic string.
+For example, `a&b` becomes `a%26b`. Write separators such as `&amp;`
+in the template. Inline HTML uses `${version}` for the same query value.
+The literal destination must start with `?` or a single slash followed
+by a local path. Keep the path and fragment literal. Interpolation in
+script and style bodies, event handlers and style attributes is rejected.
 
 ## Edge Cases
 

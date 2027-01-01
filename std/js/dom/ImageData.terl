@@ -19,28 +19,30 @@ module std.js.Dom.ImageData.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData)
  */
-pub opaque type ImageData.
+pub opaque type ImageData {
+    impl {
+        /**
+         * The readonly **`ImageData.data`** property returns a pixel data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/data)
+         */
+        @compiler.intrinsic
+        pub data(): std.js.Dom.ImageDataArray.
 
-/**
- * The readonly **`ImageData.data`** property returns a pixel data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/data)
- */
-@compiler.intrinsic
-pub (receiver: ImageData) data(): std.js.Dom.ImageDataArray.
+        /**
+         * The readonly **`ImageData.height`** property returns the number of rows in the ImageData object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The readonly **`ImageData.height`** property returns the number of rows in the ImageData object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/height)
- */
-@compiler.intrinsic
-pub (receiver: ImageData) height(): JsNumber.
-
-/**
- * The readonly **`ImageData.width`** property returns the number of pixels per row in the ImageData object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/width)
- */
-@compiler.intrinsic
-pub (receiver: ImageData) width(): JsNumber.
+        /**
+         * The readonly **`ImageData.width`** property returns the number of pixels per row in the ImageData object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageData/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
+    }
+}.

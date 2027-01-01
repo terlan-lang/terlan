@@ -19,55 +19,66 @@ type Progress = Reading | Parsing.
 
 pub struct LibraryFile {
     #path: String,
+    reserve: Int,
     #progress: Progress,
+
+    impl {
+        pub advance(): LibraryFile ->
+            case #progress {
+                Reading(input) ->
+                    let next = scan_window(input, reserve);
+                    if {
+                        not next.complete() -> LibraryFile {#path, reserve, #progress: Reading(next)};
+                        _ -> LibraryFile {
+                            #path, reserve,
+                            #progress: Parsing(parse_window(ParseSession(next), reserve))}
+                    };
+                Parsing(session) -> LibraryFile {
+                    #path, reserve,
+                    #progress: Parsing(parse_window(session, reserve))}
+            }.
+
+        pub ready(): Bool ->
+            case #progress {
+                Reading(_) -> false;
+                Parsing(session) -> session.complete() and Execution.remaining_fuel() >= reserve
+            }.
+
+        /**
+         * Ordinary non-staged callers can finish immediately from any boundary.
+         */
+        pub finish(): Result[Source, Failure] ->
+            let parsed = case #progress {
+                Reading(input) -> ParseSession(input).finish();
+                Parsing(session) -> session.finish()
+            };
+            analyze(#path, parsed).
+    }
 }.
 
 /**
  * Leave fuel for checking the captured graph and returning it to the
  * supervisor. Each window ends after the current token or declaration.
  */
-scan_window(input: Scanner): Scanner ->
+scan_window(input: Scanner, reserve: Int): Scanner ->
     if {
-        input.complete() or Execution.remaining_fuel() < 610000 -> input;
-        _ -> scan_window(input.through(input.scanned() + 2048))
+        input.complete() or Execution.remaining_fuel() < reserve -> input;
+        _ -> scan_window(input.through(input.scanned() + 2048), reserve)
     }.
 
-parse_window(session: ParseSession): ParseSession ->
+parse_window(session: ParseSession, reserve: Int): ParseSession ->
     if {
-        session.complete() or Execution.remaining_fuel() < 610000 -> session;
-        _ -> parse_window(session.through(session.position() + 2048))
+        session.complete() or Execution.remaining_fuel() < reserve -> session;
+        _ -> parse_window(session.through(session.position() + 2048), reserve)
     }.
 
-pub scan(path: String, limits: Limits): Result[LibraryFile, Failure] ->
+pub scan(path: String, limits: Limits, retained: Int = 610000): Result[LibraryFile, Failure] ->
     when { Ok(text) <- File.read_text_bounded(path, limits.bytes) } else {
         _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
     };
-    let input = scan_window(Scanner(text, source_kind(path), limits));
-    Ok(LibraryFile {#path: path, #progress: Reading(input)}).
-
-pub (file: LibraryFile) advance(): LibraryFile ->
-    case file.#progress {
-        Reading(input) ->
-            let next = scan_window(input);
-            if {
-                not next.complete() -> file {#progress: Reading(next)};
-                _ -> file {#progress: Parsing(parse_window(ParseSession(next)))}
-            };
-        Parsing(session) -> file {#progress: Parsing(parse_window(session))}
-    }.
-
-pub (file: LibraryFile) ready(): Bool ->
-    case file.#progress {
-        Reading(_) -> false;
-        Parsing(session) -> session.complete() and Execution.remaining_fuel() >= 610000
-    }.
-
-/**
- * Ordinary non-staged callers can finish immediately from any boundary.
- */
-pub (file: LibraryFile) finish(): Result[Source, Failure] ->
-    let parsed = case file.#progress {
-        Reading(input) -> ParseSession(input).finish();
-        Parsing(session) -> session.finish()
-    };
-    analyze(file.#path, parsed).
+    // Account for tokens and partially parsed declarations in this file
+    // as well as the arenas completed by earlier windows.
+    let estimate = retained + 2 * text.byte_size();
+    let reserve = if { estimate < 610000 -> estimate; _ -> 610000 };
+    let input = scan_window(Scanner(text, source_kind(path), limits), reserve);
+    Ok(LibraryFile {#path: path, #progress: Reading(input), reserve}).

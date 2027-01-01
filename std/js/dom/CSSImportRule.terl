@@ -20,44 +20,46 @@ module std.js.Dom.CSSImportRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule)
  */
-pub opaque type CSSImportRule.
+pub opaque type CSSImportRule {
+    impl {
+        /**
+         * The read-only **`href`** property of the The resolved URL will be the `href` attribute of the associated stylesheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/href)
+         */
+        @compiler.intrinsic
+        pub href(): JsString.
 
-/**
- * The read-only **`href`** property of the The resolved URL will be the `href` attribute of the associated stylesheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/href)
- */
-@compiler.intrinsic
-pub (receiver: CSSImportRule) href(): JsString.
+        /**
+         * The read-only **`layerName`** property of the CSSImportRule interface returns the name of the cascade layer created by the @import at-rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/layerName)
+         */
+        @compiler.intrinsic
+        pub layer_name(): Option[JsString].
 
-/**
- * The read-only **`layerName`** property of the CSSImportRule interface returns the name of the cascade layer created by the @import at-rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/layerName)
- */
-@compiler.intrinsic
-pub (receiver: CSSImportRule) layer_name(): Option[JsString].
+        /**
+         * The read-only **`media`** property of the containing the value of the `media` attribute of the associated stylesheet.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/media)
+         */
+        @compiler.intrinsic
+        pub media(): std.js.Dom.MediaList.
 
-/**
- * The read-only **`media`** property of the containing the value of the `media` attribute of the associated stylesheet.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/media)
- */
-@compiler.intrinsic
-pub (receiver: CSSImportRule) media(): std.js.Dom.MediaList.
+        /**
+         * The read-only **`styleSheet`** property of the in the form of a CSSStyleSheet object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/styleSheet)
+         */
+        @compiler.intrinsic
+        pub style_sheet(): Option[std.js.Dom.CSSStyleSheet].
 
-/**
- * The read-only **`styleSheet`** property of the in the form of a CSSStyleSheet object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/styleSheet)
- */
-@compiler.intrinsic
-pub (receiver: CSSImportRule) style_sheet(): Option[std.js.Dom.CSSStyleSheet].
-
-/**
- * The read-only **`supportsText`** property of the CSSImportRule interface returns the supports condition specified by the @import at-rule.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/supportsText)
- */
-@compiler.intrinsic
-pub (receiver: CSSImportRule) supports_text(): Option[JsString].
+        /**
+         * The read-only **`supportsText`** property of the CSSImportRule interface returns the supports condition specified by the @import at-rule.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSImportRule/supportsText)
+         */
+        @compiler.intrinsic
+        pub supports_text(): Option[JsString].
+    }
+}.

@@ -329,3 +329,30 @@ pub cookie_mutations_append_headers_in_order(): Bool ->
             ),
             delete_header("session"),
         ].
+
+@test
+pub head_keeps_validated_response_metadata_and_discards_the_body(): Bool ->
+    let source = Response.html(trusted("<p>body</p>"), 202).with_cookie("session", "a=π");
+    let head = source.without_body();
+    source.admissible() and head.admissible()
+        and source.body_text() == Some("<p>body</p>") and head.body_text() == Some("")
+        and head.status_code() == 202 and head.content_type() == source.content_type()
+        and head.header_values("set-cookie") == ["session=a=π; Path=/"].
+
+@test
+pub header_admission_distinguishes_tokens_from_text_and_framing(): Bool ->
+    Response.text("ok").with_header("X-Foo", "a\tb").admissible()
+        and not Response.text("x").with_header("X F", "v").admissible()
+        and not Response.text("x").with_header("π", "v").admissible()
+        and not Response.text("x").with_header("x", "a\r\nb").admissible()
+        and not Response.text("x").with_header("cOnTent-Length", "1").admissible()
+        and not Response.text("x").with_header("Transfer-Encoding", "chunked").admissible().
+
+@test
+pub only_the_first_link_rebinds_the_original_response(): Bool ->
+    let current = Response.text("ok");
+    let before = current;
+    let final = current.with_status(201).with_header("X-Item", "one").with_header("X-Item", "two");
+    before.status_code() == 200 and current.status_code() == 201
+        and current.header_values("X-Item") == []
+        and final.header_values("X-Item") == ["one", "two"] and final.body_text() == Some("ok").

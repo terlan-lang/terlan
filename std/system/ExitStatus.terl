@@ -1,0 +1,10 @@
+/**
+ * An explicit process status returned by an application entry point.
+ *
+ * Zero signals success. A nonzero code up to 255 is returned to the
+ * caller without printing a result. Values outside this range are invalid.
+ * Returning an ordinary Int still prints its value.
+ */
+module std.system.ExitStatus.
+
+pub type ExitStatus(code: Int).

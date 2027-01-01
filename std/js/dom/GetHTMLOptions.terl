@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.GetHTMLOptions.
 
-pub opaque type GetHTMLOptions.
+pub opaque type GetHTMLOptions {
+    impl {
+        @compiler.intrinsic
+        pub serializable_shadow_roots(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: GetHTMLOptions) serializable_shadow_roots(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: GetHTMLOptions) shadow_roots(): Option[std.js.Array[std.js.Dom.ShadowRoot]].
+        @compiler.intrinsic
+        pub shadow_roots(): Option[std.js.Array[std.js.Dom.ShadowRoot]].
+    }
+}.

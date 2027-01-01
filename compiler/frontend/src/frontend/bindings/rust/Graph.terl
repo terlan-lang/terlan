@@ -1,0 +1,266 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import frontend.bindings.rust.Rejection.
+import frontend.bindings.rust.Specialization.{argument}.
+import std.collections.Map.{ToMap}.
+import std.collections.Set.{ToSet}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonBool, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
+
+/**
+ * Rustdoc's index includes private definitions and synthetic impls. Start
+ * at the crate root and follow public exports, including renamed imports.
+ */
+module frontend.bindings.rust.Graph.
+
+pub struct Callable {
+    path: String,
+    name: String,
+    function: JsonNode,
+    owner: String = "",
+    rejection: Option[Rejection] = None,
+    target: Option[JsonNode] = None,
+
+    impl {
+        pub skipped(reason: Rejection): JsonNode ->
+            let label = JsonText("native_bindgen.rust_" + Rejection.code(reason));
+            let exported = JsonText(path);
+            case target {
+                Some(ty) -> JsonObject([{"rust_path", exported}, {"reason", label}, {"impl_target", ty}]);
+                None -> JsonObject([{"rust_path", exported}, {"reason", label}])
+            }.
+    }
+}.
+
+pub struct Graph {
+    paths: Map[Int, String],
+    calls: List[Callable],
+    resources: Map[Int, String],
+    conversions: Set[Int],
+    result_aliases: Set[Int],
+    aliases: List[{String, String}],
+}.
+
+preferred(path: String, prior: String): Bool ->
+    let depth = path.split("::").length();
+    let old = prior.split("::").length();
+    depth < old or (depth == old and path < prior).
+
+before(left: {String, String}, right: {String, String}): Bool ->
+    let {a, _} = left;
+    let {b, _} = right;
+    a < b.
+
+struct Visit {
+    id: Int,
+    prefix: String,
+    ancestors: Set[Int],
+    alias: String = "",
+    glob: Bool = false,
+}.
+
+concrete(item: JsonNode): Bool ->
+    when { Some(parameters) <- member(item, "generics") } else { _ -> false };
+    rows(parameters, "params") == Some([]) and rows(parameters, "where_predicates") == Some([]).
+
+indices(node: JsonNode, name: String): List[Int] ->
+    case member(node, name) {
+        Some(JsonArray(ids)) -> [id | JsonInt(id) <- ids];
+        _ -> []
+    }.
+
+struct Index {
+    items: Map[Int, JsonNode],
+    paths: Map[Int, String],
+
+    impl {
+        /**
+         * A crate may fix the error type while forwarding its single type
+         * parameter unchanged to the success slot of core::result::Result.
+         * The spelling of the alias has no bearing on the wire protocol.
+         */
+        result_aliases(): Set[Int] ->
+            [key | {key, item} <- items.entries(),
+                Some(JsonObject([{"type_alias", alias}])) <- [member(item, "inner")],
+                Some(params) <- [member(alias, "generics")], Some([param]) <- [rows(params, "params")],
+                Some(name) <- [text(param, "name")], Some(kind) <- [member(param, "kind")],
+                Some(_) <- [member(kind, "type")],
+                Some(JsonObject([{"resolved_path", path}])) <- [member(alias, "type")],
+                Some(JsonInt(id)) <- [member(path, "id")], paths.get(id) == Some("core::result::Result"),
+                Some(args) <- [member(path, "args")], Some(group) <- [member(args, "angle_bracketed")],
+                Some([]) <- [rows(group, "constraints")], Some([success, failure]) <- [rows(group, "args")],
+                Some(_) <- [member(failure, "type")], Some(value) <- [member(success, "type")],
+                text(value, "generic") == Some(name)].to_set().
+
+        /**
+         * A direct From<String> implementation proves Into<T>. A chain of
+         * unrelated conversions does not. Exclude generic and blanket impls.
+         */
+        conversions(types: Map[Int, String]): Set[Int] ->
+            [key | {key, _} <- types.entries(), Some(item) <- [items.get(key)],
+                Some(JsonObject([{_, ty}])) <- [member(item, "inner")], id <- indices(ty, "impls"),
+                Some(entry) <- [items.get(id)], Some(JsonObject([{"impl", block}])) <- [member(entry, "inner")],
+                concrete(block), member(block, "blanket_impl") == Some(JsonNull),
+                member(block, "is_negative") == Some(JsonBool(false)),
+                Some(contract) <- [member(block, "trait")], Some(JsonInt(trait_id)) <- [member(contract, "id")],
+                paths.get(trait_id) == Some("core::convert::From"),
+                Some(JsonObject([{"resolved_path", source}])) <- [argument(contract)],
+                Some(JsonInt(source_id)) <- [member(source, "id")], paths.get(source_id) == Some("alloc::string::String"),
+                owns(block, key)].to_set().
+
+        /**
+         * Rustdoc indexes a trait impl under its argument types too.
+         * Only the actual implementation target owns the methods.
+         */
+        owns(block: JsonNode, key: Int): Bool ->
+            when { Some(JsonObject([{"resolved_path", target}])) <- member(block, "for") } else { _ -> false };
+            member(target, "id") == Some(JsonInt(key)).
+
+        functions(block: JsonNode, path: String, reason: Option[Rejection]): List[Callable] ->
+            let target = if { reason == None -> None; _ -> member(block, "for") };
+            [Callable(path + "::" + name, name, fun, path, reason, target)
+                | key <- indices(block, "items"), Some(item) <- [items.get(key)],
+                reason == Some(Rejection.TRAIT) or text(item, "visibility") == Some("public"),
+                Some(name) <- [text(item, "name")], Some(body) <- [member(item, "inner")],
+                Some(fun) <- [member(body, "function")]].
+
+        methods(resource: JsonNode, path: String, owner: Int): List[Callable] ->
+            indices(resource, "impls").fold([], (calls, id) ->
+                when {
+                    Some(entry) <- items.get(id);
+                    Some(JsonObject([{"impl", block}])) <- member(entry, "inner");
+                    Some(contract) <- member(block, "trait")
+                } else { _ -> calls };
+                when { true <- contract != JsonNull } else {
+                    _ -> let reason = if { concrete(resource) and concrete(block) -> None; _ -> Some(Rejection.GENERIC) };
+                    calls.concat(functions(block, path, reason))
+                };
+                when {
+                    true <- owns(block, owner);
+                    Some(JsonNull) <- member(block, "blanket_impl");
+                    false <- member(block, "is_synthetic") == Some(JsonBool(true));
+                    Some(JsonInt(key)) <- member(contract, "id");
+                    Some(name) <- case items.get(key) {
+                        Some(local) where text(local, "visibility") == Some("public") -> text(local, "name");
+                        None -> paths.get(key);
+                        _ -> None
+                    }
+                } else { _ -> calls };
+                let qualified = "<" + path + " as " + name + ">";
+                let explicit = functions(block, qualified, Some(Rejection.TRAIT));
+                let inherited = [Callable(qualified + "::" + label, label, JsonNull, qualified,
+                    Some(Rejection.TRAIT), member(block, "for")) | Some(names) <- [rows(block, "provided_trait_methods")],
+                    JsonText(label) <- names];
+                calls.concat(explicit).concat(inherited)).
+
+        /**
+         * Project each resource once, after all public paths have been seen.
+         * Self returns and explicitly named returns then use the same handle.
+         */
+        finish(seen: Set[{Int, String}], calls: List[Callable], types: Map[Int, String]): Option[Graph] ->
+            let aliases = seen.fold([], (found, pair) ->
+                let {key, path} = pair;
+                case types.get(key) {
+                    Some(owner) where path != owner -> [{path, owner} | found];
+                    _ -> found
+                });
+            let projected = types.entries().fold(calls, (all, pair) ->
+                let {key, path} = pair;
+                when {
+                    true <- all.length() <= 65536;
+                    Some(item) <- items.get(key);
+                    Some(JsonObject([{_, ty}])) <- member(item, "inner")
+                } else { _ -> all };
+                all.concat(methods(ty, path, key)));
+            when { true <- projected.length() <= 65536 } else { _ -> None };
+            Some(Graph(paths, projected.sorted_by((a, b) -> a.path < b.path), types, conversions(types),
+                result_aliases(), aliases.sorted_by(before))).
+
+        /**
+         * Detect cycles on the current ancestry only. Distinct public aliases
+         * can visit the same module. Bound total work and deduplicate globs.
+         */
+        walk(todo: List[Visit], seen: Set[{Int, String}], calls: List[Callable], types: Map[Int, String],
+            remaining: Int = 262144): Option[Graph] ->
+            when { true <- calls.length() <= 65536 and remaining >= 0 } else { _ -> None };
+            case todo {
+                [] -> finish(seen, calls, types);
+                [step | rest] -> when {
+                    false <- step.ancestors.contains(step.id);
+                    Some(item) <- items.get(step.id);
+                    Some(inner) <- member(item, "inner");
+                    true <- step.alias != "" or text(item, "visibility") == Some("public")
+                } else { _ -> walk(rest, seen, calls, types, remaining - 1) };
+                let name = if {
+                    step.alias != "" -> step.alias;
+                    _ -> case text(item, "name") { Some(label) -> label; _ -> "" }
+                };
+                let path = step.prefix + name;
+                when { true <- path.byte_size() <= 4096 } else { _ -> None };
+                let identity = {step.id, if { step.glob -> step.prefix; _ -> path }};
+                when { false <- seen.contains(identity) } else { _ -> walk(rest, seen, calls, types, remaining - 1) };
+                let _seen = seen.add(identity);
+                let ancestors = step.ancestors;
+                let _visit = ancestors.add(step.id);
+                case inner {
+                    JsonObject([{"use", link}]) -> when {
+                        Some(label) <- text(link, "name");
+                        Some(JsonBool(glob)) <- member(link, "is_glob");
+                        true <- label != "_"
+                    } else { _ -> walk(rest, seen, calls, types, remaining - 1) };
+                    when {
+                        Some(JsonInt(id)) <- member(link, "id");
+                        true <- items.get(id) != None
+                    } else {
+                        _ -> let external = case member(link, "id") {
+                            Some(JsonInt(key)) -> paths.get(key) != None;
+                            _ -> false
+                        };
+                        let reason = if { external -> Rejection.EXTERNAL; _ -> Rejection.UNRESOLVED };
+                        let exported = if { glob -> label + "::*"; _ -> label };
+                        let _skipped = calls.push(Callable(step.prefix + exported, label, JsonNull, "", Some(reason)));
+                        walk(rest, seen, calls, types, remaining - 1)
+                    };
+                    walk([Visit(id, step.prefix, ancestors, label, glob) | rest], seen, calls, types, remaining - 1);
+                    JsonObject([{"module", scope}]) ->
+                        let prefix = if { step.glob -> step.prefix; _ -> path + "::" };
+                        let more = [Visit(id, prefix, ancestors) | id <- indices(scope, "items")];
+                        walk(more.concat(rest), seen, calls, types, remaining - 1);
+                    JsonObject([{"function", fun}]) ->
+                        let _call = calls.push(Callable(path, name, fun));
+                        walk(rest, seen, calls, types, remaining - 1);
+                    JsonObject([{"trait", contract}]) ->
+                        walk(rest, seen, calls.concat(functions(contract, path, Some(Rejection.TRAIT))), types, remaining - 1);
+                    JsonObject([{kind, ty}]) where kind == "struct" or kind == "enum" ->
+                        when { true <- concrete(ty) } else {
+                            _ -> walk(rest, seen, calls.concat(methods(ty, path, step.id)), types, remaining - 1)
+                        };
+                        let _type = case types.get(step.id) {
+                            Some(prior) where not preferred(path, prior) -> Unit;
+                            _ -> types.put(step.id, path)
+                        };
+                        walk(rest, seen, calls, types, remaining - 1);
+                    _ -> walk(rest, seen, calls, types, remaining - 1)
+                }
+            }.
+    }
+}.
+
+pub read(doc: JsonNode): Option[Graph] ->
+    when {
+        Some(JsonInt(id)) <- member(doc, "root");
+        Some(JsonObject(entries)) <- member(doc, "index");
+        Some(JsonObject(paths)) <- member(doc, "paths")
+    } else { _ -> None };
+    let items = [{key, node} | {_, node} <- entries, Some(JsonInt(key)) <- [member(node, "id")]].to_map();
+    let names = [{key, String.join([part | JsonText(part) <- pieces], "::")} | {number, info} <- paths,
+        Some(key) <- [Int.from_string(number)], Some(JsonArray(pieces)) <- [member(info, "path")],
+        Some(JsonInt(origin)) <- [member(info, "crate_id")], origin > 0].to_map();
+    let index = Index(items, names);
+    when {
+        Some(root) <- items.get(id);
+        Some(body) <- member(root, "inner");
+        Some(scope) <- member(body, "module")
+    } else { _ -> None };
+    index.walk([Visit(key, "", Set[Int](id)) | key <- indices(scope, "items")],
+        Set[{Int, String}](), [], Map[Int, String]()).

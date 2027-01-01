@@ -21,50 +21,52 @@ module std.js.Dom.SVGGraphicsElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement)
  */
-pub opaque type SVGGraphicsElement.
+pub opaque type SVGGraphicsElement {
+    impl {
+        /**
+         * The **`transform`** read-only property of the SVGGraphicsElement interface reflects the computed value of the transform property and its corresponding transform attribute of the given element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/transform)
+         */
+        @compiler.intrinsic
+        pub transform(): std.js.Dom.SVGAnimatedTransformList.
 
-/**
- * The **`transform`** read-only property of the SVGGraphicsElement interface reflects the computed value of the transform property and its corresponding transform attribute of the given element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/transform)
- */
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) transform(): std.js.Dom.SVGAnimatedTransformList.
+        /**
+         * The **`SVGGraphicsElement.getBBox()`** method allows us to determine the coordinates of the smallest rectangle in which the object fits.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getBBox)
+         */
+        @compiler.intrinsic
+        pub get_b_box(options: Option[std.js.Dom.SVGBoundingBoxOptions]): std.js.Dom.DOMRect.
 
-/**
- * The **`SVGGraphicsElement.getBBox()`** method allows us to determine the coordinates of the smallest rectangle in which the object fits.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getBBox)
- */
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) get_b_box(options: Option[std.js.Dom.SVGBoundingBoxOptions]): std.js.Dom.DOMRect.
+        /**
+         * The `getCTM()` method of the SVGGraphicsElement interface represents the matrix that transforms the current element's coordinate system to its SVG viewport's coordinate system.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getCTM)
+         */
+        @compiler.intrinsic
+        pub get_ctm(): Option[DOMMatrix].
 
-/**
- * The `getCTM()` method of the SVGGraphicsElement interface represents the matrix that transforms the current element's coordinate system to its SVG viewport's coordinate system.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getCTM)
- */
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) get_ctm(): Option[DOMMatrix].
+        /**
+         * The `getScreenCTM()` method of the SVGGraphicsElement interface represents the matrix that transforms the current element's coordinate system to the coordinate system of the SVG viewport for the SVG document fragment.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getScreenCTM)
+         */
+        @compiler.intrinsic
+        pub get_screen_ctm(): Option[DOMMatrix].
 
-/**
- * The `getScreenCTM()` method of the SVGGraphicsElement interface represents the matrix that transforms the current element's coordinate system to the coordinate system of the SVG viewport for the SVG document fragment.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGGraphicsElement/getScreenCTM)
- */
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) get_screen_ctm(): Option[DOMMatrix].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGGraphicsElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -1,0 +1,82 @@
+import frontend.linking.Declarations.{Slot}.
+import frontend.syntax.Document.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.FieldOrder.
+import frontend.typing.ValueTypes.{Context, ValueType, public_field}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Preserve public field names, layout order and applied types for
+ * encoders, state schemas and typed query projections.
+ */
+module frontend.typing.RecordFields.
+
+named(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+/**
+ * A structural literal uses canonical order. Named tuples keep declaration order.
+ * Resolve every alias member with its actual type arguments before erasure.
+ */
+pub fields(context: Context, item: ValueType): Option[List[{String, ValueType}]] ->
+    if {
+        not item.labels().is_empty() -> structural(context.sources[item.module_id].doc, item.labels(), item.components(), []);
+        _ -> when {
+            Some(target) <- item.owner;
+            source <- context.sources[target.module_id];
+            kind <- source.doc.tree.nodes[target.declaration].kind;
+            true <- kind == Kind.ALIAS or kind == Kind.STRUCTURE;
+            Some(data) <- source.data.get(target.declaration);
+            false <- data.tagged
+        } else { _ -> None };
+        if {
+            kind == Kind.STRUCTURE and not data.parents.is_empty() -> case context.layout(target) {
+                Some(layout) -> included(context, item, layout.ordered, []);
+                None -> None
+            };
+            data.members.length() != data.fields.size() or (kind == Kind.ALIAS and data.members.is_empty()) -> None;
+            _ -> members(context, item, source.doc, data.members, [])
+        }
+    }.
+
+structural(doc: Document, labels: List[Int], types: List[Option[ValueType]], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case {labels, types} {
+        {[], []} -> Some(result);
+        {[label | more], [Some(field) | rest]} -> when {
+            Some(name) <- FieldOrder.spelling(doc, label)
+        } else { _ -> None };
+        (result.push({name, field}); structural(doc, more, rest, result));
+        _ -> None
+    }.
+
+members(context: Context, item: ValueType, doc: Document, ids: List[Int], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case ids {
+        [] -> Some(result);
+        [id | more] -> when {
+            label <- doc.tree.nodes[id].first - 1;
+            Kind.BINDING <- doc.tree.nodes[label].kind;
+            name <- named(doc, label);
+            Some({index, field}) <- public_field(context, item, name);
+            true <- index == result.length()
+        } else { _ -> None };
+        (result.push({name, field}); members(context, item, doc, more, result))
+    }.
+
+/**
+ * An included field uses the spelling from its declaring source and
+ * the visibility and instantiated type from the receiving record.
+ */
+included(context: Context, item: ValueType, slots: List[Slot], result: List[{String, ValueType}]): Option[List[{String, ValueType}]] ->
+    case slots {
+        [] -> Some(result);
+        [slot | more] -> when {
+            {origin, _} <- slot.origin;
+            doc <- context.sources[origin].doc;
+            name <- named(doc, doc.tree.nodes[slot.field.annotation].first - 1);
+            Some({index, field}) <- public_field(context, item, name);
+            true <- index == result.length()
+        } else { _ -> None };
+        (result.push({name, field}); included(context, item, more, result))
+    }.

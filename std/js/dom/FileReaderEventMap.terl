@@ -14,22 +14,24 @@ import std.js.Dom.{FileReader, ProgressEvent}.
  */
 module std.js.Dom.FileReaderEventMap.
 
-pub opaque type FileReaderEventMap.
+pub opaque type FileReaderEventMap {
+    impl {
+        @compiler.intrinsic
+        pub abort(): ProgressEvent[FileReader].
 
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) abort(): ProgressEvent[FileReader].
+        @compiler.intrinsic
+        pub error(): ProgressEvent[FileReader].
 
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) error(): ProgressEvent[FileReader].
+        @compiler.intrinsic
+        pub load(): ProgressEvent[FileReader].
 
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) load(): ProgressEvent[FileReader].
+        @compiler.intrinsic
+        pub loadend(): ProgressEvent[FileReader].
 
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) loadend(): ProgressEvent[FileReader].
+        @compiler.intrinsic
+        pub loadstart(): ProgressEvent[FileReader].
 
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) loadstart(): ProgressEvent[FileReader].
-
-@compiler.intrinsic
-pub (receiver: FileReaderEventMap) progress(): ProgressEvent[FileReader].
+        @compiler.intrinsic
+        pub progress(): ProgressEvent[FileReader].
+    }
+}.

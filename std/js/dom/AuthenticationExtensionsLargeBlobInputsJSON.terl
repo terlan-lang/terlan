@@ -14,13 +14,15 @@ import std.core.{Option}.
  */
 module std.js.Dom.AuthenticationExtensionsLargeBlobInputsJSON.
 
-pub opaque type AuthenticationExtensionsLargeBlobInputsJSON.
+pub opaque type AuthenticationExtensionsLargeBlobInputsJSON {
+    impl {
+        @compiler.intrinsic
+        pub read(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) read(): Option[Bool].
+        @compiler.intrinsic
+        pub support(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) support(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) write(): Option[std.js.Dom.Base64URLString].
+        @compiler.intrinsic
+        pub write(): Option[std.js.Dom.Base64URLString].
+    }
+}.

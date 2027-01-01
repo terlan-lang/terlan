@@ -1,0 +1,43 @@
+import frontend.fixtures.Executable.{Images, compare, from_text, replay}.
+import frontend.linking.Package.{load_with_std}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Ok}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.runtime.RuntimeValue.{BoolValue, StringValue}.
+
+module frontend.driver.SourceReplayTest.
+
+/**
+ * Use a platform that supplies a module absent from the default library.
+ * Both the linked command and its saved image must reach that definition.
+ */
+@test
+pub command_resolves_the_explicit_platform_root(): Bool ->
+    when {
+        Ok(package) <- load_with_std(["../programs/inputs/prepared/CounterMain.terl"], "../programs/inputs/platform", defaults());
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(done) <- replay(program)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+flow(): Stage[Option[Images]] ->
+    let header = "import std.collections.List. import std.template.Template. module app.Flow. ";
+    let template = "template Config from \"flow.terl.yaml\" {labels: List[String]}. ";
+    let entry = "pub main(): String -> Config([\"on\"]).";
+    from_text("../../std/template/Flow.terl", header + template + entry, "yaml_flow").
+
+/**
+ * A YAML flow mapping contains literal braces, an empty mapping and a
+ * typed collection. Its string member must remain quoted after replay.
+ */
+@test
+pub file_flow_map_preserves_the_interpolated_sequence(): Bool ->
+    verify(flow(), (input) ->
+        when {
+            Some(images) <- input;
+            Some(done) <- compare(images.program, images.copy)
+        } else { _ -> false };
+        done.value == StringValue("{labels: [\"on\"], options: {}, count: 2}\n")).

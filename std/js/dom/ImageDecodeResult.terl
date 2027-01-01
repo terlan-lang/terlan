@@ -12,10 +12,12 @@
  */
 module std.js.Dom.ImageDecodeResult.
 
-pub opaque type ImageDecodeResult.
+pub opaque type ImageDecodeResult {
+    impl {
+        @compiler.intrinsic
+        pub complete(): Bool.
 
-@compiler.intrinsic
-pub (receiver: ImageDecodeResult) complete(): Bool.
-
-@compiler.intrinsic
-pub (receiver: ImageDecodeResult) image(): std.js.Dom.VideoFrame.
+        @compiler.intrinsic
+        pub image(): std.js.Dom.VideoFrame.
+    }
+}.

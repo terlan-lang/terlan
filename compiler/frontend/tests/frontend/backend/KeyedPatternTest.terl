@@ -10,8 +10,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 /**
@@ -22,8 +21,8 @@ module frontend.backend.KeyedPatternTest.
 
 compile(body: String, trusted: Bool): Result[Program, Failure] ->
     let head = "import std.collections.Map. module app.Main. ";
-    let declaration = "import std.collections.List. module std.collections.Map. pub opaque type Map[K, V]. ";
-    let make = "pub constructor Map[K, V] { (...pairs: {K, V}): Map[K, V] -> from_entries(pairs) }. ";
+    let declaration = "import std.collections.List. module std.collections.Map. pub opaque type Map[K, V] { impl { ";
+    let make = "pub constructor { (...pairs: {K, V}): Map[K, V] -> from_entries(pairs) }. } }. ";
     let intrinsic = "@pure @compiler.intrinsic from_entries[K, V](entries: List[{K, V}]): Map[K, V].";
     when {
         Ok(source) <- read("app/Main.terl", head + body, defaults());
@@ -78,8 +77,11 @@ pub required_keys_are_refutable_and_shadow_more_specific_arms(): Bool ->
 @test
 pub application_owned_maps_cannot_supply_keyed_storage(): Bool ->
     let body = "pub main():Bool -> let f = ((m:Map[String, Bool]) -> case m { {value} -> value; _ -> false }); true.";
+    let local = "module app.Main. opaque type Map[K,V]. ";
     when {
         Ok(_) <- compile(body, true);
-        Err(issue) <- compile(body, false)
+        Err(hidden) <- compile(body, false);
+        Ok(source) <- read("app/Main.terl", local + body, defaults());
+        Err(issue) <- link_project(ProjectFiles([source], 0, None, 1), None)
     } else { _ -> false };
-    issue.issue.code == DiagnosticCode.LOWER_PATTERN.
+    hidden.issue.code == DiagnosticCode.TYPE_UNKNOWN and issue.issue.code == DiagnosticCode.LOWER_PATTERN.

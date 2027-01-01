@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FontFaceSetLoadEventInit.
 
-pub opaque type FontFaceSetLoadEventInit.
-
-@compiler.intrinsic
-pub (receiver: FontFaceSetLoadEventInit) fontfaces(): std.core.Option[std.js.Array[std.js.Dom.FontFace]].
+pub opaque type FontFaceSetLoadEventInit {
+    impl {
+        @compiler.intrinsic
+        pub fontfaces(): std.core.Option[std.js.Array[std.js.Dom.FontFace]].
+    }
+}.

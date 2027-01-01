@@ -1,7 +1,9 @@
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
 import std.core.{Int, String}.
 import std.io.Console.{eprintln}.
+import std.io.File.
 import std.system.Process.
 
 /**
@@ -10,7 +12,7 @@ import std.system.Process.
 module tvm_aot_platform_matrix.LinuxCompatibility.
 
 /**
- * Linux releases require glibc; other operating systems have no glibc contract.
+ * Maximum glibc symbol version for each Linux release target.
  */
 pub minimum(architecture: String): String ->
     if {
@@ -26,25 +28,29 @@ pub version_supported(required: String, baseline: String): Bool ->
         {[major | [minor | tail]], [base_major, base_minor]} <- {required.split("."), baseline.split(".")};
         {Some(a), Some(b), Some(x), Some(y)} <-
             {
-                Int.from_string(major),
-                Int.from_string(minor),
-                Int.from_string(base_major),
-                Int.from_string(base_minor),
+                component(major),
+                component(minor),
+                component(base_major),
+                component(base_minor),
             }
     } else {
         _ -> false
     };
-    a >= 0
-        and b >= 0
-        and valid_patch(tail)
+    valid_patch(tail)
         and (a < x or a == x and (b < y or b == y and zero_patch(tail))).
+
+component(text: String): Option[Int] ->
+    if {
+        text.starts_with("+") or text.starts_with("-") -> None;
+        _ -> Int.from_string(text)
+    }.
 
 valid_patch(parts: List[String]): Bool ->
     case parts {
         [] -> true;
         [patch] ->
-            case Int.from_string(patch) {
-                Some(value) -> value >= 0;
+            case component(patch) {
+                Some(_) -> true;
                 _ -> false
             };
         _ -> false
@@ -80,32 +86,106 @@ inspect_lines(lines: List[String], baseline: String, found: Bool): Bool ->
 pub symbols_supported(output: String, baseline: String): Bool ->
     inspect_lines(output.split("\n"), baseline, false).
 
+nonempty(word: String): Bool -> word != "".
+
+words(line: String): List[String] ->
+    line.split(" ").filter(nonempty).
+
+compact(line: String): String ->
+    String.join(words(line), " ").
+
+/** Match the sectionless ELF64 header emitted by vm.backend.linux.Elf64. */
+static_header(header: String): Bool ->
+    header.split("\n").map(compact) == [
+        "ELF Header:",
+        "Magic: 7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00",
+        "Class: ELF64",
+        "Data: 2's complement, little endian",
+        "Version: 1 (current)",
+        "OS/ABI: UNIX - System V",
+        "ABI Version: 0",
+        "Type: DYN (Shared object file)",
+        "Machine: Advanced Micro Devices X86-64",
+        "Version: 0x1",
+        "Entry point address: 0xe8",
+        "Start of program headers: 64 (bytes into file)",
+        "Start of section headers: 0 (bytes into file)",
+        "Flags: 0x0",
+        "Size of this header: 64 (bytes)",
+        "Size of program headers: 56 (bytes)",
+        "Number of program headers: 3",
+        "Size of section headers: 0 (bytes)",
+        "Number of section headers: 0",
+        "Section header string table index: 0",
+    ].
+
+hexadecimal(field: String): Option[Int] ->
+    when { Some({"", digits}) <- field.split_once("0x"); false <- digits.starts_with("+") or digits.starts_with("-") } else { _ -> None };
+    Int.from_string_base(digits, 16).
+
+/**
+ * The entry is just past all three program headers. Demand the entire
+ * file in the executable mapping, a separate zero-filled writable arena
+ * and a non-executable stack. No interpreter or dynamic segment can fit.
+ */
+pub freestanding(layout: String, size: Int): Bool ->
+    when {
+        true <- size > 232 and size <= 83886080;
+        Some({header, table}) <- layout.split_once("\n\nProgram Headers:\n");
+        [columns, code, arena, stack, "", "There is no dynamic section in this file.", ""] <- table.split("\n");
+        true <- compact(columns) == "Type Offset VirtAddr PhysAddr FileSiz MemSiz Flg Align";
+        ["LOAD", "0x000000", "0x0000000000000000", "0x0000000000000000", length, memory, "R", "E", "0x1000"] <- words(code);
+        true <- length == memory and hexadecimal(length) == Some(size);
+        ["LOAD", "0x000000", "0x0000000005000000", "0x0000000005000000", "0x000000", mapped, "RW", "0x1000"] <- words(arena);
+        Some(bytes) <- hexadecimal(mapped);
+        true <- bytes > 0;
+        ["GNU_STACK", "0x000000", "0x0000000000000000", "0x0000000000000000", "0x000000", "0x000000", "RW", "0x10"] <- words(stack)
+    } else { _ -> false };
+    static_header(header).
+
+readelf(arguments: List[String]): Option[String] ->
+    let command = Process.command("readelf")
+        .with_arguments(arguments)
+        .with_environment([Process.environment_entry("LC_ALL", "C")])
+        .with_timeout_ms(30_000)
+        .with_output_limit_bytes(8_388_608);
+    case command.run() {
+        Ok(output) where output.status == 0 and output.stderr == "" -> Some(output.stdout);
+        _ -> None
+    }.
+
+supported(path: String, architecture: String, baseline: String): Bool ->
+    when { Some(versions) <- readelf(["--version-info", "--wide", "--", path]) } else { _ -> false };
+    if {
+        versions.trim() != "No version information found in this file." -> symbols_supported(versions, baseline);
+        architecture != "x86_64" -> false;
+        _ ->
+            when {
+                Ok(size) <- File.size(path);
+                Some(layout) <- readelf(["--file-header", "--program-headers", "--dynamic", "--wide", "--", path])
+            } else { _ -> false };
+            freestanding(layout, size)
+    }.
+
 pub check(paths: List[String], operating_system: String, architecture: String): Bool ->
     if {
         operating_system != "linux" -> true;
-        _ -> check_files(paths, minimum(architecture))
+        _ -> check_files(paths, architecture, minimum(architecture))
     }.
 
-check_files(paths: List[String], baseline: String): Bool ->
+check_files(paths: List[String], architecture: String, baseline: String): Bool ->
     case paths {
         [] -> true;
         [path | rest] ->
-            let command =
-                Process.command("readelf")
-                    .with_arguments(["--version-info", "--wide", path])
-                    .with_timeout_ms(30_000)
-                    .with_output_limit_bytes(8_388_608);
-            let valid =
-                case command.run() {
-                    Ok(output) -> output.status == 0 and symbols_supported(output.stdout, baseline);
-                    Err(_) -> false
-                };
+            let valid = supported(path, architecture, baseline);
             if {
-                valid -> check_files(rest, baseline);
-                _ -> let _printed =
-                    eprintln(
-                        "error[release_artifact.glibc]: " + path + " must require at most glibc " + baseline + " (readelf required)",
+                valid -> check_files(rest, architecture, baseline);
+                _ ->
+                    let _printed = eprintln(
+                        "error[release_artifact.glibc]: " + path
+                            + " must be a freestanding Terlan executable or require at most glibc "
+                            + baseline + " (readelf required)",
                     );
-                false
+                    false
             }
     }.

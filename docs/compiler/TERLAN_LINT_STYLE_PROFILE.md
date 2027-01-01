@@ -16,6 +16,24 @@ rules from any source style guide.
 - `terlc lint --fix <file.terl|file.terli|dir>` applies only proven-safe rewrites.
 - `terlc fmt` must not perform semantic call rewrites.
 
+### Checking public declarations with the self-hosted tools
+
+The standalone TL0006 checker accepts explicit source paths. It parses
+each selected module and reports the number checked and the number of
+errors. Scripts and test modules are outside this rule. An empty selection
+fails. This check covers public declaration documentation only.
+
+Run from the checkout root and replace `path/to/Module.terl` with the
+selected source paths.
+
+```sh
+bin/terlc --run --std std compiler/frontend/scripts/PublicDocs.terls \
+  compiler/frontend/src/frontend/analysis compiler/frontend/src/frontend/annotations \
+  compiler/frontend/src/frontend/diagnostics compiler/frontend/src/frontend/lexing \
+  compiler/frontend/src/frontend/parsing compiler/frontend/src/frontend/syntax \
+  compiler/vm/src/vm/executable/Provider.terl -- path/to/Module.terl
+```
+
 ## Severity Policy
 
 - `error`: correctness risks, misleading tests, unsafe target use, unsafe

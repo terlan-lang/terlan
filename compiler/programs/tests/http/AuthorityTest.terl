@@ -1,0 +1,29 @@
+import http.ScopeTest.{sample}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.Unit.
+import std.service.Context.
+import std.vm.Process.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Supervisor}.
+
+/**
+ * Check that callbacks cannot use the caller's actor-local capabilities.
+ */
+module http.AuthorityTest.
+
+pub spawn_9564(): Unit ->
+    let _waiting = Process.receive[Process[String]]();
+    Unit.
+
+@test
+pub caller_retains_exclusive_supervision(): Bool ->
+    let root = Supervisor(9564, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[Process[String]](9564), Permanent, 0, 0, 0, 0);
+    when { Ok(peer) <- root.start_child(spec) } else { _ -> false };
+    let caller = Process.current[Int]();
+    let isolated = Context.run[Bool](sample(), () ->
+        case root.current_child(spec) {
+            Err(_) -> Process.current[Int]() != caller;
+            _ -> false
+        });
+    isolated == Some(true) and root.current_child(spec) == Ok(peer) and root.stop_child(spec) == Ok(Unit).

@@ -17,20 +17,22 @@ module std.js.Dom.MediaQueryListEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryListEvent)
  */
-pub opaque type MediaQueryListEvent.
+pub opaque type MediaQueryListEvent {
+    impl {
+        /**
+         * The **`matches`** read-only property of the `true` if the document currently matches the media query list, or `false` if not.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryListEvent/matches)
+         */
+        @compiler.intrinsic
+        pub matches(): Bool.
 
-/**
- * The **`matches`** read-only property of the `true` if the document currently matches the media query list, or `false` if not.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryListEvent/matches)
- */
-@compiler.intrinsic
-pub (receiver: MediaQueryListEvent) matches(): Bool.
-
-/**
- * The **`media`** read-only property of the a serialized media query.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryListEvent/media)
- */
-@compiler.intrinsic
-pub (receiver: MediaQueryListEvent) media(): std.js.String.JsString.
+        /**
+         * The **`media`** read-only property of the a serialized media query.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryListEvent/media)
+         */
+        @compiler.intrinsic
+        pub media(): std.js.String.JsString.
+    }
+}.

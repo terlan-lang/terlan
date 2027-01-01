@@ -19,36 +19,38 @@ module std.js.Dom.MediaMetadata.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata)
  */
-pub opaque type MediaMetadata.
+pub opaque type MediaMetadata {
+    impl {
+        /**
+         * The **`album`** property of the collection containing the media to be played.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/album)
+         */
+        @compiler.intrinsic
+        pub album(): JsString.
 
-/**
- * The **`album`** property of the collection containing the media to be played.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/album)
- */
-@compiler.intrinsic
-pub (receiver: MediaMetadata) album(): JsString.
+        /**
+         * The **`artist`** property of the creator, etc., of the media to be played.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/artist)
+         */
+        @compiler.intrinsic
+        pub artist(): JsString.
 
-/**
- * The **`artist`** property of the creator, etc., of the media to be played.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/artist)
- */
-@compiler.intrinsic
-pub (receiver: MediaMetadata) artist(): JsString.
+        /**
+         * The **`artwork`** property of the objects representing images associated with playing media.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/artwork)
+         */
+        @compiler.intrinsic
+        pub artwork(): std.js.Array[std.js.Dom.MediaImage].
 
-/**
- * The **`artwork`** property of the objects representing images associated with playing media.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/artwork)
- */
-@compiler.intrinsic
-pub (receiver: MediaMetadata) artwork(): std.js.Array[std.js.Dom.MediaImage].
-
-/**
- * The **`title`** property of the played.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/title)
- */
-@compiler.intrinsic
-pub (receiver: MediaMetadata) title(): JsString.
+        /**
+         * The **`title`** property of the played.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaMetadata/title)
+         */
+        @compiler.intrinsic
+        pub title(): JsString.
+    }
+}.

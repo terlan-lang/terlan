@@ -1,0 +1,39 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+
+/**
+ * Only a confirmed miss may fall back from a module to its directory.
+ * A missing reply means the worker failed and must abort the import.
+ */
+module frontend.linking.LibraryProbe.
+
+pub type ModuleFile(path: String).
+pub type DirectoryFiles(path: String).
+pub type Query = ModuleFile | DirectoryFiles.
+
+pub type Present(found: Bool).
+pub type Listing(files: Option[List[String]]).
+pub type Reply = Present | Listing.
+
+pub struct LibraryProbe {
+    lookup: (Query) -> Option[Reply],
+}.
+
+pub local(query: Query): Reply ->
+    case query {
+        ModuleFile(path) -> Present(File.exists(path));
+        DirectoryFiles(path) -> case Directory.entries(path) {
+            Err(_) -> Listing(None);
+            Ok(names) -> Listing(Some(names))
+        }
+    }.
+
+pub resolve(query: Query, worker: Option[LibraryProbe]): Option[Reply] ->
+    case worker {
+        None -> Some(local(query));
+        Some(reader) ->
+            let lookup = reader.lookup;
+            lookup(query)
+    }.

@@ -1,0 +1,257 @@
+import frontend.analysis.MarkupMode.{MarkupMode}.
+import frontend.analysis.Origin.{Origin}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
+import frontend.analysis.Templates.{Template}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.ByteClass.{space, word_byte}.
+import frontend.lexing.Lexer.{same_bytes}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Classify interpolation sites once, without rescanning embedded Terlan.
+ * Quotation state spans fragments. A trusted HTML value only retains its
+ * meaning between tags, never inside an attribute.
+ */
+module frontend.analysis.TemplateSlots.
+
+pub struct Markup {
+    component: Int = -1,
+    tag: Int = -1,
+    quote: Int = 0,
+    attribute: Int = -1,
+    query: Bool = false,
+    mode: MarkupMode = MarkupMode.DATA,
+    close: String = "",
+
+    impl {
+        /**
+         * Raw text and comments end only at their own delimiter. A quote or a
+         * tag-looking substring inside a script cannot open an attribute slot.
+         */
+        pub through(text: String, at: Int, stop: Int, html: Bool, components: Map[String, Template]): Markup ->
+            if {
+                at >= stop or mode == MarkupMode.BLOCKED -> Markup {
+                    component, tag, quote, attribute, query, mode, close,
+                };
+                mode != MarkupMode.DATA ->
+                    let width = close.byte_size();
+                    if {
+                        text.utf8_byte_at(at) != close.utf8_byte_at(0) -> through(text, at + 1, stop, html, components);
+                        at + width > stop ->
+                            // A value cannot supply the remainder of an end tag.
+                            let prefix = close.utf8_slice(0, stop - at);
+                            if {
+                                matches(text, at, prefix, 0) -> Markup(mode = MarkupMode.BLOCKED);
+                                _ -> through(text, at + 1, stop, html, components)
+                            };
+                        not matches(text, at, close, 0) -> through(text, at + 1, stop, html, components);
+                        mode == MarkupMode.COMMENT -> Markup().through(text, at + width, stop, html, components);
+                        at + width == stop -> Markup(mode = MarkupMode.BLOCKED);
+                        _ ->
+                            let next = text.utf8_byte_at(at + width);
+                            let after = end_tag(text, at + width, stop);
+                            if {
+                                after >= 0 -> Markup().through(text, after, stop, html, components);
+                                space(next) or next == 12 or next == 47 -> Markup(mode = MarkupMode.BLOCKED);
+                                _ -> through(text, at + width, stop, html, components)
+                            }
+                    };
+                _ ->
+                    let c = text.utf8_byte_at(at);
+                    if {
+                        quote != 0 and c == quote -> (Markup {
+                            component, tag, mode, close,
+                            quote: 0, attribute: -1, query: false}).through(text, at + 1, stop, html, components);
+                        html and quote != 0 and c == 63 and not query ->
+                            let start = attribute + 1;
+                            let local_query = local_path(text, start, start, at);
+                            (Markup {component, tag, quote, attribute, mode, close, query: local_query}).through(text, at + 1, stop, html, components);
+                        quote != 0 and c == 35 and query ->
+                            (Markup {component, tag, quote, attribute, mode, close, query: false}).through(text, at + 1, stop, html, components);
+                        quote != 0 -> through(text, at + 1, stop, html, components);
+                        c == 60 and at + 4 <= stop and same_bytes(text, at, "<!--", 0, 4) ->
+                            Markup(mode = MarkupMode.COMMENT, close = "-->").through(text, at + 4, stop, html, components);
+                        c == 60 and tag < 0 and not components.is_empty() ->
+                            let start = if { at + 1 < stop and text.utf8_byte_at(at + 1) == 47 -> at + 2; _ -> at + 1 };
+                            let name = text.utf8_slice(start, tag_end(text, start, stop) - start);
+                            if {
+                                components.contains_key(name) -> Markup {
+                                    tag, quote, attribute, query, mode, close,
+                                    component: at};
+                                _ -> (Markup {component, quote, attribute, query, mode, close, tag: at}).through(text, at + 1, stop, html, components)
+                            };
+                        c == 60 -> (Markup {component, quote, attribute, query, mode, close, tag: at}).through(text, at + 1, stop, html, components);
+                        tag < 0 -> through(text, at + 1, stop, html, components);
+                        c == 34 or c == 39 -> (Markup {
+                            component, tag, query, mode, close,
+                            quote: c, attribute: at}).through(text, at + 1, stop, html, components);
+                        c == 62 ->
+                            let start = tag + 1;
+                            let name = text.utf8_slice(start, tag_end(text, start, at) - start).lowercase();
+                            let next = if { html -> content(name); _ -> Markup() };
+                            next.through(text, at + 1, stop, html, components);
+                        _ -> through(text, at + 1, stop, html, components)
+                    }
+            }.
+
+        /**
+         * Inline and file templates share the same trust boundary. Only complete
+         * file attributes have a separate renderer that owns the name and quotes.
+         */
+        pub interpolation(text: String, kind: TemplateSlot): Option[TemplateSlot] ->
+            if {
+                mode == MarkupMode.RCDATA -> Some(TemplateSlot.MARKUP);
+                mode != MarkupMode.DATA -> None;
+                tag < 0 -> Some(kind);
+                quote == 0 -> None;
+                kind == TemplateSlot.MARKUP -> Some(TemplateSlot.MARKUP);
+                _ ->
+                    let {_, _, key} = attribute_key(text, tag, attribute);
+                    if {
+                        scalar(key) -> Some(TemplateSlot.MARKUP);
+                        query and attribute_slot(key) == Some(TemplateSlot.URL) -> Some(TemplateSlot.URL_QUERY);
+                        _ -> None
+                    }
+            }.
+    }
+}.
+
+attribute(text: String, at: Int, limit: Int): Int ->
+    if {
+        at <= limit -> limit;
+        space(text.utf8_byte_at(at - 1)) or text.utf8_byte_at(at - 1) == 61 -> attribute(text, at - 1, limit);
+        _ -> at
+    }.
+
+name_start(text: String, at: Int, limit: Int): Int ->
+    if { at <= limit or space(text.utf8_byte_at(at - 1)) -> at; _ -> name_start(text, at - 1, limit) }.
+
+pub attribute_key(text: String, tag: Int, quote: Int): {Int, Int, String} ->
+    let end = attribute(text, quote, tag + 1);
+    let start = name_start(text, end, tag + 1);
+    let key = text.utf8_slice(start, end - start).lowercase();
+    let equals = text.utf8_slice(end, quote - end).trim();
+    {start, end, if { equals == "=" -> key; _ -> "" }}.
+
+scalar(key: String): Bool ->
+    key == "title" or key == "class" or key == "id" or key == "alt"
+        or key == "name" or key == "value" or key == "placeholder" or key == "role"
+        or key.starts_with("data-") or key.starts_with("aria-").
+
+pub attribute_slot(key: String): Option[TemplateSlot] ->
+    if {
+        key == "href" or key == "src" or key == "action" or key == "formaction" or key == "poster" -> Some(TemplateSlot.URL);
+        key == "disabled" or key == "checked" or key == "selected" or key == "readonly" or key == "required"
+            or key == "multiple" or key == "hidden" or key == "autofocus"
+            or key == "defer" or key == "async" or key == "nomodule" -> Some(TemplateSlot.FLAG);
+        key == "class" or key == "rel" -> Some(TemplateSlot.TOKENS);
+        scalar(key) -> Some(TemplateSlot.ATTRIBUTE);
+        _ -> None
+    }.
+
+/**
+ * The literal before the question mark must fix the destination. Accept
+ * a query on the current document or a root-relative path. Exclude an
+ * authority, character references, backslashes and fragment delimiters.
+ */
+local_path(text: String, start: Int, at: Int, end: Int): Bool ->
+    if {
+        at == end -> true;
+        _ ->
+            let byte = text.utf8_byte_at(at);
+            if {
+                at == start and byte != 47 -> false;
+                at == start + 1 and byte == 47 -> false;
+                byte == 47 or word_byte(byte) or byte == 45 or byte == 46 or byte == 126 ->
+                    local_path(text, start, at + 1, end);
+                _ -> false
+            }
+    }.
+
+pub tag_end(text: String, at: Int, limit: Int): Int ->
+    if {
+        at >= limit or space(text.utf8_byte_at(at)) or text.utf8_byte_at(at) == 12
+            or text.utf8_byte_at(at) == 47 or text.utf8_byte_at(at) == 62 -> at;
+        _ -> tag_end(text, at + 1, limit)
+    }.
+
+matches(text: String, start: Int, delimiter: String, index: Int): Bool ->
+    if {
+        index == delimiter.byte_size() -> true;
+        _ ->
+            let c = text.utf8_byte_at(start + index);
+            let folded = if { c >= 65 and c <= 90 -> c + 32; _ -> c };
+            folded == delimiter.utf8_byte_at(index) and matches(text, start, delimiter, index + 1)
+    }.
+
+content(name: String): Markup ->
+    if {
+        name == "title" or name == "textarea" -> Markup(mode = MarkupMode.RCDATA, close = "</" + name);
+        name == "script" or name == "style" or name == "iframe" or name == "xmp"
+            or name == "noscript" or name == "noframes" ->
+            Markup(mode = MarkupMode.RAW, close = "</" + name);
+        name == "plaintext" -> Markup(mode = MarkupMode.BLOCKED);
+        _ -> Markup()
+    }.
+
+end_tag(text: String, at: Int, stop: Int): Int ->
+    if {
+        at >= stop -> -1;
+        space(text.utf8_byte_at(at)) or text.utf8_byte_at(at) == 12 -> end_tag(text, at + 1, stop);
+        text.utf8_byte_at(at) == 62 -> at + 1;
+        text.utf8_byte_at(at) == 47 and at + 1 < stop and text.utf8_byte_at(at + 1) == 62 -> at + 2;
+        _ -> -1
+    }.
+
+sites(doc: Document, ids: List[Int], kind: TemplateSlot, mark: Markup, slots: Map[Int, TemplateSlot]): Result[Map[Int, TemplateSlot], Diagnostic] ->
+    case ids {
+        [] -> Ok(slots);
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            let markup = kind == TemplateSlot.HTML or kind == TemplateSlot.MARKUP;
+            if {
+                node.kind == Kind.TEMPLATE_FRAGMENT ->
+                    let stop = node.anchor.fragment_end(doc.text);
+                    let next = if { markup and not more.is_empty() -> mark.through(doc.text, node.start + 1, stop, kind == TemplateSlot.HTML, Map[String, Template]()); _ -> mark };
+                    sites(doc, more, kind, next, slots);
+                _ ->
+                    when { Some(slot) <- mark.interpolation(doc.text, kind) } else {
+                        _ -> Err(doc.issue(id, DiagnosticCode.TEMPLATE_CONTEXT))
+                    };
+                    let _bind = slots.put(id, slot);
+                    sites(doc, more, kind, mark, slots)
+            }
+    }.
+
+pub index(doc: Document, templates: List[Template], slots: Map[Int, TemplateSlot]): Result[Map[Int, TemplateSlot], Diagnostic] ->
+    case templates {
+        [] -> Ok(slots);
+        [item | more] -> case item.body {
+            None -> index(doc, more, slots);
+            Some(body) ->
+                let token = doc.tree.nodes[doc.tree.nodes[body].first - 1].anchor;
+                let kind = case doc.text.utf8_slice(token.start, token.stop - token.start) {
+                    "html" -> TemplateSlot.HTML;
+                    "xml" -> TemplateSlot.MARKUP;
+                    "md" -> TemplateSlot.MARKDOWN;
+                    "markdown" -> TemplateSlot.MARKDOWN;
+                    "yml" -> TemplateSlot.YAML;
+                    "yaml" -> TemplateSlot.YAML;
+                    _ -> TemplateSlot.TEXT
+                };
+                // The file parser classifies nested markup during component discovery.
+                let result = if {
+                    kind == TemplateSlot.HTML and item.origin == Origin.FILE -> Ok(slots);
+                    _ -> sites(doc, doc.children(body), kind, Markup(), slots)
+                };
+                case result {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> index(doc, more, next)
+                }
+        }
+    }.

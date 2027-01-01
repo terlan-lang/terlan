@@ -1,3 +1,4 @@
+import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.crypto.Hash.
@@ -9,6 +10,12 @@ import std.io.{Console, File}.
  */
 module release_promotion.PublicationPlan.
 
+plan_row(fields: List[String]): Bool ->
+    case fields {
+        ["target/quality/release-candidate-plan.json", _] -> true;
+        _ -> false
+    }.
+
 /**
  * Includes the candidate file itself without changing the verified document.
  * The caller must validate the candidate against its retained inputs first.
@@ -18,12 +25,20 @@ pub build(root: String, candidate: Json): Result[Json, String] ->
     when {
         Ok(version) <- candidate.get("version");
         Ok(source_revision) <- candidate.get("source_revision");
+        Ok(revision) <- source_revision.as_string();
+        true <- ReportContract.revision_valid(revision);
+        Ok(gates) <- candidate.get("gate_reports");
+        Ok(bindings) <- gates.required_field_rows(["path", "sha256"], [], []);
+        [[_, plan_digest]] <- [row.strings | row <- bindings, plan_row(row.strings)];
+        true <- plan_digest.byte_size() == 71 and plan_digest.starts_with("sha256:")
+            and ReportContract.is_sha256(plan_digest.utf8_slice(7, 64));
         Ok(seal) <- candidate.get("seal");
         Ok(digest) <- seal.get("digest");
         Ok(rows) <- candidate.get("artifacts");
         Ok(encoded) <- Json.stringify(rows);
         Ok(artifacts) <- Json.parse(encoded);
-        Ok(source) <- File.read_text(path);
+        Ok(bytes) <- File.read_regular_bytes_bounded(path, 16_777_216);
+        Ok(source) <- bytes.to_utf8();
         Ok(stored) <- Json.parse(source);
         Ok(stored_text) <- Json.stringify(stored);
         Ok(verified_text) <- Json.stringify(candidate);
@@ -37,6 +52,7 @@ pub build(root: String, candidate: Json): Result[Json, String] ->
             .put("version", version)
             .put("source_revision", source_revision)
             .put("candidate_seal", digest)
+            .put("candidate_plan_sha256", Json.string(plan_digest))
             .put(
                 "artifacts",
                 artifacts
@@ -58,8 +74,6 @@ pub build(root: String, candidate: Json): Result[Json, String] ->
 pub emit(root: String, candidate: Json): Bool ->
     when {
         Ok(plan) <- build(root, candidate);
-        Ok(source_revision_value) <- plan.get("source_revision");
-        Ok(source_revision) <- source_revision_value.as_string();
         Ok(encoded) <- Json.stringify(plan)
     } else {
         _ ->

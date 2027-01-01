@@ -1,0 +1,68 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.io.archive.Wire.
+import std.vm.Bytes.
+
+/**
+ * Canonical DEFLATE codes in increasing order of length and symbol.
+ * The decoder compares the partial code with each length's first code.
+ */
+module std.io.archive.Huffman.
+
+struct Level {
+    first: Int,
+    offset: Int,
+    end: Int,
+}.
+
+pub struct Huffman {
+    #levels: List[Level],
+    #symbols: List[Int],
+
+    impl {
+        search(data: Bytes, at: Int, code: Int, index: Int): Option[{Int, Int}] ->
+            if {
+                index >= 15 or at >= data.length() * 8 -> None;
+                _ ->
+                    let bit = (Wire.byte(data, at >> 3) >> (at & 7)) & 1;
+                    let value = (code << 1) + bit;
+                    let level = #levels[index];
+                    let position = level.offset + value - level.first;
+                    if {
+                        position >= level.offset and position < level.end -> Some({#symbols[position], at + 1});
+                        _ -> search(data, at + 1, value, index + 1)
+                    }
+            }.
+
+        pub read(data: Bytes, at: Int): Option[{Int, Int}] ->
+            search(data, at, 0, 0).
+    }
+}.
+
+select(widths: List[Int], bits: Int, symbol: Int, ordered: List[Int]): List[Int] ->
+    case widths {
+        [] -> ordered;
+        [width | more] ->
+            let _take = if { width == bits -> ordered.push(symbol); _ -> Unit };
+            select(more, bits, symbol + 1, ordered)
+    }.
+
+levels(widths: List[Int], bits: Int, first: Int, layers: List[Level], ordered: List[Int], single: Bool): Option[Huffman] ->
+    let offset = ordered.length();
+    let symbols = select(widths, bits, 0, ordered);
+    let next = first + symbols.length() - offset;
+    let limit = 1 << bits;
+    let _append = layers.push(Level(first, offset, symbols.length()));
+    if {
+        next > limit -> None;
+        bits == 15 ->
+            if {
+                next == limit or (single and layers[0].end == symbols.length() and symbols.length() <= 1) ->
+                    Some(Huffman(layers, symbols));
+                _ -> None
+            };
+        _ -> levels(widths, bits + 1, next << 1, layers, symbols, single)
+    }.
+
+pub build(widths: List[Int], single: Bool): Option[Huffman] ->
+    levels(widths, 1, 0, [], [], single).

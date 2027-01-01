@@ -4,8 +4,6 @@
 # owned by the editor package layout while remaining available as root targets.
 
 NPM_PACK_CACHE ?= $(CURDIR)/target/tmp/npm-cache
-TREE_SITTER_CLI_HOME ?= $(CURDIR)/target/tmp/tree-sitter-home
-TREE_SITTER_CLI_CACHE ?= $(CURDIR)/target/tmp/tree-sitter-cache
 NPM_PACK_OUTPUT_DIR ?= $(CURDIR)/target/tmp/npm-pack
 VSCODE_PACK_REPORT := $(NPM_PACK_OUTPUT_DIR)/terlan-vscode-pack.json
 TREE_SITTER_PACK_REPORT := $(NPM_PACK_OUTPUT_DIR)/terlan-tree-sitter-pack.json
@@ -100,8 +98,7 @@ $(TREE_SITTER_DEPENDENCY_STAMP): tree-sitter-terlan/package.json tree-sitter-ter
 	touch $@
 
 tree-sitter-cli-check: $(TREE_SITTER_DEPENDENCY_STAMP) | editor-node-tools-check
-	mkdir -p $(TREE_SITTER_CLI_HOME) $(TREE_SITTER_CLI_CACHE)
-	cd tree-sitter-terlan && HOME=$(TREE_SITTER_CLI_HOME) XDG_CACHE_HOME=$(TREE_SITTER_CLI_CACHE) npm run check:cli
+	bash scripts/ci/check_tree_sitter.sh
 
 neovim-editor-check:
 	node editors/neovim/test/package_smoke_test.js

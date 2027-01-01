@@ -30,14 +30,16 @@ pub struct Error {
      * Human-readable explanation of the failure.
      */
     message: String,
-}.
 
-/**
- * Converts an error to display text.
- *
- * Input: one `Error` receiver.
- * Output: the receiver's human-readable message.
- * Transformation: reads the message field for generic display paths.
- */
-pub (error: Error) to_string(): String ->
-    error.message.
+    impl {
+        /**
+         * Converts an error to display text.
+         *
+         * Input: one `Error` receiver.
+         * Output: the receiver's human-readable message.
+         * Transformation: reads the message field for generic display paths.
+         */
+        pub to_string(): String ->
+            message.
+    }
+}.

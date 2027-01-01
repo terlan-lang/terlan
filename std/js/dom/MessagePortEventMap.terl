@@ -14,10 +14,12 @@ import std.js.Dom.{MessageEvent}.
  */
 module std.js.Dom.MessagePortEventMap.
 
-pub opaque type MessagePortEventMap.
+pub opaque type MessagePortEventMap {
+    impl {
+        @compiler.intrinsic
+        pub message(): MessageEvent.
 
-@compiler.intrinsic
-pub (receiver: MessagePortEventMap) message(): MessageEvent.
-
-@compiler.intrinsic
-pub (receiver: MessagePortEventMap) messageerror(): MessageEvent.
+        @compiler.intrinsic
+        pub messageerror(): MessageEvent.
+    }
+}.

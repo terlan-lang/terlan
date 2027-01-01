@@ -16,10 +16,12 @@ import std.js.{Array, Float32Array}.
  */
 module std.js.Dom.PeriodicWaveOptions.
 
-pub opaque type PeriodicWaveOptions.
+pub opaque type PeriodicWaveOptions {
+    impl {
+        @compiler.intrinsic
+        pub imag(): Option[Float32Array | Array[JsNumber]].
 
-@compiler.intrinsic
-pub (receiver: PeriodicWaveOptions) imag(): Option[Float32Array | Array[JsNumber]].
-
-@compiler.intrinsic
-pub (receiver: PeriodicWaveOptions) real(): Option[Float32Array | Array[JsNumber]].
+        @compiler.intrinsic
+        pub real(): Option[Float32Array | Array[JsNumber]].
+    }
+}.

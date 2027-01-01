@@ -1,5 +1,7 @@
 import frontend.linking.Declarations.{Slot}.
 import frontend.typing.CallTargets.{Target}.
+import frontend.typing.{FieldWitness, Witness}.
+import std.collections.List.
 
 /**
  * A missing layout slot and the private function that computes its value.
@@ -9,4 +11,7 @@ module frontend.typing.FieldDefault.
 pub struct FieldDefault {
     slot: Slot,
     target: Target,
+    positions: List[Int],
+    witnesses: List[Witness] = [],
+    readers: List[FieldWitness] = [],
 }.

@@ -1,10 +1,10 @@
 import frontend.analysis.Layouts.{Layout, resolve}.
 import frontend.analysis.Suite.{Entry}.
+import frontend.analysis.TemplateSlot.{TemplateSlot}.
+import frontend.analysis.TemplateSlots.
 import frontend.analysis.Templates.{Template, describe}.
-import frontend.annotations.Annotations.
-import frontend.annotations.Binding.
-import frontend.annotations.MetadataValues.
 import frontend.annotations.Schemas.{Schema, collect}.
+import frontend.annotations.{Annotations, Binding, MetadataValues}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Diagnostic}.
@@ -19,6 +19,7 @@ import std.core.Result.{Err, Ok}.
 module frontend.analysis.Checks.
 
 pub struct Analysis {
+    slots: Map[Int, TemplateSlot] = Map[Int, TemplateSlot](),
     pure: List[Int],
     bindings: Map[Int, Binding],
     entries: List[Entry],
@@ -26,6 +27,23 @@ pub struct Analysis {
     templates: List[Template],
     schemas: Map[List[Int], Schema],
     errors: List[Diagnostic],
+
+    impl {
+        /**
+         * File bodies contribute the same guard and binary-layout checks as
+         * inline expressions. Visit only the newly parsed expression nodes.
+         */
+        pub expressions(doc: Document, checks: List[Int]): Analysis ->
+            if {
+                checks.is_empty() -> Analysis {
+                    slots, pure, bindings, entries, layouts, templates, schemas, errors,
+                };
+                _ ->
+                    let checked = visit(doc, checks.reverse(), schemas, pure, bindings,
+                        entries, layouts, templates, errors);
+                    checked {slots: slots}
+            }.
+    }
 }.
 
 visit(doc: Document, ids: List[Int], schemas: Map[List[Int], Schema], pure: List[Int], bindings: Map[Int, Binding], entries: List[Entry], layouts: List[Layout], templates: List[Template], errors: List[Diagnostic]): Analysis ->
@@ -70,6 +88,14 @@ pub check(doc: Document): Analysis ->
             let ids = doc.tree.checks.reverse();
             case collect(doc, ids, schemas) {
                 Err(issue) -> Analysis {pure: [], bindings: Map[Int, Binding](), entries: [], layouts: [], templates: [], schemas: schemas, errors: [issue]};
-                Ok(index) -> visit(doc, ids, index, [], Map[Int, Binding](), [], [], [], [])
+                Ok(index) ->
+                    let analysis = visit(doc, ids, index, [], Map[Int, Binding](), [], [], [], []);
+                    if {
+                        analysis.templates.is_empty() or not analysis.errors.is_empty() -> analysis;
+                        _ -> case TemplateSlots.index(doc, analysis.templates, analysis.slots) {
+                            Ok(slots) -> analysis {slots};
+                            Err(issue) -> analysis {errors: [issue]}
+                        }
+                    }
             }
     }.

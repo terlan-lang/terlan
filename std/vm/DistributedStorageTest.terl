@@ -1,8 +1,13 @@
 import std.collections.{Map, Set}.
+import std.core.Effect.{Failed}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err}.
+import std.core.{Effect, Unit}.
 import std.test.Test.{assert_equal, assert_true}.
 import std.vm.BitString.{from_uint_be}.
-import std.vm.DistributedStorage.{Adapter, AtomicAppendProof, CompareAndSwapToken, DurableFlushProof, Mode, Outcome, Policy, ResourceHandleValidationProof, SchemaMigrationProof, Snapshot, SnapshotIsolationProof, TransactionalBatchProof}.
-import std.vm.{DistributedState, DistributedStorage}.
+import std.vm.DistributedStorage.{Adapter, AtomicAppendProof, CompareAndSwapToken, DurableFlushProof, Mode, Outcome, Policy, ResourceHandleValidationProof, SchemaMigrationProof, Snapshot, SnapshotIsolationProof, StorageError, TransactionalBatchProof}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{DistributedState, DistributedStorage, Message, Process}.
 
 module std.vm.DistributedStorageTest.
 
@@ -485,3 +490,118 @@ pub compaction_and_checksum_metadata_are_typed(): Bool ->
         and assert_equal("compacted", DistributedStorage.kind(compacted))
         and assert_equal(1, retained_snapshots)
         and assert_equal("snapshot_loaded", loaded_kind).
+
+@test
+pub rejected_batch_preserves_the_journal_and_prior_proof(): Bool ->
+    let adapter = DistributedStorage.policy("local", DistributedStorage.local_only(), true).adapter();
+    let data = state_checkpoint();
+    let a = DistributedStorage.checkpoint("a", 1, data);
+    let b = DistributedStorage.checkpoint("b", 2, data);
+    let c = DistributedStorage.checkpoint_with_schema("c", 3, 2, data);
+    _ <- adapter.open();
+    let start = adapter.transactional_batch_append([a]);
+    let invalid = adapter.transactional_batch_append([b, c]);
+    let proof = adapter.transactional_batch_proof();
+    let missing = adapter.load_snapshot("b");
+    let retry = adapter.transactional_batch_append([a]);
+    let partial = adapter.transactional_batch_append([a, b]);
+    start.kind() == "batch_appended" and invalid.kind() == "schema_migration_mismatch"
+        and invalid.expected_schema() == 2 and invalid.actual_schema() == 1
+        and missing.kind() == "snapshot_missing" and proof.batch_last_sequence() == 1
+        and retry.kind() == "batch_appended" and partial.kind() == "checkpoint_conflict"
+        and adapter.transactional_batch_append([]).kind() == "invalid_request"
+        and adapter.transactional_batch_append([b, b]).kind() == "invalid_request"
+        and adapter.append(b).kind() == "appended".
+
+@test
+pub compare_and_swap_and_compaction_preserve_the_sequence_watermark(): Bool ->
+    let adapter = force_local_adapter();
+    let data = state_checkpoint();
+    let a = DistributedStorage.checkpoint("a", 1, data);
+    let b = DistributedStorage.checkpoint("b", 2, data);
+    _ <- adapter.open();
+    let token = adapter.compare_and_swap_token();
+    _ <- adapter.append(a);
+    let stale = adapter.compare_and_swap_append(b, token);
+    let replay = adapter.compare_and_swap_append(a, token);
+    let loaded = adapter.load_snapshot("a").loaded_snapshot();
+    let trimmed = adapter.compact(2);
+    let restored = loaded.restore();
+    stale.kind() == "cas_token_mismatch" and stale.actual_sequence() == 1 and stale.expected_sequence() == 0
+        and stale.recovery_action() == "reload_snapshot" and replay.kind() == "appended"
+        and trimmed.retained_snapshots() == 0 and adapter.append(a).kind() == "stale_snapshot"
+        and restored.get(DistributedState.scope("cart", "alice")).entry_owner() == "node-a"
+        and adapter.append(b).kind() == "appended".
+
+@test
+pub schema_changes_are_atomic_and_do_not_relabel_old_snapshots(): Bool ->
+    let adapter = force_local_adapter();
+    let data = state_checkpoint();
+    _ <- adapter.open();
+    _ <- adapter.append(DistributedStorage.checkpoint("old", 4, data));
+    let invalid = adapter.migrate_schema(0, 0);
+    let migrated = adapter.migrate_schema(1, 3);
+    let prior = adapter.load_snapshot("old").loaded_snapshot();
+    let wrong = adapter.append(DistributedStorage.checkpoint("new", 5, data));
+    let next = adapter.append(DistributedStorage.checkpoint_with_schema("new", 5, 3, data));
+    invalid.kind() == "invalid_request" and migrated.actual_schema() == 3 and prior.checkpoint_schema() == 1
+        and wrong.kind() == "schema_migration_mismatch" and next.kind() == "appended"
+        and adapter.schema_migration_proof().schema_sequence() == 4.
+
+type ForeignSnapshot(item: Snapshot).
+type ForeignAdapter(item: Adapter).
+type DenyFlush.
+type DenyResources.
+type ForeignToken.
+type InvalidIdentity.
+type InvalidVersion.
+type Attempt = ForeignSnapshot | ForeignAdapter | DenyFlush | DenyResources | ForeignToken | InvalidIdentity | InvalidVersion.
+impl ActorMessage for Attempt {}.
+
+pub spawn_9684(): Unit ->
+    let attempt = Process.receive[Attempt]().unwrap();
+    case attempt {
+        ForeignSnapshot(item) -> (_ <- item.restore(); Unit);
+        ForeignAdapter(item) -> (_ <- item.open(); Unit);
+        InvalidIdentity -> (_ <- DistributedStorage.checkpoint("", 1, state_checkpoint()); Unit);
+        InvalidVersion -> (_ <- DistributedStorage.checkpoint_with_schema("x", 1, 0, state_checkpoint()); Unit);
+        _ ->
+            let adapter = force_local_adapter();
+            _ <- adapter.open();
+            case attempt {
+                DenyFlush -> (_ <- adapter.durable_flush_proof(); Unit);
+                DenyResources -> (_ <- adapter.resource_handle_validation_proof(); Unit);
+                _ ->
+                    let other = force_local_adapter();
+                    _ <- other.open();
+                    let item = DistributedStorage.checkpoint("x", 1, state_checkpoint());
+                    _ <- other.compare_and_swap_append(item, adapter.compare_and_swap_token());
+                    Unit
+            }
+    }.
+
+rejected(attempt: Attempt, expected: StorageError): Bool ->
+    let child = Process.entry[Attempt](9684).spawn();
+    let watch = child.monitor();
+    let done = child.monitor();
+    _ <- child.send(Message.wrap[Attempt](attempt));
+    when {
+        Err(PeerDown) <- done.receive_reply[Int](64, (_value: Int) -> true);
+        Failed(reason) <- Effect.fail[StorageError, Unit](expected)
+    } else { _ -> false };
+    watch.failure() == Some(reason) and watch.demonitor().
+
+@test
+pub storage_ownership_is_enforced_for_aliases_tokens_and_restore(): Bool ->
+    let snapshot = DistributedStorage.checkpoint("owned", 1, state_checkpoint());
+    rejected(ForeignSnapshot(snapshot), StorageError.FOREIGN)
+        and rejected(ForeignAdapter(force_local_adapter()), StorageError.FOREIGN)
+        and rejected(ForeignToken, StorageError.FOREIGN).
+
+@test
+pub local_service_cannot_issue_durable_or_resource_proofs(): Bool ->
+    rejected(DenyFlush, StorageError.UNAVAILABLE) and rejected(DenyResources, StorageError.UNAVAILABLE).
+
+@test
+pub invalid_checkpoint_metadata_fails_before_publication(): Bool ->
+    rejected(InvalidIdentity, StorageError.IDENTITY) and rejected(InvalidVersion, StorageError.VERSION).

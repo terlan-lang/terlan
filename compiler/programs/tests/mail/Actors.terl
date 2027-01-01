@@ -3,7 +3,9 @@ import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
-import std.vm.Process.{ActorMessage}.
+import std.service.Context.
+import std.service.Context.{RequestContext, Source}.
+import std.vm.Process.{ActorMessage, Entry, ReplyTimeout}.
 import std.vm.{Message, Process}.
 
 /**
@@ -21,162 +23,190 @@ echo[T](): Unit ->
     _ <- Process.yield_now();
     request.reply.send(Message.wrap[Response[T]](Response[T](request.value))).
 
-struct Client[Item] {peer: Process[Request[Item]]}.
+struct Client[Item] {
+    peer: Process[Request[Item]],
 
-(client: Client[T]) exchange(value: T): T ->
-    let reply = Process.current[Response[T]]();
-    _ <- client.peer.send(Message.wrap[Request[T]](Request[T](reply, value)));
-    Process.receive[Response[T]]().unwrap().value.
+    impl {
+        exchange(value: Item): Item ->
+            let reply = Process.current[Response[Item]]();
+            _ <- peer.send(Message.wrap[Request[Item]](Request[Item](reply, value)));
+            Process.receive[Response[Item]]().unwrap().value.
+    }
+}.
+
+/**
+ * Expiry must release the monitor without reserving the queued reply.
+ * A fresh watch must still receive the original typed payload exactly once.
+ */
+deadline[T](value: T): Bool ->
+    let address = Process.current[Response[T]]();
+    let expired = address.monitor();
+    _ <- address.send(Message.wrap[Response[T]](Response[T](value)));
+    when {
+        Err(ReplyTimeout) <- expired.receive_until[Response[T]](() -> true, (_item: Response[T]) -> true);
+        false <- expired.demonitor();
+        active <- address.monitor();
+        Ok(reply) <- active.receive_until[Response[T]](() -> false, (item: Response[T]) -> item.value == value);
+        false <- active.demonitor()
+    } else { _ -> false };
+    reply.unwrap().value == value.
 
 round_trip[T](peer: Process[Request[T]], value: T): Bool ->
-    Client[T](peer).exchange(value) == value.
+    let response = Client[T](peer).exchange(value);
+    let context = RequestContext("typed", "c", "/", "echo", "", None, Source("test", "echo", "", 1), None);
+    let result = Context.run[Option[T]](context, () ->
+        let address = Process.current[Response[T]]();
+        let monitor = address.monitor();
+        _ <- address.send(Message.wrap[Response[T]](Response[T](response)));
+        case monitor.receive_reply[Response[T]](2, (item: Response[T]) -> item.value == value) {
+            Ok(reply) -> Some(reply.unwrap().value);
+            Err(_) -> None
+        });
+    let terminal = Process.current[Response[T]]();
+    let carried = context.run_channel[T](() ->
+        _ <- Process.yield_now();
+        Ok(response),
+        () ->
+            _ <- Process.yield_now();
+            if {
+                Context.cancelled() -> terminal.send(Message.wrap[Response[T]](Response[T](response)));
+                _ -> Unit
+            },
+        (_reason: String) -> Unit);
+    response == value and result == Some(Some(value)) and carried == Ok(value)
+        and Process.receive[Response[T]]().unwrap().value == value and not Context.cancelled().
+
+check[T](entry: Entry[Request[T]], value: T): Bool ->
+    let scoped = entry.spawn();
+    let detached = entry.spawn_detached();
+    scoped != detached and round_trip[T](scoped, value) and round_trip[T](detached, value)
+        and deadline[T](value).
 
 pub spawn_101(): Unit -> echo[Int]().
 
 @test
 pub actor_integer(): Bool ->
-    let peer = Process.entry[Request[Int]](101).spawn();
-    round_trip[Int](peer, 42).
+    check[Int](Process.entry[Request[Int]](101), 42).
 
 pub spawn_102(): Unit -> echo[Float]().
 
 @test
 pub actor_float(): Bool ->
-    let peer = Process.entry[Request[Float]](102).spawn();
-    round_trip[Float](peer, -1.25).
+    check[Float](Process.entry[Request[Float]](102), -1.25).
 
 pub spawn_103(): Unit -> echo[Bool]().
 
 @test
 pub actor_boolean(): Bool ->
-    let peer = Process.entry[Request[Bool]](103).spawn();
-    round_trip[Bool](peer, true).
+    check[Bool](Process.entry[Request[Bool]](103), true).
 
 pub spawn_104(): Unit -> echo[String]().
 
 @test
 pub actor_text(): Bool ->
-    let peer = Process.entry[Request[String]](104).spawn();
-    round_trip[String](peer, "row").
+    check[String](Process.entry[Request[String]](104), "row").
 
 pub spawn_105(): Unit -> echo[Unit]().
 
 @test
 pub actor_unit(): Bool ->
-    let peer = Process.entry[Request[Unit]](105).spawn();
-    round_trip[Unit](peer, Unit).
+    check[Unit](Process.entry[Request[Unit]](105), Unit).
 
 pub spawn_106(): Unit -> echo[Position]().
 
 @test
 pub actor_record(): Bool ->
-    let peer = Process.entry[Request[Position]](106).spawn();
-    round_trip[Position](peer, Position {x: 4, y: 1}).
+    check[Position](Process.entry[Request[Position]](106), Position {x: 4, y: 1}).
 
 pub spawn_107(): Unit -> echo[Side]().
 
 @test
 pub actor_enumeration(): Bool ->
-    let peer = Process.entry[Request[Side]](107).spawn();
-    round_trip[Side](peer, Side.UP).
+    check[Side](Process.entry[Request[Side]](107), Side.UP).
 
 pub spawn_108(): Unit -> echo[{Int, Bool}]().
 
 @test
 pub actor_tuple(): Bool ->
-    let peer = Process.entry[Request[{Int, Bool}]](108).spawn();
-    round_trip[{Int, Bool}](peer, {1, true}).
+    check[{Int, Bool}](Process.entry[Request[{Int, Bool}]](108), {1, true}).
 
 pub spawn_109(): Unit -> echo[{String, {Int, Bool}}]().
 
 @test
 pub actor_nested_tuple(): Bool ->
-    let peer = Process.entry[Request[{String, {Int, Bool}}]](109).spawn();
-    round_trip[{String, {Int, Bool}}](peer, {"v", {2, true}}).
+    check[{String, {Int, Bool}}](Process.entry[Request[{String, {Int, Bool}}]](109), {"v", {2, true}}).
 
 pub spawn_110(): Unit -> echo[List[Int]]().
 
 @test
 pub actor_integers(): Bool ->
-    let peer = Process.entry[Request[List[Int]]](110).spawn();
-    round_trip[List[Int]](peer, [1, 2]).
+    check[List[Int]](Process.entry[Request[List[Int]]](110), [1, 2]).
 
 pub spawn_111(): Unit -> echo[List[Bool]]().
 
 @test
 pub actor_flags(): Bool ->
-    let peer = Process.entry[Request[List[Bool]]](111).spawn();
-    round_trip[List[Bool]](peer, [true]).
+    check[List[Bool]](Process.entry[Request[List[Bool]]](111), [true]).
 
 pub spawn_112(): Unit -> echo[List[String]]().
 
 @test
 pub actor_strings(): Bool ->
-    let peer = Process.entry[Request[List[String]]](112).spawn();
-    round_trip[List[String]](peer, ["a"]).
+    check[List[String]](Process.entry[Request[List[String]]](112), ["a"]).
 
 pub spawn_113(): Unit -> echo[List[List[Int]]]().
 
 @test
 pub actor_nested_lists(): Bool ->
-    let peer = Process.entry[Request[List[List[Int]]]](113).spawn();
-    round_trip[List[List[Int]]](peer, [[1, 2]]).
+    check[List[List[Int]]](Process.entry[Request[List[List[Int]]]](113), [[1, 2]]).
 
 pub spawn_114(): Unit -> echo[List[Position]]().
 
 @test
 pub actor_records(): Bool ->
-    let peer = Process.entry[Request[List[Position]]](114).spawn();
-    round_trip[List[Position]](peer, [Position {x: 1, y: 2}]).
+    check[List[Position]](Process.entry[Request[List[Position]]](114), [Position {x: 1, y: 2}]).
 
 pub spawn_115(): Unit -> echo[Map[Int, Bool]]().
 
 @test
 pub actor_dictionary(): Bool ->
-    let peer = Process.entry[Request[Map[Int, Bool]]](115).spawn();
-    round_trip[Map[Int, Bool]](peer, Map[Int, Bool]({1, true})).
+    check[Map[Int, Bool]](Process.entry[Request[Map[Int, Bool]]](115), Map[Int, Bool]({1, true})).
 
 pub spawn_116(): Unit -> echo[Set[Int]]().
 
 @test
 pub actor_set(): Bool ->
-    let peer = Process.entry[Request[Set[Int]]](116).spawn();
-    round_trip[Set[Int]](peer, Set[Int](3, 1)).
+    check[Set[Int]](Process.entry[Request[Set[Int]]](116), Set[Int](3, 1)).
 
 pub spawn_117(): Unit -> echo[Option[Bool]]().
 
 @test
 pub actor_present(): Bool ->
-    let peer = Process.entry[Request[Option[Bool]]](117).spawn();
-    round_trip[Option[Bool]](peer, Some(true)).
+    check[Option[Bool]](Process.entry[Request[Option[Bool]]](117), Some(true)).
 
 pub spawn_118(): Unit -> echo[Option[Int]]().
 
 @test
 pub actor_absent(): Bool ->
-    let peer = Process.entry[Request[Option[Int]]](118).spawn();
-    round_trip[Option[Int]](peer, None).
+    check[Option[Int]](Process.entry[Request[Option[Int]]](118), None).
 
 pub spawn_119(): Unit -> echo[Result[Bool, Int]]().
 
 @test
 pub actor_success(): Bool ->
-    let peer = Process.entry[Request[Result[Bool, Int]]](119).spawn();
-    round_trip[Result[Bool, Int]](peer, Ok(false)).
+    check[Result[Bool, Int]](Process.entry[Request[Result[Bool, Int]]](119), Ok(false)).
 
 pub spawn_120(): Unit -> echo[Result[Int, String]]().
 
 @test
 pub actor_failure(): Bool ->
-    let peer = Process.entry[Request[Result[Int, String]]](120).spawn();
-    round_trip[Result[Int, String]](peer, Err("bad")).
+    check[Result[Int, String]](Process.entry[Request[Result[Int, String]]](120), Err("bad")).
 
 pub spawn_121(): Unit -> echo[Option[Position]]().
 
 @test
 pub actor_optional_record(): Bool ->
-    let peer = Process.entry[Request[Option[Position]]](121).spawn();
-    round_trip[Option[Position]](peer, Some(Position {x: 9, y: 4})).
+    check[Option[Position]](Process.entry[Request[Option[Position]]](121), Some(Position {x: 9, y: 4})).
 
 pub spawn_122(): Unit ->
     let request = Process.receive[Request[Int]]().unwrap();

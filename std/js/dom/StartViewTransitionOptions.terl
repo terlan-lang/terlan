@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.StartViewTransitionOptions.
 
-pub opaque type StartViewTransitionOptions.
+pub opaque type StartViewTransitionOptions {
+    impl {
+        @compiler.intrinsic
+        pub types(): Option[std.js.Array[std.js.String.JsString]].
 
-@compiler.intrinsic
-pub (receiver: StartViewTransitionOptions) types(): Option[std.js.Array[std.js.String.JsString]].
-
-@compiler.intrinsic
-pub (receiver: StartViewTransitionOptions) update(): Option[std.js.Dom.ViewTransitionUpdateCallback].
+        @compiler.intrinsic
+        pub update(): Option[std.js.Dom.ViewTransitionUpdateCallback].
+    }
+}.

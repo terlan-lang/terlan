@@ -1,0 +1,14 @@
+import std.core.Option.Some.
+import std.system.Arguments.
+import std.template.Template.
+
+module web.Page.
+
+template Page from "page.terl.html" {version: String, locale: String, deferred: Bool = true}.
+
+pub main(): String ->
+    when {
+        Some(version) <- Arguments.get(0);
+        Some(locale) <- Arguments.get(1)
+    } else { _ -> "" };
+    Page(version, locale).to_string().

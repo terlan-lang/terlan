@@ -26,6 +26,72 @@ pub struct Date {
      * One-based day of month.
      */
     day: Int,
+
+    impl {
+        /**
+         * Renders a canonical `YYYY-MM-DD` date.
+         */
+        @pure
+        pub to_iso(): String ->
+            padded_year(year)
+                .append("-")
+                .append(padded_pair(month))
+                .append("-")
+                .append(padded_pair(day)).
+
+        /**
+         * Returns whether both dates identify the same civil day.
+         */
+        @pure
+        pub equal(right: Date): Bool ->
+            year == right.year and month == right.month and day == right.day.
+
+        /**
+         * Shift a civil date within the supported calendar, checking the offset
+         * before adding it so even extreme integer inputs cannot overflow.
+         */
+        @pure
+        pub add_days(offset: Int): Option[Date] ->
+            when { true <- valid_components(year, month, day) } else { _ -> None };
+            let start = to_epoch_days();
+            if {
+                offset < Date(1, 1, 1).to_epoch_days() - start -> None;
+                offset > Date(9999, 12, 31).to_epoch_days() - start -> None;
+                _ -> Some(from_epoch_days(start + offset))
+            }.
+
+        /**
+         * Returns signed whole days from this date to `end`.
+         */
+        @pure
+        pub days_between(end: Date): Int ->
+            end.to_epoch_days() - to_epoch_days().
+
+        /**
+         * Returns whether this date precedes `right`.
+         */
+        @pure
+        pub is_before(right: Date): Bool ->
+            to_epoch_days() < right.to_epoch_days().
+
+        @pure
+        to_epoch_days(): Int ->
+            let adjusted_year =
+                if {
+                    month <= 2 -> year - 1;
+                    _ -> year
+                };
+            let era = floor_div(adjusted_year, 400);
+            let year_of_era = adjusted_year - era * 400;
+            let adjusted_month =
+                if {
+                    month > 2 -> month - 3;
+                    _ -> month + 9
+                };
+            let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
+            let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+            era * 146_097 + day_of_era - 719_468.
+    }
 }.
 
 /**
@@ -60,42 +126,10 @@ pub parse_iso(source: String): Option[Date] ->
     }.
 
 /**
- * Renders a canonical `YYYY-MM-DD` date.
- */
-@pure
-pub (date: Date) to_iso(): String ->
-    padded_year(date.year)
-        .append("-")
-        .append(padded_pair(date.month))
-        .append("-")
-        .append(padded_pair(date.day)).
-
-/**
  * Returns today's date in UTC through the package-owned wall clock.
  */
 pub today_utc(): Date ->
     from_epoch_days(floor_div(Clock.unix_time_ns(), 86_400_000_000_000)).
-
-/**
- * Returns signed whole days from `start` to `end`.
- */
-@pure
-pub (start: Date) days_between(end: Date): Int ->
-    to_epoch_days(end) - to_epoch_days(start).
-
-/**
- * Returns whether `left` is earlier than `right`.
- */
-@pure
-pub (left: Date) is_before(right: Date): Bool ->
-    to_epoch_days(left) < to_epoch_days(right).
-
-/**
- * Returns whether both dates identify the same civil day.
- */
-@pure
-pub (left: Date) equal(right: Date): Bool ->
-    left.year == right.year and left.month == right.month and left.day == right.day.
 
 @pure
 valid_components(year_value: Int, month_value: Int, day_value: Int): Bool ->
@@ -142,24 +176,6 @@ floor_div(value: Int, divisor: Int): Int ->
         value rem divisor < 0 -> quotient - 1;
         _ -> quotient
     }.
-
-@pure
-to_epoch_days(date: Date): Int ->
-    let adjusted_year =
-        if {
-            date.month <= 2 -> date.year - 1;
-            _ -> date.year
-        };
-    let era = floor_div(adjusted_year, 400);
-    let year_of_era = adjusted_year - era * 400;
-    let adjusted_month =
-        if {
-            date.month > 2 -> date.month - 3;
-            _ -> date.month + 9
-        };
-    let day_of_year = (153 * adjusted_month + 2) / 5 + date.day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468.
 
 @pure
 from_epoch_days(days: Int): Date ->

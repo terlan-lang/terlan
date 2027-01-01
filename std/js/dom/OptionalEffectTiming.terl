@@ -16,25 +16,27 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.OptionalEffectTiming.
 
-pub opaque type OptionalEffectTiming.
+pub opaque type OptionalEffectTiming {
+    impl {
+        @compiler.intrinsic
+        pub delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub duration(): Option[JsNumber | JsString].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) duration(): Option[JsNumber | JsString].
+        @compiler.intrinsic
+        pub easing(): Option[JsString].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) easing(): Option[JsString].
+        @compiler.intrinsic
+        pub end_delay(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) end_delay(): Option[JsNumber].
+        @compiler.intrinsic
+        pub iteration_start(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) iteration_start(): Option[JsNumber].
+        @compiler.intrinsic
+        pub iterations(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) iterations(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: OptionalEffectTiming) playback_rate(): Option[JsNumber].
+        @compiler.intrinsic
+        pub playback_rate(): Option[JsNumber].
+    }
+}.

@@ -1,0 +1,178 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Float, Int, String}.
+import std.vm.{BitString, ByteBuilder, Bytes}.
+import vm.runtime.Ownership.{payload_items}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.StateCodec.{accepts}.
+import vm.runtime.StateKind.{StateKind}.
+import vm.runtime.StateSchema.{StateNode, StateSchema}.
+
+/**
+ * Canonical TETF v1 terms for a typed distribution envelope. Keep the
+ * transport byte budget separate from the VM's graph traversal budget.
+ * A key is encoded once, before sorting, under the same remaining limit.
+ */
+module vm.runtime.TermEncoder.
+
+struct Entry {key: Bytes, value: Bytes}.
+
+word(n: Int): Bytes -> BitString.from_uint_be(n, 32).to_bytes().
+
+tag(n: Int): Bytes -> Bytes.from_list([n]).
+
+pub prefix(kind: Int, count: Int): Bytes -> tag(kind).concat(word(count)).
+
+pub text(value: String): Bytes -> word(value.byte_size()).concat(Bytes.from_utf8(value)).
+
+pub string_bytes(kind: Int, value: String): Bytes -> tag(kind).concat(text(value)).
+
+string(kind: Int, value: String, limit: Int): Option[Bytes] ->
+    if { value.byte_size() > limit - 5 -> None; _ -> Some(string_bytes(kind, value)) }.
+
+before(a: Bytes, b: Bytes, index: Int): Bool ->
+    if {
+        index >= a.length() or index >= b.length() -> a.length() < b.length();
+        _ ->
+            let x = a.read_uint_be(index * 8, 8);
+            let y = b.read_uint_be(index * 8, 8);
+            if { x == y -> before(a, b, index + 1); _ -> x < y }
+    }.
+
+append(entries: List[Entry], prior: Bytes, out: ByteBuilder): Option[Bytes] ->
+    case entries {
+        [] -> Some(out.finish());
+        [entry | more] where entry.key != prior -> append(more, entry.key, out.append(entry.key).append(entry.value));
+        _ -> None
+    }.
+
+ordered(schema: StateSchema, ids: List[Int], items: List[RuntimeValue], depth: Int, limit: Int,
+    entries: List[Entry], head: Bytes): Option[Bytes] ->
+    case items {
+        [] ->
+            let sorted = entries.sorted_by((a: Entry, b: Entry) -> before(a.key, b.key, 0));
+            append(sorted, Bytes.from_list([]), ByteBuilder().append(head));
+        [item | more] -> when {
+            Some(entry) <- case {ids, item} {
+                {[key_id, value_id], TupleValue(pair)} -> when {
+                    [k, v] <- pair;
+                    Some(key) <- encode(schema, key_id, k, depth, limit);
+                    Some(value) <- encode(schema, value_id, v, depth, limit - key.length())
+                } else { _ -> None };
+                Some(Entry(key, value));
+                {[child], _} -> when { Some(key) <- encode(schema, child, item, depth, limit) } else { _ -> None };
+                Some(Entry(key, Bytes.from_list([])));
+                _ -> None
+            }
+        } else { _ -> None };
+        ordered(schema, ids, more, depth, limit - entry.key.length() - entry.value.length(), [entry | entries], head)
+    }.
+
+sequence(schema: StateSchema, ids: List[Int], items: List[RuntimeValue], repeated: Bool,
+    depth: Int, limit: Int, out: ByteBuilder): Option[Bytes] ->
+    case items {
+        [] -> if { repeated or ids.is_empty() -> Some(out.finish()); _ -> None };
+        [value | more] -> when {
+            [id | rest] <- ids;
+            Some(part) <- encode(schema, id, value, depth, limit - out.length())
+        } else { _ -> None };
+        sequence(schema, if { repeated -> ids; _ -> rest }, more, repeated, depth, limit, out.append(part))
+    }.
+
+struct Field {name: String, value: Bytes}.
+
+fields(schema: StateSchema, ids: List[Int], names: List[String], values: List[RuntimeValue],
+    depth: Int, limit: Int, found: List[Field], head: Bytes): Option[Bytes] ->
+    case {ids, names, values} {
+        {[], [], []} ->
+            let sorted = found.sorted_by((a: Field, b: Field) -> a.name < b.name);
+            let out = sorted.fold(ByteBuilder().append(head), (acc: ByteBuilder, field: Field) ->
+                acc.append(text(field.name)).append(field.value));
+            Some(out.finish());
+        {[id | more], [name | rest], [value | tail]} where name != "" -> when {
+            space <- limit - 4 - name.byte_size();
+            Some(part) <- encode(schema, id, value, depth, space)
+        } else { _ -> None };
+        fields(schema, more, rest, tail, depth, space - part.length(), [Field(name, part) | found], head);
+        _ -> None
+    }.
+
+alternative(schema: StateSchema, ids: List[Int], value: RuntimeValue, depth: Int, limit: Int): Option[Bytes] ->
+    case ids {
+        [] -> None;
+        [id | more] -> case encode(schema, id, value, depth, limit) {
+            None -> alternative(schema, more, value, depth, limit);
+            part -> part
+        }
+    }.
+
+pub record_name(node: StateNode): String ->
+    if { node.kind == StateKind.STRUCTURE -> "struct"; _ -> node.name }.
+
+pub record_labels(node: StateNode): List[String] ->
+    if {
+        node.kind == StateKind.VARIANT and node.labels.is_empty() and node.fields.length() == 1 -> ["value"];
+        _ -> node.labels
+    }.
+
+pub record_header(name: String, count: Int): Bytes ->
+    tag(13).concat(text(name)).concat(word(count)).
+
+aggregate(schema: StateSchema, node: StateNode, value: RuntimeValue, depth: Int, limit: Int): Option[Bytes] ->
+    when { true <- limit >= 5 } else { _ -> None };
+    let items = payload_items(value, limit);
+    let count = items.length();
+    when { true <- count <= limit - 5 } else { _ -> None };
+    let kind = node.kind;
+    if {
+        kind == StateKind.SET or kind == StateKind.MAP ->
+            let code = if { kind == StateKind.MAP -> 11; _ -> 12 };
+            ordered(schema, node.fields, items, depth, limit - 5, [], prefix(code, count));
+        kind == StateKind.TUPLE or kind == StateKind.ARRAY or kind == StateKind.LIST ->
+            let repeated = kind != StateKind.TUPLE;
+            let head = prefix(if { repeated -> 10; _ -> 9 }, count);
+            sequence(schema, node.fields, items, repeated, depth, limit, ByteBuilder().append(head));
+        _ ->
+            let name = record_name(node);
+            when { true <- name != "" and limit >= 9 + name.byte_size() } else { _ -> None };
+            let head = record_header(name, count);
+            let labels = record_labels(node);
+            fields(schema, node.fields, labels, items, depth, limit - head.length(), [], head)
+    }.
+
+enumeration(constants: List[RuntimeValue], names: List[String], value: RuntimeValue, limit: Int): Option[Bytes] ->
+    case {constants, names} {
+        {[constant | rest], [name | more]} -> if {
+            constant == value -> string(7, name, limit);
+            _ -> enumeration(rest, more, value, limit)
+        };
+        _ -> None
+    }.
+
+encode(schema: StateSchema, id: Int, value: RuntimeValue, depth: Int, limit: Int): Option[Bytes] ->
+    when { true <- limit > 0 and depth > 0; Some(node) <- schema.nodes.get(id) } else { _ -> None };
+    if {
+        node.kind == StateKind.UNION -> alternative(schema, node.fields, value, depth - 1, limit);
+        not accepts(node, value) -> None;
+        _ -> case value {
+            BoolValue(flag) -> Some(tag(if { flag -> 3; _ -> 2 }));
+            IntValue(n) where limit >= 9 -> Some(tag(4).concat(Bytes.from_int64_be(n)));
+            FloatValue(n) -> string(5, n.to_string(), limit);
+            StringValue(s) -> string(6, s, limit);
+            AtomValue(atom) where atom.text == "unit" -> Some(tag(1));
+            AtomValue(atom) -> string(7, atom.text, limit);
+            BytesValue(data) where data.length() <= limit - 5 -> Some(prefix(14, data.length()).concat(data));
+            BitsValue(bits) where bits.data.length() <= limit - 9 and bits.width <= 4294967295 ->
+                Some(prefix(15, bits.width).concat(word(bits.data.length())).concat(bits.data));
+            VariantValue(_, payload) where node.kind == StateKind.ENUMERATION ->
+                when { [scalar] <- payload } else { _ -> None };
+                enumeration(node.constants, node.labels, scalar, limit);
+            IntValue(_) -> None;
+            BytesValue(_) -> None;
+            BitsValue(_) -> None;
+            _ -> aggregate(schema, node, value, depth - 1, limit)
+        }
+    }.
+
+pub bounded(schema: StateSchema, value: RuntimeValue, maximum: Int): Option[Bytes] ->
+    encode(schema, 0, value, 128, maximum).

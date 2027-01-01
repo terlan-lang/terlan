@@ -23,50 +23,52 @@ module std.js.Dom.OfflineAudioContext.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext)
  */
-pub opaque type OfflineAudioContext.
+pub opaque type OfflineAudioContext {
+    impl {
+        /**
+         * The **`length`** property of the the buffer in sample-frames.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** property of the the buffer in sample-frames.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/length)
- */
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) length(): JsNumber.
+        /**
+         * The **`resume()`** method of the context that has been suspended.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/resume)
+         */
+        @compiler.intrinsic
+        pub resume(): Promise[Unit].
 
-/**
- * The **`resume()`** method of the context that has been suspended.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/resume)
- */
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) resume(): Promise[Unit].
+        /**
+         * The `startRendering()` method of the OfflineAudioContext Interface starts rendering the audio graph, taking into account the current connections and the current scheduled changes.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/startRendering)
+         */
+        @compiler.intrinsic
+        pub start_rendering(): Promise[std.js.Dom.AudioBuffer].
 
-/**
- * The `startRendering()` method of the OfflineAudioContext Interface starts rendering the audio graph, taking into account the current connections and the current scheduled changes.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/startRendering)
- */
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) start_rendering(): Promise[std.js.Dom.AudioBuffer].
+        /**
+         * The **`suspend()`** method of the OfflineAudioContext interface schedules a suspension of the time progression in the audio context at the specified time and returns a promise.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/suspend)
+         */
+        @compiler.intrinsic
+        pub suspend(suspend_time: JsNumber): Promise[Unit].
 
-/**
- * The **`suspend()`** method of the OfflineAudioContext interface schedules a suspension of the time progression in the audio context at the specified time and returns a promise.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/suspend)
- */
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) suspend(suspend_time: JsNumber): Promise[Unit].
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: OfflineAudioContext) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

@@ -1,0 +1,101 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.Actor.
+
+/**
+ * A process address lasts for the launch. Its scheduler may change at a
+ * safepoint. Ready fibers, parked timers and native completions refer to
+ * the address, so every continuation follows the same publication.
+ */
+module vm.runtime.ActorDirectory.
+
+pub struct Route {
+    owner: Int = 0,
+    generation: Int = 0,
+}.
+
+pub struct ActorDirectory {
+    #home: Map[Int, Actor] = Map[Int, Actor]({0, Actor()}),
+    #peers: Map[Int, Map[Int, Actor]] = Map[Int, Map[Int, Actor]](),
+    #routes: Map[Int, Route] = Map[Int, Route](),
+
+    impl {
+        pub route(id: Int): Route ->
+            case #routes.get(id) {
+                Some(placed) -> placed;
+                None -> Route()
+            }.
+
+        partition(owner: Int): Map[Int, Actor] ->
+            when { true <- owner != 0 } else { _ -> #home };
+            case #peers.get(owner) {
+                Some(actors) -> actors;
+                None -> Map[Int, Actor]()
+            }.
+
+        pub get(id: Int): Option[Actor] ->
+            partition(route(id).owner).get(id).
+
+        pub contains_key(id: Int): Bool -> get(id) != None.
+
+        pub entries(): List[{Int, Actor}] ->
+            let rest = #peers.fold[List[{Int, Actor}]]([], (items: List[{Int, Actor}], pair: {Int, Map[Int, Actor]}) ->
+                let {_, actors} = pair;
+                items.concat(actors.entries()));
+            #home.entries().concat(rest).
+
+        replace(owner: Int, actors: Map[Int, Actor], routes: Map[Int, Route]): ActorDirectory ->
+            when { true <- owner != 0 } else { _ -> ActorDirectory {#home: actors, #peers, #routes: routes} };
+            let peers = #peers;
+            let _saved = if {
+                actors.is_empty() -> peers.remove(owner);
+                _ -> peers.put(owner, actors)
+            };
+            ActorDirectory {#home, #peers: peers, #routes: routes}.
+
+        pub save(id: Int, actor: Actor): ActorDirectory ->
+            let owner = route(id).owner;
+            let actors = partition(owner);
+            let _saved = actors.put(id, actor);
+            replace(owner, actors, #routes).
+
+        // RunQueue assigns a home from the monotonic process address. Repeated
+        // registration must never overwrite a later placement or its generation.
+        pub register(id: Int, actor: Actor, owner: Int): ActorDirectory ->
+            when { false <- contains_key(id) } else { _ -> ActorDirectory {#home, #peers, #routes} };
+            when { true <- owner != 0 } else { _ -> save(id, actor) };
+            let routes = #routes;
+            let _placed = routes.put(id, Route(owner));
+            let actors = partition(owner);
+            let _saved = actors.put(id, actor);
+            replace(owner, actors, routes).
+
+        pub retire(id: Int): ActorDirectory ->
+            let owner = route(id).owner;
+            let actors = partition(owner);
+            let routes = #routes;
+            let _removed = actors.remove(id);
+            let _forgotten = routes.remove(id);
+            replace(owner, actors, routes).
+
+        /**
+         * Build a detached snapshot privately. Import failure leaves the caller's
+         * original directory intact. Even a route that moved away and came back
+         * must reject a stale transfer. Publish only after destination admission.
+         */
+        pub transfer(id: Int, expected: Route, destination: Int,
+            width: Int, available: Int): Option[ActorDirectory] ->
+            when {
+                true <- destination >= 0 and destination < width and destination != expected.owner;
+                true <- route(id) == expected;
+                {Some(actor), remaining} <- partition(expected.owner).take(id)
+            } else { _ -> None };
+            let detached = replace(expected.owner, remaining, #routes);
+            let actors = detached.partition(destination);
+            when { true <- available > 0 and not actors.contains_key(id) } else { _ -> None };
+            let _accepted = actors.put(id, actor);
+            let routes = detached.#routes;
+            let _published = routes.put(id, Route(destination, expected.generation + 1));
+            Some(detached.replace(destination, actors, routes)).
+    }
+}.

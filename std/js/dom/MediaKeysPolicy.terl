@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MediaKeysPolicy.
 
-pub opaque type MediaKeysPolicy.
-
-@compiler.intrinsic
-pub (receiver: MediaKeysPolicy) min_hdcp_version(): std.core.Option[std.js.String.JsString].
+pub opaque type MediaKeysPolicy {
+    impl {
+        @compiler.intrinsic
+        pub min_hdcp_version(): std.core.Option[std.js.String.JsString].
+    }
+}.

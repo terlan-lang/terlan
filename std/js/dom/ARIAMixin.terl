@@ -17,316 +17,318 @@ import std.js.{Array}.
  */
 module std.js.Dom.ARIAMixin.
 
-pub opaque type ARIAMixin.
+pub opaque type ARIAMixin {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaActiveDescendantElement)
+         */
+        @compiler.intrinsic
+        pub aria_active_descendant_element(): Option[Element].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaActiveDescendantElement)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_active_descendant_element(): Option[Element].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaAtomic)
+         */
+        @compiler.intrinsic
+        pub aria_atomic(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaAtomic)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_atomic(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaAutoComplete)
+         */
+        @compiler.intrinsic
+        pub aria_auto_complete(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaAutoComplete)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_auto_complete(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBrailleLabel)
+         */
+        @compiler.intrinsic
+        pub aria_braille_label(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBrailleLabel)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_braille_label(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBrailleRoleDescription)
+         */
+        @compiler.intrinsic
+        pub aria_braille_role_description(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBrailleRoleDescription)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_braille_role_description(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBusy)
+         */
+        @compiler.intrinsic
+        pub aria_busy(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaBusy)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_busy(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaChecked)
+         */
+        @compiler.intrinsic
+        pub aria_checked(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaChecked)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_checked(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColCount)
+         */
+        @compiler.intrinsic
+        pub aria_col_count(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColCount)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_col_count(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColIndex)
+         */
+        @compiler.intrinsic
+        pub aria_col_index(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColIndex)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_col_index(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColIndexText)
+         */
+        @compiler.intrinsic
+        pub aria_col_index_text(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColIndexText)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_col_index_text(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColSpan)
+         */
+        @compiler.intrinsic
+        pub aria_col_span(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaColSpan)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_col_span(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaControlsElements)
+         */
+        @compiler.intrinsic
+        pub aria_controls_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaControlsElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_controls_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaCurrent)
+         */
+        @compiler.intrinsic
+        pub aria_current(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaCurrent)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_current(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDescribedByElements)
+         */
+        @compiler.intrinsic
+        pub aria_described_by_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDescribedByElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_described_by_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDescription)
+         */
+        @compiler.intrinsic
+        pub aria_description(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDescription)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_description(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDetailsElements)
+         */
+        @compiler.intrinsic
+        pub aria_details_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDetailsElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_details_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDisabled)
+         */
+        @compiler.intrinsic
+        pub aria_disabled(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaDisabled)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_disabled(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaErrorMessageElements)
+         */
+        @compiler.intrinsic
+        pub aria_error_message_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaErrorMessageElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_error_message_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaExpanded)
+         */
+        @compiler.intrinsic
+        pub aria_expanded(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaExpanded)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_expanded(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaFlowToElements)
+         */
+        @compiler.intrinsic
+        pub aria_flow_to_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaFlowToElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_flow_to_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaHasPopup)
+         */
+        @compiler.intrinsic
+        pub aria_has_popup(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaHasPopup)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_has_popup(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaHidden)
+         */
+        @compiler.intrinsic
+        pub aria_hidden(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaHidden)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_hidden(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaInvalid)
+         */
+        @compiler.intrinsic
+        pub aria_invalid(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaInvalid)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_invalid(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaKeyShortcuts)
+         */
+        @compiler.intrinsic
+        pub aria_key_shortcuts(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaKeyShortcuts)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_key_shortcuts(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLabel)
+         */
+        @compiler.intrinsic
+        pub aria_label(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLabel)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_label(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLabelledByElements)
+         */
+        @compiler.intrinsic
+        pub aria_labelled_by_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLabelledByElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_labelled_by_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLevel)
+         */
+        @compiler.intrinsic
+        pub aria_level(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLevel)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_level(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLive)
+         */
+        @compiler.intrinsic
+        pub aria_live(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaLive)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_live(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaModal)
+         */
+        @compiler.intrinsic
+        pub aria_modal(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaModal)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_modal(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaMultiLine)
+         */
+        @compiler.intrinsic
+        pub aria_multi_line(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaMultiLine)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_multi_line(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaMultiSelectable)
+         */
+        @compiler.intrinsic
+        pub aria_multi_selectable(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaMultiSelectable)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_multi_selectable(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaOrientation)
+         */
+        @compiler.intrinsic
+        pub aria_orientation(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaOrientation)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_orientation(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaOwnsElements)
+         */
+        @compiler.intrinsic
+        pub aria_owns_elements(): Option[Array[Element]].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaOwnsElements)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_owns_elements(): Option[Array[Element]].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPlaceholder)
+         */
+        @compiler.intrinsic
+        pub aria_placeholder(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPlaceholder)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_placeholder(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPosInSet)
+         */
+        @compiler.intrinsic
+        pub aria_pos_in_set(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPosInSet)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_pos_in_set(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPressed)
+         */
+        @compiler.intrinsic
+        pub aria_pressed(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaPressed)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_pressed(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaReadOnly)
+         */
+        @compiler.intrinsic
+        pub aria_read_only(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaReadOnly)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_read_only(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRelevant)
+         */
+        @compiler.intrinsic
+        pub aria_relevant(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRelevant)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_relevant(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRequired)
+         */
+        @compiler.intrinsic
+        pub aria_required(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRequired)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_required(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRoleDescription)
+         */
+        @compiler.intrinsic
+        pub aria_role_description(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRoleDescription)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_role_description(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowCount)
+         */
+        @compiler.intrinsic
+        pub aria_row_count(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowCount)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_row_count(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowIndex)
+         */
+        @compiler.intrinsic
+        pub aria_row_index(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowIndex)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_row_index(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowIndexText)
+         */
+        @compiler.intrinsic
+        pub aria_row_index_text(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowIndexText)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_row_index_text(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowSpan)
+         */
+        @compiler.intrinsic
+        pub aria_row_span(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaRowSpan)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_row_span(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSelected)
+         */
+        @compiler.intrinsic
+        pub aria_selected(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSelected)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_selected(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSetSize)
+         */
+        @compiler.intrinsic
+        pub aria_set_size(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSetSize)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_set_size(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSort)
+         */
+        @compiler.intrinsic
+        pub aria_sort(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaSort)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_sort(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueMax)
+         */
+        @compiler.intrinsic
+        pub aria_value_max(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueMax)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_value_max(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueMin)
+         */
+        @compiler.intrinsic
+        pub aria_value_min(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueMin)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_value_min(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueNow)
+         */
+        @compiler.intrinsic
+        pub aria_value_now(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueNow)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_value_now(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueText)
+         */
+        @compiler.intrinsic
+        pub aria_value_text(): Option[JsString].
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/ariaValueText)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) aria_value_text(): Option[JsString].
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/role)
- */
-@compiler.intrinsic
-pub (receiver: ARIAMixin) role(): Option[JsString].
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Element/role)
+         */
+        @compiler.intrinsic
+        pub role(): Option[JsString].
+    }
+}.

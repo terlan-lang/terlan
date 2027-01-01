@@ -15,6 +15,67 @@ pub struct ImportSet {
     names: Map[String, String] = Map[String, String](),
     conflicts: Set[String] = Set[String](),
     wildcard: Bool = false,
+
+    impl {
+        pub claim(path: String, prefix: String, member: String, name: String): ImportSet ->
+            let owner = if { prefix.ends_with("." + member) or prefix == member -> prefix; _ -> path };
+            let owners = #owners;
+            case owners.get(name) {
+                Some(other) where owner != other -> reserve(name);
+                Some(_) -> ImportSet {#groups, #prefixes, #owners, names, conflicts, wildcard};
+                None -> (owners.put(name, owner); ImportSet {
+                    #groups, #prefixes, names, conflicts, wildcard,
+                    #owners: owners})
+            }.
+
+        pub reserve(name: String): ImportSet ->
+            let local_conflicts = conflicts;
+            let _saved = local_conflicts.add(name);
+            ImportSet {#groups, #prefixes, #owners, names, wildcard, conflicts: local_conflicts}.
+
+        pub add(prefix: String, name: String, alias: String): ImportSet ->
+            let path = if { prefix == "" -> name; _ -> prefix + "." + name };
+            let spelling = if { alias == "" -> name; _ -> alias };
+            let member = if { alias == "" -> name; _ -> name + " as " + alias };
+            let groups = #groups;
+            let members = case groups.get(prefix) { Some(items) -> items; None -> [] };
+            let keys = if { members.is_empty() -> [prefix | #prefixes]; _ -> #prefixes };
+            let _group = groups.put(prefix, [member | members]);
+            let local_names = names;
+            let _entry = local_names.put(path, spelling);
+            let next = ImportSet {
+                #owners, conflicts,
+                #groups: groups, #prefixes: keys, names: local_names, wildcard: wildcard or name == "*"};
+            next.claim(path, prefix, name, spelling).
+
+        lines(prefixes: List[String], result: List[String]): List[String] ->
+            case prefixes {
+                [] -> result;
+                [key | more] -> case #groups.get(key) {
+                    Some(members) where key == "" -> lines(more, top_level(members, result));
+                    Some(members) -> lines(more, [line(key, ordered(members, 0, members.length())) | result]);
+                    None -> lines(more, result)
+                }
+            }.
+
+        pub render(newline: String): String ->
+            let lines = lines(#prefixes, []);
+            String.join(ordered(lines, 0, lines.length()), newline).
+
+        /**
+         * A module import also exposes its same-named export. This permits
+         * shortening lib.Item.Item without importing Item a second time.
+         */
+        pub spelling(path: String, prefix: String, name: String): Option[String] ->
+            case names.get(path) {
+                Some(local) -> Some(local);
+                None where prefix.ends_with("." + name) -> names.get(prefix);
+                None -> None
+            }.
+
+        pub selects(prefix: String): Bool ->
+            #groups.contains_key(prefix).
+    }
 }.
 
 /**
@@ -42,47 +103,6 @@ merge(left: List[String], right: List[String], result: List[String]): List[Strin
         }
     }.
 
-pub (book: ImportSet) reserve(name: String): ImportSet ->
-    let conflicts = book.conflicts;
-    let _saved = conflicts.add(name);
-    book {conflicts}.
-
-pub (book: ImportSet) claim(path: String, prefix: String, member: String, name: String): ImportSet ->
-    let owner = if { prefix.ends_with("." + member) or prefix == member -> prefix; _ -> path };
-    let owners = book.#owners;
-    case owners.get(name) {
-        Some(other) where owner != other -> book.reserve(name);
-        Some(_) -> book;
-        None -> (owners.put(name, owner); book {#owners: owners})
-    }.
-
-pub (book: ImportSet) add(prefix: String, name: String, alias: String): ImportSet ->
-    let path = if { prefix == "" -> name; _ -> prefix + "." + name };
-    let spelling = if { alias == "" -> name; _ -> alias };
-    let member = if { alias == "" -> name; _ -> name + " as " + alias };
-    let groups = book.#groups;
-    let members = case groups.get(prefix) { Some(items) -> items; None -> [] };
-    let keys = if { members.is_empty() -> [prefix | book.#prefixes]; _ -> book.#prefixes };
-    let _group = groups.put(prefix, [member | members]);
-    let names = book.names;
-    let _entry = names.put(path, spelling);
-    let next = book {#groups: groups, #prefixes: keys, names, wildcard: book.wildcard or name == "*"};
-    next.claim(path, prefix, name, spelling).
-
-/**
- * A module import also exposes its same-named export. This permits
- * shortening lib.Item.Item without importing Item a second time.
- */
-pub (book: ImportSet) spelling(path: String, prefix: String, name: String): Option[String] ->
-    case book.names.get(path) {
-        Some(local) -> Some(local);
-        None where prefix.ends_with("." + name) -> book.names.get(prefix);
-        None -> None
-    }.
-
-pub (book: ImportSet) selects(prefix: String): Bool ->
-    book.#groups.contains_key(prefix).
-
 pub upper(text: String): Bool ->
     if {
         text == "" -> false;
@@ -107,22 +127,8 @@ line(prefix: String, items: List[String]): String ->
         _ -> "import " + prefix + ".{" + String.join(items, ", ") + "}."
     }.
 
-(book: ImportSet) lines(prefixes: List[String], result: List[String]): List[String] ->
-    case prefixes {
-        [] -> result;
-        [key | more] -> case book.#groups.get(key) {
-            Some(members) where key == "" -> book.lines(more, top_level(members, result));
-            Some(members) -> book.lines(more, [line(key, ordered(members, 0, members.length())) | result]);
-            None -> book.lines(more, result)
-        }
-    }.
-
 top_level(members: List[String], result: List[String]): List[String] ->
     case members {
         [] -> result;
         [name | more] -> top_level(more, [line("", [name]) | result])
     }.
-
-pub (book: ImportSet) render(newline: String): String ->
-    let lines = book.lines(book.#prefixes, []);
-    String.join(ordered(lines, 0, lines.length()), newline).

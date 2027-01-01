@@ -1,0 +1,66 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+module records.InheritedState.
+
+struct Values[State] {
+    #state: State,
+    value: State = #state,
+}.
+
+struct Change includes Values[Int] {
+    #state = 7,
+}.
+
+struct Flag includes Later {
+    #enabled = false,
+}.
+
+struct Later {#enabled: Bool, active: Bool = #enabled}.
+
+struct Point {x: Int, y: Int}.
+type Ready.
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+struct Ratio includes Values[Float] {#state = 2.5}.
+struct Label includes Values[String] {#state = "λ"}.
+struct Empty includes Values[Unit] {#state = Unit}.
+struct Status includes Values[Ready] {#state = Ready}.
+struct Direction includes Values[Side] {#state = Side.ASK}.
+struct Location includes Values[Point] {#state = Point(1, 2)}.
+struct Pair includes Values[{Int, Bool}] {#state = {3, false}}.
+struct Nested includes Values[{String, {Int, Bool}}] {#state = {"a", {1, true}}}.
+struct Numbers includes Values[List[Int]] {#state = [1, 2]}.
+struct Flags includes Values[List[Bool]] {#state = [false]}.
+struct Labels includes Values[List[String]] {#state = ["a"]}.
+struct Rows includes Values[List[List[Int]]] {#state = [[1], [2]]}.
+struct Path includes Values[List[Point]] {#state = [Point(1, 2)]}.
+struct Index includes Values[Map[Int, Bool]] {#state = Map[Int, Bool]({1, true})}.
+struct Members includes Values[Set[Int]] {#state = Set[Int](2, 1)}.
+struct Missing includes Values[Option[Int]] {#state = None}.
+struct Present includes Values[Option[Point]] {#state = Some(Point(1, 3))}.
+struct Success includes Values[Result[Bool, Int]] {#state = Ok(false)}.
+struct Failure includes Values[Result[Int, String]] {#state = Err("bad")}.
+
+inherited_values(): Bool ->
+    Ratio().value == 2.5 and Label().value == "λ" and Empty().value == Unit
+        and Status().value == Ready and Direction().value == Side.ASK
+        and Location().value == Point(1, 2) and Pair().value == {3, false}
+        and Nested().value == {"a", {1, true}} and Numbers().value == [1, 2]
+        and Flags().value == [false] and Labels().value == ["a"]
+        and Rows().value == [[1], [2]] and Path().value == [Point(1, 2)]
+        and Index().value == Map[Int, Bool]({1, true}) and Members().value == Set[Int](2, 1)
+        and Missing().value == None and Present().value == Some(Point(1, 3))
+        and Success().value == Ok(false) and Failure().value == Err("bad").
+
+rebuild(make: (Int) -> Change): Change -> make(11).
+enable(make: (Bool) -> Flag): Flag -> make(true).
+
+// Both generated constructor callbacks must survive image encoding.
+pub main(): Bool ->
+    Change().value == 7 and rebuild(Change).value == 11
+        and not Flag().active and enable(Flag).active and inherited_values().

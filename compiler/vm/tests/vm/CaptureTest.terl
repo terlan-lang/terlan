@@ -1,15 +1,18 @@
-import std.collections.{Map, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.vm.Bytes.
+import std.vm.binary.Reader.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.{AtomName, Binding, Function, FunctionTable, Instruction}.
-import vm.image.{Reader, Writer}.
+import vm.image.Writer.
+import vm.runtime.ExecutionProfile.{Handoff}.
+import vm.runtime.OrderedIndex.{OrderedIndex, including}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, JsonHandle, ListValue, MapValue, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TaskHandle, TupleValue, VariantValue}.
-import vm.runtime.{Capture, Checkpoint, Closure, DeclarationHits, ExecutionProfile, ListRoot, OrderedIndex, Ownership, PackedBits, PreparationWorker, Remaining, StageCost, ValueFields}.
+import vm.runtime.{Capture, Checkpoint, Closure, DeclarationHits, ExecutionProfile, ManagedList, Ownership, PackedBits, PreparationWorker, Remaining, StageCost}.
 
 module vm.CaptureTest.
 
@@ -19,31 +22,31 @@ capture(item: RuntimeValue): Closure ->
 @test
 pub copying_captures_keeps_shapes_keys_order_and_signed_data(): Bool ->
     let text = StringValue("Été");
-    let pair = TupleValue(ValueFields([IntValue(3), BoolValue(true)]));
-    let members = OrderedIndex().including(pair, ValueFields([])).including(text, ValueFields([]));
+    let pair = TupleValue([IntValue(3), BoolValue(true)]);
+    let members = including(including(OrderedIndex(), pair, []), text, []);
     let flags = SetValue(members);
-    let cell = ValueFields([pair, flags]);
-    let index = OrderedIndex().including(pair, cell);
-    let values = ListRoot().appended(MapValue(index)).appended(AtomValue(AtomName("unit")));
-    let payload = ValueFields([FloatValue(-1.25), IntValue(-9223372036854775807), ListValue(values)]);
+    let cell = List[RuntimeValue](pair, flags);
+    let index = including(OrderedIndex(), pair, cell);
+    let values = ManagedList[RuntimeValue]().appended(MapValue(index)).appended(AtomValue(AtomName("unit")));
+    let payload = List[RuntimeValue](FloatValue(-1.25), IntValue(-9223372036854775807), ListValue(values));
     let row = RecordValue({15, 11}, payload);
-    let tagged = VariantValue({3, 5}, ValueFields([row, BoolValue(false)]));
+    let tagged = VariantValue({3, 5}, [row, BoolValue(false)]);
     let bits = BitsValue(PackedBits(Bytes.from_list([160]), 3));
     let bytes = BytesValue(Bytes.from_list([255, 0, 1]));
-    let callback = capture(StructuralValue(ValueFields([tagged, bits, bytes])));
+    let callback = capture(StructuralValue([tagged, bits, bytes]));
     when {
         Some(out) <- Capture.write(Writer(), callback);
         data <- out.finish();
         Some(copy) <- Capture.read(Reader(data));
         Some(StructuralValue(body)) <- copy.captures.get(3);
-        [VariantValue(_, variant), _, _] <- body.fields;
-        [RecordValue(_, fields), _] <- variant.fields;
-        [_, _, ListValue(items)] <- fields.fields;
+        [VariantValue(_, variant), _, _] <- body;
+        [RecordValue(_, fields), _] <- variant;
+        [_, _, ListValue(items)] <- fields;
         Some(MapValue(map)) <- items.get(0);
-        Some(entry) <- map.entries.get(pair);
-        [_, SetValue(keys)] <- entry.fields
+        Some(entry) <- map.get(pair);
+        [_, SetValue(keys)] <- entry
     } else { _ -> false };
-    copy == callback and keys.order(2).snapshot() == [pair, text]
+    copy == callback and keys.order(2) == [pair, text]
         and Capture.read(Reader(data.slice(0, data.length() - 1))) == None
         and Capture.read(Reader(data.concat(Bytes.from_list([1])))) == None.
 
@@ -53,8 +56,8 @@ pub copying_captures_keeps_shapes_keys_order_and_signed_data(): Bool ->
  */
 @test
 pub compact_integers_have_one_checked_representation(): Bool ->
-    let callback = capture(TupleValue(ValueFields([IntValue(-1), IntValue(0), IntValue(127), IntValue(128), IntValue(379), IntValue(380),
-        IntValue(27343), IntValue(27344), IntValue(9223372036854775807)])));
+    let callback = capture(TupleValue([IntValue(-1), IntValue(0), IntValue(127), IntValue(128), IntValue(379), IntValue(380),
+        IntValue(27343), IntValue(27344), IntValue(9223372036854775807)]));
     let head = Writer().pair({4, 17}).number(1).number(3);
     when {
         Some(out) <- Capture.write(Writer(), callback);
@@ -71,12 +74,31 @@ pub compact_integers_have_one_checked_representation(): Bool ->
         and Capture.read(Reader(head.number(252).finish())) == None.
 
 rejected(item: RuntimeValue): Bool ->
-    Capture.write(Writer(), capture(TupleValue(ValueFields([item])))) == None.
+    Capture.write(Writer(), capture(TupleValue([item]))) == None.
 
 @test
 pub captures_have_no_wire_form_for_handles_or_nested_code(): Bool ->
-    rejected(ClosureValue(capture(IntValue(1)))) and rejected(TaskHandle(1))
+    rejected(ClosureValue(capture(IntValue(1)))) and rejected(TaskHandle(0, 1))
         and rejected(ProcessHandle(0, [2])) and rejected(JsonHandle(3)).
+
+@test
+pub setup_retains_the_last_handoff_and_rejects_impossible_intervals(): Bool ->
+    let last = Handoff(19, 13, 2, "receive");
+    let profile = ExecutionProfile(resumes = 28, last = last, pipe_events = 4, pipe_pending = 2, pipe_waits = 8);
+    let cost = StageCost(43, 7, 123, profile);
+    let future = cost {profile: profile {resumes: 18}};
+    let oversized = cost {profile: profile {last: last {peak: 20}}};
+    let forged = cost {profile: profile {last: last {cause: "yield"}}};
+    let impossible = cost {profile: profile {pipe_pending: 5}};
+    when {
+        Some({copy, next}) <- StageCost.read(Reader(cost.write(Writer()).finish()))
+    } else { _ -> false };
+    copy == cost and next.remaining() == 0 and copy.profile.uninterrupted() == 9
+        and copy.profile.resume_peak() == 13 and (profile {resumes: 34}).resume_peak() == 15
+        and StageCost.read(Reader(future.write(Writer()).finish())) == None
+        and StageCost.read(Reader(oversized.write(Writer()).finish())) == None
+        and StageCost.read(Reader(impossible.write(Writer()).finish())) == None
+        and StageCost.read(Reader(forged.write(Writer()).finish())) == None.
 
 @test
 pub preparation_reports_bound_counts_and_preserve_file_samples(): Bool ->
@@ -112,8 +134,8 @@ pub identity_observers_require_an_in_process_snapshot(): Bool ->
 @test
 pub worker_checks_constant_payloads_and_missing_targets(): Bool ->
     let integer = IntValue(5);
-    let scalar = VariantValue({3, 5}, ValueFields([integer]));
-    let hidden = VariantValue({3, 5}, ValueFields([ClosureValue(capture(integer))]));
+    let scalar = VariantValue({3, 5}, [integer]);
+    let hidden = VariantValue({3, 5}, [ClosureValue(capture(integer))]);
     let valid = Instruction(Op.CONSTANT, None, Provider.ORDINARY, None, [], [], [], [],
         Operator.NONE, Some(scalar), None, 2, 9);
     let absent = Instruction(Op.CALL, None, Provider.BOOL, None, [], [], [], [],
@@ -134,9 +156,9 @@ pub worker_checks_constant_payloads_and_missing_targets(): Bool ->
 pub transfer_preserves_shared_roots_subtrees_and_external_literals(): Bool ->
     let text = StringValue("shared");
     let other = StringValue("shared");
-    let row = TupleValue(ValueFields([text, other]));
-    let later = TupleValue(ValueFields([text, other]));
-    let nested = ListValue(ListRoot().appended(row).appended(later).appended(row));
+    let row = TupleValue([text, other]);
+    let later = TupleValue([text, other]);
+    let nested = ListValue(ManagedList[RuntimeValue]().appended(row).appended(later).appended(row));
     let slots = Map[Int, RuntimeValue]({3, nested}, {9, row}, {11, other});
     let callback = Closure({4, 17}, slots);
     when {
@@ -149,7 +171,7 @@ pub transfer_preserves_shared_roots_subtrees_and_external_literals(): Bool ->
         Some(d) <- copy.captures.get(9);
         Some(e) <- copy.captures.get(11);
         TupleValue(fields) <- d;
-        [first, second] <- fields.fields;
+        [first, second] <- fields;
         Ok(before) <- Ownership.measure(nested, true, 200);
         Ok(after) <- Ownership.measure(ListValue(list), true, 200)
     } else { _ -> false };
@@ -162,11 +184,25 @@ pub references_cannot_point_forward_into_an_unfinished_definition(): Bool ->
     let head = Writer().pair({4, 17}).number(1).number(3).number(15);
     let loop = Writer().pair({4, 17}).number(1).number(3).number(11).number(1).number(15).number(1);
     Capture.read(Reader(head.number(1).finish())) == None
-        and Capture.read(Reader(head.number(1).finish()), [TaskHandle(1)]) == None
-        and Capture.write(Writer(), capture(TaskHandle(1)), [TaskHandle(1)]) == None
+        and Capture.read(Reader(head.number(1).finish()), [TaskHandle(0, 1)]) == None
+        and Capture.write(Writer(), capture(TaskHandle(0, 1)), [TaskHandle(0, 1)]) == None
         and Capture.read(Reader(head.number(-1).finish())) == None
         and Capture.read(Reader(head.number(0).number(16).finish())) == None
         and Capture.read(Reader(loop.finish())) == None.
+
+@test
+pub ordered_captures_require_a_unique_well_formed_list(): Bool ->
+    let head = Writer().pair({4, 17}).number(1).number(3);
+    let map = head.number(13);
+    let set = head.number(14);
+    let pairs = map.number(12).number(2);
+    let first = pairs.number(11).number(2).number(16).number(17);
+    let repeated = first.number(11).number(2).number(16).number(18);
+    Capture.read(Reader(map.number(13).number(12).number(0).finish())) == None
+        and Capture.read(Reader(map.number(12).number(1).number(16).finish())) == None
+        and Capture.read(Reader(repeated.finish())) == None
+        and Capture.read(Reader(set.number(12).number(2).number(16).number(16).finish())) == None
+        and Capture.read(Reader(set.number(15).number(1).finish()), [StringValue("wrong type")]) == None.
 
 /**
  * A later handoff can refer to an entire checked subtree and a child of
@@ -176,15 +212,15 @@ pub references_cannot_point_forward_into_an_unfinished_definition(): Bool ->
 @test
 pub handoff_references_are_local_to_the_checked_prefix(): Bool ->
     let text = StringValue("this payload is retained across two independent handoffs");
-    let row = TupleValue(ValueFields([IntValue(27), text]));
+    let row = TupleValue([IntValue(27), text]);
     when {
         Some(empty) <- Capture.snapshot([]);
         Some(full) <- empty.emit(Writer(), capture(row));
         Some({first, base}) <- empty.restore(Reader(full.finish()));
         Some(saved) <- first.captures.get(3);
         TupleValue(fields) <- saved;
-        [_, child] <- fields.fields;
-        second <- capture(ListValue(ListRoot().appended(saved).appended(child).appended(row).appended(saved)));
+        [_, child] <- fields;
+        second <- capture(ListValue(ManagedList[RuntimeValue]().appended(saved).appended(child).appended(row).appended(saved)));
         Some(fresh) <- empty.emit(Writer(), second);
         Some(delta) <- base.emit(Writer(), second);
         data <- delta.finish();
@@ -216,3 +252,27 @@ pub handoff_references_are_local_to_the_checked_prefix(): Bool ->
         and copy == second and third == second and Ownership.shared(a, saved)
         and Ownership.shared(b, child) and Ownership.shared(a, d)
         and not Ownership.shared(a, c) and Ownership.shared(left, right).
+
+/**
+ * Distinct parents may share the same list of slots. A handoff preserves
+ * repeated parents and shared children without coalescing equal parents.
+ */
+@test
+pub shared_slots_keep_parent_identity_and_shape(): Bool ->
+    let fields = List[RuntimeValue](StringValue("shared"));
+    let first = RecordValue({3, 5}, fields);
+    let second = RecordValue({3, 5}, fields);
+    let root = TupleValue([first, second, first, StructuralValue(fields), VariantValue({3, 5}, fields)]);
+    when {
+        Some(out) <- Capture.write(Writer(), capture(root));
+        Some(copy) <- Capture.read(Reader(out.finish()));
+        Some(item) <- copy.captures.get(3);
+        TupleValue([a, b, c, StructuralValue([s]), VariantValue({3, 5}, [v])]) <- item;
+        RecordValue({3, 5}, [left]) <- a;
+        RecordValue({3, 5}, [right]) <- b;
+        Ok(before) <- Ownership.measure(root, true, 200);
+        Ok(after) <- Ownership.measure(item, true, 200)
+    } else { _ -> false };
+    item == root and before == after and Ownership.shared(a, c)
+        and not Ownership.shared(a, b) and Ownership.shared(left, right)
+        and Ownership.shared(left, s) and Ownership.shared(left, v).

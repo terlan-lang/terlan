@@ -1,4 +1,4 @@
-import std.collections.Iterator.{next as advance}.
+import std.collections.Iterator.{Step, next as advance}.
 import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -34,7 +34,7 @@ pub nested_map(): Bool ->
 pub iterator_step(): Bool ->
     let values = Set(Mode.ON);
     case next(values.iterator()) {
-        Some({value: x, next: tail}) ->
+        Some(Step(x, tail)) ->
             type_of(x) == type_of(Mode.ON) and type_of(tail) == type_of([Mode.ON].iterator());
         None -> false
     }.
@@ -50,7 +50,7 @@ pub imported_and_qualified_results(): Bool ->
     let values = Map({"a", Mode.ON});
     when {
         {Some(selected), rest} <- take(values);
-        Some({value: value, next: _}) <- step([selected].iterator())
+        Some(Step(value, _)) <- step([selected].iterator())
     } else {
         _ -> false
     };

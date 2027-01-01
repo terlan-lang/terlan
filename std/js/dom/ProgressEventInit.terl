@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ProgressEventInit.
 
-pub opaque type ProgressEventInit.
+pub opaque type ProgressEventInit {
+    impl {
+        @compiler.intrinsic
+        pub length_computable(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: ProgressEventInit) length_computable(): Option[Bool].
+        @compiler.intrinsic
+        pub loaded(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ProgressEventInit) loaded(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ProgressEventInit) total(): Option[JsNumber].
+        @compiler.intrinsic
+        pub total(): Option[JsNumber].
+    }
+}.

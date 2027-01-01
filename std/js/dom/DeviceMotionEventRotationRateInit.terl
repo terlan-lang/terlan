@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DeviceMotionEventRotationRateInit.
 
-pub opaque type DeviceMotionEventRotationRateInit.
+pub opaque type DeviceMotionEventRotationRateInit {
+    impl {
+        @compiler.intrinsic
+        pub alpha(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventRotationRateInit) alpha(): Option[JsNumber].
+        @compiler.intrinsic
+        pub beta(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventRotationRateInit) beta(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DeviceMotionEventRotationRateInit) gamma(): Option[JsNumber].
+        @compiler.intrinsic
+        pub gamma(): Option[JsNumber].
+    }
+}.

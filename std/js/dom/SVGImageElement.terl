@@ -21,66 +21,68 @@ module std.js.Dom.SVGImageElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement)
  */
-pub opaque type SVGImageElement.
+pub opaque type SVGImageElement {
+    impl {
+        /**
+         * The **`crossOrigin`** property of the SVGImageElement interface is a string which specifies the Cross-Origin Resource Sharing (CORS) setting to use when retrieving the image.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/crossOrigin)
+         */
+        @compiler.intrinsic
+        pub cross_origin(): Option[JsString].
 
-/**
- * The **`crossOrigin`** property of the SVGImageElement interface is a string which specifies the Cross-Origin Resource Sharing (CORS) setting to use when retrieving the image.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/crossOrigin)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) cross_origin(): Option[JsString].
+        /**
+         * The **`height`** read-only property of the corresponding to the height attribute of the given An SVGAnimatedLength.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/height)
+         */
+        @compiler.intrinsic
+        pub height(): SVGAnimatedLength.
 
-/**
- * The **`height`** read-only property of the corresponding to the height attribute of the given An SVGAnimatedLength.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/height)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) height(): SVGAnimatedLength.
+        /**
+         * The **`preserveAspectRatio`** read-only property of the SVGImageElement interface returns an element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/preserveAspectRatio)
+         */
+        @compiler.intrinsic
+        pub preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio.
 
-/**
- * The **`preserveAspectRatio`** read-only property of the SVGImageElement interface returns an element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/preserveAspectRatio)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio.
+        /**
+         * The **`width`** read-only property of the corresponding to the width attribute of the given image element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/width)
+         */
+        @compiler.intrinsic
+        pub width(): SVGAnimatedLength.
 
-/**
- * The **`width`** read-only property of the corresponding to the width attribute of the given image element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/width)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) width(): SVGAnimatedLength.
+        /**
+         * The **`x`** read-only property of the corresponding to the x attribute of the given image element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/x)
+         */
+        @compiler.intrinsic
+        pub x(): SVGAnimatedLength.
 
-/**
- * The **`x`** read-only property of the corresponding to the x attribute of the given image element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/x)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) x(): SVGAnimatedLength.
+        /**
+         * The **`y`** read-only property of the corresponding to the y attribute of the given image element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/y)
+         */
+        @compiler.intrinsic
+        pub y(): SVGAnimatedLength.
 
-/**
- * The **`y`** read-only property of the corresponding to the y attribute of the given image element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGImageElement/y)
- */
-@compiler.intrinsic
-pub (receiver: SVGImageElement) y(): SVGAnimatedLength.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGImageElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGImageElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

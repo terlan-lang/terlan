@@ -1,19 +1,20 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, indexing, lists, reflection, scalar, text_library}.
+import frontend.fixtures.Executable.{Images, from_text}.
+import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, indexing, lists, reflection, scalar, tagged_lists, text_library, units}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Stage, run as verify}.
 import std.vm.Bytes.
 import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Emitter.
 import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
-import vm.image.ImageDecoder.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue, StringValue}.
 
 module frontend.backend.PatternTest.
@@ -434,7 +435,7 @@ pub native_value_returning_methods_publish_the_same_snapshot(): Bool ->
 
 @test
 pub native_only_mutable_methods_replace_the_caller_binding(): Bool ->
-    verify(scalar(), (input) ->
+    verify(units(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let helper = "struct Point {x: Int, y: Int}. (mut p: Point) move(x: Int): Unit -> p.x = x. "
             + "(p: Point) local(x: Int): Unit -> p.x = x. ";
@@ -472,7 +473,7 @@ pub native_trait_commands_return_the_modified_receiver_slot(): Bool ->
 
 @test
 pub native_nested_commands_publish_the_final_receiver(): Bool ->
-    verify(scalar(), (input) ->
+    verify(units(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let helper = "struct Cell {x: Int}. (mut c: Cell) set(n: Int): Unit -> c.x = n. "
             + "(mut c: Cell) inc(): Unit -> c.set(c.x + 1). ";
@@ -504,21 +505,21 @@ pub native_generic_receiver_updates_keep_the_nested_payload(): Bool ->
 
 @test
 pub native_list_subtraction_removes_only_the_requested_entries(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let items = [1, 2, 1, 4]; items.subtract([1, 4]) == [2, 1] and items == [1, 2, 1, 4].";
         check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
 
 @test
 pub native_list_callbacks_use_real_concat_and_index_bodies(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let n = 2; let xs = [1, 4]; xs.flat_map((x) -> [x, x + n]) == [1, 3, 4, 6].";
         check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
 
 @test
 pub native_list_growth_keeps_order_across_capacity_changes(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "grow(xs: List[Int], n: Int): List[Int] -> if { n == 0 -> xs; _ -> xs.push(n); grow(xs, n - 1) }. "
             + "pub main(): Bool -> let xs = grow([], 24); xs.length() == 24 and xs[0] == 24 and xs[23] == 1.";
@@ -526,14 +527,14 @@ pub native_list_growth_keeps_order_across_capacity_changes(): Bool ->
 
 @test
 pub native_list_prefix_and_suffix_grow_independently(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let a = [2, 3]; let b = [1 | a]; b.push(4); a.push(5); a == [2, 3, 5] and b == [1, 2, 3, 4].";
         check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
 
 @test
 pub native_list_append_after_slicing_does_not_replace_aliases(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let a = [1]; a.push(2); let b = a; case a { [_, x | rest] -> let done = rest.push(3); "
             + "let left = a.push(4); let right = b.push(5); rest == [3] and x == 2 and a == [1, 2, 4] and b == [1, 2, 5]; _ -> false }.";
@@ -541,7 +542,7 @@ pub native_list_append_after_slicing_does_not_replace_aliases(): Bool ->
 
 @test
 pub native_list_growth_forks_each_live_snapshot(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let a = [1]; a.push(2); a.push(3); let b = a; a.push(4); let c = a; a.push(5); b.push(6); "
             + "c.push(7); a == [1, 2, 3, 4, 5] and b == [1, 2, 3, 6] and c == [1, 2, 3, 4, 7].";
@@ -549,7 +550,7 @@ pub native_list_growth_forks_each_live_snapshot(): Bool ->
 
 @test
 pub native_empty_list_append_rebinds_only_one_alias(): Bool ->
-    verify(scalar(), (input) ->
+    verify(lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let body = "pub main(): Bool -> let a = List[Int](); let b = a; a.push(1); b.push(2); "
             + "a == [1] and b == [2] and not a.is_empty().";
@@ -579,38 +580,54 @@ pub native_arguments_preserve_option_identity_across_callbacks(): Bool ->
         let call = "apply(f: (Int) -> String): String -> f(Arguments.count() - 1). ";
         check_with(library, head, read + call + "pub main(): Bool -> apply(read) == \"absent\" and Arguments.get(0) == None.", BoolValue(true))).
 
-entry_type(library: Library, text: String, expected: Provider): Bool ->
+entry_type(input: Option[Images], expected: Provider): Bool ->
     when {
-        Ok(program) <- library.program(text);
-        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({saved, false}) <- ImageDecoder.decode(data);
-        [entry] <- saved.entries;
-        Some(body) <- saved.functions.get(entry.address);
+        Some(images) <- input;
+        [entry] <- images.copy.entries;
+        Some(body) <- images.copy.functions.get(entry.address);
         Some(item) <- body.code.get(body.result);
         true <- item.provider == expected
     } else {
         _ -> false
     };
-    case Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64) {
+    let restored = Emitter.encode(images.copy, OutputTarget.LINUX_X86_64);
+    restored == Artifact.encode(images.program, Mode.RUN, OutputTarget.LINUX_X86_64) and case restored {
         Some(_) -> expected == Provider.UNIT;
         None -> expected == Provider.ORDINARY
     }.
 
+console_input(): Stage[Option[Images]] ->
+    let body = "import std.io.Console. module app.Main. pub main(): Bool -> let line = Console.read_line(80); true.";
+    from_text("app/Main.terl", body, "console_input", hosts = true).
+
+@test
+pub console_input_replays_the_same_native_reader(): Bool ->
+    verify(console_input(), (input) ->
+        case input { Some(images) -> images.matching_hosts(); None -> false }).
+
+console_output(): Stage[Option[Images]] ->
+    let head = "import std.core.Unit. import std.io.Console. module app.Main. ";
+    let body = "emit(text: String): Unit -> Console.println(text). apply(f: (String) -> Unit): Unit -> f(\"λ\"). ";
+    let main = "pub main(): Unit -> let u = apply(emit); if { u == Unit -> Console.eprintln(\"done\"); _ -> Unit }.";
+    from_text("app/Main.terl", head + body + main, "console_output").
+
 @test
 pub native_unit_identity_survives_indirect_console_calls(): Bool ->
-    verify(console(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.core.Unit. import std.io.Console. module app.Main. ";
-        let body = "emit(text: String): Unit -> Console.println(text). apply(f: (String) -> Unit): Unit -> f(\"λ\"). ";
-        entry_type(library, head + body + "pub main(): Unit -> let u = apply(emit); if { u == Unit -> Console.eprintln(\"done\"); _ -> Unit }.", Provider.UNIT)).
+    verify(console_output(), (input) -> entry_type(input, Provider.UNIT)).
+
+silent_unit(): Stage[Option[Images]] ->
+    from_text("app/Main.terl", "import std.core.Unit. module app.Main. pub main(): Unit -> let u = Unit; u.", "silent_unit").
 
 @test
 pub native_unit_survives_a_silent_local_return(): Bool ->
-    entry_type(Library(), "import std.core.Unit. module app.Main. pub main(): Unit -> let u = Unit; u.", Provider.UNIT).
+    verify(silent_unit(), (input) -> entry_type(input, Provider.UNIT)).
+
+local_unit(): Stage[Option[Images]] ->
+    from_text("app/Main.terl", "module app.Main. type Unit. pub main(): Unit -> Unit.", "local_unit").
 
 @test
 pub native_unit_does_not_accept_a_local_singleton(): Bool ->
-    entry_type(Library(), "module app.Main. type Unit. pub main(): Unit -> Unit.", Provider.ORDINARY).
+    verify(local_unit(), (input) -> entry_type(input, Provider.ORDINARY)).
 
 @test
 pub native_packed_fields_keep_unaligned_width_and_byte_order(): Bool ->
@@ -635,7 +652,7 @@ pub membership_passes_the_receiver_first_in_guards_and_tail_calls(): Bool ->
 
 @test
 pub list_union_patterns_narrow_the_head_and_tail(): Bool ->
-    verify(scalar(), (input) ->
+    verify(tagged_lists(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let types = "type Empty. type Items[T] = Empty | List[T]. ";
         let read = "read(xs: Items[Int]): Int -> case xs { [a | rest] -> a + rest.length(); [] -> 0; Empty -> 12 }. ";

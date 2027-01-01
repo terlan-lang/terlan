@@ -1,8 +1,53 @@
 import std.core.Option.{None, Some}.
 import std.vm.Bytes.
-import vm.runtime.{DeclarationHits, RunSummary}.
+import vm.runtime.ExecutionPolicy.{image_limits, native_application_limits, native_test_limits, parse_entry_limit}.
+import vm.runtime.Trap.{Trap, TrapIssue, unmetered}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{DeclarationHits, ExecutionPolicy, ExecutionProfile, Fifo, Remaining, RunSummary}.
 
 module vm.RunSummaryTest.
+
+@test
+pub queue_branches_retain_their_front_and_pending_arrivals(): Bool ->
+    let original = Fifo[Int]().add(2).add(3);
+    let urgent = original.prepend(1).add(4);
+    when {
+        Some({1, pending}) <- urgent.pop();
+        Some({2, after}) <- pending.pop();
+        Some({3, more}) <- after.add(5).pop();
+        Some({4, final}) <- more.pop();
+        Some({5, empty}) <- final.pop();
+        Some({2, tail}) <- original.pop();
+        Some({3, end}) <- tail.pop()
+    } else { _ -> false };
+    empty.idle() and empty.pop() == None and end.idle() and not pending.idle().
+
+@test
+pub local_and_isolated_traps_preserve_setup_and_exit_status(): Bool ->
+    let total = RunSummary(setup_stages = 2, setup_steps = 17, setup_bytes = 43, setup_reads = 5,
+        completed_steps = 11, trapped_steps = 7, allocated_bytes = 19, executed = 2, failed = 1, exit_code = 9);
+    let trap = Trap({6, 9}, TrapIssue(TrapCode.FUEL, 1, 2), Remaining(0, 16777210), ExecutionProfile());
+    let limits = parse_entry_limit("--entry-fuel", "8");
+    let local = total.trapped(trap, limits = limits);
+    let reply = RunSummary().trapped(trap, limits = limits).encode_entry();
+    local == (total {executed: 3, failed: 2, trapped_steps: 15, allocated_bytes: 25})
+        and total.include_entry(reply, limits) == Some(local).
+
+@test
+pub resource_traps_report_the_selected_budget_and_only_committed_work(): Bool ->
+    let policy = ExecutionPolicy.APPLICATION;
+    let fuel = parse_entry_limit("--entry-fuel", "192000000");
+    let bytes = parse_entry_limit("--entry-bytes", "268435456", fuel);
+    let limits = parse_entry_limit("--entry-depth", "1024", bytes);
+    let address = {9, 3};
+    let failure = Trap(address, TrapIssue(TrapCode.LIMIT, 0, 10), Remaining(23, 8), ExecutionProfile());
+    let expected = "entry_fuel=192000000 entry_bytes=268435456 entry_depth=1024 used_steps=191999977 used_bytes=268435448";
+    let default = "entry_fuel=1000000 entry_bytes=16777216 entry_depth=128 used_steps=999977 used_bytes=16777208";
+    failure.resource_report(policy, limits) == Some(expected)
+        and (failure {issue: TrapIssue(TrapCode.FUEL, 0, 10)}).resource_report(policy, None) == Some(default)
+        and (failure {issue: TrapIssue(TrapCode.DEPTH, 0, 10)}).resource_report(policy, limits) == Some(expected)
+        and (failure {issue: TrapIssue(TrapCode.INVALID, 0, 10)}).resource_report(policy, limits) == None
+        and unmetered(address, TrapCode.FUEL).resource_report(policy, limits) == None.
 
 @test
 pub isolated_results_merge_coverage_without_double_counting(): Bool ->
@@ -71,3 +116,109 @@ pub malformed_hit_lists_never_change_existing_coverage(): Bool ->
         and total.include_entry((one {entered: hits.enter({-1, 1})}).encode_entry()) == None
         and total.include_entry((one {entered: hits.enter({1, -1})}).encode_entry()) == None
         and total.entered.size() == 1 and total.entered.contains({7, 1}).
+
+@test
+pub entry_fuel_is_bounded_and_separate_from_the_compiler(): Bool ->
+    let application = ExecutionPolicy.APPLICATION;
+    let compiler = ExecutionPolicy.COMPILER;
+    let minimum = parse_entry_limit("--entry-fuel", "1");
+    let maximum = parse_entry_limit("--entry-fuel", "4294967296");
+    ExecutionPolicy.budget(application).fuel == 1000000 and ExecutionPolicy.depth(application) == 128
+        and ExecutionPolicy.budget(application, minimum).fuel == 1
+        and ExecutionPolicy.budget(application, maximum).fuel == 4294967296
+        and ExecutionPolicy.budget(application, maximum).bytes == ExecutionPolicy.budget(application).bytes
+        and ExecutionPolicy.budget(compiler, maximum) == ExecutionPolicy.budget(compiler)
+        and parse_entry_limit("--entry-fuel", "4294967297") == None and parse_entry_limit("--entry-fuel", "9223372036854775808") == None
+        and parse_entry_limit("--entry-fuel", "0") == None and parse_entry_limit("--entry-fuel", "-1") == None
+        and parse_entry_limit("--entry-fuel", "+1") == None and parse_entry_limit("--entry-fuel", "01") == None
+        and parse_entry_limit("--entry-fuel", "") == None and parse_entry_limit("--entry-fuel", "1_000") == None.
+
+@test
+pub isolated_replies_cannot_select_or_extend_their_own_budget(): Bool ->
+    let limit = parse_entry_limit("--entry-fuel", "1000001");
+    let total = RunSummary();
+    let done = RunSummary(executed = 1, completed_steps = 1000001);
+    let trap = RunSummary(executed = 1, failed = 1, trapped_steps = 1000001);
+    total.include_entry(done.encode_entry(), limit) == Some(done)
+        and total.include_entry(trap.encode_entry(), limit) == Some(trap)
+        and total.include_entry(done.encode_entry()) == None
+        and total.include_entry(trap.encode_entry()) == None
+        and total.include_entry((done {completed_steps: 1000002}).encode_entry(), limit) == None
+        and total.include_entry((trap {trapped_steps: 1000002}).encode_entry(), limit) == None
+        and total.include_entry((done {allocated_bytes: 16777217}).encode_entry(), limit) == None
+        and total.include_entry((done {completed_steps: 2}).encode_entry(), parse_entry_limit("--entry-fuel", "1")) == None.
+
+@test
+pub depth_and_allocation_overrides_are_bounded_and_independent(): Bool ->
+    let policy = ExecutionPolicy.APPLICATION;
+    let compiler = ExecutionPolicy.COMPILER;
+    let depth = parse_entry_limit("--entry-depth", "1024");
+    let bytes = parse_entry_limit("--entry-bytes", "4294967296");
+    let small = parse_entry_limit("--entry-depth", "1", parse_entry_limit("--entry-bytes", "1"));
+    ExecutionPolicy.depth(policy, depth) == 1024 and ExecutionPolicy.budget(policy, depth) == ExecutionPolicy.budget(policy)
+        and ExecutionPolicy.depth(policy, bytes) == 128 and ExecutionPolicy.budget(policy, bytes).bytes == 4294967296
+        and ExecutionPolicy.budget(policy, bytes).fuel == 1000000 and ExecutionPolicy.budget(policy).bytes == 16777216
+        and ExecutionPolicy.depth(policy, small) == 1 and ExecutionPolicy.budget(policy, small).bytes == 1
+        and ExecutionPolicy.budget(compiler, small) == ExecutionPolicy.budget(compiler) and ExecutionPolicy.depth(compiler, small) == ExecutionPolicy.depth(compiler)
+        and parse_entry_limit("--entry-depth", "1025") == None
+        and parse_entry_limit("--entry-depth", "-1") == None
+        and parse_entry_limit("--entry-bytes", "4294967297") == None
+        and parse_entry_limit("--entry-bytes", "0") == None
+        and parse_entry_limit("--entry-bytes", "64", bytes) == None
+        and parse_entry_limit("--entry-depth", "128", depth) == None
+        and parse_entry_limit("--entry-invalid", "1") == None.
+
+@test
+pub child_reply_bytes_stay_within_the_selected_allocation_limit(): Bool ->
+    let total = RunSummary();
+    let budget = parse_entry_limit("--entry-bytes", "16777217");
+    let done = RunSummary(executed = 1, completed_steps = 1, allocated_bytes = 16777217);
+    let trap = RunSummary(executed = 1, failed = 1, trapped_steps = 1, allocated_bytes = 16777217);
+    total.include_entry(done.encode_entry(), budget) == Some(done)
+        and total.include_entry(trap.encode_entry(), budget) == Some(trap)
+        and total.include_entry(trap.encode_entry()) == None
+        and total.include_entry((done {allocated_bytes: 16777218}).encode_entry(), budget) == None
+        and total.include_entry((trap {allocated_bytes: 16777218}).encode_entry(), budget) == None.
+
+@test
+pub wide_entry_counters_round_trip_without_truncation(): Bool ->
+    let limits = parse_entry_limit("--entry-bytes", "4294967296", parse_entry_limit("--entry-fuel", "4294967296"));
+    let total = RunSummary();
+    let done = RunSummary(executed = 1, completed_steps = 4294967296, allocated_bytes = 4294967296);
+    let trap = RunSummary(executed = 1, failed = 1, trapped_steps = 4294967296, allocated_bytes = 4294967296);
+    total.include_entry(done.encode_entry(), limits) == Some(done)
+        and total.include_entry(trap.encode_entry(), limits) == Some(trap)
+        and total.include_entry((done {completed_steps: 4294967297}).encode_entry(), limits) == None
+        and total.include_entry((trap {allocated_bytes: 4294967297}).encode_entry(), limits) == None
+        and total.include_entry(done.encode_entry()) == None.
+
+@test
+pub a_large_native_test_allowance_cannot_be_reused_for_an_application(): Bool ->
+    let flag = "--entry-fuel";
+    let limit = parse_entry_limit(flag, "8589934592", native_tests = true);
+    limit != None and native_test_limits(limit)
+        and not native_application_limits(limit, false) and not native_application_limits(limit, true)
+        and parse_entry_limit(flag, "8589934593", native_tests = true) == None
+        and parse_entry_limit(flag, "8589934592") == None
+        and parse_entry_limit("--entry-bytes", "4294967297", native_tests = true) == None.
+
+@test
+pub saved_tests_charge_wide_counters_and_reject_application_reuse(): Bool ->
+    let fuel = parse_entry_limit("--entry-fuel", "8589934592", vm_tests = true);
+    let bytes = parse_entry_limit("--entry-bytes", "17179869184", vm_tests = true);
+    let limits = parse_entry_limit("--entry-bytes", "17179869184", fuel, vm_tests = true);
+    let done = RunSummary(executed = 1, completed_steps = 8_589_934_592, allocated_bytes = 17_179_869_184);
+    let trap = RunSummary(executed = 1, failed = 1, trapped_steps = 8_589_934_592, allocated_bytes = 17_179_869_184);
+    let total = RunSummary();
+    fuel != None and bytes != None and limits != None
+        and image_limits(limits, true) and not image_limits(fuel, false) and not image_limits(bytes, false)
+        and image_limits(parse_entry_limit("--entry-bytes", "4294967296"), false)
+        and not native_test_limits(limits) and not native_application_limits(limits, false)
+        and total.include_entry(done.encode_entry(), limits) == Some(done)
+        and total.include_entry(trap.encode_entry(), limits) == Some(trap)
+        and total.include_entry((done {completed_steps: 8_589_934_593}).encode_entry(), limits) == None
+        and total.include_entry((trap {allocated_bytes: 17_179_869_185}).encode_entry(), limits) == None
+        and total.include_entry(done.encode_entry()) == None
+        and parse_entry_limit("--entry-fuel", "8589934593", vm_tests = true) == None
+        and parse_entry_limit("--entry-bytes", "17179869185", vm_tests = true) == None
+        and parse_entry_limit("--entry-bytes", "17179869184", native_tests = true) == None.

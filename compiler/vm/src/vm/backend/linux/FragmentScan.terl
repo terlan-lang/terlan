@@ -1,0 +1,69 @@
+import vm.backend.amd64.Assembler.
+
+/**
+ * Literal matching for streaming file reads. The list and text views
+ * remain pinned by the caller. No fragment or file enters a new arena
+ * allocation. R9 carries the list address through open and fstat.
+ */
+module vm.backend.linux.FragmentScan.
+
+pub validate(out: Assembler, invalid: {Int, Int}): Assembler ->
+    let loop = {-1542, out.position};
+    let done = {-1543, out.position};
+    let root = out.emit([0x4c, 0x8b, 0x8c, 0x24, 152, 0, 0, 0, 0x4d, 1, 0xe1, 0x49, 0x8b, 9]);
+    let count = root.emit([0x48, 0x81, 0xf9, 0, 1, 0, 0]).branch([0x0f, 0x87], invalid);
+    let first = count.emit([0x49, 0x8b, 0x51, 8, 0x4c, 1, 0xe2]);
+    let next = first.label(loop).emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+    let text = next.emit([0x48, 0x83, 0x7a, 8, 5]).branch([0x0f, 0x85], invalid);
+    // Unsigned (length - 1) <= 4095 rejects both empty and long views.
+    let size = text.emit([0x48, 0x8b, 2, 0x49, 0x8b, 4, 4, 0x48, 0xff, 0xc8]);
+    let bounded = size.emit([0x48, 0x3d, 255, 15, 0, 0]).branch([0x0f, 0x87], invalid);
+    bounded.emit([0x48, 0x83, 0xc2, 16, 0x48, 0xff, 0xc9]).branch([0xe9], loop).label(done).
+
+/**
+ * One additional charge per fragment per occupied input chunk, even
+ * after a hit. Return to the reader's descriptor cleanup on exhaustion.
+ */
+pub check(out: Assembler, exhausted: {Int, Int}): Assembler ->
+    let entry = {-1544, 0};
+    let done = {-1545, out.position};
+    let list = out.emit([0x4c, 0x8b, 0x8c, 0x24, 0xa0, 0x51, 0, 0, 0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+    let cost = list.emit([0x4d, 0x2b, 0x39]).branch([0x0f, 0x82], exhausted);
+    let miss = cost.emit([0x80, 0xbc, 0x24, 0xa8, 0x51, 0, 0, 0]).branch([0x0f, 0x85], done);
+    let call = miss.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> call.label(done) };
+    search(call.branch([0xe9], done).label(entry)).label(done).
+
+/**
+ * After the return address and three saves, the input starts at 0x1140.
+ * R9 and RBP delimit the window. R11 and RBX delimit the list slots.
+ * Find the first byte with SCASB, then compare the exact remaining
+ * length. Retry from the next candidate so overlapping matches survive.
+ */
+search(out: Assembler): Assembler ->
+    let first = {-1544, 1};
+    let loop = {-1544, 2};
+    let candidate = {-1544, 3};
+    let next = {-1544, 4};
+    let hit = {-1544, 5};
+    let done = {-1544, 6};
+    let retain = {-1544, 7};
+    let saved = out.emit([0x41, 0x50, 0x53, 0x55, 0x4d, 0x8b, 0x59, 8, 0x4d, 1, 0xe3]);
+    let slots = saved.emit([0x49, 0x8b, 0x19, 0x48, 0xc1, 0xe3, 4, 0x4c, 1, 0xdb]);
+    let start = slots.emit([0x4c, 0x8d, 0x8c, 0x24, 0x40, 0x11, 0, 0, 0x4b, 0x8d, 4, 0x11]);
+    let end = start.emit([0x4c, 0x39, 0xd5, 0x48, 0x89, 0xc5]).branch([0x0f, 0x86], first);
+    let window = end.emit([0x49, 0x81, 0xe9, 255, 15, 0, 0]).label(first);
+    let slot = window.label(loop).emit([0x49, 0x39, 0xdb]).branch([0x0f, 0x83], retain);
+    let header = slot.emit([0x49, 0x8b, 3, 0x4c, 1, 0xe0, 0x48, 0x8b, 0x10, 0x4c, 0x8b, 0x40, 8]);
+    let needle = header.emit([0x4d, 1, 0xe0, 0x41, 0x8a, 0, 0x4c, 0x89, 0xcf]);
+    let room = needle.label(candidate).emit([0x48, 0x89, 0xe9, 0x48, 0x29, 0xf9, 0x48, 0x29, 0xd1]).branch([0x0f, 0x82], next);
+    let found = room.emit([0x48, 0xff, 0xc1, 0xf2, 0xae]).branch([0x0f, 0x85], next);
+    let same = found.emit([0x57, 0x48, 0xff, 0xcf, 0x4c, 0x89, 0xc6, 0x48, 0x89, 0xd1, 0xf3, 0xa6, 0x5f]);
+    let retry = same.branch([0x0f, 0x84], hit).branch([0xe9], candidate);
+    let advance = retry.label(next).emit([0x49, 0x83, 0xc3, 16]).branch([0xe9], loop);
+    // Keep only the last 4095 bytes of a full chunk. A short chunk is EOF.
+    let full = advance.label(retain).emit([0x41, 0x81, 0xfa, 0, 64, 0, 0]).branch([0x0f, 0x85], done);
+    let tail = full.emit([0x48, 0x8d, 0xb4, 0x24, 0x41, 0x41, 0, 0, 0x48, 0x8d, 0xbc, 0x24, 0x41, 1, 0, 0]);
+    let copied = tail.emit([0xb9, 255, 15, 0, 0, 0xf3, 0xa4]).branch([0xe9], done);
+    let marked = copied.label(hit).emit([0xc6, 0x84, 0x24, 0xc8, 0x51, 0, 0, 1]);
+    marked.label(done).emit([0x5d, 0x5b, 0x41, 0x58, 0xc3]).

@@ -20,36 +20,38 @@ module std.js.Dom.StylePropertyMapReadOnly.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly)
  */
-pub opaque type StylePropertyMapReadOnly.
+pub opaque type StylePropertyMapReadOnly {
+    impl {
+        /**
+         * The **`size`** read-only property of the containing the size of the `StylePropertyMapReadOnly` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/size)
+         */
+        @compiler.intrinsic
+        pub size(): std.js.Number.JsNumber.
 
-/**
- * The **`size`** read-only property of the containing the size of the `StylePropertyMapReadOnly` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/size)
- */
-@compiler.intrinsic
-pub (receiver: StylePropertyMapReadOnly) size(): std.js.Number.JsNumber.
+        /**
+         * The **`get()`** method of the object for the first value of the specified property.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/get)
+         */
+        @compiler.intrinsic
+        pub get(property: JsString): std.core.Option[CSSStyleValue].
 
-/**
- * The **`get()`** method of the object for the first value of the specified property.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/get)
- */
-@compiler.intrinsic
-pub (receiver: StylePropertyMapReadOnly) get(property: JsString): std.core.Option[CSSStyleValue].
+        /**
+         * The **`getAll()`** method of the ```js-nolint getAll(property) ``` - `property` - : The name of the property to retrieve all values of.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/getAll)
+         */
+        @compiler.intrinsic
+        pub get_all(property: JsString): std.js.Array[CSSStyleValue].
 
-/**
- * The **`getAll()`** method of the ```js-nolint getAll(property) ``` - `property` - : The name of the property to retrieve all values of.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/getAll)
- */
-@compiler.intrinsic
-pub (receiver: StylePropertyMapReadOnly) get_all(property: JsString): std.js.Array[CSSStyleValue].
-
-/**
- * The **`has()`** method of the property is in the `StylePropertyMapReadOnly` object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/has)
- */
-@compiler.intrinsic
-pub (receiver: StylePropertyMapReadOnly) has(property: JsString): Bool.
+        /**
+         * The **`has()`** method of the property is in the `StylePropertyMapReadOnly` object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/has)
+         */
+        @compiler.intrinsic
+        pub has(property: JsString): Bool.
+    }
+}.

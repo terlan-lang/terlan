@@ -21,99 +21,101 @@ module std.js.Dom.ElementInternals.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals)
  */
-pub opaque type ElementInternals.
+pub opaque type ElementInternals {
+    impl {
+        /**
+         * The **`form`** read-only property of the ElementInternals interface returns the HTMLFormElement associated with this element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the ElementInternals interface returns the HTMLFormElement associated with this element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/form)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`labels`** read-only property of the ElementInternals interface returns the labels associated with the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeList.
 
-/**
- * The **`labels`** read-only property of the ElementInternals interface returns the labels associated with the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/labels)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) labels(): std.js.Dom.NodeList.
+        /**
+         * The **`shadowRoot`** read-only property of the ElementInternals interface returns the ShadowRoot for this element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/shadowRoot)
+         */
+        @compiler.intrinsic
+        pub shadow_root(): Option[std.js.Dom.ShadowRoot].
 
-/**
- * The **`shadowRoot`** read-only property of the ElementInternals interface returns the ShadowRoot for this element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/shadowRoot)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) shadow_root(): Option[std.js.Dom.ShadowRoot].
+        /**
+         * The **`states`** read-only property of the ElementInternals interface returns a CustomStateSet representing the possible states of the custom element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/states)
+         */
+        @compiler.intrinsic
+        pub states(): std.js.Dom.CustomStateSet.
 
-/**
- * The **`states`** read-only property of the ElementInternals interface returns a CustomStateSet representing the possible states of the custom element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/states)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) states(): std.js.Dom.CustomStateSet.
+        /**
+         * The **`validationMessage`** read-only property of the ElementInternals interface returns the validation message for the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/validationMessage)
+         */
+        @compiler.intrinsic
+        pub validation_message(): JsString.
 
-/**
- * The **`validationMessage`** read-only property of the ElementInternals interface returns the validation message for the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/validationMessage)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) validation_message(): JsString.
+        /**
+         * The **`validity`** read-only property of the ElementInternals interface returns a ValidityState object which represents the different validity states the element can be in, with respect to constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/validity)
+         */
+        @compiler.intrinsic
+        pub validity(): std.js.Dom.ValidityState.
 
-/**
- * The **`validity`** read-only property of the ElementInternals interface returns a ValidityState object which represents the different validity states the element can be in, with respect to constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/validity)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) validity(): std.js.Dom.ValidityState.
+        /**
+         * The **`willValidate`** read-only property of the ElementInternals interface returns `true` if the element is a submittable element that is a candidate for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/willValidate)
+         */
+        @compiler.intrinsic
+        pub will_validate(): Bool.
 
-/**
- * The **`willValidate`** read-only property of the ElementInternals interface returns `true` if the element is a submittable element that is a candidate for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/willValidate)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) will_validate(): Bool.
+        /**
+         * The **`checkValidity()`** method of the ElementInternals interface checks if the element meets any constraint validation rules applied to it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the ElementInternals interface checks if the element meets any constraint validation rules applied to it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) check_validity(): Bool.
+        /**
+         * The **`reportValidity()`** method of the ElementInternals interface checks if the element meets any constraint validation rules applied to it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the ElementInternals interface checks if the element meets any constraint validation rules applied to it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) report_validity(): Bool.
+        /**
+         * The **`setFormValue()`** method of the ElementInternals interface sets the element's submission value and state, communicating these to the user agent.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/setFormValue)
+         */
+        @compiler.intrinsic
+        pub set_form_value(
+            value: Option[File | FormData | JsString],
+            state: Option[Option[File | FormData | JsString]],
+        ): Unit.
 
-/**
- * The **`setFormValue()`** method of the ElementInternals interface sets the element's submission value and state, communicating these to the user agent.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/setFormValue)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) set_form_value(
-    value: Option[File | FormData | JsString],
-    state: Option[Option[File | FormData | JsString]],
-): Unit.
-
-/**
- * The **`setValidity()`** method of the ElementInternals interface sets the validity of the element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/setValidity)
- */
-@compiler.intrinsic
-pub (receiver: ElementInternals) set_validity(
-    flags: Option[std.js.Dom.ValidityStateFlags],
-    message: Option[JsString],
-    anchor: Option[std.js.Dom.HTMLElement],
-): Unit.
+        /**
+         * The **`setValidity()`** method of the ElementInternals interface sets the validity of the element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ElementInternals/setValidity)
+         */
+        @compiler.intrinsic
+        pub set_validity(
+            flags: Option[std.js.Dom.ValidityStateFlags],
+            message: Option[JsString],
+            anchor: Option[std.js.Dom.HTMLElement],
+        ): Unit.
+    }
+}.

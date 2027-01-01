@@ -22,29 +22,31 @@ module std.js.Dom.MIDIOutput.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIOutput)
  */
-pub opaque type MIDIOutput.
+pub opaque type MIDIOutput {
+    impl {
+        /**
+         * The **`send()`** method of the MIDIOutput interface queues messages for the corresponding MIDI port.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIOutput/send)
+         */
+        @compiler.intrinsic
+        pub send(
+            data: std.js.Array[std.js.Number.JsNumber],
+            timestamp: Option[std.js.Dom.DOMHighResTimeStamp],
+        ): Unit.
 
-/**
- * The **`send()`** method of the MIDIOutput interface queues messages for the corresponding MIDI port.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MIDIOutput/send)
- */
-@compiler.intrinsic
-pub (receiver: MIDIOutput) send(
-    data: std.js.Array[std.js.Number.JsNumber],
-    timestamp: Option[std.js.Dom.DOMHighResTimeStamp],
-): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: MIDIOutput) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: MIDIOutput) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

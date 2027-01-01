@@ -89,42 +89,34 @@ pub(super) fn call(
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(super) fn io_arguments(
-    operation: crate::runtime::native_image::control::process::Operation,
+    operation: crate::runtime::native_image::control::tcp::Operation,
     owner: u64,
     request: &PureNativeCapabilityRequest,
 ) -> VmRuntimeResult<Vec<NativeBoundaryBridgeValue>> {
     // A package call with the same spelling cannot take the fixed I/O path.
-    if request.capability != operation.capability() || request.operation != operation.name() {
+    if request.capability != crate::runtime::native_image::control::tcp::Operation::CAPABILITY
+        || request.operation != operation.name()
+    {
         return Err("error[io.operation]: capability and transition disagree".into());
     }
     let args = bridge_arguments(owner, request)?;
-    if operation.capability() == "network" {
-        use crate::runtime::native_image::control::process::Argument;
-        use NativeBoundaryBridgeValue as Value;
-        let signature = operation.arguments();
-        if signature.len() != args.len()
-            || !signature.iter().zip(&args).all(|pair| {
-                matches!(
-                    pair,
-                    (Argument::Text, Value::Text(_))
-                        | (Argument::Int, Value::Int(_))
-                        | (Argument::Bytes, Value::Bytes(_))
-                        | (Argument::Managed(_), Value::Record { .. })
-                        | (Argument::Handle(_), Value::Handle(_))
-                )
-            })
-        {
-            return Err("error[tcp.arguments]: invalid TCP request shape".into());
-        }
-        return Ok(args);
+    use crate::runtime::native_image::control::tcp::Argument;
+    use NativeBoundaryBridgeValue as Value;
+    let signature = operation.arguments();
+    if signature.len() != args.len()
+        || !signature.iter().zip(&args).all(|pair| {
+            matches!(
+                pair,
+                (Argument::Text, Value::Text(_))
+                    | (Argument::Int, Value::Int(_))
+                    | (Argument::Bytes, Value::Bytes(_))
+                    | (Argument::Managed(_), Value::Record { .. })
+                    | (Argument::Handle(_), Value::Handle(_))
+            )
+        })
+    {
+        return Err("error[tcp.arguments]: invalid TCP request shape".into());
     }
-    crate::terlan_native_boundary::dispatch::validate_native_boundary_dispatch(
-        &request.operation,
-        &args,
-        Some(&["process"]),
-        Some(&[NativeBoundaryWorkerClass::LongRunningCancellable]),
-    )
-    .map_err(dispatch_error)?;
     Ok(args)
 }
 
@@ -274,7 +266,6 @@ fn supported_handle_type(type_name: &str) -> bool {
         "std.data.Json.Json"
             | "std.regex.Regex.Regex"
             | "std.io.Path.Path"
-            | "std.vm.Port.Port"
             | "std.vm.Tcp.TcpListener"
             | "std.vm.Tcp.TcpSocket"
             | "std.random.Random.Generator"
@@ -371,7 +362,6 @@ fn native_handle_from_store(
         ResourceKind::RandomGenerator => "std.random.Random.Generator",
         ResourceKind::Regex => "std.regex.Regex.Regex",
         ResourceKind::Path => "std.io.Path.Path",
-        ResourceKind::ProcessPort => "std.vm.Port.Port",
         ResourceKind::TcpListener => "std.vm.Tcp.TcpListener",
         ResourceKind::TcpSocket => "std.vm.Tcp.TcpSocket",
         ResourceKind::NativeVector => "std.native.collections.Vector.Vector",

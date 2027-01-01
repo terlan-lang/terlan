@@ -86,3 +86,48 @@ type Color: String = BLUE = "blue" | RED = "red".
 @test
 pub strings(): Bool ->
     kind(Color.BLUE) != String and kind(Color.RED) == kind(Color.BLUE).
+
+type Status = Mode | Signal.
+
+type Ratio: Float =
+    LOW = 1.5    // Lower bound.
+    | HIGH = 4.5. // Upper bound.
+
+type Answer: Bool =
+    YES = true    // Affirmative answer.
+    | NO = false. // Negative answer.
+
+struct Box[T] {
+    value: T,
+}.
+
+active(value: Status): Bool ->
+    value == Mode.ON.
+
+inactive(value: Status): Bool ->
+    value != Mode.ON.
+
+@test
+pub equal_payloads_from_different_owners_remain_distinct(): Bool ->
+    active(Mode.ON) and not active(Signal.GO) and not active(Mode.OFF)
+        and inactive(Signal.GO) and not inactive(Mode.ON).
+
+@test
+pub integer_field_comparisons(): Bool ->
+    let row = Box(Mode.ON);
+    row.value == Mode.ON and row.value != Mode.OFF.
+
+@test
+pub decimal_field_comparisons(): Bool ->
+    let row = Box(Ratio.HIGH);
+    row.value == Ratio.HIGH and row.value != Ratio.LOW.
+
+@test
+pub string_field_comparisons(): Bool ->
+    let row = Box(Color.BLUE);
+    row.value == Color.BLUE and row.value != Color.RED.
+
+@test
+pub boolean_field_comparisons(): Bool ->
+    let row = Box(Answer.YES);
+    row.value == Answer.YES and row.value != Answer.NO.

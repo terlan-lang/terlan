@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.VideoFrameCopyToOptions.
 
-pub opaque type VideoFrameCopyToOptions.
+pub opaque type VideoFrameCopyToOptions {
+    impl {
+        @compiler.intrinsic
+        pub layout(): Option[std.js.Array[std.js.Dom.PlaneLayout]].
 
-@compiler.intrinsic
-pub (receiver: VideoFrameCopyToOptions) layout(): Option[std.js.Array[std.js.Dom.PlaneLayout]].
-
-@compiler.intrinsic
-pub (receiver: VideoFrameCopyToOptions) rect(): Option[std.js.Dom.DOMRectInit].
+        @compiler.intrinsic
+        pub rect(): Option[std.js.Dom.DOMRectInit].
+    }
+}.

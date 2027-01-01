@@ -1,26 +1,30 @@
-import frontend.fixtures.Library.{yielding_json}.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.test.Fixture.{run as verify}.
-import vm.image.{ImageDecoder, ImageEncoder}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{Images, from_source, from_text}.
+import frontend.linking.Modules.{Failure}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
 import vm.runtime.Launch.
 import vm.runtime.RuntimeValue.{BoolValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.runtime.JsonParsingTest.
 
+snapshot(): Stage[Option[Images]] ->
+    let head = "import std.data.Json. import std.core.Result.{Ok}. import std.vm.Process. module app.Main. ";
+    let body = "pub main(): Bool -> when { Ok(v) <- Json.parse(\"{\\\"z\\\":1,\\\"a\\\":[\\\"\\\\uD83D\\\\uDC08\\\"],\\\"z\\\":2}\") } else { _ -> false }; ";
+    let projection = "_ <- Process.yield_now(); when { Ok(keys) <- v.keys(); Ok(row) <- v.required_fields([], [\"z\"], [\"a\"]) } else { _ -> false }; ";
+    let finish = "keys == [\"a\", \"z\"] and row.ints == [2] and row.array_lengths == [1] and v.to_string() == \"{\\\"a\\\":[\\\"🐈\\\"],\\\"z\\\":2}\".";
+    from_text("app/Main.terl", head + body + projection + finish, "yielding_json").
+
 @test
 pub parsed_snapshot_survives_image_and_yield_at_exact_budget(): Bool ->
-    verify(yielding_json(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.data.Json. import std.core.Result.{Ok}. import std.vm.Process. module app.Main. ";
-        let body = "pub main(): Bool -> when { Ok(v) <- Json.parse(\"{\\\"z\\\":1,\\\"a\\\":[\\\"\\\\uD83D\\\\uDC08\\\"],\\\"z\\\":2}\") } else { _ -> false }; ";
-        let projection = "_ <- Process.yield_now(); when { Ok(keys) <- v.keys(); Ok(row) <- v.required_fields([], [\"z\"], [\"a\"]) } else { _ -> false }; ";
-        let finish = "keys == [\"a\", \"z\"] and row.ints == [2] and row.array_lengths == [1] and v.to_string() == \"{\\\"a\\\":[\\\"🐈\\\"],\\\"z\\\":2}\".";
+    verify(snapshot(), (input) ->
         when {
-            Ok(program) <- library.program(head + body + projection + finish);
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(images) <- input;
+            program <- images.program;
+            copy <- images.copy;
             [entry] <- program.entries;
             Ok(done) <- program.execute(entry.address, 1000, 64, 1024);
             exact <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, 1, None);
@@ -30,24 +34,35 @@ pub parsed_snapshot_survives_image_and_yield_at_exact_budget(): Bool ->
         done.value == BoolValue(true) and exact.result == Ok(done)
             and short.issue.code == TrapCode.LIMIT and empty.issue.code == TrapCode.LIMIT).
 
+constructors(): String ->
+    "import std.data.Json. module app.Main. "
+        + "apply[T](encode: (T) -> Json, item: T): String -> encode(item).to_string(). "
+        + "empty(make: () -> Json): String -> make().to_string(). ".
+
+valid_constructors(): Stage[Option[Images]] ->
+    let text = constructors() + "pub main(): Bool -> apply(Json.string, \"mug\") == \"\\\"mug\\\"\" "
+        + "and apply(Json.int, 7) == \"7\" and apply(Json.bool, false) == \"false\" "
+        + "and empty(Json.null) == \"null\" and empty(Json.array) == \"[]\" and empty(Json.object) == \"{}\".";
+    from_text("app/Main.terl", text, "json_constructors").
+
 /** Scalar and empty JSON constructors must work as callbacks without a source body. */
 @test
 pub native_json_constructors_are_callable_after_image_replay(): Bool ->
-    verify(yielding_json(), (input) ->
-        when { Ok(library) <- input } else { _ -> false };
-        let head = "import std.data.Json. module app.Main. "
-            + "apply[T](encode: (T) -> Json, item: T): String -> encode(item).to_string(). "
-            + "empty(make: () -> Json): String -> make().to_string(). ";
-        let text = head + "pub main(): Bool -> apply(Json.string, \"mug\") == \"\\\"mug\\\"\" "
-            + "and apply(Json.int, 7) == \"7\" and apply(Json.bool, false) == \"false\" "
-            + "and empty(Json.null) == \"null\" and empty(Json.array) == \"[]\" and empty(Json.object) == \"{}\".";
+    verify(valid_constructors(), (input) ->
         when {
-            Ok(program) <- library.program(text);
-            [entry] <- program.entries;
-            Ok(done) <- program.execute(entry.address, 1000, 64, 4096);
-            Some(data) <- ImageEncoder.encode(program, false);
-            Some({copy, false}) <- ImageDecoder.decode(data);
-            Ok(saved) <- copy.execute(entry.address, 1000, 64, 4096);
-            Err(_) <- library.program(head + "pub main(): Bool -> apply(Json.bool, 7) == \"true\".")
+            Some(images) <- input;
+            [entry] <- images.program.entries;
+            Ok(done) <- images.program.execute(entry.address, 1000, 64, 4096);
+            Ok(saved) <- images.copy.execute(entry.address, 1000, 64, 4096)
         } else { _ -> false };
         done.value == BoolValue(true) and saved == done).
+
+invalid_constructor(): Stage[Result[Program, Failure]] ->
+    let text = constructors() + "pub main(): Bool -> apply(Json.bool, 7) == \"true\".";
+    from_source("app/Main.terl", text, "invalid_json_constructor").
+
+@test
+pub json_constructor_callbacks_require_the_correct_argument_type(): Bool ->
+    verify(invalid_constructor(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).

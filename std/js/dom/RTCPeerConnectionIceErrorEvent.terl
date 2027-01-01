@@ -21,24 +21,26 @@ module std.js.Dom.RTCPeerConnectionIceErrorEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCPeerConnectionIceErrorEvent)
  */
-pub opaque type RTCPeerConnectionIceErrorEvent.
+pub opaque type RTCPeerConnectionIceErrorEvent {
+    impl {
+        /**
+         * The RTCPeerConnectionIceErrorEvent property **`address`** is a string which indicates the local IP address being used to communicate with the STUN or TURN server during negotiations.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCPeerConnectionIceErrorEvent/address)
+         */
+        @compiler.intrinsic
+        pub address(): Option[JsString].
 
-/**
- * The RTCPeerConnectionIceErrorEvent property **`address`** is a string which indicates the local IP address being used to communicate with the STUN or TURN server during negotiations.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCPeerConnectionIceErrorEvent/address)
- */
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEvent) address(): Option[JsString].
+        @compiler.intrinsic
+        pub error_code(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEvent) error_code(): JsNumber.
+        @compiler.intrinsic
+        pub error_text(): JsString.
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEvent) error_text(): JsString.
+        @compiler.intrinsic
+        pub port(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEvent) port(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCPeerConnectionIceErrorEvent) url(): JsString.
+        @compiler.intrinsic
+        pub url(): JsString.
+    }
+}.

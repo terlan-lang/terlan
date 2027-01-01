@@ -14,25 +14,27 @@ import std.js.String.{JsString}.
  */
 module std.js.Intl.ResolvedCollatorOptions.
 
-pub opaque type ResolvedCollatorOptions.
+pub opaque type ResolvedCollatorOptions {
+    impl {
+        @compiler.intrinsic
+        pub locale(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) locale(): JsString.
+        @compiler.intrinsic
+        pub usage(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) usage(): JsString.
+        @compiler.intrinsic
+        pub sensitivity(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) sensitivity(): JsString.
+        @compiler.intrinsic
+        pub ignore_punctuation(): Bool.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) ignore_punctuation(): Bool.
+        @compiler.intrinsic
+        pub collation(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) collation(): JsString.
+        @compiler.intrinsic
+        pub case_first(): JsString.
 
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) case_first(): JsString.
-
-@compiler.intrinsic
-pub (receiver: ResolvedCollatorOptions) numeric(): Bool.
+        @compiler.intrinsic
+        pub numeric(): Bool.
+    }
+}.

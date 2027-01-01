@@ -1,0 +1,24 @@
+import std.core.Option.{None, Some}.
+import std.system.Arguments.
+
+module system.EntryFuelTest.
+
+steps(n: Int): Bool ->
+    if {
+        n == 0 -> true;
+        _ -> steps(n - 1)
+    }.
+
+/** The launcher must leave everything after the separator untouched. */
+pub main(): Bool ->
+    Arguments.get(0) == Some("--entry-fuel") and Arguments.get(1) == Some("0")
+        and Arguments.get(2) == None and steps(10).
+
+/** Takes more than the default entry allowance. */
+@test
+pub bounded_work(): Bool ->
+    steps(260_000).
+
+@test
+pub next_entry(): Bool ->
+    true.

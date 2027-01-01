@@ -1,16 +1,17 @@
-import frontend.linking.Declarations.{Signature, parameter_key}.
-import frontend.lowering.RuntimeTypes.{Shape, common, complete, payload, product, scalar, shape, tuple_positions}.
+import frontend.linking.Declarations.{Constraint, Signature, parameter_key}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, common, complete, payload, product, representation, scalar, shape, tuple_positions}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Call.
-import frontend.typing.CallTargets.{Target, function_target}.
-import frontend.typing.Calls.{Table, bind_callback}.
+import frontend.syntax.Tag.
+import frontend.typing.CallTargets.{Target, callback_target}.
+import frontend.typing.Calls.{Table, bind_callback, bind_layout_callback, expecting}.
+import frontend.typing.Flow.{contextual_join}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
-import frontend.typing.Substitutions.{abstract_collection, align_receiver}.
+import frontend.typing.Substitutions.{abstract_collection, align_receiver, infer_field}.
 import frontend.typing.Unification.{list_branch, record_branch, variant}.
-import frontend.typing.ValueTypes.{Context, FixedArray, KnownWidth, ValueType, element, field_projection, substitute, type_at}.
+import frontend.typing.ValueTypes.{Callable, Context, FixedArray, KnownWidth, Product, ValueType, collection, element, field_projection, list_owner, projected_type, substitute, type_at}.
+import frontend.typing.{Call, Comparison, FieldOrder, JsonCalls}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -31,42 +32,122 @@ pub struct Construction {
 }.
 
 pub struct Plan {
+    conflict: Option[Int] = None,
     constructors: Map[Int, Construction] = Map[Int, Construction](),
     named: Map[Int, Target],
     table: Table,
-    types: Map[Int, Shape],
-    slots: Map[Int, Int],
-    observed: Set[Int],
+    types: Map[Int, Shape] = Map[Int, Shape](),
+    slots: Map[Int, Int] = Map[Int, Int](),
+    observed: Set[Int] = Set[Int](),
+    #targets: Map[Int, Target] = Map[Int, Target](),
+    #sites: Map[Int, Call] = Map[Int, Call](),
+
+    impl {
+        update_site(id: Int, checked: Table): Plan ->
+            when { Some(call) <- checked.sites.get(id) } else { None -> Plan {
+                conflict, constructors, named, table, types, slots, observed, #targets, #sites,
+            } };
+            let sites = #sites;
+            let _save = sites.put(id, call);
+            Plan {
+                conflict, constructors, named, types, slots, observed, #targets,
+                table: checked, #sites: sites}.
+
+        pub save(): SavedPlan ->
+            SavedPlan {#conflict: conflict, #constructors: constructors, #targets: #targets, #sites: #sites,
+                #types: types, #slots: slots, #observed: observed}.
+
+        pub required(id: Int): Shape ->
+            case types.get(id) {
+                Some(kind) -> kind;
+                None -> scalar(Provider.ORDINARY)
+            }.
+
+        /**
+         * Resolve the same list and element types during checking and emission.
+         * Only an untyped, read-only empty list may use the observation layout.
+         */
+        pub list_element(context: Context, id: Int, empty: Bool, explicit: Option[ValueType]): Option[{ValueType, Shape}] ->
+            let inferred = case explicit {
+                Some(_) -> explicit;
+                None -> list_type(context, table, id, required(id))
+            };
+            when {
+                Some(candidate) <- inferred;
+                Some(item) <- if {
+                    explicit == None and empty and observed.contains(id) -> empty_type(context, id, candidate);
+                    _ -> inferred
+                };
+                Some(part) <- element(context, item)
+            } else { _ -> None };
+            Some({item, shape(context, part)}).
+
+        /**
+         * A complete inferred binding takes precedence over any contextual use.
+         * Both the pattern check and subsequent reads must agree on this type.
+         */
+        pub binding(context: Context, id: Int): Shape ->
+            case table.values.get(id) {
+                Some(item) ->
+                    let actual = shape(context, item);
+                    if {
+                        not types.contains_key(id) or (complete(context, actual, 0)
+                            and not open_read(context.sources[context.current].doc, table, id)) -> actual;
+                        _ -> required(id)
+                    };
+                None -> required(id)
+            }.
+
+        /**
+         * Use the same array type for projecting expectations into literals and
+         * validating the finished aggregate. Empty arrays require a declared type.
+         */
+        pub fixed_array(id: Int): Option[ValueType] ->
+            case required(id).applied {
+                Some(expected) where expected.fixed() != None -> Some(expected);
+                _ -> table.values.get(id)
+            }.
+
+        pub empty_type(context: Context, id: Int, item: ValueType): Option[ValueType] ->
+            let required = required(id);
+            let known = complete(context, required, 0);
+            case required.applied {
+                Some(expected) where expected.owner == item.owner and known -> Some(expected);
+                _ -> if { observed.contains(id) -> Some(abstract_collection(context, item)); _ -> None }
+            }.
+    }
 }.
 
 /**
- * Keep module-wide resolution in Package.calls. Most bodies add only
- * local shapes. Retain the refined tables when a generic call or a
- * named callback gained information from its expected type.
+ * A body can refine call sites and introduce named callbacks. Save
+ * only those edits, in insertion order, alongside the local shapes.
+ * The package already owns every unchanged entry of the source table.
  */
 pub struct SavedPlan {
+    #conflict: Option[Int],
     #constructors: Map[Int, Construction],
-    #named: Option[Map[Int, Target]],
-    #table: Option[Table],
+    #targets: Map[Int, Target],
+    #sites: Map[Int, Call],
     #types: Map[Int, Shape],
     #slots: Map[Int, Int],
     #observed: Set[Int],
+
+    impl {
+        pub restore(base: Table): Plan ->
+            let named = apply_edits(#targets.entries(), base.named);
+            let sites = apply_edits(#sites.entries(), base.sites);
+            Plan {conflict: #conflict, constructors: #constructors, named, table: base {sites},
+                types: #types, slots: #slots, observed: #observed,
+                #targets: #targets, #sites: #sites}.
+    }
 }.
 
-pub (plan: Plan) save(base: Table): SavedPlan ->
-    let named = if { plan.named == base.named -> None; _ -> Some(plan.named) };
-    let table = if { plan.table == base -> None; _ -> Some(plan.table) };
-    SavedPlan {#constructors: plan.constructors, #named: named, #table: table, #types: plan.types, #slots: plan.slots, #observed: plan.observed}.
-
-pub (saved: SavedPlan) restore(base: Table): Plan ->
-    let named = case saved.#named { Some(values) -> values; None -> base.named };
-    let table = case saved.#table { Some(values) -> values; None -> base };
-    Plan {constructors: saved.#constructors, named, table, types: saved.#types, slots: saved.#slots, observed: saved.#observed}.
-
-pub (plan: Plan) required(id: Int): Shape ->
-    case plan.types.get(id) {
-        Some(kind) -> kind;
-        None -> scalar(Provider.ORDINARY)
+apply_edits[T](items: List[{Int, T}], values: Map[Int, T]): Map[Int, T] ->
+    case items {
+        [] -> values;
+        [{key, value} | more] ->
+            let _store = values.put(key, value);
+            apply_edits(more, values)
     }.
 
 pub parameter(context: Context, index: Int, id: Int, bindings: Map[Int, ValueType]): Shape ->
@@ -90,6 +171,15 @@ pub parameter(context: Context, index: Int, id: Int, bindings: Map[Int, ValueTyp
             if { complete(context, result, 0) -> result; _ -> scalar(Provider.ORDINARY) };
         None -> shape(context, substitute(context, index, typed, bindings))
     }.
+
+/**
+ * A callback receives the caller's input. An explicit annotation must
+ * accept it, including when the parameter is never read in the body.
+ */
+pub lambda_parameter(context: Context, slot: Int, input: Shape): Bool ->
+    let node = context.sources[context.current].doc.tree.nodes[slot];
+    node.kind != Kind.PARAM or node.first == slot
+        or accepts(context, parameter(context, context.current, slot, context.variables), input).
 
 assign(types: Map[Int, Shape], ids: List[Int], kinds: List[Shape]): Map[Int, Shape] ->
     case {ids, kinds} {
@@ -129,40 +219,91 @@ construction(context: Context, id: Int, call: Call, plan: Plan): Plan ->
     when {
         Some(inferred) <- plan.table.values.get(id);
         Some(owner) <- inferred.owner
-    } else { _ -> plan };
+    } else { plan };
     let member = case plan.required(id).applied {
-        Some(outer) where call.explicit == None -> case variant(context, outer, owner) {
+        Some(outer) where call.explicit() == None -> case variant(context, outer, owner) {
             Some(item) -> item;
             None -> inferred
         };
         _ -> inferred
     };
     let result = shape(context, member);
-    when { Some(parts) <- payload(context, result, owner) } else { _ -> plan };
+    when { Some(parts) <- payload(context, result, owner) } else { plan };
     let constructors = plan.constructors;
     let _saved = constructors.put(id, Construction(result, parts));
     plan {constructors, types: assign(plan.types, call.arguments, parts)}.
 
-call_inputs(context: Context, id: Int, plan: Plan): Plan ->
-    when { Some(call) <- plan.table.sites.get(id) } else { _ -> plan };
-    let types = plan.types;
+snapshot_inputs(context: Context, origin: Int, bounds: List[Constraint], args: List[Int], plan: Plan): Plan ->
+    case bounds {
+        [] -> plan;
+        [bound | more] ->
+            when {
+                Some(index) <- bound.argument;
+                true <- index < args.length();
+                Some(contract) <- type_at(context, origin, bound.annotation).owner;
+                true <- JsonCalls.encoder(context, contract);
+                id <- args[index];
+                Some(item) <- plan.table.values.get(id);
+                false <- complete(context, shape(context, item), 0)
+            } else { _ -> snapshot_inputs(context, origin, more, args, plan) };
+            let types = plan.types;
+            let _slot = types.put(id, shape(context, JsonCalls.snapshot(context, contract.module_id, item)));
+            snapshot_inputs(context, origin, more, args, plan {types})
+    }.
+
+/**
+ * An indirect call can supply a missing result type to a local callback.
+ * Preserve its parameter types and effects, including through aliases.
+ */
+indirect_inputs(context: Context, id: Int, call: Call, plan: Plan): Plan ->
     when {
-        Some(target) <- call.decision.target
-    } else {
-        _ -> case plan.table.values.get(call.callee) {
-            Some(item) -> case shape(context, item).callback {
-                [_ | params] -> plan {types: assign(types, call.arguments, params)};
-                _ -> plan
-            };
-            None -> plan
-        }
-    };
+        Some(item) <- plan.table.values.get(call.callee);
+        actual <- shape(context, item);
+        [result | params] <- actual.callback
+    } else { _ -> plan };
+    let types = assign(plan.types, call.arguments, params);
+    when {
+        Some(required) <- types.get(id);
+        Some(expected) <- required.applied;
+        Some(output) <- result.applied;
+        true <- output.owner == expected.owner and not complete(context, result, 0);
+        true <- complete(context, required, 0);
+        [_ | inputs] <- actual.signature
+    } else { _ -> plan {types} };
+    let revised = actual {signature: [expected | inputs], callback: [required | params]};
+    let _save = types.put(call.callee, revised);
+    plan {types}.
+
+call_inputs(context: Context, id: Int, plan: Plan): Plan ->
+    when { Some(call) <- plan.table.sites.get(id) } else { plan };
+    when { Some(target) <- call.decision.target } else { _ -> indirect_inputs(context, id, call, plan) };
+    let types = plan.types;
     let origin = target.module_id;
-    when { Some(instance) <- call.instance } else { _ -> plan };
+    when { Some(instance) <- call.instance } else { plan };
     when { false <- context.sources[origin].doc.tree.nodes[target.function].kind == Kind.ALIAS }
     else { _ -> construction(context, id, call, plan) };
     let _receiver = if {
-        call.open_receiver and call.arguments.is_empty() -> when {
+        // The first positional argument of an explicitly imported method
+        // can be an unowned record. Use the same alias layout as an
+        // ordinary parameter, including its declared field order.
+        not call.open_receiver() -> when {
+            Some(site) <- call.receiver;
+            Some(actual) <- plan.table.values.get(site);
+            Some(param) <- target.signature.receiver
+        } else { _ -> Unit };
+        if {
+            site > call.callee and actual.owner == None and not actual.labels().is_empty() ->
+                types.put(site, parameter(context, origin, param, instance.bindings));
+            // An owner can select an inherent method on the representation.
+            // Request a projection at this use only, leaving the binding opaque.
+            _ -> when {
+                Some(storage) <- representation(context, actual);
+                required <- parameter(context, origin, param, instance.bindings);
+                true <- accepts(context, required, storage)
+            } else { _ -> Unit };
+            types.put(site, required)
+        };
+        call.arguments.is_empty() -> when {
             Some(site) <- call.receiver;
             Some(param) <- target.signature.receiver;
             Some(result) <- target.signature.result;
@@ -177,7 +318,7 @@ call_inputs(context: Context, id: Int, plan: Plan): Plan ->
             true <- complete(context, required, 0)
         } else { _ -> Unit };
         types.put(site, required);
-        call.open_receiver -> case {call.receiver, target.signature.receiver} {
+        call.open_receiver() -> case {call.receiver, target.signature.receiver} {
             {Some(site), Some(param)} ->
                 let kind = parameter(context, origin, param, instance.bindings);
                 if { complete(context, kind, 0) -> types.put(site, kind); _ -> Unit };
@@ -185,7 +326,23 @@ call_inputs(context: Context, id: Int, plan: Plan): Plan ->
         };
         _ -> Unit
     };
-    plan {types: arguments(context, origin, instance.bindings, target.signature.parameters, call.arguments, types)}.
+    let direct = arguments(context, origin, instance.bindings, target.signature.parameters, call.arguments, types);
+    let next = plan {types: case call.groups() {
+        [] -> direct;
+        groups -> grouped_inputs(context, groups.reverse(), direct)
+    }};
+    case context.scopes[origin].bounds.get(target.function) {
+        Some(bounds) -> snapshot_inputs(context, origin, bounds, call.arguments, next);
+        None -> next
+    }.
+
+grouped_inputs(context: Context, steps: List[Call], types: Map[Int, Shape]): Map[Int, Shape] ->
+    when {
+        [step | more] <- steps;
+        Some(target) <- step.decision.target;
+        Some(instance) <- step.instance
+    } else { types };
+    grouped_inputs(context, more, arguments(context, target.module_id, instance.bindings, target.signature.parameters, step.arguments, types)).
 
 fields(context: Context, item: ValueType, ids: List[Int], position: Int, plan: Plan): Plan ->
     let types = plan.types;
@@ -194,11 +351,10 @@ fields(context: Context, item: ValueType, ids: List[Int], position: Int, plan: P
         [] -> plan;
         [pair | more] -> when {
             Some({slot, required}) <- field_projection(context, item, pair, position)
-        } else {
-            _ -> plan
-        };
+        } else { plan };
+        let value = context.sources[context.current].doc.field_value(pair);
         (slots.put(pair, slot);
-        types.put(context.sources[context.current].doc.field_value(pair), shape(context, required));
+        types.put(value, shape(context, required));
         fields(context, item, more, position + 1, plan {types, slots}))
     }.
 
@@ -230,13 +386,14 @@ pub list_type(context: Context, table: Table, id: Int, expected: Shape): Option[
  * types inferred by the linker. The first expectation must never become
  * evidence for the other side of the same comparison.
  */
-comparison_input(context: Context, table: Table, target: Int, other: Int, types: Map[Int, Shape]): Map[Int, Shape] ->
+comparison_input(context: Context, table: Table, target: Int, other: Int, deferred: Bool, types: Map[Int, Shape]): Map[Int, Shape] ->
     case table.values.get(other) {
         None -> types;
         Some(item) ->
             let result = shape(context, item);
             if {
-                complete(context, result, 0) -> (types.put(target, result); types);
+                not deferred or (complete(context, result, 0) and unresolved(context, table, target)) ->
+                    (types.put(target, result); types);
                 _ -> types
             }
     }.
@@ -256,7 +413,7 @@ open_read(doc: Document, table: Table, id: Int): Bool ->
             _ -> false
         };
         Kind.APPLY -> case table.sites.get(id) {
-            Some(call) -> call.open_receiver and call.arguments.is_empty();
+            Some(call) -> call.open_receiver() and call.arguments.is_empty();
             None -> false
         };
         _ -> false
@@ -266,22 +423,6 @@ unresolved(context: Context, table: Table, id: Int): Bool ->
     case table.values.get(id) {
         Some(item) -> not complete(context, shape(context, item), 0) or open_read(context.sources[context.current].doc, table, id);
         None -> true
-    }.
-
-/**
- * A complete inferred binding takes precedence over any contextual use.
- * Both the pattern check and subsequent reads must agree on this type.
- */
-pub (plan: Plan) binding(context: Context, id: Int): Shape ->
-    case plan.table.values.get(id) {
-        Some(item) ->
-            let actual = shape(context, item);
-            if {
-                not plan.types.contains_key(id) or (complete(context, actual, 0)
-                    and not open_read(context.sources[context.current].doc, plan.table, id)) -> actual;
-                _ -> plan.required(id)
-            };
-        None -> plan.required(id)
     }.
 
 pattern_parts(context: Context, plan: Plan, ids: List[Int], parts: List[Option[ValueType]], result: List[Shape]): Shape ->
@@ -294,7 +435,7 @@ pattern_parts(context: Context, plan: Plan, ids: List[Int], parts: List[Option[V
             let kind = if {
                 node.kind == Kind.BINDING -> plan.binding(context, id);
                 node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC ->
-                    let nested = case part { Some(value) -> value.components; None -> [] };
+                    let nested = case part { Some(value) -> value.components(); None -> [] };
                     pattern_parts(context, plan, context.sources[context.current].doc.children(id), nested, []);
                 _ -> case part { Some(value) -> shape(context, value); None -> scalar(Provider.ORDINARY) }
             };
@@ -315,28 +456,57 @@ initializer(context: Context, plan: Plan, id: Int): Map[Int, Shape] ->
             _ -> types
         };
         node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC and unresolved(context, plan.table, id) ->
-            let parts = case plan.table.values.get(id) { Some(value) -> value.components; None -> [] };
+            let parts = case plan.table.values.get(id) { Some(value) -> value.components(); None -> [] };
             let expected = pattern_parts(context, plan, doc.children(pattern), parts, []);
             let _fit = if { complete(context, expected, 0) -> types.put(id - 1, expected); _ -> Unit };
             types;
         _ -> types
     }.
 
+/**
+ * A simple when clause or <- statement binds the pattern leaf itself.
+ * Transfer demand from that binding to its initializer. A destructuring
+ * pattern names only parts of the subject, so its captures cannot supply
+ * the type of the whole subject.
+ */
+binding_input(context: Context, doc: Document, id: Int, plan: Plan): Plan ->
+    let rhs = id - 1;
+    let slot = doc.tree.nodes[rhs].first - 1;
+    when { Kind.BINDING <- doc.tree.nodes[slot].kind } else { plan };
+    let observed = plan.observed;
+    let _mark = if { observed.contains(slot) -> observed.add(rhs); _ -> Unit };
+    let types = plan.types;
+    let _bind = if {
+        types.contains_key(slot) -> types.put(rhs, plan.binding(context, slot));
+        observed.contains(slot) -> case plan.table.values.get(slot) {
+            Some(item) where item.open_collection(context) -> types.put(slot, shape(context, abstract_collection(context, item)));
+            _ -> Unit
+        };
+        _ -> Unit
+    };
+    plan {types, observed}.
+
 binary_inputs(context: Context, id: Int, doc: Document, plan: Plan): Plan ->
     let tag = doc.tree.nodes[id].anchor.tag;
     let types = plan.types;
     if {
-        tag.equality() -> case doc.children(id) {
-            [left, right] ->
-                let next = comparison_input(context, plan.table, left, right, types);
-                plan {types: comparison_input(context, plan.table, right, left, next)};
-            _ -> plan
+        Tag.equality(tag) -> when {
+            Some(direction) <- plan.table.comparisons.get(id);
+            [left, right] <- doc.children(id)
+        } else { _ -> plan };
+        case direction {
+            Comparison.LEFT -> plan {types: comparison_input(context, plan.table, left, right, false, types)};
+            Comparison.RIGHT -> plan {types: comparison_input(context, plan.table, right, left, false, types)};
+            Comparison.DEFERRED ->
+                let next = comparison_input(context, plan.table, left, right, true, types);
+                plan {types: comparison_input(context, plan.table, right, left, true, next)};
+            Comparison.DIRECT -> plan
         };
         tag == Tag.ASSIGN and plan.table.sites.contains_key(id) -> call_inputs(context, id, plan);
         tag == Tag.ASSIGN -> when {
             [field, rhs] <- doc.children(id);
             Some(item) <- plan.table.values.get(field)
-        } else { _ -> plan };
+        } else { plan };
         (types.put(rhs, shape(context, item)); plan {types});
         _ -> call_inputs(context, id, plan)
     }.
@@ -356,13 +526,28 @@ reference(context: Context, doc: Document, id: Int, plan: Plan): Plan ->
         Some(demand) <- types.get(id);
         kind <- doc.tree.nodes[binding].kind;
         true <- kind == Kind.LET_BINDING or kind == Kind.BINDING;
-        true <- unresolved(context, table, binding) and complete(context, demand, 0)
+        Some(target) <- if {
+            unresolved(context, table, binding) -> Some(binding);
+            _ -> case demand.applied {
+                Some(expected) -> contextual_join(context, expected, id, table);
+                None -> None
+            }
+        };
+        true <- complete(context, demand, 0)
     } else { _ -> plan {observed} };
-    let shared = case types.get(binding) {
+    let shared = case types.get(target) {
         Some(previous) -> common(context, previous, demand);
         None -> demand
     };
-    let _keep = if { shared.known() -> types.put(binding, shared); _ -> Unit };
+    // A later reference may already have fixed this binding's type.
+    // Keep the first incompatible use in source order for the checker.
+    when { true <- shared.known() } else {
+        _ -> case types.get(target) {
+            Some(prior) where complete(context, prior, 0) -> plan {conflict: Some(id), observed};
+            _ -> plan {observed}
+        }
+    };
+    let _keep = types.put(target, shared);
     plan {types, observed}.
 
 required_inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan): Map[Int, Shape] ->
@@ -377,18 +562,16 @@ required_inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan
         };
         kind == Kind.ARRAY -> when {
             Some(item) <- plan.fixed_array(id);
-            Some(FixedArray(KnownWidth(width), part)) <- item.fixed;
+            Some(FixedArray(KnownWidth(width), part)) <- item.fixed();
             ids <- doc.children(id);
             true <- width == ids.length()
-        } else {
-            _ -> types
-        };
+        } else { types };
         repeat(types, ids, shape(context, part));
         kind == Kind.LIST and doc.tree.nodes[id].first != id and doc.tree.nodes[id - 1].kind == Kind.COMPREHENSION ->
-            case doc.children(id - 1) {
-                [projection | _] where types.contains_key(id) -> (types.put(projection, plan.required(id)); types);
-                _ -> types
-            };
+            // Every implicit flat_map returns the projected list. Keep
+            // each callback's result in the same declared field order.
+            when { Some(required) <- types.get(id) } else { types };
+            repeat(types, [part | part <- doc.children(id - 1), doc.tree.nodes[part].kind != Kind.FILTER], required);
         (kind == Kind.LIST or kind == Kind.PROJECTION) and doc.tree.nodes[id].first != id ->
             case list_type(context, table, id, plan.required(id)) {
                 Some(list) -> case element(context, list) {
@@ -460,7 +643,7 @@ observations(context: Context, id: Int, kind: Kind, plan: Plan): Set[Int] ->
         };
         kind == Kind.APPLY -> when {
             Some(call) <- plan.table.sites.get(id);
-            true <- (call.open_receiver or observed.contains(id)) and call.arguments.is_empty();
+            true <- (call.open_receiver() or observed.contains(id)) and call.arguments.is_empty();
             Some(site) <- call.receiver;
             Some(target) <- call.decision.target;
             Some(param) <- target.signature.receiver;
@@ -468,31 +651,11 @@ observations(context: Context, id: Int, kind: Kind, plan: Plan): Set[Int] ->
             true <- node.start == node.anchor.start;
             Some(result) <- target.signature.result;
             true <- observed.contains(id) or complete(context, shape(context, type_at(context, target.module_id, result)), 0)
-        } else {
-            _ -> observed
-        };
+        } else { observed };
         (observed.add(site); observed);
         not observed.contains(id) -> observed;
         kind == Kind.LET_BINDING or kind == Kind.GROUP -> (observed.add(id - 1); observed);
         _ -> observed
-    }.
-
-/**
- * Use the same array type for projecting expectations into literals and
- * validating the finished aggregate. Empty arrays require a declared type.
- */
-pub (plan: Plan) fixed_array(id: Int): Option[ValueType] ->
-    case plan.required(id).applied {
-        Some(expected) where expected.fixed != None -> Some(expected);
-        _ -> plan.table.values.get(id)
-    }.
-
-pub (plan: Plan) empty_type(context: Context, id: Int, item: ValueType): Option[ValueType] ->
-    let required = plan.required(id);
-    let known = complete(context, required, 0);
-    case required.applied {
-        Some(expected) where expected.owner == item.owner and known -> Some(expected);
-        _ -> if { plan.observed.contains(id) -> Some(abstract_collection(context, item)); _ -> None }
     }.
 
 /**
@@ -504,17 +667,25 @@ function_value(context: Context, id: Int, plan: Plan): Plan ->
     when {
         false <- plan.named.contains_key(id);
         Some(required) <- plan.types.get(id);
-        [_ | params] <- required.callback;
-        Some(target) <- function_target(context, id, params.length(), plan.table.values, plan.table.references)
+        [_ | params] <- required.callback
+    } else { plan };
+    when {
+        Some({target, signature}) <- callback_target(context, id, params.length(), required.signature, plan.table.values, plan.table.references)
     } else {
-        _ -> plan
+        _ -> case bind_layout_callback(context, plan.table, id, required.signature) {
+            Some(bound) -> plan.update_site(id, bound);
+            None -> plan
+        }
     };
     let named = plan.named;
     let _saved = named.put(id, target);
-    let checked = bind_callback(context, plan.table, id, target, required.signature);
-    plan {named, table: checked}.
+    let checked = bind_callback(context, plan.table, id, target, signature);
+    let targets = plan.#targets;
+    let _change = targets.put(id, target);
+    let revised = plan {named, #targets: targets};
+    revised.update_site(id, checked).
 
-layout_call(table: Table, id: Int): Bool ->
+pub layout_call(table: Table, id: Int): Bool ->
     case table.sites.get(id) {
         Some(call) -> call.decision.kind == Resolution.RECORD;
         None -> false
@@ -547,8 +718,8 @@ inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan): Plan -
                 };
                 kind == Kind.APPLY and plan.types.contains_key(id) -> case plan.required(id).applied {
                     Some(expected) ->
-                        let solved = table.expecting(context, id, expected);
-                        plan {table: solved};
+                        let solved = expecting(table, context, id, expected);
+                        plan.update_site(id, solved);
                     None -> plan
                 };
                 _ -> plan
@@ -560,6 +731,94 @@ inputs(context: Context, doc: Document, id: Int, kind: Kind, plan: Plan): Plan -
                 _ -> checked {types: required_inputs(context, doc, id, kind, checked), observed}
             }
     }.
+
+replace_part[T](parts: List[T], index: Int, expected: T): List[T] ->
+    case parts {
+        [] -> [];
+        [_ | more] where index == 0 -> [expected | more];
+        [part | more] -> [part | replace_part(more, index - 1, expected)]
+    }.
+
+/** Follow only simple aliases. A destructure or a refinement starts a new value. */
+projection_origin(doc: Document, table: Table, receiver: Int): Int ->
+    when {
+        Some(binding) <- table.references.get(receiver);
+        true <- binding < receiver and doc.tree.nodes[binding].kind == Kind.LET_BINDING;
+        None <- table.refinement(binding, receiver)
+    } else { _ -> receiver };
+    let value = binding - 1;
+    when {
+        true <- doc.tree.nodes[value].kind == Kind.REF and doc.tree.nodes[value].first == doc.tree.nodes[binding].first + 1
+    } else { _ -> binding };
+    let original = projection_origin(doc, table, value);
+    if { original == value -> binding; _ -> original }.
+
+/** Refine only the selected component. Independent reads share the original binding. */
+projection_input(context: Context, id: Int, receiver: Int, plan: Plan): Plan ->
+    when {
+        Some(required) <- plan.types.get(id);
+        Some(row) <- plan.table.values.get(receiver);
+        Some(position) <- plan.table.projections.get(id);
+        true <- position >= 0;
+        Some(actual) <- plan.table.values.get(id);
+        Some(expected) <- case actual.representation() {
+            Callable(_, effects) where not required.signature.is_empty() ->
+                Some(actual.with_form(Callable(required.signature, effects)));
+            _ -> required.applied
+        };
+        false <- complete(context, shape(context, actual), 0);
+        true <- complete(context, required, 0)
+    } else { _ -> plan };
+    let types = plan.types;
+    let target = projection_origin(context.sources[context.current].doc, plan.table, receiver);
+    let prior = case types.get(target) {
+        Some(previous) -> previous;
+        None -> shape(context, row)
+    };
+    let parts = row.components();
+    when { Some({prior_field, refined}) <- case prior.applied {
+        Some(item) where row.owner != None and item.owner == row.owner -> when {
+            Some(part) <- projected_type(item, context, position)
+        } else { _ -> None };
+        let field = shape(context, part);
+        case infer_field(context, item, position, part, expected) {
+            Some(resolved) -> Some({field, shape(context, resolved)});
+            None -> Some({field, prior})
+        };
+        _ where position >= parts.length() -> None;
+        Some(item) where item.components().length() == parts.length()
+            and FieldOrder.same(context.sources[item.module_id].doc, item.labels(), context.sources[row.module_id].doc, row.labels()) ->
+            let component = case item.components()[position] { Some(value) -> shape(context, value); None -> scalar(Provider.ORDINARY) };
+            let revised = item.with_form(Product(item.labels(), replace_part(item.components(), position, Some(expected))));
+            Some({component, shape(context, revised)});
+        None where prior.parts.length() == parts.length() ->
+            Some({prior.parts[position], product(replace_part(prior.parts, position, required))});
+        _ -> None
+    } } else { _ -> plan };
+    when { false <- complete(context, prior_field, 0) } else {
+        _ where not accepts(context, required, prior_field) -> plan {conflict: Some(id)};
+        _ -> plan
+    };
+    let _record = types.put(target, refined);
+    plan {types}.
+
+/** Carry the element demand of a built-in list read back to its source. */
+index_input(context: Context, doc: Document, id: Int, plan: Plan): Plan ->
+    when { false <- plan.table.sites.contains_key(id) } else { _ -> call_inputs(context, id, plan) };
+    when {
+        Some(required) <- plan.types.get(id);
+        Some(expected) <- required.applied;
+        [receiver, _] <- doc.children(id);
+        Some(item) <- plan.table.values.get(receiver);
+        Some(owner) <- item.owner;
+        true <- Some(owner) == list_owner(context);
+        false <- complete(context, shape(context, item), 0);
+        true <- complete(context, required, 0);
+        Some(list) <- collection(context, receiver, Some(expected))
+    } else { _ -> plan };
+    let types = plan.types;
+    let _record = types.put(receiver, shape(context, list));
+    plan {types}.
 
 /**
  * Propagate demand only from nodes with contextual inputs. A lexical
@@ -573,14 +832,25 @@ walk(context: Context, doc: Document, start: Int, id: Int, plan: Plan): Plan ->
             let next = case kind {
                 Kind.REF -> reference(context, doc, id, plan);
                 Kind.LITERAL -> plan;
+                Kind.PRIVATE_SELECT -> projection_input(context, id, id - 1, plan);
                 Kind.SELECT -> if {
+                    plan.types.contains_key(id) and plan.table.projections.contains_key(id) -> projection_input(context, id, id - 1, plan);
                     plan.table.references.contains_key(id) or plan.table.values.contains_key(id) -> plan;
                     _ -> function_value(context, id, plan)
                 };
                 Kind.BINARY -> binary_inputs(context, id, doc, plan);
-                Kind.GENERATOR -> call_inputs(context, id, plan);
-                Kind.INDEX -> call_inputs(context, id, plan);
+                Kind.GENERATOR -> case plan.required(id).applied {
+                    Some(expected) -> call_inputs(context, id, plan.update_site(id, expecting(plan.table, context, id, expected)));
+                    None -> call_inputs(context, id, plan)
+                };
+                Kind.INDEX -> if {
+                    plan.table.projections.contains_key(id) -> projection_input(context, id, doc.tree.nodes[id - 1].first - 1, plan);
+                    _ -> index_input(context, doc, id, plan)
+                };
                 Kind.INTERPOLATED_VALUE -> call_inputs(context, id, plan);
+                Kind.TEMPLATE_VALUE -> call_inputs(context, id, plan);
+                Kind.TEMPLATE_OUTPUT -> call_inputs(context, id, plan);
+                Kind.SQL_QUERY -> inputs(context, doc, id, Kind.APPLY, plan);
                 Kind.APPLY -> inputs(context, doc, id, kind, plan);
                 Kind.RECORD -> inputs(context, doc, id, kind, plan);
                 Kind.RECORD_UPDATE -> inputs(context, doc, id, kind, plan);
@@ -588,6 +858,8 @@ walk(context: Context, doc: Document, start: Int, id: Int, plan: Plan): Plan ->
                 Kind.LAMBDA -> inputs(context, doc, id, kind, plan);
                 Kind.MATCH -> inputs(context, doc, id, kind, plan);
                 Kind.LET_BINDING -> inputs(context, doc, id, kind, plan);
+                Kind.CLAUSE -> binding_input(context, doc, id, plan);
+                Kind.REFUTABLE -> binding_input(context, doc, id, plan);
                 Kind.GROUP -> inputs(context, doc, id, kind, plan);
                 Kind.LIST -> inputs(context, doc, id, kind, plan);
                 Kind.PROJECTION -> inputs(context, doc, id, kind, plan);
@@ -600,10 +872,61 @@ walk(context: Context, doc: Document, start: Int, id: Int, plan: Plan): Plan ->
             walk(context, doc, start, id - 1, next)
     }.
 
+/**
+ * Propagate contextual inputs backwards through one body. Keep the
+ * partially refined table private until every child has been visited.
+ */
+pub struct Demand {
+    #context: Context,
+    #first: Int,
+    #next: Int,
+    #plan: Plan,
+
+    impl {
+        pub advance(count: Int): Demand ->
+            when { true <- count > 0 and remaining() > 0 } else { _ -> Demand {#context, #first, #next, #plan} };
+            let context = #context;
+            let doc = context.sources[context.current].doc;
+            let start = if { count >= remaining() -> #first; _ -> #next - count + 1 };
+            let plan = walk(context, doc, start, #next, #plan);
+            Demand {#context, #first, #next: start - 1, #plan: plan}.
+
+        pub pause(): PausedDemand ->
+            PausedDemand {#variables: #context.variables, #first: #first, #next: #next, #plan: #plan.save()}.
+
+        pub constructor(context: Context, table: Table, end: Int, expected: Shape) ->
+            let types = Map[Int, Shape]({end, expected});
+            let first = context.sources[context.current].doc.tree.nodes[end].first;
+            let plan = Plan {named: table.named, table, types};
+            Demand {#context: context, #first: first, #next: end, #plan: plan}.
+
+        pub remaining(): Int -> #next - #first + 1.
+
+        pub finish(): Plan ->
+            let context = #context;
+            walk(context, context.sources[context.current].doc, #first, #next, #plan).
+    }
+}.
+
+/**
+ * The graph owns both the sources and the original call table. Only
+ * the cursor, local binders and changes to that table cross a pause.
+ */
+pub struct PausedDemand {
+    #variables: Map[Int, ValueType],
+    #first: Int,
+    #next: Int,
+    #plan: SavedPlan,
+
+    impl {
+        pub resume(base: Context, index: Int, table: Table): Demand ->
+            let context = Context(base.sources, index, base.scopes, base.layouts).with_variables(#variables);
+            Demand {#context: context, #first: #first, #next: #next, #plan: #plan.restore(table)}.
+    }
+}.
+
 pub requirements(context: Context, table: Table, end: Int, expected: Shape): Plan ->
-    let types = Map[Int, Shape]({end, expected});
-    let start = context.sources[context.current].doc.tree.nodes[end].first;
-    walk(context, context.sources[context.current].doc, start, end, Plan {named: table.named, table: table, types: types, slots: Map[Int, Int](), observed: Set[Int]()}).
+    Demand(context, table, end, expected).finish().
 
 /**
  * A mutable body may return a replacement or finish with a command
@@ -612,17 +935,18 @@ pub requirements(context: Context, table: Table, end: Int, expected: Shape): Pla
  */
 pub writeback(doc: Document, signature: Signature): Option[Int] ->
     case signature.receiver {
-        Some(id) where doc.tree.nodes[id].start < doc.tree.nodes[id].anchor.start -> Some(id);
+        Some(id) where doc.writes_receiver(id) -> Some(id);
         _ -> None
     }.
 
 pub expected_result(context: Context, signature: Signature, result: Int, actual: Option[ValueType]): Shape ->
-    let raw = type_at(context, context.current, result);
-    let declared = if {
-        raw.fixed != None and not context.variables.is_empty() -> substitute(context, context.current, result, context.variables);
-        _ -> raw
-    };
+    // A contextual return must carry the same rigid binders as the
+    // function inputs. A bare type occurrence inside a nested return
+    // annotation is not a fresh generic parameter.
+    let declared = substitute(context, context.current, result, context.variables);
     case writeback(context.sources[context.current].doc, signature) {
+        Some(receiver) where context.sources[context.current].doc.tree.nodes[receiver].anchor.tag == Tag.IMPL ->
+            shape(context, declared);
         Some(receiver) -> when {
             Some(owner) <- declared.owner;
             Provider.UNIT <- context.sources[owner.module_id].provider;

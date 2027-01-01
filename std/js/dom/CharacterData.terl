@@ -21,69 +21,71 @@ module std.js.Dom.CharacterData.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData)
  */
-pub opaque type CharacterData.
+pub opaque type CharacterData {
+    impl {
+        /**
+         * The **`data`** property of the CharacterData interface represent the value of the current object's data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/data)
+         */
+        @compiler.intrinsic
+        pub data(): JsString.
 
-/**
- * The **`data`** property of the CharacterData interface represent the value of the current object's data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/data)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) data(): JsString.
+        /**
+         * The read-only **`CharacterData.length`** property returns the number of characters in the contained data, as a positive integer.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The read-only **`CharacterData.length`** property returns the number of characters in the contained data, as a positive integer.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/length)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) length(): JsNumber.
+        @compiler.intrinsic
+        pub owner_document(): std.js.Dom.Document.
 
-@compiler.intrinsic
-pub (receiver: CharacterData) owner_document(): std.js.Dom.Document.
+        /**
+         * The **`appendData()`** method of the CharacterData interface adds the provided data to the end of the node's current data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/appendData)
+         */
+        @compiler.intrinsic
+        pub append_data(data: JsString): Unit.
 
-/**
- * The **`appendData()`** method of the CharacterData interface adds the provided data to the end of the node's current data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/appendData)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) append_data(data: JsString): Unit.
+        /**
+         * The **`deleteData()`** method of the CharacterData interface removes all or part of the data from this `CharacterData` node.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/deleteData)
+         */
+        @compiler.intrinsic
+        pub delete_data(offset: JsNumber, count: JsNumber): Unit.
 
-/**
- * The **`deleteData()`** method of the CharacterData interface removes all or part of the data from this `CharacterData` node.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/deleteData)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) delete_data(offset: JsNumber, count: JsNumber): Unit.
+        /**
+         * The **`insertData()`** method of the CharacterData interface inserts the provided data into this `CharacterData` node's current data, at the provided offset from the start of the existing data.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/insertData)
+         */
+        @compiler.intrinsic
+        pub insert_data(offset: JsNumber, data: JsString): Unit.
 
-/**
- * The **`insertData()`** method of the CharacterData interface inserts the provided data into this `CharacterData` node's current data, at the provided offset from the start of the existing data.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/insertData)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) insert_data(offset: JsNumber, data: JsString): Unit.
+        /**
+         * The **`replaceData()`** method of the CharacterData interface removes a certain number of characters of the existing text in a given `CharacterData` node and replaces those characters with the text provided.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/replaceData)
+         */
+        @compiler.intrinsic
+        pub replace_data(offset: JsNumber, count: JsNumber, data: JsString): Unit.
 
-/**
- * The **`replaceData()`** method of the CharacterData interface removes a certain number of characters of the existing text in a given `CharacterData` node and replaces those characters with the text provided.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/replaceData)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) replace_data(offset: JsNumber, count: JsNumber, data: JsString): Unit.
+        /**
+         * The **`substringData()`** method of the CharacterData interface returns a portion of the existing data, starting at the specified index and extending for a given number of characters afterwards.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/substringData)
+         */
+        @compiler.intrinsic
+        pub substring_data(offset: JsNumber, count: JsNumber): JsString.
 
-/**
- * The **`substringData()`** method of the CharacterData interface returns a portion of the existing data, starting at the specified index and extending for a given number of characters afterwards.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CharacterData/substringData)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) substring_data(offset: JsNumber, count: JsNumber): JsString.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
- */
-@compiler.intrinsic
-pub (receiver: CharacterData) text_content(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+         */
+        @compiler.intrinsic
+        pub text_content(): JsString.
+    }
+}.

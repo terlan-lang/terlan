@@ -19,36 +19,38 @@ module std.js.Dom.DOMRect.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect)
  */
-pub opaque type DOMRect.
+pub opaque type DOMRect {
+    impl {
+        /**
+         * The **`height`** property of the DOMRect interface represents the height of the rectangle.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/height)
+         */
+        @compiler.intrinsic
+        pub height(): JsNumber.
 
-/**
- * The **`height`** property of the DOMRect interface represents the height of the rectangle.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/height)
- */
-@compiler.intrinsic
-pub (receiver: DOMRect) height(): JsNumber.
+        /**
+         * The **`width`** property of the DOMRect interface represents the width of the rectangle.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/width)
+         */
+        @compiler.intrinsic
+        pub width(): JsNumber.
 
-/**
- * The **`width`** property of the DOMRect interface represents the width of the rectangle.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/width)
- */
-@compiler.intrinsic
-pub (receiver: DOMRect) width(): JsNumber.
+        /**
+         * The **`x`** property of the DOMRect interface represents the x-coordinate of the rectangle, which is the horizontal distance between the viewport's left edge and the rectangle's origin.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/x)
+         */
+        @compiler.intrinsic
+        pub x(): JsNumber.
 
-/**
- * The **`x`** property of the DOMRect interface represents the x-coordinate of the rectangle, which is the horizontal distance between the viewport's left edge and the rectangle's origin.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/x)
- */
-@compiler.intrinsic
-pub (receiver: DOMRect) x(): JsNumber.
-
-/**
- * The **`y`** property of the DOMRect interface represents the y-coordinate of the rectangle, which is the vertical distance between the viewport's top edge and the rectangle's origin.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/y)
- */
-@compiler.intrinsic
-pub (receiver: DOMRect) y(): JsNumber.
+        /**
+         * The **`y`** property of the DOMRect interface represents the y-coordinate of the rectangle, which is the vertical distance between the viewport's top edge and the rectangle's origin.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMRect/y)
+         */
+        @compiler.intrinsic
+        pub y(): JsNumber.
+    }
+}.

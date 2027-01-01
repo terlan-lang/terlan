@@ -1,4 +1,4 @@
-import release_promotion.DownloadChecks.
+import release_promotion.{DownloadChecks, PublicationPlan}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
@@ -30,8 +30,8 @@ gh_stub(): String ->
             "'auth status') exit 0;;\n",
             "'repo view') echo fixture/repository;;\n",
             "'release view') case $PUBLICATION_MODE in lookup-failure|draft-lookup-failure) exit 1;; esac; cat \"$root/release.json\";;\n",
-            "'api --paginate') if [ \"$PUBLICATION_MODE\" = lookup-failure ]; then exit 24; fi; jq '{tag_name: \"v0.0.8\", id: .databaseId, draft: .isDraft, body}' \"$root/release.json\";;\n",
-            "'release edit') case \"$*\" in *--draft=false*) echo publish >> \"$root/calls\"; jq '.isDraft = false' \"$root/release.json\" > \"$root/release.pending\"; mv \"$root/release.pending\" \"$root/release.json\"; if [ \"$PUBLICATION_MODE\" = publish-unknown ]; then exit 28; fi;; *) test \"$5\" = 'Terlan 0.0.8'; cp \"$7\" \"$root/rendered-notes.md\";; esac;;\n",
+            "'api --paginate') if [ \"$PUBLICATION_MODE\" = lookup-failure ]; then exit 24; fi; jq '{tag_name: \"v0.0.11\", id: .databaseId, draft: .isDraft, body}' \"$root/release.json\";;\n",
+            "'release edit') case \"$*\" in *--draft=false*) echo publish >> \"$root/calls\"; jq '.isDraft = false' \"$root/release.json\" > \"$root/release.pending\"; mv \"$root/release.pending\" \"$root/release.json\"; if [ \"$PUBLICATION_MODE\" = publish-unknown ]; then exit 28; fi;; *) test \"$5\" = 'Terlan 0.0.11'; cp \"$7\" \"$root/rendered-notes.md\";; esac;;\n",
             "'release upload') echo upload >> \"$root/calls\"; name=\${4##*/}; printf '%s\\n' \"$name\" >> \"$root/uploaded-names\"; jq --arg name \"$name\" --slurpfile complete \"$root/complete.json\" '.assets = ([.assets[] | select(.name != $name)] + [$complete[0].assets[] | select(.name == $name)])' \"$root/remote.json\" > \"$root/remote.pending\"; mv \"$root/remote.pending\" \"$root/remote.json\"; if [ \"$PUBLICATION_MODE\" = interrupted-upload ]; then exit 27; fi;;\n",
             "'api repos/fixture/repository/releases/42') jq -r \"\${@: -1}\" \"$root/remote.json\";;\n",
             "*) echo \"unexpected GitHub operation: $*\" >&2; exit 93;;\nesac\n",
@@ -44,10 +44,10 @@ asset(path: String, digest: String): Json ->
         .put("size_bytes", Json.int(1))
         .put("sha256", Json.string(digest)).
 
-remote_asset(name: String, digest: String): Json ->
+remote_asset(name: String, digest: String, size: Int = 1): Json ->
     Json.object()
         .put("name", Json.string(name))
-        .put("size", Json.int(1))
+        .put("size", Json.int(size))
         .put("digest", Json.string(digest)).
 
 write_json(path: String, value: Json): Bool ->
@@ -60,25 +60,32 @@ write_json(path: String, value: Json): Bool ->
     true.
 
 prepare(root: String, mode: String): Bool ->
-    let digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    let assets =
-        Json.array()
-            .push(asset("dist/terlc-linux-x86_64.tar.gz", digest))
-            .push(asset("dist/release-candidate.json", digest));
-    let plan =
-        Json.object()
-            .put("schema", Json.string("terlan.publication-plan"))
-            .put("version", Json.string("0.0.8"))
-            .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
-            .put("candidate_seal", Json.string(digest))
-            .put("artifacts", assets);
+    let digest = "sha256:" + Hash.sha256("a");
+    let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let candidate = Json.object()
+        .put("schema", Json.string("terlan.release-candidate-plan"))
+        .put("version", Json.string("0.0.11"))
+        .put("revision", Json.string(revision));
+    when { Ok(input) <- candidate.stringify() } else { _ -> false };
+    let gate = Json.object()
+        .put("path", Json.string("target/quality/release-candidate-plan.json"))
+        .put("sha256", Json.string("sha256:" + Hash.sha256(input)));
+    let manifest = Json.object()
+        .put("schema", Json.string("terlan.release-candidate"))
+        .put("version", Json.string("0.0.11"))
+        .put("source_revision", Json.string(revision))
+        .put("seal", Json.object().put("algorithm", Json.string("sha256")).put("digest", Json.string(digest)))
+        .put("gate_reports", Json.array().push(gate))
+        .put("artifacts", Json.array().push(asset("dist/terlc-linux-x86_64.tar.gz", digest)));
+    when { Ok(source) <- manifest.stringify() } else { _ -> false };
+    let retained = remote_asset("release-candidate.json", "sha256:" + Hash.sha256(source), source.byte_size());
     let complete =
         Json.object()
             .put(
                 "assets",
                 Json.array()
                     .push(remote_asset("terlc-linux-x86_64.tar.gz", digest))
-                    .push(remote_asset("release-candidate.json", digest)),
+                    .push(retained),
             );
     let remote =
         if {
@@ -90,7 +97,7 @@ prepare(root: String, mode: String): Bool ->
                     "assets",
                     Json.array()
                         .push(remote_asset("terlc-linux-x86_64.tar.gz", digest))
-                        .push(remote_asset("release-candidate.json", digest))
+                        .push(retained)
                         .push(remote_asset("unexpected.zip", digest)),
                 );
             _ -> complete
@@ -104,16 +111,21 @@ prepare(root: String, mode: String): Bool ->
         Ok(_scripts) <- Directory.create_all(child(root, "scripts"));
         Ok(_git_common) <- Directory.create_all(child(root, "git-common"));
         Ok(_bin) <- Directory.create_all(child(root, "bin"));
-        Ok(_debug) <- Directory.create_all(child(root, "target/debug"));
+        Ok(_tools) <- Directory.create_all(child(root, "scripts/ci"));
         Ok(_dist) <- Directory.create_all(child(root, "dist"));
         Ok(publisher) <- File.read_text("scripts/publish_release_from_dist.sh");
         Ok(_publisher) <- File.write_text(child(root, "scripts/publish_release_from_dist.sh"), publisher);
+        Ok(_) <- File.copy("scripts/check_publication_plan.sh", child(root, "scripts/check_publication_plan.sh"));
+        Ok(_) <- Directory.create_all(child(root, "target/quality"));
+        Ok(_) <- File.write_text(child(root, "target/quality/release-candidate-plan.json"), input);
+        Ok(_) <- File.write_text(child(root, "candidate-plan.json"), input);
         Ok(_git) <- File.write_text(child(root, "bin/git"), git_stub());
         Ok(_gh) <- File.write_text(child(root, "bin/gh"), gh_stub());
-        Ok(_vm) <- File.write_text(child(root, "target/debug/terlan-vm"), vm_stub());
+        Ok(_vm) <- File.write_text(child(root, "scripts/ci/release_promotion.sh"), vm_stub());
         Ok(_archive) <- File.write_text(child(root, "dist/terlc-linux-x86_64.tar.gz"), "a");
-        Ok(_manifest) <- File.write_text(child(root, "dist/release-candidate.json"), "a");
-        Ok(_notes) <- File.write_text(child(root, "CHANGELOG.md"), "## 0.0.8\n\nRelease fixture.\n");
+        Ok(_manifest) <- File.write_text(child(root, "dist/release-candidate.json"), source);
+        Ok(plan) <- PublicationPlan.build(root, manifest);
+        Ok(_notes) <- File.write_text(child(root, "CHANGELOG.md"), "## 0.0.11\n\nRelease fixture.\n");
         true <- write_json(child(root, "plan.json"), plan);
         true <- write_json(child(root, "release.json"), release);
         true <- write_json(child(root, "remote.json"), remote);
@@ -125,7 +137,7 @@ prepare(root: String, mode: String): Bool ->
                         "+x",
                         child(root, "bin/git"),
                         child(root, "bin/gh"),
-                        child(root, "target/debug/terlan-vm"),
+                        child(root, "scripts/ci/release_promotion.sh"),
                     ],
                 )
                 .run()
@@ -142,7 +154,7 @@ invoke(root: String, mode: String, status: Int, calls: String): Bool ->
         Some(path) <- Environment.get("PATH");
         Ok(output) <-
             Process.command("bash")
-                .with_arguments([child(root, "scripts/publish_release_from_dist.sh"), "0.0.8"])
+                .with_arguments([child(root, "scripts/publish_release_from_dist.sh"), "0.0.11"])
                 .with_environment(
                     [
                         Process.environment_entry(
@@ -322,6 +334,7 @@ exercise_cache(root: String, corrupt: Bool): Bool ->
         ];
     when {
         true <- prepare(root, "matching");
+        Ok(_) <- File.write_text(child(root, "dist/release-candidate.json"), "a");
         Ok(_created) <- Directory.create_all(cache);
         true <- write_cache(cache, names);
         Ok(_sums) <-

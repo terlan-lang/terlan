@@ -10,7 +10,7 @@ import std.io.File.{CopyPlan}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
-import tvm_aot_platform_matrix.{InstalledRelease, ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
+import tvm_aot_platform_matrix.{InstalledRelease, ReleaseCleanup, ReleaseMetadata, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
 /**
  * Runs the public installer against a local mirror of the packaged artifact.
@@ -21,55 +21,11 @@ failure(code: String, message: String): Bool ->
     let _printed = eprintln(String.concat(["error[release_installer_smoke.", code, "]: ", message]));
     false.
 
-run_installer(
-    root: String,
-    program: String,
-    arguments: List[String],
-    environment: List[EnvironmentEntry],
-): Option[Output] ->
-    let command =
-        Process.command(program)
-            .with_arguments(arguments)
-            .with_working_directory(root)
-            .with_environment(environment)
-            .with_timeout_ms(300_000)
-            .with_output_limit_bytes(8_388_608);
-    case command.run() {
-        Ok(output) ->
-            if {
-                output.status == 0 -> Some(output);
-                _ -> let _failed =
-                    failure(
-                        "command",
-                        String.concat([program, " failed:\n", output.stdout, output.stderr]),
-                    );
-                None
-            };
-        Err(error) ->
-            let _failed = failure("process", error.message);
-            None
-    }.
-
 file_url(path: String, platform: ReleasePlatform): String ->
     let normalized = String.replace(path, "\\", "/");
     if {
         platform.operating_system == "windows" -> String.append("file:///", normalized);
         _ -> String.append("file://", normalized)
-    }.
-
-install_command(root: String, platform: ReleasePlatform): {String, List[String]} ->
-    if {
-        platform.operating_system == "windows" -> {
-            "powershell",
-            [
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                ReleasePayload.child(root, "install.ps1"),
-            ],
-        };
-        _ -> {"sh", [ReleasePayload.child(root, "install.sh")]}
     }.
 
 installed_valid(
@@ -83,14 +39,20 @@ installed_valid(
     let worker = ReleasePayload.child(install_bin, platform.native_worker);
     let lsp = ReleasePayload.child(install_bin, platform.lsp);
     let share = ReleasePayload.child(install_bin, "../share/terlan");
+    when {
+        Some(_metadata) <- ReleaseMetadata.read_verified(root, share, platform, version)
+    } else { _ -> failure("identity", "installed candidate identity drifted") };
     if {
         not ReleaseSmoke.all_files([compiler, vm, worker, lsp]) -> failure("binaries", "installer omitted a release executable");
+        not ReleaseSmoke.verified_tools(root, platform, compiler, vm, share + "/runtime/compiler.bin") ->
+            failure("identity", "installed tools differ from the tested plan");
         not ReleaseSmoke.version_matches(root, compiler, "terlc", version) -> failure("version", "installed compiler version drifted");
         not ReleaseSmoke.version_matches(root, vm, "terlan-vm", version) -> failure("version", "installed VM version drifted");
         not ReleaseSmoke.version_matches(root, worker, "terlan-native-worker", version) -> failure("version", "installed native worker version drifted");
         not ReleaseSmoke.lsp_help_matches(root, lsp) -> failure("lsp", "installed language server omitted stdio mode");
         _ -> case ReleaseSmoke.run_output(root, vm, ["validate-package", share]) {
-            Some(_output) -> true;
+            Some(_output) -> ReleaseSmoke.verify_compiler(compiler, vm, share)
+                and ReleaseSmoke.verify_web(root, compiler, vm, share);
             None -> false
         }
     }.
@@ -103,42 +65,42 @@ smoke_in(
     platform: ReleasePlatform,
     version: String,
 ): Bool ->
-    let release_version = String.append("v", version);
-    let release_root = ReleasePayload.child(temporary, "releases");
-    let release_dir = ReleasePayload.child(release_root, release_version);
-    let artifact_copy = ReleasePayload.child(release_dir, platform.artifact);
-    let checksum_copy = String.append(artifact_copy, ".sha256");
-    let install_bin = ReleasePayload.child(temporary, "install/bin");
-    let environment = [Process.environment_entry("TERLAN_VERSION", release_version) | [Process.environment_entry("TERLAN_INSTALL_DIR", install_bin) | [Process.environment_entry("TERLAN_RELEASE_BASE_URL", file_url(release_root, platform)) | List[EnvironmentEntry]()]]];
-    let copies = [CopyPlan(artifact, artifact_copy) | [CopyPlan(checksum, checksum_copy) | List[CopyPlan]()]];
-    case Directory.create_all(release_dir) {
-        Err(_reason) -> failure("mirror", "cannot create local release mirror");
-        Ok(Unit) ->
-            case File.copy_many(copies) {
-                Err(_reason) -> failure("mirror", "cannot stage local release mirror");
-                Ok(Unit) ->
-                    case install_command(root, platform) {
-                        {program, arguments} ->
-                            case run_installer(root, program, arguments, environment) {
-                                Some(_output) ->
-                                    installed_valid(root, install_bin, platform, version);
-                                None -> false
-                            }
-                    }
-            }
-    }.
+    when {
+        Some(installer) <- copy_installer(root, temporary, platform);
+        true <- stage_local_mirror(temporary, artifact, checksum, platform, version);
+        Some(output) <- raw_installer(root, installer, temporary, platform, version)
+    } else { _ -> failure("mirror", "cannot install the local artifact") };
+    when {
+        true <- output.status == 0
+    } else { _ -> failure("install", output.stderr) };
+    when {
+        true <- installed_valid(root, ReleasePayload.child(temporary, "install/bin"), platform, version);
+        Some(baseline) <- InstalledRelease.snapshot(ReleasePayload.child(temporary, "install"), platform);
+        true <- bad_upgrade_archive(temporary, platform, version);
+        Some(rejected) <- raw_installer(root, installer, temporary, platform, version);
+        true <- rejected_missing_vm(rejected, platform)
+    } else { _ -> failure("rollback", "could not verify rejection of an upgrade missing the VM") };
+    installation_unchanged(temporary, platform, baseline).
+
+rejected_missing_vm(output: Output, platform: ReleasePlatform): Bool ->
+    output.status != 0 and output.stderr.contains("did not contain " + platform.vm).
 
 /**
  * Validates the public installer without a network dependency.
  */
 pub smoke(root: String): Bool ->
     when {
-        Some(platform) <- ReleasePlatform.detect();
-        Some(version) <- ReleasePlatform.cargo_version(root)
+        Some(platform) <- ReleasePlatform.detect()
     } else {
-        _ -> failure("inputs", "release platform or version is unavailable")
+        _ -> failure("inputs", "release platform is unavailable")
     };
     let artifact = ReleasePayload.child(ReleasePayload.child(root, "dist"), platform.artifact);
+    check_archive(root, platform, artifact).
+
+pub check_archive(root: String, platform: ReleasePlatform, artifact: String): Bool ->
+    when {
+        Some(version) <- ReleasePlatform.cargo_version(root)
+    } else { _ -> failure("inputs", "release version is unavailable") };
     let checksum = String.append(artifact, ".sha256");
     if {
         not File.exists(artifact) -> failure("artifact", "release archive is missing");
@@ -439,7 +401,7 @@ run_initial_staged_install(
             if {
                 output.status == 0
                     and installed_valid(
-                        temporary,
+                        root,
                         ReleasePayload.child(temporary, "install/bin"),
                         platform,
                         version,
@@ -525,7 +487,7 @@ run_staged_rollback(
     case raw_installer(root, installer, temporary, platform, version) {
         Some(output) ->
             if {
-                output.status != 0 and installation_unchanged(temporary, platform, baseline) -> remove_staged_checksum(
+                rejected_missing_vm(output, platform) and installation_unchanged(temporary, platform, baseline) -> remove_staged_checksum(
                     root,
                     temporary,
                     installer,

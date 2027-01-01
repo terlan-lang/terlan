@@ -158,8 +158,8 @@ metadata with their own actor ID. Actors outside a host request scope return
 another request. Accepted channel callbacks inherit the original admission
 snapshot with their own actor ID. Its deadline may expire while the separately
 admitted channel remains active; expiry does not imply channel cancellation.
-`Context.cancelled()` reads the calling actor's live host lifecycle at the native
-call boundary. It is false outside host work and for active accepted channels,
+`Context.cancelled()` reads the calling actor's current service scope.
+It is false outside host work and for active accepted channels,
 even after the admission deadline expires. Terminal cleanup observes true for
 both graceful closure and cancellation, while its fresh execution scope permits
 cleanup to run. The query does not bypass cancellation barriers for ordinary
@@ -177,12 +177,20 @@ cleanup notifications outside the bounded control queue, so queue saturation
 does not discard cancellation cleanup. Cancellation racing an in-flight
 transfer still needs verification.
 
-Accepted SSE/WebSocket callbacks share one channel work scope. Drain, close and
-cancellation release earlier callback children, run terminal cleanup in a fresh
-scope, then release cleanup children even on failure or an abandoned future.
-Channel-owner destruction also releases retained work. Another channel's work
-is unaffected. Cleanup that must finish should be awaited inside the terminal
-callback rather than left to a child after that callback returns.
+In the self-hosted VM, `endpoint.run_producer(context, write)` drives a single
+SSE producer without keep-alives. Each successful write permits one more pull.
+`endpoint.run_callbacks(context, next)` dispatches text, writable and close
+notifications for one WebSocket callback set. The transport supplies the
+write and read functions and reports disconnection through `Err(reason)`.
+These entry points exercise the callback lifecycle independently of the
+socket server.
+
+Both use `context.run_channel`. The active actor tree retires before a fresh
+scope runs drain, close or cancellation. The owner waits for that callback
+and retires its children before returning. Await any required child work
+inside the callback. Stopping the active actor triggers cancellation while
+the owner is alive. Destroying the owner also retires its children, but can
+prevent dispatch of the terminal callback.
 
 `Router.sse_with(pattern, handler)` and `Router.websocket_with(pattern, handler)`
 accept implementations of `Sse.Handler` and `WebSocket.Handler`. Their
@@ -279,13 +287,38 @@ The former public
 handler tests inspect the source-selected arguments before serialization and
 exercise cookie, response, and session composition through the same binding.
 
-Cookie and SSE codec entry points use the shared `native_binding!` declaration:
-typed parameter lists generate catalog arity, exact input conversion, and owned
-output conversion. No positional argument indexes or separately maintained
-arity literals remain in these adapters. Optional and nested values are checked
-before calling a codec; codec failures retain their existing diagnostics.
-This is Rust binding generation, not a new Terlan annotation or a substitute
-for source-owned HTTP policy.
+The self-hosted library validates and encodes cookies and SSE events in Terlan.
+Both paths reject invalid metadata before handing output to the transport.
+
+### Sessions in self-hosted applications
+
+Build the session worker from the repository root with the self-hosted tools.
+
+```bash
+tools="$PWD/compiler/frontend/_build/native"
+"$tools/Compile" --build --target linux-x86_64-host --std std \
+    "$PWD/session-worker" compiler/vm/src std/http/native/session/Store.terl \
+    std/http/native/Session.terls
+"$tools/RunImage" app.bin --allow-native "$PWD/std/http/native/session.catalog" \
+    "$PWD/session-worker" --
+```
+
+Native applications use the same grant at build and launch. Supply
+`--native-runtime "$PWD/compiler/vm/src"` at build time. An application
+that also verifies passwords can grant the separate `std.crypto` catalog
+and executable. Each catalog authorizes only the signatures it lists.
+Overlapping scopes are rejected regardless of registration order.
+
+The `terlan.service.v1` catalog selects one worker per launch. Requests
+from different actors share that worker. The worker serializes operations
+and checks elapsed time before each one. Expired entries are reclaimed on
+the next operation. The in-memory store ends with the launch. Separate
+launches and replacement processes do not share sessions.
+
+Run `bash compiler/session-test.sh` to check cookie handling, collisions,
+expiry, cross-actor access, cancellation and denial without a grant.
+
+### Session identity and the HTTP server
 
 Session cookie identities are composed by `Session.terl` from 32 OS-random
 bytes using `std.crypto.Entropy` and the Terlan Base64 URL-safe codec. The
@@ -1069,12 +1102,11 @@ Important invariants:
   remains a separate compiler/template responsibility.
 - Redirect responses use the default temporary redirect shape and can be
   refined later with richer status support.
-- Mutable response updates use mutable receiver methods and return `Unit`.
-- HTTP status, header, and interim cookie-header manipulation remain
-  target-owned operations.
-- `with_status` and `with_header` are pure source ergonomics over mutable
-  receiver continuation; they do not introduce a separate response storage
-  model.
+- `status`, `header` and `cookie` update the local response binding and return
+  `Unit`. Earlier snapshots keep their own metadata.
+- `with_status` and `with_header` also return the updated response. In
+  `let result = reply.with_status(201).with_header("X-Item", "one")`,
+  both values have status 201. Only `result` has the new header.
 - `std.http.Router` is a source-visible route builder contract. Its
   `sse` and `websocket` builders accept endpoint plans from `std.http.Sse` and
   `std.http.WebSocket` while the VM owns stream/socket state. The compiler
@@ -1469,17 +1501,11 @@ Important invariants:
   Room retention, seat occupancy,
   and serialized state transitions live in the package hub. A room/role pair
   is routing identity, not authentication or proof of authorization.
-- Queued `Sse.response` executes in Terlan and composes `Response.stream` with
-  the package's event encoder. Axum supplies SSE framing with default features
-  disabled: no Tokio executor, server, or scheduler is used by the codec.
-  Terlan source normalizes CRLF and CR to LF before entering the native codec;
-  the codec rejects unnormalized CR data rather than rewriting application data.
-  Native queue callers must supply source-normalized data; rejected data does not
-  consume queue capacity. Empty data omits the data field,
-  matching the previous behavior; metadata containing CR, LF, or NUL and
-  nonpositive retry delays are rejected at encoding.
-  Tests execute the compiled handler through generic package replies and the
-  production streaming response bridge, including HTTP/1 serialization.
+- Queued `Sse.response` and pull-driven producers share the Terlan event
+  encoder. It normalizes CRLF and CR to LF and prefixes each data line.
+  Empty data omits the data field. Metadata containing CR, LF or NUL and
+  nonpositive retry delays fail before delivery. The producer's byte limit
+  applies to the complete UTF-8 frame including metadata and delimiters.
 - Positive HTTP std tests live beside the modules as `std/http/*Test.terl`.
 - Server and handler bridge tests live under
   `crates/terlan/src/commands/serve/*_test.rs`.

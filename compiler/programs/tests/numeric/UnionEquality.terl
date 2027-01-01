@@ -1,0 +1,52 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.Unit.
+
+module numeric.UnionEquality.
+
+type Value = String | Int | Bool | Float.
+
+left(value: Value, expected: Float): Bool -> value == expected.
+right(value: Value, expected: Float): Bool -> expected == value.
+same(a: Value, b: Value): Bool -> a == b.
+different(a: Value, b: Value): Bool -> a != b.
+
+@test
+pub numeric_equality_dispatches_on_concrete_union_members(): Bool ->
+    left(1, 1.0) and right(1, 1.0) and left(-0.0, 0.0)
+        and same(2.0, 2) and same(2, 2.0) and different(2, 2.5)
+        and different(9007199254740993, 9007199254740992)
+        and not different(1.0, 1) and not different(1, 1.0).
+
+@test
+pub equality_does_not_reinterpret_non_numeric_payloads(): Bool ->
+    not left(true, 1.0) and not right(false, 0.0)
+        and not left("λ", 0.0) and not right("λ", 1.0)
+        and same("λ", "λ") and same(true, true)
+        and different("1", 1.0) and different(1, true).
+
+wrapped(value: Value): List[Value] -> [value].
+
+@test
+pub numeric_promotion_does_not_change_nested_container_identity(): Bool ->
+    wrapped(1) != wrapped(1.0) and wrapped(1.0) == wrapped(1.0).
+
+struct Point {x: Int, y: Int}.
+type Packet(value: Int).
+
+mixed[T](value: T | Float): Bool -> value != 1.25 and 1.25 != value.
+
+non_numeric[T](value: T): Bool -> mixed[T](value).
+
+@test
+pub union_equality_covers_distinct_runtime_representations(): Bool ->
+    non_numeric(9) and non_numeric(1.5) and non_numeric(false)
+        and non_numeric("value") and non_numeric(Unit)
+        and non_numeric(Point(2, 3)) and non_numeric(Packet(2))
+        and non_numeric({1, 2}) and non_numeric({count: 4, text: "x"})
+        and non_numeric([3]) and non_numeric([false]) and non_numeric(["s"])
+        and non_numeric([[1]]) and non_numeric([Point(2, 3)])
+        and non_numeric(Map({"key", 1})) and non_numeric(Set(1, 2))
+        and non_numeric(Some(7)) and non_numeric(Some("ok"))
+        and non_numeric(Ok(4)) and non_numeric(Err("x")).

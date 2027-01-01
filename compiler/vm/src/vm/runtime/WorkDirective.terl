@@ -1,0 +1,13 @@
+import vm.runtime.ServiceClass.{ServiceClass}.
+
+/**
+ * A steal asks the victim to publish runnable actors. It grants no
+ * permission to access another scheduler's queue or run its actors.
+ */
+module vm.runtime.WorkDirective.
+
+pub type ServeLocal(level: ServiceClass).
+pub type Steal(thief: Int, victim: Int, level: ServiceClass, maximum: Int).
+pub type Backoff(remaining: Int).
+pub type Sleep.
+pub type WorkDirective = ServeLocal | Steal | Backoff | Sleep.

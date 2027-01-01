@@ -1,0 +1,113 @@
+import release_promotion.ProcessScope.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Int, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.File.
+import std.system.Process.{Command, InvalidRequest, Observation, Output, ProcessError}.
+import std.time.Clock.
+import std.vm.{ByteBuilder, Bytes}.
+
+/**
+ * Account for the supervised env -i command shared by all preparation
+ * owners. A missing terminal observation leaves an incomplete attempt.
+ */
+module release_promotion.OwnerProcess.
+
+struct Attempt {
+    scope: ProcessScope,
+    identity: String,
+    declaration: String,
+    owner: Int,
+}.
+
+// The process declaration protocol frames UTF-8 fields with little-endian lengths.
+field(builder: ByteBuilder, value: String): ByteBuilder ->
+    let bytes = Bytes.from_utf8(value);
+    let n = bytes.length();
+    let prefix = Bytes.from_list([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255,
+        (n >> 32) & 255, (n >> 40) & 255, (n >> 48) & 255, (n >> 56) & 255]);
+    builder.append(prefix).append(bytes).
+
+arguments(builder: ByteBuilder, values: List[String]): ByteBuilder ->
+    case values {
+        [] -> builder;
+        [head | more] -> arguments(field(field(builder, "argument"), head), more)
+    }.
+
+/**
+ * The only overlay outside env -i is the two activity variables.
+ * Exclude the observation scope from the overlay digest. All argument
+ * bytes, including env assignments, remain covered and never appear in logs.
+ */
+declaration(command: Command, scope: ProcessScope): Result[String, String] ->
+    when {
+        "/usr/bin/env" <- command.program;
+        ["-i" | _] <- command.arguments;
+        Some(directory) <- command.working_directory;
+        [] <- command.removed_environment;
+        [build, process] <- command.environment;
+        "TERLAN_BUILD_ACTIVITY_LOG" <- build.key;
+        true <- process.key == ProcessScope.Variable and process.value == scope.encoded
+    } else { _ -> Err("invalid preparation command declaration") };
+    let start = field(field(ByteBuilder(), "terlan.process-declaration.v1"), command.program);
+    let cwd = field(field(arguments(start, command.arguments), "cwd"), directory);
+    let environment = field(field(field(cwd, "set"), build.key), build.value);
+    Ok(Hash.sha256_bytes(environment.finish())).
+
+(attempt: Attempt) event(phase: String, child: Json, elapsed: Int, code: Json, success: Json, error: Json): Bool ->
+    let row = Json.object()
+        .put("schema", Json.string("terlan.process-activity.v1"))
+        .put("attempt", Json.string(attempt.identity))
+        .put("declaration_sha256", Json.string(attempt.declaration))
+        .put("program_kind", Json.string("other"))
+        .put("owner_pid", Json.int(attempt.owner))
+        .put("child_pid", child)
+        .put("state", Json.string(phase))
+        .put("elapsed_micros", Json.int(elapsed / 1000))
+        .put("exit_code", code)
+        .put("exit_success", success)
+        .put("error_kind", error);
+    when { Ok(encoded) <- Json.stringify(row) } else { _ -> false };
+    attempt.scope.record(encoded + "\n").
+
+(attempt: Attempt) finish(record: Observation): Bool ->
+    when { true <- attempt.owner == record.owner_pid } else { _ -> false };
+    let empty = Json.null();
+    let child = Json.int(record.supervisor_pid);
+    when {
+        true <- attempt.event("spawned", child, record.spawned_ns, empty, empty, empty)
+    } else { _ -> false };
+    case record.result {
+        Ok(output) ->
+            let code = if { output.status == -1 -> empty; _ -> Json.int(output.status) };
+            attempt.event("reaped", child, record.reaped_ns, code, Json.bool(output.status == 0), empty);
+        // An exec error or cancelled command has no successful exit code.
+        Err(_) -> attempt.event("reaped", child, record.reaped_ns, empty, Json.bool(false), empty)
+    }.
+
+pub run(command: Command, scope: ProcessScope): Result[Output, ProcessError] ->
+    let invalid = ProcessError(InvalidRequest, "cannot observe preparation process", command.program);
+    let empty = Json.null();
+    when {
+        Ok(digest) <- declaration(command, scope);
+        Ok(target) <- File.read_link_bytes("/proc/self", 32);
+        Ok(pid) <- target.to_utf8();
+        Some(owner) <- Int.from_string(pid);
+        true <- owner > 0
+    } else { _ -> Err(invalid) };
+    let attempt = Attempt(scope, pid + "-" + Clock.unix_time_ns().to_string(), digest, owner);
+    when {
+        true <- attempt.event("started", empty, 0, empty, empty, empty)
+    } else { _ -> Err(invalid) };
+    let start = Clock.monotonic_time_ns();
+    case command.observe() {
+        Err(issue) ->
+            let elapsed = Clock.monotonic_time_ns() - start;
+            let _recorded = attempt.event("abandoned", empty, elapsed, empty, empty, empty);
+            Err(issue);
+        Ok(record) ->
+            if { attempt.finish(record) -> record.result; _ -> Err(invalid) }
+    }.

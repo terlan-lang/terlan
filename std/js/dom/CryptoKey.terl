@@ -18,20 +18,22 @@ module std.js.Dom.CryptoKey.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CryptoKey)
  */
-pub opaque type CryptoKey.
+pub opaque type CryptoKey {
+    impl {
+        /**
+         * The read-only **`algorithm`** property of the CryptoKey interface returns an object describing the algorithm for which this key can be used, and any associated extra parameters.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CryptoKey/algorithm)
+         */
+        @compiler.intrinsic
+        pub algorithm(): std.js.Dom.KeyAlgorithm.
 
-/**
- * The read-only **`algorithm`** property of the CryptoKey interface returns an object describing the algorithm for which this key can be used, and any associated extra parameters.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CryptoKey/algorithm)
- */
-@compiler.intrinsic
-pub (receiver: CryptoKey) algorithm(): std.js.Dom.KeyAlgorithm.
-
-/**
- * The read-only **`extractable`** property of the CryptoKey interface indicates whether or not the key may be extracted using `SubtleCrypto.exportKey()` or `SubtleCrypto.wrapKey()`.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CryptoKey/extractable)
- */
-@compiler.intrinsic
-pub (receiver: CryptoKey) extractable(): Bool.
+        /**
+         * The read-only **`extractable`** property of the CryptoKey interface indicates whether or not the key may be extracted using `SubtleCrypto.exportKey()` or `SubtleCrypto.wrapKey()`.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CryptoKey/extractable)
+         */
+        @compiler.intrinsic
+        pub extractable(): Bool.
+    }
+}.

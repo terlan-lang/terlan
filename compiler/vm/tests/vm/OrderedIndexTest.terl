@@ -1,0 +1,177 @@
+import std.collections.Iterator.{Step}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.vm.binary.Reader.
+import std.vm.{Bytes, Storage}.
+import vm.executable.AtomName.
+import vm.image.Writer.
+import vm.runtime.ManagedList.{from_items}.
+import vm.runtime.OrderedIndex.{OrderedIndex, including, removing, resolve}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ChannelKey, EntryHandle, FloatValue, IntValue, JsonHandle, ListValue, MapValue, MonitorHandle, NativeHandle, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, TaskHandle, TupleValue, tuple}.
+import vm.runtime.{Capture, Closure, KeyEntry, KeyTrie, PackedBits, ValueHash, ValueIdentity}.
+
+module vm.OrderedIndexTest.
+
+fill(data: OrderedIndex, at: Int, stop: Int): OrderedIndex ->
+    when { true <- at < stop } else { data };
+    let key = IntValue(at);
+    fill(including(data, key, [key, IntValue(-at)]), at + 1, stop).
+
+@test
+pub ordered_index_preserves_flat_and_promoted_roots(): Bool ->
+    let small = fill(OrderedIndex(), 0, 127);
+    let at = fill(small, 127, 128);
+    let full = fill(at, 128, 132);
+    let key = IntValue(0);
+    let other = IntValue(1);
+    let next = including(full, key, [key, IntValue(17)]);
+    let cut = removing(next, other);
+    let again = including(cut, other, [other, IntValue(5)]);
+    let demoted = removing(at, key);
+    let flat = removing(small, key);
+    let grown = fill(flat, 127, 129);
+    when {
+        Some(resolved) <- resolve(next, other);
+        Some(Step({first, _}, tail)) <- cut.iterator().next();
+        Some(Step({second, _}, _)) <- tail.next()
+    } else { _ -> false };
+    small.size() == 127 and at.size() == 128 and next.size() == 132
+        and resolved.cell() == [other, IntValue(-1)] and resolved.remaining().size() == cut.size()
+        and Storage.same_allocation[RuntimeValue](at.view(), at.view())
+        and not Storage.same_allocation[RuntimeValue](full.view(), next.view())
+        and not small.contains_key(IntValue(127)) and at.contains_key(IntValue(127))
+        and full.get(key) == Some([key, IntValue(0)])
+        and next.get(key) == Some([key, IntValue(17)])
+        and cut.get(other) == None and first == key and second == IntValue(2)
+        and cut.order(2).length() == 2 and again.order(132)[131] == tuple([other, IntValue(5)])
+        and demoted.size() == 127 and not demoted.contains_key(key) and at.contains_key(key)
+        and flat.size() == 126 and grown.size() == 128 and grown.contains_key(IntValue(128))
+        and Storage.same_allocation(again, removing(again, IntValue(-1))).
+
+entry(n: Int, hash: Int): KeyEntry ->
+    KeyEntry(hash, IntValue(n), [], n).
+
+populate(node: KeyTrie, at: Int, stop: Int, stride: Int): KeyTrie ->
+    when { true <- at < stop } else { node };
+    populate(KeyTrie.insert(node, entry(at, at * stride)), at + 1, stop, stride).
+
+@test
+pub compressed_prefix_forks_and_dense_nodes_shrink(): Bool ->
+    let narrow = populate(KeyTrie(), 0, 32, 32768);
+    let fork = KeyTrie.insert(narrow, entry(70, 31));
+    let dense = KeyTrie.insert(fork, entry(71, 3));
+    let trimmed = drop(dense, 0, 17);
+    let pair = trimmed.change(entry(70, 31), None);
+    let single = pair.change(entry(71, 3), None);
+    narrow.lookup(31, IntValue(70)) == None
+        and fork.lookup(31, IntValue(70)) == Some(entry(70, 31))
+        and trimmed.lookup(0, IntValue(0)) == None
+        and narrow.lookup(0, IntValue(0)) == Some(entry(0, 0))
+        and single.lookup(32768 * 31, IntValue(31)) == Some(entry(31, 32768 * 31))
+        and pair.lookup(3, IntValue(71)) == Some(entry(71, 3))
+        and single.lookup(3, IntValue(71)) == None.
+
+drop(node: KeyTrie, at: Int, stop: Int): KeyTrie ->
+    when { true <- at < stop } else { node };
+    drop(node.change(entry(at, at * 32768), None), at + 1, stop).
+
+@test
+pub full_collisions_require_key_comparison_and_allow_later_branching(): Bool ->
+    let bucket = populate(KeyTrie(), 0, 40, 0);
+    let branch = KeyTrie.insert(bucket, entry(50, 1073741824));
+    let prior = entry(3, 0);
+    let updated = prior {cell: [IntValue(3), StringValue("three")]};
+    let changed = branch.change(prior, Some(updated));
+    let removed = changed.change(entry(0, 0), None);
+    ValueHash.hash(IntValue(0)) == ValueHash.hash(IntValue(4311746463))
+        and bucket.lookup(0, IntValue(50)) == None and bucket.lookup(0, IntValue(3)) == Some(prior)
+        and removed.lookup(0, IntValue(0)) == None and removed.lookup(0, IntValue(3)) == Some(updated)
+        and removed.lookup(1073741824, IntValue(50)) == Some(entry(50, 1073741824))
+        and removed.lookup(0, IntValue(50)) == None.
+
+shared_order(): Bool ->
+    let pair = tuple([IntValue(1), IntValue(7)]);
+    when { Some(index) <- OrderedIndex().pair(pair) } else { _ -> false };
+    let map = MapValue(index);
+    let keys = including(OrderedIndex(), pair, []);
+    let input = tuple([map, index.view(), keys.view(), SetValue(keys), pair]);
+    let callback = Closure({4, 17}, Map[Int, RuntimeValue]({3, input}));
+    when {
+        Some(out) <- Capture.write(Writer(), callback);
+        Some(copy) <- Capture.read(Reader(out.finish()));
+        Some(TupleValue(row)) <- copy.captures.get(3);
+        [MapValue(table), entries, members, SetValue(set), stored] <- row;
+        [cell] <- table.order(1);
+        [member] <- set.order(1)
+    } else { _ -> false };
+    Storage.same_allocation(keys, including(keys, pair, []))
+        and Storage.same_allocation[RuntimeValue](entries, table.view())
+        and Storage.same_allocation[RuntimeValue](members, set.view())
+        and Storage.same_allocation[RuntimeValue](cell, stored)
+        and Storage.same_allocation[RuntimeValue](member, stored).
+
+relocated(item: RuntimeValue): Bool ->
+    let record = RecordValue({2, 1}, [item, StringValue("δ")]);
+    let members = SetValue(including(OrderedIndex(), record, []));
+    let key = MapValue(including(OrderedIndex(), members, [members, item]));
+    let stored = including(OrderedIndex(), key, []);
+    let callback = Closure({4, 17}, Map[Int, RuntimeValue]({3, key}));
+    when {
+        Some(out) <- Capture.write(Writer(), callback);
+        Some(copy) <- Capture.read(Reader(out.finish()));
+        Some(restored) <- copy.captures.get(3)
+    } else { _ -> false };
+    not Storage.same_allocation[RuntimeValue](key, restored) and ValueIdentity.same(key, restored)
+        and ValueHash.hash(key) == ValueHash.hash(restored) and stored.contains_key(restored).
+
+@test
+pub guest_hash_ignores_zero_sign_and_list_storage(): Bool ->
+    let x = FloatValue(0.0);
+    let y = FloatValue(-0.0);
+    when {
+        Some({_, tail}) <- from_items[RuntimeValue]([IntValue(-1), x]).split()
+    } else { _ -> false };
+    let a = ListValue(tail);
+    let b = ListValue(from_items[RuntimeValue]([y]));
+    shared_order() and relocated(a) and ValueHash.hash(x) == ValueHash.hash(y) and ValueHash.hash(a) == ValueHash.hash(b)
+        and including(OrderedIndex(), a, []).contains_key(b).
+
+churn(data: OrderedIndex, at: Int, stop: Int): OrderedIndex ->
+    when { true <- at < stop } else { data };
+    let next = IntValue(at + 128);
+    churn(removing(including(data, next, [next, next]), IntValue(at)), at + 1, stop).
+
+@test
+pub removals_preserve_insertion_order_across_repeated_edits(): Bool ->
+    let original = fill(OrderedIndex(), 0, 128);
+    let stale = churn(original, 0, 128);
+    let clean = churn(stale, 128, 129);
+    let changed = including(clean, IntValue(129), [IntValue(129), IntValue(-1)]);
+    original.contains_key(IntValue(0)) and stale.contains_key(IntValue(128))
+        and not clean.contains_key(IntValue(128)) and clean.contains_key(IntValue(256))
+        and changed.size() == 128 and changed.order(1) == [tuple([IntValue(129), IntValue(-1)])]
+        and clean.order(1) == [tuple([IntValue(129), IntValue(129)])].
+
+@test
+pub hash_handles_all_guest_payloads_and_signed_words(): Bool ->
+    let octets = Bytes.from_list([0, 1, 255]);
+    let raw = BitsValue(PackedBits(octets, 24));
+    let items = [AtomValue(AtomName("ready")), IntValue(-9223372036854775807), IntValue(9223372036854775807),
+        BoolValue(true), BoolValue(false), StringValue("λ"), FloatValue(-1.25), FloatValue(5e-324),
+        BytesValue(octets), raw, JsonHandle(0), NativeHandle(4, 1), TaskHandle(1, 9), MonitorHandle(2, 6),
+        ChannelKey([1, 2]), EntryHandle({3, 5}, [1, 2]), ProcessHandle(4, [1, 2])];
+    let index = add_all(items, OrderedIndex());
+    index.size() == items.length() and includes_all(items, index)
+        and not index.contains_key(StringValue("δ")) and not index.contains_key(FloatValue(1.25)).
+
+add_all(items: List[RuntimeValue], index: OrderedIndex): OrderedIndex ->
+    case items {
+        [] -> index;
+        [head | more] -> add_all(more, including(index, head, []))
+    }.
+
+includes_all(items: List[RuntimeValue], index: OrderedIndex): Bool ->
+    case items {
+        [] -> true;
+        [head | more] -> index.contains_key(head) and includes_all(more, index)
+    }.

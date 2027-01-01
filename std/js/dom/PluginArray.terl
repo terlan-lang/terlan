@@ -22,28 +22,30 @@ module std.js.Dom.PluginArray.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PluginArray)
  */
-pub opaque type PluginArray.
+pub opaque type PluginArray {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: PluginArray) length(): JsNumber.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): Option[Plugin].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: PluginArray) item(index: JsNumber): Option[Plugin].
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub named_item(name: std.js.String.JsString): Option[Plugin].
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: PluginArray) named_item(name: std.js.String.JsString): Option[Plugin].
-
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: PluginArray) refresh(): std.core.Unit.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub refresh(): std.core.Unit.
+    }
+}.

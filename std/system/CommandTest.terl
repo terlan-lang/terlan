@@ -1,9 +1,11 @@
 import std.core.Option.{None}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
+import std.data.Json.
 import std.system.Process.
 import std.system.Process.{InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
 import std.vm.Bytes.
+import std.vm.Process.{yield_now}.
 
 /**
  * Single-command contracts shared by direct, saved and native execution.
@@ -31,6 +33,25 @@ pub runtime_resource_limits_match_enforced_contract(): Bool ->
         and limits.maximum_batch_concurrency == 64
         and limits.maximum_framed_exchanges == 4_096
         and limits.maximum_framed_responses == 4_096.
+
+mark(order: Json, position: Int): Int ->
+    _ <- order.push(position);
+    position.
+
+resumed_limits(order: Json): Process.Limits ->
+    _ <- mark(order, 2);
+    _ <- yield_now();
+    _ <- mark(order, 3);
+    Process.limits().
+
+configured(first: Int, timeout: Int, last: Int): Bool ->
+    first == 1 and timeout == 21_600_001 and last == 4.
+
+@test
+pub projecting_a_resumed_record_preserves_argument_order(): Bool ->
+    let order = Json.array();
+    let valid = configured(mark(order, 1), resumed_limits(order).maximum_timeout_ms + 1, mark(order, 4));
+    valid and order.stringify() == Ok("[1,2,3,4]").
 
 @test
 pub captures_stdout_and_nonzero_status(): Bool ->
@@ -191,6 +212,47 @@ pub invalid_entries_are_rejected_before_spawn(): Bool ->
 
 large_input(text: String, remaining: Int): String ->
     if { remaining == 0 -> text; _ -> large_input(text + text, remaining - 1) }.
+
+reject_positions(pad: String, nul: String, i: Int): Bool ->
+    if {
+        i > pad.byte_size() -> true;
+        _ ->
+            let value = pad.utf8_slice(0, i) + nul + pad.utf8_slice(i, pad.byte_size() - i);
+            case Process.command("/usr/bin/true").with_arguments(["", value, "ok"]).run() {
+                Err(issue) where issue.code == InvalidRequest -> reject_positions(pad, nul, i + 1);
+                _ -> false
+            }
+    }.
+
+@test
+pub reject_nul_in_every_byte_of_complete_and_overlapping_blocks(): Bool ->
+    when { Ok(nul) <- Bytes.from_list([0]).to_utf8() } else { _ -> false };
+    let pad = large_input("x", 6);
+    reject_positions("123456", nul, 0) and reject_positions("1234567", nul, 0)
+        and reject_positions(pad.utf8_slice(0, 20), nul, 0)
+        and reject_positions(pad.utf8_slice(0, 41), nul, 0) and reject_positions(pad, nul, 0).
+
+@test
+pub reject_a_final_nul_in_one_launch_before_spawning(): Bool ->
+    when {
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(issue) <- Process.command("/usr/bin/true").with_arguments([large_input("abcdefghij", 15) + nul]).run()
+    } else { _ -> false };
+    issue.code == InvalidRequest.
+
+@test
+pub preserve_utf8_and_control_bytes_in_long_arguments_and_environment(): Bool ->
+    when {
+        Ok(controls) <- Bytes.from_list([1, 127]).to_utf8();
+        value <- "λ🙂 x" + controls + "𐀀€" + controls + "abcδ";
+        Ok(output) <- Process.command("sh")
+            .with_arguments(["-c", "printf '%s|%s|%s' \"$1\" \"$2\" \"$TEXT\"", "child", value, ""])
+            .with_environment([Process.environment_entry("TEXT", value)]).run();
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(bad) <- Process.command("/usr/bin/true")
+            .with_environment([Process.environment_entry("TEXT", value + nul)]).run()
+    } else { _ -> false };
+    output.status == 0 and output.stdout == value + "||" + value and bad.code == InvalidRequest.
 
 @test
 pub drains_full_output_pipes_before_child_reads_large_input(): Bool ->

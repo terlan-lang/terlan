@@ -15,13 +15,15 @@ import std.js.{Array}.
  */
 module std.js.Intl.DateTimeFormatConstructor.
 
-pub opaque type DateTimeFormatConstructor.
+pub opaque type DateTimeFormatConstructor {
+    impl {
+        @compiler.intrinsic
+        pub supported_locales_of(
+            locales: Array[JsString] | JsString,
+            options: std.core.Option[std.js.Intl.DateTimeFormatOptions],
+        ): Array[JsString].
 
-@compiler.intrinsic
-pub (receiver: DateTimeFormatConstructor) supported_locales_of(
-    locales: Array[JsString] | JsString,
-    options: std.core.Option[std.js.Intl.DateTimeFormatOptions],
-): Array[JsString].
-
-@compiler.intrinsic
-pub (receiver: DateTimeFormatConstructor) prototype(): std.js.Intl.DateTimeFormat.
+        @compiler.intrinsic
+        pub prototype(): std.js.Intl.DateTimeFormat.
+    }
+}.

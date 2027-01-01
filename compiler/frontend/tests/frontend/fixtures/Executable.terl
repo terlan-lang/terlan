@@ -1,40 +1,91 @@
+import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.fixtures.Library.{Library}.
-import frontend.linking.LibraryPreparation.{Detach, LibraryPreparation, Scan}.
+import frontend.linking.LibraryPreparation.{Detach, LibraryPreparation, Scan, advance_preparation}.
 import frontend.linking.Modules.{Failure}.
 import frontend.linking.Package.{Package}.
 import frontend.linking.SourceSession.
-import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.CompilerSession.{Compiled, CompilerSession, LoweringSession, Relink, Relinking, begin_lowering}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.io.{Console, File}.
 import std.system.Arguments.
 import std.test.Fixture.{Pending, Ready, Stage}.
+import std.vm.{Bytes, Execution}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Emitter.{Emission, begin as begin_host}.
 import vm.executable.Program.
-import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.image.ImageDecoder.{Decoding, begin as begin_image, decode}.
+import vm.image.ImageEncoder.{Encoding, begin as begin_write, encode}.
 import vm.runtime.Output.
 
 /**
  * Use the checked root of the original dependency walk. Publication of a
  * detached library would discard this application's resolution decisions.
- * Only the program crosses into the assertion, never an execution result.
+ * Only compiler inputs and artifacts cross launches. The assertion
+ * executes both programs and compares their results in its own budget.
  */
 module frontend.fixtures.Executable.
 
-lower(package: Package, mode: Mode): Stage[Result[Program, Failure]] ->
-    let program = lower_package(package, mode);
-    Ready(() -> program).
+type Linking(state: LibraryPreparation, mode: Mode).
+type Linked(package: Package, mode: Mode).
+type Lowering(session: LoweringSession).
+type Built(program: Program).
+type Build = Linking | Linked | Lowering | Built.
 
-prepare(state: LibraryPreparation, mode: Mode, n: Int): Stage[Result[Program, Failure]] ->
-    case state.advance() {
-        Ok(Detach(checks)) -> Pending(n, () ->
-            case checks.checked_package() {
-                Ok(package) -> Pending(n + 1, () -> lower(package, mode));
-                Err(issue) -> Ready(() -> Err(issue))
-            });
-        Ok(next) -> Pending(n, () -> prepare(next, mode, n + 1));
+lower(session: LoweringSession): Result[Build, Failure] ->
+    if {
+        session.complete() -> case session.finish() {
+            Ok({_, program}) -> Ok(Built(program));
+            Err(issue) -> Err(issue)
+        };
+        // A first visit plans the entire body before emitting its first
+        // slice. Reserve that extra work beside the package and code.
+        Execution.remaining_fuel() < 885000 -> Ok(Lowering(session));
+        Execution.remaining_fuel() < 950000 and session.starting_nodes() > 48 -> Ok(Lowering(session));
+        _ -> case session.advance(1) {
+            Ok(next) -> lower(next);
+            Err(issue) -> Err(issue)
+        }
+    }.
+
+advance(state: Build): Result[Build, Failure] ->
+    case state {
+        Linking(Detach(checks), mode) -> case checks.checked_package() {
+            Ok(package) -> Ok(Linked(package, mode));
+            Err(issue) -> Err(issue)
+        };
+        Linking(work, mode) -> case advance_preparation(work) {
+            Ok(next) -> Ok(Linking(next, mode));
+            Err(issue) -> Err(issue)
+        };
+        Linked(package, mode) -> case begin_lowering(package, mode, false) {
+            Ok(session) -> lower(session);
+            Err(issue) -> Err(issue)
+        };
+        Lowering(session) -> lower(session);
+        Built(_) -> Ok(state)
+    }.
+
+start(path: String, text: String, kind: String, mode: Mode): Result[Build, Failure] ->
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=" + kind);
+            when { Ok(program) <- Library().program(text, path, mode) } else { Err(issue) -> Err(issue) };
+            Ok(Built(program))
+    };
+    when { Ok(scan) <- SourceSession("../../std", defaults()).start_library(path, text) } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok(Linking(Scan(scan), mode)).
+
+prepare(state: Build, n: Int): Stage[Result[Program, Failure]] ->
+    case advance(state) {
+        Ok(Built(program)) -> Ready(() -> Ok(program));
+        Ok(next) -> Pending(n, () -> prepare(next, n + 1));
         Err(issue) -> Ready(() -> Err(issue))
     }.
 
@@ -42,15 +93,166 @@ pub from_input(path: String, kind: String, mode: Mode = Mode.RUN): Stage[Result[
     when { Ok(source) <- File.read_text_bounded(path, 4096) } else {
         _ -> Ready(() -> Err(Failure(path, DiagnosticCode.PACKAGE_READ)))
     };
-    when { false <- Arguments.get(0) == Some("--cold-library") } else {
-        _ ->
-            let _marker = Console.println("cold_library=" + kind);
-            let program = Library().program(source, path, mode);
-            Ready(() -> program)
-    };
-    case SourceSession("../../std", defaults()).start_library(path, source) {
-        Ok(start) -> prepare(Scan(start), mode, 1);
+    from_source(path, source, kind, mode).
+
+/** Inline scripts require the same implicit imports as scripts read from disk. */
+pub from_source(path: String, source: String, kind: String, mode: Mode = Mode.RUN): Stage[Result[Program, Failure]] ->
+    case start(path, source, kind, mode) {
+        Ok(state) -> prepare(state, 1);
         Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+type Revisions = Stage[Result[List[Program], Failure]].
+
+// Keep the same incremental session for every edit. Only the programs
+// cross into the assertion, which runs each one and checks replay.
+compile_edits(session: CompilerSession, texts: List[String], programs: List[Program]): Revisions ->
+    case texts {
+        [] -> Ready(() -> Ok(programs));
+        [text | more] -> case session.compile("app/Main.terl", text) {
+            Err(issue) -> Ready(() -> Err(issue));
+            Ok({next, _, program}) ->
+                let _add = programs.push(program);
+                compile_edits(next, more, programs)
+        }
+    }.
+
+/**
+ * Discover dependencies from the first revision itself. A separate seed
+ * can put scalar providers ahead of the actual imports and force a cold
+ * relink inside the first edit. Carry its checked session into later edits.
+ */
+prepare_edits(state: Relink, texts: List[String], n: Int): Revisions ->
+    case state.advance() {
+        Ok(Compiled(session, _, first)) -> Pending(n, () -> compile_edits(session, texts, [first]));
+        Ok(Relinking(next)) -> Pending(n, () -> prepare_edits(next, texts, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+pub revisions(texts: List[String]): Revisions ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        false <- Arguments.get(0) == Some("--cold-library");
+        [first | more] <- texts
+    } else { _ -> compile_edits(session, texts, []) };
+    case session.start_relink("app/Main.terl", first) {
+        Ok(state) -> prepare_edits(state, more, 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+/** Compare emission from the original and independently decoded program. */
+pub struct Images {
+    program: Program,
+    copy: Program,
+    hosts: Option[{Bytes, Bytes}] = None,
+
+    impl {
+        pub matching_hosts(): Bool ->
+            case hosts {
+                None -> false;
+                Some({direct, restored}) -> direct.length() > 0 and direct == restored
+            }.
+    }
+}.
+
+type Preparation = Stage[Option[Images]].
+
+failed(): Preparation -> Ready(() -> None).
+
+struct ImagePlan {
+    tests: Bool,
+    hosts: Bool,
+
+    impl {
+        target(): OutputTarget ->
+            if { tests -> OutputTarget.LINUX_X86_64_TESTS; _ -> OutputTarget.LINUX_X86_64_HOST }.
+
+        emit(state: Emission, program: Program, copy: Program, direct: Option[Bytes], n: Int): Preparation ->
+            if {
+                state.complete() -> Pending(n, () ->
+                    when { Some(link) <- state.prepare_link() } else { _ -> failed() };
+                    Pending(n + 1, () ->
+                        when { Some(data) <- link.finish() } else { _ -> failed() };
+                        case direct {
+                            None -> Pending(n + 2, () -> host(program, copy, Some(data), n + 3));
+                            Some(first) -> Ready(() -> Some(Images(program, copy, Some({first, data}))))
+                        }));
+                Execution.remaining_fuel() < 650000 -> Pending(n, () -> emit(state, program, copy, direct, n + 1));
+                _ -> case state.advance(1) {
+                    Some(next) -> emit(next, program, copy, direct, n);
+                    None -> failed()
+                }
+            }.
+
+        host(program: Program, copy: Program, direct: Option[Bytes], n: Int): Preparation ->
+            let input = case direct { None -> program; Some(_) -> copy };
+            when { Some(first) <- begin_host(input, target()) } else { _ -> failed() };
+            emit(first, program, copy, direct, n).
+
+        read_image(state: Decoding, program: Program, n: Int): Preparation ->
+            if {
+                state.complete() ->
+                    when { Some({copy, flag}) <- state.finish(); true <- flag == tests } else { _ -> failed() };
+                    if {
+                        hosts -> Pending(n, () -> host(program, copy, None, n + 1));
+                        _ -> Ready(() -> Some(Images(program, copy)))
+                    };
+                Execution.remaining_fuel() < 450000 -> Pending(n, () -> read_image(state, program, n + 1));
+                _ -> case state.advance(1) {
+                    Some(next) -> read_image(next, program, n);
+                    None -> failed()
+                }
+            }.
+
+        /**
+         * Encoding and validating the image are separate metered phases. A
+         * supervisor fixture may include the whole journal and file codec.
+         */
+        write_image(state: Encoding, program: Program, n: Int): Preparation ->
+            if {
+                state.complete() -> when {
+                    Some(bytes) <- state.finish();
+                    Some(first) <- begin_image(bytes)
+                } else { _ -> failed() };
+                    read_image(first, program, n);
+                Execution.remaining_fuel() < 469000 -> Pending(n, () -> write_image(state, program, n + 1));
+                _ -> when { Some(next) <- state.advance(1) } else { _ -> failed() };
+                    write_image(next, program, n)
+            }.
+
+        images(state: Build, n: Int): Preparation ->
+            case advance(state) {
+                Ok(Built(program)) -> Pending(n, () -> write_image(begin_write(program, tests), program, n + 1));
+                Ok(next) -> Pending(n, () -> images(next, n + 1));
+                Err(_) -> failed()
+            }.
+    }
+}.
+
+pub input_images(path: String, kind: String, hosts: Bool = false, tests: Bool = false): Stage[Option[Images]] ->
+    when { Ok(text) <- File.read_text_bounded(path, 4096) } else { _ -> failed() };
+    from_text(path, text, kind, hosts, tests).
+
+pub from_text(path: String, text: String, kind: String, hosts: Bool = false, tests: Bool = false): Stage[Option[Images]] ->
+    let plan = ImagePlan(tests, hosts);
+    let mode = if { tests -> Mode.TEST; _ -> Mode.RUN };
+    case start(path, text, kind, mode) {
+        Ok(Built(program)) ->
+            // The native cold control exercises the ordinary, unsliced path.
+            let target = plan.target();
+            when {
+                Some(bytes) <- encode(program, tests);
+                Some({copy, saved_tests}) <- decode(bytes);
+                true <- saved_tests == tests
+            } else { _ -> failed() };
+            when { true <- hosts } else { _ -> Ready(() -> Some(Images(program, copy))) };
+            when {
+                Some(direct) <- Artifact.encode(program, mode, target);
+                Some(restored) <- Artifact.encode(copy, mode, target)
+            } else { _ -> failed() };
+            Ready(() -> Some(Images(program, copy, Some({direct, restored}))));
+        Ok(state) -> plan.images(state, 1);
+        Err(_) -> failed()
     }.
 
 /**
@@ -59,9 +261,14 @@ pub from_input(path: String, kind: String, mode: Mode = Mode.RUN): Stage[Result[
  */
 pub replay(program: Program): Option[Output] ->
     when {
+        Some(bytes) <- encode(program, false);
+        Some({copy, false}) <- decode(bytes)
+    } else { _ -> None };
+    compare(program, copy).
+
+pub compare(program: Program, copy: Program): Option[Output] ->
+    when {
         [entry] <- program.entries;
-        Some(bytes) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(bytes);
         [saved] <- copy.entries;
         Ok(done) <- program.execute(entry.address, 10000, 64, 65536);
         Ok(replayed) <- copy.execute(saved.address, done.steps, 64, done.allocated_bytes);

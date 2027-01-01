@@ -1,3 +1,9 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.{Float, Int, String}.
+import std.io.File.
+
 /**
  * Stable host platform identity for portable tooling decisions.
  */
@@ -50,11 +56,109 @@ operating_system(): String.
 architecture(): String.
 
 /**
- * Captures scheduler-affinity, load, memory, and host identity in one typed
- * runtime operation.
- *
- * Platform-specific files and APIs are runtime implementation details; Terlan
- * applications never parse `/proc`, sysfs, or operating-system command output.
+ * Read the kernel reports with bounded file operations. A partial snapshot
+ * cannot qualify a benchmark, even if some counters are available.
  */
-@compiler.intrinsic
-pub current_metrics(): HostMetrics.
+pub current_metrics(): HostMetrics ->
+    if {
+        operating_system() != "linux" -> unavailable("Host metrics require Linux");
+        _ -> linux_metrics()
+    }.
+
+unavailable(message: String): HostMetrics ->
+    HostMetrics(false, message, "", operating_system(), "", 0, 0, [], "", 0.0, 0.0, 0.0).
+
+linux_metrics(): HostMetrics ->
+    when {
+        Ok(status) <- File.read_text_bounded("/proc/self/status", 65536);
+        Ok(average) <- File.read_text_bounded("/proc/loadavg", 4096);
+        Ok(kernel) <- File.read_text_bounded("/proc/sys/kernel/osrelease", 4096);
+        Ok(release) <- File.read_text_bounded("/etc/os-release", 65536);
+        Ok(cpu) <- File.read_text_bounded("/proc/cpuinfo", 4194304);
+        Ok(memory) <- File.read_text_bounded("/proc/meminfo", 65536);
+        Ok(governor) <- File.read_text_bounded("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", 4096)
+    } else {
+        _ -> unavailable("Required Linux host metric is unavailable")
+    };
+    when {
+        Some(allowed) <- field(status, "Cpus_allowed_list:");
+        Some(cpus) <- affinity(allowed.split(","), []);
+        Some(name) <- field(release, "PRETTY_NAME=");
+        Some(model) <- field(cpu, "model name");
+        Some({separator, processor}) <- model.split_once(":");
+        Some(total) <- memory_bytes(memory, "MemTotal:");
+        Some(free) <- memory_bytes(memory, "MemAvailable:");
+        [one, five, fifteen | _] <- average.trim().split(" ");
+        Some(short) <- Float.from_string(one);
+        Some(medium) <- Float.from_string(five);
+        Some(long) <- Float.from_string(fifteen)
+    } else {
+        _ -> unavailable("Malformed Linux host metrics")
+    };
+    let system = unquote(name);
+    if {
+        kernel.trim() == "" or system == "" or separator != "" or processor.trim() == ""
+            or governor.trim() == "" or free > total or short < 0.0 or medium < 0.0 or long < 0.0 ->
+            unavailable("Invalid Linux host metrics");
+        _ -> HostMetrics(true, "", kernel.trim(), system, processor.trim(), total, free, cpus,
+            governor.trim(), short, medium, long)
+    }.
+
+field(text: String, key: String): Option[String] ->
+    when { Some({_, tail}) <- ("\n" + text).split_once("\n" + key) } else { _ -> None };
+    case tail.split_once("\n") {
+        Some({value, _}) -> Some(value.trim());
+        None -> Some(tail.trim())
+    }.
+
+unquote(text: String): String ->
+    if {
+        text.starts_with("\"") or text.starts_with("'") ->
+            let quote = text.utf8_slice(0, 1);
+            if {
+                text.byte_size() < 2 or not text.ends_with(quote) -> "";
+                _ -> text.utf8_slice(1, text.byte_size() - 2)
+            };
+        _ -> text
+    }.
+
+memory_bytes(text: String, key: String): Option[Int] ->
+    when {
+        Some(value) <- field(text, key);
+        Some({amount, unit}) <- value.split_once(" ");
+        Some(kib) <- Int.from_string(amount)
+    } else { _ -> None };
+    if {
+        unit.trim() == "kB" and kib > 0 -> kib.checked_mul(1024);
+        _ -> None
+    }.
+
+/**
+ * Decode the kernel's ordered CPU list. Bound expansion independently
+ * of the input byte limit since a single range can describe many CPUs.
+ */
+affinity(parts: List[String], seen: List[Int]): Option[List[Int]] ->
+    case parts {
+        [] -> Some(seen.reverse());
+        [part | rest] ->
+            let bounds = case part.split_once("-") {
+                Some(pair) -> pair;
+                None -> {part, part}
+            };
+            let {low, high} = bounds;
+            when {
+                Some(first) <- Int.from_string(low);
+                Some(last) <- Int.from_string(high)
+            } else { _ -> None };
+            let prior = case seen { [] -> -1; [id | _] -> id };
+            if {
+                first <= prior or last < first or last - first >= 8192 - seen.length() -> None;
+                _ -> affinity(rest, expand(first, last, seen))
+            }
+    }.
+
+expand(first: Int, last: Int, seen: List[Int]): List[Int] ->
+    if {
+        first == last -> [last | seen];
+        _ -> expand(first + 1, last, [first | seen])
+    }.

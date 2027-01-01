@@ -12,7 +12,9 @@
  */
 module std.js.Dom.DragEventInit.
 
-pub opaque type DragEventInit.
-
-@compiler.intrinsic
-pub (receiver: DragEventInit) data_transfer(): std.core.Option[std.js.Dom.DataTransfer].
+pub opaque type DragEventInit {
+    impl {
+        @compiler.intrinsic
+        pub data_transfer(): std.core.Option[std.js.Dom.DataTransfer].
+    }
+}.

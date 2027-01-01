@@ -1,7 +1,7 @@
-import release_promotion.OwnerCommit.Publication.
-import release_promotion.OwnerDirectoryContract.Member.
+import release_promotion.OwnerCommit.{Publication}.
+import release_promotion.OwnerDirectoryContract.{Member}.
 import release_promotion.{OwnerCommit, OwnerDirectoryContract, OwnerStorage}.
-import release_reports.ReportContract.
+import release_reports.{AotInputs, MulticoreInputs, ReportContract}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Int, Option, String}.
@@ -250,7 +250,7 @@ describe_artifact(value: Artifact): Json ->
         }
     }.
 
-staged(workspace: String, index: Int): String ->
+pub staged(workspace: String, index: Int): String ->
     String.concat(
         [
             workspace,
@@ -284,10 +284,10 @@ environment_at(
 /**
  * Empty workspace selects final paths; otherwise only private staging is read.
  */
-pub schemas(root: String, workspace: String, values: List[Artifact]): Bool ->
-    schemas_at(root, workspace, values, 0).
+pub schemas(root: String, workspace: String, values: List[Artifact], env: List[EnvironmentEntry] = []): Bool ->
+    schemas_at(root, workspace, values, 0, env).
 
-schemas_at(root: String, workspace: String, values: List[Artifact], index: Int): Bool ->
+schemas_at(root: String, workspace: String, values: List[Artifact], index: Int, env: List[EnvironmentEntry]): Bool ->
     case values {
         [] -> true;
         [value | rest] ->
@@ -296,12 +296,20 @@ schemas_at(root: String, workspace: String, values: List[Artifact], index: Int):
                     workspace == "" -> value.path;
                     _ -> staged(workspace, index)
                 };
-            validates(OwnerStorage.child(root, path), value)
-                and schemas_at(root, workspace, rest, index + 1)
+            validates(root, path, value, env)
+                and schemas_at(root, workspace, rest, index + 1, env)
     }.
 
-validates(path: String, value: Artifact): Bool ->
+validates(root: String, relative: String, value: Artifact, env: List[EnvironmentEntry]): Bool ->
+    let path = OwnerStorage.child(root, relative);
     if {
+        value.schema == ReportContract.aot_closeout() ->
+            when {
+                [digest] <- [entry.value | entry <- env, entry.key == AotInputs.DigestKey]
+            } else { _ -> false };
+            value.members == [] and value.header == None and AotInputs.verify(root, relative, digest);
+        value.schema == ReportContract.multicore_closeout() ->
+            value.members == [] and value.header == None and MulticoreInputs.verify(root, relative);
         value.members != [] -> OwnerDirectoryContract.schemas(path, value.members);
         _ -> case value.header {
             None ->

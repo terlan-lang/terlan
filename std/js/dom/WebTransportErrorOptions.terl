@@ -12,7 +12,9 @@
  */
 module std.js.Dom.WebTransportErrorOptions.
 
-pub opaque type WebTransportErrorOptions.
-
-@compiler.intrinsic
-pub (receiver: WebTransportErrorOptions) stream_error_code(): std.core.Option[std.js.Number.JsNumber].
+pub opaque type WebTransportErrorOptions {
+    impl {
+        @compiler.intrinsic
+        pub stream_error_code(): std.core.Option[std.js.Number.JsNumber].
+    }
+}.

@@ -1,54 +1,203 @@
-import std.collections.{Iterator, Map}.
-import std.core.Option.{None, Some}.
-import vm.runtime.ListRoot.
-import vm.runtime.RuntimeValue.{RuntimeValue, TupleValue}.
-import vm.runtime.ValueFields.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.KeyEntry.{KeyEntry, edit, find}.
+import vm.runtime.ListBlock.{ListBlock, appended as append_block, build}.
+import vm.runtime.RuntimeValue.{ListValue, RuntimeValue, TupleValue}.
+import vm.runtime.{KeyTrie, ManagedList, ValueHash}.
 
 /**
- * Share a persistent lookup index and insertion order across map and set snapshots.
+ * A snapshot owns one guest-visible sequence of pairs or set members.
+ * The trie and its ordered metadata are private to the interpreter.
  */
 module vm.runtime.OrderedIndex.
 
+const IndexedAt: Int = 128.
+
+type Indexed(root: KeyTrie, order: ListBlock[KeyEntry]).
+
 pub struct OrderedIndex {
-    entries: Map[RuntimeValue, ValueFields] = Map[RuntimeValue, ValueFields](),
+    #flat: List[KeyEntry] = [],
+    #large: Option[Indexed] = None,
+    #sequence: ManagedList[RuntimeValue] = ManagedList[RuntimeValue](),
+    #view: RuntimeValue = ListValue(#sequence),
+
+    impl {
+        pub view(): RuntimeValue -> #view.
+
+        pub size(): Int -> #sequence.length().
+
+        pub order(limit: Int): List[RuntimeValue] ->
+            #sequence.prefix(limit).
+
+        lookup(hash: Int, key: RuntimeValue): Option[KeyEntry] ->
+            case #large {
+                None -> find(#flat, hash, key);
+                Some(Indexed(root, _)) -> root.lookup(hash, key)
+            }.
+
+        entry(key: RuntimeValue): Option[KeyEntry] ->
+            lookup(ValueHash.hash(key), key).
+
+        pub get(key: RuntimeValue): Option[List[RuntimeValue]] ->
+            case entry(key) {
+                None -> None;
+                Some(item) -> Some(item.cell)
+            }.
+
+        pub contains_key(key: RuntimeValue): Bool ->
+            case entry(key) { None -> false; Some(_) -> true }.
+
+        /**
+         * Remove the entry resolved in this snapshot before publication.
+         * Only demotion renumbers the surviving slots.
+         */
+        excluding(old: KeyEntry): OrderedIndex ->
+            let view = #sequence;
+            case #large {
+                None -> OrderedIndex {#flat: without(#flat, old.slot, []),
+                    #sequence: view.removing(old.slot)};
+                Some(Indexed(root, order)) ->
+                    let at = position(order, old.slot);
+                    let sequence = view.removing(at);
+                    if {
+                        order.count == IndexedAt ->
+                            let flat = without(order.collect(0, order.count, []), old.slot, []);
+                            OrderedIndex {#flat: flat, #sequence: sequence};
+                        _ -> indexed(root.change(old, None), order.removing(at), sequence)
+                    }
+            }.
+
+        /**
+         * Constructors and capture decoding already own the pair. Keep the
+         * actual tuple so references from outside the collection still alias it.
+         */
+        pub pair(item: RuntimeValue): Option[OrderedIndex] ->
+            when { TupleValue(cell) <- item; [key, _] <- cell } else { _ -> None };
+            let hash = ValueHash.hash(key);
+            Some(store(hash, key, cell, item, lookup(hash, key))).
+
+        store(hash: Int, key: RuntimeValue, cell: List[RuntimeValue], item: RuntimeValue, prior: Option[KeyEntry]): OrderedIndex ->
+            let sequence = #sequence;
+            case prior {
+                Some(old) ->
+                    let next = old {key, cell};
+                    case #large {
+                        None -> OrderedIndex {#flat: edit(#flat, old.slot, Some(next)),
+                            #sequence: sequence.replacing(old.slot, item)};
+                        Some(Indexed(root, order)) ->
+                            let at = position(order, old.slot);
+                            indexed(root.change(old, Some(next)), order.updated(at, next), sequence.replacing(at, item))
+                    };
+                None ->
+                    let updated = sequence.appended(item);
+                    case #large {
+                        None ->
+                            let items = #flat;
+                            let _add = items.push(KeyEntry(hash, key, cell, items.length()));
+                            if {
+                                items.length() == IndexedAt -> indexed(KeyTrie.extend(KeyTrie(), items), build(items), updated);
+                                _ -> OrderedIndex {#flat: items, #sequence: updated}
+                            };
+                        Some(Indexed(root, order)) ->
+                            let added = KeyEntry(hash, key, cell, order.item(order.count - 1).slot + 1);
+                            indexed(KeyTrie.insert(root, added), append_block(order, added), updated)
+                    }
+            }.
+
+        pub iterator(): Iterator[{RuntimeValue, List[RuntimeValue]}] ->
+            let rows = case #large {
+                None -> #flat;
+                Some(Indexed(_, order)) -> order.collect(0, order.count, [])
+            };
+            rows.map[{RuntimeValue, List[RuntimeValue]}]((row) -> {row.key, row.cell}).iterator().
+    }
 }.
 
 /**
- * Set members are their own keys. Map lookups and iteration share the
- * same key-value pair, including across replacements and removals.
+ * A resolved entry belongs to the exact snapshot searched. The frame
+ * reserves result slots before applying a removal through this handle.
  */
-ordered_item(key: RuntimeValue, cell: ValueFields): RuntimeValue ->
-    case cell.fields {
-        [] -> key;
-        _ -> TupleValue(cell)
+pub struct Located {
+    #source: OrderedIndex,
+    #entry: KeyEntry,
+
+    impl {
+        pub cell(): List[RuntimeValue] -> #entry.cell.
+
+        pub remaining(): OrderedIndex -> #source.excluding(#entry).
+    }
+}.
+
+pub resolve(data: OrderedIndex, key: RuntimeValue): Option[Located] ->
+    when { Some(item) <- data.entry(key) } else { _ -> None };
+    Some(Located {#source: data, #entry: item}).
+
+indexed(root: KeyTrie, order: ListBlock[KeyEntry], view: ManagedList[RuntimeValue]): OrderedIndex ->
+    OrderedIndex {#large: Some(Indexed(root, order)), #sequence: view}.
+
+/**
+ * Ordinals in the trie survive deletion. A dense prefix has a direct
+ * position. After removals, search the monotonically increasing IDs.
+ */
+locate(order: ListBlock[KeyEntry], slot: Int, start: Int, stop: Int): Int ->
+    let at = start + (stop - start) div 2;
+    let id = order.item(at).slot;
+    if {
+        id == slot -> at;
+        id < slot -> locate(order, slot, at + 1, stop);
+        _ -> locate(order, slot, start, at)
+    }.
+
+position(order: ListBlock[KeyEntry], slot: Int): Int ->
+    if {
+        slot < order.count and order.item(slot).slot == slot -> slot;
+        _ -> locate(order, slot, 0, order.count)
     }.
 
 /**
- * The backing map already preserves insertion order. Keeping a second
- * list would make nested values and keys compare by insertion order.
+ * Repeated set membership preserves the exact snapshot and its shared view.
  */
-pub (data: OrderedIndex) including(key: RuntimeValue, cell: ValueFields): OrderedIndex ->
-    let entries = data.entries;
-    let _insert = entries.put(key, cell);
-    OrderedIndex {entries}.
+pub including(data: OrderedIndex, key: RuntimeValue, cell: List[RuntimeValue]): OrderedIndex ->
+    let item = case cell { [] -> key; _ -> TupleValue(cell) };
+    let hash = ValueHash.hash(key);
+    let prior = data.lookup(hash, key);
+    case prior {
+        Some(_) where cell.is_empty() -> data;
+        _ -> data.store(hash, key, cell, item, prior)
+    }.
 
-pub (data: OrderedIndex) removing(key: RuntimeValue): OrderedIndex ->
-    let {_, entries} = data.entries.take(key);
-    OrderedIndex {entries}.
+without(items: List[KeyEntry], slot: Int, output: List[KeyEntry]): List[KeyEntry] ->
+    case items {
+        [] -> output;
+        [head | more] where head.slot == slot -> without(more, slot, output);
+        [head | more] ->
+            let _slot = output.push(head {slot: output.length()});
+            without(more, slot, output)
+    }.
+
+pub removing(data: OrderedIndex, key: RuntimeValue): OrderedIndex ->
+    when { Some(old) <- data.entry(key) } else { _ -> data };
+    data.excluding(old).
 
 /**
- * Only traversal needs a sequence. Limit the prefix to the caller's
- * remaining visits when validating a failure reason.
+ * A captured order can itself be referenced by another captured value.
+ * Reject malformed pairs and duplicates before attaching the shared view.
  */
-pub (data: OrderedIndex) order(limit: Int): ListRoot ->
-    collect(data.entries.iterator(), limit, ListRoot()).
+pub restore(view: RuntimeValue, pairs: Bool): Option[OrderedIndex] ->
+    when {
+        ListValue(root) <- view;
+        Some(data) <- from_values(root.snapshot(), pairs);
+        true <- root.length() == data.size()
+    } else { _ -> None };
+    Some(data {#sequence: root, #view: view}).
 
-collect(items: Iterator[{RuntimeValue, ValueFields}], limit: Int, result: ListRoot): ListRoot ->
-    if {
-        limit <= 0 -> result;
-        _ -> case items.next() {
-            None -> result;
-            Some({value: {key, cell}, next}) ->
-                collect(next, limit - 1, result.appended(ordered_item(key, cell)))
-        }
+pub from_values(items: List[RuntimeValue], pairs: Bool): Option[OrderedIndex] ->
+    replay(items, OrderedIndex(), pairs).
+
+replay(items: List[RuntimeValue], data: OrderedIndex, pairs: Bool): Option[OrderedIndex] ->
+    case items {
+        [] -> Some(data);
+        [item | more] where not pairs -> replay(more, including(data, item, []), false);
+        [item | more] -> when { Some(next) <- data.pair(item) } else { _ -> None };
+            replay(more, next, true)
     }.

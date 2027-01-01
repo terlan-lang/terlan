@@ -39,6 +39,30 @@ pub byte_search_uses_utf8_offsets_and_includes_the_start(): Bool ->
         and text.utf8_find_any_byte(13, " /\n") == -1 and text.utf8_find_any_byte(0, "") == -1
         and text.utf8_find_any_byte(text.byte_size(), "t") == -1.
 
+check_offsets(text: String, digits: String, offset: Int): Bool ->
+    if {
+        offset == digits.byte_size() -> true;
+        _ ->
+            let byte = digits.utf8_slice(offset, 1);
+            text.utf8_find_any_byte(2, byte) == 2 + offset
+                and text.utf8_find_any_byte(3 + offset, byte) == 10 + offset
+                and text.utf8_find_any_byte(11 + offset, byte) == -1
+                and check_offsets(text, digits, offset + 1)
+    }.
+
+@test
+pub single_byte_search_keeps_the_first_hit_and_checks_the_tail(): Bool ->
+    let digits = "01234567";
+    check_offsets("λ" + digits + digits, digits, 0)
+        and "0123456".utf8_find_any_byte(0, "6") == 6
+        and "01234567".utf8_find_any_byte(0, "7") == 7
+        and "012345678".utf8_find_any_byte(0, "8") == 8.
+
+@test
+pub find_a_final_delimiter_in_one_launch_from_inside_a_scalar(): Bool ->
+    let pad = double("aλ", 16);
+    (pad + "|").utf8_find_any_byte(2, "|") == pad.byte_size().
+
 @test
 pub length_counts_leading_bytes_across_split_scalars(): Bool ->
     let mixed = "aµ水🌍";
@@ -114,6 +138,18 @@ pub byte_pairs_can_cross_scalars_without_slicing_them(): Bool ->
     text.contains("🌍🙂界") and not text.contains("🌍🙃界")
         and text.split("🙂界🙂") == [pad, pad]
         and text.split_once("🙂界🙂") == Some({pad, pad}).
+
+@test
+pub short_search_keeps_partial_matches_and_the_last_possible_start(): Bool ->
+    "xyzaaaaab".split_once("aaab") == Some({"xyzaa", ""})
+        and "aaaaa".split("aa") == ["", "", "a"]
+        and "èxèλé".split_once("é") == Some({"èxèλ", ""})
+        and not "èxèλ".contains("é") and not "abaxab".contains("abaq").
+
+@test
+pub search_a_long_row_for_a_byte_pair_within_one_launch(): Bool ->
+    let pad = double("ab", 16);
+    (pad + "=>").split_once("=>") == Some({pad, ""}).
 
 @test
 pub long_patterns_check_the_unindexed_prefix(): Bool ->

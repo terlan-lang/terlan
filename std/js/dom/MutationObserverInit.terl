@@ -14,46 +14,48 @@ import std.core.{Option}.
  */
 module std.js.Dom.MutationObserverInit.
 
-pub opaque type MutationObserverInit.
+pub opaque type MutationObserverInit {
+    impl {
+        /**
+         * Set to a list of attribute local names (without namespace) if not all attribute mutations need to be observed and attributes is true or omitted.
+         */
+        @compiler.intrinsic
+        pub attribute_filter(): Option[std.js.Array[std.js.String.JsString]].
 
-/**
- * Set to a list of attribute local names (without namespace) if not all attribute mutations need to be observed and attributes is true or omitted.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) attribute_filter(): Option[std.js.Array[std.js.String.JsString]].
+        /**
+         * Set to true if attributes is true or omitted and target's attribute value before the mutation needs to be recorded.
+         */
+        @compiler.intrinsic
+        pub attribute_old_value(): Option[Bool].
 
-/**
- * Set to true if attributes is true or omitted and target's attribute value before the mutation needs to be recorded.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) attribute_old_value(): Option[Bool].
+        /**
+         * Set to true if mutations to target's attributes are to be observed. Can be omitted if attributeOldValue or attributeFilter is specified.
+         */
+        @compiler.intrinsic
+        pub attributes(): Option[Bool].
 
-/**
- * Set to true if mutations to target's attributes are to be observed. Can be omitted if attributeOldValue or attributeFilter is specified.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) attributes(): Option[Bool].
+        /**
+         * Set to true if mutations to target's data are to be observed. Can be omitted if characterDataOldValue is specified.
+         */
+        @compiler.intrinsic
+        pub character_data(): Option[Bool].
 
-/**
- * Set to true if mutations to target's data are to be observed. Can be omitted if characterDataOldValue is specified.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) character_data(): Option[Bool].
+        /**
+         * Set to true if characterData is set to true or omitted and target's data before the mutation needs to be recorded.
+         */
+        @compiler.intrinsic
+        pub character_data_old_value(): Option[Bool].
 
-/**
- * Set to true if characterData is set to true or omitted and target's data before the mutation needs to be recorded.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) character_data_old_value(): Option[Bool].
+        /**
+         * Set to true if mutations to target's children are to be observed.
+         */
+        @compiler.intrinsic
+        pub child_list(): Option[Bool].
 
-/**
- * Set to true if mutations to target's children are to be observed.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) child_list(): Option[Bool].
-
-/**
- * Set to true if mutations to not just target, but also target's descendants are to be observed.
- */
-@compiler.intrinsic
-pub (receiver: MutationObserverInit) subtree(): Option[Bool].
+        /**
+         * Set to true if mutations to not just target, but also target's descendants are to be observed.
+         */
+        @compiler.intrinsic
+        pub subtree(): Option[Bool].
+    }
+}.

@@ -21,48 +21,50 @@ module std.js.Dom.HTMLHRElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLHRElement)
  */
-pub opaque type HTMLHRElement.
+pub opaque type HTMLHRElement {
+    impl {
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub align(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) align(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub color(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) color(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub no_shade(): Bool.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) no_shade(): Bool.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub size(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) size(): JsString.
+        /**
+         * @deprecated
+         */
+        @compiler.intrinsic
+        pub width(): JsString.
 
-/**
- * @deprecated
- */
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) width(): JsString.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLHRElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

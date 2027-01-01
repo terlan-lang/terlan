@@ -1,3 +1,4 @@
+import std.collections.List.
 import vm.backend.amd64.Assembler.
 
 /**
@@ -47,6 +48,52 @@ pub invoke(out: Assembler): Assembler ->
  * Regular-file readers use O_NONBLOCK until fstat excludes special files.
  */
 pub open_exact(out: Assembler, directory: Bool): Assembler ->
-    let how = out.emit([0x6a, 4, 0x6a, 0, 0x68, 0]).emit(if { directory -> [0, 9]; _ -> [8, 8] }).emit([0]);
+    if {
+        directory -> open_directory(out, false);
+        _ -> exact_flags(out, [8, 8])
+    }.
+
+// A directory used only by unlinkat needs search permission, not a read
+// handle. Durable replacement also calls fsync, so keep its readable fd.
+open_directory(out: Assembler, path_only: Bool): Assembler ->
+    exact_flags(out, if { path_only -> [0, 41]; _ -> [0, 9] }).
+
+exact_flags(out: Assembler, flags: List[Int]): Assembler ->
+    let how = out.emit([0x6a, 4, 0x6a, 0, 0x68, 0]).emit(flags).emit([0]);
     let args = how.emit([0x48, 0x89, 0xe2, 0x41, 0xba, 24, 0, 0, 0, 0xbf, 156, 255, 255, 255]);
     args.emit([0xb8, 181, 1, 0, 0, 15, 5, 0x48, 0x83, 0xc4, 24]).
+
+/**
+ * Retain the trailing separator on the parent so /file opens /.
+ * For a bare filename use the current directory. Reject an empty leaf
+ * before opening anything and prohibit links in every parent component.
+ * R13 holds the parent descriptor and R15 the final leaf name. Pair
+ * with finish_parent using a label group private to the operation.
+ */
+pub parent(out: Assembler, group: Int, path_only: Bool): Assembler ->
+    let loop = {group, 4};
+    let advance = {group, 5};
+    let split = {group, 6};
+    let open = {group, 7};
+    let invalid = {group, 8};
+    let release_frame = {group, 9};
+    let frame = out.emit([0x53, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 192, 0, 0, 0]);
+    let start = frame.emit([0x48, 0x89, 0xfe, 0x49, 0x89, 0xff]);
+    let scan = start.label(loop).emit([0x80, 0x3f, 0]).branch([0x0f, 0x84], split);
+    let slash = scan.emit([0x80, 0x3f, 47]).branch([0x0f, 0x85], advance).emit([0x4c, 0x8d, 0x7f, 1]);
+    let end = slash.label(advance).emit([0x48, 0xff, 0xc7]).branch([0xe9], loop).label(split);
+    let leaf = end.emit([0x45, 0x8a, 0x0f, 0x45, 0x84, 0xc9]).branch([0x0f, 0x84], invalid);
+    let root = leaf.emit([0x4c, 0x39, 0xfe]).branch([0x0f, 0x85], open);
+    let dot = root.emit([0x66, 0xc7, 0x44, 0x24, 32, 46, 0, 0x48, 0x8d, 0x74, 0x24, 32]);
+    let path = dot.label(open).emit([0x41, 0xc6, 7, 0]);
+    let opened = open_directory(path, path_only).emit([0x45, 0x88, 0x0f]);
+    opened.emit([0x85, 0xc0]).branch([0x0f, 0x88], release_frame).emit([0x41, 0x89, 0xc5]).
+
+pub close_fd(out: Assembler): Assembler ->
+    out.emit([0x89, 0xc3, 0xb8, 3, 0, 0, 0, 15, 5, 0x85, 0xdb, 0x0f, 0x48, 0xc3]).
+
+pub finish_parent(out: Assembler, group: Int): Assembler ->
+    let closed = close_fd(out.emit([0x44, 0x89, 0xef]));
+    let invalid = closed.branch([0xe9], {group, 9}).label({group, 8}).emit([0xb8, 234, 255, 255, 255]);
+    let frame = invalid.label({group, 9}).emit([0x48, 0x81, 0xc4, 192, 0, 0, 0, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x5b]);
+    frame.emit([0x48, 0x81, 0xc4, 0, 16, 0, 0]).

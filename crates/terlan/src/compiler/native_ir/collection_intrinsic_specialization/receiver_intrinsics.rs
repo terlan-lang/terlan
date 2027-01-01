@@ -70,7 +70,6 @@ pub(super) fn map_receiver_intrinsic(method: &str, arity: usize) -> Option<CoreP
         ("iterator", 1) => Some(CorePrimitiveIntrinsic::MapIterator),
         ("put", 3) => Some(CorePrimitiveIntrinsic::MapPut),
         ("remove", 2) => Some(CorePrimitiveIntrinsic::MapRemove),
-        ("clear", 1) => Some(CorePrimitiveIntrinsic::MapClear),
         _ => None,
     }
 }
@@ -83,7 +82,6 @@ pub(super) fn set_receiver_intrinsic(method: &str, arity: usize) -> Option<CoreP
         ("iterator", 1) => Some(CorePrimitiveIntrinsic::SetIterator),
         ("add", 2) => Some(CorePrimitiveIntrinsic::SetAdd),
         ("remove", 2) => Some(CorePrimitiveIntrinsic::SetRemove),
-        ("clear", 1) => Some(CorePrimitiveIntrinsic::SetClear),
         _ => None,
     }
 }
@@ -326,18 +324,16 @@ pub(in crate::compiler::native_ir) fn specialized_result<T: std::borrow::Borrow<
         | P::ListRest
         | P::ListIterator
         | P::ListConcat
-        | P::ListSubtract
-        | P::ListPush
-        | P::ListClear => list_intrinsic_return_type(list_element(operand()?.borrow())?, intrinsic),
+        | P::ListPush => list_intrinsic_return_type(list_element(operand()?.borrow())?, intrinsic),
         P::MapFromEntries | P::SetFromList => {
             collection_from_list_type(intrinsic, operand()?.borrow())?
         }
-        P::MapGet | P::MapTake | P::MapIterator | P::MapPut | P::MapRemove | P::MapClear => {
+        P::MapGet | P::MapTake | P::MapIterator | P::MapPut | P::MapRemove => {
             let operand = operand()?;
             map_elements(operand.borrow())?;
             map_intrinsic_return_type(intrinsic, operand.borrow())
         }
-        P::SetIterator | P::SetAdd | P::SetRemove | P::SetClear => {
+        P::SetIterator | P::SetAdd | P::SetRemove => {
             let operand = operand()?;
             set_element(operand.borrow())?;
             set_intrinsic_return_type(intrinsic, operand.borrow())

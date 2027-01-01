@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.VideoDecoderSupport.
 
-pub opaque type VideoDecoderSupport.
+pub opaque type VideoDecoderSupport {
+    impl {
+        @compiler.intrinsic
+        pub config(): Option[std.js.Dom.VideoDecoderConfig].
 
-@compiler.intrinsic
-pub (receiver: VideoDecoderSupport) config(): Option[std.js.Dom.VideoDecoderConfig].
-
-@compiler.intrinsic
-pub (receiver: VideoDecoderSupport) supported(): Option[Bool].
+        @compiler.intrinsic
+        pub supported(): Option[Bool].
+    }
+}.

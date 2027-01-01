@@ -12,7 +12,9 @@
  */
 module std.js.Dom.FileSystemGetDirectoryOptions.
 
-pub opaque type FileSystemGetDirectoryOptions.
-
-@compiler.intrinsic
-pub (receiver: FileSystemGetDirectoryOptions) create(): std.core.Option[Bool].
+pub opaque type FileSystemGetDirectoryOptions {
+    impl {
+        @compiler.intrinsic
+        pub create(): std.core.Option[Bool].
+    }
+}.

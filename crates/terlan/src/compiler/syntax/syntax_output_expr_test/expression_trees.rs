@@ -423,25 +423,6 @@ pub(super) fn syntax_output_preserves_unary_expression_precedence_tree() {
 }
 
 #[test]
-pub(super) fn syntax_output_rejects_remote_fun_ref_source_syntax() {
-    let error = parse_module_as_syntax_output(
-        r#"
-        module remote_fun_ref_tree.
-
-        demo(): Dynamic ->
-            fun math:double/1.
-        "#,
-    )
-    .expect_err("remote fun refs are not canonical source syntax");
-
-    let message = format!("{error:?}");
-    assert!(
-        message.contains("unexpected tokens after expression") || message.contains("expected"),
-        "unexpected diagnostic: {message}"
-    );
-}
-
-#[test]
 pub(super) fn syntax_output_includes_dotted_remote_call_trees() {
     let output = parse_module_as_syntax_output(
         r#"
@@ -647,41 +628,6 @@ pub(super) fn syntax_output_includes_dotted_call_type_args() {
     assert_eq!(body.children[0].text.as_deref(), Some("new"));
     assert_eq!(body.type_args.len(), 1);
     assert_eq!(body.type_args[0].text, "String");
-}
-
-#[test]
-pub(super) fn syntax_output_includes_macro_expr_trees() {
-    let output = parse_module_as_syntax_output(
-        r#"
-        module macro_expr_tree.
-
-        module_name(): Dynamic ->
-            ?MODULE.
-
-        compare(a: Int, b: Int): Dynamic ->
-            ?assert_equal(a, b).
-        "#,
-    )
-    .expect("syntax output macro expr");
-
-    let SyntaxDeclarationPayload::Function {
-        clauses: module_clauses,
-        ..
-    } = &output.declarations[0].payload
-    else {
-        panic!("expected function declaration");
-    };
-    assert_eq!(module_clauses[0].body.kind, SyntaxExprKind::Macro);
-    assert_eq!(module_clauses[0].body.text.as_deref(), Some("MODULE"));
-    assert_eq!(module_clauses[0].body.arity, 0);
-
-    let SyntaxDeclarationPayload::Function { clauses, .. } = &output.declarations[1].payload else {
-        panic!("expected function declaration");
-    };
-    assert_eq!(clauses[0].body.kind, SyntaxExprKind::Macro);
-    assert_eq!(clauses[0].body.text.as_deref(), Some("assert_equal"));
-    assert_eq!(clauses[0].body.children.len(), 2);
-    assert_eq!(clauses[0].body.arity, 2);
 }
 
 #[test]

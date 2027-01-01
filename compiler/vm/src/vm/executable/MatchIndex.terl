@@ -2,8 +2,7 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Rule.
 import vm.executable.TestKind.{TestKind}.
-import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue}.
-import vm.runtime.ValueFields.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue, single_field}.
 
 /**
  * Dispatch only the leading unguarded literals. The first binding,
@@ -15,6 +14,11 @@ module vm.executable.MatchIndex.
 pub struct MatchIndex {
     targets: Map[RuntimeValue, Int],
     rest: List[Rule],
+
+    impl {
+        pub target(value: RuntimeValue): Option[Int] ->
+            if { indexable(value) -> targets.get(value); _ -> None }.
+    }
 }.
 
 @pure
@@ -34,7 +38,7 @@ scalar(value: RuntimeValue): Bool ->
 @pure
 pub indexable(value: RuntimeValue): Bool ->
     case value {
-        VariantValue(_, fields) -> case fields.single() {
+        VariantValue(_, fields) -> case single_field(fields) {
             Some(FloatValue(_)) -> true;
             Some(item) -> scalar(item);
             None -> false
@@ -66,6 +70,3 @@ pub prepare(arms: List[Rule]): Option[MatchIndex] ->
         arms.length() < 4 -> None;
         _ -> prefix(arms, Map[RuntimeValue, Int]())
     }.
-
-pub (index: MatchIndex) target(value: RuntimeValue): Option[Int] ->
-    if { indexable(value) -> index.targets.get(value); _ -> None }.

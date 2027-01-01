@@ -19,16 +19,18 @@ module std.js.Dom.DocumentFragment.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentFragment)
  */
-pub opaque type DocumentFragment.
+pub opaque type DocumentFragment {
+    impl {
+        @compiler.intrinsic
+        pub owner_document(): std.js.Dom.Document.
 
-@compiler.intrinsic
-pub (receiver: DocumentFragment) owner_document(): std.js.Dom.Document.
+        @compiler.intrinsic
+        pub get_element_by_id(element_id: JsString): std.core.Option[std.js.Dom.HTMLElement].
 
-@compiler.intrinsic
-pub (receiver: DocumentFragment) get_element_by_id(element_id: JsString): std.core.Option[std.js.Dom.HTMLElement].
-
-/**
- * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
- */
-@compiler.intrinsic
-pub (receiver: DocumentFragment) text_content(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+         */
+        @compiler.intrinsic
+        pub text_content(): JsString.
+    }
+}.

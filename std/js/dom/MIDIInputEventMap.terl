@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MIDIInputEventMap.
 
-pub opaque type MIDIInputEventMap.
-
-@compiler.intrinsic
-pub (receiver: MIDIInputEventMap) midimessage(): std.js.Dom.MIDIMessageEvent.
+pub opaque type MIDIInputEventMap {
+    impl {
+        @compiler.intrinsic
+        pub midimessage(): std.js.Dom.MIDIMessageEvent.
+    }
+}.

@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DOMRectInit.
 
-pub opaque type DOMRectInit.
+pub opaque type DOMRectInit {
+    impl {
+        @compiler.intrinsic
+        pub height(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMRectInit) height(): Option[JsNumber].
+        @compiler.intrinsic
+        pub width(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMRectInit) width(): Option[JsNumber].
+        @compiler.intrinsic
+        pub x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMRectInit) x(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DOMRectInit) y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub y(): Option[JsNumber].
+    }
+}.

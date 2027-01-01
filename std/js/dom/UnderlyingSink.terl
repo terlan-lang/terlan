@@ -14,19 +14,21 @@ import std.core.{Option}.
  */
 module std.js.Dom.UnderlyingSink.
 
-pub opaque type UnderlyingSink[W].
+pub opaque type UnderlyingSink[W] {
+    impl {
+        @compiler.intrinsic
+        pub abort(): Option[std.js.Dom.UnderlyingSinkAbortCallback].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingSink[W]) abort(): Option[std.js.Dom.UnderlyingSinkAbortCallback].
+        @compiler.intrinsic
+        pub close(): Option[std.js.Dom.UnderlyingSinkCloseCallback].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingSink[W]) close(): Option[std.js.Dom.UnderlyingSinkCloseCallback].
+        @compiler.intrinsic
+        pub start(): Option[std.js.Dom.UnderlyingSinkStartCallback].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingSink[W]) start(): Option[std.js.Dom.UnderlyingSinkStartCallback].
+        @compiler.intrinsic
+        pub type_(): Option[std.js.Undefined].
 
-@compiler.intrinsic
-pub (receiver: UnderlyingSink[W]) type_(): Option[std.js.Undefined].
-
-@compiler.intrinsic
-pub (receiver: UnderlyingSink[W]) write(): Option[std.js.Dom.UnderlyingSinkWriteCallback[W]].
+        @compiler.intrinsic
+        pub write(): Option[std.js.Dom.UnderlyingSinkWriteCallback[W]].
+    }
+}.

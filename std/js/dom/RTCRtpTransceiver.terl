@@ -19,44 +19,46 @@ module std.js.Dom.RTCRtpTransceiver.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver)
  */
-pub opaque type RTCRtpTransceiver.
+pub opaque type RTCRtpTransceiver {
+    impl {
+        /**
+         * The read-only RTCRtpTransceiver interface's **`mid`** property specifies the negotiated media ID (`mid`) which the local and remote peers have agreed upon to uniquely identify the stream's pairing of sender and receiver.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/mid)
+         */
+        @compiler.intrinsic
+        pub mid(): std.core.Option[std.js.String.JsString].
 
-/**
- * The read-only RTCRtpTransceiver interface's **`mid`** property specifies the negotiated media ID (`mid`) which the local and remote peers have agreed upon to uniquely identify the stream's pairing of sender and receiver.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/mid)
- */
-@compiler.intrinsic
-pub (receiver: RTCRtpTransceiver) mid(): std.core.Option[std.js.String.JsString].
+        /**
+         * The read-only **`sender`** property of WebRTC's RTCRtpTransceiver interface indicates the for the transceiver's stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/sender)
+         */
+        @compiler.intrinsic
+        pub sender(): std.js.Dom.RTCRtpSender.
 
-/**
- * The read-only **`receiver`** property of WebRTC's RTCRtpTransceiver interface indicates the data for the transceiver's stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/receiver)
- */
-@compiler.intrinsic
-pub (receiver: RTCRtpTransceiver) receiver(): std.js.Dom.RTCRtpReceiver.
+        /**
+         * The **`setCodecPreferences()`** method of the RTCRtpTransceiver interface is used to set the codecs that the transceiver allows for decoding _received_ data, in order of decreasing preference.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/setCodecPreferences)
+         */
+        @compiler.intrinsic
+        pub set_codec_preferences(codecs: std.js.Array[std.js.Dom.RTCRtpCodec]): Unit.
 
-/**
- * The read-only **`sender`** property of WebRTC's RTCRtpTransceiver interface indicates the for the transceiver's stream.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/sender)
- */
-@compiler.intrinsic
-pub (receiver: RTCRtpTransceiver) sender(): std.js.Dom.RTCRtpSender.
+        /**
+         * The **`stop()`** method in the RTCRtpTransceiver interface permanently stops the transceiver by stopping both the associated RTCRtpSender and ```js-nolint stop() ``` None.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/stop)
+         */
+        @compiler.intrinsic
+        pub stop(): Unit.
 
-/**
- * The **`setCodecPreferences()`** method of the RTCRtpTransceiver interface is used to set the codecs that the transceiver allows for decoding _received_ data, in order of decreasing preference.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/setCodecPreferences)
- */
-@compiler.intrinsic
-pub (receiver: RTCRtpTransceiver) set_codec_preferences(codecs: std.js.Array[std.js.Dom.RTCRtpCodec]): Unit.
-
-/**
- * The **`stop()`** method in the RTCRtpTransceiver interface permanently stops the transceiver by stopping both the associated RTCRtpSender and ```js-nolint stop() ``` None.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/stop)
- */
-@compiler.intrinsic
-pub (receiver: RTCRtpTransceiver) stop(): Unit.
+        /**
+         * The read-only **`receiver`** property of WebRTC's RTCRtpTransceiver interface indicates the data for the transceiver's stream.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCRtpTransceiver/receiver)
+         */
+        @compiler.intrinsic
+        pub receiver(): std.js.Dom.RTCRtpReceiver.
+    }
+}.

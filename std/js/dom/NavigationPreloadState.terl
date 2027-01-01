@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.NavigationPreloadState.
 
-pub opaque type NavigationPreloadState.
+pub opaque type NavigationPreloadState {
+    impl {
+        @compiler.intrinsic
+        pub enabled(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: NavigationPreloadState) enabled(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: NavigationPreloadState) header_value(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub header_value(): Option[std.js.String.JsString].
+    }
+}.

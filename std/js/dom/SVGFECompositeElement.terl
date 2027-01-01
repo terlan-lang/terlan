@@ -21,74 +21,76 @@ module std.js.Dom.SVGFECompositeElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement)
  */
-pub opaque type SVGFECompositeElement.
+pub opaque type SVGFECompositeElement {
+    impl {
+        /**
+         * The **`in1`** read-only property of the SVGFECompositeElement interface reflects the in attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/in1)
+         */
+        @compiler.intrinsic
+        pub in1(): SVGAnimatedString.
 
-/**
- * The **`in1`** read-only property of the SVGFECompositeElement interface reflects the in attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/in1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) in1(): SVGAnimatedString.
+        /**
+         * The **`in2`** read-only property of the SVGFECompositeElement interface reflects the in2 attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/in2)
+         */
+        @compiler.intrinsic
+        pub in2(): SVGAnimatedString.
 
-/**
- * The **`in2`** read-only property of the SVGFECompositeElement interface reflects the in2 attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/in2)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) in2(): SVGAnimatedString.
+        /**
+         * The **`k1`** read-only property of the SVGFECompositeElement interface reflects the k1 attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k1)
+         */
+        @compiler.intrinsic
+        pub k1(): SVGAnimatedNumber.
 
-/**
- * The **`k1`** read-only property of the SVGFECompositeElement interface reflects the k1 attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) k1(): SVGAnimatedNumber.
+        /**
+         * The **`k2`** read-only property of the SVGFECompositeElement interface reflects the k2 attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k2)
+         */
+        @compiler.intrinsic
+        pub k2(): SVGAnimatedNumber.
 
-/**
- * The **`k2`** read-only property of the SVGFECompositeElement interface reflects the k2 attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k2)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) k2(): SVGAnimatedNumber.
+        /**
+         * The **`k3`** read-only property of the SVGFECompositeElement interface reflects the k3 attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k3)
+         */
+        @compiler.intrinsic
+        pub k3(): SVGAnimatedNumber.
 
-/**
- * The **`k3`** read-only property of the SVGFECompositeElement interface reflects the k3 attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k3)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) k3(): SVGAnimatedNumber.
+        /**
+         * The **`k4`** read-only property of the SVGFECompositeElement interface reflects the k4 attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k4)
+         */
+        @compiler.intrinsic
+        pub k4(): SVGAnimatedNumber.
 
-/**
- * The **`k4`** read-only property of the SVGFECompositeElement interface reflects the k4 attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/k4)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) k4(): SVGAnimatedNumber.
+        /**
+         * The **`operator`** read-only property of the SVGFECompositeElement interface reflects the operator attribute of the given feComposite element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/operator)
+         */
+        @compiler.intrinsic
+        pub operator(): std.js.Dom.SVGAnimatedEnumeration.
 
-/**
- * The **`operator`** read-only property of the SVGFECompositeElement interface reflects the operator attribute of the given feComposite element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFECompositeElement/operator)
- */
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) operator(): std.js.Dom.SVGAnimatedEnumeration.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFECompositeElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

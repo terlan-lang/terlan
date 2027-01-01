@@ -22,20 +22,22 @@ module std.js.Dom.PushManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PushManager)
  */
-pub opaque type PushManager.
+pub opaque type PushManager {
+    impl {
+        /**
+         * The **`PushManager.getSubscription()`** method of the PushManager interface retrieves an existing push subscription.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PushManager/getSubscription)
+         */
+        @compiler.intrinsic
+        pub get_subscription(): Promise[Option[PushSubscription]].
 
-/**
- * The **`PushManager.getSubscription()`** method of the PushManager interface retrieves an existing push subscription.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PushManager/getSubscription)
- */
-@compiler.intrinsic
-pub (receiver: PushManager) get_subscription(): Promise[Option[PushSubscription]].
-
-/**
- * The **`subscribe()`** method of the PushManager interface subscribes to a push service.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PushManager/subscribe)
- */
-@compiler.intrinsic
-pub (receiver: PushManager) subscribe(options: Option[std.js.Dom.PushSubscriptionOptionsInit]): Promise[PushSubscription].
+        /**
+         * The **`subscribe()`** method of the PushManager interface subscribes to a push service.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PushManager/subscribe)
+         */
+        @compiler.intrinsic
+        pub subscribe(options: Option[std.js.Dom.PushSubscriptionOptionsInit]): Promise[PushSubscription].
+    }
+}.

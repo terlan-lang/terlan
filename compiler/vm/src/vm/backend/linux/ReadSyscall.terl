@@ -1,7 +1,7 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.Storage.
-import vm.backend.linux.{FileHash, GitCapture, PathBuffer}.
-import vm.executable.Primitive.{Primitive}.
+import vm.backend.linux.{FileHash, FragmentScan, GitCapture, PathBuffer}.
+import vm.executable.Primitive.
 
 /**
  * Linux x86-64 stat and bounded snapshot calls. On entry the caller has
@@ -23,7 +23,9 @@ path(out: Assembler, read: Bool, invalid: {Int, Int}, failed: {Int, Int}): Assem
  * have exactly one close, including failed fstat and rejected sizes.
  */
 regular(out: Assembler, failed: {Int, Int}, close: {Int, Int}, bad: {Int, Int}, large: {Int, Int}): Assembler ->
-    let opened = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    // Both descriptors and negative errors are signed ints. Local path
+    // errors write EAX and need not sign-extend into the high half of RAX.
+    let opened = out.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
     let fd = opened.emit([0x89, 0xc7, 0x45, 0x31, 0xd2, 0x48, 0x8d, 0x74, 0x24, 8]);
     let metadata = fd.emit([0xb8, 5, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], close);
     let mode = metadata.emit([0x8b, 0x44, 0x24, 32, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
@@ -31,26 +33,74 @@ regular(out: Assembler, failed: {Int, Int}, close: {Int, Int}, bad: {Int, Int}, 
     regular.emit([0x4c, 0x39, 0x44, 0x24, 56]).branch([0x0f, 0x87], large).
 
 /**
+ * Prepare both names before acquiring anything. Open the root with
+ * O_PATH | O_DIRECTORY | O_CLOEXEC. The child uses openat2 with
+ * RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS. An internal relative link
+ * can resolve, but no component can take lookup outside the pinned root.
+ */
+open_beneath(out: Assembler, op: Primitive, invalid: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let extra = if { op == Primitive.DIGEST_BENEATH -> 0; _ -> 16 };
+    let bad_root = {-1540, out.position};
+    let release = {-1541, out.position};
+    // Skip the return address, stat and any checkpoint handle.
+    let handle = out.emit([0x48, 0x8b, 0x84, 0x24, 152 + extra, 0, 0, 0]);
+    let child = PathBuffer.prepare_handle(handle, invalid, failed);
+    // Skip the child's 4096-byte copy and its tagged handle.
+    let root = child.emit([0x48, 0x8b, 0x84, 0x24, 168 + extra, 16, 0, 0]);
+    let name = PathBuffer.prepare_handle(root, bad_root, release);
+    let directory = PathBuffer.invoke(name.emit([0xbe, 0, 0, 0x29, 0, 0xb8, 2, 0, 0, 0]));
+    let ready = directory.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], release);
+    let resolution = if { op == Primitive.SCAN_BENEATH -> 14; _ -> 10 };
+    let args = ready.emit([0x89, 0xc7, 0x48, 0x89, 0xe6, 0x6a, resolution, 0x6a, 0, 0x68, 0, 8, 8, 0]);
+    let how = args.emit([0x48, 0x89, 0xe2, 0x41, 0xba, 24, 0, 0, 0, 0xb8, 181, 1, 0, 0]);
+    let opened = how.emit([0x0f, 5, 0x48, 0x83, 0xc4, 24]);
+    // Close the directory on both outcomes. Map EXDEV to InvalidPath.
+    let closed = opened.emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0x83, 0xf8, 238]);
+    let valid = closed.branch([0x0f, 0x85], release).label(bad_root).emit([0xb8, 234, 255, 255, 255]);
+    valid.label(release).emit([0x48, 0x81, 0xc4, 0, 16, 0, 0]).
+
+/**
  * A digest has a fixed result size. Only the bit-length encoding and
  * the caller bound the input. R8 survives path preparation and fstat.
+ * Both open policies join the same descriptor check and streaming loop.
  */
-pub digest(out: Assembler): Assembler ->
-    let entry = {-54, 2};
-    let done = {-55, 2};
+pub digest(out: Assembler, op: Primitive): Assembler ->
+    let id = case op {
+        Primitive.DIGEST_BENEATH -> 10;
+        Primitive.SCAN_BENEATH -> 12;
+        Primitive.SCAN_FILE -> 13;
+        _ -> 2
+    };
+    let entry = {-54, id};
+    let done = {-55, id};
     let called = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> called };
-    let invalid = {-56, 2};
-    let failed = {-57, 2};
-    let valid = {-58, 2};
+    when { false <- out.defined(entry) } else { called };
+    let invalid = {-56, id};
+    let failed = {-57, id};
+    let valid = {-58, id};
     let close = {-152, 0};
     let bad = {-152, 1};
     let large = {-152, 2};
+    let stream = {-152, 3};
     let begin = called.branch([0xe9], done).label(entry);
     let limit = begin.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x89], valid).emit([0xb8, 222, 255, 255, 255, 0xc3]);
     let cap = limit.label(valid).emit([0x49, 0xb8]).emit(little(0x1fffffffffffffff, 8));
     let setup = cap.emit([0x4c, 0x39, 0xc0, 0x4c, 0x0f, 0x42, 0xc0]);
-    let opened = path(setup, true, invalid, failed);
-    let result = FileHash.stream(regular(opened, failed, close, bad, large));
+    let checked = if {
+        Primitive.scans_file(op) -> FragmentScan.validate(setup, invalid);
+        _ -> setup.emit([0x45, 0x31, 0xc9])
+    };
+    let opened = case op {
+        Primitive.FILE_DIGEST -> path(checked, true, invalid, failed);
+        Primitive.SCAN_FILE ->
+            let name = PathBuffer.prepare_handle(checked.emit([0x48, 0x8b, 0x84, 0x24, 168, 0, 0, 0]), invalid, failed);
+            PathBuffer.invoke(name.emit([0xbe, 0, 8, 8, 0, 0x31, 0xd2, 0xb8, 2, 0, 0, 0]));
+        _ -> open_beneath(checked, op, invalid, failed)
+    };
+    when { false <- out.defined(stream) } else {
+        _ -> opened.branch([0xe9], stream).label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed).emit([0xc3]).label(done)
+    };
+    let result = FileHash.stream(regular(opened.label(stream), failed, close, bad, large));
     let overflow = result.label(large).emit([0xb8, 229, 255, 255, 255]).branch([0xe9], close);
     let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
     let closed = error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0xc3]);
@@ -117,13 +167,15 @@ pub input(out: Assembler, op: Primitive): Assembler ->
         Primitive.GIT_TRACKED -> 6;
         Primitive.GIT_UNTRACKED -> 7;
         Primitive.READ_REGULAR -> 8;
+        Primitive.ENTRY_INFO -> 9;
+        Primitive.APPEND_BENEATH -> 11;
         _ -> 0
     };
-    let read = id != 0;
+    let read = id != 0 and op != Primitive.ENTRY_INFO;
     let entry = {-54, id};
     let done = {-55, id};
     let called = out.branch([0xe8], entry);
-    when { false <- out.defined(entry) } else { _ -> called };
+    when { false <- out.defined(entry) } else { called };
     let invalid = {-56, id};
     let failed = {-57, id};
     let begin = called.branch([0xe9], done).label(entry);
@@ -134,17 +186,22 @@ pub input(out: Assembler, op: Primitive): Assembler ->
             let size = begin.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x89], valid);
             let negative = size.emit([0xb8, 222, 255, 255, 255, 0xc3]);
             let maximum = if {
-                op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+                Primitive.extends_digest(op) ->
                     negative.label(valid).emit([0x49, 0xb8]).emit(little(0x1fffffffffffffff, 8));
                 _ -> negative.label(valid).emit([0x41, 0xb8]).emit(little(Storage.capacity(out) - 49, 4)).emit([0x4d, 0x29, 0xe8])
             };
             maximum.emit([0x49, 0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0])
     };
     let returned = if {
+        op == Primitive.ENTRY_INFO ->
+            let name = PathBuffer.prepare(setup, invalid, failed);
+            // lstat writes to the caller's stat buffer above the temporary path.
+            PathBuffer.invoke(name.emit([0x48, 0x8d, 0xb4, 0x24, 8, 16, 0, 0, 0xb8, 6, 0, 0, 0])).emit([0xc3]);
         op == Primitive.READ_LINK -> link_target(setup, invalid, failed);
-        op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+        Primitive.extends_digest(op) ->
             let descriptor = if {
                 op == Primitive.GIT_TRACKED -> GitCapture.open(setup, op, id, failed);
+                op == Primitive.APPEND_BENEATH -> open_beneath(setup, op, invalid, failed);
                 _ ->
                     let name = PathBuffer.prepare_handle(setup.emit([0x48, 0x8b, 0x84, 0x24, 168, 0, 0, 0]), invalid, failed);
                     // O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC.
@@ -153,11 +210,11 @@ pub input(out: Assembler, op: Primitive): Assembler ->
             let close = {-217, id};
             let bad = {-218, id};
             let large = {-219, id};
-            let result = FileHash.extend(regular(descriptor, failed, close, bad, large));
+            let result = FileHash.extend(regular(descriptor, failed, close, bad, large), op != Primitive.APPEND_BENEATH);
             let overflow = result.label(large).emit([0xb8, 229, 255, 255, 255]).branch([0xe9], close);
             let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
             error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0xc3]);
-        op.git_query() -> snapshot(GitCapture.open(setup, op, id, failed), id, failed);
+        Primitive.git_query(op) -> snapshot(GitCapture.open(setup, op, id, failed), id, failed);
         op == Primitive.READ_REGULAR ->
             let name = PathBuffer.prepare(setup, invalid, failed).emit([0x48, 0x89, 0xfe]);
             let opened = PathBuffer.open_exact(name, false).emit([0x48, 0x81, 0xc4, 0, 16, 0, 0]);

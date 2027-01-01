@@ -1,30 +1,32 @@
 import frontend.diagnostics.ArgumentCounts.{ArgumentCounts, expected}.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.lexing.Lexer.
-import frontend.linking.Declarations.{Contract, Definition, Signature}.
+import frontend.linking.Declarations.{Contract, Definition, Signature, binder}.
 import frontend.linking.Initializers.{labelled_group}.
 import frontend.linking.Modules.{Failure}.
 import frontend.linking.NamedArguments.{split, symbols}.
+import frontend.linking.Owner.
 import frontend.linking.Scopes.{Candidate, member}.
 import frontend.parsing.Forms.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Syntax.{Token}.
-import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Bounds.
-import frontend.typing.Witness.
+import frontend.syntax.Syntax.{Diagnostic, MissingTrait, Token}.
+import frontend.syntax.Tag.
 import frontend.typing.Implementations.{receiver_match}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Obligation.{declaring_contract}.
-import frontend.typing.Primitives.
-import frontend.typing.Published.{published_in}.
+import frontend.typing.Published.{published_in, unopened_contracts}.
 import frontend.typing.Resolution.{Resolution}.
-import frontend.typing.Substitutions.{align_receiver, method_scope, project_receiver, receiver_types}.
+import frontend.typing.ReturnChecks.{record_literal}.
+import frontend.typing.Substitutions.{Instantiation, align_receiver, method_scope, project_receiver, receiver_types}.
 import frontend.typing.Unification.{admits, merge}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_value, constructor_arity, owner, substitute, type_at, variable}.
+import frontend.typing.ValueTypes.{Context, ValueType, argument_pair, argument_value, arguments, atom_value, constructor_arity, expanded_arguments, named_input, owner, owns_receiver, substitute, type_at, variable, visible_representation}.
+import frontend.typing.{Bounds, Primitives, Witness}.
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
 import vm.executable.Provider.{Provider}.
 
 /**
@@ -39,20 +41,31 @@ pub struct Target {
     function: Int,
     owner: Option[Int],
     signature: Signature,
-}.
 
-pub constructor Target {
-    (module_id: Int, function: Int, signature: Signature): Target ->
-        Target {module_id: module_id, function: function, owner: signature.owner, signature: signature}
-}.
+    impl {
+        /** A shorter constructor supplied by defaults may have the callback's
+         * arity but expect a scalar where the caller supplied Arguments. Prefer
+         * direct consumption whenever the parameter admits the group itself. */
+        conflicts_with_group(context: Context, local_signature: List[ValueType]): Bool ->
+            when {
+                Kind.CONSTRUCTOR_CLAUSE <- context.sources[module_id].doc.tree.nodes[function].kind;
+                false <- needs_instantiation(context);
+                [_ | inputs] <- local_signature
+            } else { _ -> false };
+            group_conflict(context, module_id, signature.parameters, inputs).
 
-/**
- * A trait-typed parameter introduces an implicit binder. Both forms
- * require the caller's concrete signature before becoming a callback.
- */
-pub (target: Target) needs_instantiation(context: Context): Bool ->
-    not target.signature.generics.is_empty()
-        or context.scopes[target.module_id].bounds.contains_key(target.function).
+        pub constructor(module_id: Int, function: Int, signature: Signature) ->
+            Target {module_id: module_id, function: function, owner: signature.owner, signature: signature}.
+
+        /**
+         * A trait-typed parameter introduces an implicit binder. Both forms
+         * require the caller's concrete signature before becoming a callback.
+         */
+        pub needs_instantiation(context: Context): Bool ->
+            not signature.generics.is_empty()
+                or context.scopes[module_id].bounds.contains_key(function).
+    }
+}.
 
 pub struct Decision {
     kind: Resolution,
@@ -62,6 +75,18 @@ pub struct Decision {
     receiver_bindings: Option[Map[Int, ValueType]] = None,
     alternatives: List[Target] = [],
     evidence: List[Witness] = [],
+
+    impl {
+        pub unique_function(context: Context): Option[Target] ->
+            when {
+                Some(local_target) <- target;
+                Kind.FUNCTION <- context.sources[local_target.module_id].doc.tree.nodes[local_target.function].kind;
+                true <- not local_target.needs_instantiation(context) and not local_target.signature.variadic and local_target.signature.result != None
+            } else {
+                _ -> None
+            };
+            Some(local_target).
+    }
 }.
 
 unresolved(kind: Resolution, counts: Option[ArgumentCounts]): Decision ->
@@ -80,12 +105,11 @@ matches_owner(context: Context, index: Int, head: Signature, expected: Option[In
         head.owner == expected -> true;
         _ -> when {
             Some(param) <- head.receiver;
-            Some(annotation) <- context.sources[index].doc.formal_annotation(param);
-            Some(resolved) <- type_at(context, index, annotation).owner
+            Some(annotation) <- context.sources[index].doc.formal_annotation(param)
         } else {
             _ -> false
         };
-        resolved.module_id == index and Some(resolved.symbol) == expected
+        owns_receiver(context, index, type_at(context, index, annotation), expected)
     }.
 
 direct_target(target: Target): Decision ->
@@ -101,6 +125,16 @@ choose(context: Context, items: List[Definition], module_id: Int, arity: Option[
     case items {
         [] -> case choice.alternatives {
             [target] -> direct_target(target);
+            [_, _ | _] -> when {
+                Some(count) <- arity;
+                false <- [item | item <- choice.alternatives, item.signature.grouping != None].is_empty()
+            } else { choice };
+            // Keep an existing accepted arity ahead of implicit grouping.
+            case [item | item <- choice.alternatives, item.signature.accepts(count)] {
+                [] -> choice;
+                [only] -> direct_target(only);
+                exact -> choice {alternatives: exact}
+            };
             _ -> choice
         };
         [item | more] ->
@@ -114,7 +148,7 @@ choose(context: Context, items: List[Definition], module_id: Int, arity: Option[
                 };
                 Some(head) where not matches_owner(context, module_id, head, owner) -> choice;
                 Some(head) -> case arity {
-                    Some(count) where not head.accepts(count) -> if {
+                    Some(count) where not head.accepts(count) and (head.grouping == None or count < head.parameters.length()) -> if {
                         not choice.alternatives.is_empty() -> choice;
                         _ -> unresolved(Resolution.CANDIDATES, expected(choice.counts, count, head.parameters.length(), head.variadic))
                     };
@@ -128,18 +162,6 @@ declared(context: Context, module_id: Int, symbol: Int, arity: Option[Int]): Dec
     case context.sources[module_id].definitions.get(symbol) {
         Some(group) -> choose(context, group, module_id, arity, context.current != module_id, None, pending(Resolution.CANDIDATES));
         None -> pending(Resolution.UNBOUND)
-    }.
-
-wildcards(context: Context, token: Token, arity: Option[Int], ids: List[Int], found: Option[Decision]): Decision ->
-    case ids {
-        [] -> case found { Some(item) -> item; None -> pending(Resolution.UNBOUND) };
-        [id | more] -> case member(context.sources[context.current].doc.text, token, context.sources[id]) {
-            Err(_) -> wildcards(context, token, arity, more, found);
-            Ok(symbol) -> if {
-                found != None -> pending(Resolution.CANDIDATES);
-                _ -> wildcards(context, token, arity, more, Some(declared(context, id, symbol, arity)))
-            }
-        }
     }.
 
 /**
@@ -167,19 +189,28 @@ construct(context: Context, data: Owner, arity: Int, enclosing: Option[Int]): De
 
 /** Transparent aliases share receiver methods, but an explicitly written
  * constructor belongs to the spelling selected by the caller. */
-alias_factory(context: Context, token: Token, owner: Owner, arity: Int): Option[Decision] ->
-    let {origin, key} = case context.scopes[context.current].names.get(token.symbol) {
+constructor_name(context: Context, token: Token): {Int, Int} ->
+    case context.scopes[context.current].names.get(token.symbol) {
         Some(binding) -> case binding.member {
             Some(symbol) -> {binding.target, symbol};
             None -> {context.current, token.symbol}
         };
         None -> {context.current, token.symbol}
-    };
+    }.
+
+alias_constructors(context: Context, origin: Int, key: Int, owner: Owner): Option[List[Definition]] ->
     when {
         false <- origin == owner.module_id and key == owner.symbol;
         source <- context.sources[origin];
         Some(group) <- source.definitions.get(key);
         false <- [entry | entry <- group, source.doc.tree.nodes[entry.node].kind == Kind.CONSTRUCTOR_CLAUSE].is_empty()
+    } else { _ -> None };
+    Some(group).
+
+alias_factory(context: Context, token: Token, owner: Owner, arity: Int): Option[Decision] ->
+    let {origin, key} = constructor_name(context, token);
+    when {
+        Some(group) <- alias_constructors(context, origin, key, owner)
     } else { _ -> None };
     Some(choose(context, group, origin, Some(arity), origin != context.current, None, pending(Resolution.CANDIDATES))).
 
@@ -201,8 +232,10 @@ unqualified(context: Context, token: Token, arity: Int, locals: Map[Int, Int], e
             when {
                 Resolution.UNBOUND <- selected.kind;
                 Some(index) <- context.scopes[context.current].core.get(Provider.TYPE);
+                // A wildcard collision has no binding. Core names cannot break the tie.
+                false <- context.scopes[context.current].ambiguous.contains(key);
                 Ok(symbol) <- member(context.sources[context.current].doc.text, token, context.sources[index])
-            } else { _ -> selected };
+            } else { selected };
             declared(context, index, symbol, Some(arity))
     }.
 
@@ -212,14 +245,14 @@ unqualified(context: Context, token: Token, arity: Int, locals: Map[Int, Int], e
  */
 free_function(context: Context, token: Token, arity: Option[Int]): Decision ->
     let key = token.symbol;
-    case context.sources[context.current].definitions.get(key) {
+    case context.sources[context.current].module_definitions(key) {
         Some(items) -> choose(context, items, context.current, arity, false, None, pending(Resolution.CANDIDATES));
         None -> case context.scopes[context.current].names.get(key) {
             Some(binding) -> case binding.member {
                 Some(symbol) -> declared(context, binding.target, symbol, arity);
                 None -> pending(Resolution.CONSTRUCTOR)
             };
-            None -> wildcards(context, token, arity, context.scopes[context.current].wildcards, None)
+            None -> pending(Resolution.UNBOUND)
         }
     }.
 
@@ -232,25 +265,82 @@ pub pattern_constructor(context: Context, token: Token): Option[Target] ->
     };
     Some(target).
 
-pub unique_function(context: Context, id: Int): Option[Target] ->
+/** A reference denotes the full method. Shorter entries generated from
+ * defaults have the same declaration span. Independent overloads remain
+ * ambiguous until an application supplies their arguments. */
+pub method_reference(context: Context, receiver: ValueType, name: Token): Option[Target] ->
+    when {
+        Some(data) <- receiver.owner;
+        choice <- selected_method(context, receiver, data, name, None)
+    } else { _ -> None };
+    case choice.target {
+        Some(target) -> Some(target);
+        None -> case choice.alternatives {
+            [first | rest] -> longest_method(context, first, rest);
+            _ -> None
+        }
+    }.
+
+longest_method(context: Context, found: Target, rest: List[Target]): Option[Target] ->
+    case rest {
+        [] -> Some(found);
+        [other | more] ->
+            let nodes = context.sources[found.module_id].doc.tree.nodes;
+            when {
+                true <- other.module_id == found.module_id;
+                true <- nodes[found.function].start == nodes[other.function].start;
+                true <- nodes[found.function].stop == nodes[other.function].stop
+            } else { _ -> None };
+            let next = if { other.signature.parameters.length() > found.signature.parameters.length() -> other; _ -> found };
+            longest_method(context, next, more)
+    }.
+
+/**
+ * The method was selected when its receiver was captured. Only the
+ * default entries belonging to that declaration can supply an omitted
+ * argument. Resolve label spellings in the caller's document.
+ */
+pub reference_call(context: Context, receiver: ValueType, value: ValueType, callee: Int, args: List[Int]): Result[{Decision, List[Int]}, Failure] ->
+    let source = context.sources[context.current];
+    let origin = context.sources[value.module_id];
+    let nodes = origin.doc.tree.nodes;
+    let original = nodes[value.node];
+    when {
+        Some(group) <- origin.definitions.get(original.anchor.symbol);
+        Some(method) <- declaration_target(group, value.module_id, value.node)
+    } else { _ -> Err(source.failure(callee, DiagnosticCode.LOWER_CALL)) };
+    let {values, labels} = split(source.doc, args, [], []);
+    let family = [entry | entry <- group, nodes[entry.node].start == original.start, nodes[entry.node].stop == original.stop];
+    when { false <- labels.is_empty() } else { _ ->
+        let choice = choose(context, family, value.module_id, Some(values.length()), false, method.owner, pending(Resolution.CANDIDATES));
+        Ok({bind_receiver(context, receiver, choice), values})
+    };
+    let prefix = values.length() - labels.length();
+    when {
+        Some(entry) <- case labelled_method(context, method, labels, prefix) {
+            Some(target) -> Some(target);
+            // An in-order prefix uses an existing default-argument body.
+            // Only consider shorter signatures of this same declaration.
+            None -> case symbols(source.doc.text, labels, origin.doc, []) {
+                Some(keys) -> labelled_target(origin.doc, method, family, prefix, keys, context.current != value.module_id);
+                None -> None
+            }
+        }
+    } else { _ -> Err(source.failure(args[prefix], DiagnosticCode.ARGUMENT_LABEL)) };
+    Ok({alternative(context, entry, Some(receiver)), values}).
+
+/**
+ * Preserve the outcome of name lookup even when no signature can be
+ * selected yet. A generic or overloaded function can acquire a type
+ * later. No expected type can supply a missing lexical name.
+ */
+pub reference_choice(context: Context, id: Int): Decision ->
     let doc = context.sources[context.current].doc;
     let node = doc.tree.nodes[id];
-    when {
-        false <- Forms.upper(node.anchor.tag);
-        Some(target) <- case node.kind {
-            Kind.REF -> free_function(context, node.anchor, None).target;
-            Kind.SELECT -> case qualified(context, doc.tree.nodes[id - 1].anchor.symbol, id, None) {
-                Ok(choice) -> choice.target;
-                Err(_) -> None
-            };
-            _ -> None
-        };
-        Kind.FUNCTION <- context.sources[target.module_id].doc.tree.nodes[target.function].kind;
-        true <- not target.needs_instantiation(context) and not target.signature.variadic and target.signature.result != None
-    } else {
-        _ -> None
-    };
-    Some(target).
+    if {
+        not Tag.local_name(node.anchor.tag) -> pending(Resolution.CONSTRUCTOR);
+        _ -> free_function(context, node.anchor, None)
+    }.
 
 /**
  * A trait member points at its contract, never an unrelated function in
@@ -273,13 +363,13 @@ trait_method(context: Context, info: Contract, receiver: Owner, key: Int, arity:
     }.
 
 pub method(context: Context, receiver: Owner, name: Token, arity: Int): Decision ->
-    named_method(context, receiver, context.sources[context.current].doc.text, name, arity).
+    named_method(context, receiver, context.sources[context.current].doc.text, name, Some(arity)).
 
 /**
  * An operator supplies the method spelling directly. Visibility and
  * receiver selection still depend on the caller and declaring module.
  */
-named_method(context: Context, receiver: Owner, text: String, name: Token, arity: Int): Decision ->
+named_method(context: Context, receiver: Owner, text: String, name: Token, arity: Option[Int]): Decision ->
     let target = context.sources[receiver.module_id];
     when {
         Some(found) <- Lexer.lookup(text, name, target.doc.text, target.doc.scan.symbols)
@@ -289,15 +379,16 @@ named_method(context: Context, receiver: Owner, text: String, name: Token, arity
     if {
         target.doc.tree.nodes[receiver.declaration].kind == Kind.TRAIT_DECL ->
             when {
+                Some(count) <- arity;
                 Some(data) <- target.data.get(receiver.declaration);
                 Some(info) <- data.contract
             } else {
                 _ -> pending(Resolution.RECEIVER)
             };
-            trait_method(context, info, receiver, found.id, arity);
+            trait_method(context, info, receiver, found.id, count);
         _ -> case target.definitions.get(found.id) {
             None -> pending(Resolution.RECEIVER);
-            Some(group) -> choose(context, group, receiver.module_id, Some(arity), receiver.module_id != context.current, Some(receiver.symbol), pending(Resolution.CANDIDATES))
+            Some(group) -> choose(context, group, receiver.module_id, arity, receiver.module_id != context.current, Some(receiver.symbol), pending(Resolution.CANDIDATES))
         }
     }.
 
@@ -327,8 +418,44 @@ union_method(context: Context, actual: ValueType, origin: Int, choices: List[Def
         }
     }.
 
+/**
+ * An inline union's syntax belongs to the caller. Its methods live with
+ * the member declarations. One arm locates the namespace, but the entire
+ * substituted union must fit the declared receiver before selection.
+ */
+method_owner(context: Context, actual: ValueType): Option[Owner] ->
+    when {
+        true <- context.inline_type(actual);
+        Some(outer) <- actual.owner;
+        Some(data) <- context.union_data(outer);
+        [id | _] <- data.alternatives
+    } else { _ -> actual.owner };
+    substitute(context, outer.module_id, id, actual.bindings).owner.
+
+inline_method(context: Context, actual: ValueType, text: String, name: Token, arity: Option[Int]): Decision ->
+    when {
+        Some(arm) <- method_owner(context, actual);
+        true <- arm.symbol != 0;
+        source <- context.sources[arm.module_id];
+        Some(key) <- Lexer.lookup(text, name, source.doc.text, source.doc.scan.symbols);
+        Some(group) <- source.definitions.get(key.id)
+    } else { _ -> pending(Resolution.RECEIVER) };
+    let applicable = [item | item <- group,
+        Some(head) <- [item.signature],
+        Some(param) <- [head.receiver],
+        Some(annotation) <- [source.doc.formal_annotation(param)],
+        formal <- [type_at(context, arm.module_id, annotation)],
+        context.inline_type(formal) and admits(context, formal, actual)];
+    let choice = choose(context, applicable, arm.module_id, arity, arm.module_id != context.current,
+        Some(arm.symbol), pending(Resolution.CANDIDATES));
+    if {
+        choice.target == None and choice.alternatives.is_empty() -> unresolved(Resolution.RECEIVER, choice.counts);
+        _ -> bind_receiver(context, actual, choice)
+    }.
+
 inherent(context: Context, actual: ValueType, data: Owner, text: String, name: Token, arity: Int): Decision ->
-    let direct = named_method(context, data, text, name, arity);
+    when { false <- context.inline_type(actual) } else { _ -> inline_method(context, actual, text, name, Some(arity)) };
+    let direct = named_method(context, data, text, name, Some(arity));
     when {
         None <- direct.target;
         true <- direct.alternatives.is_empty();
@@ -345,31 +472,37 @@ inherent(context: Context, actual: ValueType, data: Owner, text: String, name: T
     };
     union_method(context, actual, data.module_id, parents, group, arity, unresolved(Resolution.RECEIVER, direct.counts)).
 
-extension(context: Context, receiver: ValueType, arity: Int, entries: List[Candidate], found: Option[{Target, Map[Int, ValueType]}], counts: Option[ArgumentCounts]): Decision ->
+/** A method may be visible through both its import and its receiver.
+ * Keep one candidate per declaration. Equal arities alone do not decide
+ * between implementations of a trait at different type arguments. */
+listed(targets: List[Target], origin: Int, node: Int): Bool ->
+    case targets {
+        [] -> false;
+        [entry | more] -> (entry.module_id == origin and entry.function == node) or listed(more, origin, node)
+    }.
+
+extension(context: Context, receiver: ValueType, arity: Int, entries: List[Candidate], found: List[Target],
+    bindings: Option[Map[Int, ValueType]], counts: Option[ArgumentCounts]): Decision ->
     case entries {
         [] -> case found {
-            Some({target, bindings}) -> Decision(Resolution.DIRECT, target = Some(target), receiver_bindings = Some(bindings));
-            None -> unresolved(Resolution.RECEIVER, counts)
+            [] -> unresolved(Resolution.RECEIVER, counts);
+            [target] -> Decision(Resolution.DIRECT, target = Some(target), receiver_bindings = bindings);
+            _ -> Decision(Resolution.CANDIDATES, alternatives = found)
         };
-        [item | more] ->
-            let method = item.implementation.method;
-            case {found, method.signature} {
-                {Some({previous, _}), _} where previous.module_id == item.origin and previous.function == method.node ->
-                    extension(context, receiver, arity, more, found, counts);
-                {_, Some(head)} -> case receiver_match(context, item, receiver, head) {
-                    None -> extension(context, receiver, arity, more, found, counts);
-                    Some(bindings) -> if {
-                        not head.accepts(arity) ->
-                            let next = expected(counts, arity, head.parameters.length(), head.variadic);
-                            extension(context, receiver, arity, more, found, next);
-                        found != None -> pending(Resolution.CANDIDATES);
-                        _ ->
-                            let target = Target(item.origin, method.node, head);
-                            extension(context, receiver, arity, more, Some({target, bindings}), None)
-                    }
-                };
-                _ -> extension(context, receiver, arity, more, found, counts)
-            }
+        [item | more] -> when {
+            method <- item.implementation.method;
+            false <- listed(found, item.origin, method.node);
+            Some(head) <- method.signature;
+            Some(actual) <- receiver_match(context, item, receiver, head)
+        } else { _ -> extension(context, receiver, arity, more, found, bindings, counts) };
+        if {
+            not head.accepts(arity) ->
+                let next = expected(counts, arity, head.parameters.length(), head.variadic);
+                extension(context, receiver, arity, more, found, bindings, next);
+            _ ->
+                let target = Target(item.origin, method.node, head);
+                extension(context, receiver, arity, more, [target | found], Some(actual), None)
+        }
     }.
 
 /**
@@ -377,6 +510,13 @@ extension(context: Context, receiver: ValueType, arity: Int, entries: List[Candi
  * parameter. Resolve the function in the platform module so local names
  * cannot redirect a conversion. Bound and concrete values share one path.
  */
+pub renderer(context: Context, name: String, arity: Int = 1): Decision ->
+    when {
+        Some(index) <- context.scopes[context.current].renderer;
+        Ok(symbol) <- member(name, Token(Tag.NAME, 0, name.byte_size(), 0), context.sources[index])
+    } else { _ -> pending(Resolution.RECEIVER) };
+    declared(context, index, symbol, Some(arity)).
+
 pub rendering(context: Context): Decision ->
     when {
         Some(index) <- context.scopes[context.current].core.get(Provider.STRING);
@@ -475,7 +615,7 @@ pub indexing(context: Context, receiver: ValueType, arity: Int): Option[Decision
                     Bounds.declared_methods(context, owner, None, name, token, external);
                 None -> visible
             };
-            let choice = extension(context, receiver, arity, index_entries(context, entries, arity == 2, []), None, None);
+            let choice = extension(context, receiver, arity, index_entries(context, entries, arity == 2, []), [], None, None);
             if { choice.target == None -> None; _ -> Some(choice) }
     }.
 
@@ -513,7 +653,7 @@ pub method_slot(context: Context, origin: Int, bound: Int, source: Int, method_i
 combine(values: Iterator[{Int, ValueType}], bindings: Map[Int, ValueType]): Option[Map[Int, ValueType]] ->
     case values.next() {
         None -> Some(bindings);
-        Some({value: {key, value}, next: rest}) -> if {
+        Some(Step({key, value}, rest)) -> if {
             bindings.contains_key(key) -> None;
             _ ->
                 let _bound = bindings.put(key, value);
@@ -548,6 +688,19 @@ contract_receiver(context: Context, target: Target, info: Contract, receiver: Va
         if { merge(context, checked, receiver) != None -> Some(matched); _ -> None }
     }.
 
+/** Parent labels belong to the declaring module. Their values come from
+ * the child default's scope, even when it names the parameters differently. */
+parent_scope(child: Document, inputs: List[Int], parent: Document, outputs: List[Int],
+    local: Map[Int, ValueType], result: Map[Int, ValueType]): Option[Map[Int, ValueType]] ->
+    case {inputs, outputs} {
+        {_, []} -> Some(result);
+        {[input | more], [output | rest]} ->
+            when { Some(value) <- local.get(binder(child, input)) } else { _ -> None };
+            let _put = result.put(binder(parent, output), value);
+            parent_scope(child, more, parent, rest, local, result);
+        _ -> None
+    }.
+
 constraint_method(context: Context, origin: Int, receiver: ValueType, name: Token, arity: Int, id: Int): Option[Decision] ->
     let doc = context.sources[origin].doc;
     when {
@@ -569,10 +722,16 @@ constraint_method(context: Context, origin: Int, receiver: ValueType, name: Toke
     when { Some(target) <- choice.target } else {
         _ -> if { choice.counts == None -> None; _ -> Some(unresolved(Resolution.RECEIVER, choice.counts)) }
     };
-    let independent = if {
-        bound == id -> arguments(context, contract, data, info.variables);
-        _ -> method_scope(context, data.module_id, info.variables, Map[Int, ValueType]())
-    };
+    when { Some(independent) <- if {
+        bound == id -> Some(arguments(context, contract, data, info.variables));
+        root == data -> Some(method_scope(context, data.module_id, info.variables, Map[Int, ValueType]()));
+        _ ->
+            let source = context.sources[root.module_id];
+            when { Some(child) <- source.data.get(root.declaration) } else { _ -> None };
+            let local = method_scope(context, root.module_id, child.variables, Map[Int, ValueType]());
+            parent_scope(source.doc, child.variables, context.sources[data.module_id].doc,
+                info.variables, local, Map[Int, ValueType]())
+    } } else { _ -> None };
     bound_call(context, origin, receiver, bound, target, trait_info, independent).
 
 bound_call(context: Context, origin: Int, receiver: ValueType, bound: Int, target: Target, trait_info: Contract,
@@ -604,8 +763,18 @@ receiver_call(context: Context, receiver: ValueType, name: Token, arity: Int): D
         Some(data) where context.sources[data.module_id].doc.tree.nodes[data.declaration].kind == Kind.GENERIC ->
             bounded_method(context, data.module_id, receiver, name, arity,
                 context.sources[data.module_id].doc.children(data.declaration), pending(Resolution.RECEIVER));
-        Some(data) -> concrete_receiver(context, receiver, name, arity,
-            inherent(context, receiver, data, context.sources[context.current].doc.text, name, arity));
+        Some(data) ->
+            let choice = concrete_receiver(context, receiver, name, arity,
+                selected_method(context, receiver, data, name, Some(arity)));
+            // Only the defining module can select an inherent method on the
+            // representation. Preserve the wrapper's methods and arity errors.
+            when {
+                Resolution.RECEIVER <- choice.kind;
+                true <- choice.target == None and choice.alternatives.is_empty() and choice.counts == None;
+                Some(storage) <- visible_representation(context, receiver);
+                Some(owner) <- storage.owner
+            } else { _ -> choice };
+            selected_method(context, storage, owner, name, Some(arity));
         None -> case variable(context, receiver) {
             Some({origin, id}) where context.sources[origin].doc.tree.nodes[id].kind == Kind.GENERIC ->
                 bounded_method(context, origin, receiver, name, arity, context.sources[origin].doc.children(id), pending(Resolution.RECEIVER));
@@ -613,16 +782,65 @@ receiver_call(context: Context, receiver: ValueType, name: Token, arity: Int): D
         }
     }.
 
+/** Retry normal resolution with just this trait visible, leaving the caller's scope unchanged. */
+with_contract(context: Context, contract: Owner): Context ->
+    let scope = context.scopes[context.current];
+    let imported = scope.imported;
+    let _add = imported.add({contract.module_id, contract.symbol});
+    let opened = scope {imported};
+    let scopes = [if { i == context.current -> opened; _ -> context.scopes[i] } | i <- 0..(context.scopes.length() - 1)];
+    context {scopes}.
+
+spelling(doc: Document, token: Token): String ->
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+pub missing_trait(context: Context, id: Int, choice: Decision, arity: Int, types: Map[Int, ValueType],
+    labels: List[Token] = []): Option[Failure] ->
+    let source = context.sources[context.current];
+    let node = source.doc.tree.nodes[id];
+    let name = node.anchor;
+    when {
+        Resolution.RECEIVER <- choice.kind;
+        true <- choice.target == None and choice.alternatives.is_empty() and choice.counts == None;
+        Kind.SELECT <- node.kind;
+        Some(receiver) <- types.get(id - 1)
+    } else { _ -> None };
+    // A caller can supply a witness for a declared method, but cannot
+    // add a new method to a rigid parameter after this body was checked.
+    when {
+        Some({origin, binder}) <- variable(context, receiver);
+        Kind.GENERIC <- context.sources[origin].doc.tree.nodes[binder].kind
+    } else { _ -> unopened_trait(context, receiver, name, arity, labels) };
+    Some(source.failure(id, DiagnosticCode.LOWER_CALL)).
+
+unopened_trait(context: Context, receiver: ValueType, name: Token, arity: Int, labels: List[Token]): Option[Failure] ->
+    let source = context.sources[context.current];
+    when {
+        Some(data) <- receiver.owner;
+        true <- data.module_id != context.current;
+        [contract] <- [candidate | candidate <- unopened_contracts(context, data.module_id),
+            Some(root) <- [declaring_contract(context, candidate, name, arity)],
+            method(context, root, name, arity).target != None,
+            Some(target) <- [receiver_call(with_contract(context, candidate), receiver, name, arity).target],
+            labels.is_empty() or labelled_method(context, target, labels, arity - labels.length()) != None]
+    } else { _ -> None };
+    let provider = context.sources[contract.module_id];
+    let doc = provider.doc;
+    let parts = [spelling(doc, doc.tree.nodes[part].anchor) | part <- doc.children(provider.declaration)];
+    let label = spelling(doc, doc.tree.nodes[doc.tree.nodes[contract.declaration].first].anchor);
+    let path = if { parts[parts.length() - 1] == label -> parts; _ -> parts.concat([label]) };
+    let detail = MissingTrait(spelling(source.doc, name), String.join(path, "."));
+    Some(source.diagnostic(Diagnostic(DiagnosticCode.IMPORT_TRAIT, name.start, name.stop, type_detail = Some(detail)))).
+
 concrete_receiver(context: Context, receiver: ValueType, name: Token, arity: Int, found: Decision): Decision ->
     let choice = concrete_method(context, receiver, name, arity, found);
+    // A receiver overload with a different arity cannot shadow a matching
+    // trait default. Keep its count diagnostic if no unique default applies.
     when {
         Resolution.RECEIVER <- choice.kind;
         None <- choice.target;
-        None <- choice.counts;
         Some({body, evidence}) <- Bounds.direct_default(context, receiver, name, arity)
-    } else {
-        _ -> choice
-    };
+    } else { choice };
     Decision(Resolution.DIRECT, target = Some(body.method), receiver_bindings = Some(body.bindings), evidence = evidence).
 
 concrete_method(context: Context, receiver: ValueType, name: Token, arity: Int, found: Decision): Decision ->
@@ -635,7 +853,7 @@ concrete_method(context: Context, receiver: ValueType, name: Token, arity: Int, 
                 Some(owner) -> published_in(context, owner.module_id, context.sources[context.current].doc.text, name, true, local);
                 None -> local
             };
-            extension(context, receiver, arity, entries, None, found.counts)
+            extension(context, receiver, arity, entries, [], None, found.counts)
     };
     when {
         None <- choice.target;
@@ -644,28 +862,25 @@ concrete_method(context: Context, receiver: ValueType, name: Token, arity: Int, 
         true <- atom_value(context, receiver);
         source <- context.sources[index];
         Some(core) <- owner(context, index, source.doc.tree.nodes[source.declaration - 1].anchor)
-    } else {
-        _ -> choice
-    };
+    } else { choice };
     let candidate = method(context, core, name, arity);
     if {
         candidate.target == None and choice.counts != None -> choice;
         _ -> bind_receiver(context, receiver, candidate)
     }.
 
+// Only the positional prefix consumes the original signature. A public
+// default constructor may have fewer parameters than its labelled helper
+// when a private default precedes public fields. The helper's visibility
+// and ordered parameters govern all explicitly named inputs.
 matches(doc: Document, original: List[Int], params: List[Int], prefix: Int, keys: List[Int]): Bool ->
-    case {original, params} {
-        {[], []} -> keys.is_empty() and prefix == 0;
-        {[p | more], [q | rest]} ->
-            let name = doc.tree.nodes[q].anchor.symbol;
-            if {
-                prefix > 0 -> name == doc.tree.nodes[p].anchor.symbol and matches(doc, more, rest, prefix - 1, keys);
-                _ -> case keys {
-                    [key | tail] -> key == name and matches(doc, more, rest, 0, tail);
-                    [] -> false
-                }
-            };
-        _ -> false
+    case params {
+        [] -> keys.is_empty() and prefix == 0;
+        [q | rest] where prefix > 0 -> when { [p | more] <- original } else { _ -> false };
+        doc.tree.nodes[q].anchor.symbol == doc.tree.nodes[p].anchor.symbol
+            and matches(doc, more, rest, prefix - 1, keys);
+        [q | rest] -> when { [key | tail] <- keys } else { _ -> false };
+        key == doc.tree.nodes[q].anchor.symbol and matches(doc, original, rest, 0, tail)
     }.
 
 labelled_target(doc: Document, target: Target, group: List[Definition], prefix: Int, keys: List[Int], external: Bool): Option[Target] ->
@@ -678,32 +893,164 @@ labelled_target(doc: Document, target: Target, group: List[Definition], prefix: 
         }
     }.
 
-labelled_call(context: Context, id: Int, choice: Decision, args: List[Int]): Result[{Decision, Option[Int], List[Int]}, Failure] ->
+labelled_method(context: Context, target: Target, labels: List[Token], prefix: Int): Option[Target] ->
+    let origin = context.sources[target.module_id];
+    when {
+        Some(keys) <- symbols(context.sources[context.current].doc.text, labels, origin.doc, [])
+    } else { _ -> None };
+    let params = target.signature.parameters;
+    if {
+        matches(origin.doc, params, params, prefix, keys) -> Some(target);
+        _ -> when {
+            Some(group) <- origin.definitions.get(labelled_group(origin.doc.tree.nodes[target.function].start))
+        } else { _ -> None };
+        labelled_target(origin.doc, target, group, prefix, keys, context.current != target.module_id)
+    }.
+
+structure_argument(context: Context, actual: Option[ValueType]): Bool ->
+    when { Some(item) <- actual; Some(data) <- item.owner } else { _ -> false };
+    context.sources[data.module_id].doc.tree.nodes[data.declaration].kind == Kind.STRUCTURE.
+
+/** Argument facts available before a trait default supplies contextual types. */
+pub struct DefaultArguments {
+    named: List[Int] = [],
+    atoms: List[{Int, ValueType}] = [],
+    non_atoms: List[Int] = [],
+
+    impl {
+        /** Discard atom-only parameters for known structures and callbacks. Keep
+         * unknown inputs ambiguous until the caller supplies more type information. */
+        pub accepts_default(context: Context, body: Witness): Bool ->
+            let target = body.method;
+            when { true <- named.is_empty() } else { _ ->
+                let {values, labels} = split(context.sources[context.current].doc, named, [], []);
+                labelled_method(context, target, labels, values.length() - labels.length()) != None
+            };
+            when { false <- atoms.is_empty() and non_atoms.is_empty() } else { _ -> true };
+            let doc = context.sources[target.module_id].doc;
+            let params = target.signature.parameters;
+            [index | {index, actual} <- atoms, index < params.length(),
+                Some(annotation) <- [doc.formal_annotation(params[index])],
+                (doc.tree.nodes[annotation].first < annotation and doc.tree.nodes[annotation - 1].kind == Kind.FUNCTION_TYPE)
+                    or not accepts_atom(context, body, index, actual)].is_empty()
+                and [index | index <- non_atoms, index < params.length(),
+                    Some(annotation) <- [doc.formal_annotation(params[index])],
+                    atom_value(context, substitute(context, target.module_id, annotation, body.bindings))].is_empty().
+    }
+}.
+
+/** An atom may implement a trait. Check its evidence before excluding a
+ * competing trait parameter. Leave method type inference to the caller. */
+accepts_atom(context: Context, body: Witness, index: Int, actual: ValueType): Bool ->
+    let target = body.method;
+    when {
+        true <- target.signature.call_generics().is_empty();
+        Some(bounds) <- context.scopes[target.module_id].bounds.get(target.function);
+        [bound] <- [item | item <- bounds, item.argument == Some(index)]
+    } else { _ -> true };
+    when { Some(bindings) <- combine(body.bindings.iterator(), Map[Int, ValueType]()) } else { _ -> false };
+    Bounds.solve(context, target, Instantiation(bindings, None), [bound {argument: Some(0)}], [0], Map[Int, ValueType]({0, actual}), [], []) != None.
+
+/**
+ * A default before a required argument has no shorter positional
+ * signature. Match the generated labelled body on the visible owner.
+ * Several arities of the same declaration can share that body.
+ */
+default_entry(context: Context, choices: List[Target], labels: List[Token], prefix: Int, selected: Option[Target]): Option[Target] ->
+    case choices {
+        [] -> selected;
+        [target | more] -> case labelled_method(context, target, labels, prefix) {
+            None -> default_entry(context, more, labels, prefix, selected);
+            Some(entry) -> case selected {
+                Some(other) where other.function != entry.function or other.module_id != entry.module_id -> None;
+                _ -> default_entry(context, more, labels, prefix, Some(entry))
+            }
+        }
+    }.
+
+labelled_entry(context: Context, id: Int, choice: Decision, labels: List[Token], prefix: Int, types: Map[Int, ValueType]): Option[Decision] ->
+    when {
+        true <- choice.kind == Resolution.CANDIDATES or choice.kind == Resolution.RECEIVER;
+        true <- choice.alternatives.is_empty() and choice.counts != None
+    } else {
+        _ -> when {
+            Resolution.DIRECT <- choice.kind;
+            Some(target) <- choice.target;
+            Some(entry) <- labelled_method(context, target, labels, prefix)
+        } else { _ -> None };
+        Some(choice {target: Some(entry)})
+    };
+    let doc = context.sources[context.current].doc;
+    let node = doc.tree.nodes[id];
+    let receiver = if { node.kind == Kind.SELECT -> types.get(id - 1); _ -> None };
+    let group = case receiver {
+        Some(actual) -> case actual.owner {
+            Some(data) -> selected_method(context, actual, data, node.anchor, None);
+            None -> pending(Resolution.RECEIVER)
+        };
+        None where node.kind == Kind.REF -> case free_function(context, node.anchor, None) {
+            found where found.kind == Resolution.CONSTRUCTOR -> when {
+                Some(data) <- owner(context, context.current, node.anchor)
+            } else { _ -> pending(Resolution.UNBOUND) };
+            declared(context, data.module_id, data.symbol, None);
+            found -> found
+        };
+        None where node.kind == Kind.SELECT and doc.tree.nodes[id - 1].kind == Kind.REF ->
+            case qualified(context, id, None) {
+                Ok(found) -> found;
+                Err(_) -> pending(Resolution.UNBOUND)
+            };
+        _ -> pending(Resolution.UNBOUND)
+    };
+    when {
+        Some(entry) <- case group.target {
+            Some(target) -> labelled_method(context, target, labels, prefix);
+            None -> default_entry(context, group.alternatives, labels, prefix, None)
+        }
+    } else { _ -> None };
+    let direct = direct_target(entry);
+    case receiver {
+        Some(actual) -> Some(bind_receiver(context, actual, direct));
+        None -> Some(direct)
+    }.
+
+labelled_call(context: Context, id: Int, choice: Decision, args: List[Int], types: Map[Int, ValueType]): Result[{Decision, Option[Int], List[Int]}, Failure] ->
     let source = context.sources[context.current];
     let {values, labels} = split(source.doc, args, [], []);
     let prefix = values.length() - labels.length();
-    let site = args[prefix];
+    // Labels constrain each visible receiver signature before ordinary
+    // overload selection checks the supplied values against that signature.
     when {
-        Resolution.DIRECT <- choice.kind;
-        Some(target) <- choice.target;
-        origin <- context.sources[target.module_id];
-        Some(keys) <- symbols(source.doc.text, labels, origin.doc, [])
-    } else {
-        _ -> Err(source.failure(site, DiagnosticCode.ARGUMENT_LABEL))
+        true <- choice.alternatives.is_empty() or choice.alternatives[0].signature.receiver == None
+    } else { _ ->
+        let entries = [entry | target <- choice.alternatives,
+            Some(entry) <- [labelled_method(context, target, labels, prefix)]];
+        if {
+            entries.is_empty() -> Err(source.failure(args[prefix], DiagnosticCode.ARGUMENT_LABEL));
+            _ -> Ok({choice {alternatives: entries}, Some(id - 1), values})
+        }
     };
-    let params = target.signature.parameters;
-    let receiver = if { choice.receiver_bindings == None -> None; _ -> Some(id - 1) };
-    if {
-        matches(origin.doc, params, params, prefix, keys) -> Ok({choice, receiver, values});
+    when {
+        Some(call) <- labelled_entry(context, id, choice, labels, prefix, types)
+    } else {
         _ -> when {
-            Some(group) <- origin.definitions.get(labelled_group(origin.doc.tree.nodes[target.function].start));
-            Some(entry) <- labelled_target(origin.doc, target, group, prefix, keys, context.current != target.module_id)
+            node <- source.doc.tree.nodes[id];
+            Kind.SELECT <- node.kind;
+            true <- choice.kind == Resolution.RECEIVER or choice.receiver_bindings != None;
+            Some(actual) <- types.get(id - 1);
+            Some({body, evidence}) <- Bounds.direct_default(context, actual, node.anchor, args.length(), DefaultArguments(named = args));
+            Some(entry) <- labelled_method(context, body.method, labels, prefix)
         } else {
-            _ -> Err(source.failure(site, DiagnosticCode.ARGUMENT_LABEL))
+            _ -> case missing_trait(context, id, choice, args.length(), types, labels) {
+                Some(problem) -> Err(problem);
+                None -> Err(source.failure(args[prefix], DiagnosticCode.ARGUMENT_LABEL))
+            }
         };
-        let selected = Decision(choice.kind, binding = choice.binding, target = Some(entry), receiver_bindings = choice.receiver_bindings);
-        Ok({selected, receiver, values})
-    }.
+        let selected = Decision(Resolution.DIRECT, target = Some(entry), receiver_bindings = Some(body.bindings), evidence = evidence);
+        Ok({selected, Some(id - 1), values})
+    };
+    let receiver = if { call.receiver_bindings == None -> None; _ -> Some(id - 1) };
+    Ok({call, receiver, values}).
 
 /**
  * Only structures without a constructor group can use the layout itself.
@@ -715,8 +1062,8 @@ pub inherited_constructor(context: Context, callee: Int, locals: Map[Int, Int]):
     let node = doc.tree.nodes[callee];
     when {
         true <- Forms.upper(node.anchor.tag) and context.layouts.size() > 0;
-        Some(target) <- case node.kind {
-            Kind.REF where not locals.contains_key(node.anchor.symbol) -> owner(context, context.current, node.anchor);
+        Some({origin, key}) <- case node.kind {
+            Kind.REF where not locals.contains_key(node.anchor.symbol) -> Some(constructor_name(context, node.anchor));
             Kind.SELECT -> when {
                 base <- doc.tree.nodes[callee - 1];
                 Kind.REF <- base.kind;
@@ -727,10 +1074,12 @@ pub inherited_constructor(context: Context, callee: Int, locals: Map[Int, Int]):
             } else {
                 _ -> None
             };
-            owner(context, binding.target, Token(node.anchor.tag, 0, 0, symbol));
+            Some({binding.target, symbol});
             _ -> None
         };
+        Some(target) <- owner(context, origin, Token(node.anchor.tag, 0, 0, key));
         Some(_) <- context.layout(target);
+        None <- alias_constructors(context, origin, key, target);
         Some([definition]) <- context.sources[target.module_id].definitions.get(target.symbol);
         true <- definition.node == target.declaration and (context.current == target.module_id or definition.exported)
     } else {
@@ -745,6 +1094,40 @@ pub alternative(context: Context, target: Target, receiver: Option[ValueType]): 
         None -> choice
     }.
 
+/** Find the original name in the provider's symbol table. An import
+ * from another module cannot rename a method on this receiver. */
+imported_member(context: Context, key: Int, index: Int): Option[{String, Token}] ->
+    when {
+        Some({origin, name}) <- context.scopes[context.current].imported_name(context.sources, key);
+        true <- origin == index
+    } else { _ -> None };
+    Some({context.sources[index].doc.text, name}).
+
+/**
+ * A selector can also use an imported member alias. Keep existing
+ * inherent names and their arity diagnostics. Retry the original name
+ * only for the same provider, including a labelled call that skips a
+ * default. Implicit operations and module qualifiers do not use aliases.
+ */
+selected_method(context: Context, actual: ValueType, data: Owner, name: Token, arity: Option[Int]): Decision ->
+    let text = context.sources[context.current].doc.text;
+    let direct = case arity {
+        Some(n) -> inherent(context, actual, data, text, name, n);
+        None where context.inline_type(actual) -> inline_method(context, actual, text, name, None);
+        None -> named_method(context, data, text, name, None)
+    };
+    when {
+        None <- direct.target;
+        true <- direct.alternatives.is_empty() and direct.counts == None;
+        Some(provider) <- method_owner(context, actual);
+        Some({source, original}) <- imported_member(context, name.symbol, provider.module_id)
+    } else { direct };
+    case arity {
+        Some(n) -> inherent(context, actual, data, source, original, n);
+        None where context.inline_type(actual) -> inline_method(context, actual, source, original, None);
+        None -> named_method(context, data, source, original, None)
+    }.
+
 /**
  * A renamed method must look up its declaration by its original symbol.
  * A local declaration of the same name takes precedence over an import.
@@ -757,15 +1140,8 @@ imported_method(context: Context, doc: Document, id: Int, index: Int): Option[{S
             true <- binding.qualified and binding.target == index
         } else { _ -> None };
         Some({doc.text, callee.anchor});
-        callee.kind == Kind.REF -> when {
-            false <- context.sources[context.current].definitions.contains_key(callee.anchor.symbol);
-            Some(binding) <- context.scopes[context.current].names.get(callee.anchor.symbol);
-            true <- binding.target == index;
-            Some(key) <- binding.member;
-            source <- context.sources[index];
-            Some([entry | _]) <- source.definitions.get(key)
-        } else { _ -> None };
-        Some({source.doc.text, entry.name});
+        callee.kind == Kind.REF and context.sources[context.current].module_definitions(callee.anchor.symbol) == None ->
+            imported_member(context, callee.anchor.symbol, index);
         _ -> None
     }.
 
@@ -812,8 +1188,44 @@ applicable_method(context: Context, id: Int, args: List[Int], types: Map[Int, Va
         true <- not admits(context, formal, actual)
             or conflicting_input(context, target.module_id, target.signature.parameters, args, types, bound);
         Some({body, evidence}) <- Bounds.direct_default(context, actual, node.anchor, args.length())
-    } else { _ -> choice };
+    } else { choice };
     Decision(Resolution.DIRECT, target = Some(body.method), receiver_bindings = Some(body.bindings), evidence = evidence).
+
+/**
+ * An unowned record has no inherent namespace. An explicit import can
+ * supply one when a unique exported receiver admits every field. Never
+ * guess an owner from spelling or reinterpret a nominal argument.
+ */
+record_method(context: Context, doc: Document, id: Int, actual: ValueType, arity: Int): Option[Decision] ->
+    let callee = doc.tree.nodes[id];
+    let scope = context.scopes[context.current];
+    when {
+        true <- actual.owner == None and not actual.labels().is_empty();
+        Some({origin, key}) <- case callee.kind {
+            Kind.SELECT -> when {
+                Some(binding) <- scope.names.get(doc.tree.nodes[id - 1].anchor.symbol);
+                true <- binding.qualified;
+                Ok(symbol) <- member(doc.text, callee.anchor, context.sources[binding.target])
+            } else { _ -> None };
+            Some({binding.target, symbol});
+            Kind.REF where context.sources[context.current].module_definitions(callee.anchor.symbol) == None ->
+                case scope.imported_name(context.sources, callee.anchor.symbol) {
+                    Some({module_id, name}) -> Some({module_id, name.symbol});
+                    None -> None
+                };
+            _ -> None
+        };
+        source <- context.sources[origin];
+        Some(group) <- source.definitions.get(key);
+        [target] <- [Target(origin, item.node, head) | item <- group, item.exported,
+            Some(head) <- [item.signature], head.accepts(arity),
+            Some(param) <- [head.receiver], Some(annotation) <- [source.doc.formal_annotation(param)],
+            expected <- [type_at(context, origin, annotation)], Some(owner) <- [expected.owner],
+            definition <- [context.sources[owner.module_id].doc.tree.nodes[owner.declaration]],
+            definition.start == definition.anchor.start and context.can_construct_fields(owner),
+            record_literal(context, expected, actual)]
+    } else { _ -> None };
+    Some(bind_receiver(context, actual, direct_target(target))).
 
 /**
  * A qualified or imported call can pass a receiver as its first argument. Try a free
@@ -825,9 +1237,7 @@ pub application_target(context: Context, id: Int, args: List[Int], locals: Map[I
     enclosing: Option[Int]): Result[{Decision, Option[Int], List[Int]}, Failure] ->
     when {
         Ok(initial) <- resolve(context, id, args.length(), locals, types, enclosing)
-    } else {
-        Err(issue) -> Err(issue)
-    };
+    } else { Err(issue) };
     let doc = context.sources[context.current].doc;
     let choice = applicable_method(context, id, args, types, initial);
     // A denied call has no accessible inputs. Check the callee before
@@ -837,7 +1247,21 @@ pub application_target(context: Context, id: Int, args: List[Int], locals: Map[I
     };
     let named = not args.is_empty() and doc.tree.nodes[args[args.length() - 1]].kind == Kind.NAMED_ARGUMENT;
     if {
-        named -> labelled_call(context, id, choice, args);
+        named -> labelled_call(context, id, choice, args, types);
+        // Use known positional shapes only when the receiver has no concrete candidate.
+        choice.kind == Resolution.RECEIVER and choice.target == None and choice.alternatives.is_empty()
+            and doc.tree.nodes[id].kind == Kind.SELECT ->
+            when {
+                Some(actual) <- types.get(id - 1);
+                false <- args.is_empty();
+                atoms <- [{index, item} | index <- 0..(args.length() - 1), Some(item) <- [types.get(args[index])], atom_value(context, item)];
+                non_atoms <- [index | index <- 0..(args.length() - 1),
+                    doc.tree.nodes[args[index]].kind == Kind.LAMBDA or structure_argument(context, types.get(args[index]))];
+                false <- atoms.is_empty() and non_atoms.is_empty();
+                Some({body, evidence}) <- Bounds.direct_default(context, actual, doc.tree.nodes[id].anchor, args.length(), DefaultArguments(atoms = atoms, non_atoms = non_atoms))
+            } else { _ -> Ok({choice, None, args}) };
+            let selected = Decision(Resolution.DIRECT, target = Some(body.method), receiver_bindings = Some(body.bindings), evidence = evidence);
+            Ok({selected, Some(id - 1), args});
         not choice.alternatives.is_empty() ->
             let site = if { choice.alternatives[0].signature.receiver == None -> None; _ -> Some(id - 1) };
             Ok({choice, site, args});
@@ -846,9 +1270,14 @@ pub application_target(context: Context, id: Int, args: List[Int], locals: Map[I
         _ -> when {
             [first | rest] <- args;
             Some(actual) <- types.get(first);
-            Some(data) <- actual.owner;
-            Some({text, name}) <- imported_method(context, doc, id, data.module_id);
-            selected <- inherent(context, actual, data, text, name, rest.length());
+            Some(selected) <- case actual.owner {
+                None -> record_method(context, doc, id, actual, rest.length());
+                Some(data) -> when {
+                    Some(provider) <- method_owner(context, actual);
+                    Some({text, name}) <- imported_method(context, doc, id, provider.module_id)
+                } else { _ -> None };
+                Some(inherent(context, actual, data, text, name, rest.length()))
+            };
             true <- selected.target != None or selected.counts != None or not selected.alternatives.is_empty()
         } else {
             _ -> Ok({choice, None, args})
@@ -859,36 +1288,150 @@ pub application_target(context: Context, id: Int, args: List[Int], locals: Map[I
         }
     }.
 
+/** Reference keys are syntax node IDs. Check the occurrence and the
+ * qualifier here, before lookup by symbol in the declaration scope. */
+pub free_callback(context: Context, id: Int, values: Map[Int, ValueType], references: Map[Int, Int]): Bool ->
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[id].kind;
+    not references.contains_key(id) and (kind == Kind.REF
+        or (kind == Kind.SELECT and doc.tree.nodes[id - 1].kind == Kind.REF
+            and not references.contains_key(id - 1) and not values.contains_key(id - 1))).
+
 /**
- * A callback's arity can select a function or an ordinary constructor clause.
+ * A callback's arity can select a function, constructor clause or payload variant.
  * Resolve the same visible overload as a call, including explicit constructors.
  * Leave uncontextualized type names, atoms and representation wraps alone.
  */
 pub function_target(context: Context, id: Int, arity: Int, values: Map[Int, ValueType], references: Map[Int, Int]): Option[Target] ->
-    let doc = context.sources[context.current].doc;
-    let kind = doc.tree.nodes[id].kind;
     when {
-        true <- kind == Kind.REF or (kind == Kind.SELECT and doc.tree.nodes[id - 1].kind == Kind.REF
-            and not references.contains_key(id - 1) and not values.contains_key(id - 1));
+        true <- free_callback(context, id, values, references);
+        None <- layout_target(context, id, arity)
+    } else { Some(found) -> Some(found); _ -> None };
+    when {
         Ok(choice) <- resolve(context, id, arity, Map[Int, Int](), values, None);
         Resolution.DIRECT <- choice.kind;
         Some(target) <- choice.target;
         declaration <- context.sources[target.module_id].doc.tree.nodes[target.function].kind;
-        true <- declaration == Kind.FUNCTION or declaration == Kind.CONSTRUCTOR_CLAUSE;
+        true <- declaration == Kind.FUNCTION or declaration == Kind.CONSTRUCTOR_CLAUSE
+            or (declaration == Kind.ALIAS and case context.sources[target.module_id].data.get(target.function) {
+                Some(data) -> data.tagged;
+                None -> false
+            });
+        true <- target.signature.accepts(arity);
         false <- target.signature.variadic
     } else {
         _ -> None
     };
     Some(target).
 
-qualified(context: Context, key: Int, id: Int, arity: Option[Int]): Result[Decision, Failure] ->
+/** A private helper can be referenced across modules only when all
+ * required inputs belong to the public construction contract. */
+layout_target(context: Context, id: Int, arity: Int): Option[Target] ->
+    when {
+        Some({owner, _}) <- inherited_constructor(context, id, Map[Int, Int]());
+        Some(layout) <- context.layout(owner);
+        true <- owner.module_id == context.current or
+            [slot | slot <- layout.ordered, slot.field.private and not slot.field.defaulted].is_empty();
+        source <- context.sources[owner.module_id];
+        name <- source.doc.tree.nodes[source.doc.tree.nodes[owner.declaration].first].anchor;
+        Some([entry]) <- source.definitions.get(labelled_group(if {
+            owner.module_id == context.current and arity > [slot | slot <- layout.ordered, not slot.field.defaulted].length() ->
+                source.doc.tree.nodes[owner.declaration].start;
+            _ -> name.start
+        }));
+        Some(target) <- declaration_target([entry], owner.module_id, entry.node);
+        true <- target.signature.parameters.length() == arity
+    } else { _ -> None };
+    Some(target).
+
+index_inputs(context: Context, items: List[ValueType], index: Int,
+    fields: Map[String, {Int, ValueType}]): Option[Map[String, {Int, ValueType}]] ->
+    case items {
+        [] -> Some(fields);
+        [item | more] -> when {
+            Some({name, value}) <- argument_value(context, item);
+            None <- fields.get(name)
+        } else { _ -> None };
+        let _field = fields.put(name, {index, value});
+        index_inputs(context, more, index + 1, fields)
+    }.
+
+/** Return the typed inputs and the source slots in constructor order.
+ * A positional group needs no permutation or value projections. */
+pub ordered_inputs(context: Context, target: Target, flat: List[ValueType]): Option[{List[ValueType], List[Int]}] ->
+    when {
+        false <- [item | item <- flat, named_input(context, item)].is_empty()
+    } else { _ -> Some({flat, []}) };
+    let doc = context.sources[target.module_id].doc;
+    when {
+        Some(fields) <- index_inputs(context, flat, 0, Map[String, {Int, ValueType}]());
+        params <- target.signature.parameters;
+        true <- flat.length() == params.length()
+    } else { _ -> None };
+    let tokens = [doc.tree.nodes[id].anchor | id <- params];
+    let ordered = [pair | token <- tokens, Some(pair) <- [fields.get(doc.text.utf8_slice(token.start, token.stop - token.start))]];
+    if {
+        ordered.length() != params.length() -> None;
+        _ -> Some({[value | {_, value} <- ordered], [index | {index, _} <- ordered]})
+    }.
+
+group_conflict(context: Context, origin: Int, parameters: List[Int], inputs: List[ValueType]): Bool ->
+    case {parameters, inputs} {
+        {[param | more], [input | rest]} -> when {
+            Some(_) <- argument_pair(context, input);
+            Some(annotation) <- context.sources[origin].doc.formal_annotation(param);
+            false <- admits(context, type_at(context, origin, annotation), input)
+        } else { _ -> group_conflict(context, origin, more, rest) };
+        true;
+        _ -> false
+    }.
+
+/**
+ * Inference, source checking and closure conversion agree on whether
+ * to consume a group directly. Reuse the target selected by inference
+ * when checking the final substituted signature.
+ */
+pub callback_target(context: Context, id: Int, arity: Int, signature: List[ValueType], values: Map[Int, ValueType],
+    references: Map[Int, Int], known: Option[Target] = None): Option[{Target, List[ValueType]}] ->
+    let direct = case known {
+        Some(found) -> Some(found);
+        None -> function_target(context, id, arity, values, references)
+    };
+    when {
+        Some(found) <- direct;
+        true <- found.signature.parameters.length() == arity and not found.conflicts_with_group(context, signature)
+    } else { _ -> grouped_constructor(context, id, signature, values, references, known) };
+    Some({found, signature}).
+
+grouped_constructor(context: Context, id: Int, signature: List[ValueType], values: Map[Int, ValueType],
+    references: Map[Int, Int], known: Option[Target]): Option[{Target, List[ValueType]}] ->
+    when {
+        [result | inputs] <- signature;
+        Some(flat) <- expanded_arguments(context, inputs, [], context.sources[context.current].doc.tree.limits.nodes);
+        true <- flat.length() > inputs.length();
+        Some(target) <- case known {
+            Some(found) where found.signature.parameters.length() == flat.length() -> Some(found);
+            _ -> function_target(context, id, flat.length(), values, references)
+        };
+        Kind.CONSTRUCTOR_CLAUSE <- context.sources[target.module_id].doc.tree.nodes[target.function].kind;
+        Some({ordered, _}) <- ordered_inputs(context, target, flat)
+    } else { _ -> None };
+    Some({target, [result | ordered]}).
+
+/** A stored module member has the same visibility as a direct call.
+ * A type or a type parameter can supply a reader without a module. */
+pub qualified(context: Context, id: Int, arity: Option[Int]): Result[Decision, Failure] ->
     let source = context.sources[context.current];
+    let key = source.doc.tree.nodes[id - 1].anchor.symbol;
     case context.scopes[context.current].names.get(key) {
         Some(binding) where binding.qualified ->
             case member(source.doc.text, source.doc.tree.nodes[id].anchor, context.sources[binding.target]) {
                 Err(code) -> Err(source.failure(id, code));
                 Ok(symbol) -> Ok(declared(context, binding.target, symbol, arity))
             };
+        None where not source.definitions.contains_key(key) and not context.variables.contains_key(key)
+            and not context.scopes[context.current].direct.contains_key(key) ->
+            Err(source.failure(id - 1, DiagnosticCode.LOWER_BINDING));
         _ -> Ok(pending(Resolution.RECEIVER))
     }.
 
@@ -903,7 +1446,7 @@ pub resolve(context: Context, id: Int, arity: Int, locals: Map[Int, Int], types:
             let key = base.anchor.symbol;
             if {
                 base.kind == Kind.REF and not locals.contains_key(key) and not types.contains_key(id - 1) ->
-                    qualified(context, key, id, Some(arity));
+                    qualified(context, id, Some(arity));
                 _ -> case types.get(id - 1) {
                     Some(receiver) -> Ok(receiver_call(context, receiver, node.anchor, arity));
                     None -> Ok(pending(Resolution.RECEIVER))
@@ -934,3 +1477,17 @@ pub entry_target(items: List[Definition], index: Int, id: Int): Option[Target] -
         _ -> None
     };
     Some(target).
+
+/** Resolve private compiler support only inside the selected standard module. */
+pub platform_helper(context: Context, origin: Int, name: String, count: Int, generics: Int = 0): Option[Target] ->
+    let source = context.sources[origin];
+    let doc = source.doc;
+    when {
+        Some(symbol) <- Lexer.lookup(name, Token(Tag.NAME, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
+        Some([definition]) <- source.definitions.get(symbol.id);
+        false <- definition.exported;
+        Some(helper) <- declaration_target([definition], origin, definition.node);
+        None <- helper.signature.receiver;
+        true <- helper.signature.parameters.length() == count and helper.signature.generics.length() == generics
+    } else { _ -> None };
+    Some(helper).

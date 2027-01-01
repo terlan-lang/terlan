@@ -189,11 +189,6 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "hover" => println!("terlc hover <file.terl> --line <line> (--column|--col) <column>"),
         "lsp" => println!("terlc lsp --stdio"),
         "version" => println!("terlc version | terlc --version | terlc -V"),
-        "syntax-contract" => {
-            println!("terlc syntax-contract [--fingerprint] [--out <path>]");
-            println!("terlc syntax-contract --check <path>");
-            println!("terlc syntax-contract --validate <path> [--no-strict]");
-        }
         _ => return false,
     }
     true

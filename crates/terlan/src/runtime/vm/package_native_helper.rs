@@ -2,7 +2,6 @@
 
 #[cfg(test)]
 #[path = "package_native_helper_test.rs"]
-#[cfg(test)]
 mod package_native_helper_test;
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -58,7 +57,6 @@ pub(crate) use execution::execute_call;
 pub(crate) use storage_transport::VmStorageBinding;
 #[path = "package_native_helper/helper_process.rs"]
 mod helper_process;
-mod legacy_reply;
 mod transport;
 #[cfg(test)]
 mod transport_test;
@@ -621,6 +619,23 @@ fn encode_native_handle(fields: &[(String, ReplValue)]) -> VmRuntimeResult<Strin
     ))
 }
 
+fn protocol(error: impl std::fmt::Display) -> VmRuntimeError {
+    format!("error[native_helper_protocol]: {error}").into()
+}
+
+/// Enforces the decoded-buffer bound on chunked and direct codec callers.
+fn decode_bytes(encoded: &str) -> VmRuntimeResult<ReplValue> {
+    let limit = crate::runtime::native_boundary::adapter_abi::PUBLIC_ADAPTER_MAX_TRANSFER_BYTES;
+    if encoded.len() > limit.div_ceil(3) * 4 {
+        return Err(protocol("native adapter binary transfer exceeds its bound"));
+    }
+    let bytes = STANDARD.decode(encoded).map_err(protocol)?;
+    if bytes.len() > limit {
+        return Err(protocol("native adapter binary transfer exceeds its bound"));
+    }
+    Ok(ReplValue::Bytes(bytes.into()))
+}
+
 fn decode_reply(line: &str, expected_request_id: u64) -> VmRuntimeResult<ReplValue> {
     let fields = line.split_whitespace().collect::<Vec<_>>();
     let ["reply", request_id, "1", payload @ ..] = fields.as_slice() else {
@@ -657,7 +672,7 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
         ["ok_atom", value] => decode_text(value).map(ReplValue::Atom),
         ["ok_string", value] => decode_text(value).map(ReplValue::String),
         ["ok_bytes"] => Ok(ReplValue::Bytes(Vec::new().into())),
-        ["ok_bytes", value] => legacy_reply::decode_bytes(value),
+        ["ok_bytes", value] => decode_bytes(value),
         ["ok_ints"] => Ok(ReplValue::List(Vec::new())),
         ["ok_ints", values] => parse_list(values, |value| value.parse::<i64>().map(ReplValue::Int)),
         ["ok_floats"] => Ok(ReplValue::List(Vec::new())),
@@ -729,7 +744,7 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
             }),
         ["result_ok_string", value] => decode_text(value).map(ReplValue::String).map(result_ok),
         ["result_ok_bytes"] => Ok(result_ok(ReplValue::Bytes(Vec::new().into()))),
-        ["result_ok_bytes", value] => legacy_reply::decode_bytes(value).map(result_ok),
+        ["result_ok_bytes", value] => decode_bytes(value).map(result_ok),
         ["result_ok_handle", owner, id, generation, type_name] => {
             decode_handle(owner, id, generation, type_name).map(result_ok)
         }

@@ -1,0 +1,7 @@
+module vm.runtime.StealingError.
+
+pub type StealingError: Int =
+    TOPOLOGY = 1    // Empty scheduler pool or owner outside the pool.
+    | LIMITS = 2    // Invalid budget, backoff or starvation thresholds.
+    | SNAPSHOT = 3  // Incomplete, unordered or out-of-range observations.
+    | BATCH = 4.    // The source reported an impossible transfer size.

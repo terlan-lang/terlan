@@ -1,0 +1,87 @@
+import release_promotion.OwnerArtifacts.
+import release_reports.{MulticoreFixture, MulticoreInputs, ReportContract}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.crypto.Hash.
+import std.io.{Directory, File}.
+import std.system.Environment.
+import std.vcs.Git.
+
+/**
+ * The harness provides an isolated checkout with an ignored report directory.
+ */
+module release_validation.MulticoreTest.
+
+@test
+pub measurement_preserves_bytes_and_distinguishes_invalid_from_missing(): Bool ->
+    let path = Environment.current_directory() + "/repository/target/measurement.json";
+    let source = "{ \"decision\" : \"pass\" }\n";
+    when {
+        Ok(None) <- ReportContract.measurement(path);
+        Ok(_) <- File.write_text(path, source);
+        Ok(Some({document, digest})) <- ReportContract.measurement(path);
+        Ok(_) <- File.delete(path);
+        Ok(_) <- File.write_text(path, "malformed");
+        Err(_) <- ReportContract.measurement(path);
+        Ok(_) <- File.delete(path);
+        Some("pass") <- ReportContract.text(document, "decision")
+    } else { _ -> false };
+    digest == Hash.sha256(source).
+
+@test
+pub sealed_measurements_require_the_current_clean_checkout(): Bool ->
+    let root = Environment.current_directory() + "/repository";
+    let memory = root + "/" + MulticoreInputs.MemoryPath;
+    let stress = root + "/" + MulticoreInputs.StressPath;
+    let sanitizer = root + "/" + MulticoreInputs.SanitizerPath;
+    let closeout = root + "/" + MulticoreInputs.CloseoutPath;
+    let staging = "target/quality";
+    let output = root + "/" + staging + "/output.json";
+    let artifact = OwnerArtifacts.declare_artifact(
+        MulticoreInputs.CloseoutPath, "TERLAN_MULTICORE_RELEASE_OUTPUT", ReportContract.multicore_closeout(),
+    );
+    when {
+        Ok(identity) <- Git.source_tree_identity(root);
+        true <- identity.clean;
+        Ok(_) <- Directory.create_new(root + "/target/quality");
+        false <- MulticoreInputs.verify(root);
+        fixture <- MulticoreFixture.measurements(identity);
+        Ok(_) <- File.write_text(memory, fixture.memory);
+        Ok(_) <- File.write_text(sanitizer, fixture.sanitizer);
+        None <- MulticoreInputs.load(root);
+        Ok(_) <- File.write_text(stress, fixture.stress);
+        Some(inputs) <- MulticoreInputs.load(root);
+        Some(report) <- inputs.compose(identity);
+        Ok(text) <- report.stringify_pretty();
+        Ok(_) <- File.write_text(closeout, text);
+        Ok(_) <- File.write_text(output, text);
+        true <- MulticoreInputs.verify(root);
+        true <- OwnerArtifacts.schemas(root, "", [artifact]);
+        true <- OwnerArtifacts.schemas(root, staging, [artifact]);
+        Ok(_) <- File.delete(stress);
+        Ok(_) <- File.write_text(stress, inputs.memory);
+        false <- OwnerArtifacts.schemas(root, "", [artifact]);
+        false <- OwnerArtifacts.schemas(root, staging, [artifact]);
+        Ok(_) <- File.delete(stress);
+        Ok(_) <- File.write_text(stress, inputs.stress);
+        Ok(_) <- File.delete(output);
+        Ok(_) <- File.write_text(output, text.replace(identity.revision, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"));
+        false <- OwnerArtifacts.schemas(root, staging, [artifact]);
+        true <- OwnerArtifacts.schemas(root, "", [artifact]);
+        Ok(_) <- File.write_text(root + "/untracked", "changed");
+        false <- MulticoreInputs.verify(root);
+        Ok(_) <- File.delete(root + "/untracked");
+        true <- MulticoreInputs.verify(root);
+        Ok(_) <- File.delete(memory);
+        Ok(_) <- File.write_text(memory, inputs.memory + "\n");
+        false <- MulticoreInputs.verify(root);
+        false <- OwnerArtifacts.schemas(root, "", [artifact]);
+        Ok(_) <- File.delete(memory);
+        Ok(_) <- File.delete(stress);
+        Ok(_) <- File.delete(sanitizer);
+        Ok(_) <- File.delete(closeout);
+        Ok(_) <- File.delete(output);
+        Ok(_) <- Directory.remove_all(root + "/target/quality")
+    } else { _ -> false };
+    true.

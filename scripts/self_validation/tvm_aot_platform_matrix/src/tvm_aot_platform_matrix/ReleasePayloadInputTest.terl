@@ -2,6 +2,7 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.Unit.
+import std.io.File.{TextWritePlan}.
 import std.io.{Directory, File}.
 import std.system.Environment.
 import tvm_aot_platform_matrix.ReleasePayload.
@@ -14,21 +15,18 @@ manifest_fixture(source: String, include_second: Bool, expected: Bool): Bool ->
     } else {
         _ -> false
     };
-    when {
-        Ok(Unit) <- Directory.create_all(root + "/docs/release");
-        Ok(Unit) <- File.write_text(root + "/docs/release/PUBLISHABLE_DOCUMENTATION.tsv", source);
-        Ok(Unit) <- File.write_text(root + "/docs/a.md", "a")
-    } else {
-        _ -> false
+    let plans = [
+        TextWritePlan(path = root + "/docs/release/PUBLISHABLE_DOCUMENTATION.tsv", contents = source),
+        TextWritePlan(path = root + "/docs/a.md", contents = "a"),
+    ];
+    let inputs = if {
+        include_second -> plans.concat([TextWritePlan(path = root + "/docs/b.md", contents = "b")]);
+        _ -> plans
     };
-    let second =
-        if {
-            include_second -> File.write_text(root + "/docs/b.md", "b") == Ok(Unit);
-            _ -> true
-        };
-    let accepted = ReleasePayload.publishable_docs_valid(root);
+    let written = File.write_text_many(inputs) == Ok(Unit);
+    let accepted = written and ReleasePayload.publishable_docs_valid(root);
     let cleaned = Directory.remove_all(root) == Ok(Unit);
-    second and accepted == expected and cleaned.
+    written and accepted == expected and cleaned.
 
 @test
 pub current_release_payload_inputs_exist(): Bool ->

@@ -1,0 +1,38 @@
+import std.collections.List.
+import std.core.Option.{None, Option}.
+import std.vm.Bytes.
+import vm.runtime.RuntimeValue.{IntValue, RuntimeValue, StringValue}.
+
+/**
+ * A minimal independently compiled echo runtime for testing the calling
+ * convention. The full runtime handles package access and worker IO.
+ */
+module vm.runtime.NativeHost.
+
+pub struct State { calls: Int }.
+
+pub struct Answer {
+    state: State,
+    status: Int,
+    value: RuntimeValue,
+    code: Int = 0,
+    message: String = "",
+}.
+
+pub start(policy: Bytes): {Int, State} -> {0, State(0)}.
+
+pub exchange(state: State, site: Bytes, args: List[RuntimeValue], actor: Int, task: Int): Answer ->
+    case args {
+        [value] -> Answer(State(state.calls + 1), 1, value);
+        _ -> Answer(state, 0, IntValue(0))
+    }.
+
+pub pack_atom(text: String): RuntimeValue -> StringValue(text).
+pub pack_variant(value: RuntimeValue, origin: Int, id: Int): RuntimeValue -> value.
+pub pack_list(values: List[RuntimeValue]): RuntimeValue -> IntValue(0).
+pub pack_record(values: List[RuntimeValue], origin: Int, id: Int): RuntimeValue -> IntValue(0).
+pub unpack_list(value: RuntimeValue): Option[List[RuntimeValue]] -> None.
+pub unpack_record(value: RuntimeValue): Option[List[RuntimeValue]] -> None.
+pub unpack_optional(value: RuntimeValue): Option[RuntimeValue] -> None.
+pub unpack_text(value: RuntimeValue): Option[String] -> None.
+pub unpack_column(value: RuntimeValue): Option[{String, String}] -> None.

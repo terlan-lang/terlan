@@ -1,0 +1,50 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{results}.
+import std.core.Result.Ok.
+import std.test.Fixture.{run as verify}.
+
+/**
+ * Only paths left by a failed clause can supply values to a shared arm.
+ */
+module frontend.runtime.GuardSubjectsTest.
+
+imports(): String ->
+    "import std.core.Result.{Result, Ok, Err}. import std.core.Option.{Option, Some, None}. module app.Main. ".
+
+@test
+pub missing_row_and_different_column_types_share_one_fallback(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "read(row: Result[Option[Int], Int], n: Result[Int, Int], label: Result[String, Int]): Int -> ";
+        let clauses = "when { Ok(Some(v)) <- row; Ok(count) <- n; Ok(name) <- label } ";
+        let otherwise = "else { Err(code) -> code; Ok(None) -> -1 }; v + count + if { name == \"a\" -> 1; _ -> 0 }. ";
+        let main = "pub main(): Bool -> read(Ok(Some(1)), Ok(2), Ok(\"a\")) == 4 and read(Ok(None), Ok(2), Ok(\"a\")) == -1 ";
+        let errors = "and read(Ok(Some(1)), Err(7), Ok(\"a\")) == 7 and read(Ok(Some(1)), Ok(2), Err(8)) == 8.";
+        library.executes(imports() + head + clauses + otherwise + main + errors)).
+
+@test
+pub only_unconsumed_payloads_constrain_a_capture(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "read(n: Result[Int, Int], row: Result[Option[Bool], Int]): Bool -> ";
+        let clauses = "when { Ok(_) <- n; Ok(None) <- row } else { Err(_) -> false; Ok(Some(v)) -> v }; false. ";
+        let main = "pub main(): Bool -> read(Ok(3), Ok(Some(true))) and not read(Err(2), Ok(Some(true))).";
+        library.executes(imports() + head + clauses + main)).
+
+@test
+pub failure_arms_distinguish_nested_tags_from_literal_mismatches(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "read(n: Result[Int, Int], row: Result[Option[Bool], Int]): Int -> ";
+        let clauses = "when { Ok(1) <- n; Ok(Some(v)) <- row } else { Err(code) -> code; Ok(None) -> 2; _ -> 3 }; ";
+        let main = "if { v -> 1; _ -> 0 }. pub main(): Bool -> read(Ok(1), Ok(None)) == 2 and read(Ok(0), Ok(None)) == 3.";
+        library.executes(imports() + head + clauses + main)).
+
+@test
+pub reachable_failures_still_require_compatible_payloads(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "read(n: Result[Int, Bool], text: Result[String, Int]): Bool -> ";
+        let body = "when { Ok(_) <- n; Ok(_) <- text } else { Err(value) -> value }; false. ";
+        let main = "pub main(): Bool -> read(Err(true), Ok(\"item\")).";
+        library.rejects(imports() + head + body + main, DiagnosticCode.LOWER_PATTERN)).

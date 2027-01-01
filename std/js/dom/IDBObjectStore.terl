@@ -23,135 +23,137 @@ module std.js.Dom.IDBObjectStore.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore)
  */
-pub opaque type IDBObjectStore.
+pub opaque type IDBObjectStore {
+    impl {
+        /**
+         * The **`autoIncrement`** read-only property of the for this object store.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/autoIncrement)
+         */
+        @compiler.intrinsic
+        pub auto_increment(): Bool.
 
-/**
- * The **`autoIncrement`** read-only property of the for this object store.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/autoIncrement)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) auto_increment(): Bool.
+        /**
+         * The **`indexNames`** read-only property of the in this object store.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/indexNames)
+         */
+        @compiler.intrinsic
+        pub index_names(): std.js.Dom.DOMStringList.
 
-/**
- * The **`indexNames`** read-only property of the in this object store.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/indexNames)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) index_names(): std.js.Dom.DOMStringList.
+        /**
+         * The **`keyPath`** read-only property of the If this property is null, the application must provide a key for each modification operation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/keyPath)
+         */
+        @compiler.intrinsic
+        pub key_path(): Option[Array[JsString] | JsString].
 
-/**
- * The **`keyPath`** read-only property of the If this property is null, the application must provide a key for each modification operation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/keyPath)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) key_path(): Option[Array[JsString] | JsString].
+        /**
+         * The **`name`** property of the IDBObjectStore interface indicates the name of this object store.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the IDBObjectStore interface indicates the name of this object store.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/name)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) name(): JsString.
+        /**
+         * The **`transaction`** read-only property of the object store belongs.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/transaction)
+         */
+        @compiler.intrinsic
+        pub transaction(): std.js.Dom.IDBTransaction.
 
-/**
- * The **`transaction`** read-only property of the object store belongs.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/transaction)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) transaction(): std.js.Dom.IDBTransaction.
+        /**
+         * The **`clear()`** method of the IDBObjectStore interface creates and immediately returns an IDBRequest object, and clears this object store in a separate thread.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/clear)
+         */
+        @compiler.intrinsic
+        pub clear(): IDBRequest[Undefined].
 
-/**
- * The **`clear()`** method of the IDBObjectStore interface creates and immediately returns an IDBRequest object, and clears this object store in a separate thread.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/clear)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) clear(): IDBRequest[Undefined].
+        /**
+         * The **`count()`** method of the IDBObjectStore interface returns an IDBRequest object, and, in a separate thread, returns the total number of records that match the provided key or of records in the store.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/count)
+         */
+        @compiler.intrinsic
+        pub count(query: Option[IDBKeyRange | IDBValidKey]): IDBRequest[JsNumber].
 
-/**
- * The **`count()`** method of the IDBObjectStore interface returns an IDBRequest object, and, in a separate thread, returns the total number of records that match the provided key or of records in the store.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/count)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) count(query: Option[IDBKeyRange | IDBValidKey]): IDBRequest[JsNumber].
+        /**
+         * The **`createIndex()`** method of the field/column defining a new data point for each database record to contain.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/createIndex)
+         */
+        @compiler.intrinsic
+        pub create_index(
+            name: JsString,
+            key_path: Array[JsString] | JsString,
+            options: Option[std.js.Dom.IDBIndexParameters],
+        ): IDBIndex.
 
-/**
- * The **`createIndex()`** method of the field/column defining a new data point for each database record to contain.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/createIndex)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) create_index(
-    name: JsString,
-    key_path: Array[JsString] | JsString,
-    options: Option[std.js.Dom.IDBIndexParameters],
-): IDBIndex.
+        /**
+         * The **`delete()`** method of the and, in a separate thread, deletes the specified record or records.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/delete)
+         */
+        @compiler.intrinsic
+        pub delete(query: IDBKeyRange | IDBValidKey): IDBRequest[Undefined].
 
-/**
- * The **`delete()`** method of the and, in a separate thread, deletes the specified record or records.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/delete)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) delete(query: IDBKeyRange | IDBValidKey): IDBRequest[Undefined].
+        /**
+         * The **`deleteIndex()`** method of the the connected database, used during a version upgrade.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/deleteIndex)
+         */
+        @compiler.intrinsic
+        pub delete_index(name: JsString): std.core.Unit.
 
-/**
- * The **`deleteIndex()`** method of the the connected database, used during a version upgrade.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/deleteIndex)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) delete_index(name: JsString): std.core.Unit.
+        /**
+         * The `getAllKeys()` method of the IDBObjectStore interface returns an IDBRequest object retrieves record keys for all objects in the object store matching the specified parameter or all objects in the store if no parameters are given.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/getAllKeys)
+         */
+        @compiler.intrinsic
+        pub get_all_keys(
+            query: Option[Option[IDBKeyRange | IDBValidKey]],
+            count: Option[JsNumber],
+        ): IDBRequest[Array[IDBValidKey]].
 
-/**
- * The `getAllKeys()` method of the IDBObjectStore interface returns an IDBRequest object retrieves record keys for all objects in the object store matching the specified parameter or all objects in the store if no parameters are given.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/getAllKeys)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) get_all_keys(
-    query: Option[Option[IDBKeyRange | IDBValidKey]],
-    count: Option[JsNumber],
-): IDBRequest[Array[IDBValidKey]].
+        /**
+         * The **`getKey()`** method of the and, in a separate thread, returns the key selected by the specified query.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/getKey)
+         */
+        @compiler.intrinsic
+        pub get_key(query: IDBKeyRange | IDBValidKey): IDBRequest[Option[IDBValidKey]].
 
-/**
- * The **`getKey()`** method of the and, in a separate thread, returns the key selected by the specified query.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/getKey)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) get_key(query: IDBKeyRange | IDBValidKey): IDBRequest[Option[IDBValidKey]].
+        /**
+         * The **`index()`** method of the IDBObjectStore interface opens a named index in the current object store, after which it can be used to, for example, return a series of records sorted by that index using a cursor.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/index)
+         */
+        @compiler.intrinsic
+        pub index(name: JsString): IDBIndex.
 
-/**
- * The **`index()`** method of the IDBObjectStore interface opens a named index in the current object store, after which it can be used to, for example, return a series of records sorted by that index using a cursor.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/index)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) index(name: JsString): IDBIndex.
+        /**
+         * The **`openCursor()`** method of the and, in a separate thread, returns a new IDBCursorWithValue object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/openCursor)
+         */
+        @compiler.intrinsic
+        pub open_cursor(
+            query: Option[Option[IDBKeyRange | IDBValidKey]],
+        ): IDBRequest[Option[std.js.Dom.IDBCursorWithValue]].
 
-/**
- * The **`openCursor()`** method of the and, in a separate thread, returns a new IDBCursorWithValue object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/openCursor)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) open_cursor(
-    query: Option[Option[IDBKeyRange | IDBValidKey]],
-): IDBRequest[Option[std.js.Dom.IDBCursorWithValue]].
-
-/**
- * The **`openKeyCursor()`** method of the whose result will be set to an IDBCursor that can be used to iterate through matching results.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/openKeyCursor)
- */
-@compiler.intrinsic
-pub (receiver: IDBObjectStore) open_key_cursor(
-    query: Option[Option[IDBKeyRange | IDBValidKey]],
-): IDBRequest[Option[std.js.Dom.IDBCursor]].
+        /**
+         * The **`openKeyCursor()`** method of the whose result will be set to an IDBCursor that can be used to iterate through matching results.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/openKeyCursor)
+         */
+        @compiler.intrinsic
+        pub open_key_cursor(
+            query: Option[Option[IDBKeyRange | IDBValidKey]],
+        ): IDBRequest[Option[std.js.Dom.IDBCursor]].
+    }
+}.

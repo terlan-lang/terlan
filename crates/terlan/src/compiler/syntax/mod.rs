@@ -3,8 +3,6 @@ mod dependency_modules;
 pub(crate) mod integer_literals;
 pub(crate) use dependency_modules::{collect_remote_modules, syntax_dependency_modules};
 pub mod ebnf;
-#[cfg(test)]
-mod ebnf_recognizer;
 pub mod formatter;
 mod html_syntax;
 pub mod lalrpop_boundary;
@@ -25,8 +23,6 @@ mod raw_shape;
 pub mod span;
 pub(crate) mod sql_regions;
 mod string_interpolation;
-#[cfg(test)]
-mod syntax_conformance_test;
 pub mod syntax_contract;
 pub mod syntax_output;
 pub mod token;
@@ -59,18 +55,13 @@ pub const DUPLICATE_RECORD_TYPE_FIELD_DIAGNOSTIC: &str =
     "duplicate_record_type_field: record type field names must be unique within each record";
 pub(crate) use sql_regions::sql_opaque_region_end;
 pub use syntax_contract::{
-    cached_canonical_terlan_syntax_contract, cached_canonical_terlan_syntax_contract_artifact,
-    cached_canonical_terlan_syntax_contract_artifact_json,
-    cached_canonical_terlan_syntax_contract_identity,
-    cached_canonical_terlan_syntax_contract_identity_json, canonical_terlan_syntax_contract,
-    check_syntax_contract_artifact_against_current, ensure_canonical_syntax_contract_valid,
-    extract_syntax_contract_artifact_fingerprint, syntax_contract_artifact_matches_current,
+    cached_canonical_terlan_syntax_contract, cached_canonical_terlan_syntax_contract_identity,
+    canonical_terlan_syntax_contract, ensure_canonical_syntax_contract_valid,
     syntax_contract_fingerprint, syntax_contract_identity_from_fingerprint,
-    syntax_contract_identity_matches_current, validate_ebnf_source, validate_syntax_contract,
-    validated_canonical_terlan_syntax_contract, EbnfValidationFinding, EbnfValidationReport,
-    SyntaxContractArtifact, SyntaxContractArtifactCheck, SyntaxContractDiagnostic,
-    SyntaxContractError, SyntaxContractIdentity, CANONICAL_TERLAN_EBNF,
-    SYNTAX_CONTRACT_ARTIFACT_SCHEMA, SYNTAX_CONTRACT_FINGERPRINT_ALGORITHM,
+    syntax_contract_identity_matches_current, validate_syntax_contract,
+    validated_canonical_terlan_syntax_contract, SyntaxContractDiagnostic, SyntaxContractError,
+    SyntaxContractIdentity, CANONICAL_TERLAN_EBNF, SYNTAX_CONTRACT_ARTIFACT_SCHEMA,
+    SYNTAX_CONTRACT_FINGERPRINT_ALGORITHM,
 };
 pub(crate) use syntax_output::describe_shape;
 pub use syntax_output::{

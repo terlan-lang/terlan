@@ -55,13 +55,13 @@ pub reject_mistyped_body(): Bool ->
     }.
 
 @test
-pub compile_a_renamed_receiver_and_a_snapshot_update(): Bool ->
-    let record = "struct Point[T] {x: T, y: T}. ";
-    let method = "(p: Point[Element]) first(): Element -> p.x. ";
+pub compile_a_generic_method_and_a_snapshot_update(): Bool ->
+    let record = "struct Point[T] {x: T, y: T, impl {first(): T -> x. }}. ";
+    let read = "read[Element](p: Point[Element]): Element -> p.first(). ";
     let main = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let x = p.y; let y = p.x; let next = p {x, y}; ";
-    let check = "p.first() == 1 and next.first() == 2 and next.y == 1.";
+    let check = "p.first() == 1 and read(next) == 2 and next.y == 1.";
     when {
-        Ok(program) <- compile(record + method + main + check, Mode.RUN);
+        Ok(program) <- compile(record + read + main + check, Mode.RUN);
         [entry] <- program.entries;
         Ok(done) <- program.execute(entry.address, 500, 48, 512)
     } else {

@@ -15,10 +15,12 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.ULongRange.
 
-pub opaque type ULongRange.
+pub opaque type ULongRange {
+    impl {
+        @compiler.intrinsic
+        pub max(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: ULongRange) max(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: ULongRange) min(): Option[JsNumber].
+        @compiler.intrinsic
+        pub min(): Option[JsNumber].
+    }
+}.

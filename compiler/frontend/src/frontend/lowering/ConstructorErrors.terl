@@ -1,0 +1,119 @@
+import frontend.diagnostics.ConstructorParameter.{ConstructorParameter, DuplicateParameter, MissingParameter, MistypedParameter, UnknownParameter}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Emission.{Frame}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{PrivateAccess}.
+import frontend.typing.CallTargets.{Target, function_target, resolve}.
+import frontend.typing.ValueTypes.{Context, ValueType, argument_value, expanded_arguments}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+
+/**
+ * Explain rejected record updates and constructor callbacks using the
+ * same field projections and visible signatures as lowering.
+ */
+module frontend.lowering.ConstructorErrors.
+
+visible(frame: Frame, id: Int, count: Int): Option[Target] ->
+    let table = frame.expectations.table;
+    case frame.expectations.named.get(id) {
+        Some(found) -> Some(found);
+        None -> when {
+            Ok(choice) <- resolve(frame.context, id, count, Map[Int, Int](), table.values, None);
+            Some(counts) <- choice.counts;
+            None <- counts.minimum;
+            [arity] <- counts.exact
+        } else {
+            _ -> function_target(frame.context, id, count, table.values, table.references)
+        };
+        // Only a single visible arity can identify a missing parameter.
+        function_target(frame.context, id, arity, table.values, table.references)
+    }.
+
+parameters(names: List[String], found: Set[String]): Set[String] ->
+    case names {
+        [] -> found;
+        [name | more] -> (found.add(name); parameters(more, found))
+    }.
+
+check(names: List[String], supplied: List[String], allowed: Set[String], seen: Set[String]): Option[ConstructorParameter] ->
+    case supplied {
+        [key | _] where not allowed.contains(key) -> Some(UnknownParameter(key));
+        [key | _] where seen.contains(key) -> Some(DuplicateParameter(key));
+        [key | more] -> (seen.add(key); check(names, more, allowed, seen));
+        [] -> case [name | name <- names, not seen.contains(name)] {
+            [missing | _] -> Some(MissingParameter(missing));
+            [] -> None
+        }
+    }.
+
+callback(frame: Frame, id: Int, position: Option[Int]): Option[ConstructorParameter] ->
+    let doc = frame.source.doc;
+    let kind = doc.tree.nodes[id].kind;
+    when {
+        true <- kind == Kind.SELECT or kind == Kind.REF;
+        false <- frame.expectations.table.references.contains_key(id);
+        [_ | inputs] <- frame.expectations.required(id).signature;
+        Some(flat) <- expanded_arguments(frame.context, inputs, [], doc.tree.limits.nodes);
+        false <- flat.is_empty();
+        labels <- [key | item <- flat, Some({key, _}) <- [argument_value(frame.context, item)]];
+        true <- labels.length() == flat.length();
+        Some(target) <- visible(frame, id, flat.length());
+        origin <- frame.package.sources[target.module_id].doc;
+        Kind.CONSTRUCTOR_CLAUSE <- origin.tree.nodes[target.function].kind
+    } else { _ -> None };
+    let tokens = [origin.tree.nodes[param].anchor | param <- target.signature.parameters];
+    let names = [origin.text.utf8_slice(token.start, token.stop - token.start) | token <- tokens];
+    case position {
+        Some(n) where n > 0 and n <= names.length() -> Some(MistypedParameter(names[n - 1]));
+        Some(_) -> None;
+        None -> check(names, labels, parameters(names, Set[String]()), Set[String]())
+    }.
+
+/** Inference can fail at the enclosing call before the callback is bound. */
+first(frame: Frame, ids: List[Int]): Option[ConstructorParameter] ->
+    case ids {
+        [] -> None;
+        [id | more] -> case callback(frame, id, None) {
+            None -> first(frame, more);
+            issue -> issue
+        }
+    }.
+
+/**
+ * Report an inaccessible copy slot on the original update. Only a
+ * private label explicitly supplied by the caller can reveal a name.
+ */
+pub unavailable(context: Context, item: ValueType, record: Int, pair: Int): Failure ->
+    let source = context.sources[context.current];
+    let doc = source.doc;
+    when {
+        Kind.RECORD_UPDATE <- doc.tree.nodes[record].kind
+    } else { _ -> source.failure(pair, DiagnosticCode.LOWER_TYPE) };
+    let failure = source.failure(record, DiagnosticCode.LOWER_TYPE);
+    when {
+        Kind.PAIR <- doc.tree.nodes[pair].kind;
+        [id | _] <- doc.children(pair);
+        key <- doc.tree.nodes[id];
+        true <- key.kind == Kind.REF and doc.tree.nodes[pair].start < key.start;
+        Some(name) <- context.hidden_field(item, key.anchor)
+    } else { failure };
+    let issue = failure.issue;
+    failure {issue: issue {type_detail: Some(PrivateAccess(name))}}.
+
+pub explain(frame: Frame, id: Int, failure: Failure): Failure ->
+    let issue = failure.issue;
+    when {
+        true <- issue.code == DiagnosticCode.LOWER_TYPE or issue.code == DiagnosticCode.LOWER_GENERIC;
+        node <- frame.source.doc.tree.nodes[id];
+        true <- issue.start == node.start and issue.stop == node.stop
+    } else { failure };
+    when {
+        Some(detail) <- case frame.expectations.table.sites.get(id) {
+            Some(call) where node.kind == Kind.APPLY -> first(frame, call.arguments);
+            _ -> callback(frame, id, issue.constructor_argument)
+        }
+    } else { failure };
+    failure {issue: issue {constructor_parameter: Some(detail)}}.

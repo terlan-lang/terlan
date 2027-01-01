@@ -15,46 +15,48 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.TouchInit.
 
-pub opaque type TouchInit.
+pub opaque type TouchInit {
+    impl {
+        @compiler.intrinsic
+        pub altitude_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) altitude_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub azimuth_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) azimuth_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub client_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) client_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub client_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) client_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub force(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) force(): Option[JsNumber].
+        @compiler.intrinsic
+        pub identifier(): JsNumber.
 
-@compiler.intrinsic
-pub (receiver: TouchInit) identifier(): JsNumber.
+        @compiler.intrinsic
+        pub page_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) page_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub page_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) page_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub radius_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) radius_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub radius_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) radius_y(): Option[JsNumber].
+        @compiler.intrinsic
+        pub rotation_angle(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) rotation_angle(): Option[JsNumber].
+        @compiler.intrinsic
+        pub screen_x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) screen_x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub screen_y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: TouchInit) screen_y(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: TouchInit) target_(): std.js.Dom.EventTarget.
+        @compiler.intrinsic
+        pub target_(): std.js.Dom.EventTarget.
+    }
+}.

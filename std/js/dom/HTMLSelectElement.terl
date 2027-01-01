@@ -22,208 +22,210 @@ module std.js.Dom.HTMLSelectElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement)
  */
-pub opaque type HTMLSelectElement.
+pub opaque type HTMLSelectElement {
+    impl {
+        /**
+         * The **`HTMLSelectElement.disabled`** property is a boolean value that reflects the `disabled` HTML attribute, which indicates whether the control is disabled.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/disabled)
+         */
+        @compiler.intrinsic
+        pub disabled(): Bool.
 
-/**
- * The **`HTMLSelectElement.disabled`** property is a boolean value that reflects the `disabled` HTML attribute, which indicates whether the control is disabled.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/disabled)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) disabled(): Bool.
+        /**
+         * The **`form`** read-only property of the HTMLSelectElement interface returns an HTMLFormElement object that owns this select, or `null` if this select is not owned by any form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/form)
+         */
+        @compiler.intrinsic
+        pub form(): Option[std.js.Dom.HTMLFormElement].
 
-/**
- * The **`form`** read-only property of the HTMLSelectElement interface returns an HTMLFormElement object that owns this select, or `null` if this select is not owned by any form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/form)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) form(): Option[std.js.Dom.HTMLFormElement].
+        /**
+         * The **`HTMLSelectElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<select>` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/labels)
+         */
+        @compiler.intrinsic
+        pub labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
 
-/**
- * The **`HTMLSelectElement.labels`** read-only property returns a A NodeList containing the `<label>` elements associated with the `<select>` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/labels)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) labels(): std.js.Dom.NodeListOf[std.js.Dom.HTMLLabelElement].
+        /**
+         * The **`length`** property of the HTMLSelectElement interface specifies the number of option elements in the select element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/length)
+         */
+        @compiler.intrinsic
+        pub length(): JsNumber.
 
-/**
- * The **`length`** property of the HTMLSelectElement interface specifies the number of option elements in the select element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/length)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) length(): JsNumber.
+        /**
+         * The **`multiple`** property of the HTMLSelectElement interface specifies that the user may select more than one option from the list of options.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/multiple)
+         */
+        @compiler.intrinsic
+        pub multiple(): Bool.
 
-/**
- * The **`multiple`** property of the HTMLSelectElement interface specifies that the user may select more than one option from the list of options.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/multiple)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) multiple(): Bool.
+        /**
+         * The **`name`** property of the HTMLSelectElement interface indicates the name of the select element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`name`** property of the HTMLSelectElement interface indicates the name of the select element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/name)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) name(): JsString.
+        /**
+         * The **`HTMLSelectElement.options`** read-only property returns a HTMLOptionsCollection of the option elements contained by the select element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/options)
+         */
+        @compiler.intrinsic
+        pub options(): std.js.Dom.HTMLOptionsCollection.
 
-/**
- * The **`HTMLSelectElement.options`** read-only property returns a HTMLOptionsCollection of the option elements contained by the select element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/options)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) options(): std.js.Dom.HTMLOptionsCollection.
+        /**
+         * The **`required`** property of the HTMLSelectElement interface specifies that the user must select an option with a non-empty string value before submitting a form.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/required)
+         */
+        @compiler.intrinsic
+        pub required(): Bool.
 
-/**
- * The **`required`** property of the HTMLSelectElement interface specifies that the user must select an option with a non-empty string value before submitting a form.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/required)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) required(): Bool.
+        /**
+         * The **`selectedIndex`** property of the HTMLSelectElement interface is the numeric index of the first selected option element in a select element, if any, or `−1` if no `<option>` is selected.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/selectedIndex)
+         */
+        @compiler.intrinsic
+        pub selected_index(): JsNumber.
 
-/**
- * The **`selectedIndex`** property of the HTMLSelectElement interface is the numeric index of the first selected option element in a select element, if any, or `−1` if no `<option>` is selected.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/selectedIndex)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) selected_index(): JsNumber.
+        /**
+         * The **read-only** HTMLSelectElement property **`selectedOptions`** contains a list of the element that are currently selected.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/selectedOptions)
+         */
+        @compiler.intrinsic
+        pub selected_options(): std.js.Dom.HTMLCollectionOf[HTMLOptionElement].
 
-/**
- * The **read-only** HTMLSelectElement property **`selectedOptions`** contains a list of the element that are currently selected.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/selectedOptions)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) selected_options(): std.js.Dom.HTMLCollectionOf[HTMLOptionElement].
+        /**
+         * The **`size`** property of the HTMLSelectElement interface specifies the number of options, or rows, that should be visible at one time.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/size)
+         */
+        @compiler.intrinsic
+        pub size(): JsNumber.
 
-/**
- * The **`size`** property of the HTMLSelectElement interface specifies the number of options, or rows, that should be visible at one time.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/size)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) size(): JsNumber.
+        /**
+         * The **`validationMessage`** read-only property of the HTMLSelectElement interface returns a string representing a localized message that describes the validation constraints that the select control does not satisfy (if any).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/validationMessage)
+         */
+        @compiler.intrinsic
+        pub validation_message(): JsString.
 
-/**
- * The **`validationMessage`** read-only property of the HTMLSelectElement interface returns a string representing a localized message that describes the validation constraints that the select control does not satisfy (if any).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/validationMessage)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) validation_message(): JsString.
+        /**
+         * The **`validity`** read-only property of the HTMLSelectElement interface returns a ValidityState object that represents the validity states this element is in.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/validity)
+         */
+        @compiler.intrinsic
+        pub validity(): std.js.Dom.ValidityState.
 
-/**
- * The **`validity`** read-only property of the HTMLSelectElement interface returns a ValidityState object that represents the validity states this element is in.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/validity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) validity(): std.js.Dom.ValidityState.
+        /**
+         * The **`HTMLSelectElement.value`** property contains the value of the first selected option element associated with this select element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/value)
+         */
+        @compiler.intrinsic
+        pub value(): JsString.
 
-/**
- * The **`HTMLSelectElement.value`** property contains the value of the first selected option element associated with this select element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/value)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) value(): JsString.
+        /**
+         * The **`willValidate`** read-only property of the HTMLSelectElement interface indicates whether the select element is a candidate for constraint validation.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/willValidate)
+         */
+        @compiler.intrinsic
+        pub will_validate(): Bool.
 
-/**
- * The **`willValidate`** read-only property of the HTMLSelectElement interface indicates whether the select element is a candidate for constraint validation.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/willValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) will_validate(): Bool.
+        /**
+         * The **`HTMLSelectElement.add()`** method adds an element to the collection of `option` elements for this `select` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/add)
+         */
+        @compiler.intrinsic
+        pub add(
+            element: std.js.Dom.HTMLOptGroupElement | HTMLOptionElement,
+            before: Option[Option[std.js.Dom.HTMLElement | JsNumber]],
+        ): Unit.
 
-/**
- * The **`HTMLSelectElement.add()`** method adds an element to the collection of `option` elements for this `select` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/add)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) add(
-    element: std.js.Dom.HTMLOptGroupElement | HTMLOptionElement,
-    before: Option[Option[std.js.Dom.HTMLElement | JsNumber]],
-): Unit.
+        /**
+         * The **`checkValidity()`** method of the HTMLSelectElement interface returns a boolean value which indicates if the element meets any constraint validation rules applied to it.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the HTMLSelectElement interface returns a boolean value which indicates if the element meets any constraint validation rules applied to it.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) check_validity(): Bool.
+        /**
+         * The **`HTMLSelectElement.item()`** method returns the position in the options list corresponds to the index given in the parameter, or `null` if there are none.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/item)
+         */
+        @compiler.intrinsic
+        pub item(index: JsNumber): Option[HTMLOptionElement].
 
-/**
- * The **`HTMLSelectElement.item()`** method returns the position in the options list corresponds to the index given in the parameter, or `null` if there are none.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/item)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) item(index: JsNumber): Option[HTMLOptionElement].
+        /**
+         * The **`HTMLSelectElement.namedItem()`** method returns the whose `name` or `id` match the specified name, or `null` if no option matches.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/namedItem)
+         */
+        @compiler.intrinsic
+        pub named_item(name: JsString): Option[HTMLOptionElement].
 
-/**
- * The **`HTMLSelectElement.namedItem()`** method returns the whose `name` or `id` match the specified name, or `null` if no option matches.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/namedItem)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) named_item(name: JsString): Option[HTMLOptionElement].
+        /**
+         * The **`HTMLSelectElement.remove()`** method removes the element at the specified index from the options collection for this select element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/remove)
+         */
+        @compiler.intrinsic
+        pub remove(): Unit.
 
-/**
- * The **`HTMLSelectElement.remove()`** method removes the element at the specified index from the options collection for this select element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/remove)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) remove(): Unit.
+        @compiler.intrinsic
+        pub remove_overload_2(index: JsNumber): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) remove_overload_2(index: JsNumber): Unit.
+        /**
+         * The **`reportValidity()`** method of the HTMLSelectElement interface performs the same validity checking steps as the HTMLSelectElement.checkValidity method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the HTMLSelectElement interface performs the same validity checking steps as the HTMLSelectElement.checkValidity method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) report_validity(): Bool.
+        /**
+         * The **`HTMLSelectElement.setCustomValidity()`** method sets the custom validity message for the selection element to the specified message.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/setCustomValidity)
+         */
+        @compiler.intrinsic
+        pub set_custom_validity(error: JsString): Unit.
 
-/**
- * The **`HTMLSelectElement.setCustomValidity()`** method sets the custom validity message for the selection element to the specified message.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/setCustomValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) set_custom_validity(error: JsString): Unit.
+        /**
+         * The **`HTMLSelectElement.showPicker()`** method displays the browser picker for a `select` element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/showPicker)
+         */
+        @compiler.intrinsic
+        pub show_picker(): Unit.
 
-/**
- * The **`HTMLSelectElement.showPicker()`** method displays the browser picker for a `select` element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLSelectElement/showPicker)
- */
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) show_picker(): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLSelectElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

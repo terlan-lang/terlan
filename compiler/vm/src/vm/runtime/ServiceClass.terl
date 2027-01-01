@@ -1,0 +1,23 @@
+import std.core.Option.{None, Option, Some}.
+
+module vm.runtime.ServiceClass.
+
+pub type ServiceClass: Int =
+    PRIORITY = 1    // Three turns in each complete service cycle.
+    | NORMAL = 2    // Default class for new actors.
+    | BACKGROUND = 3. // One guaranteed turn under sustained load.
+
+pub code(level: ServiceClass): Int ->
+    case level {
+        ServiceClass.PRIORITY -> 1;
+        ServiceClass.NORMAL -> 2;
+        ServiceClass.BACKGROUND -> 3
+    }.
+
+pub decode(code: Int): Option[ServiceClass] ->
+    case code {
+        1 -> Some(ServiceClass.PRIORITY);
+        2 -> Some(ServiceClass.NORMAL);
+        3 -> Some(ServiceClass.BACKGROUND);
+        _ -> None
+    }.

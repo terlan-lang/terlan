@@ -1,0 +1,68 @@
+import release_reports.{AotInputs, ReportContract}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.File.
+import std.system.Environment.
+import std.vcs.Git.
+
+/**
+ * The controller produces a real plan and the isolated owner prepares
+ * a report from synthetic measurements. The harness retains the digest.
+ */
+module release_validation.AotTest.
+
+@test
+pub aot_candidate_checks_the_revision_and_staged_vm(): Bool ->
+    let root = Environment.current_directory() + "/candidate";
+    when {
+        Ok(digest) <- File.read_text("digest");
+        Ok(identity) <- Git.source_tree_identity(root);
+        Some(accepted) <- AotInputs.candidate(root, identity.revision, digest);
+        None <- AotInputs.candidate(root, "0000000000000000000000000000000000000000", digest);
+        None <- AotInputs.candidate(root, identity.revision, Hash.sha256("changed"))
+    } else { _ -> false };
+    accepted.accepts_vm(root + "/target/tools/vm")
+        and not accepted.accepts_vm(root + "/" + AotInputs.Compiler).
+
+@test
+pub aot_report_binds_the_external_digest_and_all_measurements(): Bool ->
+    let root = Environment.current_directory() + "/candidate";
+    when { Ok(digest) <- File.read_text("digest") } else { _ -> false };
+    AotInputs.verify(root, AotInputs.Closeout, digest)
+        and not AotInputs.verify(root, "target/quality/changed-report.json", digest)
+        and not AotInputs.verify(root, AotInputs.Closeout, Hash.sha256("changed")).
+
+@test
+pub aot_absent_sanitizer_never_certifies_an_instrumented_run(): Bool ->
+    let root = Environment.current_directory() + "/candidate";
+    when {
+        Ok(digest) <- File.read_text("digest");
+        Some(inputs) <- AotInputs.load(root, digest);
+        None <- inputs.sanitizer;
+        Ok(evidence) <- inputs.report.get("thread_sanitizer");
+        Ok(toolchain) <- inputs.report.get("toolchain")
+    } else { _ -> false };
+    ReportContract.text(evidence, "mode") == Some("contract-only")
+        and ReportContract.text(toolchain, "candidate_plan_sha256") == Some(digest).
+
+@test
+pub aot_sanitizer_success_requires_the_instrumentation_contract(): Bool ->
+    let root = Environment.current_directory() + "/candidate";
+    let path = root + "/" + AotInputs.Sanitizer;
+    when {
+        Ok(digest) <- File.read_text("digest");
+        Ok(identity) <- Git.source_tree_identity(root)
+    } else { _ -> false };
+    let claim = Json.object()
+        .put("schema", Json.string(ReportContract.aot_sanitizer()))
+        .put("decision", Json.string("pass"))
+        .put("source_revision", Json.string(identity.revision));
+    when {
+        Ok(source) <- claim.stringify();
+        Ok(_) <- File.write_text(path, source);
+        None <- AotInputs.load(root, digest);
+        Ok(_) <- File.delete(path)
+    } else { _ -> false };
+    AotInputs.verify(root, AotInputs.Closeout, digest).

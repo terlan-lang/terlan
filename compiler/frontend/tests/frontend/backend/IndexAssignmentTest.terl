@@ -1,7 +1,17 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{indexing}.
-import std.core.Result.{Ok}.
+import frontend.fixtures.Executable.{replay}.
+import frontend.fixtures.Library.{Library, index_reads, indexing}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
 import std.test.Fixture.{run as verify}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
 
 module frontend.backend.IndexAssignmentTest.
 
@@ -21,3 +31,105 @@ pub indexed_assignment_updates_a_named_receiver(): Bool ->
     verify(indexing(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         library.executes(model() + "pub main(): Bool -> let flag = Flag(false); flag[true] = true; flag.on.")).
+
+/** Require the same diagnostic during linking, before either entry can run. */
+rejected_index(library: Library, before: String, expression: String, after: String, code: DiagnosticCode): Bool ->
+    let head = model() + "impl IndexGet[Bool, Bool] for Flag { (f:Flag) get_at(key:Bool):Bool -> f.on. }. "
+        + "bad(f:Flag):Bool -> " + before;
+    let body = head + expression + after + ". ";
+    let issues = [failure.issue | tail <- ["true", "bad(Flag(true))"],
+        Err(failure) <- [library.session.link("app/Main.terl", body + "pub main():Bool -> " + tail + ".")]];
+    case issues {
+        [a,b] -> a == b and a.code == code and a.start == head.byte_size() and a.stop == a.start + expression.byte_size();
+        _ -> false
+    }.
+
+@test
+pub reject_invalid_index_arguments_before_entry_selection(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        rejected_index(library, "f[", "1", "]", DiagnosticCode.LOWER_TYPE)
+            and rejected_index(library, "f[", "1", "] = true; true", DiagnosticCode.LOWER_TYPE)
+            and rejected_index(library, "f[true] = ", "1", "; true", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub reject_index_writes_to_temporary_values_before_entry_selection(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        rejected_index(library, "", "Flag(false)[true] = true", "; true", DiagnosticCode.LOWER_BINDING)).
+
+lookup(key: String): String ->
+    "import std.collections.Index.{IndexGet}. module app.Main. struct Cell[T] {value: T}. "
+        + "impl IndexGet[String, T] for Cell[T] { (cell: Cell[T]) get_at(key: String): T -> cell.value. }. "
+        + "matches[T, C: IndexGet[String, T]](cell: C, expected: T): Bool -> cell[" + key + "] == expected. "
+        + "pub main(): Bool -> matches(Cell(true), true).".
+
+@test
+pub a_generic_index_bound_accepts_the_declared_key(): Bool ->
+    verify(index_reads(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(lookup("\"value\""))).
+
+@test
+pub a_generic_index_bound_rejects_an_integer_for_a_string_key(): Bool ->
+    verify(index_reads(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.rejects(lookup("1"), DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub named_and_indexed_guards_read_without_writing_back(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = model() + "impl IndexGet[Bool, Bool] for Flag { (f: Flag) get_at(k: Bool): Bool -> f.on == k. }. "
+            + "pub main(): Bool -> let f = Flag(true); case f { _ where ";
+        let tail = " -> true; _ -> false }.";
+        library.executes(head + "f[true] and f.get_at(true)" + tail)
+            and library.rejects(head + "(f[true] = false; true)" + tail, DiagnosticCode.GUARD_WRITE)
+            and library.rejects(head + "(f.set_at(true, false); true)" + tail, DiagnosticCode.GUARD_WRITE)).
+
+imported(library: Library, reader: String, writer: String): Result[Program, Failure] ->
+    let imports = "import std.collections.Index.{IndexGet, IndexSet}. ";
+    let app = "import lib.Cell.{Cell}. " + imports + "module app.Main. "
+        + "get[C: IndexGet[Bool, Bool]](c: C): Bool -> c[true]. "
+        + "pub main(): Bool -> let c = Cell(false); let old = c; c[true] = true; get(c) and not get(old).";
+    let owner = imports + "module lib.Cell. pub struct Cell {value: Bool}. "
+        + reader + "impl IndexGet[Bool, Bool] for Cell { (c: Cell) get_at(k: Bool): Bool -> c.value. }. "
+        + writer + "impl IndexSet[Bool, Bool] for Cell { (mut c: Cell) set_at(k: Bool, b: Bool): Unit -> Cell(b). }.";
+    when {
+        Ok(main) <- read("app/Main.terl", app, defaults());
+        // Resolve both application modules against the same real platform imports.
+        Ok(scan) <- library.session.start_library("lib/Cell.terl", owner);
+        Ok(bound) <- scan.bindings();
+        Ok({documents, _}) <- bound.documents();
+        files <- ProjectFiles([main | documents], 0, Some(2), documents.length() + 1);
+        Ok(package) <- link_project(files, None)
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+@test
+pub a_client_can_use_both_public_index_implementations(): Bool ->
+    verify(indexing(), (input) ->
+        when {
+            Ok(library) <- input;
+            Ok(program) <- imported(library, "pub ", "pub ");
+            Some(done) <- replay(program)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
+
+@test
+pub a_client_cannot_use_a_private_reader_for_an_index_bound(): Bool ->
+    verify(indexing(), (input) ->
+        when {
+            Ok(library) <- input;
+            Err(hidden) <- imported(library, "", "pub ")
+        } else { _ -> false };
+        hidden.path == "app/Main.terl" and hidden.issue.code == DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub a_client_cannot_use_a_private_index_writer(): Bool ->
+    verify(indexing(), (input) ->
+        when {
+            Ok(library) <- input;
+            Err(hidden) <- imported(library, "pub ", "")
+        } else { _ -> false };
+        hidden.path == "app/Main.terl" and hidden.issue.code == DiagnosticCode.LOWER_TYPE).

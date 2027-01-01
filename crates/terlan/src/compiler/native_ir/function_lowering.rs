@@ -25,7 +25,7 @@ use super::model::{NativeExpr, NativeTransitionOperation, NativeType};
 use super::transitions::{is_process_transition, process_transition};
 use super::{
     closure_invocation, collection_values, control, dynamic_return, scalar_replacement,
-    structured_case, try_lowering,
+    structured_case,
 };
 
 mod call_admission;
@@ -295,19 +295,6 @@ pub(super) fn lower_native_function_with_callables(
     {
         structured_case = None;
     }
-    let suspending_try = has_suspension_context && matches!(core_body, CoreExpr::Try { .. });
-    let try_expr = if suspending_try {
-        None
-    } else {
-        try_lowering::lower_try(
-            &core_body,
-            function,
-            &params,
-            &param_types,
-            &param_core_types,
-            lexical,
-        )?
-    };
     let opaque_dynamic_boundary = matches!(core_body, CoreExpr::FunctionCall { .. })
         && !suspending_functions.contains(&(function.name.clone(), function.arity));
     let indirect_invocation = if has_suspension_context && !opaque_dynamic_boundary {
@@ -378,16 +365,6 @@ pub(super) fn lower_native_function_with_callables(
     let (body, mut continuations) = if let Some(body) = collection_value {
         (body, Vec::new())
     } else if let Some(body) = structured_case {
-        (body, Vec::new())
-    } else if suspending_try {
-        try_lowering::suspended::lower(
-            &core_body,
-            &param_names,
-            &native_params,
-            &yield_environment,
-            stable_ids,
-        )?
-    } else if let Some(body) = try_expr {
         (body, Vec::new())
     } else if let Some(body) = indirect_invocation {
         (body, Vec::new())
@@ -544,20 +521,6 @@ fn non_scalar_control(expr: &CoreExpr) -> bool {
                 && clauses.iter().all(|clause| {
                     clause.guard.as_ref().is_none_or(expr_is_native_condition)
                         && expr_is_native_control(&clause.body)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            !contains_process_yield(body)
-                && of_clauses.iter().chain(catch_clauses).all(|clause| {
-                    clause.guard.as_ref().is_none_or(expr_is_scalar) && expr_is_scalar(&clause.body)
-                })
-                && after_clause.as_ref().is_none_or(|after| {
-                    expr_is_scalar(&after.trigger) && expr_is_scalar(&after.body)
                 })
         }
         CoreExpr::BinaryOp {

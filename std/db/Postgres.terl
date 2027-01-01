@@ -1,16 +1,16 @@
-import std.collections.List.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result}.
+import std.core.{Error, Int, Option, Result, Unit}.
 import std.data.Json.
+import std.db.postgres.Driver.{Request, Session, open}.
+import std.vm.Process.{Process, current}.
 
 /**
  * Portable Postgres capability contract.
  *
- * `std.db.Postgres` defines the source-level Postgres API for Terlan
- * applications. The VM uses an external worker backed by the maintained
- * Postgres adapter. Pools, transaction connections, and rows belong to their
- * creating actor and are released when that actor exits. Database calls suspend
- * the actor while the worker performs I/O.
+ * The driver owns I/O, pools and transaction connections. Terlan decodes
+ * text-format fields into actor-owned rows independent of driver storage.
  *
  * Worker loss or an expired transport deadline can leave a mutation's outcome
  * unknown. An `Err` does not authorize retrying a write automatically.
@@ -25,7 +25,7 @@ module std.db.Postgres.
  * Transformation: hides target-owned pool, socket, TLS, and driver state from
  * Terlan source.
  */
-pub opaque type Pool.
+pub opaque type Pool = Session.
 
 /**
  * Connection represents one transaction-scoped Postgres connection.
@@ -35,17 +35,104 @@ pub opaque type Pool.
  * Transformation: keeps transaction execution scoped to the adapter while
  * allowing Terlan code to express transaction boundaries.
  */
-pub opaque type Connection.
+pub opaque type Connection = Session.
 
 /**
- * Row represents one returned Postgres row.
- *
- * Input: no type parameter.
- * Output: an opaque row handle.
- * Transformation: hides target row storage while exposing explicit typed
- * accessors.
+ * A text-format field from a PostgreSQL result. None is SQL NULL.
+ * A JSON value of null is supplied as Some("null").
  */
-pub opaque type Row.
+pub struct TextColumn {
+    name: String,
+    oid: Int,
+    value: Option[String],
+
+    impl {
+        decode(): Result[Column, Error] ->
+            let local_oid = oid;
+            when { true <- local_oid > 0 and local_oid <= 4294967295 } else {
+                _ -> Err(Error(DecodeType, "Invalid PostgreSQL type identifier"))
+            };
+            when { Some(text) <- value } else { _ -> Ok(SqlNull(local_oid)) };
+            if {
+                local_oid == 16 -> case text {
+                    "t" -> Ok(BooleanValue(true));
+                    "f" -> Ok(BooleanValue(false));
+                    _ -> Err(Error(DecodeType, "Invalid PostgreSQL boolean"))
+                };
+                local_oid == 20 or local_oid == 21 or local_oid == 23 or local_oid == 26 ->
+                    when { Some(local_value) <- Int.from_string(text) } else {
+                        _ -> Err(Error(DecodeType, "Invalid PostgreSQL integer"))
+                    };
+                    if {
+                        (local_oid == 21 and (local_value < -32768 or local_value > 32767))
+                            or (local_oid == 23 and (local_value < -2147483648 or local_value > 2147483647))
+                            or (local_oid == 26 and (local_value < 0 or local_value > 4294967295)) ->
+                            Err(Error(DecodeType, "PostgreSQL integer outside its declared range"));
+                        _ -> Ok(IntegerValue(local_value))
+                    };
+                local_oid == 114 or local_oid == 3802 -> Ok(JsonText(text));
+                // Other text-format types, including dates and decimals, retain their spelling.
+                _ -> Ok(TextValue(text, local_oid))
+            }.
+    }
+}.
+
+type SqlNull(oid: Int).
+type TextValue(value: String, oid: Int).
+type IntegerValue(value: Int).
+type BooleanValue(value: Bool).
+type JsonText(value: String).
+type Column = SqlNull | TextValue | IntegerValue | BooleanValue | JsonText.
+
+struct Snapshot {
+    owner: Process[Unit],
+    columns: Map[String, Column],
+}.
+
+/**
+ * A row owns its decoded values. No libpq pointer or mutable JSON cell
+ * escapes the actor that received the result.
+ */
+pub opaque type Row = Snapshot.
+
+const MissingColumn = "postgres.row.missing_column".
+const ColumnType = "postgres.column_type".
+const DecodeType = "postgres.decode.type".
+const Operation = "postgres.operation".
+
+/**
+ * Admit a complete driver result before publishing a row. A duplicate
+ * label cannot identify a unique value for a named read.
+ */
+pub decode_row(fields: List[TextColumn]): Result[Row, Error] ->
+    columns(fields, Map[String, Column]()).
+
+columns(fields: List[TextColumn], values: Map[String, Column]): Result[Row, Error] ->
+    case fields {
+        [] -> Ok(Row(Snapshot(current[Unit](), values)));
+        [field | more] ->
+            when { false <- field.name == "" or values.contains_key(field.name) } else {
+                _ -> Err(Error(DecodeType, "Expected a unique nonempty column name"))
+            };
+            when { Ok(value) <- field.decode() } else { Err(issue) -> Err(issue) };
+            _ <- values.put(field.name, value);
+            columns(more, values)
+    }.
+
+(row: Row) snapshot(): Snapshot -> row.
+
+(row: Row) column(name: String): Result[Column, Error] ->
+    let data = row.snapshot();
+    when { true <- data.owner == current[Unit]() } else {
+        _ -> Err(Error(Operation, "PostgreSQL row belongs to another actor"))
+    };
+    case data.columns.get(name) {
+        Some(value) -> Ok(value);
+        None -> Err(Error(MissingColumn, "Missing PostgreSQL column " + name))
+    }.
+
+mismatch(name: String, kind: String): Error ->
+    Error(ColumnType, "Expected a non-null " + kind + " column named " + name).
 
 /**
  * Config represents the minimal Postgres connection configuration.
@@ -66,8 +153,149 @@ pub type Config = {url: String}.
  * adapter without exposing driver state to source code. URL validation happens
  * immediately; network and authentication failures can occur on the first query.
  */
-@compiler.native
-pub (config: Config) connect(): Result[Pool, Error].
+pub (config: Config) connect(): Result[Pool, Error] ->
+    case open(config.url) {
+        Ok(session) -> Ok(Pool(session));
+        Err(issue) -> Err(issue)
+    }.
+
+driver(target: Pool | Connection): Session ->
+    case target {
+        Pool(session) -> session;
+        Connection(session) -> session
+    }.
+
+/**
+ * Release the actor-owned provider and its connections. Call after the final
+ * transaction has finished. All copies of the pool become unusable.
+ */
+pub (pool: Pool) close(): Result[Unit, Error] ->
+    driver(pool).close().
+
+invalid_reply(): Error -> Error(DecodeType, "Invalid PostgreSQL result").
+
+read_columns(data: Json, index: Int, size: Int, fields: List[TextColumn]): Result[Row, Error] ->
+    if {
+        index == size -> decode_row(fields);
+        _ ->
+            when {
+                Ok(item) <- data.at[Json](index);
+                Ok(name) <- item.get[String]("name");
+                Ok(oid) <- item.get[Int]("oid");
+                Ok(raw) <- item.get[Json]("value")
+            } else { _ -> Err(invalid_reply()) };
+            let value = case raw.as_string() {
+                Ok(text) -> Some(text);
+                _ -> None
+            };
+            when { true <- raw.is_null() or value != None } else { _ -> Err(invalid_reply()) };
+            let _field = fields.push(TextColumn(name, oid, value));
+            read_columns(data, index + 1, size, fields)
+    }.
+
+read_rows(data: Json, index: Int, size: Int, rows: List[Row]): Result[List[Row], Error] ->
+    if {
+        index == size -> Ok(rows);
+        _ ->
+            when {
+                Ok(values) <- data.at[Json](index);
+                Ok(count) <- values.length()
+            } else { _ -> Err(invalid_reply()) };
+            when { Ok(row) <- read_columns(values, 0, count, []) } else { Err(issue) -> Err(issue) };
+            let _row = rows.push(row);
+            read_rows(data, index + 1, size, rows)
+    }.
+
+fetch(target: Pool | Connection, sql: String, params: List[Json]): Result[List[Row], Error] ->
+    when { Ok(doc) <- driver(target).request(Request.QUERY, sql, params) } else { Err(issue) -> Err(issue) };
+    when {
+        Ok(rows) <- doc.get[Json]("rows");
+        Ok(size) <- rows.length()
+    } else { _ -> Err(invalid_reply()) };
+    read_rows(rows, 0, size, []).
+
+/**
+ * Private targets for checked SQL. The compiler supplies the projection
+ * in record layout order and a constructor for the declared result type.
+ * The constructor runs only after every field passes its codec check.
+ */
+type BoundValue = Int | Float | String | Bool.
+type Scalar = Int | String | Bool | Json.
+type Cell = Scalar | Option[Scalar].
+type Projection = {String, Int, Bool}.
+
+parameters(values: List[BoundValue]): List[Json] ->
+    [Json.encode(value) | value <- values].
+
+// Each codec uses the OID of its canonical PostgreSQL type.
+canonical(oid: Int): Int ->
+    if {
+        oid == 21 or oid == 23 or oid == 26 -> 20;
+        oid == 18 or oid == 19 or oid == 1042 or oid == 1043 -> 25;
+        oid == 3802 -> 114;
+        _ -> oid
+    }.
+
+scalar_value(column: Column, codec: Int): Result[Scalar, Error] ->
+    case column {
+        IntegerValue(value) where codec == 20 -> Ok(value);
+        TextValue(value, oid) where codec == 25 and canonical(oid) == codec -> Ok(value);
+        BooleanValue(value) where codec == 16 -> Ok(value);
+        JsonText(value) where codec == 114 -> case Json.parse(value) {
+            Ok(doc) -> Ok(doc);
+            _ -> Err(invalid_reply())
+        };
+        _ -> Err(Error(ColumnType, "PostgreSQL column does not match the checked projection"))
+    }.
+
+optional_cell(value: Option[Scalar]): Cell -> value.
+
+projected(column: Column, codec: Int, nullable: Bool): Result[Cell, Error] ->
+    case column {
+        SqlNull(oid) where nullable and canonical(oid) == codec -> Ok(optional_cell(None));
+        _ -> when { Ok(value) <- scalar_value(column, codec) } else { Err(issue) -> Err(issue) };
+            if { nullable -> Ok(optional_cell(Some(value))); _ -> Ok(value) }
+    }.
+
+(row: Row) project(fields: List[Projection], values: List[Cell]): Result[List[Cell], Error] ->
+    case fields {
+        [] where row.snapshot().columns.size() == values.length() -> Ok(values);
+        [] -> Err(invalid_reply());
+        [{name, codec, nullable} | more] ->
+            when {
+                Ok(column) <- row.column(name);
+                Ok(value) <- projected(column, codec, nullable)
+            } else { Err(issue) -> Err(issue) };
+            (values.push(value); row.project(more, values))
+    }.
+
+image_cell(values: List[Cell], index: Int): Cell -> values[index].
+
+project_rows[T](rows: List[Row], fields: List[Projection], make: (List[Cell]) -> T, result: List[T]): Result[List[T], Error] ->
+    case rows {
+        [] -> Ok(result);
+        [row | more] ->
+            when { Ok(values) <- row.project(fields, []) } else { Err(issue) -> Err(issue) };
+            (result.push(make(values)); project_rows(more, fields, make, result))
+    }.
+
+image_rows[T](target: Pool | Connection, sql: String, inputs: List[BoundValue], fields: List[Projection],
+    make: (List[Cell]) -> T): Result[List[T], Error] ->
+    when { Ok(rows) <- target.query(sql, parameters(inputs)) } else { Err(issue) -> Err(issue) };
+    project_rows(rows, fields, make, []).
+
+image_optional[T](target: Pool | Connection, sql: String, inputs: List[BoundValue], fields: List[Projection],
+    make: (List[Cell]) -> T): Result[Option[T], Error] ->
+    case target.query_one(sql, parameters(inputs)) {
+        Ok(None) -> Ok(None);
+        Ok(Some(row)) ->
+            when { Ok(values) <- row.project(fields, []) } else { Err(issue) -> Err(issue) };
+            Ok(Some(make(values)));
+        Err(issue) -> Err(issue)
+    }.
+
+image_affected(target: Pool | Connection, sql: String, inputs: List[BoundValue]): Result[Int, Error] ->
+    target.execute(sql, parameters(inputs)).
 
 /**
  * Runs a SQL query and returns all rows.
@@ -75,11 +303,11 @@ pub (config: Config) connect(): Result[Pool, Error].
  * Input: one pool or transaction connection, SQL text, and JSON-encoded
  * parameter values.
  * Output: `Ok(rows)` when the query succeeds, otherwise `Err(Error)`.
- * Transformation: delegates SQL execution and row decoding to the Postgres
- * adapter while preserving a portable row handle surface.
+ * The provider returns text-format values. Terlan checks their PostgreSQL
+ * type identifiers and builds actor-owned row snapshots.
  */
-@compiler.native
-pub (target: Pool | Connection) query(sql: String, params: List[Json]): Result[List[Row], Error].
+pub (target: Pool | Connection) query(sql: String, params: List[Json]): Result[List[Row], Error] ->
+    fetch(target, sql, params).
 
 /**
  * Runs a SQL query and returns at most one row.
@@ -90,8 +318,13 @@ pub (target: Pool | Connection) query(sql: String, params: List[Json]): Result[L
  * Transformation: delegates SQL execution to the adapter and normalizes the
  * single-row result shape into `Option`.
  */
-@compiler.native
-pub (target: Pool | Connection) query_one(sql: String, params: List[Json]): Result[Option[Row], Error].
+pub (target: Pool | Connection) query_one(sql: String, params: List[Json]): Result[Option[Row], Error] ->
+    case fetch(target, sql, params) {
+        Err(issue) -> Err(issue);
+        Ok([]) -> Ok(None);
+        Ok([row]) -> Ok(Some(row));
+        Ok(_) -> Err(Error(Operation, "Expected at most one PostgreSQL row"))
+    }.
 
 /**
  * Runs a SQL command and returns the affected row count.
@@ -102,8 +335,12 @@ pub (target: Pool | Connection) query_one(sql: String, params: List[Json]): Resu
  * Transformation: delegates command execution to the adapter and exposes only
  * the portable affected-row count.
  */
-@compiler.native
-pub (target: Pool | Connection) execute(sql: String, params: List[Json]): Result[Int, Error].
+pub (target: Pool | Connection) execute(sql: String, params: List[Json]): Result[Int, Error] ->
+    when { Ok(doc) <- driver(target).request(Request.EXECUTE, sql, params) } else { Err(issue) -> Err(issue) };
+    case doc.get[Int]("count") {
+        Ok(count) where count >= 0 -> Ok(count);
+        _ -> Err(invalid_reply())
+    }.
 
 /**
  * Executes trusted SQL containing multiple statements, such as a migration.
@@ -111,8 +348,14 @@ pub (target: Pool | Connection) execute(sql: String, params: List[Json]): Result
  * keeps the batch inside its current transaction. Bind application values with
  * execute or query instead of interpolating them into a batch.
  */
-@compiler.native
-pub (target: Pool | Connection) batch_execute(sql: String): Result[Unit, Error].
+pub (target: Pool | Connection) batch_execute(sql: String): Result[Unit, Error] ->
+    command(target, Request.BATCH, sql).
+
+command(target: Pool | Connection, kind: Request, sql: String): Result[Unit, Error] ->
+    case driver(target).request(kind, sql, []) {
+        Ok(_) -> Ok(Unit);
+        Err(issue) -> Err(issue)
+    }.
 
 /**
  * Runs a transaction body.
@@ -145,56 +388,58 @@ pub (pool: Pool) transaction[T](body: (Connection) -> Result[T, Error]): Result[
             }
     }.
 
-@compiler.native
-begin(pool: Pool): Result[Connection, Error].
+begin(pool: Pool): Result[Connection, Error] ->
+    case driver(pool).begin() {
+        Ok(session) -> Ok(Connection(session));
+        Err(issue) -> Err(issue)
+    }.
 
-@compiler.native
-commit(connection: Connection): Result[Unit, Error].
+commit(connection: Connection): Result[Unit, Error] ->
+    command(connection, Request.COMMIT, "").
 
-@compiler.native
-rollback(connection: Connection): Result[Unit, Error].
-
-/**
- * Reads a string column by name.
- *
- * Input: one row and one column name.
- * Output: `Ok(value)` when the column exists and can decode as `String`,
- * otherwise `Err(Error)`.
- * Transformation: delegates typed row decoding to the Postgres adapter.
- */
-@compiler.native
-pub (row: Row) string(name: String): Result[String, Error].
+rollback(connection: Connection): Result[Unit, Error] ->
+    command(connection, Request.ROLLBACK, "").
 
 /**
- * Reads an integer column by name.
- *
- * Input: one row and one column name.
- * Output: `Ok(value)` when the column exists and can decode as `Int`,
- * otherwise `Err(Error)`.
- * Transformation: delegates typed row decoding to the Postgres adapter.
+ * Read a non-null String column by name.
  */
-@compiler.native
-pub (row: Row) int(name: String): Result[Int, Error].
+pub (row: Row) string(name: String): Result[String, Error] ->
+    case row.column(name) {
+        Err(issue) -> Err(issue);
+        Ok(TextValue(value, _)) -> Ok(value);
+        Ok(_) -> Err(mismatch(name, "String"))
+    }.
 
 /**
- * Reads a boolean column by name.
- *
- * Input: one row and one column name.
- * Output: `Ok(value)` when the column exists and can decode as `Bool`,
- * otherwise `Err(Error)`.
- * Transformation: delegates typed row decoding to the Postgres adapter.
+ * Read a non-null Int column by name.
  */
-@compiler.native
-pub (row: Row) bool(name: String): Result[Bool, Error].
+pub (row: Row) int(name: String): Result[Int, Error] ->
+    case row.column(name) {
+        Err(issue) -> Err(issue);
+        Ok(IntegerValue(value)) -> Ok(value);
+        Ok(_) -> Err(mismatch(name, "Int"))
+    }.
 
 /**
- * Reads a JSON column by name.
- *
- * Input: one row and one column name.
- * Output: `Ok(value)` when the column exists and can decode as `Json`,
- * otherwise `Err(Error)`.
- * Transformation: delegates typed row decoding to the Postgres adapter and
- * returns the portable JSON handle.
+ * Read a non-null Bool column by name.
  */
-@compiler.native
-pub (row: Row) json(name: String): Result[Json, Error].
+pub (row: Row) bool(name: String): Result[Bool, Error] ->
+    case row.column(name) {
+        Err(issue) -> Err(issue);
+        Ok(BooleanValue(value)) -> Ok(value);
+        Ok(_) -> Err(mismatch(name, "Bool"))
+    }.
+
+/**
+ * Read a non-null Json column by name.
+ * Each read parses a fresh JSON document so updates cannot change the row.
+ */
+pub (row: Row) json(name: String): Result[Json, Error] ->
+    case row.column(name) {
+        Err(issue) -> Err(issue);
+        Ok(JsonText(value)) -> case Json.parse(value) {
+            Ok(document) -> Ok(document);
+            Err(_) -> Err(Error(DecodeType, "Invalid JSON column " + name))
+        };
+        Ok(_) -> Err(mismatch(name, "Json"))
+    }.

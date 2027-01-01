@@ -59,8 +59,8 @@ pub request_accessors_report_expected_values(request: Request): Bool ->
         and sample_cookie(request) == Some("test-session")
         and sample_body_text(request) == "{\"item\":42}".
 
-@compiler.native {std.test.fixture.http_request}
-request_fixture(cookie_header: String): Request.
+request_fixture(cookie_header: String): Request ->
+    Request(headers = [{"cookie", cookie_header}]).
 
 @test
 pub request_metadata_accessors_read_fixture_values(): Bool ->

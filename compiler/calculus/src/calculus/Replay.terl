@@ -1,3 +1,4 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
@@ -22,7 +23,7 @@ pub struct Site {
 collect(items: Iterator[{Int, Instruction}], op: Op, ids: List[Int]): List[Int] ->
     case items.next() {
         None -> ids;
-        Some({value: {id, item}, next}) ->
+        Some(Step({id, item}, next)) ->
             if { item.op == op -> collect(next, op, [id | ids]); _ -> collect(next, op, ids) }
     }.
 
@@ -33,7 +34,7 @@ pub slots(body: Function, op: Op): List[Int] -> collect(body.code.iterator(), op
 definitions(items: Iterator[{{Int, Int}, Function}], entry: {Int, Int}, op: Op, found: List[Site]): List[Site] ->
     case items.next() {
         None -> found;
-        Some({value: {address, body}, next}) ->
+        Some(Step({address, body}, next)) ->
             let {m, _} = address;
             if {
                 m != 0 or address == entry -> definitions(next, entry, op, found);
@@ -56,7 +57,7 @@ pub unique(program: Program, op: Op): Option[Site] ->
 copy(items: Iterator[{{Int, Int}, Function}], edit: Site, found: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
     case items.next() {
         None -> found;
-        Some({value: {address, body}, next}) ->
+        Some(Step({address, body}, next)) ->
             let code = body.code;
             let _edit = if { address == edit.address -> code.put(edit.id, edit.item); _ -> Unit };
             let _write = found.put(address, body {code});

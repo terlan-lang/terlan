@@ -12,7 +12,9 @@
  */
 module std.js.Dom.RTCSctpTransportEventMap.
 
-pub opaque type RTCSctpTransportEventMap.
-
-@compiler.intrinsic
-pub (receiver: RTCSctpTransportEventMap) statechange(): std.js.Dom.Event.
+pub opaque type RTCSctpTransportEventMap {
+    impl {
+        @compiler.intrinsic
+        pub statechange(): std.js.Dom.Event.
+    }
+}.

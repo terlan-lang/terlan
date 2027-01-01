@@ -1,13 +1,13 @@
+import frontend.linking.Owner.
 import frontend.lowering.Expectations.{Plan}.
-import frontend.lowering.LiteralDecoder.{decoded, enumeration}.
-import frontend.lowering.RuntimeTypes.{Shape, accepts, payload, positions, scalar, shape}.
+import frontend.lowering.LiteralDecoder.{constant, decoded, enumeration}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, payload, positions, representation, scalar, shape}.
 import frontend.parsing.Forms.
 import frontend.syntax.Document.{Document}.
-import frontend.syntax.Kind.{Kind}.
-import frontend.syntax.Tag.{Tag}.
+import frontend.syntax.{Kind, Tag}.
 import frontend.typing.PatternTypes.
-import frontend.typing.Unification.{list_branch, tuple_parts}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, element, owner, provider, selected, substitute, tuple_value}.
+import frontend.typing.Unification.{list_branch, tuple_parts, union_members}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, atom_name, element, pattern_owner, provider, selected, substitute, tuple_value}.
 import std.collections.{List, Map, Set}.
 import std.core.Int.
 import std.core.Option.{None, Option, Some}.
@@ -28,9 +28,8 @@ enum_pattern(context: Context, id: Int, expected: Shape): Option[Pattern] ->
     when {
         [first, last] <- doc.children(id);
         Some(item) <- selected(context, doc.tree.nodes[first].anchor, doc.tree.nodes[last].anchor);
-        Some(target) <- item.owner;
         true <- accepts(context, expected, shape(context, item));
-        Some(value) <- enumeration(context.sources[item.module_id].doc, item.module_id, target.declaration, item.node)
+        Some(value) <- constant(context, item)
     } else {
         _ -> None
     };
@@ -174,7 +173,7 @@ named(context: Context, types: Plan, id: Int, expected: Shape, ids: List[Int]): 
             Some(slots) <- named_fields(context, types, ids, size, Map[Int, Pattern]())
         } else { _ -> None };
         let kind = if {
-            not item.labels.is_empty() and expected.address() != None -> TestKind.STRUCTURAL;
+            not item.labels().is_empty() and expected.address() != None -> TestKind.STRUCTURAL;
             _ -> TestKind.RECORD
         };
         Some(Pattern(kind, id, actual.address(), None, ordered(id, size, slots, [])))
@@ -214,17 +213,30 @@ literal_pattern(context: Context, id: Int, subject: Shape): Option[Pattern] ->
     let doc = context.sources[context.current].doc;
     when {
         Some(value) <- decoded(doc, id);
-        true <- accepts(context, subject.domain(), scalar(doc.tree.nodes[id].anchor.tag.literal_provider()))
+        true <- accepts(context, subject.domain(), scalar(Tag.literal_provider(doc.tree.nodes[id].anchor.tag)))
     } else {
         _ -> None
     };
     Some(Pattern(TestKind.EXACT, id, None, Some(value), [])).
 
+/** Reuse the resolved singleton for both arm selection and lowering.
+ * Direct pattern names retain their normal declaration precedence. */
+constructor_owner(context: Context, types: Plan, id: Int): Option[Owner] ->
+    case pattern_owner(context, id) {
+        Some(target) -> Some(target);
+        None -> when {
+            Some(arm) <- types.table.values.get(id);
+            Some(target) <- arm.owner;
+            Some(_) <- atom_name(context, target)
+        } else { _ -> None };
+        Some(target)
+    }.
+
 tuple_constructor(context: Context, types: Plan, id: Int, expected: Shape): Option[Pattern] ->
     let doc = context.sources[context.current].doc;
     when {
         Some(arm) <- types.table.values.get(id);
-        [Some(first) | _] <- arm.components;
+        [Some(first) | _] <- arm.components();
         Some(tag) <- first.owner;
         Some(name) <- atom_name(context, tag);
         actual <- shape(context, arm);
@@ -238,24 +250,41 @@ tuple_constructor(context: Context, types: Plan, id: Int, expected: Shape): Opti
     };
     Some(Pattern(TestKind.TUPLE, id, None, None, items)).
 
+braced(context: Context, types: Plan, id: Int, expected: Shape): Option[Pattern] ->
+    let doc = context.sources[context.current].doc;
+    case types.table.values.get(id) {
+        Some(arm) -> if {
+            not arm.labels().is_empty() or arm.components().is_empty() -> named(context, types, id, expected, doc.children(id));
+            _ ->
+                let narrowed = shape(context, arm);
+                if {
+                    accepts(context, expected, narrowed) -> aggregate(context, types, id, narrowed);
+                    _ -> None
+                }
+        };
+        None -> aggregate(context, types, id, expected)
+    }.
+
 pub plan(context: Context, types: Plan, id: Int, expected: Shape): Option[Pattern] ->
     let doc = context.sources[context.current].doc;
     let node = doc.tree.nodes[id];
     if {
         node.kind == Kind.RECORD_PATTERN -> named(context, types, id, expected, doc.children(id));
         node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC and expected.applied != None ->
-            case types.table.values.get(id) {
-                Some(arm) -> if {
-                    not arm.labels.is_empty() or arm.components.is_empty() -> named(context, types, id, expected, doc.children(id));
-                    _ ->
-                        let narrowed = shape(context, arm);
-                        if {
-                            accepts(context, expected, narrowed) -> aggregate(context, types, id, narrowed);
-                            _ -> None
-                        }
-                };
-                None -> aggregate(context, types, id, expected)
+            // Match the nominal wrapper before its single tuple payload.
+            // Retaining the tag lets coverage and refutable bindings use
+            // the same rules as an explicit constructor pattern.
+            when {
+                Some(item) <- expected.applied;
+                Some(backing) <- representation(context, item)
+            } else {
+                _ -> braced(context, types, id, expected)
             };
+            when {
+                Some(tag) <- expected.address();
+                Some(inner) <- aggregate(context, types, id, backing)
+            } else { _ -> None };
+            Some(Pattern(TestKind.VARIANT, id, Some(tag), None, [inner]));
         node.kind == Kind.PATTERN_GROUP or node.kind == Kind.CONS_PATTERN -> aggregate(context, types, id, expected);
         node.kind == Kind.WILDCARD -> Some(ignored(id));
         node.kind == Kind.BINDING -> when {
@@ -264,20 +293,16 @@ pub plan(context: Context, types: Plan, id: Int, expected: Shape): Option[Patter
             _ -> None
         };
         Some(Pattern(TestKind.CAPTURE, id, None, None, []));
-        node.kind.literal_pattern() -> literal_pattern(context, id, expected);
+        Kind.literal_pattern(node.kind) -> literal_pattern(context, id, expected);
         node.kind == Kind.ENUM_PATTERN -> enum_pattern(context, id, expected);
         node.kind == Kind.VARIANT -> when {
-            Some(target) <- owner(context, context.current, node.anchor);
+            Some(target) <- constructor_owner(context, types, id);
             Some(fields) <- payload(context, expected, target)
         } else {
             _ -> tuple_constructor(context, types, id, expected)
         };
-        let groups = case doc.children(id) {
-            [] -> Some([]);
-            [group] where doc.tree.nodes[group].anchor.tag == Tag.LP -> Some(doc.children(group));
-            _ -> None
-        };
-        when { Some(ids) <- groups } else { _ -> None };
+        when { true <- node.first == id or doc.tree.nodes[id - 1].anchor.tag == Tag.LP } else { _ -> None };
+        let ids = if { node.first == id -> []; _ -> doc.children(id - 1) };
         case members(context, types, ids, fields, []) {
             None -> None;
             Some(items) -> case atom_name(context, target) {
@@ -293,9 +318,16 @@ pub plan(context: Context, types: Plan, id: Int, expected: Shape): Option[Patter
  * subject. Every subject that can enter that arm must agree on the
  * types of the captured variables.
  */
+overlap(context: Context, types: Plan, ids: List[Int], fields: List[Shape]): Bool ->
+    case {ids, fields} {
+        {[id | more], [field | rest]} -> relevant(context, types, id, field) and overlap(context, types, more, rest);
+        _ -> true
+    }.
+
 relevant(context: Context, types: Plan, id: Int, subject: Shape): Bool ->
     let node = context.sources[context.current].doc.tree.nodes[id];
     if {
+        Kind.literal_pattern(node.kind) -> literal_pattern(context, id, subject) != None;
         node.kind == Kind.ENUM_PATTERN -> enum_pattern(context, id, subject) != None;
         node.kind == Kind.RECORD_PATTERN -> case types.table.values.get(id) {
             Some(record) -> accepts(context, subject, shape(context, record));
@@ -303,10 +335,14 @@ relevant(context: Context, types: Plan, id: Int, subject: Shape): Bool ->
         };
         node.kind != Kind.VARIANT -> true;
         _ -> case types.table.values.get(id) {
-            Some(arm) where not arm.components.is_empty() -> accepts(context, subject, shape(context, arm));
-            _ -> case owner(context, context.current, node.anchor) {
+            Some(arm) where not arm.components().is_empty() -> accepts(context, subject, shape(context, arm));
+            _ -> case constructor_owner(context, types, id) {
                 None -> false;
-                Some(target) -> payload(context, subject, target) != None
+                Some(target) -> case payload(context, subject, target) {
+                    None -> false;
+                    Some(fields) where node.first == id -> true;
+                    Some(fields) -> overlap(context, types, context.sources[context.current].doc.children(id - 1), fields)
+                }
             }
         }
     }.
@@ -314,17 +350,18 @@ relevant(context: Context, types: Plan, id: Int, subject: Shape): Bool ->
 pub for_subjects(context: Context, types: Plan, id: Int, subjects: List[Shape], found: Option[Pattern]): Option[Pattern] ->
     case subjects {
         [] -> found;
-        [subject | more] where context.sources[context.current].doc.tree.nodes[id].kind.literal_pattern() ->
+        // With one candidate left, plan already checks its owner and
+        // payload. Filtering first would resolve the same variant twice.
+        [subject] where found == None -> plan(context, types, id, subject);
+        [subject | more] where Kind.literal_pattern(context.sources[context.current].doc.tree.nodes[id].kind) ->
             case literal_pattern(context, id, subject) {
                 Some(item) -> Some(item);
                 None -> for_subjects(context, types, id, more, found)
             };
-        [subject | more] -> if {
-            not relevant(context, types, id, subject) -> for_subjects(context, types, id, more, found);
-            _ -> case plan(context, types, id, subject) {
-                None -> None;
-                Some(item) -> for_subjects(context, types, id, more, Some(item))
-            }
+        [subject | more] -> case plan(context, types, id, subject) {
+            Some(item) -> for_subjects(context, types, id, more, Some(item));
+            None where not relevant(context, types, id, subject) -> for_subjects(context, types, id, more, found);
+            None -> None
         }
     }.
 
@@ -380,30 +417,34 @@ earlier(items: List[Rule], pattern: Pattern): Bool ->
 pub struct ArmIndex {
     #specific: Map[RuntimeValue, List[Rule]] = Map[RuntimeValue, List[Rule]](),
     #general: List[Rule] = [],
+
+    impl {
+        pub including(arm: Rule): Option[ArmIndex] ->
+            let pattern = arm.pattern;
+            case discriminator(pattern) {
+                None -> if {
+                    covers(#general, pattern) -> None;
+                    arm.predicate != None -> Some(ArmIndex {#specific, #general});
+                    _ -> Some(ArmIndex {#specific, #general: [arm | #general]})
+                };
+                Some(value) ->
+                    let groups = #specific;
+                    let prior = case groups.get(value) { Some(items) -> items; None -> [] };
+                    if {
+                        earlier(#general, pattern) or earlier(prior, pattern) -> None;
+                        arm.predicate != None -> Some(ArmIndex {#specific, #general});
+                        _ -> (groups.put(value, [arm | prior]); Some(ArmIndex {
+                            #general,
+                            #specific: groups}))
+                    }
+            }.
+    }
 }.
 
 discriminator(pattern: Pattern): Option[RuntimeValue] ->
     case pattern.fields {
         [first | _] where pattern.kind == TestKind.TUPLE -> first.constant;
         _ -> pattern.constant
-    }.
-
-pub (index: ArmIndex) including(arm: Rule): Option[ArmIndex] ->
-    let pattern = arm.pattern;
-    case discriminator(pattern) {
-        None -> if {
-            covers(index.#general, pattern) -> None;
-            arm.predicate != None -> Some(index);
-            _ -> Some(index {#general: [arm | index.#general]})
-        };
-        Some(value) ->
-            let groups = index.#specific;
-            let prior = case groups.get(value) { Some(items) -> items; None -> [] };
-            if {
-                earlier(index.#general, pattern) or earlier(prior, pattern) -> None;
-                arm.predicate != None -> Some(index);
-                _ -> (groups.put(value, [arm | prior]); Some(index {#specific: groups}))
-            }
     }.
 
 covers(items: List[Rule], pattern: Pattern): Bool ->
@@ -423,22 +464,6 @@ covered(items: List[Rule], tag: Option[{Int, Int}], value: Option[RuntimeValue])
                 or (value != None and pattern.constant == value) or covered(more, tag, value)
     }.
 
-/**
- * Project one constructor's arms onto its single payload. Each recursive
- * proof consumes a pattern level, including for recursive union types.
- * Never combine constraints on different fields as independent proofs.
- */
-payload_rules(items: List[Rule], tag: {Int, Int}, result: List[Rule]): List[Rule] ->
-    case items {
-        [] -> result;
-        [rule | more] -> case rule.pattern.fields {
-            [part] where rule.predicate == None and rule.pattern.tag == Some(tag) -> (
-                result.push(Rule(part, None, rule.expression));
-                payload_rules(more, tag, result));
-            _ -> payload_rules(more, tag, result)
-        }
-    }.
-
 tag_complete(context: Context, types: Plan, subject: Shape, target: Owner, items: List[Rule]): Bool ->
     let tag = {target.module_id, target.declaration};
     let exact = case atom_name(context, target) { Some(name) -> Some(symbol(name)); None -> None };
@@ -447,9 +472,8 @@ tag_complete(context: Context, types: Plan, subject: Shape, target: Owner, items
         context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.STRUCTURE ->
             record_complete(context, types, items, Some(tag));
         _ -> case payload(context, subject, target) {
-            Some([part]) ->
-                let nested = payload_rules(items, tag, []);
-                not nested.is_empty() and exhaustive(context, types, part, nested);
+            Some(parts) where not parts.is_empty() ->
+                total(context, types, parts, owner_rows(items, Some(tag), []), 0);
             _ -> false
         }
     }.
@@ -481,41 +505,36 @@ pub propagates(context: Context, types: Plan, subject: Shape, clause: Rule, resu
         accepts(context, result, subject) or exhaustive(context, types, subject, [clause]) -> true;
         _ -> when {
             Some(item) <- subject.applied;
-            Some(target) <- item.owner;
-            Some(data) <- context.union_data(target);
-            false <- data.alternatives.is_empty()
+            Some(members) <- union_members(context, item)
         } else { _ -> false };
-        let bindings = arguments(context, item, target, data.variables);
-        residual(context, types, subject, clause, result, target.module_id, data.alternatives, bindings)
+        residual(context, types, subject, clause, result, members)
     }.
 
 residual(context: Context, types: Plan, subject: Shape, clause: Rule, result: Shape,
-    origin: Int, ids: List[Int], bindings: Map[Int, ValueType]): Bool ->
-    case ids {
+    members: List[ValueType]): Bool ->
+    case members {
         [] -> true;
-        [id | more] ->
-            let member = substitute(context, origin, id, bindings);
+        [member | more] ->
             let accepted = accepts(context, result, shape(context, member)) or case member.owner {
                 Some(target) -> tag_complete(context, types, subject, target, [clause]);
                 None -> false
             };
-            accepted and residual(context, types, subject, clause, result, origin, more, bindings)
+            accepted and residual(context, types, subject, clause, result, more)
     }.
 
-all_tags(context: Context, types: Plan, subject: Shape, items: List[Rule], index: Int, ids: List[Int], bindings: Map[Int, ValueType]): Bool ->
-    case ids {
+all_tags(context: Context, types: Plan, subject: Shape, items: List[Rule], members: List[ValueType]): Bool ->
+    case members {
         [] -> true;
-        [id | more] ->
-            let member = substitute(context, index, id, bindings);
+        [member | more] ->
             let complete = case member.owner {
                 Some(target) -> case element(context, member) {
                     Some(part) -> list_complete(context, types, shape(context, member), part, items);
                     None -> tag_complete(context, types, subject, target, items)
                 };
-                None where not member.labels.is_empty() -> record_complete(context, types, items, None);
+                None where not member.labels().is_empty() -> record_complete(context, types, items, None);
                 None -> tuple_complete(context, types, member, items)
             };
-            complete and all_tags(context, types, subject, items, index, more, bindings)
+            complete and all_tags(context, types, subject, items, more)
     }.
 
 /**
@@ -537,7 +556,7 @@ enum_complete(context: Context, index: Int, declaration: Int, items: Set[Runtime
     let doc = context.sources[index].doc;
     case ids {
         [] -> true;
-        [id | more] where doc.tree.nodes[id].kind.enum_literal() ->
+        [id | more] where Kind.enum_literal(doc.tree.nodes[id].kind) ->
             case enumeration(doc, index, declaration, id) {
                 Some(value) -> items.contains(value) and enum_complete(context, index, declaration, items, more);
                 None -> false
@@ -700,20 +719,20 @@ record_parts(columns: Map[Int, Shape], width: Int, parts: List[Shape]): List[Sha
     }.
 
 /**
- * Only this owner's rows can prove its field coverage. Two structs
- * may have the same slots and still inhabit disjoint cases of a union.
+ * Keep all fields of each unguarded arm together. A record or variant
+ * with the same layout but a different owner cannot supply a missing row.
  */
-record_rows(rules: List[Rule], tag: Option[{Int, Int}], rows: List[List[Pattern]]): List[List[Pattern]] ->
+owner_rows(rules: List[Rule], tag: Option[{Int, Int}], rows: List[List[Pattern]]): List[List[Pattern]] ->
     case rules {
         [] -> rows;
         [arm | more] where arm.predicate == None and arm.pattern.tag == tag
-            and (arm.pattern.kind == TestKind.RECORD or arm.pattern.kind == TestKind.STRUCTURAL) ->
-            record_rows(more, tag, [arm.pattern.fields | rows]);
-        [_ | more] -> record_rows(more, tag, rows)
+            and (arm.pattern.kind == TestKind.VARIANT or arm.pattern.kind == TestKind.RECORD or arm.pattern.kind == TestKind.STRUCTURAL) ->
+            owner_rows(more, tag, [arm.pattern.fields | rows]);
+        [_ | more] -> owner_rows(more, tag, rows)
     }.
 
 record_complete(context: Context, types: Plan, rules: List[Rule], tag: Option[{Int, Int}]): Bool ->
-    let rows = record_rows(rules, tag, []);
+    let rows = owner_rows(rules, tag, []);
     case rows {
         [] -> false;
         [row | _] ->
@@ -736,7 +755,7 @@ pub exhaustive(context: Context, types: Plan, subject: Shape, rules: List[Rule])
             Some(target) <- item.owner;
             Some(data) <- context.union_data(target)
         } else {
-            _ -> not item.labels.is_empty() and record_complete(context, types, rules, None)
+            _ -> not item.labels().is_empty() and record_complete(context, types, rules, None)
         };
         case element(context, item) {
             Some(part) -> list_complete(context, types, subject, part, rules);
@@ -749,8 +768,10 @@ pub exhaustive(context: Context, types: Plan, subject: Shape, rules: List[Rule])
                     let parts = positions(context, subject);
                     not parts.is_empty() and total(context, types, parts, product_rows(rules, []), 0);
                 data.alternatives.is_empty() -> tag_complete(context, types, subject, target, rules);
-                _ -> all_tags(context, types, subject, rules, target.module_id, data.alternatives,
-                    arguments(context, item, target, data.variables))
+                _ -> case union_members(context, item) {
+                    Some(members) -> all_tags(context, types, subject, rules, members);
+                    None -> false
+                }
             }
         }
     }.

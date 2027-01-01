@@ -1,0 +1,13 @@
+module std.receivers.Values.
+
+struct Box[T] {
+    value: T,
+
+    impl {
+        min(other: T): T -> value.
+    }
+}.
+
+pub first[T](left: T, right: T): T ->
+    let value = Box[T](left);
+    value.min(right).

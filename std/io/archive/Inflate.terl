@@ -1,0 +1,203 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.io.archive.{Huffman, Wire}.
+import std.vm.{ByteBuilder, Bytes}.
+
+/**
+ * Decode a bounded raw DEFLATE stream. Keep a two-block history for
+ * distance copies and seal each completed block into the byte builder.
+ */
+module std.io.archive.Inflate.
+
+struct Trees {
+    literals: Huffman,
+    distances: Huffman,
+    start: Int,
+}.
+
+struct Output {
+    sealed: ByteBuilder = ByteBuilder(),
+    history: Bytes = Bytes.from_list([]),
+    pending: List[Int] = [],
+
+    impl {
+        flush(): Output ->
+            when { false <- pending.is_empty() } else { _ -> Output {sealed, history, pending} };
+            store(Bytes.from_list(pending)).
+
+        copy(distance: Int, count: Int): Output ->
+            when { true <- count > 0 } else { _ -> Output {sealed, history, pending} };
+            let index = pending.length() - distance;
+            let value = if {
+                index >= 0 -> pending[index];
+                _ -> Wire.byte(history, history.length() + index)
+            };
+            append(value).copy(distance, count - 1).
+
+        store(chunk: Bytes): Output ->
+            let joined = history.concat(chunk);
+            let local_history = if {
+                joined.length() <= 32768 -> joined;
+                _ -> joined.slice(joined.length() - 32768, 32768)
+            };
+            Output(sealed.append(chunk), local_history, []).
+
+        append(value: Int): Output ->
+            let local_pending = pending;
+            let _push = local_pending.push(value);
+            let next = Output {sealed, history, pending: local_pending};
+            if { local_pending.length() >= 32768 -> next.flush(); _ -> next }.
+
+        size(): Int -> sealed.length() + pending.length().
+    }
+}.
+
+bits(data: Bytes, start: Int, width: Int): Int ->
+    if {
+        width == 0 -> 0;
+        start + width > data.length() * 8 -> -1;
+        _ ->
+            let offset = start >> 3;
+            let shift = start & 7;
+            let word = if {
+                width + shift <= 8 -> Wire.byte(data, offset);
+                width + shift <= 16 -> Wire.u16(data, offset);
+                _ -> Wire.u16(data, offset) + (Wire.byte(data, offset + 2) << 16)
+            };
+            (word >> shift) & ((1 << width) - 1)
+    }.
+
+repeat(values: List[Int], value: Int, count: Int): List[Int] ->
+    if { count == 0 -> values; _ -> (values.push(value); repeat(values, value, count - 1)) }.
+
+trees(widths: List[Int], distance: List[Int], start: Int): Option[Trees] ->
+    when {
+        true <- widths[256] > 0;
+        Some(literals) <- Huffman.build(widths, true);
+        Some(distances) <- Huffman.build(distance, true)
+    } else { _ -> None };
+    Some(Trees(literals, distances, start)).
+
+fixed(at: Int): Option[Trees] ->
+    let widths = repeat(repeat(repeat(repeat([], 8, 144), 9, 112), 7, 24), 8, 8);
+    trees(widths, repeat([], 5, 32), at).
+
+alphabet(data: Bytes, at: Int, count: Int, order: List[Int], result: List[Int]): List[Int] ->
+    case order {
+        [] -> result;
+        [position | more] ->
+            let width = if { position < count -> bits(data, at + position * 3, 3); _ -> 0 };
+            let _add = result.push(width);
+            alphabet(data, at, count, more, result)
+    }.
+
+expand(data: Bytes, at: Int, lengths: Huffman, count: Int, values: List[Int]): Option[{List[Int], Int}] ->
+    let size = values.length();
+    when { true <- size < count } else { _ -> Some({values, at}) };
+    when { Some({symbol, next}) <- lengths.read(data, at) } else { _ -> None };
+    if {
+        symbol < 16 -> (values.push(symbol); expand(data, next, lengths, count, values));
+        symbol == 16 and size == 0 -> None;
+        _ ->
+            let width = if { symbol == 16 -> 2; symbol == 17 -> 3; _ -> 7 };
+            let extra = bits(data, next, width);
+            let amount = extra + if { symbol == 18 -> 11; _ -> 3 };
+            let value = if { symbol == 16 -> values[size - 1]; _ -> 0 };
+            if {
+                extra < 0 or size + amount > count -> None;
+                _ -> expand(data, next + width, lengths, count, repeat(values, value, amount))
+            }
+    }.
+
+split(values: List[Int], n: Int, left: List[Int], start: Int): Option[Trees] ->
+    case values {
+        _ where n == 0 -> trees(left, values, start);
+        [value | more] -> (left.push(value); split(more, n - 1, left, start));
+        _ -> None
+    }.
+
+dynamic(data: Bytes, at: Int): Option[Trees] ->
+    let literals = 257 + bits(data, at, 5);
+    let distances = 1 + bits(data, at + 5, 5);
+    let count = 4 + bits(data, at + 10, 4);
+    let start = at + 14 + count * 3;
+    when {
+        true <- start <= data.length() * 8 and literals <= 286 and distances <= 30;
+        Some(lengths) <- Huffman.build(alphabet(data, at + 14, count,
+            [3, 17, 15, 13, 11, 9, 7, 5, 4, 6, 8, 10, 12, 14, 16, 18, 0, 1, 2], []), false);
+        Some({values, end}) <- expand(data, start, lengths, literals + distances, [])
+    } else { _ -> None };
+    split(values, literals, [], end).
+
+length(data: Bytes, at: Int, code: Int): Option[{Int, Int}] ->
+    if {
+        code > 285 -> None;
+        code == 285 -> Some({258, at});
+        code <= 264 -> Some({code - 254, at});
+        _ ->
+            let width = ((code - 261) >> 2);
+            let extra = bits(data, at, width);
+            let base = 3 + ((4 + ((code - 265) & 3)) << width);
+            if { extra < 0 -> None; _ -> Some({base + extra, at + width}) }
+    }.
+
+distance(data: Bytes, at: Int, tree: Huffman): Option[{Int, Int}] ->
+    when { Some({code, next}) <- tree.read(data, at) } else { _ -> None };
+    if {
+        code >= 30 -> None;
+        code < 4 -> Some({code + 1, next});
+        _ ->
+            let width = (code >> 1) - 1;
+            let extra = bits(data, next, width);
+            let base = 1 + ((2 + (code & 1)) << width);
+            if { extra < 0 -> None; _ -> Some({base + extra, next + width}) }
+    }.
+
+decode(data: Bytes, at: Int, book: Trees, out: Output, limit: Int): Option[{Output, Int}] ->
+    when { Some({code, next}) <- book.literals.read(data, at) } else { _ -> None };
+    if {
+        code == 256 -> Some({out, next});
+        out.size() >= limit -> None;
+        code < 256 -> decode(data, next, book, out.append(code), limit);
+        _ ->
+            when {
+                Some({size, start}) <- length(data, next, code);
+                true <- size <= limit - out.size();
+                Some({back, end}) <- distance(data, start, book.distances);
+                true <- back <= out.size()
+            } else { _ -> None };
+            decode(data, end, book, out.copy(back, size), limit)
+    }.
+
+block(data: Bytes, at: Int, kind: Int, out: Output, limit: Int): Option[{Output, Int}] ->
+    if {
+        kind == 0 ->
+            let aligned = (at + 7) >> 3;
+            when { true <- aligned + 4 <= data.length() } else { _ -> None };
+            let size = Wire.u16(data, aligned);
+            let end = aligned + 4 + size;
+            when {
+                true <- size + Wire.u16(data, aligned + 2) == 65535;
+                true <- size <= limit - out.size() and end <= data.length()
+            } else { _ -> None };
+            Some({out.flush().store(data.slice(aligned + 4, size)), end * 8});
+        kind == 1 or kind == 2 ->
+            let codes = if { kind == 1 -> fixed(at); _ -> dynamic(data, at) };
+            when { Some(book) <- codes } else { _ -> None };
+            decode(data, book.start, book, out, limit);
+        _ -> None
+    }.
+
+blocks(data: Bytes, at: Int, out: Output, expected: Int): Option[Bytes] ->
+    let header = bits(data, at, 3);
+    when {
+        true <- header >= 0;
+        Some({next, end}) <- block(data, at + 3, header >> 1, out, expected)
+    } else { _ -> None };
+    if {
+        (header & 1) == 0 -> blocks(data, end, next, expected);
+        next.size() != expected or ((end + 7) >> 3) != data.length() -> None;
+        _ -> Some(next.flush().sealed.finish())
+    }.
+
+pub inflate(data: Bytes, expected: Int): Option[Bytes] -> blocks(data, 0, Output(), expected).

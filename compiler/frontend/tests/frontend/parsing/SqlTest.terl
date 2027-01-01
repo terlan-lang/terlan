@@ -1,3 +1,4 @@
+import frontend.analysis.Sql.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
@@ -50,10 +51,22 @@ pub ignore_quoted_and_commented_parameters(): Bool ->
 @test
 pub postgres_dollar_quotes_are_opaque(): Bool ->
     let fake = parameter("bad expr");
-    let sql = "select $body$ } " + fake + " $inner$ $body$, $$ " + fake + " $$, $1, " + parameter("value");
+    let sql = "select $body$ } " + fake + " $inner$ $body$, $$ " + fake + " $$, '$1', code$1, " + parameter("value");
     let doc = query(sql);
     doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["value"]
         and not query("select $body$ " + fake).tree.errors.is_empty().
+
+@test
+pub sql_delimiters_use_complete_unicode_scalars(): Bool ->
+    let real = parameter("value");
+    let sql = "select ✓$tag$ } " + parameter("ignored") + " $tag$, 名$tag$, " + real + "✓";
+    let doc = query(sql);
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["value"]
+        and query("select ✓" + real + "🙂").tree.errors == []
+        and not query("select ²" + real).tree.errors.is_empty()
+        and not query("select " + real + "名").tree.errors.is_empty()
+        and not query("select 𐐀" + real).tree.errors.is_empty()
+        and not query("select " + real + "𐐀").tree.errors.is_empty().
 
 @test
 pub string_and_sql_frames_resume_their_owners(): Bool ->
@@ -82,3 +95,32 @@ pub sql_shares_the_expression_budget(): Bool ->
         [issue] -> issue.code == DiagnosticCode.LIMIT_DEPTH;
         _ -> false
     }.
+
+@test
+pub sql_binding_is_local_to_each_query(): Bool ->
+    let nested = "tx.sql[Item] {select " + parameter("item.id") + "}";
+    let doc = query(" select " + parameter(nested) + " where id = " + parameter("key") + " ");
+    let body = doc.tree.nodes.length() - 3;
+    let plain = query(" select 1 ");
+    case Sql.parameters(doc, body) {
+        [inner, key] -> doc.tree.errors == [] and Sql.statement(doc, body) == "select $1 where id = $2"
+            and doc.tree.nodes[key].kind == Kind.REF and doc.tree.nodes[inner].kind == Kind.SQL_QUERY
+            and Sql.statement(doc, inner - 1) == "select $1"
+            and Sql.statement(plain, plain.tree.nodes.length() - 3) == "select 1";
+        _ -> false
+    }.
+
+@test
+pub explicit_positions_cannot_alias_compiler_bindings(): Bool ->
+    let doc = query("select " + parameter("id") + ", $1");
+    case doc.tree.errors.reverse() {
+        [issue | _] -> issue.code == DiagnosticCode.SQL_POSITIONAL and doc.text.utf8_slice(issue.start, issue.stop - issue.start) == "$1";
+        _ -> false
+    }.
+
+@test
+pub sql_quote_modes_preserve_backslashes_and_comment_boundaries(): Bool ->
+    let fake = parameter("not an expression");
+    let body = "select '\\', E'can\\'t " + fake + "', " + parameter("x") + "::int -- " + fake + "\r, " + parameter("y");
+    let doc = query(body);
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["x", "y"].

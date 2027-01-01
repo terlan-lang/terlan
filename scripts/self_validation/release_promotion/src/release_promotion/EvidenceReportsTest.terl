@@ -1,10 +1,12 @@
-import release_promotion.{EvidenceReports, OwnerStorage, Preflight, Readiness}.
+import release_promotion.{EvidenceReports, OwnerStorage, Preflight, Readiness, SealedFixture, SealedReports}.
+import release_reports.MulticoreInputs.
 import std.collections.List.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
+import std.vcs.Git.{SourceTreeIdentity}.
 
 /**
  * Adversarial structural report admission and real readiness/preflight consumers.
@@ -113,8 +115,8 @@ write_reports(root: String, rows: List[{String, String}], seal: String): Bool ->
                         OwnerStorage.child(root, path),
                         render(
                             report(schema)
-                                .put("source_revision", Json.string("revision"))
-                                .put("source_tree_sha256", Json.string("digest"))
+                                .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+                                .put("source_tree_sha256", Json.string("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
                                 .put("candidate_seal", Json.string(seal)),
                         ),
                     )
@@ -151,10 +153,10 @@ sealed_reports(root: String, rows: List[{String, String}], output: Json): Json -
 /**
  * Populates synthetic mandatory evidence for the separate owned-graph fixture.
  */
-pub prepare_reports(root: String): Bool ->
+pub prepare_reports(root: String, identity: SourceTreeIdentity): Bool ->
     when {
         Ok(digest) <- Hash.sha256_file(OwnerStorage.child(root, "dist/terlc-linux-x86_64.tar.gz"));
-        true <- write_reports(root, EvidenceReports.readiness_reports(), "fixture");
+        true <- SealedFixture.write(root, "0.0.11", identity);
         Ok(_supply) <-
             File.write_text(
                 OwnerStorage.child(
@@ -179,7 +181,7 @@ consumers(root: String): Bool ->
     let multicore_path = OwnerStorage.child(root, "target/quality/vm-multicore-release-closeout.json");
     let readiness_path = OwnerStorage.child(root, "target/quality/release-readiness-attestation-report.json");
     let metadata_path = OwnerStorage.child(root, "dist/terlan-release.json");
-    let metadata = "{\"version\":\"0.0.9\",\"os\":\"linux\",\"arch\":\"x86_64\",\"release_candidate_id\":\"fixture\"}";
+    let metadata = "{\"version\":\"0.0.11\",\"os\":\"linux\",\"arch\":\"x86_64\",\"release_candidate_id\":\"fixture\"}";
     when {
         Ok(_quality) <- Directory.create_all(OwnerStorage.child(root, "target/quality"));
         Ok(_dist) <- Directory.create_all(OwnerStorage.child(root, "dist"));
@@ -192,7 +194,8 @@ consumers(root: String): Bool ->
         Ok(_metadata) <- File.write_text(metadata_path, metadata);
         Ok(_archive) <- File.write_text(OwnerStorage.child(root, archive), "fixture archive bytes");
         Ok(digest) <- Hash.sha256_file(OwnerStorage.child(root, archive));
-        true <- write_reports(root, EvidenceReports.preflight_reports(), seal);
+        true <- SealedFixture.write(root, "0.0.11");
+        true <- write_reports(root, EvidenceReports.derived_reports(), seal);
         Ok(multicore) <- File.read_text(multicore_path);
         Ok(valid_report) <- Json.parse(multicore)
     } else {
@@ -201,7 +204,8 @@ consumers(root: String): Bool ->
     let candidate =
         Json.object()
             .put("schema", Json.string("terlan.release-candidate"))
-            .put("version", Json.string("0.0.9"))
+            .put("source_revision", Json.string(SealedFixture.Revision))
+            .put("version", Json.string("0.0.11"))
             .put(
                 "gate_reports",
                 sealed_reports(root, EvidenceReports.readiness_reports(), Json.array()),
@@ -218,8 +222,10 @@ consumers(root: String): Bool ->
             );
     when {
         true <- Readiness.attest(root, candidate);
-        true <- Preflight.run(root, "0.0.9", seal);
+        true <- Preflight.run(root, "0.0.11", candidate);
         Ok(previous) <- File.read_text(readiness_path);
+        Ok(_) <- File.write_text(multicore_path, multicore + "\n");
+        false <- Preflight.run(root, "0.0.11", candidate);
         Ok(_failed) <-
             File.write_text(
                 multicore_path,
@@ -228,7 +234,7 @@ consumers(root: String): Bool ->
                 ),
             );
         false <- Readiness.attest(root, candidate);
-        false <- Preflight.run(root, "0.0.9", seal);
+        false <- Preflight.run(root, "0.0.11", candidate);
         Ok(retained) <- File.read_text(readiness_path);
         true <- previous == retained;
         Ok(_restore) <- File.write_text(multicore_path, multicore);
@@ -241,20 +247,71 @@ consumers(root: String): Bool ->
                         .put("note", Json.string(seal)),
                 ),
             );
-        false <- Preflight.run(root, "0.0.9", seal);
+        false <- Preflight.run(root, "0.0.11", candidate);
         Ok(_restore_readiness) <- File.write_text(readiness_path, previous);
-        Ok(_wrong_version) <- File.write_text(metadata_path, "{\"version\":\"wrong\",\"note\":\"0.0.9\"}");
+        Ok(_wrong_version) <- File.write_text(metadata_path, "{\"version\":\"wrong\",\"note\":\"0.0.11\"}");
         false <- Readiness.attest(root, candidate);
         Ok(_restore_metadata) <- File.write_text(metadata_path, metadata)
     } else {
         _ -> false
     };
-    Preflight.run(root, "0.0.9", seal).
+    Preflight.run(root, "0.0.11", candidate).
+
+inventory(root: String, reports: List[{String, String}]): Json ->
+    Json.object()
+        .put("version", Json.string("0.0.11"))
+        .put("source_revision", Json.string(SealedFixture.Revision))
+        .put("gate_reports", sealed_reports(root, reports, Json.array())).
+
+/**
+ * Recompute every file digest after each mutation. A matching inventory
+ * alone cannot certify the content or cross-report bindings.
+ */
+substitutions(root: String): Bool ->
+    let rows = EvidenceReports.readiness_reports();
+    let stress = OwnerStorage.child(root, MulticoreInputs.StressPath);
+    let matrix = OwnerStorage.child(root, SealedReports.Matrix);
+    let sanitizer = OwnerStorage.child(root, SealedReports.Sanitizer);
+    when {
+        Ok(_) <- Directory.create_all(OwnerStorage.child(root, "target/quality"));
+        true <- SealedFixture.write(root, "0.0.11");
+        true <- SealedReports.valid(root, inventory(root, rows));
+        [first | rest] <- rows;
+        false <- SealedReports.valid(root, inventory(root, rest));
+        false <- SealedReports.valid(root, inventory(root, [first | rows]));
+        Ok(run) <- File.read_text(stress);
+        Ok(_) <- File.write_text(stress, run + " ");
+        false <- SealedReports.valid(root, inventory(root, rows));
+        Ok(_) <- File.write_text(stress, run);
+        Ok(original) <- File.read_text(sanitizer);
+        changed <- original.replace("rustflags-build-std", "unverified");
+        true <- changed != original;
+        Ok(_) <- File.write_text(sanitizer, changed);
+        false <- SealedReports.valid(root, inventory(root, rows));
+        Ok(_) <- File.write_text(sanitizer, original);
+        Ok(platforms) <- File.read_text(matrix);
+        altered <- platforms.replace("windows-aarch64", "windows-x86_64");
+        true <- platforms != altered;
+        Ok(_) <- File.write_text(matrix, altered);
+        false <- SealedReports.valid(root, inventory(root, rows));
+        Ok(_) <- File.write_text(matrix, platforms)
+    } else { _ -> false };
+    SealedReports.valid(root, inventory(root, rows)).
+
+@test
+pub sealed_reports_require_independent_platform_and_instrumentation_results(): Bool ->
+    let root = ".terlan-evidence-admission";
+    when { Ok(_) <- Directory.create_new(root) } else { _ -> false };
+    let valid = substitutions(root);
+    when { Ok(_) <- Directory.remove_all(root) } else { _ -> false };
+    valid.
 
 @test
 pub readiness_and_preflight_validate_multicore_reports(): Bool ->
+    // The test runner owns this directory. A pre-existing path must never be reused.
+    let root = ".terlan-evidence-admission";
     when {
-        Ok(root) <- Directory.create_temporary("terlan-evidence-admission-")
+        Ok(_) <- Directory.create_new(root)
     } else {
         _ -> false
     };

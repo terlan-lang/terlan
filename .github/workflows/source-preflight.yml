@@ -21,5 +21,9 @@ jobs:
           bash scripts/git_commit_message_test.sh
       - name: Test seed admission and Markdown diagnostics
         run: bash scripts/ci/source_checks_test.sh
+      - name: Test compiler run admission offline
+        run: bash scripts/ci/verify_compiler_run_test.sh
+      - name: Check generated editor grammar and parser corpus
+        run: make -f editors/editor.mk tree-sitter-cli-check
       - name: Validate workflow syntax
         run: scripts/actionlint.sh -color=false .github/workflows/*.yml

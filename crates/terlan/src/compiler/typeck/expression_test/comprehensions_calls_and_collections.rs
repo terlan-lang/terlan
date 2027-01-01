@@ -502,7 +502,7 @@ module typed_process_specialization.\n\
 \n\
 import std.vm.Process.\n\
 import std.vm.Message.\n\
-import std.vm.Process.{Entry, Monitor, Process, Resource, ResourceKind}.\n\
+import std.vm.Process.{Entry, Monitor, Process}.\n\
 import std.vm.Message.{Message}.\n\
 \n\
 pub struct Pair {left: Int, right: Int}.\n\
@@ -531,12 +531,6 @@ pub link(peer: Process[Pair]): Unit ->\n\
 pub monitor(peer: Process[Pair]): Monitor[Pair] ->\n\
     Process.monitor(peer).\n\
 \n\
-pub resource_kind(tag: Int): ResourceKind[Pair] ->\n\
-    Process.resource_kind(tag).\n\
-\n\
-pub acquire(kind: ResourceKind[Pair]): Resource[Pair] ->\n\
-    Process.acquire(kind).\n\
-\n\
 pub cancel(target: Process[Pair]): Unit ->\n\
     Process.cancel(target).\n\
 ",
@@ -550,7 +544,7 @@ pub cancel(target: Process[Pair]): Unit ->\n\
                 .message
                 .contains("requires exactly one explicit concrete type argument"))
             .count(),
-        11,
+        9,
         "diagnostics: {diagnostics:?}"
     );
     assert!(
@@ -569,16 +563,14 @@ fn syntax_output_accepts_explicit_typed_process_lifecycle_operations() {
 module typed_process_lifecycle.\n\
 \n\
 import std.vm.Process.\n\
-import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\
+import std.vm.Process.{Entry, ExitReason, Monitor, Process, Timer}.\n\
 \n\
 pub spawn(entry: Entry[Int]): Process[Int] -> Process.spawn[Int](entry).\n\
 pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n\
 pub link(peer: Process[Int]): Unit -> Process.link[Int](peer).\n\
 pub monitor(peer: Process[Int]): Monitor[Int] -> Process.monitor[Int](peer).\n\
-pub acquire(kind: ResourceKind[Int]): Resource[Int] -> Process.acquire[Int](kind).\n\
 pub cancel(target: Process[Int]): Unit -> Process.cancel[Int](target).\n\
 pub fail(reason: ExitReason): Unit -> Process.fail(reason).\n\
-pub schedule(class: SchedulingClass): Unit -> Process.schedule(class).\n\
 ",
         "std/vm/Process.terl",
     );
@@ -599,10 +591,8 @@ pub spawn(): Unit -> let value = Process.spawn[Int](1); Unit.\n\
 pub sleep(): Unit -> Process.sleep(1).\n\
 pub link(): Unit -> Process.link[Int](1).\n\
 pub monitor(): Unit -> let value = Process.monitor[Int](1); Unit.\n\
-pub acquire(): Unit -> let value = Process.acquire[Int](1); Unit.\n\
 pub cancel(): Unit -> Process.cancel[Int](1).\n\
 pub fail(): Unit -> Process.fail(1).\n\
-pub schedule(): Unit -> Process.schedule(1).\n\
 ",
         "std/vm/Process.terl",
     );
@@ -611,9 +601,7 @@ pub schedule(): Unit -> Process.schedule(1).\n\
         "expected std.vm.Process.Entry[Int] found 1",
         "expected std.vm.Process.Timer found 1",
         "expected std.vm.Process[Int] found 1",
-        "expected std.vm.Process.ResourceKind[Int] found 1",
         "expected std.vm.Process.ExitReason found 1",
-        "expected std.vm.Process.SchedulingClass found 1",
     ] {
         assert!(
             diagnostics

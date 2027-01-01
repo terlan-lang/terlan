@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PaymentMethodChangeEventInit.
 
-pub opaque type PaymentMethodChangeEventInit.
-
-@compiler.intrinsic
-pub (receiver: PaymentMethodChangeEventInit) method_name(): std.core.Option[std.js.String.JsString].
+pub opaque type PaymentMethodChangeEventInit {
+    impl {
+        @compiler.intrinsic
+        pub method_name(): std.core.Option[std.js.String.JsString].
+    }
+}.

@@ -1,6 +1,8 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
-import std.core.{Option, String, Unit}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Effect, Int, Option, Result, String, Unit}.
+import std.http.{CookieDate, CookieError, HeaderSyntax}.
 
 /**
  * Portable HTTP cookie contract.
@@ -81,6 +83,50 @@ pub struct Options {
 pub struct Jar {
     #incoming: Map[String, String],
     #pending: List[String],
+
+    impl {
+        /**
+         * Returns pending response headers.
+         *
+         * Input: one cookie jar receiver.
+         * Output: serialized cookie mutations in insertion order.
+         * Transformation: exposes an immutable snapshot for response composition.
+         */
+        pub headers(): List[String] ->
+            #pending.
+
+        /**
+         * Returns an incoming cookie value.
+         *
+         * Input: one cookie jar receiver and one cookie name.
+         * Output: `Some(value)` when the request included a cookie named `name`,
+         * otherwise `None`.
+         * Transformation: reads parsed request-cookie metadata from the source-owned
+         * jar without exposing the raw `Cookie` header.
+         */
+        pub get(name: String): Option[String] ->
+            #incoming.get(name).
+
+        /**
+         * Validate the cookie before appending it to the response headers.
+         */
+        pub set(
+            name: String,
+            value: String,
+            path: String = "/",
+            http_only: Bool = false,
+            secure: Bool = false,
+        ): Unit ->
+            let header = set_header(name, value, path, http_only, secure);
+            #pending = #pending.concat([header]).
+
+        /**
+         * Expire the cookie at the given path.
+         */
+        pub delete(name: String, path: String = "/"): Unit ->
+            let header = delete_header(name, path);
+            #pending = #pending.concat([header]).
+    }
 }.
 
 /**
@@ -134,67 +180,7 @@ pairs_map(incoming: List[{String, String}], values: Map[String, String]): Map[St
     }.
 
 /**
- * Returns pending response headers.
- *
- * Input: one cookie jar receiver.
- * Output: serialized cookie mutations in insertion order.
- * Transformation: exposes an immutable snapshot for response composition.
- */
-pub (jar: Jar) headers(): List[String] ->
-    jar.#pending.
-
-/**
- * Returns an incoming cookie value.
- *
- * Input: one cookie jar receiver and one cookie name.
- * Output: `Some(value)` when the request included a cookie named `name`,
- * otherwise `None`.
- * Transformation: reads parsed request-cookie metadata from the source-owned
- * jar without exposing the raw `Cookie` header.
- */
-pub (jar: Jar) get(name: String): Option[String] ->
-    jar.#incoming.get(name).
-
-/**
- * Records a response cookie mutation.
- *
- * Input: one mutable cookie jar receiver, cookie name, cookie value, optional
- * path, and practical boolean flags.
- * Output: `Unit`.
- * Transformation: validates and serializes the mutation through the HTTP
- * adapter so the server can apply the resulting `Set-Cookie` header to the
- * returned response.
- */
-pub (mut jar: Jar) set(
-    name: String,
-    value: String,
-    path: String = "/",
-    http_only: Bool = false,
-    secure: Bool = false,
-): Unit ->
-    let header = set_header(name, value, path, http_only, secure);
-    Jar {#incoming: jar.#incoming, #pending: jar.#pending.concat([header])}.
-
-/**
- * Records a response cookie deletion.
- *
- * Input: one mutable cookie jar receiver, cookie name, and optional path.
- * Output: `Unit`.
- * Transformation: validates the cookie name/path and records an expiring
- * `Set-Cookie` mutation through the HTTP adapter.
- */
-pub (mut jar: Jar) delete(name: String, path: String = "/"): Unit ->
-    let header = delete_header(name, path);
-    Jar {#incoming: jar.#incoming, #pending: jar.#pending.concat([header])}.
-
-/**
- * Builds a `Set-Cookie` header value.
- *
- * Input: cookie name, cookie value, optional path, and practical boolean
- * flags.
- * Output: serialized `Set-Cookie` header value.
- * Transformation: selects omitted optional attributes in source, then delegates
- * validation and serialization to the maintained native cookie codec.
+ * Build a Set-Cookie value using the default policy for omitted fields.
  */
 pub set_header(
     name: String,
@@ -206,16 +192,8 @@ pub set_header(
     set_header_with_options(name, value, path, "", 0, false, "", http_only, secure, "").
 
 /**
- * Builds a `Set-Cookie` header value with the full option surface.
- *
- * Input: cookie name, cookie value, path, optional domain text, `Max-Age`
- * seconds plus an inclusion flag, optional expires text, practical boolean
- * flags, and optional SameSite text (`"lax"`, `"strict"`, `"none"`, or empty
- * string).
- * Output: serialized `Set-Cookie` header value.
- * Transformation: delegates validation and deterministic serialization to the
- * native cookie codec. Typed `Options` values use `set_header_options` to
- * project into this boundary; wrappers do not assemble wire headers.
+ * Serialize a Set-Cookie value. Use try_set_header_with_options to handle
+ * invalid input before constructing a response.
  */
 pub set_header_with_options(
     name: String,
@@ -229,53 +207,59 @@ pub set_header_with_options(
     secure: Bool = false,
     same_site: String = "",
 ): String ->
-    encode(
-        name,
-        value,
-        path,
-        optional_text(domain),
-        if {
-            include_max_age -> Some(max_age);
-            _ -> None
-        },
-        optional_text(expires),
-        http_only,
-        secure,
-        optional_text(same_site.lowercase()),
-    ).
-
-optional_text(value: String): Option[String] ->
-    if {
-        value == "" -> None;
-        _ -> Some(value)
+    case try_set_header_with_options(
+        name, value, path, domain, max_age, include_max_age, expires, http_only, secure, same_site,
+    ) {
+        Ok(header) -> header;
+        Err(error) -> Effect.fail[String, String](CookieError.message(error)).run()
     }.
 
 /**
- * Serializes explicit attributes through the maintained cookie codec.
- * Source selects omission and normalizes policy text before this boundary.
- * Native code validates every supplied attribute before emitting wire text.
+ * Validate all fields before producing a header. An omitted Max-Age
+ * differs from zero, which instructs the client to delete the cookie.
  */
-@compiler.native
-encode(
+pub try_set_header_with_options(
     name: String,
     value: String,
-    path: String,
-    domain: Option[String],
-    max_age: Option[Int],
-    expires: Option[String],
-    http_only: Bool,
-    secure: Bool,
-    same_site: Option[String],
-): String.
+    path: String = "/",
+    domain: String = "",
+    max_age: Int = 0,
+    include_max_age: Bool = false,
+    expires: String = "",
+    http_only: Bool = false,
+    secure: Bool = false,
+    same_site: String = "",
+): Result[String, CookieError] ->
+    let policy = same_site.lowercase();
+    when {
+        true <- policy == "" or policy == "lax" or policy == "strict" or policy == "none"
+    } else { _ -> Err(CookieError.SAME_SITE) };
+    when { true <- HeaderSyntax.cookie_name(name) } else { _ -> Err(CookieError.NAME) };
+    when { true <- HeaderSyntax.cookie_value(value) } else { _ -> Err(CookieError.VALUE) };
+    when { true <- path.starts_with("/") and HeaderSyntax.attribute(path) } else { _ -> Err(CookieError.PATH) };
+    when {
+        true <- HeaderSyntax.attribute(domain);
+        Some(expiry) <- if { expires == "" -> Some(""); _ -> CookieDate.normalize(expires) }
+    } else { _ -> Err(CookieError.ATTRIBUTE) };
+    let site = case policy {
+        "lax" -> "; SameSite=Lax";
+        "strict" -> "; SameSite=Strict";
+        "none" -> "; SameSite=None";
+        _ -> ""
+    };
+    let host = if {
+        domain.starts_with(".") -> domain.utf8_slice(1, domain.byte_size() - 1);
+        _ -> domain
+    };
+    let private_flag = if { http_only -> "; HttpOnly"; _ -> "" };
+    let secure_flag = if { secure or policy == "none" -> "; Secure"; _ -> "" };
+    let scope = if { domain == "" -> ""; _ -> "; Domain=" + host };
+    let age = if { include_max_age -> "; Max-Age=" + max_age.to_string(); _ -> "" };
+    let until = if { expiry == "" -> ""; _ -> "; Expires=" + expiry };
+    Ok(name + "=" + value + private_flag + site + secure_flag + "; Path=" + path + scope + age + until).
 
 /**
- * Builds a `Set-Cookie` header value from typed options.
- *
- * Input: cookie name, cookie value, and one typed `Options` record.
- * Output: serialized `Set-Cookie` header value.
- * Transformation: projects the typed option record into the current Rust HTTP
- * adapter call shape, preserving `None` as an omitted header attribute and
- * converting `SameSite` markers into the adapter's string vocabulary.
+ * Serialize typed options using the same validation as the response helpers.
  */
 pub set_header_options(name: String, value: String, options: Options): String ->
     set_header_with_options(
@@ -292,12 +276,7 @@ pub set_header_options(name: String, value: String, options: Options): String ->
     ).
 
 /**
- * Converts optional SameSite policy into runtime header text.
- *
- * Input: optional `SameSite` marker.
- * Output: `"lax"`, `"strict"`, `"none"`, or an empty string when omitted.
- * Transformation: maps source-level policy atoms to the conservative text
- * vocabulary accepted by the Rust HTTP adapter.
+ * Convert typed SameSite values to their wire policy names.
  */
 same_site_to_string(value: Option[SameSite]): String ->
     case value {

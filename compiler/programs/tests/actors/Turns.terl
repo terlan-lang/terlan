@@ -99,3 +99,39 @@ pub nested_read_cannot_consume_a_reserved_candidate(): Bool ->
     _ <- me.send(Message.wrap[Int](4));
     _ <- me.send(Message.wrap[Int](8));
     Process.receive_where[Int](accept_after_nested_read).unwrap() == 4.
+
+pub spawn_9581(): Unit -> Process.timer(100).sleep().
+
+@test
+pub earlier_cancelled_timer_cannot_hide_later_waiter(): Bool ->
+    let child = Process.entry[Int](9581).spawn();
+    _ <- child.cancel();
+    _ <- Process.timer(200).sleep();
+    true.
+
+@test
+pub monitor_numbers_survive_demonitor_and_slot_reuse(): Bool ->
+    let me = Process.current[Int]();
+    let first = me.monitor();
+    let number = first.request_id();
+    let removed = first.demonitor();
+    let second = me.monitor();
+    removed and first.request_id() == number and second.request_id() > number
+        and not first.demonitor() and second.demonitor() and not second.demonitor().
+
+pub spawn_9582(): Unit ->
+    let me = Process.current[Int]();
+    let parent = Process.receive[Process[Int]]().unwrap();
+    _ <- parent.link();
+    _ <- parent.send(Message.wrap[Int](1));
+    _ <- Process.receive[Int]();
+    me.cancel().
+
+@test
+pub link_can_be_removed_by_the_other_actor(): Bool ->
+    let peer = Process.entry[Process[Int]](9582).spawn();
+    _ <- peer.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    let ready = Process.receive[Int]().unwrap();
+    let removed = peer.unlink();
+    _ <- peer.cancel();
+    ready == 1 and removed and not peer.unlink().

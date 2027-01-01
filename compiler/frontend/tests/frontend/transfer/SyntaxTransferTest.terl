@@ -4,11 +4,13 @@ import frontend.linking.Modules.{analyze, read}.
 import frontend.linking.Package.{discover_parsed, link_project}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
+import frontend.packages.Discovery.{plan}.
 import frontend.parsing.ParseSession.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits, defaults}.
 import frontend.transfer.{SyntaxReader, SyntaxWriter}.
+import std.collections.Set.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Bytes.
@@ -31,6 +33,39 @@ pub transfer_preserves_names_spans_and_implicit_providers(): Bool ->
     };
     copy.text == text and copy.scan == original.scan and copy.tree == original.tree
         and b.declaration == a.declaration and b.analysis == a.analysis.
+
+@test
+pub method_storage_and_transitive_updates_survive_transfer(): Bool ->
+    let head = "module app.Main. struct Row {count: Int, impl {";
+    let methods = "pub change(n: Int): Unit -> put(n). put(n: Int): Unit -> count = n. pub read(): Int -> count. }}.";
+    let original = Document(head + methods, SourceKind.MODULE, defaults());
+    let writer = SyntaxWriter();
+    when {
+        Some(header) <- writer.page(original, 0);
+        Some(body) <- writer.page(original, 1);
+        Some(copy) <- SyntaxReader(defaults()).decode(header.concat(body))
+    } else { _ -> false };
+    original.tree.updates.size() == 2 and copy.tree == original.tree.
+
+@test
+pub arena_images_preserve_generated_nodes_and_full_symbol_ids(): Bool ->
+    let doc = Document("module app.Main. pub main(): Int -> 4.", SourceKind.MODULE, defaults());
+    let writer = SyntaxWriter();
+    let tree = doc.tree;
+    let first = tree.nodes[0];
+    let anchor = first.anchor;
+    let changed = first {anchor: anchor {symbol: anchor.symbol + (1 << 40)}};
+    let one = doc {tree: tree.with_nodes(tree.nodes.concat([first]))};
+    let two = doc {tree: tree.with_nodes(tree.nodes.concat([changed]))};
+    when {
+        Some(body) <- writer.page(doc, 1);
+        Some(nodes) <- writer.arena(doc);
+        Some(left) <- writer.arena(one);
+        Some(right) <- writer.arena(two);
+        None <- writer.page(one, 1)
+    } else { _ -> false };
+    nodes == body.slice(1, body.length() - 1) and left.length() == nodes.length() + 25
+        and left.length() == right.length() and left != right.
 
 @test
 pub incomplete_or_misordered_pages_never_reach_the_linker(): Bool ->
@@ -77,18 +112,19 @@ pub discovery_uses_only_the_requested_worker_snapshot(): Bool ->
     let limits = defaults();
     let text = "module isolated.Test. pub main(): Bool -> true.";
     when {
-        Ok(files) <- discover_parsed(paths, None, false, limits,
+        Ok(roots) <- plan(paths, false, limits);
+        Ok(files) <- discover_parsed(roots, None, limits,
             (name: String, budget: Limits) -> read(name, text, budget));
         true <- files.scans == 1 and files.sources.length() == 1 and files.sources[0].doc.text == text;
         Ok(package) <- link_project(files, None);
         Ok(program) <- lower_package(package, Mode.RUN);
         [entry] <- program.entries;
         Ok(done) <- program.execute(entry.address, 50, 8, 1024);
-        Err(moved) <- discover_parsed(paths, None, false, limits,
+        Err(moved) <- discover_parsed(roots, None, limits,
             (name: String, budget: Limits) -> read(name + ".other", text, budget));
-        Err(foreign) <- discover_parsed(paths, None, false, limits,
+        Err(foreign) <- discover_parsed(roots, None, limits,
             (name: String, budget: Limits) -> read(name, text, budget {nodes: 200}));
-        Err(failed) <- discover_parsed(paths, None, false, limits,
+        Err(failed) <- discover_parsed(roots, None, limits,
             (name: String, budget: Limits) -> read(name, "module broken.Main. pub bad(: Bool -> .", budget))
     } else {
         _ -> false
@@ -135,6 +171,32 @@ pub window_join_preserves_collision_order_and_nested_declarations(): Bool ->
     doc.text == text and doc.tree == original.tree and doc.scan == original.scan.
 
 @test
+pub window_join_keeps_method_effects_in_each_owner(): Bool ->
+    let head = "module app.Main. struct First {value: Int, impl {pub change(n: Int): Unit -> value = n.";
+    let prefix = head + " }}.";
+    let text = prefix + " struct Second {value: Int, impl {pub change(n: Int): Unit -> set(n). set(n: Int): Unit -> value = n. }}.";
+    let limits = defaults();
+    let first = module_window(text, limits, 0).through(head.byte_size()).declaration_end();
+    let start = first.scanned();
+    let second = module_window(text, limits, start).through(text.byte_size());
+    let left = ParseSession(first).finish();
+    let right = ParseSession(second).after_header(left.tree.dispatch).finish();
+    let original = Document(text, SourceKind.MODULE, limits);
+    let writer = SyntaxWriter();
+    let suffix = SyntaxWriter(long_symbols = second.long_symbols());
+    let reader = SyntaxReader(limits);
+    when {
+        true <- start == prefix.byte_size() and original.tree.updates.size() == 3;
+        Some(a) <- writer.window(left, 0, 0);
+        Some(b) <- writer.window(left, 0, 1);
+        Some(prior) <- reader.decode(a.concat(b));
+        Some(c) <- suffix.window(right, start, 0);
+        Some(d) <- suffix.window(right, start, 1);
+        Some(doc) <- reader.append_window(c.concat(d), Some(prior))
+    } else { _ -> false };
+    doc.tree == original.tree and doc.scan == original.scan.
+
+@test
 pub declaration_boundaries_skip_literal_comment_and_selector_dots(): Bool ->
     let head = "module app.Main. pub text(): String -> /* ignored. */ \"λ. \".trim().";
     let text = head + " pub value(): Bool -> true.";
@@ -146,3 +208,32 @@ pub declaration_boundaries_skip_literal_comment_and_selector_dots(): Bool ->
     let errors = ParseSession(tail).after_header(false).finish().tree.errors;
     a.scanned() == head.byte_size() and b.scanned() == a.scanned()
         and not errors.is_empty() and errors[0].code == DiagnosticCode.MODULE_DUPLICATE.
+
+/**
+ * Scripts have an implicit body and no module header. A page from one
+ * grammar cannot be used to satisfy the other, even with identical text.
+ */
+@test
+pub script_pages_require_an_explicit_matching_kind(): Bool ->
+    let text = "import std.core.Unit. let word = \"λ\"; assert(word == \"λ\"); Unit.";
+    let original = Document(text, SourceKind.SCRIPT, defaults());
+    let writer = SyntaxWriter(kind = SourceKind.SCRIPT);
+    let reader = SyntaxReader(defaults(), kind = SourceKind.SCRIPT);
+    when {
+        Some(head) <- writer.page(original, 0);
+        Some(body) <- writer.page(original, 1);
+        packet <- head.concat(body);
+        None <- SyntaxReader(defaults()).decode(packet);
+        Some(copy) <- reader.decode(packet);
+        None <- reader.append_window(packet, Some(copy));
+        None <- writer.window(copy, 1, 0);
+        doc <- Document("module app.Main.", SourceKind.MODULE, defaults());
+        None <- writer.page(doc, 0);
+        Some(other) <- SyntaxWriter().page(doc, 0);
+        Some(tail) <- SyntaxWriter().page(doc, 1);
+        None <- reader.decode(other.concat(tail));
+        Ok(a) <- analyze("sample.terls", original);
+        Ok(b) <- analyze("sample.terls", copy)
+    } else { _ -> false };
+    copy.kind == SourceKind.SCRIPT and copy.text == text and copy.scan == original.scan
+        and copy.tree == original.tree and a.analysis == b.analysis and a.assertions == b.assertions.

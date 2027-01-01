@@ -1,0 +1,31 @@
+import vm.runtime.ServiceClass.{ServiceClass}.
+import vm.runtime.ServiceCounts.
+
+/**
+ * One owner's published queue depths and oldest wait in scheduler ticks.
+ * Only counts cross the boundary. The owner retains all actor state.
+ */
+module vm.runtime.WorkSnapshot.
+
+pub struct WorkSnapshot {
+    owner: Int,
+    ready: ServiceCounts = ServiceCounts(),
+    waited: ServiceCounts = ServiceCounts(),
+
+    impl {
+        pub load(): Int ->
+            ready.priority + ready.normal + ready.background.
+
+        pub rank(level: ServiceClass, bounds: ServiceCounts): Int ->
+            let age = waited.at(level);
+            let bound = bounds.at(level);
+            if {
+                ready.at(level) == 0 -> -1;
+                age < bound -> 0;
+                _ -> (age * 1024) div bound
+            }.
+    }
+}.
+
+// Empty classes lose to any work. A non-starved class has rank zero.
+// Keep ten fractional bits so different class thresholds are comparable.

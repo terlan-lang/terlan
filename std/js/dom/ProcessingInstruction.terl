@@ -17,15 +17,17 @@ module std.js.Dom.ProcessingInstruction.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProcessingInstruction)
  */
-pub opaque type ProcessingInstruction.
+pub opaque type ProcessingInstruction {
+    impl {
+        @compiler.intrinsic
+        pub owner_document(): std.js.Dom.Document.
 
-@compiler.intrinsic
-pub (receiver: ProcessingInstruction) owner_document(): std.js.Dom.Document.
-
-/**
- * The read-only **`target`** property of the ProcessingInstruction interface represent the application to which the `ProcessingInstruction` is targeted.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProcessingInstruction/target)
- */
-@compiler.intrinsic
-pub (receiver: ProcessingInstruction) target_(): std.js.String.JsString.
+        /**
+         * The read-only **`target`** property of the ProcessingInstruction interface represent the application to which the `ProcessingInstruction` is targeted.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProcessingInstruction/target)
+         */
+        @compiler.intrinsic
+        pub target_(): std.js.String.JsString.
+    }
+}.

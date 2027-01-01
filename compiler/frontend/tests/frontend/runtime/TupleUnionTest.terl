@@ -17,11 +17,9 @@ module frontend.runtime.TupleUnionTest.
 
 check(source: String, expected: Option[DiagnosticCode]): Bool ->
     let tags = "module app.Main. const Data = \"packet.data\". const Flag = \"packet.flag\". ";
-    when {
-        Ok(unit) <- read("app/Main.terl", tags + source, defaults());
-        Ok(package) <- assemble([unit])
-    } else {
-        _ -> false
+    when { Ok(unit) <- read("app/Main.terl", tags + source, defaults()) } else { _ -> false };
+    when { Ok(package) <- assemble([unit]) } else {
+        Err(issue) -> expected == Some(issue.issue.code)
     };
     case lower_package(package, Mode.RUN) {
         Err(issue) -> expected == Some(issue.issue.code);
@@ -34,6 +32,126 @@ check(source: String, expected: Option[DiagnosticCode]): Bool ->
         };
         done.value == BoolValue(true)
     }.
+
+@test
+pub named_order_can_fill_an_inferred_union_arm(): Bool ->
+    let setup = "type Asc. type Desc. type Default. type Other. "
+        + "struct Selection[D] {order:D}. struct Mapper[D] {descending:D}. "
+        + "(m:Mapper[D]) query(order:D | Default = Default):Bool -> order == m.descending. "
+        + "make[A,B](a:A,b:B):Mapper[A | B] -> Mapper[A | B](b). ";
+    let run = "run(s:Selection[Direction]):Bool -> let m=make(Asc,Desc); m.query(s.order). "
+        + "pub main():Bool -> run(Selection[Direction](Desc)).";
+    check(setup + "type Direction = Desc | Asc. " + run, None)
+        and check(setup + "type Direction = Other | Desc. " + run, Some(DiagnosticCode.LOWER_TYPE))
+        and check(setup + "type Direction = Asc | Desc | Other. " + run, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub inferred_union_arm_preserves_payload_types(): Bool ->
+    let setup = "type Entry[T](value:T). type Empty. type Default. "
+        + "struct Box[D] {item:D}. (b:Box[D]) accepts(x:D | Default):Bool -> true. "
+        + "make[A,B](a:A,b:B):Box[A | B] -> Box[A | B](b). ";
+    let run = "run(x:Input):Bool -> let b=make(Entry(1),Empty); b.accepts(x). "
+        + "pub main():Bool -> run(Empty).";
+    check(setup + "type Input = Empty | Entry[Int]. " + run, None)
+        and check(setup + "type Input = Empty | Entry[Bool]. " + run, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub nested_union_cases_cover_each_leaf_and_require_all_leaves(): Bool ->
+    let tags = "type Stylesheet. type Script. type Png. type Text = Stylesheet | Script. type Media = Text | Png. ";
+    let head = "read(v: Media): Int -> case v { Stylesheet -> 1; Png -> 3";
+    let tail = " }. pub main(): Bool -> read(Stylesheet) == 1 and read(Script) == 2 and read(Png) == 3.";
+    check(tags + head + "; Script -> 2" + tail, None)
+        and check(tags + head + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE)).
+
+@test
+pub nested_union_payloads_keep_their_declaring_substitutions(): Bool ->
+    let tags = "type Item[T](value: T). type Empty. type Closed. type Open[T] = Empty | Item[T]. type Box[T] = Open[T] | Closed. ";
+    let head = "get(v: Box[Bool]): Bool -> case v { Item(b) -> b; Empty -> false; Closed -> false }. ";
+    check(tags + head + "pub main(): Bool -> get(Item(true)) and not get(Closed).", None).
+
+@test
+pub opaque_alternatives_expose_only_the_owners_applied_payload(): Bool ->
+    let head = "opaque type A[T] = T. opaque type B[T] = T. ";
+    let read = "read(v:A[Int] | B[Int]):Int -> case v { A(n) -> n; B(n) -> n }. ";
+    check(head + read + "pub main():Bool -> read(A(4)) == 4 and read(B(7)) == 7.", None).
+
+@test
+pub opaque_tuple_owner_can_bind_each_field_once(): Bool ->
+    let head = "opaque type Pair = {Int,Int}. sum(p:Pair):Int -> let {a,b} = p; a+b. ";
+    let tail = "pub main():Bool -> sum(Pair({2,3}))==5 and right(Pair({6,7}))==7.";
+    check(head + "right(p:Pair):Int -> let {_,x} = p; x. " + tail, None)
+        and check(head + "right(p:Pair):Int -> let {_,x,_} = p; x. " + tail, Some(DiagnosticCode.LOWER_PATTERN)).
+
+@test
+pub opaque_tuple_owner_keeps_nested_nominal_and_generic_types(): Bool ->
+    let head = "opaque type Key = Int. opaque type Box[T] = {Key,{T,Bool}}. "
+        + "get[T](x:Box[T]):T -> let {_,{value,_}}=x; value. ";
+    let body = "pub main():Bool -> let box=Box[Int]({Key(4),{7,true}}); get(box)==7 and valid(box).";
+    check(head + "valid(x:Box[Int]):Bool -> let {key,{n,ok}}=x; key==Key(4) and n==7 and ok. " + body, None)
+        and check(head + "valid(x:Box[Int]):Bool -> let {_,{n,_}}=x; n. " + body, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub opaque_tuple_cases_check_literals_and_coverage(): Bool ->
+    let head = "opaque type Flagged = {Bool,Int}. read(p:Flagged):Int -> case p { {true,n} -> n";
+    let tail = " }. pub main():Bool -> read(Flagged({true,7}))==7 and read(Flagged({false,2}))==0.";
+    check(head + "; {false,_} -> 0" + tail, None)
+        and check(head + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE))
+        and check(head + "; {false,_} where true -> 0" + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE)).
+
+opaque_client(body: String, expected: Option[DiagnosticCode]): Bool ->
+    let lib = "module lib.Pair. pub opaque type Pair = {Int,Int}. pub make():Pair -> Pair({4,9}). "
+        + "pub read(p:Pair):Int -> let {x,_}=p; x.";
+    let main = "import lib.Pair.{Pair as Other, make, read}. module app.Main. opaque type Pair = {Int,Int}. "
+        + "get(p:Other):Int -> " + body + ". pub main():Bool -> get(make())==4.";
+    client_result(lib, main, expected).
+
+client_result(lib: String, main: String, expected: Option[DiagnosticCode]): Bool ->
+    when {
+        Ok(source) <- read("lib/Pair.terl", lib, defaults());
+        Ok(client) <- read("app/Main.terl", main, defaults())
+    } else { _ -> false };
+    when { Ok(package) <- assemble([source, client]) } else {
+        Err(issue) -> expected == Some(issue.issue.code)
+    };
+    when { false <- expected == Some(DiagnosticCode.LOWER_PATTERN) } else { _ -> false };
+    case lower_package(package, Mode.RUN) {
+        Err(issue) -> expected == Some(issue.issue.code);
+        Ok(program) -> when {
+            None <- expected;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+        } else { _ -> false };
+        done.value == BoolValue(true)
+    }.
+
+@test
+pub opaque_tuple_clients_cannot_destructure_a_renamed_import(): Bool ->
+    opaque_client("read(p)", None)
+        and opaque_client("let {x,_}=p; x", Some(DiagnosticCode.LOWER_PATTERN))
+        and opaque_client("case p { {x,_} -> x }", Some(DiagnosticCode.LOWER_PATTERN)).
+
+@test
+pub comparison_requires_a_unique_shared_union(): Bool ->
+    let joined = "type Kind = Data | Flag. ";
+    let body = "pub main(): Bool -> Data != Flag and not (Flag == Data).";
+    check(joined + body, None)
+        and check(body, Some(DiagnosticCode.LOWER_TYPE))
+        and check(joined + "type Other = Flag | Data. " + body, Some(DiagnosticCode.LOWER_TYPE))
+        and check(joined + "only(v:Data):Bool -> true. pub main():Bool -> only(Flag).", Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub comparison_uses_only_exported_unions_across_modules(): Bool ->
+    let lib = "module lib.Pair. pub const Left = \"left\". pub const Right = \"right\". ";
+    let main = "import lib.Pair.{Left as A, Right as B}. module app.Main. pub main(): Bool -> A != B and B != A.";
+    client_result(lib + "pub type Side = Left | Right.", main, None)
+        and client_result(lib + "type Hidden = Left | Right.", main, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub comparison_checks_both_union_payloads(): Bool ->
+    let head = "type Before[T](value:T). type After[T](value:T). type Event[T]=Before[T]|After[T]. ";
+    let run = "pub main():Bool -> Before(1) != After(";
+    check(head + run + "1).", None)
+        and check(head + run + "true).", Some(DiagnosticCode.LOWER_TYPE)).
 
 @test
 pub discriminate_by_tag_before_checking_width_and_payload(): Bool ->
@@ -112,6 +230,28 @@ pub shared_columns_keep_every_possible_type(): Bool ->
     let main = "pub main(): Bool -> read({x: 7, a: true}) == 7 and read({x: false, b: 3}) == false.";
     check(types + head + "Int | Bool" + body + main, None)
         and check(types + head + "Int" + body + "pub main(): Bool -> read({a: true, x: 7}) == 7.", Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub empty_braces_cannot_select_an_anonymous_layout_by_union_order(): Bool ->
+    let read = ". read(r:Row):Int -> case r { {} -> 1; _ -> 0 }. ";
+    let main = "pub main():Bool -> read({x:1})==1 and read({x:2,y:true})==1.";
+    check("type Row={x:Int}|{x:Int,y:Bool}" + read + main, Some(DiagnosticCode.LOWER_PATTERN))
+        and check("type Row={x:Int,y:Bool}|{x:Int}" + read + main, Some(DiagnosticCode.LOWER_PATTERN)).
+
+@test
+pub an_empty_projection_requires_an_explicit_record_owner(): Bool ->
+    let types = "type Empty. struct Named {x:Int}. type Row=Named|Empty. ";
+    let head = types + "read(r:Row):Int -> case r { ";
+    let tail = " -> 1; Empty -> 0 }. pub main():Bool -> read(Named(7))==1 and read(Empty)==0.";
+    check(head + "Named {}" + tail, None)
+        and check("type Empty. pub main():Bool -> case Empty { {} -> false; _ -> true }.", Some(DiagnosticCode.LOWER_PATTERN))
+        and check("pub main():Bool -> case {x:1} { {} -> true; _ -> false }.", Some(DiagnosticCode.LOWER_PATTERN)).
+
+@test
+pub a_shared_label_must_agree_on_canonical_slot_not_source_position(): Bool ->
+    let types = "type Row={x:Int,y:Bool}|{z:Bool,x:Int}. ";
+    let read = "read(r:Row):Int -> case r { {x} -> x }. ";
+    check(types + read + "pub main():Bool -> read({x:1,y:true})==1 and read({z:false,x:2})==2.", None).
 
 @test
 pub reject_ambiguous_or_misaligned_record_projections(): Bool ->

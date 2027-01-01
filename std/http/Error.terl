@@ -26,12 +26,14 @@ pub struct HttpError includes Error {
      * HTTP status associated with the error.
      */
     status: Int,
-}.
 
-/**
- * Constructs a HttpError value.
- */
-pub constructor HttpError {
-    (code: ErrorCode, message: String, status: Int): HttpError ->
-        HttpError {code: code, message: message, status: status}
+    impl {
+        /**
+         * Constructs a HttpError value.
+         */
+        pub constructor {
+            (code: ErrorCode, message: String, status: Int): HttpError ->
+                HttpError {code: code, message: message, status: status}
+        }.
+    }
 }.

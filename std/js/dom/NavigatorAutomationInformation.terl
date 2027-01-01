@@ -12,10 +12,12 @@
  */
 module std.js.Dom.NavigatorAutomationInformation.
 
-pub opaque type NavigatorAutomationInformation.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/webdriver)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorAutomationInformation) webdriver(): Bool.
+pub opaque type NavigatorAutomationInformation {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/webdriver)
+         */
+        @compiler.intrinsic
+        pub webdriver(): Bool.
+    }
+}.

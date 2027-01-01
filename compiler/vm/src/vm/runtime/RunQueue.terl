@@ -1,25 +1,26 @@
+import std.collections.Iterator.{Step}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.io.File.
 import std.time.Clock.
+import std.vm.ActorStore.{ActorStore, Journal, Publication}.
+import std.vm.Bytes.
 import std.vm.Supervisor.{RestartStrategy, within_intensity}.
+import vm.executable.NativeImport.{NativeBinding}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Variants.
-import vm.runtime.Actor.
-import vm.runtime.ActorStore.{ActorStore}.
+import vm.runtime.ActorDirectory.{ActorDirectory}.
 import vm.runtime.Alarm.{Alarm, Expire, Restart, Wake}.
-import vm.runtime.Child.
-import vm.runtime.Fiber.
-import vm.runtime.Fifo.
-import vm.runtime.Mailbox.
-import vm.runtime.ManagedChild.
-import vm.runtime.PipeRegistry.
-import vm.runtime.Scheduled.
-import vm.runtime.Supervision.
-import vm.runtime.RuntimeValue.{BoolValue, IntValue, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle, symbol, tagged}.
+import vm.runtime.Dispatch.{Suspend}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, MonitorHandle, ProcessHandle, RuntimeValue, TaskHandle, TupleValue, symbol, tagged, tuple}.
+import vm.runtime.SchedulerPool.{SchedulerPool}.
+import vm.runtime.ServiceClass.{ServiceClass, decode}.
 import vm.runtime.TaskStatus.{Completed, Deferred, Running}.
-import vm.runtime.Timers.
+import vm.runtime.TemporaryRoot.{TemporaryRoot, release}.
 import vm.runtime.Trap.{Trap}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Actor, Child, Fiber, Fifo, Mailbox, ManagedChild, NativeRegistry, NativeTransport, PipeRegistry, Scheduled, ServiceCycle, SocketRegistry, Supervision, Timers}.
 
 /**
  * One FIFO per launch. The root owns slot zero. Unobserved deferred
@@ -27,303 +28,743 @@ import vm.runtime.Trap.{Trap}.
  */
 module vm.runtime.RunQueue.
 
+/**
+ * The restart lane has its own burst limit. Ordinary dispatch retains its
+ * cursor across restarts so weighted service resumes at the same slot.
+ */
+struct ReadyJobs {
+    ready: Fifo[Fiber] = Fifo[Fiber](),
+    restarts: Fifo[Fiber] = Fifo[Fiber](),
+    burst: Int = 0,
+    cursor: Int = -1,
+
+    impl {
+        idle(): Bool -> ready.idle() and restarts.idle().
+
+        restart_due(): Bool ->
+            not restarts.idle() and (burst < 32 or ready.idle()).
+    }
+}.
+
+/**
+ * Relative tick timers and host deadlines advance independently.
+ */
+struct Deadlines {
+    timers: Timers = Timers(),
+    elapsed: Timers = Timers(),
+    sample_ns: Int = 0,
+
+    impl {
+        idle(): Bool -> timers.idle() and elapsed.idle().
+
+        discard(owner: Int): Deadlines ->
+            Deadlines {timers: timers.discard(owner), elapsed: elapsed.discard(owner), sample_ns}.
+    }
+}.
+
+/**
+ * Host handles belong to an actor generation. Journals belong to a logical
+ * child and survive a restart until the launch ends.
+ */
+struct ActorResources {
+    sockets: SocketRegistry = SocketRegistry(),
+    pipes: PipeRegistry = PipeRegistry(),
+    native: NativeRegistry = NativeRegistry(),
+    stores: Map[String, Int] = Map[String, Int](),
+    journals: Map[String, Bytes] = Map[String, Bytes](),
+
+    impl {
+        retire(owner: Int, paths: List[String]): ActorResources ->
+            let remaining = release_claims(stores, paths);
+            let open_sockets = sockets.retire(Some(owner));
+            let open_pipes = pipes.retire(Some(owner));
+            let workers = native.retire(Some(owner));
+            ActorResources {sockets: open_sockets, pipes: open_pipes, native: workers, stores: remaining, journals}.
+    }
+}.
+
 pub struct RunQueue {
-    #ready: Fifo[Fiber] = Fifo[Fiber](),
-    #restarts: Fifo[Fiber] = Fifo[Fiber](),
-    #actors: Map[Int, Actor] = Map[Int, Actor]({0, Actor()}),
+    pool: SchedulerPool = SchedulerPool(1),
+    #jobs: ReadyJobs = ReadyJobs(),
+    #actors: ActorDirectory = ActorDirectory(),
     #next: Int = 1,
     #reference: Int = 1,
     slots: Int = 0,
     io_fuel: Int = 0,
     io_bytes: Int = 0,
-    #pipes: PipeRegistry = PipeRegistry(),
-    #stores: Map[String, Int] = Map[String, Int](),
-    #burst: Int = 0,
+    #host: ActorResources = ActorResources(),
     stopped: Option[Trap] = None,
-    #timers: Timers = Timers(),
-    #elapsed: Timers = Timers(),
-    #sample_ns: Int = 0,
+    #clocks: Deadlines = Deadlines(),
+
+    impl {
+        pub finish(outcome: Scheduled, roots: Map[String, TemporaryRoot]): Scheduled ->
+            let _sockets = #host.sockets.retire(None);
+            let _closed = #host.pipes.retire(None);
+            let _workers = #host.native.retire(None);
+            let _directories = case outcome.result {
+                Err(_) where not roots.is_empty() -> release(roots.iterator());
+                _ -> Unit
+            };
+            outcome.
+
+        pub idle(): Bool ->
+            #jobs.idle() and #clocks.idle().
+
+        pub blocked(): Option[Fiber] ->
+            waiting(#actors.entries(), None).
+
+        scope(owner: Int): Option[Int] ->
+            case #actors.get(owner) { Some(actor) -> actor.scope; _ -> None }.
+
+        /**
+         * The store belongs to the logical child across PID changes and
+         * restart delays. Only the currently running generation can use it.
+         */
+        pub store(pid: Int): Option[ActorStore] ->
+            when {
+                Some(actor) <- #actors.get(pid);
+                Some({owner, name, key}) <- actor.parent;
+                Some(parent) <- #actors.get(owner);
+                Some(tree) <- parent.trees.get(name);
+                true <- tree.running;
+                Some(child) <- tree.children.get(key);
+                true <- child.running and child.pid == pid;
+                Some({store, _}) <- child.recovery;
+                true <- #host.stores.get(store.path) == Some(owner)
+            } else { _ -> None };
+            Some(store).
+
+        /**
+         * Retain only sealed bytes between generations. Every read goes through
+         * the same identity, digest and layout checks as a file-backed recovery.
+         */
+        pub open_journal(store: ActorStore, fuel: Int): {Option[Journal], Int} ->
+            store.open(fuel, #host.journals.get(store.path)).
+
+        /**
+         * Resolve a suspended lookup at delivery. The prior generation may
+         * have sent its final message and exited while the owner was queued.
+         */
+        lookup(child: Child, caller: Fiber, tags: Variants): RuntimeValue ->
+            when {
+                Some(actor) <- #actors.get(caller.actor);
+                Some(tree) <- actor.trees.get(child.name);
+                Some(item) <- tree.find(child);
+                true <- item.running and #actors.contains_key(item.pid)
+            } else { _ -> symbol(tags.absent) };
+            tagged(tags.present, [ProcessHandle(item.pid, child.channel)]).
+
+        /**
+         * Replace only the component affected by this transition. The scheduler
+         * and its unspent charges follow the new snapshot until settlement.
+         */
+        revised(jobs: ReadyJobs = #jobs, actors: ActorDirectory = #actors,
+            clocks: Deadlines = #clocks, host: ActorResources = #host): RunQueue ->
+            RunQueue {pool, #jobs: jobs, #actors: actors, #next, #reference,
+                slots, io_fuel, io_bytes, #host: host, stopped, #clocks: clocks}.
+
+        pub package_call(caller: Fiber, binding: NativeBinding): Result[RunQueue, TrapCode] ->
+            when {
+                Some(item) <- caller.parked;
+                TupleValue(args) <- caller.value
+            } else { _ -> Err(TrapCode.INVALID) };
+            case #host.native.request(caller.actor, caller.id, caller.frame.launch, binding, args) {
+                Err(code) -> Err(code);
+                Ok(event) ->
+                    let charged = RunQueue {pool, #jobs, #actors, #next, #reference,
+                        #host: #host {native: event.registry}, stopped, #clocks, io_bytes: io_bytes + event.bytes,
+                        io_fuel: io_fuel + event.fuel(), slots: slots + event.slots};
+                    case event.value {
+                        Some(value) -> Ok(charged.enqueue(caller {value}));
+                        None -> Ok(charged.enqueue(caller {next: Suspend(item)}))
+                    }
+            }.
+
+        pub socket(caller: Fiber, operation: Primitive): Option[RunQueue] ->
+            when {
+                Some({sockets, value, bytes}) <- #host.sockets.request(caller.actor, caller.frame.launch, operation, caller.value)
+            } else { _ -> None };
+            let ready = RunQueue {pool, #jobs, #actors, #next, #reference, slots, io_fuel,
+                io_bytes: io_bytes + bytes, #host: #host {sockets}, stopped, #clocks};
+            Some(ready.enqueue(caller {value})).
+
+        pub pipe(caller: Fiber, operation: Primitive): Option[RunQueue] ->
+            when {
+                Some({pipes, value, bytes}) <- #host.pipes.request(caller.actor, caller.frame.launch, operation, caller.value)
+            } else { _ -> None };
+            let ready = RunQueue {pool, #jobs, #actors, #next, #reference, slots, io_fuel,
+                io_bytes: io_bytes + bytes, #host: #host {pipes}, stopped, #clocks};
+            // An idle poll is a scheduling boundary. Release the input prefix
+            // only on the first attempt. Resuming Suspend rechecks ownership
+            // and cancellation without evaluating the guest arguments again.
+            when {
+                Primitive.PIPE_WAIT <- operation;
+                TupleValue(event) <- value;
+                [IntValue(258), _] <- event;
+                Some(item) <- caller.parked;
+                TupleValue(args) <- caller.value;
+                [serial, _, _] <- args
+            } else { _ -> Some(ready.enqueue(caller {value})) };
+            let retry = tuple([serial, IntValue(0), BoolValue(false)]);
+            Some(ready.enqueue(caller {next: Suspend(item), value: retry})).
+
+        pub enqueue(job: Fiber): RunQueue ->
+            let queued = if { pool.width == 1 -> job; _ -> job {queued_at: pool.tick} };
+            revised(jobs = #jobs {ready: #jobs.ready.add(queued)}).
+
+        save(id: Int, actor: Actor): RunQueue ->
+            revised(actors = #actors.save(id, actor)).
+
+        /**
+         * New processes publish their address and owner in one directory revision.
+         * IDs stay monotonic even if a retired address has no mailbox left.
+         */
+        register(id: Int, actor: Actor, owner: Option[Int]): RunQueue ->
+            let linked = attach(#actors, owner, id, true);
+            let joined = linked.register(id, actor, pool.home(id));
+            RunQueue {pool, #jobs, #actors: joined, #next: id + 1, #reference, slots,
+                io_fuel, io_bytes, #host, stopped, #clocks}.
+
+        deliver(id: Int, actor: Actor, key: List[Int], result: {Mailbox, List[Fiber]}): RunQueue ->
+            let {box, ready} = result;
+            resume(save(id, actor.update(key, box)), ready).
+
+        pub select_message(key: List[Int], caller: Fiber, op: Primitive, cursor: Int): Option[RunQueue] ->
+            when {
+                Some(actor) <- #actors.get(caller.actor);
+                Some(result) <- actor.channel(key).select_message(caller, op, cursor)
+            } else { _ -> None };
+            Some(deliver(caller.actor, actor, key, result)).
+
+        /**
+         * Never recycle an actor address. A stale sender cannot resurrect a
+         * retired mailbox or deliver a message to the next child.
+         */
+        pub spawn(work: Fiber, channel: List[Int], caller: Fiber, mode: Primitive): RunQueue ->
+            let id = #next;
+            let inherited = if { mode == Primitive.PROCESS_SPAWN_DETACHED -> None; _ -> scope(caller.actor) };
+            let owner = if { mode == Primitive.PROCESS_SPAWN_OWNED -> Some(caller.actor); _ -> inherited };
+            let updated = register(id, Actor(scope = inherited, lifetime_owner = owner), owner);
+            updated.enqueue(work {actor: id}).enqueue(caller {value: ProcessHandle(id, channel)}).
+
+        /**
+         * The caller stays parked until the root returns or fails. Each
+         * request belongs to the caller even outside an enclosing scope.
+         */
+        pub request(context: RuntimeValue, work: Fiber, caller: Fiber, tags: Variants): RunQueue ->
+            let id = #next;
+            let actor = Actor(scope = Some(id), lifetime_owner = Some(caller.actor), request = Some({context, caller, tags}));
+            let updated = register(id, actor, Some(caller.actor));
+            updated.enqueue(work {actor: id}).
+
+        pub identity(caller: Fiber, tags: Variants): RunQueue ->
+            when {
+                Some(id) <- scope(caller.actor);
+                Some(actor) <- #actors.get(id);
+                Some({context, _, _}) <- actor.request
+            } else { _ -> enqueue(caller {value: symbol(tags.absent)}) };
+            let identity = tuple([IntValue(caller.actor), context]);
+            enqueue(caller {value: tagged(tags.present, [identity])}).
+
+        managed(item: ManagedChild, owner: Int, immediate: Bool): RunQueue ->
+            let parent = Some({owner, item.child.name, item.child.id});
+            let next = register(item.pid, Actor {parent, scope: scope(owner)}, None);
+            let entry = case item.recovery {
+                Some({_, restore}) where item.count > 0 -> restore;
+                _ -> item.entry
+            };
+            let job = entry {actor: item.pid};
+            if {
+                immediate -> next {#jobs: #jobs {restarts: #jobs.restarts.add(job)}};
+                _ -> next.enqueue(job)
+            }.
+
+        pub published(store: ActorStore, caller: Fiber, spent: Int, write: Publication): RunQueue ->
+            let charged = RunQueue {pool, #jobs, #actors, #next, #reference, slots, io_fuel: spent + write.cost,
+                io_bytes, #host, stopped, #clocks};
+            case write.snapshot {
+                None -> charged.enqueue(caller {value: BoolValue(write.accepted)});
+                Some(bytes) where not store.local ->
+                    let accepted = case File.replace_bytes(store.path, bytes) { Ok(_) -> true; Err(_) -> false };
+                    charged.enqueue(caller {value: BoolValue(accepted)});
+                Some(bytes) ->
+                    let journals = #host.journals;
+                    let _retained = journals.put(store.path, bytes);
+                    (charged {#host: #host {journals}, io_bytes: charged.io_bytes + bytes.length()}).enqueue(caller {value: BoolValue(true)})
+            }.
+
+        pub admit(entry: ManagedChild, strategy: RestartStrategy, caller: Fiber, tags: Variants): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            let child = entry.child;
+            let tree = case actor.trees.get(child.name) {
+                None -> Supervision {policy: child.policy, strategy};
+                Some(existing) -> existing
+            };
+            let reserved = case entry.recovery {
+                None -> false;
+                Some({store, _}) -> #host.stores.contains_key(store.path)
+            };
+            if {
+                reserved or tree.policy != child.policy or not tree.running or tree.children.contains_key(child.id) ->
+                    Some(enqueue(caller {value: symbol(tags.absent)}));
+                _ ->
+                    let stores = #host.stores;
+                    let owner = case entry.recovery {
+                        Some({store, _}) ->
+                            let _claim = stores.put(store.path, caller.actor);
+                            actor {stores: [store.path | actor.stores]};
+                        None -> actor
+                    };
+                    let item = entry {pid: #next};
+                    let next = revised(host = #host {stores},
+                        actors = #actors.save(caller.actor, owner.save(child.name, tree.save(item))));
+                    let result = tagged(tags.present, [ProcessHandle(item.pid, child.channel)]);
+                    Some(next.managed(item, caller.actor, false).enqueue(caller {value: result}))
+            }.
+
+        pub snapshot(policy: RuntimeValue, name: Int, caller: Fiber, tags: Variants): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            when {
+                Some(tree) <- actor.trees.get(name);
+                true <- tree.policy == policy
+            } else { _ -> Some(enqueue(caller {value: symbol(tags.absent)})) };
+            let charged = RunQueue {pool, #jobs, #actors, #next, #reference, slots: slots + 3 + tree.children.size() * 8,
+                io_fuel, io_bytes, #host, stopped, #clocks};
+            Some(charged.enqueue(caller {value: tagged(tags.present, [tree.snapshot()])})).
+
+        /**
+         * All peers are parked at safepoints while the caller owns the scheduler.
+         * Revoke restart permission before acknowledging shutdown, so even a
+         * blocked peer can be released immediately within its deadline.
+         */
+        pub shutdown(child: Child, caller: Fiber, issue: Trap): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            when {
+                Some(tree) <- actor.trees.get(child.name);
+                Some(item) <- tree.find(child)
+            } else { _ -> Some(enqueue(caller {value: BoolValue(false)})) };
+            let inactive = tree.save(item {running: false, reason: None});
+            let saved = save(caller.actor, actor.save(child.name, inactive));
+            let clean = saved.discard_alarms(item.pid);
+            clean.cancel(item.pid, caller {value: BoolValue(true)}, issue).
+
+        pub open_reference(id: Int, key: List[Int], caller: Fiber): Option[RunQueue] ->
+            when {
+                true <- caller.actor == id;
+                Some(actor) <- #actors.get(id)
+            } else { _ -> None };
+            let {box, reference} = actor.channel(key).open_reference();
+            Some(save(id, actor.update(key, box)).enqueue(caller {value: IntValue(reference)})).
+
+        /** A process address grants delivery, never control over the peer's  */
+        pub configure_mailbox(id: Int, key: List[Int], caller: Fiber, op: Primitive, value: Int): RunQueue ->
+            when {
+                true <- caller.actor == id;
+                Some(actor) <- #actors.get(id);
+                channel <- actor.channel(key);
+                Some(box) <- if { op == Primitive.REFERENCE_REVOKE -> channel.revoke(value); _ -> channel.resized(value) }
+            } else { _ -> enqueue(caller {value: BoolValue(false)}) };
+            save(id, actor.update(key, box)).enqueue(caller {value: BoolValue(true)}).
+
+        /** Check live ownership and pressure in the same scheduler turn as delivery. */
+        admit(id: Int, key: List[Int], sender: Int, message: RuntimeValue, limit: Option[Int], reference: Option[Int]): Option[RunQueue] ->
+            when {
+                Some(actor) <- #actors.get(id);
+                box <- actor.channel(key);
+                true <- case reference { None -> true; Some(token) -> box.accepts(token) };
+                Some(result) <- box.post(sender, message, limit)
+            } else { _ -> None };
+            Some(deliver(id, actor, key, result)).
+
+        pub try_post(id: Int, key: List[Int], caller: Fiber, message: RuntimeValue, op: Primitive, value: Int): RunQueue ->
+            let {limit, reference} = if { op == Primitive.ALIAS_SEND -> {None, Some(value)}; _ -> {Some(value), None} };
+            case admit(id, key, caller.actor, message, limit, reference) {
+                Some(next) -> next.enqueue(caller {value: BoolValue(true)});
+                None -> enqueue(caller {value: BoolValue(false)})
+            }.
+
+        pub post(id: Int, key: List[Int], sender: Int, message: RuntimeValue): RunQueue ->
+            case admit(id, key, sender, message, None, None) {
+                Some(next) -> next;
+                None -> revised()
+            }.
+
+        pub receive(key: List[Int], caller: Fiber): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            Some(deliver(caller.actor, actor, key, actor.channel(key).read(caller, None))).
+
+        pub sleep(ticks: Int, job: Fiber): RunQueue ->
+            revised(clocks = #clocks {timers: #clocks.timers.schedule(ticks, Wake(job))}).
+
+        discard_alarms(owner: Int): RunQueue ->
+            revised(clocks = #clocks.discard(owner)).
+
+        /**
+         * Account for elapsed time before inserting another relative deadline.
+         * A runnable peer can consume time without advancing the logical timers
+         * by an equivalent amount. Neither clock can expire the other's alarms.
+         */
+        elapsed_at(now: Int): RunQueue ->
+            let {pending, alarms} = #clocks.elapsed.advance_by(now - #clocks.sample_ns);
+            fire(revised(clocks = #clocks {elapsed: pending, sample_ns: now}), alarms.reverse()).
+
+        pub wait_ns(duration: Int, job: Fiber): RunQueue ->
+            let current = elapsed_at(Clock.monotonic_time_ns());
+            let clocks = current.#clocks;
+            current {#clocks: clocks {elapsed: clocks.elapsed.schedule(duration, Wake(job))}}.
+
+        pub take(): Option[{Fiber, RunQueue}] ->
+            if {
+                #clocks.elapsed.idle() -> tick();
+                _ -> elapsed_at(Clock.monotonic_time_ns()).tick()
+            }.
+
+        tick(): Option[{Fiber, RunQueue}] ->
+            when { false <- #clocks.timers.idle() } else { _ -> runnable() };
+            let {timers, alarms} = #clocks.timers.advance(#jobs.idle());
+            fire(revised(clocks = #clocks {timers}), alarms.reverse()).runnable().
+
+        /**
+         * Only an idle scheduler may block. Round the remaining wait up to a
+         * millisecond and sample again after the host returns.
+         */
+        wait_for_alarm(): Option[{Fiber, RunQueue}] ->
+            when { Some(ns) <- #clocks.elapsed.next_delay() } else { _ -> None };
+            if {
+                ns <= 0 or Clock.sleep_ms((ns - 1) div 1_000_000 + 1) -> take();
+                _ -> when {
+                    Some({Wake(job), remaining}) <- #clocks.elapsed.reject_first()
+                } else { _ -> None };
+                Some({job {value: BoolValue(false)}, revised(clocks = #clocks {elapsed: remaining})})
+            }.
+
+        pub reclassify(job: Fiber, code: Int): Option[RunQueue] ->
+            when {
+                Some(level) <- decode(code);
+                Some(actor) <- #actors.get(job.actor)
+            } else { _ -> None };
+            let cursor = if { #jobs.cursor < 0 -> 0; _ -> #jobs.cursor };
+            let next = revised(actors = #actors.save(job.actor, actor {level}), jobs = #jobs {cursor});
+            Some(next.enqueue(job)).
+
+        /**
+         * Resolve the owner's class at dispatch so queued tasks observe changes
+         * immediately. Charge each inspected row. Retired rows leave the queue
+         * without consuming a live turn.
+         */
+        weighted(index: Int, cycle: List[ServiceClass], ready: Fifo[Fiber], skipped: List[Fiber], fuel: Int): Option[{Fiber, RunQueue}] ->
+            let level = cycle[index];
+            let advance = (index + 1) rem cycle.length();
+            case ready.pop() {
+                None where skipped.is_empty() -> None;
+                None -> weighted(advance, cycle, #jobs.ready, [], fuel);
+                Some({job, rest}) -> case #actors.get(job.actor) {
+                    Some(actor) where actor.level != level -> weighted(index, cycle, rest, [job | skipped], fuel + 1);
+                    owner ->
+                        let cursor = if { owner == None -> index; _ -> advance };
+                        let jobs = #jobs {ready: restore_ready(rest, skipped), burst: 0, cursor};
+                        Some({job, RunQueue {pool, #jobs: jobs, #actors, #next, #reference, slots,
+                            io_fuel: io_fuel + fuel + 1, io_bytes, #host, stopped, #clocks}})
+                }
+            }.
+
+        service(): Option[{Fiber, RunQueue}] ->
+            when { true <- #jobs.cursor < 0 } else {
+                _ -> weighted(#jobs.cursor, ServiceCycle.slots(), #jobs.ready, [], 0)
+            };
+            when { Some({entry, more}) <- #jobs.ready.pop() } else { _ -> None };
+            Some({entry, revised(jobs = #jobs {ready: more, burst: 0})}).
+
+        // Resolve the next actor only after ownership publication. Retired
+        // entries and an empty pool still follow the ordinary dequeue rules.
+        shared(): Option[{Fiber, RunQueue}] ->
+            when {
+                Some({actors, balanced, cost}) <- pool.balance(#actors, #jobs.ready)
+            } else { _ -> service() };
+            let shared = RunQueue {pool: balanced, #jobs, #actors: actors, #next, #reference, slots,
+                io_fuel: io_fuel + cost, io_bytes, #host, stopped, #clocks};
+            shared.service().
+
+        /**
+         * Immediate replacements run in declaration order. Limit consecutive
+         * restart dispatches so a crashing group cannot starve its owner.
+         */
+        pop(): Option[{Fiber, RunQueue}] ->
+            if {
+                #jobs.restart_due() -> when {
+                    Some({entry, more}) <- #jobs.restarts.pop()
+                } else { _ -> None };
+                Some({entry, revised(jobs = #jobs {restarts: more, burst: #jobs.burst + 1})});
+                pool.width > 1 -> shared();
+                _ -> service()
+            }.
+
+        runnable(): Option[{Fiber, RunQueue}] ->
+            case pop() {
+                Some({first, next}) where not next.#actors.contains_key(first.actor) -> next.runnable();
+                Some({first, next}) -> case first.cancelled {
+                    Some(issue) where first.id != 0 -> when {
+                        Some(updated) <- next.complete(first.actor, first.id, Err(issue))
+                    } else { _ -> None };
+                    updated.runnable();
+                    _ -> case first.lookup {
+                        None -> Some({first, activate(next, first.actor)});
+                        Some({child, tags}) ->
+                            let value = next.lookup(child, first, tags);
+                            Some({first {value, lookup: None}, activate(next, first.actor)})
+                    }
+                };
+                None where not #clocks.timers.idle() -> take();
+                None -> wait_for_alarm()
+            }.
+
+        pub submit(work: Fiber, lazy: Bool, caller: Fiber): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            let slot = actor.tasks.size() + 1;
+            let job = work {id: slot, actor: caller.actor};
+            let next = if {
+                lazy -> save(caller.actor, actor.set(slot, Deferred(job)));
+                _ -> save(caller.actor, actor.set(slot, Running([]))).enqueue(job)
+            };
+            Some(next.enqueue(caller {value: TaskHandle(caller.actor, slot)})).
+
+        /**
+         * The first observer moves the callback into the ready  Every
+         * later observer either waits in arrival order or reads the same result.
+         */
+        pub observe(id: Int, caller: Fiber): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(caller.actor) } else { _ -> None };
+            case actor.tasks.get(id) {
+                None -> None;
+                Some(Deferred(work)) -> Some(save(caller.actor, actor.set(id, Running([caller]))).enqueue(work));
+                Some(Running(waiters)) -> (waiters.push(caller); Some(save(caller.actor, actor.set(id, Running(waiters)))));
+                Some(Completed(result)) -> Some(enqueue(observer(caller, result)))
+            }.
+
+        pub complete(owner: Int, id: Int, result: Result[RuntimeValue, Trap]): Option[RunQueue] ->
+            let actors = #actors;
+            when { Some(actor) <- actors.get(owner) } else { _ -> None };
+            if {
+                id == 0 -> case result {
+                    Ok(value) -> case actor.request {
+                        Some({_, caller, tags}) ->
+                            let resumed = enqueue(caller {value: tagged(tags.present, [value])});
+                            Some(resumed.retire(owner, None));
+                        None -> Some(retire(owner, None))
+                    };
+                    Err(issue) -> Some(retire(owner, Some(issue)))
+                };
+                _ -> case actor.tasks.get(id) {
+                    Some(Running(waiters)) -> Some(wake(save(owner, actor.set(id, Completed(result))), waiters, result));
+                    _ -> None
+                }
+            }.
+
+        /**
+         * Only the creating actor holds the monitor. Actor IDs are never
+         * recycled, so a dead peer cannot be mistaken for a replacement.
+         */
+        pub monitor(peer: Int, job: Fiber): Option[RunQueue] ->
+            when {
+                Some(actor) <- #actors.get(job.actor);
+                true <- peer >= 0 and peer < #next
+            } else { _ -> None };
+            let id = #reference;
+            let monitors = actor.monitors;
+            let _added = monitors.put(id, peer);
+            let updated = save(job.actor, actor {monitors});
+            let next = case updated.#actors.get(peer) {
+                None -> updated;
+                Some(target) ->
+                    let observers = target.observers;
+                    let _registered = observers.put(id, job.actor);
+                    updated.save(peer, target {observers})
+            };
+            Some((next {#reference: id + 1}).enqueue(job {value: MonitorHandle(job.actor, id)})).
+
+        /**
+         * Keep the cause with the observing actor and its original reference.
+         * Watching a dead address cannot recover another actor's failure history.
+         */
+        pub monitor_failure(id: Int, job: Fiber, tags: Variants): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(job.actor) } else { _ -> None };
+            let cause = case actor.failures.get(id) {
+                Some(value) -> tagged(tags.present, [value]);
+                None -> symbol(tags.absent)
+            };
+            Some(enqueue(job {value: cause})).
+
+        pub demonitor(id: Int, job: Fiber): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(job.actor) } else { _ -> None };
+            let monitors = actor.monitors;
+            when { Some(peer) <- monitors.get(id) } else { _ -> Some(enqueue(job {value: BoolValue(false)})) };
+            let _released = monitors.remove(id);
+            let failures = actor.failures;
+            let _dropped = failures.remove(id);
+            let next = forget_observer(save(job.actor, actor {monitors, failures}), id, peer);
+            Some(next.enqueue(job {value: BoolValue(true)})).
+
+        pub poll(key: List[Int], id: Int, cursor: Int, job: Fiber): Option[RunQueue] ->
+            when {
+                Some(actor) <- #actors.get(job.actor);
+                Some(peer) <- actor.monitors.get(id)
+            } else { _ -> None };
+            let selected = actor.channel(key).poll(job, peer, #actors.contains_key(peer), cursor);
+            Some(deliver(job.actor, actor, key, selected)).
+
+        /**
+         * Install or remove both directions before resuming the caller.
+         */
+        pub connect(peer: Int, link: Bool, job: Fiber, gone: Trap): Option[RunQueue] ->
+            when { Some(actor) <- #actors.get(job.actor) } else { _ -> None };
+            let caller = if { link -> job; _ -> job {value: BoolValue(actor.links.contains(peer))} };
+            if {
+                peer == job.actor -> Some(enqueue(caller));
+                _ -> case #actors.get(peer) {
+                    None where link -> Some(retire(job.actor, Some(gone)));
+                    None -> Some(enqueue(caller));
+                    Some(other) ->
+                        let next = save(peer, other.connect(job.actor, link));
+                        Some(next.save(job.actor, actor.connect(peer, link)).enqueue(caller))
+                }
+            }.
+
+        pub cancel(peer: Int, job: Fiber, issue: Trap): Option[RunQueue] ->
+            if {
+                peer < 0 or peer >= #next -> None;
+                _ -> Some(enqueue(job).retire(peer, Some(issue)))
+            }.
+
+        /**
+         * Remove an actor before traversing its links. Each live actor is
+         * visited once even when several paths lead to the same endpoint.
+         */
+        pub retire(owner: Int, issue: Option[Trap]): RunQueue ->
+            exits([owner], issue).
+
+        exits(pending: List[Int], issue: Option[Trap]): RunQueue ->
+            case pending {
+                [] -> revised();
+                [owner | rest] -> when {
+                    Some(actor) <- #actors.get(owner)
+                } else { _ -> exits(rest, issue) };
+                let actors = attach(#actors.retire(owner), actor.lifetime_owner, owner, false);
+                let retired = RunQueue {pool, #jobs, #actors: actors, #next, #reference, slots, io_fuel, io_bytes,
+                    #clocks: #clocks.discard(owner), #host: #host.retire(owner, actor.stores),
+                    stopped: if { owner == 0 -> issue; _ -> stopped }};
+                let unwatched = release_watches(retired, actor.monitors.iterator());
+                let next = case issue {
+                    Some(fault) -> case fault.issue.reason {
+                        Some(cause) -> notify_failure(unwatched, actor.observers.iterator(), cause);
+                        None -> unwatched
+                    };
+                    None -> unwatched
+                };
+                let closed = case actor.request {
+                    Some({_, caller, tags}) where issue != None -> next.enqueue(caller {value: symbol(tags.absent)});
+                    _ -> next
+                };
+                let {clean, more} = disconnect(closed, owner, actor.links.iterator(), issue != None, rest);
+                let settled = clean.supervise(owner, actor, issue);
+                settled.exits(actor.dependents().concat(more), issue)
+            }.
+
+        supervise(pid: Int, retired: Actor, issue: Option[Trap]): RunQueue ->
+            when {
+                Some({owner, name, id}) <- retired.parent;
+                Some(actor) <- #actors.get(owner);
+                Some(tree) <- actor.trees.get(name);
+                true <- tree.running;
+                Some(item) <- tree.children.get(id);
+                true <- item.running and item.pid == pid
+            } else { _ -> revised() };
+            let failed = issue != None;
+            let reason = case issue { None -> "Normal"; Some(trap) -> trap.issue.message() };
+            if {
+                not item.restart.should_restart(failed) ->
+                    let next = tree.save(item {running: false}).record(item, pid, 0, reason, "NotRestarted", 0);
+                    let saved = save(owner, actor.save(name, next));
+                    saved {slots: slots + 8};
+                _ ->
+                    let child = item.child;
+                    let allowed = within_intensity(tree.incidents, child.limit);
+                    let plan = if {
+                        allowed -> tree {incidents: tree.incidents + 1};
+                        _ -> (tree {running: false}).record(item, pid, 0, reason, "LimitReached", 0)
+                    };
+                    let {updated, cleanup, pending} = plan.prepare(child, failed, reason);
+                    let saved = save(owner, actor.save(name, updated));
+                    let clocks = saved.#clocks;
+                    let timers = if {
+                        allowed -> clocks.timers.schedule(child.window, Expire(owner, name));
+                        _ -> clocks.timers
+                    };
+                    let queued = saved {#clocks: clocks {timers}, slots: slots + if { allowed -> 1; _ -> 8 }};
+                    let clean = discard_children(queued, cleanup, issue);
+                    replacements(clean, owner, pending)
+            }.
+    }
 }.
 
-pub (queue: RunQueue) pipe(caller: Fiber, operation: Primitive): Option[RunQueue] ->
-    when {
-        Some({pipes, value, bytes}) <- queue.#pipes.request(caller.actor, caller.frame.launch.processes, operation, caller.value)
-    } else { _ -> None };
-    let ready = queue {#pipes: pipes, io_bytes: queue.io_bytes + bytes};
-    Some(ready.enqueue(caller {value})).
+/** Only the host chooses a transport. Each launch owns a fresh registry. */
+pub starting(pool: SchedulerPool, transport: Option[NativeTransport]): RunQueue ->
+    let host = ActorResources {pipes: PipeRegistry(transport), native: NativeRegistry(transport)};
+    RunQueue {pool, #host: host}.
 
-pub (queue: RunQueue) finish(outcome: Scheduled): Scheduled ->
-    let _closed = queue.#pipes.retire(None);
-    outcome.
-
-pub (queue: RunQueue) idle(): Bool ->
-    queue.#ready.idle() and queue.#restarts.idle() and queue.#timers.idle() and queue.#elapsed.idle().
-
-pub (queue: RunQueue) enqueue(job: Fiber): RunQueue ->
-    queue {#ready: queue.#ready.add(job)}.
-
-waiting(actors: List[{Int, Actor}]): Option[Fiber] ->
+// Report the lowest blocked address, independent of scheduler placement
+// or the order in which the directory's partitions are visited.
+waiting(actors: List[{Int, Actor}], best: Option[Fiber]): Option[Fiber] ->
     case actors {
-        [] -> None;
-        [{_, actor} | more] -> case actor.blocked() {
-            None -> waiting(more);
-            Some(job) -> Some(job)
+        [] -> best;
+        [{id, actor} | more] -> case best {
+            Some(job) where job.actor < id -> waiting(more, best);
+            _ -> case actor.blocked() {
+                None -> waiting(more, best);
+                Some(next) -> waiting(more, Some(next))
+            }
         }
     }.
 
-pub (queue: RunQueue) blocked(): Option[Fiber] ->
-    waiting(queue.#actors.entries()).
-
-(queue: RunQueue) save(id: Int, actor: Actor): RunQueue ->
-    let actors = queue.#actors;
-    let _updated = actors.put(id, actor);
-    queue {#actors: actors}.
-
-(queue: RunQueue) resume(ready: List[Fiber]): RunQueue ->
+resume(queue: RunQueue, ready: List[Fiber]): RunQueue ->
     case ready {
         [] -> queue;
-        [job | more] -> queue.enqueue(job).resume(more)
+        [job | more] -> resume(queue.enqueue(job), more)
     }.
 
-(queue: RunQueue) deliver(id: Int, actor: Actor, key: List[Int], result: {Mailbox, List[Fiber]}): RunQueue ->
-    let {box, ready} = result;
-    queue.save(id, actor.update(key, box)).resume(ready).
-
-pub (queue: RunQueue) select_message(key: List[Int], caller: Fiber, op: Primitive, cursor: Int): Option[RunQueue] ->
+attach(directory: ActorDirectory, scope: Option[Int], id: Int, active: Bool): ActorDirectory ->
     when {
-        Some(actor) <- queue.#actors.get(caller.actor);
-        Some(result) <- actor.channel(key).select_message(caller, op, cursor)
-    } else { _ -> None };
-    Some(queue.deliver(caller.actor, actor, key, result)).
+        Some(owner) <- scope;
+        Some(actor) <- directory.get(owner)
+    } else { directory };
+    let owned = actor.owned;
+    let _changed = if { active -> owned.add(id); _ -> owned.remove(id) };
+    directory.save(owner, actor {owned}).
 
-/**
- * Never recycle an actor address. A stale sender cannot resurrect a
- * retired mailbox or deliver a message to the next child.
- */
-pub (queue: RunQueue) spawn(work: Fiber, channel: List[Int], caller: Fiber): RunQueue ->
-    queue.launch(work).enqueue(caller {value: ProcessHandle(queue.#next, channel)}).
-
-(queue: RunQueue) launch(work: Fiber): RunQueue ->
-    let id = queue.#next;
-    let updated = queue.save(id, Actor());
-    (updated {#next: id + 1}).enqueue(work {actor: id}).
-
-(queue: RunQueue) managed(item: ManagedChild, owner: Int, immediate: Bool): RunQueue ->
-    let parent = Some({owner, item.child.name, item.child.id});
-    let saved = queue.save(item.pid, Actor {parent});
-    let next = saved {#next: item.pid + 1};
-    let entry = case item.recovery {
-        Some({_, restore}) where item.count > 0 -> restore;
-        _ -> item.entry
-    };
-    let job = entry {actor: item.pid};
-    if {
-        immediate -> next {#restarts: queue.#restarts.add(job)};
-        _ -> next.enqueue(job)
-    }.
-
-/**
- * The store belongs to the logical child across PID changes and
- * restart delays. Only the currently running generation can use it.
- */
-pub (queue: RunQueue) store(pid: Int): Option[ActorStore] ->
-    when {
-        Some(actor) <- queue.#actors.get(pid);
-        Some({owner, name, key}) <- actor.parent;
-        Some(parent) <- queue.#actors.get(owner);
-        Some(tree) <- parent.trees.get(name);
-        true <- tree.running;
-        Some(child) <- tree.children.get(key);
-        true <- child.running and child.pid == pid;
-        Some({store, _}) <- child.recovery;
-        true <- queue.#stores.get(store.path) == Some(owner)
-    } else { _ -> None };
-    Some(store).
-
-pub (queue: RunQueue) admit(entry: ManagedChild, strategy: RestartStrategy, caller: Fiber, tags: Variants): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    let child = entry.child;
-    let tree = case actor.trees.get(child.name) {
-        None -> Supervision {policy: child.policy, strategy};
-        Some(existing) -> existing
-    };
-    let reserved = case entry.recovery {
-        None -> false;
-        Some({store, _}) -> queue.#stores.contains_key(store.path)
-    };
-    if {
-        reserved or tree.policy != child.policy or not tree.running or tree.children.contains_key(child.id) ->
-            Some(queue.enqueue(caller {value: symbol(tags.absent)}));
-        _ ->
-            let stores = queue.#stores;
-            let owner = case entry.recovery {
-                Some({store, _}) ->
-                    let _claim = stores.put(store.path, caller.actor);
-                    actor {stores: [store.path | actor.stores]};
-                None -> actor
-            };
-            let item = entry {pid: queue.#next};
-            let next = (queue {#stores: stores}).save(caller.actor, owner.save(child.name, tree.save(item)));
-            let result = tagged(tags.present, [ProcessHandle(item.pid, child.channel)]);
-            Some(next.managed(item, caller.actor, false).enqueue(caller {value: result}))
-    }.
-
-/**
- * Resolve a suspended lookup at delivery. The prior generation may
- * have sent its final message and exited while the owner was queued.
- */
-(queue: RunQueue) lookup(child: Child, caller: Fiber, tags: Variants): RuntimeValue ->
-    when {
-        Some(actor) <- queue.#actors.get(caller.actor);
-        Some(tree) <- actor.trees.get(child.name);
-        Some(item) <- tree.find(child);
-        true <- item.running and queue.#actors.contains_key(item.pid)
-    } else { _ -> symbol(tags.absent) };
-    tagged(tags.present, [ProcessHandle(item.pid, child.channel)]).
-
-pub (queue: RunQueue) snapshot(policy: RuntimeValue, name: Int, caller: Fiber, tags: Variants): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    when {
-        Some(tree) <- actor.trees.get(name);
-        true <- tree.policy == policy
-    } else { _ -> Some(queue.enqueue(caller {value: symbol(tags.absent)})) };
-    let charged = queue {slots: queue.slots + 3 + tree.children.size() * 8};
-    Some(charged.enqueue(caller {value: tagged(tags.present, [tree.snapshot()])})).
-
-/**
- * All peers are parked at safepoints while the caller owns the scheduler.
- * Revoke restart permission before acknowledging shutdown, so even a
- * blocked peer can be released immediately within its deadline.
- */
-pub (queue: RunQueue) shutdown(child: Child, caller: Fiber, issue: Trap): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    when {
-        Some(tree) <- actor.trees.get(child.name);
-        Some(item) <- tree.find(child)
-    } else { _ -> Some(queue.enqueue(caller {value: BoolValue(false)})) };
-    let stopped = tree.save(item {running: false, reason: None});
-    let saved = queue.save(caller.actor, actor.save(child.name, stopped));
-    let clean = saved.discard_alarms(item.pid);
-    clean.cancel(item.pid, caller {value: BoolValue(true)}, issue).
-
-pub (queue: RunQueue) post(id: Int, key: List[Int], sender: Int, message: RuntimeValue): RunQueue ->
-    case queue.#actors.get(id) {
-        Some(actor) -> queue.deliver(id, actor, key, actor.channel(key).post(sender, message));
-        None -> queue
-    }.
-
-pub (queue: RunQueue) receive(key: List[Int], caller: Fiber): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    Some(queue.deliver(caller.actor, actor, key, actor.channel(key).read(caller, None))).
-
-pub (queue: RunQueue) sleep(ticks: Int, job: Fiber): RunQueue ->
-    queue {#timers: queue.#timers.schedule(ticks, Wake(job))}.
-
-(queue: RunQueue) discard_alarms(owner: Int): RunQueue ->
-    queue {#timers: queue.#timers.discard(owner), #elapsed: queue.#elapsed.discard(owner)}.
-
-/**
- * Account for elapsed time before inserting another relative deadline.
- * A runnable peer can consume time without advancing the logical timers
- * by an equivalent amount. Neither clock can expire the other's alarms.
- */
-(queue: RunQueue) observe(now: Int): RunQueue ->
-    let {pending, alarms} = queue.#elapsed.advance_by(now - queue.#sample_ns);
-    (queue {#elapsed: pending, #sample_ns: now}).fire(alarms.reverse()).
-
-pub (queue: RunQueue) wait_ns(duration: Int, job: Fiber): RunQueue ->
-    let current = queue.observe(Clock.monotonic_time_ns());
-    current {#elapsed: current.#elapsed.schedule(duration, Wake(job))}.
-
-pub (queue: RunQueue) take(): Option[{Fiber, RunQueue}] ->
-    let current = if { queue.#elapsed.idle() -> queue; _ -> queue.observe(Clock.monotonic_time_ns()) };
-    let {timers, alarms} = current.#timers.advance(current.#ready.idle() and current.#restarts.idle());
-    (current {#timers: timers}).fire(alarms.reverse()).runnable().
-
-/**
- * Only an idle scheduler may block. Round the remaining wait up to a
- * millisecond and sample again after the host returns.
- */
-(queue: RunQueue) wait_for_alarm(): Option[{Fiber, RunQueue}] ->
-    when { Some(ns) <- queue.#elapsed.next_delay() } else { _ -> None };
-    if {
-        ns <= 0 or Clock.sleep_ms((ns - 1) div 1_000_000 + 1) -> queue.take();
-        _ -> when {
-            Some({Wake(job), remaining}) <- queue.#elapsed.reject_first()
-        } else { _ -> None };
-        Some({job {value: BoolValue(false)}, queue {#elapsed: remaining}})
-    }.
-
-(queue: RunQueue) fire(alarms: List[Alarm]): RunQueue ->
+fire(queue: RunQueue, alarms: List[Alarm]): RunQueue ->
     case alarms {
         [] -> queue;
-        [Wake(job) | more] -> queue.enqueue(job).fire(more);
+        [Wake(job) | more] -> fire(queue.enqueue(job), more);
         [Restart(owner, name, id, previous) | more] ->
-            queue.replace_child(owner, name, id, previous, false).fire(more);
+            fire(replace_child(queue, owner, name, id, previous, false), more);
         [Expire(owner, name) | more] -> when {
             Some(actor) <- queue.#actors.get(owner);
             Some(tree) <- actor.trees.get(name);
             true <- tree.incidents > 0
-        } else { _ -> queue.fire(more) };
+        } else { _ -> fire(queue, more) };
         let saved = actor.save(name, tree {incidents: tree.incidents - 1});
-        queue.save(owner, saved).fire(more)
+        fire(queue.save(owner, saved), more)
     }.
 
-/**
- * Immediate replacements run in declaration order. Limit consecutive
- * restart dispatches so a crashing group cannot starve its owner.
- */
-(queue: RunQueue) pop(): Option[{Fiber, RunQueue}] ->
-    if {
-        not queue.#restarts.idle() and (queue.#burst < 32 or queue.#ready.idle()) -> when {
-            Some({entry, more}) <- queue.#restarts.pop()
-        } else { _ -> None };
-        Some({entry, queue {#restarts: more, #burst: queue.#burst + 1}});
-        _ -> when { Some({entry, more}) <- queue.#ready.pop() } else { _ -> None };
-        Some({entry, queue {#ready: more, #burst: 0}})
+restore_ready(ready: Fifo[Fiber], skipped: List[Fiber]): Fifo[Fiber] ->
+    case skipped {
+        [] -> ready;
+        [job | rest] -> restore_ready(ready.prepend(job), rest)
     }.
 
-(queue: RunQueue) runnable(): Option[{Fiber, RunQueue}] ->
-    case queue.pop() {
-        Some({first, next}) where not queue.#actors.contains_key(first.actor) -> next.runnable();
-        Some({first, next}) -> case first.cancelled {
-            Some(issue) where first.id != 0 -> when {
-                Some(updated) <- next.complete(first.actor, first.id, Err(issue))
-            } else { _ -> None };
-            updated.runnable();
-            _ -> case first.lookup {
-                None -> Some({first, next});
-                Some({child, tags}) ->
-                    let value = next.lookup(child, first, tags);
-                    Some({first {value, lookup: None}, next})
-            }
-        };
-        None where not queue.#timers.idle() -> queue.take();
-        None -> queue.wait_for_alarm()
-    }.
-
-pub (queue: RunQueue) submit(work: Fiber, lazy: Bool, caller: Fiber): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    let slot = actor.tasks.size() + 1;
-    let job = work {id: slot, actor: caller.actor};
-    let next = if {
-        lazy -> queue.save(caller.actor, actor.set(slot, Deferred(job)));
-        _ -> queue.save(caller.actor, actor.set(slot, Running([]))).enqueue(job)
-    };
-    Some(next.enqueue(caller {value: TaskHandle(slot)})).
-
-/**
- * The first observer moves the callback into the ready queue. Every
- * later observer either waits in arrival order or reads the same result.
- */
-pub (queue: RunQueue) observe(id: Int, caller: Fiber): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(caller.actor) } else { _ -> None };
-    case actor.tasks.get(id) {
-        None -> None;
-        Some(Deferred(work)) -> Some(queue.save(caller.actor, actor.set(id, Running([caller]))).enqueue(work));
-        Some(Running(waiters)) -> (waiters.push(caller); Some(queue.save(caller.actor, actor.set(id, Running(waiters)))));
-        Some(Completed(result)) -> Some(queue.enqueue(observer(caller, result)))
-    }.
+activate(queue: RunQueue, id: Int): RunQueue ->
+    when { true <- queue.pool.width > 1 } else { queue };
+    let pool = queue.pool;
+    queue {pool: pool {active: queue.#actors.route(id).owner}}.
 
 /**
  * Only observation propagates a child's cancellation. Neither a waiting
@@ -335,85 +776,17 @@ observer(job: Fiber, result: Result[RuntimeValue, Trap]): Fiber ->
         Err(issue) -> job {cancelled: Some(issue)}
     }.
 
-(queue: RunQueue) wake(waiters: List[Fiber], result: Result[RuntimeValue, Trap]): RunQueue ->
+wake(queue: RunQueue, waiters: List[Fiber], result: Result[RuntimeValue, Trap]): RunQueue ->
     case waiters {
         [] -> queue;
-        [job | more] -> queue.enqueue(observer(job, result)).wake(more, result)
+        [job | more] -> wake(queue.enqueue(observer(job, result)), more, result)
     }.
 
-pub (queue: RunQueue) complete(owner: Int, id: Int, result: Result[RuntimeValue, Trap]): Option[RunQueue] ->
-    let actors = queue.#actors;
-    when { Some(actor) <- actors.get(owner) } else { _ -> None };
-    if {
-        id == 0 -> case result {
-            Ok(_) -> Some(queue.retire(owner, None));
-            Err(issue) -> Some(queue.retire(owner, Some(issue)))
-        };
-        _ -> case actor.tasks.get(id) {
-            Some(Running(waiters)) -> Some(queue.save(owner, actor.set(id, Completed(result))).wake(waiters, result));
-            _ -> None
-        }
-    }.
-
-/**
- * Only the creating actor holds the monitor. Actor IDs are never
- * recycled, so a dead peer cannot be mistaken for a replacement.
- */
-pub (queue: RunQueue) monitor(peer: Int, job: Fiber): Option[RunQueue] ->
-    when {
-        Some(actor) <- queue.#actors.get(job.actor);
-        true <- peer >= 0 and peer < queue.#next
-    } else { _ -> None };
-    let id = queue.#reference;
-    let monitors = actor.monitors;
-    let _added = monitors.put(id, peer);
-    let next = queue.save(job.actor, actor {monitors});
-    Some((next {#reference: id + 1}).enqueue(job {value: MonitorHandle(job.actor, id)})).
-
-pub (queue: RunQueue) demonitor(id: Int, job: Fiber): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(job.actor) } else { _ -> None };
-    let monitors = actor.monitors;
-    let removed = monitors.contains_key(id);
-    let _released = monitors.remove(id);
-    Some(queue.save(job.actor, actor {monitors}).enqueue(job {value: BoolValue(removed)})).
-
-pub (queue: RunQueue) poll(key: List[Int], id: Int, cursor: Int, job: Fiber): Option[RunQueue] ->
-    when {
-        Some(actor) <- queue.#actors.get(job.actor);
-        Some(peer) <- actor.monitors.get(id)
-    } else { _ -> None };
-    let selected = actor.channel(key).poll(job, peer, queue.#actors.contains_key(peer), cursor);
-    Some(queue.deliver(job.actor, actor, key, selected)).
-
-/**
- * Install or remove both directions before resuming the caller.
- */
-pub (queue: RunQueue) connect(peer: Int, link: Bool, job: Fiber, gone: Trap): Option[RunQueue] ->
-    when { Some(actor) <- queue.#actors.get(job.actor) } else { _ -> None };
-    let caller = if { link -> job; _ -> job {value: BoolValue(actor.links.contains(peer))} };
-    if {
-        peer == job.actor -> Some(queue.enqueue(caller));
-        _ -> case queue.#actors.get(peer) {
-            None where link -> Some(queue.retire(job.actor, Some(gone)));
-            None -> Some(queue.enqueue(caller));
-            Some(other) ->
-                let next = queue.save(peer, other.connect(job.actor, link));
-                Some(next.save(job.actor, actor.connect(peer, link)).enqueue(caller))
-        }
-    }.
-
-pub (queue: RunQueue) cancel(peer: Int, job: Fiber, issue: Trap): Option[RunQueue] ->
-    if {
-        peer < 0 or peer >= queue.#next -> None;
-        _ -> Some(queue.enqueue(job).retire(peer, Some(issue)))
-    }.
-
-/**
- * Remove an actor before traversing its links. Each live actor is
- * visited once even when several paths lead to the same endpoint.
- */
-pub (queue: RunQueue) retire(owner: Int, issue: Option[Trap]): RunQueue ->
-    queue.exits([owner], issue).
+forget_observer(queue: RunQueue, id: Int, peer: Int): RunQueue ->
+    when { Some(target) <- queue.#actors.get(peer) } else { queue };
+    let observers = target.observers;
+    let _removed = observers.remove(id);
+    queue.save(peer, target {observers}).
 
 release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] ->
     case paths {
@@ -423,30 +796,26 @@ release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] 
             release_claims(stores, more)
     }.
 
-(queue: RunQueue) exits(pending: List[Int], issue: Option[Trap]): RunQueue ->
-    case pending {
-        [] -> queue;
-        [owner | rest] -> when {
-            Some(actor) <- queue.#actors.get(owner)
-        } else { _ -> queue.exits(rest, issue) };
-        let actors = queue.#actors;
-        let _drop = actors.remove(owner);
-        let stopped = if { owner == 0 -> issue; _ -> queue.stopped };
-        let stores = release_claims(queue.#stores, actor.stores);
-        let pipes = queue.#pipes.retire(Some(owner));
-        let next = (queue {#actors: actors, #stores: stores, #pipes: pipes, stopped}).discard_alarms(owner);
-        let {clean, more} = next.disconnect(owner, actor.links.iterator(), issue != None, rest);
-        let settled = clean.supervise(owner, actor, issue);
-        settled.exits(actor.dependents().concat(more), issue)
+release_watches(queue: RunQueue, items: Iterator[{Int, Int}]): RunQueue ->
+    case items.next() {
+        None -> queue;
+        Some(Step({id, peer}, more)) -> release_watches(forget_observer(queue, id, peer), more)
     }.
 
-(queue: RunQueue) disconnect(owner: Int, links: Iterator[Int], failed: Bool, pending: List[Int]): {RunQueue, List[Int]} ->
+notify_failure(queue: RunQueue, items: Iterator[{Int, Int}], cause: RuntimeValue): RunQueue ->
+    when { Some(Step({id, owner}, more)) <- items.next() } else { queue };
+    when { Some(observer) <- queue.#actors.get(owner) } else { _ -> notify_failure(queue, more, cause) };
+    let failures = observer.failures;
+    let _delivered = failures.put(id, cause);
+    notify_failure(queue.save(owner, observer {failures}), more, cause).
+
+disconnect(queue: RunQueue, owner: Int, links: Iterator[Int], failed: Bool, pending: List[Int]): {RunQueue, List[Int]} ->
     case links.next() {
         None -> {queue, pending};
-        Some({value: peer, next: more}) where failed -> queue.disconnect(owner, more, failed, [peer | pending]);
-        Some({value: peer, next: more}) -> case queue.#actors.get(peer) {
-            None -> queue.disconnect(owner, more, failed, pending);
-            Some(actor) -> queue.save(peer, actor.connect(owner, false)).disconnect(owner, more, failed, pending)
+        Some(Step(peer, more)) where failed -> disconnect(queue, owner, more, failed, [peer | pending]);
+        Some(Step(peer, more)) -> case queue.#actors.get(peer) {
+            None -> disconnect(queue, owner, more, failed, pending);
+            Some(actor) -> disconnect(queue.save(peer, actor.connect(owner, false)), owner, more, failed, pending)
         }
     }.
 
@@ -454,7 +823,7 @@ release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] 
  * Old generations cannot claim a pending timer or replace an explicitly
  * stopped child. Reuse the entry's original depth and mailbox layout.
  */
-(queue: RunQueue) replace_child(owner: Int, name: Int, id: Int, prior: Int, immediate: Bool): RunQueue ->
+replace_child(queue: RunQueue, owner: Int, name: Int, id: Int, prior: Int, immediate: Bool): RunQueue ->
     when {
         Some(actor) <- queue.#actors.get(owner);
         Some(tree) <- actor.trees.get(name);
@@ -462,7 +831,7 @@ release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] 
         Some(item) <- tree.children.get(id);
         true <- item.pid == prior and not item.running;
         Some(reason) <- item.reason
-    } else { _ -> queue };
+    } else { queue };
     let next = item {pid: queue.#next, running: true, reason: None, count: item.count + 1, delay: item.backoff()};
     let history = tree.save(next).record(next, prior, next.pid, reason, "Restarted", next.delay);
     let saved = queue.save(owner, actor.save(name, history));
@@ -473,58 +842,25 @@ release_claims(stores: Map[String, Int], paths: List[String]): Map[String, Int] 
  * old PID is detached from its declaration before ordinary exit cleanup,
  * so sibling retirement cannot consume a second intensity token.
  */
-(queue: RunQueue) replacements(owner: Int, items: List[ManagedChild]): RunQueue ->
+replacements(queue: RunQueue, owner: Int, items: List[ManagedChild]): RunQueue ->
     case items {
         [] -> queue;
         [item | more] ->
             let child = item.child;
             let delay = item.backoff();
             let next = if {
-                delay == 0 -> queue.replace_child(owner, child.name, child.id, item.pid, true);
+                delay == 0 -> replace_child(queue, owner, child.name, child.id, item.pid, true);
                 _ -> let alarm = Restart(owner, child.name, child.id, item.pid);
-                    queue {#timers: queue.#timers.schedule(delay, alarm), slots: queue.slots + 1}
+                    let clocks = queue.#clocks;
+                    queue {#clocks: clocks {timers: clocks.timers.schedule(delay, alarm)}, slots: queue.slots + 1}
             };
-            next.replacements(owner, more)
+            replacements(next, owner, more)
     }.
 
-(queue: RunQueue) supervise(pid: Int, retired: Actor, issue: Option[Trap]): RunQueue ->
-    when {
-        Some({owner, name, id}) <- retired.parent;
-        Some(actor) <- queue.#actors.get(owner);
-        Some(tree) <- actor.trees.get(name);
-        true <- tree.running;
-        Some(item) <- tree.children.get(id);
-        true <- item.running and item.pid == pid
-    } else { _ -> queue };
-    let failed = issue != None;
-    let reason = case issue { None -> "Normal"; Some(trap) -> trap.issue.message() };
-    if {
-        not item.restart.should_restart(failed) ->
-            let next = tree.save(item {running: false}).record(item, pid, 0, reason, "NotRestarted", 0);
-            let saved = queue.save(owner, actor.save(name, next));
-            saved {slots: queue.slots + 8};
-        _ ->
-            let child = item.child;
-            let allowed = within_intensity(tree.incidents, child.limit);
-            let plan = if {
-                allowed -> tree {incidents: tree.incidents + 1};
-                _ -> (tree {running: false}).record(item, pid, 0, reason, "LimitReached", 0)
-            };
-            let {updated, cleanup, pending} = plan.prepare(child, failed, reason);
-            let saved = queue.save(owner, actor.save(name, updated));
-            let timers = if {
-                allowed -> saved.#timers.schedule(child.window, Expire(owner, name));
-                _ -> saved.#timers
-            };
-            let queued = saved {#timers: timers, slots: queue.slots + if { allowed -> 1; _ -> 8 }};
-            let clean = queued.discard_children(cleanup, issue);
-            clean.replacements(owner, pending)
-    }.
-
-(queue: RunQueue) discard_children(items: List[Int], issue: Option[Trap]): RunQueue ->
+discard_children(queue: RunQueue, items: List[Int], issue: Option[Trap]): RunQueue ->
     case items {
         [] -> queue;
         [pid | more] ->
             let clean = queue.discard_alarms(pid);
-            clean.retire(pid, issue).discard_children(more, issue)
+            discard_children(clean.retire(pid, issue), more, issue)
     }.

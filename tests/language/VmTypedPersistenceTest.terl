@@ -3,25 +3,33 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
+import std.vm.PersistentActor.{Persistable}.
 import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Persistence, Recovery, Supervisor, SupervisorError}.
 import std.vm.{Message, Process, Supervisor}.
 
 module tests.language.VmTypedPersistenceTest.
 
+pub opaque type Interval = Int.
+
+(interval: Interval) seconds(): Int -> interval.
+
 pub struct Inventory {
+    interval: Interval,
     units: Int,
     previous: Option[String],
     changes: List[Result[Int, String]],
     bins: List[{Int, String}],
 }.
 
-pub store(): Result[Persistence[Inventory], SupervisorError] ->
+// Commit through the generic path and recover with a concrete schema.
+store[T: Persistable](): Result[Persistence[T], SupervisorError] ->
     let policy = Supervisor(731, OneForOne, 3, 100);
-    policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
+    policy.persistence(Supervisor.persistent_schema[T]("Stock", 2)).
 
 pub seed(): Inventory ->
     Inventory {
+        interval: Interval(60),
         units: 41,
         previous: Some("initial"),
         changes: [Ok(2), Err("limit")],
@@ -33,7 +41,7 @@ pub spawn_731(): Unit ->
     let state = seed();
     let committed =
         (when {
-            Ok(binding) <- store();
+            Ok(binding) <- store[Inventory]();
             Ok(None) <- binding.restore();
             Ok(_) <- binding.checkpoint(7, state)
         } else {
@@ -44,10 +52,11 @@ pub spawn_731(): Unit ->
     Process.exit_reason(7).fail().
 
 pub spawn_732(): Unit ->
+    let policy = Supervisor(731, OneForOne, 3, 100);
     let parent = Process.receive[Process[Option[Inventory]]]().unwrap();
     let restored =
         (when {
-            Ok(binding) <- store();
+            Ok(binding) <- policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2));
             Ok(Some(snapshot)) <- binding.restore();
             [{count, status}] <- snapshot.state.bins
         } else {
@@ -57,6 +66,7 @@ pub spawn_732(): Unit ->
             snapshot.schema == "Stock"
                 and snapshot.version == 2
                 and snapshot.sequence == 7
+                and snapshot.state.interval.seconds() == 60
                 and snapshot.state.units == 41
                 and snapshot.state.previous == Some("initial")
                 and snapshot.state.changes == [Ok(2), Err("limit")]
@@ -73,6 +83,7 @@ pub restart(path: String): Bool ->
     let spec = ChildSpec(1, Process.entry[Process[Option[Inventory]]](731), Permanent, 0, 0, 0, 0);
     let recovery = Recovery(path, "Stock", 2, Process.entry[Process[Option[Inventory]]](732));
     when {
+        Err(_) <- store[Inventory]();
         Ok(first) <- policy.start_persistent_child(spec, recovery)
     } else {
         _ -> false

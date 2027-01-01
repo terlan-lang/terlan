@@ -46,6 +46,21 @@ pub bitstring_utf32_scalars_preserve_wire_order_and_round_trip(): Bool ->
     assert_equal(128_512, big.to_utf32_be_scalar());
     assert_equal(128_512, little.to_utf32_le_scalar()).
 
+scalar_round_trip(value: Int): Bool ->
+    utf8_scalar(value).to_utf8_scalar() == value
+        and utf16_be_scalar(value).to_utf16_be_scalar() == value
+        and utf16_le_scalar(value).to_utf16_le_scalar() == value
+        and utf32_be_scalar(value).to_utf32_be_scalar() == value
+        and utf32_le_scalar(value).to_utf32_le_scalar() == value.
+
+@test
+pub unicode_boundaries_preserve_scalar_identity(): Bool ->
+    scalar_round_trip(0) and scalar_round_trip(0x7f) and scalar_round_trip(0x80)
+        and scalar_round_trip(0x7ff) and scalar_round_trip(0x800)
+        and scalar_round_trip(0xd7ff) and scalar_round_trip(0xe000)
+        and scalar_round_trip(0xffff) and scalar_round_trip(0x10000)
+        and scalar_round_trip(0x10ffff).
+
 @test
 pub bitstring_concat_preserves_unaligned_bit_order(): Bool ->
     let prefix = from_bytes(from_list([160]), 3);

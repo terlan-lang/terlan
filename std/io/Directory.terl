@@ -1,4 +1,7 @@
-import std.core.{Error, Result, Unit}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, String, Unit}.
+import std.io.{File, PathOrder}.
 
 /**
  * Deterministic portable directory operations for applications and tools.
@@ -8,15 +11,7 @@ import std.core.{Error, Result, Unit}.
  */
 module std.io.Directory.
 
-pub type NotFound = std.io.File.NotFound.
-
-pub type PermissionDenied = std.io.File.PermissionDenied.
-
-pub type InvalidPath = std.io.File.InvalidPath.
-
-pub type Unknown = std.io.File.Unknown.
-
-pub type DirectoryErrorCode = NotFound | PermissionDenied | InvalidPath | Unknown.
+pub type DirectoryErrorCode = File.NotFound | File.PermissionDenied | File.InvalidPath | File.Unknown.
 
 pub struct DirectoryError includes Error {
 
@@ -40,7 +35,59 @@ pub struct TreeUsage {
     regular_file_count: Int,
     directory_count: Int,
     symbolic_link_count: Int,
+
+    impl {
+        include_entry(info: EntryInfo, path: String): Result[TreeUsage, DirectoryError] ->
+            let size = if { info.regular -> info.size; _ -> 0 };
+            if {
+                size < 0 or info.allocated_bytes < 0 or size > 9223372036854775807 - logical_file_bytes
+                    or info.allocated_bytes > 9223372036854775807 - allocated_bytes ->
+                    Err(DirectoryError {code: File.Unknown, message: "Directory size overflow", path});
+                _ -> Ok(TreeUsage {logical_file_bytes: logical_file_bytes + size,
+                    allocated_bytes: allocated_bytes + info.allocated_bytes,
+                    regular_file_count: regular_file_count + if { info.regular -> 1; _ -> 0 },
+                    directory_count: directory_count + if { info.directory -> 1; _ -> 0 },
+                    symbolic_link_count: symbolic_link_count + if { info.symbolic_link -> 1; _ -> 0 },
+                })
+            }.
+    }
 }.
+
+/**
+ * One filesystem entry observed without following its final symbolic link.
+ * Device and inode are meaningful only as a pair on the current host.
+ */
+pub struct EntryInfo {
+    regular: Bool,
+    directory: Bool,
+    symbolic_link: Bool,
+    size: Int,
+    allocated_bytes: Int,
+    device: Int,
+    inode: Int,
+
+    impl {
+        check_ancestor(path: String, current: EntryInfo): Result[Unit, DirectoryError] ->
+            when { false <- current.device == device and current.inode == inode } else { _ -> Err(invalid(path)) };
+            let parent = path + "/..";
+            when { Ok(next) <- entry_info(parent) } else { Err(issue) -> Err(issue) };
+            if {
+                current.device == next.device and current.inode == next.inode -> Ok(Unit);
+                _ -> check_ancestor(parent, next)
+            }.
+    }
+}.
+
+@compiler.intrinsic
+pub entry_info(path: String): Result[EntryInfo, DirectoryError].
+
+/**
+ * Claim a fresh directory under an existing parent. An existing entry
+ * is an error. A saved VM requires both create and remove-tree grants
+ * for this exact path so a failed publication can roll back.
+ */
+@compiler.intrinsic
+pub create_new(path: String): Result[Unit, DirectoryError].
 
 /**
  * Returns the sorted immediate children of `path`.
@@ -63,6 +110,145 @@ pub files_recursive_excluding(
     excluded_directory_names: List[String],
 ): Result[List[String], DirectoryError].
 
+type Search(name: String).
+type Measure.
+type Copy(destination: String).
+type Operation = Search | Measure | Copy.
+
+struct Batch {
+    prefix: String,
+    children: List[String],
+}.
+
+struct Inventory {
+    matches: List[String] = [],
+    usage: TreeUsage = TreeUsage(0, 0, 0, 0, 0),
+    directories: List[String] = [],
+    files: List[File.CopyPlan] = [],
+
+    impl {
+        visit(op: Operation, info: EntryInfo, path: String, relative: String): Result[Inventory, DirectoryError] ->
+            case op {
+                Measure -> case usage.include_entry(info, path) {
+                    Ok(local_usage) -> Ok(Inventory {matches, directories, files, usage: local_usage});
+                    Err(issue) -> Err(issue)
+                };
+                Copy(destination) where not info.symbolic_link ->
+                    let target = destination + "/" + relative;
+                    if {
+                        info.directory ->
+                            let bound_directories = directories;
+                            let _add = bound_directories.push(target);
+                            Ok(Inventory {matches, usage, files, directories: bound_directories});
+                        info.regular ->
+                            let local_files = files;
+                            let _add = local_files.push(File.CopyPlan(path, target));
+                            Ok(Inventory {matches, usage, directories, files: local_files});
+                        _ -> Err(invalid(path))
+                    };
+                _ -> Ok(Inventory {matches, usage, directories, files})
+            }.
+
+        /**
+         * Keep unfinished siblings on an explicit stack. Classify each entry once,
+         * pruning excluded names before opening them and matches before descent.
+         */
+        walk(op: Operation, skip: List[String], pending: List[Batch]): Result[Inventory, DirectoryError] ->
+            case pending {
+                [] -> Ok(Inventory {matches, usage, directories, files});
+                [batch | rest] -> case batch.children {
+                    [] -> walk(op, skip, rest);
+                    [path | siblings] ->
+                        let at = component(path, path.byte_size());
+                        let name = path.utf8_slice(at, path.byte_size() - at);
+                        let tail = if { siblings.is_empty() -> rest; _ -> [Batch(batch.prefix, siblings) | rest] };
+                        when { false <- excluded(name, skip) } else { _ -> walk(op, skip, tail) };
+                        when { Ok(info) <- entry_info(path) } else { Err(issue) -> Err(issue) };
+                        let relative = batch.prefix + name;
+                        case op {
+                            Search(wanted) where info.directory and name == wanted ->
+                                let local_matches = matches;
+                                let _add = local_matches.push(relative);
+                                (Inventory {usage, directories, files, matches: local_matches}).walk(op, skip, tail);
+                            _ ->
+                                when { Ok(next) <- visit(op, info, path, relative) } else { Err(issue) -> Err(issue) };
+                                when { true <- info.directory } else { _ -> next.walk(op, skip, tail) };
+                                when { Ok(children) <- entries(path) } else { Err(issue) -> Err(issue) };
+                                next.walk(op, skip, [Batch(relative + "/", children) | tail])
+                        }
+                }
+            }.
+
+        publish(local_directories: List[String]): Result[Unit, DirectoryError] ->
+            case local_directories {
+                [path | rest] -> case create_all(path) {
+                    Err(issue) -> Err(issue);
+                    Ok(_) -> publish(rest)
+                };
+                [] where files.is_empty() -> Ok(Unit);
+                [] -> case File.copy_many(files) {
+                    Ok(_) -> Ok(Unit);
+                    Err(issue) -> Err(DirectoryError {code: issue.code, message: issue.message, path: issue.path})
+                }
+            }.
+    }
+}.
+
+invalid(path: String): DirectoryError ->
+    DirectoryError {code: File.InvalidPath, message: "Invalid directory path", path}.
+
+trim(path: String, end: Int): String ->
+    if {
+        end > 1 and path.utf8_byte_at(end - 1) == 47 -> trim(path, end - 1);
+        _ -> path.utf8_slice(0, end)
+    }.
+
+component(path: String, end: Int): Int ->
+    if {
+        end == 0 or path.utf8_byte_at(end - 1) == 47 -> end;
+        _ -> component(path, end - 1)
+    }.
+
+excluded(name: String, names: List[String]): Bool ->
+    case names {
+        [] -> false;
+        [first | rest] -> first == name or excluded(name, rest)
+    }.
+
+scan(root: String, op: Operation, skip: List[String]): Result[Inventory, DirectoryError] ->
+    when {
+        Ok(info) <- entry_info(root);
+        true <- info.directory;
+        Ok(children) <- entries(root)
+    } else {
+        Err(issue) -> Err(issue);
+        false -> Err(invalid(root))
+    };
+    let initial = Inventory();
+    let start = case op {
+        Measure -> initial.visit(op, info, root, "");
+        Copy(destination) -> case outside_tree(info, destination) {
+            Ok(_) -> Ok(initial);
+            Err(problem) -> Err(problem)
+        };
+        _ -> Ok(initial)
+    };
+    when { Ok(first) <- start } else { Err(problem) -> Err(problem) };
+    first.walk(op, skip, [Batch("", children)]).
+
+/**
+ * Check physical ancestry before acquiring a destination. Relative paths
+ * and alternate spellings cannot bypass the source identity comparison.
+ */
+outside_tree(source: EntryInfo, destination: String): Result[Unit, DirectoryError] ->
+    let start = component(destination, destination.byte_size());
+    let name = destination.utf8_slice(start, destination.byte_size() - start);
+    when { false <- name == "" or name == "." or name == ".." } else { _ -> Err(invalid(destination)) };
+    let parent = destination.utf8_slice(0, start) + ".";
+    when { Ok(info) <- entry_info(parent) } else { Err(issue) -> Err(issue) };
+    source.check_ancestor(parent, info).
+
+
 /**
  * Finds directories with one exact basename below `path`.
  *
@@ -71,31 +257,55 @@ pub files_recursive_excluding(
  * returned but not traversed, which makes this suitable for discovering
  * independent artifact roots without walking their potentially large trees.
  */
-@compiler.intrinsic
 pub find_named_recursive_excluding(
     path: String,
     name: String,
     excluded_directory_names: List[String],
-): Result[List[String], DirectoryError].
+): Result[List[String], DirectoryError] ->
+    when {
+        false <- name == "" or name == "." or name == ".." or name.contains("/") or name.contains("\\");
+        Ok(result) <- scan(trim(path, path.byte_size()), Search(name), excluded_directory_names)
+    } else {
+        true -> Err(invalid(path));
+        Err(issue) -> Err(issue)
+    };
+    Ok(PathOrder.sorted(result.matches)).
 
 /**
  * Measures a directory tree without following symbolic links.
  */
-@compiler.intrinsic
-pub tree_usage(path: String): Result[TreeUsage, DirectoryError].
+pub tree_usage(path: String): Result[TreeUsage, DirectoryError] ->
+    case scan(trim(path, path.byte_size()), Measure, []) {
+        Ok(result) -> Ok(result.usage);
+        Err(issue) -> Err(issue)
+    }.
 
 /**
  * Copies one directory tree into a destination that does not yet exist.
  * Exact entry basenames in `excluded_entry_names` are pruned, symbolic links
  * are omitted, regular-file permissions are preserved, and a failed copy
- * removes the partial destination before returning.
+ * removes the partial destination before returning. Grant creation of
+ * each destination and removal of the destination root in a saved VM.
  */
-@compiler.intrinsic
 pub copy_tree_excluding(
     source: String,
     destination: String,
     excluded_entry_names: List[String],
-): Result[Unit, DirectoryError].
+): Result[Unit, DirectoryError] ->
+    let root = trim(destination, destination.byte_size());
+    when {
+        Ok(plan) <- scan(trim(source, source.byte_size()), Copy(root), excluded_entry_names);
+        Ok(_) <- create_new(root)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    case plan.publish(plan.directories) {
+        Ok(_) -> Ok(Unit);
+        Err(issue) -> case remove_all(root) {
+            Ok(_) -> Err(issue);
+            Err(cleanup) -> Err(cleanup)
+        }
+    }.
 
 /**
  * Creates a symbolic link at `link_path` pointing to an existing directory.

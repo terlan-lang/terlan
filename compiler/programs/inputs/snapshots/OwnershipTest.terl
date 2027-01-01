@@ -1,0 +1,57 @@
+import std.collections.Map.{ToMap}.
+import std.collections.{List, Map, Set}.
+import std.core.Memory.{retained_size}.
+import std.core.Option.{None, Some}.
+import std.vm.Storage.
+
+module snapshots.OwnershipTest.
+
+@test
+pub taking_a_missing_key_preserves_the_map_root(): Bool ->
+    let original = Map[Int, Int]({1, 7});
+    let {old, rest} = original.take(9);
+    old == None and Storage.same_allocation(original, rest).
+
+@test
+pub adding_an_existing_member_preserves_the_set_root(): Bool ->
+    let keys = Set[Int](1, 2);
+    let prior = keys;
+    let _again = keys.add(1);
+    Storage.same_allocation(prior, keys).
+
+@test
+pub removing_an_absent_member_preserves_the_set_root(): Bool ->
+    let keys = Set[Int](1, 2);
+    let prior = keys;
+    let _absent = keys.remove(3);
+    Storage.same_allocation(prior, keys).
+
+@test
+pub reading_the_order_twice_shares_the_snapshot(): Bool ->
+    let table = Map[Int, Int]({1, 7});
+    Storage.same_allocation(table.entries(), table.entries()).
+
+@test
+pub repeated_entry_reads_retain_the_stored_pair(): Bool ->
+    let table = Map[Int, Int]({1, 7});
+    Storage.same_allocation(table.entries()[0], table.entries()[0]).
+
+@test
+pub converting_a_list_keeps_the_input_pair(): Bool ->
+    let pair = {1, 7};
+    let table = [pair].to_map();
+    Storage.same_allocation(pair, table.entries()[0]).
+
+@test
+pub measuring_shared_pairs_visits_the_pair_once(): Bool ->
+    let pair = {1, 7};
+    let table = [pair].to_map();
+    retained_size({table, pair}) == 32 + 16 + 32.
+
+@test
+pub map_replacement_keeps_other_pairs_shared(): Bool ->
+    let table = Map[Int, Int]({1, 7}, {2, 8});
+    let old = table;
+    let _change = table.put(2, 9);
+    Storage.same_allocation(old.entries()[0], table.entries()[0])
+        and not Storage.same_allocation(old.entries()[1], table.entries()[1]).

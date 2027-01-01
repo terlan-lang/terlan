@@ -15,19 +15,21 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DynamicsCompressorOptions.
 
-pub opaque type DynamicsCompressorOptions.
+pub opaque type DynamicsCompressorOptions {
+    impl {
+        @compiler.intrinsic
+        pub attack(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorOptions) attack(): Option[JsNumber].
+        @compiler.intrinsic
+        pub knee(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorOptions) knee(): Option[JsNumber].
+        @compiler.intrinsic
+        pub ratio(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorOptions) ratio(): Option[JsNumber].
+        @compiler.intrinsic
+        pub release(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorOptions) release(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DynamicsCompressorOptions) threshold(): Option[JsNumber].
+        @compiler.intrinsic
+        pub threshold(): Option[JsNumber].
+    }
+}.

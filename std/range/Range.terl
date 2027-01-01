@@ -25,6 +25,117 @@ pub struct Range {
     stop: Int,
     step: Int,
     inclusive: Bool,
+
+    impl {
+        /**
+         * Returns the number of values produced by a range.
+         *
+         * Input: one range.
+         * Output: finite range length.
+         * Transformation: counts by stepping from `start` until the configured stop
+         * condition is reached.
+         */
+        pub length(): Int ->
+            case step == 0 {
+                true -> 0;
+                false -> count_values(start, 0)
+            }.
+
+        /**
+         * Converts a range to a list of integers in traversal order.
+         *
+         * Input: one range.
+         * Output: a `std.collections.List[Int]`.
+         * Transformation: appends every generated value to a portable list.
+         */
+        pub to_list(): List[Int] ->
+            list_values(start, []).
+
+        /**
+         * Returns an iterator over a range.
+         *
+         * Input: one range.
+         * Output: an iterator over the range values.
+         * Transformation: delegates through `to_list().iterator()` until the VM owns
+         * a direct range iterator lowering path.
+         */
+        pub iterator(): Iterator[Int] ->
+            to_list().iterator().
+
+        count_values(current: Int, count: Int): Int ->
+            if {
+                past(current) -> count;
+                not can_advance(current) -> count + 1;
+                _ -> count_values(current + step, count + 1)
+            }.
+
+        /**
+         * Accumulate in traversal order. Constructing the list after recursion
+         * keeps a guest frame alive for every element of even a small range.
+         */
+        list_values(current: Int, values: List[Int]): List[Int] ->
+            if {
+                step == 0 or past(current) -> values;
+                _ ->
+                    let _item = values.push(current);
+                    if {
+                        can_advance(current) -> list_values(current + step, values);
+                        _ -> values
+                    }
+            }.
+
+        /**
+         * Returns whether a range contains a value.
+         *
+         * Input: one range and one integer value.
+         * Output: `true` when the value is reached by repeatedly applying the range
+         * step from `start`; otherwise `false`.
+         * Transformation: checks bounds first, then performs bounded step alignment.
+         */
+        pub contains(value: Int): Bool ->
+            if {
+                step == 0 or past(value) -> false;
+                step > 0 and value < start -> false;
+                step < 0 and value > start -> false;
+                step == 1 or step == -1 -> true;
+                _ -> residue(start) == residue(value)
+            }.
+
+        /**
+         * Normalize both residues into the nonpositive half of Int. This avoids
+         * subtracting opposite endpoints or taking the magnitude of Int.MIN.
+         */
+        residue(value: Int): Int ->
+            let rest = value rem step;
+            if {
+                rest <= 0 -> rest;
+                step < 0 -> rest + step;
+                _ -> rest - step
+            }.
+
+        /**
+         * Returns whether a range produces no values.
+         */
+        pub is_empty(): Bool ->
+            step == 0 or past(start).
+
+        past(value: Int): Bool ->
+            if {
+                value == stop -> not inclusive;
+                step > 0 -> value > stop;
+                _ -> value < stop
+            }.
+
+        /**
+         * Overshooting the integer domain also overshoots any representable
+         * endpoint. Test before adding the step, including on the final item.
+         */
+        can_advance(value: Int): Bool ->
+            if {
+                step > 0 -> value <= 9223372036854775807 - step;
+                _ -> value >= -9223372036854775808 - step
+            }.
+    }
 }.
 
 /**
@@ -73,117 +184,8 @@ pub stepped(start: Int, stop: Int, step: Int, inclusive: Bool): Result[Range, Ra
         false -> Ok(Range(start, stop, step, inclusive))
     }.
 
-/**
- * Returns whether a range contains a value.
- *
- * Input: one range and one integer value.
- * Output: `true` when the value is reached by repeatedly applying the range
- * step from `start`; otherwise `false`.
- * Transformation: checks bounds first, then performs bounded step alignment.
- */
-pub (range: Range) contains(value: Int): Bool ->
-    if {
-        range.step == 0 or range.past(value) -> false;
-        range.step > 0 and value < range.start -> false;
-        range.step < 0 and value > range.start -> false;
-        range.step == 1 or range.step == -1 -> true;
-        _ -> range.residue(range.start) == range.residue(value)
-    }.
-
-/**
- * Normalize both residues into the nonpositive half of Int. This avoids
- * subtracting opposite endpoints or taking the magnitude of Int.MIN.
- */
-(range: Range) residue(value: Int): Int ->
-    let rest = value rem range.step;
-    if {
-        rest <= 0 -> rest;
-        range.step < 0 -> rest + range.step;
-        _ -> rest - range.step
-    }.
-
-/**
- * Returns the number of values produced by a range.
- *
- * Input: one range.
- * Output: finite range length.
- * Transformation: counts by stepping from `start` until the configured stop
- * condition is reached.
- */
-pub (range: Range) length(): Int ->
-    case range.step == 0 {
-        true -> 0;
-        false -> range.count_values(range.start, 0)
-    }.
-
-/**
- * Returns whether a range produces no values.
- */
-pub (range: Range) is_empty(): Bool ->
-    range.step == 0 or range.past(range.start).
-
-/**
- * Converts a range to a list of integers in traversal order.
- *
- * Input: one range.
- * Output: a `std.collections.List[Int]`.
- * Transformation: appends every generated value to a portable list.
- */
-pub (range: Range) to_list(): List[Int] ->
-    range.list_values(range.start, []).
-
-/**
- * Returns an iterator over a range.
- *
- * Input: one range.
- * Output: an iterator over the range values.
- * Transformation: delegates through `to_list().iterator()` until the VM owns
- * a direct range iterator lowering path.
- */
-pub (range: Range) iterator(): Iterator[Int] ->
-    range.to_list().iterator().
-
 default_step(start: Int, stop: Int): Int ->
     if {
         start <= stop -> 1;
         _ -> -1
-    }.
-
-(range: Range) past(value: Int): Bool ->
-    if {
-        value == range.stop -> not range.inclusive;
-        range.step > 0 -> value > range.stop;
-        _ -> value < range.stop
-    }.
-
-/**
- * Overshooting the integer domain also overshoots any representable
- * endpoint. Test before adding the step, including on the final item.
- */
-(range: Range) can_advance(value: Int): Bool ->
-    if {
-        range.step > 0 -> value <= 9223372036854775807 - range.step;
-        _ -> value >= -9223372036854775808 - range.step
-    }.
-
-(range: Range) count_values(current: Int, count: Int): Int ->
-    if {
-        range.past(current) -> count;
-        not range.can_advance(current) -> count + 1;
-        _ -> range.count_values(current + range.step, count + 1)
-    }.
-
-/**
- * Accumulate in traversal order. Constructing the list after recursion
- * keeps a guest frame alive for every element of even a small range.
- */
-(range: Range) list_values(current: Int, values: List[Int]): List[Int] ->
-    if {
-        range.step == 0 or range.past(current) -> values;
-        _ ->
-            let _item = values.push(current);
-            if {
-                range.can_advance(current) -> range.list_values(current + range.step, values);
-                _ -> values
-            }
     }.

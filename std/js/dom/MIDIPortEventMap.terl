@@ -12,7 +12,9 @@
  */
 module std.js.Dom.MIDIPortEventMap.
 
-pub opaque type MIDIPortEventMap.
-
-@compiler.intrinsic
-pub (receiver: MIDIPortEventMap) statechange(): std.js.Dom.MIDIConnectionEvent.
+pub opaque type MIDIPortEventMap {
+    impl {
+        @compiler.intrinsic
+        pub statechange(): std.js.Dom.MIDIConnectionEvent.
+    }
+}.

@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.ElementCreationOptions.
 
-pub opaque type ElementCreationOptions.
+pub opaque type ElementCreationOptions {
+    impl {
+        @compiler.intrinsic
+        pub custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
 
-@compiler.intrinsic
-pub (receiver: ElementCreationOptions) custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
-
-@compiler.intrinsic
-pub (receiver: ElementCreationOptions) is(): Option[std.js.String.JsString].
+        @compiler.intrinsic
+        pub is(): Option[std.js.String.JsString].
+    }
+}.

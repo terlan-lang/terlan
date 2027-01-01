@@ -12,7 +12,9 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFInputs.
 
-pub opaque type AuthenticationExtensionsPRFInputs.
-
-@compiler.intrinsic
-pub (receiver: AuthenticationExtensionsPRFInputs) eval(): std.core.Option[std.js.Dom.AuthenticationExtensionsPRFValues].
+pub opaque type AuthenticationExtensionsPRFInputs {
+    impl {
+        @compiler.intrinsic
+        pub eval(): std.core.Option[std.js.Dom.AuthenticationExtensionsPRFValues].
+    }
+}.

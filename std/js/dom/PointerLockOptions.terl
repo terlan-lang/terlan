@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PointerLockOptions.
 
-pub opaque type PointerLockOptions.
-
-@compiler.intrinsic
-pub (receiver: PointerLockOptions) unadjusted_movement(): std.core.Option[Bool].
+pub opaque type PointerLockOptions {
+    impl {
+        @compiler.intrinsic
+        pub unadjusted_movement(): std.core.Option[Bool].
+    }
+}.

@@ -1,7 +1,26 @@
-import std.collections.{Map, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
 
 module snapshots.EqualKeys.
+
+type Wrapped(items: List[Int]).
+
+@test
+pub long_keys(): Bool ->
+    let first = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    let items = first.concat(first).concat([33]);
+    when { [0 | tail] <- [0 | items] } else { _ -> false };
+    let a = Wrapped(items);
+    let b = Wrapped(tail);
+    let left = Map[Wrapped, List[Int]]({a, tail}, {Wrapped(first), first});
+    let right = Map[Wrapped, List[Int]]({Wrapped(first), first}, {b, items});
+    let one = Set[Wrapped](a, Wrapped(first));
+    let two = Set[Wrapped](Wrapped(first), b);
+    let table = Map[{Map[Wrapped, List[Int]], Set[Wrapped]}, Bool]({{left, one}, true});
+    let different = first.concat(first).concat([34]);
+    items == tail and tail != different and a == b and left == right and one == two
+        and left.get(Wrapped(different)) == None and table.get({right, two}) == Some(true)
+        and table.get({right, Set[Wrapped](b)}) == None.
 
 pub main(): Bool ->
     let values = Map[Float, String]({0.0, "positive"}, {-0.0, "negative"});

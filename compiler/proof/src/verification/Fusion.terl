@@ -40,9 +40,9 @@ pub struct Validation {
 leaf(doc: Document, id: Int, ins: Instruction): Bool ->
     let node = doc.tree.nodes[id];
     ins.start == node.start and ins.stop == node.stop and ins.provider == Provider.INTEGER
-        and ins.operator == Operator.NONE and ins.binary == None and ins.intrinsic == None
-        and ins.target == None and ins.unit == None and ins.dispatch == None
-        and ins.layout.is_empty() and ins.arms.is_empty() and ins.clauses.is_empty().
+        and ins.operator == Operator.NONE and ins.binary == None and ins.metadata == None
+        and ins.target == None
+        and ins.layout.is_empty().
 
 // The session cursor starts at the first arena node of the expression.
 // Stop immediately before this binary expression, then advance one node.

@@ -1,0 +1,71 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.packages.CompilerVersion.{accepts}.
+import frontend.packages.Manifest.
+import frontend.transfer.RootPlan.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.packages.AdapterTest.
+
+project(): String ->
+    "[package]\nname='frames'\ncompiler='>= 0.0.11'\nlinks=['https://example.invalid']\n"
+        + "[build]\nsource_roots=['src']\n[scripts]\ncheck-frames='scripts/Check.terls'\n".
+
+native(): String ->
+    "[native.rust]\ncrate='data-frames'\npath='native/rust'\nhelper='frames-native'\n"
+        + "helper_env='FRAMES_HELPER'\nfeatures=['real-frames', 'fast_io']\n".
+
+rejected(text: String, code: DiagnosticCode): Bool ->
+    when {
+        Err(problem) <- Manifest.parse("app/terlan.toml", text);
+        Some(Err(copy)) <- RootPlan.decode(RootPlan.encode(Err(problem)))
+    } else { _ -> false };
+    problem == copy and problem.issue.code == code and problem.text == text.
+
+@test
+pub compatible_stable_releases_compare_numerically(): Bool ->
+    let good = ["0.0.11", ">= 0.0.11", " >=0.0.9, < 0.1.0 ", "<=0.0.11", ">0.0.10",
+        "=0.0.11", "~0.0.10", "^0.0.11", ">= 0.0.0, < 1.0.0"];
+    let bad = ["", "0.0.10", ">=0.0.100", ">= 0.1.0", ">0.0.11", "<0.0.11", "<=0.0.9",
+        "=0.0.12", "~0.0.12", "^0.0.10", ">=0.0.9,<0.0.10", ">=0.0.1,",
+        ">=0.0.01", ">=+0.0.0", ">=0.0.-1", "0.0", ">=0.0.1-rc1", ">=0.0.1 || <1.0.0",
+        ">=0.0.1,,<0.0.13", ">=0.0.99999999999999999999999999999999999"];
+    [item | item <- good, not accepts(item)].is_empty() and [item | item <- bad, accepts(item)].is_empty().
+
+@test
+pub metadata_and_scripts_do_not_require_a_worker_or_environment(): Bool ->
+    when {
+        Ok(info) <- Manifest.parse("app/terlan.toml", project() + native());
+        [script] <- info.scripts;
+        Some(adapter) <- info.adapter;
+        Ok(plain) <- Manifest.parse("app/terlan.toml", project())
+    } else { _ -> false };
+    info.compiler == Some(">= 0.0.11") and info.links == ["https://example.invalid"]
+        and script.name == "check-frames" and script.path == "scripts/Check.terls"
+        and adapter.crate_name == "data-frames" and adapter.path == "native/rust"
+        and adapter.helper == "frames-native" and adapter.helper_env == "FRAMES_HELPER"
+        and adapter.features == ["real-frames", "fast_io"] and plain.adapter == None.
+
+@test
+pub invalid_requirements_and_ambiguous_metadata_survive_planner_transfer(): Bool ->
+    let text = project() + native();
+    rejected(text.replace(">= 0.0.11", ">= 0.0.12"), DiagnosticCode.MANIFEST_COMPILER)
+        and rejected(text.replace(">= 0.0.11", "not-a-release"), DiagnosticCode.MANIFEST_COMPILER)
+        and rejected(text + native(), DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejected(text + "helper='other'", DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejected(text.replace("native.rust", "native.other"), DiagnosticCode.MANIFEST_UNSUPPORTED)
+        and rejected(text + "unreviewed='value'", DiagnosticCode.MANIFEST_UNSUPPORTED)
+        and rejected(project() + "check-frames='two.terls'", DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejected(project().replace("scripts/Check.terls", "../check.terls"), DiagnosticCode.MANIFEST_SYNTAX)
+        and rejected(project().replace("scripts/Check.terls", "/bin/sh"), DiagnosticCode.MANIFEST_SYNTAX)
+        and rejected(project().replace("scripts/Check.terls", "check.sh"), DiagnosticCode.MANIFEST_SYNTAX).
+
+@test
+pub incomplete_or_escaping_native_adapters_cannot_reach_source_loading(): Bool ->
+    let table = native();
+    let bad = ["[native.rust]\n", table.replace("native/rust", "local/../../outside"),
+        table.replace("native/rust", "/host"), table.replace("data-frames", ""),
+        table.replace("frames-native", "../helper"), table.replace("FRAMES_HELPER", "BAD=NAME"),
+        table.replace("FRAMES_HELPER", "1NAME"), table.replace("helper_env='FRAMES_HELPER'\n", ""),
+        table.replace("fast_io", "real-frames"), table.replace("fast_io", "--invalid")];
+    [item | item <- bad, not rejected(project() + item, DiagnosticCode.MANIFEST_ADAPTER)].is_empty().

@@ -38,92 +38,6 @@ fn built_in_arguments_are_borrowed_without_cloning() {
 }
 
 #[test]
-fn binary_file_write_has_a_fixed_typed_capability_frame() {
-    assert_eq!(
-        crate::runtime::native_image::control::tvm_fixed_capability_frame_words(61),
-        Some(6)
-    );
-    assert_eq!(
-        capability_identity(61).unwrap(),
-        (
-            "filesystem".to_string(),
-            "std.io.file.write_bytes".to_string()
-        )
-    );
-}
-
-#[test]
-fn bounded_file_reads_have_fixed_typed_capability_frames() {
-    for (tag, operation) in [
-        (65, "std.io.file.read_text_bounded"),
-        (66, "std.io.file.read_bytes_bounded"),
-    ] {
-        assert_eq!(
-            crate::runtime::native_image::control::tvm_fixed_capability_frame_words(tag),
-            Some(6)
-        );
-        assert_eq!(
-            capability_identity(tag).unwrap(),
-            ("filesystem".to_string(), operation.to_string())
-        );
-        assert_eq!(
-            fixed_capability_argument_type(tag, 0).unwrap(),
-            TvmBoundaryType::String
-        );
-        assert_eq!(
-            fixed_capability_argument_type(tag, 1).unwrap(),
-            TvmBoundaryType::Int
-        );
-    }
-}
-
-#[test]
-fn batch_text_write_has_a_fixed_typed_capability_frame() {
-    assert_eq!(
-        crate::runtime::native_image::control::tvm_fixed_capability_frame_words(63),
-        Some(5)
-    );
-    assert_eq!(
-        capability_identity(63).unwrap(),
-        (
-            "filesystem".to_string(),
-            "std.io.file.write_text_many".to_string()
-        )
-    );
-}
-
-#[test]
-fn batch_byte_write_has_a_fixed_typed_capability_frame() {
-    assert_eq!(
-        crate::runtime::native_image::control::tvm_fixed_capability_frame_words(64),
-        Some(5)
-    );
-    assert_eq!(
-        capability_identity(64).unwrap(),
-        (
-            "filesystem".to_string(),
-            "std.io.file.write_bytes_many".to_string()
-        )
-    );
-}
-
-#[test]
-fn console_input_is_a_vm_owned_fixed_capability_not_an_external_worker_operation() {
-    assert_eq!(
-        crate::runtime::native_image::control::tvm_fixed_capability_frame_words(62),
-        Some(5)
-    );
-    assert_eq!(
-        capability_identity(62).unwrap(),
-        ("stdio".to_string(), "std.io.console.read_line".to_string())
-    );
-    assert_eq!(
-        crate::terlan_native_boundary::dispatch::operation_arity("std.io.console.read_line"),
-        None
-    );
-}
-
-#[test]
 fn wire_conversion_uses_typed_package_values_not_stale_wire_fields() {
     let mut request = package(vec![ReplValue::Tuple(vec![
         ReplValue::Int(7),
@@ -196,31 +110,8 @@ fn targeted_sql_requires_a_receiver_even_for_zero_placeholders() {
 }
 
 #[test]
-fn process_capability_frames_must_match_their_entire_signature() {
-    use crate::runtime::native_image::control::process::Operation;
-    use crate::terlan_native_boundary::dispatch::operation_arity;
-    for operation in [
-        Operation::Stream,
-        Operation::Step,
-        Operation::Open,
-        Operation::Close,
-        Operation::Write,
-        Operation::Read,
-    ] {
-        let arity = operation_arity(operation.name()).unwrap();
-        assert_eq!(operation.arguments().len(), arity);
-        let mut words = vec![0; 4 + arity];
-        words[0] = operation as i64;
-        assert!(validate_capability_arguments(&words).is_ok());
-        assert!(validate_capability_arguments(&words[0..words.len() - 1]).is_err());
-        words.push(0);
-        assert!(validate_capability_arguments(&words).is_err());
-    }
-}
-
-#[test]
-fn tcp_frames_use_the_network_capability_and_exact_arity() {
-    use crate::runtime::native_image::control::process::Operation;
+fn tcp_frames_use_exact_arity_and_reserved_tags_stay_retired() {
+    use crate::runtime::native_image::control::tcp::Operation;
     for (operation, arity) in [
         (Operation::TcpListen, 1),
         (Operation::TcpListenWithBacklog, 2),
@@ -232,9 +123,9 @@ fn tcp_frames_use_the_network_capability_and_exact_arity() {
         (Operation::TcpClose, 1),
         (Operation::TcpCloseListener, 1),
     ] {
-        let decoded = Operation::parked(operation as i64).unwrap();
+        let decoded = Operation::from_tag(operation as i64).unwrap();
         assert_eq!(decoded as i64, operation as i64);
-        assert_eq!(decoded.capability(), "network");
+        assert_eq!(Operation::CAPABILITY, "network");
         let mut words = vec![0; 4 + arity];
         words[0] = operation as i64;
         assert!(validate_capability_arguments(&words).is_ok());
@@ -242,7 +133,7 @@ fn tcp_frames_use_the_network_capability_and_exact_arity() {
         words.push(0);
         assert!(validate_capability_arguments(&words).is_err());
     }
-    for tag in [7, 71, Operation::Open as i64, Operation::Close as i64] {
-        assert!(Operation::parked(tag).is_none());
+    for tag in [7, 67, 68, 69, 70, 71, 72, 73] {
+        assert!(Operation::from_tag(tag).is_none());
     }
 }

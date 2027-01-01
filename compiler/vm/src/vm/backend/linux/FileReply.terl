@@ -1,9 +1,7 @@
 import std.collections.Map.
 import std.core.Option.{None, Option, Some}.
 import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
-import vm.backend.amd64.Assembler.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Assembler, Storage, Value}.
 import vm.executable.FileResult.
 import vm.executable.TestKind.{TestKind}.
 import vm.runtime.RuntimeValue.{StringValue, symbol}.

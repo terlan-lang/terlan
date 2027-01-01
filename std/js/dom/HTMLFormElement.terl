@@ -21,154 +21,156 @@ module std.js.Dom.HTMLFormElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement)
  */
-pub opaque type HTMLFormElement.
+pub opaque type HTMLFormElement {
+    impl {
+        /**
+         * The **`HTMLFormElement.acceptCharset`** property represents the character encoding for the given form element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/acceptCharset)
+         */
+        @compiler.intrinsic
+        pub accept_charset(): JsString.
 
-/**
- * The **`HTMLFormElement.acceptCharset`** property represents the character encoding for the given form element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/acceptCharset)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) accept_charset(): JsString.
+        /**
+         * The **`HTMLFormElement.action`** property represents the action of the form element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/action)
+         */
+        @compiler.intrinsic
+        pub action(): JsString.
 
-/**
- * The **`HTMLFormElement.action`** property represents the action of the form element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/action)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) action(): JsString.
+        /**
+         * The HTMLFormElement property **`elements`** returns an the form element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/elements)
+         */
+        @compiler.intrinsic
+        pub elements(): std.js.Dom.HTMLFormControlsCollection.
 
-/**
- * The HTMLFormElement property **`elements`** returns an the form element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/elements)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) elements(): std.js.Dom.HTMLFormControlsCollection.
+        /**
+         * The **`HTMLFormElement.encoding`** property is an alternative name for the HTMLFormElement.enctype element on the DOM HTMLFormElement object.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/encoding)
+         */
+        @compiler.intrinsic
+        pub encoding(): JsString.
 
-/**
- * The **`HTMLFormElement.encoding`** property is an alternative name for the HTMLFormElement.enctype element on the DOM HTMLFormElement object.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/encoding)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) encoding(): JsString.
+        /**
+         * The **`HTMLFormElement.enctype`** property is the MIME_type of content that is used to submit the form to the server.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/enctype)
+         */
+        @compiler.intrinsic
+        pub enctype(): JsString.
 
-/**
- * The **`HTMLFormElement.enctype`** property is the MIME_type of content that is used to submit the form to the server.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/enctype)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) enctype(): JsString.
+        /**
+         * The **`HTMLFormElement.length`** read-only property returns the number of controls in the form element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
 
-/**
- * The **`HTMLFormElement.length`** read-only property returns the number of controls in the form element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/length)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) length(): std.js.Number.JsNumber.
+        /**
+         * The **`HTMLFormElement.method`** property represents the Unless explicitly specified, the default method is 'get'.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/method)
+         */
+        @compiler.intrinsic
+        pub method(): JsString.
 
-/**
- * The **`HTMLFormElement.method`** property represents the Unless explicitly specified, the default method is 'get'.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/method)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) method(): JsString.
+        /**
+         * The **`HTMLFormElement.name`** property represents the name of the current form element as a string.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/name)
+         */
+        @compiler.intrinsic
+        pub name(): JsString.
 
-/**
- * The **`HTMLFormElement.name`** property represents the name of the current form element as a string.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/name)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) name(): JsString.
+        /**
+         * The **`noValidate`** property of the HTMLFormElement interface is a boolean value indicating if the form will bypass constraint validation when submitted.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/noValidate)
+         */
+        @compiler.intrinsic
+        pub no_validate(): Bool.
 
-/**
- * The **`noValidate`** property of the HTMLFormElement interface is a boolean value indicating if the form will bypass constraint validation when submitted.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/noValidate)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) no_validate(): Bool.
+        /**
+         * The **`rel`** property of the HTMLFormElement interface reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/rel)
+         */
+        @compiler.intrinsic
+        pub rel(): JsString.
 
-/**
- * The **`rel`** property of the HTMLFormElement interface reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/rel)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) rel(): JsString.
+        /**
+         * The **`relList`** read-only property of the HTMLFormElement interface reflects the `rel` attribute.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/relList)
+         */
+        @compiler.intrinsic
+        pub rel_list(): std.js.Dom.DOMTokenList.
 
-/**
- * The **`relList`** read-only property of the HTMLFormElement interface reflects the `rel` attribute.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/relList)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) rel_list(): std.js.Dom.DOMTokenList.
+        /**
+         * The **`target`** property of the HTMLFormElement interface represents the target of the form's action (i.e., the frame in which to render its output).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/target)
+         */
+        @compiler.intrinsic
+        pub target_(): JsString.
 
-/**
- * The **`target`** property of the HTMLFormElement interface represents the target of the form's action (i.e., the frame in which to render its output).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/target)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) target_(): JsString.
+        /**
+         * The **`checkValidity()`** method of the HTMLFormElement interface returns a boolean value which indicates if all associated controls meet any constraint validation rules applied to them.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/checkValidity)
+         */
+        @compiler.intrinsic
+        pub check_validity(): Bool.
 
-/**
- * The **`checkValidity()`** method of the HTMLFormElement interface returns a boolean value which indicates if all associated controls meet any constraint validation rules applied to them.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/checkValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) check_validity(): Bool.
+        /**
+         * The **`reportValidity()`** method of the HTMLFormElement interface performs the same validity checking steps as the HTMLFormElement.checkValidity method.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/reportValidity)
+         */
+        @compiler.intrinsic
+        pub report_validity(): Bool.
 
-/**
- * The **`reportValidity()`** method of the HTMLFormElement interface performs the same validity checking steps as the HTMLFormElement.checkValidity method.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/reportValidity)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) report_validity(): Bool.
+        /**
+         * The HTMLFormElement method **`requestSubmit()`** requests that the form be submitted using a specific submit button.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/requestSubmit)
+         */
+        @compiler.intrinsic
+        pub request_submit(submitter: Option[Option[std.js.Dom.HTMLElement]]): Unit.
 
-/**
- * The HTMLFormElement method **`requestSubmit()`** requests that the form be submitted using a specific submit button.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/requestSubmit)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) request_submit(submitter: Option[Option[std.js.Dom.HTMLElement]]): Unit.
+        /**
+         * The **`HTMLFormElement.reset()`** method restores a form element's default values.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/reset)
+         */
+        @compiler.intrinsic
+        pub reset(): Unit.
 
-/**
- * The **`HTMLFormElement.reset()`** method restores a form element's default values.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/reset)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) reset(): Unit.
+        /**
+         * The **`HTMLFormElement.submit()`** method submits a given This method is similar, but not identical to, activating a form's submit - No HTMLFormElement/submit_event event is raised.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/submit)
+         */
+        @compiler.intrinsic
+        pub submit(): Unit.
 
-/**
- * The **`HTMLFormElement.submit()`** method submits a given This method is similar, but not identical to, activating a form's submit - No HTMLFormElement/submit_event event is raised.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormElement/submit)
- */
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) submit(): Unit.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: HTMLFormElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

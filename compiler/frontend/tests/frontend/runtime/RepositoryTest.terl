@@ -1,13 +1,13 @@
 import frontend.backend.Artifact.
 import frontend.driver.Command.
+import frontend.fixtures.Executable.{Images, from_text}.
 import frontend.fixtures.Library.{Library, digest_prefix, git_errors}.
 import frontend.lowering.Mode.{Mode}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{PermissionDenied}.
 import std.system.Arguments.
-import std.test.Fixture.{run as verify}.
+import std.test.Fixture.{Ready, Stage, run as verify}.
 import std.vcs.GitInput.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.image.ImageDecoder.
@@ -58,32 +58,32 @@ pub git_errors_keep_their_owners_through_images(): Bool ->
             _ -> false
         };
         // The cold native gate must still reach the host with the exact grant.
-        let blocked = outer.code == PermissionDenied;
+        let blocked = outer.code == File.PermissionDenied;
         native.length() > 0 and denied.passed_test() and other.passed_test()
             and missing.passed_test() == blocked
             and (Arguments.get(0) != Some("--cold-library") or not blocked)).
 
+repository(): Stage[Option[Images]] ->
+    let path = "../programs/inputs/system/Repository.terl";
+    when { Ok(source) <- File.read_text(path) } else { _ -> Ready(() -> None) };
+    from_text(path, source, "repository", hosts = true).
+
 @test
 pub repository_inputs_lower_with_their_linked_record_types(): Bool ->
-    when {
-        Ok(source) <- File.read_text("../programs/inputs/system/Repository.terl");
-        Ok(program) <- Library().program(source);
-        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 100000, 128, 1048576)
-    } else {
-        _ -> false
-    };
-    native.length() > 0 and done.steps > 0.
+    verify(repository(), (input) ->
+        when {
+            Some(images) <- input;
+            [entry] <- images.copy.entries;
+            Ok(done) <- images.copy.execute(entry.address, 100000, 128, 1048576)
+        } else { _ -> false };
+        images.matching_hosts() and done.steps > 0).
 
 @test
 pub invalid_digest_prefixes_cannot_be_extended(): Bool ->
     verify(digest_prefix(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
-        let body = "import std.core.Result.{Err, Ok}. import std.io.File.{InvalidPath}. "
-            + "import std.vm.Bytes. import std.crypto.FileDigest. module probe.Main. pub main(): Bool -> "
-            + "case FileDigest.extend(\"../../std/io/File.terl\", Bytes.from_list([]), 1000000) { "
-            + "Err(issue) -> issue.code == InvalidPath; Ok(_) -> false }.";
-        library.executes(body)).
+        let head = "import std.core.Result.{Err, Ok}. import std.io.File.{InvalidPath}. "
+            + "import std.vm.Bytes. import std.crypto.FileDigest. module probe.Main. pub main(): Bool -> case FileDigest.";
+        let tail = ", Bytes.from_list([]), 1000000) { Err(issue) -> issue.code == InvalidPath; Ok(_) -> false }.";
+        library.executes(head + "extend(\"../../std/io/File.terl\"" + tail)
+            and library.executes(head + "append_beneath(\"../../std\", \"io/File.terl\"" + tail)).

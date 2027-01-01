@@ -15,51 +15,53 @@ import std.js.String.{JsString}.
  */
 module std.js.RegExp.
 
-pub opaque type RegExp.
+pub opaque type RegExp {
+    impl {
+        /**
+         * Executes a search on a string using a regular expression pattern, and returns an array containing the results of that search.
+         * @param string The String object or string literal on which to perform the search.
+         */
+        @compiler.intrinsic
+        pub exec(string: JsString): Option[std.js.RegExpExecArray].
 
-/**
- * Executes a search on a string using a regular expression pattern, and returns an array containing the results of that search.
- * @param string The String object or string literal on which to perform the search.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) exec(string: JsString): Option[std.js.RegExpExecArray].
+        /**
+         * Returns a Boolean value that indicates whether or not a pattern exists in a searched string.
+         * @param string String on which to perform the search.
+         */
+        @compiler.intrinsic
+        pub test(string: JsString): Bool.
 
-/**
- * Returns a Boolean value that indicates whether or not a pattern exists in a searched string.
- * @param string String on which to perform the search.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) test(string: JsString): Bool.
+        /**
+         * Returns a copy of the text of the regular expression pattern. Read-only. The regExp argument is a Regular expression object. It can be a variable name or a literal.
+         */
+        @compiler.intrinsic
+        pub source(): JsString.
 
-/**
- * Returns a copy of the text of the regular expression pattern. Read-only. The regExp argument is a Regular expression object. It can be a variable name or a literal.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) source(): JsString.
+        /**
+         * Returns a Boolean value indicating the state of the global flag (g) used with a regular expression. Default is false. Read-only.
+         */
+        @compiler.intrinsic
+        pub global(): Bool.
 
-/**
- * Returns a Boolean value indicating the state of the global flag (g) used with a regular expression. Default is false. Read-only.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) global(): Bool.
+        /**
+         * Returns a Boolean value indicating the state of the ignoreCase flag (i) used with a regular expression. Default is false. Read-only.
+         */
+        @compiler.intrinsic
+        pub ignore_case(): Bool.
 
-/**
- * Returns a Boolean value indicating the state of the ignoreCase flag (i) used with a regular expression. Default is false. Read-only.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) ignore_case(): Bool.
+        /**
+         * Returns a Boolean value indicating the state of the multiline flag (m) used with a regular expression. Default is false. Read-only.
+         */
+        @compiler.intrinsic
+        pub multiline(): Bool.
 
-/**
- * Returns a Boolean value indicating the state of the multiline flag (m) used with a regular expression. Default is false. Read-only.
- */
-@compiler.intrinsic
-pub (receiver: RegExp) multiline(): Bool.
+        @compiler.intrinsic
+        pub last_index(): std.js.Number.JsNumber.
 
-@compiler.intrinsic
-pub (receiver: RegExp) last_index(): std.js.Number.JsNumber.
-
-/**
- * @deprecated A legacy feature for browser compatibility
- */
-@compiler.intrinsic
-pub (receiver: RegExp) compile(pattern: JsString, flags: Option[JsString]): RegExp.
+        /**
+         * @deprecated A legacy feature for browser compatibility
+         */
+        @compiler.intrinsic
+        pub compile(pattern: JsString, flags: Option[JsString]): RegExp.
+    }
+}.

@@ -1,7 +1,8 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
-import std.vm.Bytes.
+import std.vm.binary.Encoding.
+import std.vm.{ByteBuilder, Bytes}.
 
 /**
  * Canonical big-endian integers. Single octets cover common slots and tags.
@@ -10,99 +11,113 @@ import std.vm.Bytes.
 module vm.image.Writer.
 
 /**
- * A page holds at most 4 KiB of staging integers. The newest completed
- * run is first. Runs of equal height merge in source order, leaving
- * logarithmically many immutable byte buffers across flushes.
+ * Stage up to 4 KiB of integers before appending each page to the builder.
  */
 pub struct Writer {
     #data: List[Int] = [],
-    #runs: List[{Int, Bytes}] = [],
+    #runs: ByteBuilder = ByteBuilder(),
+
+    impl {
+        flush(): ByteBuilder ->
+            if {
+                #data.is_empty() -> #runs;
+                _ -> #runs.append(Bytes.from_list(#data))
+            }.
+
+        pub finish(): Bytes -> flush().finish().
+
+        page(items: List[Int]): Writer ->
+            Writer {#data: items, #runs: #runs}.
+
+        pub number(n: Int): Writer ->
+            // Keep even the nine-byte integer form inside one staging page.
+            if {
+                #data.length() > 4087 ->
+                    let next = Writer {#runs: flush()};
+                    next.number(n);
+                _ -> page(Encoding.append(#data, n))
+            }.
+
+        pub pair(value: {Int, Int}): Writer ->
+            let {a, b} = value;
+            number(a).number(b).
+
+        pub slot(value: Option[Int]): Writer ->
+            case value {
+                None -> number(0);
+                Some(n) -> number(1).number(n)
+            }.
+
+        pub address(value: Option[{Int, Int}]): Writer ->
+            case value {
+                None -> number(0);
+                Some(key) -> number(1).pair(key)
+            }.
+
+        /**
+         * Append an already encoded block without a length prefix. Flush any
+         * pending integers before merging it with the older byte runs.
+         */
+        pub raw(bytes: Bytes): Writer ->
+            if {
+                bytes.length() == 0 -> page(#data);
+                _ -> Writer {#runs: flush().append(bytes)}
+            }.
+
+        pub text(value: String): Writer ->
+            let n = value.byte_size();
+            let head = number(n);
+            if {
+                n == 0 -> head;
+                n >= 256 or n > 4096 - head.#data.length() ->
+                    head.raw(Bytes.from_utf8(value));
+                _ -> Writer {#data: octets(head.#data, value, 0, n), #runs: head.#runs}
+            }.
+
+        pub instruction(id: Int, op: Int, provider: Int, operator: Int,
+            start: Int, stop: Int, inputs: List[Int]): Writer ->
+            let offsets = id | start | stop;
+            let codes = op | provider | operator;
+            let count = inputs.length();
+            if {
+                offsets >= 0 and offsets <= 65535 and codes >= 0 and codes < 252
+                    and count < 252 and #data.length() <= 4096 - 13 ->
+                    let tags = short(#data, id);
+                    let _op = tags.push(op);
+                    let _provider = tags.push(provider);
+                    let _operator = tags.push(operator);
+                    let span = short(short(tags, start), stop);
+                    let _count = span.push(count);
+                    case inputs {
+                        [] -> page(span);
+                        [n] where n >= 0 and n <= 65535 and span.length() <= 4093 -> page(short(span, n));
+                        [a, b] where (a | b) >= 0 and (a | b) <= 65535 and span.length() <= 4090 ->
+                            page(short(short(span, a), b));
+                        _ -> numbers(page(span), inputs)
+                    };
+                _ -> number(id).number(op).number(provider).number(operator).number(start).number(stop).ids(inputs)
+            }.
+
+        /**
+         * A missing binding and two empty rule lists each encode as zero.
+         * Append all three in one page when possible.
+         */
+        pub empty_metadata(): Writer ->
+            let data = #data;
+            if {
+                data.length() > 4093 -> number(0).number(0).number(0);
+                _ -> (data.push(0); data.push(0); data.push(0); page(data))
+            }.
+
+        pub ids(items: List[Int]): Writer ->
+            numbers(number(items.length()), items).
+    }
 }.
-
-merge(runs: List[{Int, Bytes}], height: Int, bytes: Bytes): List[{Int, Bytes}] ->
-    case runs {
-        [{level, earlier} | more] where level == height ->
-            merge(more, height + 1, earlier.concat(bytes));
-        _ -> [{height, bytes} | runs]
-    }.
-
-(output: Writer) flush(): List[{Int, Bytes}] ->
-    if {
-        output.#data.is_empty() -> output.#runs;
-        _ -> merge(output.#runs, 0, Bytes.from_list(output.#data))
-    }.
-
-wide(data: List[Int], n: Int, shift: Int): List[Int] ->
-    let _byte = data.push((n >> shift) & 255);
-    if {
-        shift == 0 -> data;
-        _ -> wide(data, n, shift - 8)
-    }.
-
-pub (output: Writer) number(n: Int): Writer ->
-    // Keep even the nine-byte integer form inside one staging page.
-    let data = output.#data;
-    let runs = output.#runs;
-    if {
-        data.length() > 4087 ->
-            let next = Writer {#data: [], #runs: output.flush()};
-            next.number(n);
-        n >= 0 and n < 252 ->
-            let _byte = data.push(n);
-            Writer {#data: data, #runs: runs};
-        n >= 0 and n <= 65535 ->
-            let _tag = data.push(252);
-            let _high = data.push(n >> 8);
-            let _low = data.push(n & 255);
-            Writer {#data: data, #runs: runs};
-        n >= 0 and n <= 4294967295 ->
-            let _tag = data.push(253);
-            Writer {#data: wide(data, n, 24), #runs: runs};
-        _ ->
-            let _tag = data.push(254);
-            Writer {#data: wide(data, n, 56), #runs: runs}
-    }.
-
-pub (output: Writer) pair(value: {Int, Int}): Writer ->
-    let {a, b} = value;
-    output.number(a).number(b).
-
-pub (output: Writer) slot(value: Option[Int]): Writer ->
-    case value {
-        None -> output.number(0);
-        Some(n) -> output.number(1).number(n)
-    }.
-
-pub (output: Writer) address(value: Option[{Int, Int}]): Writer ->
-    case value {
-        None -> output.number(0);
-        Some(key) -> output.number(1).pair(key)
-    }.
 
 octets(data: List[Int], text: String, i: Int, size: Int): List[Int] ->
     if {
         i == size -> data;
         _ -> (data.push(text.utf8_byte_at(i)); octets(data, text, i + 1, size))
-    }.
-
-/**
- * Append an already encoded block without a length prefix. Flush any
- * pending integers before merging it with the older byte runs.
- */
-pub (output: Writer) raw(bytes: Bytes): Writer ->
-    if {
-        bytes.length() == 0 -> output;
-        _ -> Writer {#data: [], #runs: merge(output.flush(), 0, bytes)}
-    }.
-
-pub (output: Writer) text(value: String): Writer ->
-    let n = value.byte_size();
-    let head = output.number(n);
-    if {
-        n == 0 -> head;
-        n >= 256 or n > 4096 - head.#data.length() ->
-            head.raw(Bytes.from_utf8(value));
-        _ -> Writer {#data: octets(head.#data, value, 0, n), #runs: head.#runs}
     }.
 
 numbers(output: Writer, items: List[Int]): Writer ->
@@ -120,56 +135,4 @@ short(data: List[Int], n: Int): List[Int] ->
     if {
         n < 252 -> (data.push(n); data);
         _ -> (data.push(252); data.push(n >> 8); data.push(n & 255); data)
-    }.
-
-pub (output: Writer) instruction(id: Int, op: Int, provider: Int, operator: Int,
-    start: Int, stop: Int, inputs: List[Int]): Writer ->
-    let offsets = id | start | stop;
-    let codes = op | provider | operator;
-    let count = inputs.length();
-    let data = output.#data;
-    if {
-        offsets >= 0 and offsets <= 65535 and codes >= 0 and codes < 252
-            and count < 252 and data.length() <= 4096 - 13 ->
-            let tags = short(data, id);
-            let _op = tags.push(op);
-            let _provider = tags.push(provider);
-            let _operator = tags.push(operator);
-            let span = short(short(tags, start), stop);
-            let _count = span.push(count);
-            case inputs {
-                [] -> output {#data: span};
-                [n] where n >= 0 and n <= 65535 and span.length() <= 4093 -> output {#data: short(span, n)};
-                [a, b] where (a | b) >= 0 and (a | b) <= 65535 and span.length() <= 4090 ->
-                    output {#data: short(short(span, a), b)};
-                _ -> numbers(output {#data: span}, inputs)
-            };
-        _ -> output.number(id).number(op).number(provider).number(operator).number(start).number(stop).ids(inputs)
-    }.
-
-/**
- * A missing binding and two empty rule lists each encode as zero.
- * Append all three in one page when possible.
- */
-pub (output: Writer) empty_metadata(): Writer ->
-    let data = output.#data;
-    if {
-        data.length() > 4093 -> output.number(0).number(0).number(0);
-        _ -> (data.push(0); data.push(0); data.push(0); output {#data: data})
-    }.
-
-pub (output: Writer) ids(items: List[Int]): Writer ->
-    numbers(output.number(items.length()), items).
-
-finish_runs(runs: List[{Int, Bytes}], tail: Bytes): Bytes ->
-    case runs {
-        [] -> tail;
-        [{_, earlier} | more] -> finish_runs(more, earlier.concat(tail))
-    }.
-
-pub (output: Writer) finish(): Bytes ->
-    case output.#runs {
-        [] -> Bytes.from_list(output.#data);
-        [{_, latest} | more] where output.#data.is_empty() -> finish_runs(more, latest);
-        _ -> finish_runs(output.#runs, Bytes.from_list(output.#data))
     }.

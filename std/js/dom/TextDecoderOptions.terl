@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.TextDecoderOptions.
 
-pub opaque type TextDecoderOptions.
+pub opaque type TextDecoderOptions {
+    impl {
+        @compiler.intrinsic
+        pub fatal(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: TextDecoderOptions) fatal(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: TextDecoderOptions) ignore_bom(): Option[Bool].
+        @compiler.intrinsic
+        pub ignore_bom(): Option[Bool].
+    }
+}.

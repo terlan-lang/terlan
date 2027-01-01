@@ -14,49 +14,51 @@ import std.core.{Option}.
  */
 module std.js.Dom.MediaTrackSupportedConstraints.
 
-pub opaque type MediaTrackSupportedConstraints.
+pub opaque type MediaTrackSupportedConstraints {
+    impl {
+        @compiler.intrinsic
+        pub aspect_ratio(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) aspect_ratio(): Option[Bool].
+        @compiler.intrinsic
+        pub auto_gain_control(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) auto_gain_control(): Option[Bool].
+        @compiler.intrinsic
+        pub background_blur(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) background_blur(): Option[Bool].
+        @compiler.intrinsic
+        pub channel_count(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) channel_count(): Option[Bool].
+        @compiler.intrinsic
+        pub device_id(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) device_id(): Option[Bool].
+        @compiler.intrinsic
+        pub display_surface(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) display_surface(): Option[Bool].
+        @compiler.intrinsic
+        pub echo_cancellation(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) echo_cancellation(): Option[Bool].
+        @compiler.intrinsic
+        pub facing_mode(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) facing_mode(): Option[Bool].
+        @compiler.intrinsic
+        pub frame_rate(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) frame_rate(): Option[Bool].
+        @compiler.intrinsic
+        pub group_id(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) group_id(): Option[Bool].
+        @compiler.intrinsic
+        pub height(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) height(): Option[Bool].
+        @compiler.intrinsic
+        pub noise_suppression(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) noise_suppression(): Option[Bool].
+        @compiler.intrinsic
+        pub sample_rate(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) sample_rate(): Option[Bool].
+        @compiler.intrinsic
+        pub sample_size(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) sample_size(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: MediaTrackSupportedConstraints) width(): Option[Bool].
+        @compiler.intrinsic
+        pub width(): Option[Bool].
+    }
+}.

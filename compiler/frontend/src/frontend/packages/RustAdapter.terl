@@ -1,0 +1,44 @@
+import frontend.lexing.ByteClass.{letter, word_byte}.
+import frontend.packages.Paths.
+import std.collections.{List, Set}.
+
+/**
+ * A package may describe how to build its own native helper. Reading
+ * this metadata never grants permission to execute it or read the host
+ * environment. Execution still needs an explicit catalog and helper.
+ */
+module frontend.packages.RustAdapter.
+
+pub struct RustAdapter {
+    crate_name: String = "",
+    path: String = "",
+    helper: String = "",
+    helper_env: String = "",
+    features: List[String] = [],
+
+    impl {
+        pub valid(): Bool ->
+            name(crate_name, 0, false) and Paths.local(path)
+                and name(helper, 0, false) and name(helper_env, 0, true)
+                and unique_features(features, Set[String]()).
+    }
+}.
+
+name(text: String, at: Int, environment: Bool): Bool ->
+    when { true <- at < text.byte_size() } else { _ -> at > 0 };
+    let c = text.utf8_byte_at(at);
+    let valid = if {
+        environment and at == 0 -> letter(c);
+        at == 0 -> word_byte(c);
+        _ -> word_byte(c) or (not environment and c == 45)
+    };
+    valid and at < 255 and name(text, at + 1, environment).
+
+unique_features(items: List[String], seen: Set[String]): Bool ->
+    case items {
+        [] -> true;
+        [item | more] ->
+            when { true <- name(item, 0, false) and not seen.contains(item) } else { _ -> false };
+            let _item = seen.add(item);
+            unique_features(more, seen)
+    }.

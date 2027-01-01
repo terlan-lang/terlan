@@ -418,13 +418,10 @@ pub(crate) enum NativeTransitionOperation {
     Unlink,
     Monitor,
     Demonitor,
-    Resource,
-    ResourceRelease,
     Cancellation,
     Failure,
     /// Terminal failure carrying one checked existential error envelope.
     FailureTyped,
-    Scheduling,
     /// One declared asynchronous capability request serviced outside the shard.
     Capability,
     /// Actor-local supervision admission and inspection serviced by the VM.

@@ -1,0 +1,102 @@
+import std.collections.Iterator.
+import std.collections.Iterator.{Step}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import std.vm.ActorStore.{payload_limit}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{StateShape, Storage}.
+import vm.runtime.StateSchema.{StateNode, decode}.
+
+/**
+ * Typed checkpoints use the canonical numbers in std.vm.binary.Encoding.
+ * The layout is a compiler literal. Dispatch only to a checked graph,
+ * never to an address from the journal. RBP points to the nearest
+ * rejection handler, RBX holds output capacity or the read cursor.
+ */
+module vm.backend.amd64.StateWire.
+
+write_width(out: Assembler, width: Int): Assembler ->
+    let room = out.emit([0x48, 0x83, 0xeb, width]).branch([0x0f,0x82], {-550, 1});
+    let target = Storage.reserve(room, width).emit([0x4b, 0x8d, 0x3c, 0x2c]);
+    let data = case width {
+        1 -> target.emit([0x88, 0x07]);
+        3 -> target.emit([0xc6, 0x07, 0xfc, 0x89, 0xc1, 0x86, 0xcd, 0x66, 0x89, 0x4f, 0x01]);
+        5 -> target.emit([0xc6, 0x07, 0xfd, 0x89, 0xc1, 0x0f, 0xc9, 0x89, 0x4f, 0x01]);
+        _ -> target.emit([0xc6, 0x07, 0xfe, 0x48, 0x89, 0xc1, 0x48, 0x0f, 0xc9, 0x48, 0x89, 0x4f, 0x01])
+    };
+    data.emit([0x49, 0x83, 0xc5, width, 0xc3]).
+
+write_number(out: Assembler): Assembler ->
+    let single = out.label({-550, 10}).emit([0x48, 0x3d, 0xfc, 0x00, 0x00, 0x00]).branch([0x0f,0x83], {-550, 12});
+    let short = write_width(single, 1).label({-550, 12}).emit([0x48, 0x3d, 0xff, 0xff, 0x00, 0x00]).branch([0x0f,0x87], {-550, 13});
+    let word = write_width(short, 3).label({-550, 13}).emit([0x89, 0xc1, 0x48, 0x39, 0xc1]).branch([0x0f,0x85], {-550, 14});
+    write_width(write_width(word, 5).label({-550, 14}), 9).
+
+// Reject truncated and overlong integers before touching the payload.
+read_width(out: Assembler, width: Int): Assembler ->
+    let checked = out.emit([0x48, 0x83, 0xf9, width]).branch([0x0f,0x82], {-550, 1});
+    let data = case width {
+        2 -> checked.emit([0x0f, 0xb7, 0x03, 0x86, 0xc4, 0x3d, 0xfc, 0x00, 0x00, 0x00]).branch([0x0f,0x82], {-550, 1});
+        4 -> checked.emit([0x8b, 0x03, 0x0f, 0xc8, 0x3d, 0xff, 0xff, 0x00, 0x00]).branch([0x0f,0x86], {-550, 1});
+        _ -> checked.emit([0x48, 0x8b, 0x03, 0x48, 0x0f, 0xc8, 0x89, 0xc1, 0x48, 0x39, 0xc1]).branch([0x0f,0x84], {-550, 1})
+    };
+    data.emit([0x48, 0x83, 0xc3, width, 0xc3]).
+
+read_number(out: Assembler): Assembler ->
+    let count = out.label({-550, 11}).emit([0x48, 0x8b, 0x4d, 0x08, 0x48, 0x39, 0xcb]).branch([0x0f,0x83], {-550, 1});
+    let prefix = count.emit([0x0f, 0xb6, 0x03, 0x48, 0xff, 0xc3, 0x48, 0x29, 0xd9, 0x3d, 0xfc, 0x00, 0x00, 0x00, 0x73, 0x01, 0xc3]).branch([0x0f,0x85], {-550, 15});
+    let word = read_width(prefix, 2).label({-550, 15}).emit([0x3d, 0xfd, 0x00, 0x00, 0x00]).branch([0x0f,0x85], {-550, 16});
+    let wide = read_width(word, 4).label({-550, 16}).emit([0x3d, 0xfe, 0x00, 0x00, 0x00]).branch([0x0f,0x85], {-550, 1});
+    read_width(wide, 8).
+
+nodes(out: Assembler, group: Int, entries: Iterator[{Int, StateNode}], save: Bool): Option[Assembler] ->
+    case entries.next() {
+        None -> Some(out);
+        Some(Step({id, node}, more)) ->
+            let charged = out.label({group, id}).emit([0x49, 0x83, 0xef, 0x01]).branch([0x0f,0x82], {-2, 71});
+            let entered = charged.emit([0x49, 0x83, 0xee, 0x01]).branch([0x0f,0x82], {-550, 1});
+            when { Some(done) <- StateShape.emit(entered, group, node, save) } else { _ -> None };
+            nodes(done.emit([0x49, 0xff, 0xc6, 0xc3]), group, more, save)
+    }.
+
+layouts(out: Assembler, entries: Iterator[{Int, Bytes}], save: Bool): Option[Assembler] ->
+    case entries.next() {
+        None -> Some(out.branch([0xe9], {-550, 1}));
+        Some(Step({id, layout}, more)) -> when {
+            Some(schema) <- decode(layout)
+        } else { _ -> None };
+        let group = if { save -> -1000000000 - id * 2; _ -> -1000000001 - id * 2 };
+        let next = {group, -1};
+        let address = out.branch([0x48, 0x8d, 0x0d], {-12, id});
+        let selected = address.emit([0x4c, 0x39, 0xc1]).branch([0x0f,0x85], next);
+        let done = selected.branch([0xe8], {group, 0}).branch([0xe9], if { save -> {-550, 5}; _ -> {-550, 6} });
+        when { Some(code) <- nodes(done, group, schema.nodes.iterator(), save) } else { _ -> None };
+        layouts(code.label(next), more, save)
+    }.
+
+start(out: Assembler, save: Bool): Assembler ->
+    let args = out.emit([0x55, 0x53, 0x41, 0x56, 0x41, 0x55]);
+    let range = if {
+        save -> Storage.reserve(args, 16).emit([0x49, 0x83, 0xc5, 0x10, 0x6a, 0x00]).emit([0xbb]).emit(little(payload_limit(), 4));
+        _ ->
+            let input = args.emit([0x49, 0x8b, 0x5c, 0x04, 0x08, 0x4c, 0x01, 0xe3, 0x49, 0x8b, 0x0c, 0x04, 0x49, 0x29, 0xcf]).branch([0x0f,0x82], {-2, 71});
+            input.emit([0x48, 0x01, 0xd9, 0x51])
+    };
+    range.branch([0x48, 0x8d, 0x35], {-550, 4}).emit([0x56, 0x48, 0x89, 0xe5, 0x41, 0xbe, 0x80, 0x00, 0x00, 0x00]).
+
+finish(out: Assembler): Assembler ->
+    let failed = out.label({-550, 4}).emit([0x48, 0x83, 0xc4, 0x08, 0x41, 0x5d, 0x48, 0xc7, 0xc2, 0xff, 0xff, 0xff, 0xff, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]);
+    let result = failed.label({-550, 5}).emit([0x48, 0x8b, 0x45, 0x10, 0x48, 0x8d, 0x70, 0x10, 0x4c, 0x89, 0xe9, 0x48, 0x29, 0xf1, 0x49, 0x29, 0xcf]).branch([0x0f,0x82], {-2, 71});
+    let stored = result.emit([0x49, 0x89, 0x0c, 0x04, 0x49, 0x89, 0x74, 0x04, 0x08, 0xba, 0x06, 0x00, 0x00, 0x00]).branch([0xe9], {-550, 7});
+    let exact = stored.label({-550, 6}).emit([0x48, 0x3b, 0x5d, 0x08]).branch([0x0f,0x85], {-550, 1});
+    exact.label({-550, 7}).emit([0x48, 0x83, 0xc4, 0x18, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]).
+
+pub routine(out: Assembler): Option[Assembler] ->
+    when { true <- out.defined({-550, 0}) } else { _ -> Some(out) };
+    let fail = out.label({-550, 1}).emit([0x48, 0x89, 0xec, 0xc3]);
+    let code = read_number(write_number(fail));
+    when {
+        Some(write) <- layouts(start(code.label({-550, 2}), true), out.layout_targets(), true);
+        Some(read) <- layouts(start(write.label({-550, 3}), false), out.layout_targets(), false)
+    } else { _ -> None };
+    Some(finish(read)).

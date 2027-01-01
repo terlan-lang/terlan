@@ -1,7 +1,14 @@
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
-import vm.runtime.Checkpoint.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.Remaining.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
+import vm.runtime.ExecutionProfile.{ExecutionProfile, Handoff}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Checkpoint, Launch, Remaining}.
 
 module vm.ExecutionProfileTest.
 
@@ -27,3 +34,51 @@ pub sample_runs_preserve_each_location_event_and_budget(): Bool ->
         + "sample=2/4@9 read_bytes=0 fuel=910 bytes=80\nsample=2/4@9 read_bytes=6 fuel=910 bytes=80\n"
         + "sample=2/4@10 read_bytes=6 fuel=910 bytes=80\nsample=2/5@10 read_bytes=6 fuel=910 bytes=80\n"
         + "sample=2/4@9 clock fuel=910 bytes=80\nsample=2/4@9 clock fuel=11 bytes=76\ndropped_samples=2".
+
+// A three-expression sequence has two suspended remainders. The last
+// expression returns directly. Slicing and fuel exhaustion cannot add
+// a resume or erase one already delivered.
+@test
+pub continuation_counts_survive_a_slice_or_trap(): Bool ->
+    let value = Instruction(Op.CONSTANT, None, Provider.BOOL, None, [], [], [], [],
+        Operator.NONE, Some(BoolValue(true)), None, 1, 2);
+    let list = Instruction(Op.SEQUENCE, None, Provider.BOOL, None, [], [], [1, 2, 3], [],
+        Operator.NONE, None, None, 0, 3);
+    let code = Map[Int, Instruction]({0, list}, {1, value}, {2, value}, {3, value});
+    let body = Function(None, Set[Int](), None, [], code, 0);
+    let program = Program(Map[{Int, Int}, Function]({{1, 0}, body}), [], 4);
+    let traced = Launch([], profile = true);
+    when {
+        Ok(plain) <- program.execute({1, 0}, 4, 8, 0);
+        Ok(done) <- program.execute_with({1, 0}, traced, 4, 8, 0);
+        one <- program.run_sliced({1, 0}, traced, 4, 8, 0, 1, None);
+        Err(short) <- program.execute_with({1, 0}, traced, 2, 8, 0)
+    } else { _ -> false };
+    plain.profile == ExecutionProfile() and plain.steps == 4 and done.value == BoolValue(true)
+        and done == plain {profile: ExecutionProfile(resumes = 2)}
+        and one.slices == 4 and one.result == Ok(done)
+        and short.issue.code == TrapCode.FUEL and short.profile.resumes == 1
+        and short.profile.resume_report(0) ==
+            "resumes=1 uninterrupted=1 resume_peak=1 handoffs=0 last_handoff=launch remaining_fuel=0".
+
+sample_page(point: Checkpoint, rounds: Int): List[Checkpoint] ->
+    when { true <- rounds > 0 } else { _ -> [point] };
+    let half = sample_page(point, rounds - 1);
+    half.concat(half).
+
+/** Sampling at the cap must keep all counters and the original snapshot. */
+@test
+pub sample_retention_preserves_scheduler_counters_and_coverage(): Bool ->
+    let clock = Checkpoint({2, 4}, 9, None, Remaining(910, 80));
+    let samples = sample_page(clock, 10);
+    let initial = ExecutionProfile(samples, dropped = 3, resumes = 12, pipe_events = 2,
+        pipe_pending = 1, pipe_waits = 7, scheduler_turns = 4, owner_switches = 3,
+        transfers = 2, rejected_transfers = 1);
+    let observed = initial.enter(clock.address);
+    let suspended = observed.handoff("receive");
+    let overflow = suspended.record(clock {start: 20});
+    let fresh = (overflow {samples: []}).record(clock);
+    samples.length() == 1024 and initial.entered.is_empty()
+        and observed.entered.contains(clock.address) and observed.last.count == 0
+        and suspended == observed {last: Handoff(12, 12, 1, "receive")}
+        and overflow == suspended {dropped: 4} and fresh == overflow {samples: [clock]}.

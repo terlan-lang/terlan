@@ -1,0 +1,99 @@
+import frontend.bindings.Declarations.{member, rows, text}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.data.json.JsonNode.{JsonArray, JsonInt, JsonNode, JsonObject, JsonText}.
+
+/**
+ * Only infer a type from a direct input. Every constraint must accept the
+ * same owned String. Resolve traits by canonical path, including aliases.
+ */
+module frontend.bindings.rust.Specialization.
+
+struct Bounds {
+    paths: Map[Int, String],
+    conversions: Set[Int],
+
+    impl {
+        accepts(bound: JsonNode): Bool ->
+            when {
+                Some(rule) <- member(bound, "trait_bound");
+                Some("none") <- text(rule, "modifier");
+                Some([]) <- rows(rule, "generic_params");
+                Some(contract) <- member(rule, "trait");
+                Some(JsonInt(id)) <- member(contract, "id");
+                Some(name) <- paths.get(id);
+                Some(target) <- argument(contract)
+            } else { _ -> false };
+            case target {
+                JsonObject([{"primitive", JsonText("str")}]) -> name == "core::convert::AsRef";
+                JsonObject([{"resolved_path", path}]) -> when {
+                    Some(JsonInt(key)) <- member(path, "id")
+                } else { _ -> false };
+                case name {
+                    "core::convert::AsRef" -> paths.get(key) == Some("std::path::Path");
+                    "core::convert::Into" -> paths.get(key) == Some("alloc::string::String") or conversions.contains(key);
+                    _ -> false
+                };
+                _ -> false
+            }.
+
+        validate(items: List[JsonNode], names: Set[String], checked: Set[String]): Option[Set[String]] ->
+            case items {
+                [] -> Some(checked);
+                [item | rest] -> when {
+                    Some(predicate) <- member(item, "bound_predicate");
+                    Some([]) <- rows(predicate, "generic_params");
+                    Some(subject) <- member(predicate, "type");
+                    Some(name) <- text(subject, "generic");
+                    true <- names.contains(name);
+                    Some(rules) <- rows(predicate, "bounds");
+                    true <- not rules.is_empty() and rules.fold(true, (ok, rule) -> ok and accepts(rule))
+                } else { _ -> None };
+                let _found = checked.add(name);
+                validate(rest, names, checked)
+            }.
+
+        parameters(params: List[JsonNode], predicates: List[JsonNode], inputs: List[JsonNode],
+            names: Set[String], checked: Set[String]): Option[Set[String]] ->
+            case params {
+                [] -> when {
+                    Some(result) <- validate(predicates, names, checked);
+                    true <- result.size() == names.size()
+                } else { _ -> None };
+                Some(result);
+                [param | more] -> when {
+                    Some(name) <- text(param, "name");
+                    false <- name == "Self" or names.contains(name);
+                    Some(kind) <- member(param, "kind");
+                    Some(ty) <- member(kind, "type");
+                    Some(rules) <- rows(ty, "bounds");
+                    true <- rules.fold(true, (ok, rule) -> ok and accepts(rule));
+                    true <- inputs.fold(false, (found, input) -> found or case input {
+                        JsonArray([_, node]) -> text(node, "generic") == Some(name);
+                        _ -> false
+                    })
+                } else { _ -> None };
+                let _name = names.add(name);
+                let _proof = if { rules.is_empty() -> Unit; _ -> checked.add(name) };
+                parameters(more, predicates, inputs, names, checked)
+            }.
+    }
+}.
+
+pub argument(contract: JsonNode): Option[JsonNode] ->
+    when {
+        Some(args) <- member(contract, "args");
+        Some(group) <- member(args, "angle_bracketed");
+        Some([]) <- rows(group, "constraints");
+        Some([arg]) <- rows(group, "args")
+    } else { _ -> None };
+    member(arg, "type").
+
+pub strings(paths: Map[Int, String], conversions: Set[Int], fun: JsonNode, sig: JsonNode): Option[Set[String]] ->
+    when {
+        Some(generics) <- member(fun, "generics");
+        Some(params) <- rows(generics, "params");
+        Some(predicates) <- rows(generics, "where_predicates");
+        Some(inputs) <- rows(sig, "inputs")
+    } else { _ -> None };
+    Bounds(paths, conversions).parameters(params, predicates, inputs, Set[String](), Set[String]()).

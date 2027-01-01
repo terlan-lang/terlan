@@ -19,10 +19,12 @@ module std.js.Dom.CSSStyleValue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleValue)
  */
-pub opaque type CSSStyleValue.
-
-@compiler.intrinsic
-pub (receiver: CSSStyleValue) to_string(): JsString.
+pub opaque type CSSStyleValue {
+    impl {
+        @compiler.intrinsic
+        pub to_string(): JsString.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

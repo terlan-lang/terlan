@@ -1,0 +1,173 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Float, Int, String}.
+import std.encoding.Base64.
+import std.vm.Bytes.
+import vm.executable.NativeImport.{NativeBinding, atom_type, copied_type, element_type, enum_type, name, option_type, selected_type, text_type}.
+import vm.executable.Variants.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, NativeHandle, RecordValue, RuntimeValue, StringValue, VariantValue}.
+import vm.runtime.{NativeFrames, NativeHandles}.
+
+/**
+ * Encode only an admitted call, with bounded frames and exact value shapes.
+ */
+module vm.runtime.NativeRequest.
+
+struct Encoder {
+    actor: Int,
+    resources: NativeHandles,
+    tags: Map[String, {Int, Int}],
+    optional: Option[Variants],
+
+    impl {
+        scalar(kind: String, input: RuntimeValue): Option[String] ->
+            when { None <- option_type(kind) } else {
+                Some(part) -> when { Some(variants) <- optional } else { _ -> None };
+                case input {
+                    AtomValue(key) where key == variants.absent -> Some("n");
+                    VariantValue(tag, payload) where tag == variants.present -> when {
+                        [item] <- payload;
+                        Some(value) <- scalar(part, item)
+                    } else { _ -> None };
+                    Some(if { part == "String" -> "s" + value; _ -> "v" + value });
+                    _ -> None
+                }
+            };
+            when { None <- atom_type(kind) } else {
+                Some({_, options}) -> when {
+                    AtomValue(key) <- input;
+                    true <- allowed(options, key.text)
+                } else { _ -> None };
+                text_input(key.text)
+            };
+            case {kind, input} {
+                {"List[String]", ListValue(row)} -> when {
+                    Some(values) <- sequence("String", row.snapshot(), NativeFrames.message_limit(), [])
+                } else { _ -> None };
+                text_input(row.length().to_string().append("|").append(values));
+                {"Int", IntValue(n)} -> Some(n.to_string());
+                {"Float", FloatValue(n)} -> Some(n.to_string());
+                {"Bool", BoolValue(flag)} -> Some(if { flag -> "true"; _ -> "false" });
+                {"String", StringValue(text)} -> text_input(text);
+                {"Bytes", BytesValue(data)} where data.length() <= NativeFrames.transfer_limit() -> Some(Base64.encode_bytes(data));
+                {_, NativeHandle(_, _)} -> resources.lookup(actor, input, kind);
+                {_, VariantValue(tag, payload)} where tags.get(kind) == Some(tag) ->
+                    case payload {
+                        [StringValue(text)] -> text_input(text);
+                        _ -> None
+                    };
+                _ -> None
+            }.
+
+        sequence(kind: String, items: List[RuntimeValue], room: Int, out: List[String]): Option[String] ->
+            case items {
+                [] -> Some(String.join(out, ","));
+                [item | more] -> when {
+                    Some(part) <- scalar(kind, item);
+                    true <- part.byte_size() <= room;
+                    // A single empty text would be indistinguishable from [].
+                    false <- part == "" and more.is_empty() and out.is_empty()
+                } else { _ -> None };
+                (out.push(part); sequence(kind, more, room - part.byte_size() - 1, out))
+            }.
+
+        copied(fields: List[{String, String}], values: List[RuntimeValue], parts: List[String]): Option[String] ->
+            case {fields, values} {
+                {[], []} -> Some(String.join(parts, ","));
+                {[{key, kind} | more], [value | rest]} -> when {
+                    Some(encoded) <- scalar(kind, value)
+                } else { _ -> None };
+                let _part = parts.push(Base64.encode(key) + ":" + prefix(kind) + ":" + encoded);
+                copied(more, rest, parts);
+                _ -> None
+            }.
+
+        argument(kind: String, item: RuntimeValue, room: Int): Option[String] ->
+            when { None <- copied_type(kind) } else {
+                Some(record) -> when {
+                    RecordValue(tag, data) <- item;
+                    true <- tags.get(kind) == Some(tag);
+                    Some(body) <- copied(record.fields, data, [])
+                } else { _ -> None };
+                Some("r:" + Base64.encode(record.name()) + ":" + body)
+            };
+            when { false <- kind == "Scalar" } else {
+                _ -> case item {
+                    IntValue(_) -> argument("Int", item, room);
+                    FloatValue(_) -> argument("Float", item, room);
+                    BoolValue(_) -> argument("Bool", item, room);
+                    StringValue(_) -> argument("String", item, room);
+                    _ -> None
+                }
+            };
+            when { None <- selected_type(kind) } else {
+                Some({_, text, options}) -> case item {
+                    AtomValue(key) where allowed(options, key.text) -> Some("a:" + Base64.encode(key.text));
+                    VariantValue(_, _) -> argument("Text[" + text + "]", item, room);
+                    _ -> None
+                }
+            };
+            when { None <- enum_type(kind) } else {
+                Some({_, codes}) -> when {
+                    VariantValue(tag, payload) <- item;
+                    true <- tags.get(kind) == Some(tag);
+                    [IntValue(code)] <- payload;
+                    true <- allowed(codes, code.to_string())
+                } else { _ -> None };
+                Some("i:" + code.to_string())
+            };
+            case element_type(kind) {
+                Some(part) -> when {
+                    ListValue(root) <- item;
+                    true <- root.length() <= room;
+                    Some(items) <- sequence(part, root.snapshot(), room, [])
+                } else { _ -> None };
+                Some(String.concat(["l", prefix(part), ":", items]));
+                None -> case scalar(kind, item) {
+                    Some(encoded) -> Some(String.concat([prefix(kind), ":", encoded]));
+                    None -> None
+                }
+            }.
+
+        arguments(types: List[String], values: List[RuntimeValue], room: Int, out: List[String]): Option[String] ->
+            case {types, values} {
+                {[], []} -> Some(String.join(out, " ").append("\n"));
+                {[kind | rest], [value | more]} -> when {
+                    Some(encoded) <- argument(kind, value, room);
+                    true <- encoded.byte_size() < room
+                } else { _ -> None };
+                (out.push(encoded); arguments(rest, more, room - encoded.byte_size() - 1, out));
+                _ -> None
+            }.
+    }
+}.
+
+prefix(kind: String): String ->
+    case kind {
+        "Int" -> "i";
+        "Float" -> "f";
+        "Bool" -> "b";
+        "String" -> "s";
+        "List[String]" -> "ss";
+        "Option[Int]" -> "oi";
+        "Option[Float]" -> "of";
+        "Option[Bool]" -> "ob";
+        "Option[String]" -> "os";
+        "Bytes" -> "x";
+        _ -> if { text_type(kind) != None -> "s"; atom_type(kind) != None -> "a"; _ -> "h" }
+    }.
+
+text_input(text: String): Option[String] ->
+    if { text.byte_size() > NativeFrames.transfer_limit() -> None; _ -> Some(Base64.encode(text)) }.
+
+allowed(choices: List[String], key: String): Bool ->
+    case choices {
+        [] -> false;
+        [name | more] -> key == name or allowed(more, key)
+    }.
+
+pub encode(call: NativeBinding, actor: Int, serial: Int, table: NativeHandles, values: List[RuntimeValue]): Option[String] ->
+    when { true <- serial > 0 } else { _ -> None };
+    let header = String.concat(["call ", serial.to_string(), " ", Base64.encode(call.declaration.operation)]);
+    let encoder = Encoder(actor, table, call.type_tags, call.optional);
+    encoder.arguments(call.declaration.inputs, values, NativeFrames.message_limit() - header.byte_size(), [header]).

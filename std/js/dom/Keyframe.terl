@@ -14,10 +14,12 @@ import std.core.{Option}.
  */
 module std.js.Dom.Keyframe.
 
-pub opaque type Keyframe.
+pub opaque type Keyframe {
+    impl {
+        @compiler.intrinsic
+        pub easing(): Option[std.js.String.JsString].
 
-@compiler.intrinsic
-pub (receiver: Keyframe) easing(): Option[std.js.String.JsString].
-
-@compiler.intrinsic
-pub (receiver: Keyframe) offset(): Option[std.js.Number.JsNumber].
+        @compiler.intrinsic
+        pub offset(): Option[std.js.Number.JsNumber].
+    }
+}.

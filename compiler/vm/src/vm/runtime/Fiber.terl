@@ -1,13 +1,11 @@
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option}.
-import vm.executable.Instruction.
-import vm.executable.Variants.
-import vm.runtime.Child.
+import vm.executable.{Instruction, Variants}.
 import vm.runtime.Continuation.{Continuation}.
 import vm.runtime.Dispatch.{Dispatch}.
-import vm.runtime.Frame.
 import vm.runtime.RuntimeValue.{RuntimeValue}.
 import vm.runtime.Trap.{Trap}.
+import vm.runtime.{Child, Frame}.
 
 /**
  * Only lexical state crosses a suspension. The scheduler retains the
@@ -27,4 +25,5 @@ pub struct Fiber {
     cancelled: Option[Trap] = None,
     lookup: Option[{Child, Variants}] = None,
     actor: Int = 0, // Preserved across suspension, cancellation and resumption.
+    queued_at: Int = 0, // Logical scheduler tick when this continuation became ready.
 }.

@@ -13,4 +13,6 @@ pub type RawContext: Int =
     | PROPERTIES = 9  // The next brace starts inline template properties.
     | BODY_ARROW = 10 // The properties closed before the body arrow.
     | FORMAT = 11     // The next identifier selects a template format.
-    | BODY = 12.      // Scan template fragments and embedded expressions.
+    | BODY = 12       // Scan template fragments and embedded expressions.
+    | MARKDOWN = 13   // Preserve literal code while scanning Markdown prose.
+    | YAML = 14.      // Distinguish flow mappings from file expressions.

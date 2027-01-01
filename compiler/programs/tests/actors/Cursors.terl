@@ -1,0 +1,73 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.random.Random.
+import std.random.Random.{Generator}.
+import std.vm.Process.{ActorMessage, PeerDown}.
+import std.vm.{Message, Process}.
+
+module actors.Cursors.
+
+struct Snapshot implements ActorMessage {seed: Generator, cursor: Generator}.
+
+advance(cursor: Generator, left: Int): Generator ->
+    when { true <- left > 0 } else { cursor };
+    let {next, _} = cursor.int();
+    advance(next, left - 1).
+
+pub spawn_9650(): Unit ->
+    let parent = Process.receive[Process[Snapshot]]().unwrap();
+    when { Ok(origin) <- Random.seed(71) } else { _ -> Process.exit_reason(1).fail() };
+    parent.send(Message.wrap[Snapshot](Snapshot(origin, advance(origin, 257)))).
+
+// Wait for the worker to retire before reading either branch. The
+// partially consumed block must survive independently of the sender.
+@test
+pub generator_branches_outlive_the_actor_that_sent_them(): Bool ->
+    let worker = Process.entry[Process[Snapshot]](9650).spawn();
+    let watch = worker.monitor();
+    _ <- worker.send(Message.wrap[Process[Snapshot]](Process.current[Snapshot]()));
+    let pair = Process.receive[Snapshot]().unwrap();
+    when {
+        Err(PeerDown) <- watch.receive_reply[Int](32, (_n: Int) -> true);
+        Ok(origin) <- Random.seed(71);
+        Ok({_, first}) <- pair.seed.bounded_int(0, 390)
+    } else { _ -> false };
+    let cursor = advance(origin, 257);
+    first == 84 and not watch.demonitor() and pair.cursor != pair.seed
+        and cursor.int() == pair.cursor.int() and advance(pair.seed, 257) == cursor.
+
+struct Branches implements ActorMessage {
+    original: List[Int],
+    lookup: Map[List[Int], Int],
+    members: Set[List[Int]],
+}.
+
+numbers(at: Int, stop: Int, out: List[Int]): List[Int] ->
+    when { true <- at < stop } else { out };
+    let _push = out.push(at);
+    numbers(at + 1, stop, out).
+
+pub spawn_9651(): Unit ->
+    let parent = Process.receive[Process[Branches]]().unwrap();
+    let original = numbers(0, 66, []);
+    when { [_ | tail] <- original } else { _ -> Process.exit_reason(1).fail() };
+    let lookup = Map[List[Int], Int]({tail, 1}, {original, 0});
+    let members = Set[List[Int]](tail, original);
+    parent.send(Message.wrap[Branches](Branches(original, lookup, members))).
+
+@test
+pub slice_keys_outlive_the_actor_that_sent_them(): Bool ->
+    let worker = Process.entry[Process[Branches]](9651).spawn();
+    let watch = worker.monitor();
+    _ <- worker.send(Message.wrap[Process[Branches]](Process.current[Branches]()));
+    let message = Process.receive[Branches]().unwrap();
+    when { Err(PeerDown) <- watch.receive_reply[Int](32, (_n: Int) -> true) } else { _ -> false };
+    let fresh = numbers(1, 66, []);
+    let {old, remaining} = message.lookup.take(fresh);
+    let members = message.members;
+    let _removed = members.remove(fresh);
+    old == Some(1) and remaining.size() == 1 and remaining.get(message.original) == Some(0)
+        and message.lookup.size() == 2 and message.members.contains(fresh)
+        and members.size() == 1 and members.contains(message.original)
+        and message.original == numbers(0, 66, []) and not watch.demonitor().

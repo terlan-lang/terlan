@@ -81,7 +81,7 @@ find(source: Source, index: Int, ids: List[Int], name: String, found: Option[Tar
             }
     }.
 
-resolve(package: Package, name: String, index: Int): Result[Target, String] ->
+pub resolve(package: Package, name: String, index: Int): Result[Target, String] ->
     when { true <- index < package.platform_start } else { _ -> Err("Unknown public library export " + name) };
     let source = package.sources[index];
     let doc = source.doc;

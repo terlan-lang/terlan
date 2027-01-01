@@ -15,10 +15,12 @@ module std.js.Dom.WebAssembly.Table.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Table)
  */
-pub opaque type Table.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Table/length)
- */
-@compiler.intrinsic
-pub (receiver: Table) length(): std.js.Number.JsNumber.
+pub opaque type Table {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Table/length)
+         */
+        @compiler.intrinsic
+        pub length(): std.js.Number.JsNumber.
+    }
+}.

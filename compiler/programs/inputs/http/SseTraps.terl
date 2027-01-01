@@ -1,0 +1,29 @@
+import std.core.Result.{Ok}.
+import std.http.Sse.
+import std.vm.Bytes.
+
+module compiler.http.SseTraps.
+
+@test
+pub rejected_id(): Bool ->
+    Sse.response([Sse.data("private").with_id("secret\r")]).status_code() == 200 or true.
+
+@test
+pub rejected_name(): Bool ->
+    Sse.response([Sse.data("private").with_name("secret\n")]).status_code() == 200 or true.
+
+@test
+pub rejected_nul(): Bool ->
+    when { Ok(nul) <- Bytes.from_list([0]).to_utf8() } else { _ -> true };
+    Sse.response([Sse.data("private").with_id("secret" + nul)]).status_code() == 200 or true.
+
+@test
+pub zero_delay(): Bool ->
+    Sse.response([Sse.data("private").with_retry_ms(0)]).status_code() == 200 or true.
+
+@test
+pub negative_delay(): Bool ->
+    Sse.response([Sse.data("private").with_retry_ms(-1)]).status_code() == 200 or true.
+
+@test
+pub survived(): Bool -> Sse.response([Sse.data("ok")]).status_code() == 200.

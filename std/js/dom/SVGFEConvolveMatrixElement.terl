@@ -21,114 +21,116 @@ module std.js.Dom.SVGFEConvolveMatrixElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement)
  */
-pub opaque type SVGFEConvolveMatrixElement.
+pub opaque type SVGFEConvolveMatrixElement {
+    impl {
+        /**
+         * The **`bias`** read-only property of the SVGFEConvolveMatrixElement interface reflects the bias attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/bias)
+         */
+        @compiler.intrinsic
+        pub bias(): SVGAnimatedNumber.
 
-/**
- * The **`bias`** read-only property of the SVGFEConvolveMatrixElement interface reflects the bias attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/bias)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) bias(): SVGAnimatedNumber.
+        /**
+         * The **`divisor`** read-only property of the SVGFEConvolveMatrixElement interface reflects the divisor attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/divisor)
+         */
+        @compiler.intrinsic
+        pub divisor(): SVGAnimatedNumber.
 
-/**
- * The **`divisor`** read-only property of the SVGFEConvolveMatrixElement interface reflects the divisor attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/divisor)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) divisor(): SVGAnimatedNumber.
+        /**
+         * The **`edgeMode`** read-only property of the SVGFEConvolveMatrixElement interface reflects the edgeMode attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/edgeMode)
+         */
+        @compiler.intrinsic
+        pub edge_mode(): std.js.Dom.SVGAnimatedEnumeration.
 
-/**
- * The **`edgeMode`** read-only property of the SVGFEConvolveMatrixElement interface reflects the edgeMode attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/edgeMode)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) edge_mode(): std.js.Dom.SVGAnimatedEnumeration.
+        /**
+         * The **`in1`** read-only property of the SVGFEConvolveMatrixElement interface reflects the in attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/in1)
+         */
+        @compiler.intrinsic
+        pub in1(): std.js.Dom.SVGAnimatedString.
 
-/**
- * The **`in1`** read-only property of the SVGFEConvolveMatrixElement interface reflects the in attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/in1)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) in1(): std.js.Dom.SVGAnimatedString.
+        /**
+         * The **`kernelMatrix`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelMatrix attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelMatrix)
+         */
+        @compiler.intrinsic
+        pub kernel_matrix(): std.js.Dom.SVGAnimatedNumberList.
 
-/**
- * The **`kernelMatrix`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelMatrix attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelMatrix)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) kernel_matrix(): std.js.Dom.SVGAnimatedNumberList.
+        /**
+         * The **`kernelUnitLengthX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelUnitLength attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelUnitLengthX)
+         */
+        @compiler.intrinsic
+        pub kernel_unit_length_x(): SVGAnimatedNumber.
 
-/**
- * The **`kernelUnitLengthX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelUnitLength attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelUnitLengthX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) kernel_unit_length_x(): SVGAnimatedNumber.
+        /**
+         * The **`kernelUnitLengthY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelUnitLength attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelUnitLengthY)
+         */
+        @compiler.intrinsic
+        pub kernel_unit_length_y(): SVGAnimatedNumber.
 
-/**
- * The **`kernelUnitLengthY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the kernelUnitLength attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/kernelUnitLengthY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) kernel_unit_length_y(): SVGAnimatedNumber.
+        /**
+         * The **`orderX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the order attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/orderX)
+         */
+        @compiler.intrinsic
+        pub order_x(): SVGAnimatedInteger.
 
-/**
- * The **`orderX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the order attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/orderX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) order_x(): SVGAnimatedInteger.
+        /**
+         * The **`orderY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the order attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/orderY)
+         */
+        @compiler.intrinsic
+        pub order_y(): SVGAnimatedInteger.
 
-/**
- * The **`orderY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the order attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/orderY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) order_y(): SVGAnimatedInteger.
+        /**
+         * The **`preserveAlpha`** read-only property of the SVGFEConvolveMatrixElement interface reflects the preserveAlpha attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/preserveAlpha)
+         */
+        @compiler.intrinsic
+        pub preserve_alpha(): std.js.Dom.SVGAnimatedBoolean.
 
-/**
- * The **`preserveAlpha`** read-only property of the SVGFEConvolveMatrixElement interface reflects the preserveAlpha attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/preserveAlpha)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) preserve_alpha(): std.js.Dom.SVGAnimatedBoolean.
+        /**
+         * The **`targetX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the targetX attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/targetX)
+         */
+        @compiler.intrinsic
+        pub target_x(): SVGAnimatedInteger.
 
-/**
- * The **`targetX`** read-only property of the SVGFEConvolveMatrixElement interface reflects the targetX attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/targetX)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) target_x(): SVGAnimatedInteger.
+        /**
+         * The **`targetY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the targetY attribute of the given feConvolveMatrix element.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/targetY)
+         */
+        @compiler.intrinsic
+        pub target_y(): SVGAnimatedInteger.
 
-/**
- * The **`targetY`** read-only property of the SVGFEConvolveMatrixElement interface reflects the targetY attribute of the given feConvolveMatrix element.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEConvolveMatrixElement/targetY)
- */
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) target_y(): SVGAnimatedInteger.
+        @compiler.intrinsic
+        pub add_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[std.js.Dom.AddEventListenerOptions | Bool],
+        ): Unit.
 
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) add_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit.
-
-@compiler.intrinsic
-pub (receiver: SVGFEConvolveMatrixElement) remove_event_listener(
-    type_: JsString,
-    listener: EventListenerOrEventListenerObject,
-    options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit.
+        @compiler.intrinsic
+        pub remove_event_listener(
+            type_: JsString,
+            listener: EventListenerOrEventListenerObject,
+            options: Option[Bool | std.js.Dom.EventListenerOptions],
+        ): Unit.
+    }
+}.

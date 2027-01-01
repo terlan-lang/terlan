@@ -1,0 +1,14 @@
+import std.collections.List.
+
+/**
+ * Identity of a type declaration in a linked package. The symbol belongs
+ * to its defining module even when a caller imports it under a new name.
+ */
+module frontend.linking.Owner.
+
+pub struct Owner {
+    declaration: Int,
+    module_id: Int,
+    symbol: Int,
+    projected: List[Int] = [], // Member annotations selected from sibling record alternatives.
+}.

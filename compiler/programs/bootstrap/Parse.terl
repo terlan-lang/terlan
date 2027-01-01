@@ -1,9 +1,10 @@
-import frontend.lexing.Lexer.{module_window}.
-import frontend.linking.Modules.{analyze}.
+import frontend.lexing.Lexer.{Scanner, module_window}.
+import frontend.linking.Modules.{analyze, source_kind}.
 import frontend.parsing.ParseSession.
 import frontend.syntax.Document.{Document}.
-import frontend.syntax.Syntax.{defaults}.
-import frontend.transfer.SyntaxWriter.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Diagnostic, defaults}.
+import frontend.transfer.{SourceFailure, SyntaxWriter}.
 import std.collections.List.
 import std.core.Int.
 import std.core.Option.{Some}.
@@ -26,7 +27,7 @@ output(doc: Document, start: Int, names: List[Int], count: Int, declaration: Int
         when {
             Some(raw) <- Arguments.get(0);
             Some(offset) <- Int.from_string(raw);
-            Some(data) <- SyntaxWriter(long_symbols = names).window(doc, start, offset)
+            Some(data) <- SyntaxWriter(long_symbols = names, kind = doc.kind).window(doc, start, offset)
         } else {
             _ -> empty()
         };
@@ -36,35 +37,85 @@ output(doc: Document, start: Int, names: List[Int], count: Int, declaration: Int
             _ -> data
         }.
 
+/**
+ * An invalid source has no syntax pages. A negative node count marks
+ * its diagnostic frame. Empty output remains a worker failure.
+ */
+rejected(doc: Document, issue: Diagnostic): () -> Bytes ->
+    let text = doc.text;
+    () ->
+        let body = SourceFailure.encode(issue, text);
+        Writer().pair({0, text.byte_size()}).pair({-1, 0}).raw(body).finish().
+
 verify(path: String, start: Int, names: List[Int], session: ParseSession): () -> Bytes ->
     let doc = session.finish();
+    when { [] <- doc.tree.errors.reverse() } else { [first | _] -> rejected(doc, first) };
     if {
         start > 0 or doc.scan.scanned < doc.text.byte_size() -> output(doc, start, names, 0, 0);
         _ -> case analyze(path, doc) {
             Ok(source) -> output(doc, start, names, source.doc.tree.nodes.length(), source.declaration);
-            Err(_) -> () -> empty()
+            Err(problem) -> rejected(doc, problem.issue)
         }
     }.
 
-parse(path: String, start: Int, names: List[Int], session: ParseSession): () -> () -> () -> () -> Bytes ->
-    () ->
-        let first = session.through(start + 17000);
-        () ->
-            let second = first.through(start + 34000);
-            () -> verify(path, start, names, second).
+/**
+ * Each unfinished launch returns its ordinal and the only continuation
+ * that can advance the window. A completed launch exposes the page reader.
+ */
+type Pending(ordinal: Int, resume: () -> Preparation).
+type Ready(read: () -> Bytes).
+type Preparation = Pending | Ready.
+
+struct Window {
+    path: String,
+    start: Int,
+    dispatch: Bool,
+
+    impl {
+        parse(session: ParseSession, names: List[Int], ordinal: Int, pass: Int): Preparation ->
+            let next = session.through(start + pass * 17000);
+            if {
+                next.complete() or pass == 2 -> Pending(ordinal, () -> Ready(verify(path, start, names, next)));
+                _ -> Pending(ordinal, () -> parse(next, names, ordinal + 1, pass + 1))
+            }.
+
+        index(scanner: Scanner, ordinal: Int): Preparation ->
+            let session = ParseSession(scanner);
+            let names = if { start == 0 -> []; _ -> scanner.long_symbols() };
+            let first = if { start == 0 -> session; _ -> session.after_header(dispatch) };
+            Pending(ordinal, () -> parse(first, names, ordinal + 1, 1)).
+
+        /**
+         * Stop immediately at end of input or a complete declaration window.
+         * Keep the original scan bounds and the final whole-declaration tail.
+         */
+        scan(scanner: Scanner, size: Int, kind: SourceKind, ordinal: Int): Preparation ->
+            let next = if {
+                ordinal == 3 and kind == SourceKind.MODULE and size - scanner.scanned() > 12000 + 17000 ->
+                    scanner.declaration_end();
+                ordinal == 4 -> scanner.through(size);
+                _ -> scanner.through(start + ordinal * 12000)
+            };
+            if {
+                next.complete() -> Pending(ordinal, () -> index(next, ordinal + 1));
+                ordinal == 4 -> Ready(() -> empty());
+                _ -> Pending(ordinal, () -> scan(next, size, kind, ordinal + 1))
+            }.
+    }
+}.
 
 /**
  * Isolated workers inherit this same captured file. A large input
  * advances by whole declarations without reopening it or rescanning a
  * prefix. Each launch still validates its complete capture graph.
  */
-pub main(): () -> () -> () -> () -> () -> () -> () -> () -> () -> Bytes ->
+pub main(): () -> Preparation ->
     let limits = defaults();
     when {
         Some(path) <- Arguments.get(0);
         Ok(text) <- File.read_text_bounded(path, limits.bytes)
     } else {
-        _ -> () -> () -> () -> () -> () -> () -> () -> () -> () -> empty()
+        _ -> () -> Ready(() -> empty())
     };
     () ->
         when {
@@ -73,21 +124,11 @@ pub main(): () -> () -> () -> () -> () -> () -> () -> () -> () -> Bytes ->
             Some(flag) <- Arguments.get(1);
             true <- start >= 0 and start <= text.byte_size()
         } else {
-            _ -> () -> () -> () -> () -> () -> () -> () -> () -> empty()
+            _ -> Ready(() -> empty())
         };
-        let first = module_window(text, limits, start).through(start + 12000);
-        () ->
-            let second = first.through(start + 24000);
-            () ->
-                // Keep the remaining two launches for a normal tail.
-                // A longer tail gets a new worker after the next root.
-                let third = if {
-                    text.byte_size() - second.scanned() > 12000 + 17000 -> second.declaration_end();
-                    _ -> second.through(start + 36000)
-                };
-                () ->
-                    let last = third.through(limits.bytes);
-                    () ->
-                        let session = ParseSession(last);
-                        let names = if { start == 0 -> []; _ -> last.long_symbols() };
-                        parse(path, start, names, if { start == 0 -> session; _ -> session.after_header(flag == "1") }).
+        let kind = source_kind(path);
+        let input = case kind {
+            SourceKind.SCRIPT -> Scanner(text, kind, limits);
+            SourceKind.MODULE -> module_window(text, limits, start)
+        };
+        Window(path, start, flag == "1").scan(input, text.byte_size(), kind, 1).

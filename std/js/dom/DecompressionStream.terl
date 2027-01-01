@@ -17,10 +17,12 @@ module std.js.Dom.DecompressionStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DecompressionStream)
  */
-pub opaque type DecompressionStream.
+pub opaque type DecompressionStream {
+    impl {
+        @compiler.intrinsic
+        pub readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
 
-@compiler.intrinsic
-pub (receiver: DecompressionStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
-
-@compiler.intrinsic
-pub (receiver: DecompressionStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].
+        @compiler.intrinsic
+        pub writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].
+    }
+}.

@@ -2,13 +2,13 @@ import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
 import std.system.Process.{command}.
-import std.vm.Port.{Command, EnvVar, close, open, read}.
-import std.vm.Process.{Process}.
+import std.vm.Port.{Command, EnvVar, Port, PortIoFailed, close, open, read, write}.
+import std.vm.Process.{ActorMessage, Process}.
 import std.vm.{Bytes, Message, Process, Timeout}.
 
 module tests.language.VmPortProgressTest.
 
-type Request = {reply: Process[Bool], path: String}.
+type Request implements ActorMessage = {reply: Process[Bool], path: String}.
 
 /**
  * The OS child cannot reply until the second actor creates the file.
@@ -45,7 +45,7 @@ pub port_read_allows_another_actor_to_unblock_the_child(): Bool ->
     _ <- worker.send(Message.wrap[Request]({reply: Process.current[Bool](), path: path}));
     let started = Process.receive[Bool]().unwrap();
     _ <- Process.yield_now();
-    let ready = File.write_text(path, "go");
+    let ready = File.write_text_many([File.TextWritePlan(path, "go")]);
     let done = Process.receive[Bool]().unwrap();
     let cleaned = Directory.remove_all(root);
     started and ready == Ok(Unit) and done and cleaned == Ok(Unit).
@@ -99,3 +99,29 @@ pub cancelling_a_parked_reader_reaps_its_child(): Bool ->
     let reaped = pid != "" and status(pid) == 1;
     let cleaned = Directory.remove_all(root);
     started and alive and reaped and cleaned == Ok(Unit).
+
+struct Borrow implements ActorMessage {reply: Process[Bool], port: Port}.
+
+pub spawn_855(): Unit ->
+    let task = Process.receive[Borrow]().unwrap();
+    let attempt = task.port.write(Bytes.from_utf8("B"));
+    _ <- task.port.close();
+    let denied = case attempt { Err(error) -> error.code == PortIoFailed; _ -> false };
+    task.reply.send(Message.wrap[Bool](denied)).
+
+/**
+ * The serial may be copied into a message, but only its owner can use it.
+ */
+@test
+pub port_rejects_another_actor(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(port) <- Command("/bin/cat", [], []).open()
+    } else { _ -> false };
+    let worker = Process.entry[Borrow](855).spawn();
+    _ <- worker.send(Message.wrap[Borrow](Borrow(Process.current[Bool](), port)));
+    let refused = Process.receive[Bool]().unwrap();
+    let sent = port.write(Bytes.from_utf8("A"));
+    let received = port.read(1, limit);
+    _ <- port.close();
+    refused and sent == Ok(Unit) and received == Ok(Bytes.from_utf8("A")).

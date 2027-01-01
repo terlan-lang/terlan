@@ -2,21 +2,18 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
-import std.crypto.FileDigest.
-import std.io.Directory.{DirectoryError}.
-import std.io.File.{BytesWritePlan, CopyPlan, FileError, LimitExceeded, PermissionDenied, TextFile, TextWritePlan}.
+import std.crypto.{FileDigest, FileScan}.
 import std.io.{Directory, File}.
 import std.vcs.GitInput.
 import std.vm.Bytes.
 import std.vm.ExecutionLimits.{slot_bytes}.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
-import vm.executable.Primitive.{Primitive}.
-import vm.executable.{FileResult, Instruction}.
+import vm.executable.{FileResult, Instruction, Primitive}.
 import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.RuntimeValue.{BoolValue, BytesValue, IntValue, ListValue, RecordValue, RuntimeValue, StringValue, symbol, tagged}.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.{Launch, ListRoot, State, ValueFields}.
+import vm.runtime.{Launch, ManagedList, State, TemporaryRoot}.
 
 /**
  * Each operation uses the caller's grants, the program's linked record
@@ -29,57 +26,505 @@ pub struct FileAccess {
     address: {Int, Int},
     item: Instruction,
     file: FileResult,
-}.
 
-(access: FileAccess) file_failure(state: State, code: Atom, message: String, path: String): Result[State, Trap] ->
-    let size = message.byte_size() + path.byte_size();
-    case access.file.codes.get(code) {
-        None -> Err(invalid(access.address));
-        Some(tag) where size > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-        Some(tag) ->
-            let fields = ValueFields([symbol(tag), StringValue(message), StringValue(path)]);
-            let problem = tagged(access.file.failure, [RecordValue(access.file.record, fields)]);
-            Ok(state.allocated(problem, size))
-    }.
+    impl {
+        texts(state: State, owner: {Int, Int}, items: List[File.TextFile], result: ManagedList[RuntimeValue]): Result[State, Trap] ->
+            case items {
+                [] -> Ok(state.with_value(tagged(file.success, [ListValue(result)])));
+                [local_item | more] ->
+                    let size = local_item.path.byte_size() + local_item.contents.byte_size();
+                    if {
+                        state.fuel <= 0 -> Err(state.failure(address, item, TrapCode.FUEL));
+                        size > state.bytes -> Err(state.failure(address, item, TrapCode.LIMIT));
+                        _ ->
+                            let row = RecordValue(owner, [StringValue(local_item.path), StringValue(local_item.contents)]);
+                            let next = State.charge(state, 1, size).sample(launch.profile, address, item, Some(local_item.contents.byte_size()));
+                            texts(next, owner, more, result.appended(row))
+                    }
+            }.
 
-/**
- * Commit one successful read against both the linked Result type and
- * the VM allocation budget. Keep bytes and text as distinct payloads.
- */
-(access: FileAccess) loaded(state: State, payload: RuntimeValue, size: Int): Result[State, Trap] ->
-    let result = tagged(access.file.success, [payload]);
-    Ok(state.allocated(result, size).sample(access.launch.profile, access.address, access.item, Some(size))).
+        batch(state: State, owner: {Int, Int}, result: Result[List[File.TextFile], File.FileError]): Result[State, Trap] ->
+            case result {
+                Ok(files) -> texts(state, owner, files, ManagedList[RuntimeValue]());
+                Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+            }.
 
-/**
- * Apply the caller's cap and the remaining VM byte budget before the
- * host reads a snapshot. Both payloads use the linked FileError layout.
- */
-(access: FileAccess) read_file(state: State, path: String, limit: Int, binary: Bool): Result[State, Trap] ->
-    let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
-    if {
-        binary -> case File.read_bytes_bounded(path, bound) {
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-            Ok(bytes) -> access.loaded(state, BytesValue(bytes), bytes.length())
-        };
-        _ -> case File.read_text_bounded(path, bound) {
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-            Ok(text) -> access.loaded(state, StringValue(text), text.byte_size())
-        }
-    }.
+        records(state: State, op: Primitive, args: List[RuntimeValue], owner: {Int, Int}): Result[State, Trap] ->
+            case {op, args} {
+                {Primitive.FILE_DIGEST, [StringValue(path), IntValue(limit)]} -> digest(state, owner, path, None, limit);
+                {Primitive.DIGEST_BENEATH, [StringValue(root), StringValue(relative), IntValue(limit)]} ->
+                    digest(state, owner, root, Some(relative), limit);
+                {Primitive.SCAN_FILE, [StringValue(path), ListValue(terms), IntValue(limit)]} ->
+                    digest(state, owner, path, None, limit, Some(terms));
+                {Primitive.SCAN_BENEATH, [StringValue(root), StringValue(path), ListValue(terms), IntValue(limit)]} ->
+                    digest(state, owner, root, Some(path), limit, Some(terms));
+                {Primitive.ENTRY_INFO, [StringValue(path)]} -> case Directory.entry_info(path) {
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                    Ok(data) ->
+                        let row = RecordValue(owner, [BoolValue(data.regular), BoolValue(data.directory), BoolValue(data.symbolic_link),
+                            IntValue(data.size), IntValue(data.allocated_bytes), IntValue(data.device), IntValue(data.inode)]);
+                        let size = 8 * slot_bytes();
+                        if {
+                            state.bytes < size -> Err(state.failure(address, item, TrapCode.LIMIT));
+                            _ -> Ok(state.allocated(tagged(file.success, [row]), size))
+                        }
+                };
+                {Primitive.TIMESTAMPS, [StringValue(path)]} -> case File.timestamps(path) {
+                    Ok(times) ->
+                        let row = RecordValue(owner, [IntValue(times.accessed_unix_ns), IntValue(times.modified_unix_ns)]);
+                        Ok(state.with_value(tagged(file.success, [row])));
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+                };
+                {Primitive.TEXT_DIRECTORY, [StringValue(path)]} -> batch(state, owner, File.read_text_directory(path));
+                {Primitive.TEXT_TREE, [StringValue(path), ListValue(skip)]} -> if {
+                    skip.length() > state.fuel -> Err(state.failure(address, item, TrapCode.FUEL));
+                    _ -> case strings(skip, []) {
+                        Some(excluded) -> batch(State.charge(state, skip.length(), 0), owner, File.read_text_tree_excluding(path, excluded));
+                        None -> Err(invalid(address))
+                    }
+                };
+                {Primitive.TEXT_PAGE, [StringValue(path), ListValue(skip), ListValue(keep), ListValue(drop), IntValue(offset), IntValue(limit)]} ->
+                    let cost = skip.length() + keep.length() + drop.length();
+                    if {
+                        cost > state.fuel -> Err(state.failure(address, item, TrapCode.FUEL));
+                        _ ->
+                            when {
+                                Some(excluded) <- strings(skip, []);
+                                Some(included) <- strings(keep, []);
+                                Some(rejected) <- strings(drop, [])
+                            } else {
+                                _ -> Err(invalid(address))
+                            };
+                            let page = File.read_text_tree_matching(path, excluded, included, rejected, offset, limit);
+                            batch(State.charge(state, cost, 0), owner, page)
+                    };
+                _ -> Err(invalid(address))
+            }.
 
-(access: FileAccess) paths(state: State, names: List[String], root: ListRoot): Result[State, Trap] ->
-    case names {
-        [] -> Ok(state.with_value(tagged(access.file.success, [ListValue(root)])));
-        [name | more] ->
-            let bytes = name.byte_size();
+        pub execute(op: Primitive, args: List[RuntimeValue], state: State): Result[State, Trap] ->
+            case file.payload {
+                FileUnit(_) where Primitive.file_unit(op) -> change(state, op, args);
+                FileRecord(owner) where Primitive.file_record(op) -> records(state, op, args, owner);
+                FileScalar -> scalar(state, op, args);
+                _ -> Err(invalid(address))
+            }.
+
+        paths(state: State, names: List[String], root: ManagedList[RuntimeValue]): Result[State, Trap] ->
+            case names {
+                [] -> Ok(state.with_value(tagged(file.success, [ListValue(root)])));
+                [name | more] ->
+                    let bytes = name.byte_size();
+                    if {
+                        state.fuel <= 0 -> Err(state.failure(address, item, TrapCode.FUEL));
+                        bytes > state.bytes -> Err(state.failure(address, item, TrapCode.LIMIT));
+                        _ ->
+                            let next = State.charge(state, 1, bytes);
+                            paths(next, more, root.appended(StringValue(name)))
+                    }
+            }.
+
+        /**
+         * Only call the atomic host operation once the entire batch has the
+         * requested payload type and every destination has a creation grant.
+         * Walk the persistent list directly to keep validation within fuel.
+         */
+        publish(state: State, root: ManagedList[RuntimeValue], binary: Bool, bytes: List[File.BytesWritePlan], texts: List[File.TextWritePlan]): Result[State, Trap] ->
+            case root.split() {
+                None ->
+                    let result = if { binary -> File.write_bytes_many(bytes); _ -> File.write_text_many(texts) };
+                    completed(state, result);
+                Some({RecordValue(_, fields), more}) ->
+                    when {
+                        Some({path, content}) <- plan_fields(fields)
+                    } else {
+                        _ -> Err(invalid(address))
+                    };
+                    if {
+                        state.fuel <= 0 -> Err(state.failure(address, item, TrapCode.FUEL));
+                        not launch.publish(state.temporary, path) ->
+                            file_failure(state, File.PermissionDenied, "Destination not granted", path);
+                        _ -> case content {
+                            BytesValue(data) where binary ->
+                                let _plan = bytes.push(File.BytesWritePlan(path, data));
+                                publish(State.charge(state, 1, 0), more, binary, bytes, texts);
+                            StringValue(data) where not binary ->
+                                let _plan = texts.push(File.TextWritePlan(path, data));
+                                publish(State.charge(state, 1, 0), more, binary, bytes, texts);
+                            _ -> Err(invalid(address))
+                        }
+                    };
+                _ -> Err(invalid(address))
+            }.
+
+        copies(state: State, root: ManagedList[RuntimeValue], plans: List[File.CopyPlan]): Result[State, Trap] ->
+            case root.split() {
+                None -> completed(state, File.copy_many(plans));
+                Some({RecordValue(_, fields), more}) ->
+                    when {
+                        Some({source, content}) <- plan_fields(fields);
+                        StringValue(path) <- content
+                    } else {
+                        _ -> Err(invalid(address))
+                    };
+                    if {
+                        state.fuel <= 0 -> Err(state.failure(address, item, TrapCode.FUEL));
+                        not launch.allows(FilePermission.CREATE, path) ->
+                            file_failure(state, File.PermissionDenied, "Destination not granted", path);
+                        _ ->
+                            let _plan = plans.push(File.CopyPlan(source, path));
+                            copies(State.charge(state, 1, 0), more, plans)
+                    };
+                _ -> Err(invalid(address))
+            }.
+
+        /**
+         * A create grant never replaces a file or removes a tree. Batch calls
+         * check every destination before the host sees any part of the batch.
+         */
+        change(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
+            case {op, args} {
+                {Primitive.DELETE_FILE, [StringValue(path)]} -> delete_leaf(state, path);
+                {Primitive.WRITE_BYTES_MANY, [ListValue(root)]} -> publish(state, root, true, [], []);
+                {Primitive.WRITE_TEXT_MANY, [ListValue(root)]} -> publish(state, root, false, [], []);
+                {Primitive.COPY_MANY, [ListValue(root)]} -> copies(state, root, []);
+                {Primitive.DIRECTORY_LINK, [StringValue(target), StringValue(path)]} -> case file.payload {
+                    FileUnit(unit) where launch.directory_links.contains({target, path}) ->
+                        case Directory.create_symbolic_link(target, path) {
+                            Ok(_) -> Ok(state.with_value(tagged(file.success, [symbol(unit)])));
+                            Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+                        };
+                    FileUnit(_) -> file_failure(state, File.PermissionDenied, "Directory link not granted", path);
+                    _ -> Err(invalid(address))
+                };
+                {kind, [StringValue(path)]} where kind == Primitive.CREATE_DIRECTORY or kind == Primitive.CREATE_NEW_DIRECTORY
+                    or kind == Primitive.REMOVE_TREE -> directory(state, path, kind);
+                {Primitive.COPY_FILE, [StringValue(source), StringValue(path)]} -> if {
+                    not launch.allows(FilePermission.CREATE, path) ->
+                        file_failure(state, File.PermissionDenied, "Destination not granted", path);
+                    _ -> completed(state, File.copy(source, path))
+                };
+                {Primitive.APPEND_TEXT, [StringValue(path), StringValue(text)]} ->
+                    append(state, path, text, None);
+                {Primitive.APPEND_TEXT_CHECKED, [StringValue(path), IntValue(device), IntValue(inode), StringValue(text)]} ->
+                    append(state, path, text, Some({device, inode}));
+                {_, [StringValue(path) | more]} -> modify(state, op, path, more);
+                _ -> Err(invalid(address))
+            }.
+
+        scalar(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
+            case {op, args} {
+                {Primitive.TEMPORARY_DIRECTORY, [StringValue(prefix)]} -> temporary(state, prefix);
+                {Primitive.FILE_SIZE, [StringValue(path)]} -> case File.size(path) {
+                    Ok(size) -> Ok(state.with_value(tagged(file.success, [IntValue(size)])));
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+                };
+                {Primitive.IS_EXECUTABLE, [StringValue(path)]} -> case File.is_executable(path) {
+                    Ok(flag) -> Ok(state.with_value(tagged(file.success, [BoolValue(flag)])));
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+                };
+                {_, [StringValue(path)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
+                    read_file(state, path, state.bytes, op == Primitive.READ_BYTES);
+                {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
+                    read_file(state, path, limit, op == Primitive.READ_BYTES);
+                {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or op == Primitive.GIT_REVISION or op == Primitive.GIT_UNTRACKED ->
+                    snapshot(state, op, path, limit);
+                {Primitive.GIT_TRACKED, [StringValue(path), StringValue(revision), BytesValue(prefix), IntValue(limit)]} ->
+                    extend(state, path, TrackedPatch(revision), prefix, limit);
+                {Primitive.APPEND_BENEATH, [StringValue(root), StringValue(relative), BytesValue(prefix), IntValue(limit)]} ->
+                    extend(state, root, RelativeFile(relative), prefix, limit);
+                {Primitive.EXTEND_DIGEST, [StringValue(path), BytesValue(prefix), IntValue(limit)]} ->
+                    extend(state, path, FramedFile, prefix, limit);
+                {_, [StringValue(path)]} where op == Primitive.ENTRIES or op == Primitive.FILES ->
+                    listing(state, if { op == Primitive.ENTRIES -> Directory.entries(path); _ -> Directory.files_recursive(path) });
+                {Primitive.FILES_EXCLUDING, [StringValue(path), ListValue(skip)]} ->
+                    when {
+                        true <- skip.length() <= state.fuel;
+                        Some(excluded) <- strings(skip, [])
+                    } else {
+                        false -> Err(state.failure(address, item, TrapCode.FUEL));
+                        None -> Err(invalid(address))
+                    };
+                    listing(State.charge(state, skip.length(), 0), Directory.files_recursive_excluding(path, excluded));
+                _ -> Err(invalid(address))
+            }.
+
+        listing(state: State, listing: Result[List[String], Directory.DirectoryError]): Result[State, Trap] ->
+            case listing {
+                Ok(items) -> paths(state, items, ManagedList[RuntimeValue]());
+                Err(problem) -> file_failure(state, problem.code, problem.message, problem.path)
+            }.
+
+        file_failure(state: State, code: Atom, message: String, path: String): Result[State, Trap] ->
+            let size = message.byte_size() + path.byte_size();
+            case file.codes.get(code) {
+                None -> Err(invalid(address));
+                Some(tag) where size > state.bytes -> Err(state.failure(address, item, TrapCode.LIMIT));
+                Some(tag) ->
+                    let row = RecordValue(file.record, [symbol(tag), StringValue(message), StringValue(path)]);
+                    let problem = tagged(file.failure, [row]);
+                    Ok(state.allocated(problem, size))
+            }.
+
+        /**
+         * Commit one successful read against both the linked Result type and
+         * the VM allocation budget. Keep bytes and text as distinct payloads.
+         */
+        loaded(state: State, payload: RuntimeValue, size: Int): Result[State, Trap] ->
+            let result = tagged(file.success, [payload]);
+            Ok(state.allocated(result, size).sample(launch.profile, address, item, Some(size))).
+
+        /**
+         * Apply the caller's cap and the remaining VM byte budget before the
+         * host reads a snapshot. Both payloads use the linked FileError layout.
+         */
+        read_file(state: State, path: String, limit: Int, binary: Bool): Result[State, Trap] ->
+            let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
             if {
-                state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                bytes > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
+                binary -> case File.read_bytes_bounded(path, bound) {
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                    Ok(bytes) -> loaded(state, BytesValue(bytes), bytes.length())
+                };
+                _ -> case File.read_text_bounded(path, bound) {
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                    Ok(text) -> loaded(state, StringValue(text), text.byte_size())
+                }
+            }.
+
+        completed(state: State, result: Result[Unit, File.FileError]): Result[State, Trap] ->
+            case {file.payload, result} {
+                {FileUnit(unit), Ok(_)} -> Ok(state.with_value(tagged(file.success, [symbol(unit)])));
+                {FileUnit(_), Err(issue)} -> file_failure(state, issue.code, issue.message, issue.path);
+                _ -> Err(invalid(address))
+            }.
+
+        /**
+         * Reserve room for a Linux path and the ownership entry before creating
+         * anything. Charge the actual result. An error never conveys authority.
+         */
+        temporary(state: State, prefix: String): Result[State, Trap] ->
+            let bind = launch.bind_deletion(state.deletion_roots, prefix);
+            let slots = if { bind -> 5 * slot_bytes(); _ -> 3 * slot_bytes() };
+            if {
+                not launch.temporary(prefix) ->
+                    file_failure(state, File.PermissionDenied, "Temporary directory not granted", prefix);
+                state.bytes < 4095 + slots -> Err(state.failure(address, item, TrapCode.LIMIT));
+                _ -> case Directory.create_temporary(prefix) {
+                    Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                    Ok(path) ->
+                        when {
+                            Ok(info) <- Directory.entry_info(path);
+                            true <- info.directory and not info.symbolic_link
+                        } else {
+                            _ -> file_failure(state, File.PermissionDenied, "Temporary directory identity unavailable", path)
+                        };
+                        let temporary = state.temporary;
+                        let _owned = temporary.put(path, TemporaryRoot(prefix, info.device, info.inode));
+                        let deletion_roots = state.deletion_roots;
+                        let _bound = if { bind -> (deletion_roots.put(prefix, path); Unit); _ -> Unit };
+                        let result = tagged(file.success, [StringValue(path)]);
+                        Ok((state {temporary, deletion_roots}).allocated(result, path.byte_size() + slots))
+                }
+            }.
+
+        directory(state: State, path: String, op: Primitive): Result[State, Trap] ->
+            let remove = op == Primitive.REMOVE_TREE;
+            let right = if { remove -> FilePermission.REMOVE_TREE; _ -> FilePermission.CREATE };
+            let cleanup = remove and case state.temporary.get(path) {
+                Some(root) -> launch.temporary(root.prefix) and root.current(path);
+                None -> false
+            };
+            let granted = cleanup or launch.allows(right, path);
+            // A grant for one child cannot recreate a missing private root.
+            let nested = if {
+                op == Primitive.CREATE_DIRECTORY and not granted ->
+                    case launch.directory_parent(state.temporary, path) {
+                        Some(parent) -> File.exists(parent);
+                        None -> false
+                    };
+                _ -> false
+            };
+            case file.payload {
+                FileUnit(unit) -> if {
+                    op == Primitive.CREATE_NEW_DIRECTORY and not launch.allows(FilePermission.REMOVE_TREE, path) ->
+                        file_failure(state, File.PermissionDenied, "Directory cleanup not granted", path);
+                    not granted and not nested ->
+                        file_failure(state, File.PermissionDenied, "Directory not granted", path);
+                    _ ->
+                        let result = case op {
+                            Primitive.REMOVE_TREE -> Directory.remove_all(path);
+                            Primitive.CREATE_NEW_DIRECTORY -> Directory.create_new(path);
+                            _ -> Directory.create_all(path)
+                        };
+                        case result {
+                            Ok(_) where cleanup ->
+                                let {owner, temporary} = state.temporary.take(path);
+                                let deletion_roots = state.deletion_roots;
+                                let _revoked = case owner {
+                                    Some(root) where deletion_roots.get(root.prefix) == Some(path) ->
+                                        (deletion_roots.put(root.prefix, ""); Unit);
+                                    _ -> Unit
+                                };
+                                Ok((state {temporary, deletion_roots}).with_value(tagged(file.success, [symbol(unit)])));
+                            Ok(_) -> Ok(state.with_value(tagged(file.success, [symbol(unit)])));
+                            Err(issue) -> file_failure(state, issue.code, issue.message, issue.path)
+                        }
+                };
+                _ -> Err(invalid(address))
+            }.
+
+        /**
+         * Resolve authority before inspecting a path. An exact grant may unlink
+         * the final link itself. A temporary grant requires a regular leaf in
+         * the first owned directory. A zero-byte probe never reads its contents.
+         */
+        delete_leaf(state: State, path: String): Result[State, Trap] ->
+            when { false <- launch.allows(FilePermission.DELETE, path) } else {
+                _ -> completed(state, File.delete(path))
+            };
+            when { true <- launch.temporary_delete(state.temporary, state.deletion_roots, path) } else {
+                _ -> file_failure(state, File.PermissionDenied, "File operation not granted", path)
+            };
+            case File.read_regular_bytes_bounded(path, 0) {
+                Ok(_) -> completed(state, File.delete(path));
+                Err(issue) where issue.code == File.LimitExceeded -> completed(state, File.delete(path));
+                Err(issue) where issue.code == File.NotFound -> completed(state, Err(issue));
+                _ -> file_failure(state, File.PermissionDenied, "Expected a regular temporary file", path)
+            }.
+
+        /**
+         * A checked call from a nested runner can only narrow the outer grant.
+         * Always pin a temporary parent at the host, including on plain appends.
+         */
+        append(state: State, path: String, text: String, expected: Option[{Int, Int}]): Result[State, Trap] ->
+            when { false <- launch.allows(FilePermission.WRITE, path) } else {
+                _ -> case expected {
+                    None -> completed(state, File.append_text(path, text));
+                    Some({device, inode}) -> completed(state, File.append_text_checked(path, device, inode, text))
+                }
+            };
+            when {
+                Some(owner) <- launch.append_parent(state.temporary, path);
+                true <- expected == None or expected == Some({owner.device, owner.inode})
+            } else { _ -> file_failure(state, File.PermissionDenied, "Append not granted", path) };
+            completed(state, File.append_text_checked(path, owner.device, owner.inode, text)).
+
+        modify(state: State, op: Primitive, path: String, args: List[RuntimeValue]): Result[State, Trap] ->
+            let right = case op {
+                Primitive.REPLACE_BYTES -> FilePermission.REPLACE;
+                Primitive.SET_TIMESTAMPS -> FilePermission.METADATA;
+                Primitive.SET_EXECUTABLE -> FilePermission.METADATA;
+                _ -> FilePermission.WRITE
+            };
+            if {
+                not launch.allows(right, path) ->
+                    file_failure(state, File.PermissionDenied, "File operation not granted", path);
+                _ -> case {op, args} {
+                    {Primitive.REPLACE_BYTES, [BytesValue(data)]} -> completed(state, File.replace_bytes(path, data));
+                    {Primitive.WRITE_BYTES, [BytesValue(data)]} -> completed(state, File.write_bytes(path, data));
+                    {Primitive.WRITE_TEXT, [StringValue(text)]} -> completed(state, File.write_text(path, text));
+                    {Primitive.SET_EXECUTABLE, [BoolValue(enabled)]} -> completed(state, File.set_executable(path, enabled));
+                    {Primitive.SET_TIMESTAMPS, [IntValue(read), IntValue(written)]} ->
+                        completed(state, File.set_timestamps(path, read, written));
+                    _ -> Err(invalid(address))
+                }
+            }.
+
+        snapshot(state: State, op: Primitive, path: String, limit: Int): Result[State, Trap] ->
+            when { false <- Primitive.git_query(op) and not launch.allows(FilePermission.GIT, path) } else {
+                _ -> file_failure(state, File.PermissionDenied, "Git query not granted", path)
+            };
+            let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
+            let result = case op {
+                Primitive.READ_LINK -> File.read_link_bytes(path, bound);
+                Primitive.READ_REGULAR -> File.read_regular_bytes_bounded(path, bound);
+                Primitive.GIT_REVISION -> GitInput.revision(path, bound);
+                Primitive.GIT_UNTRACKED -> GitInput.untracked(path, bound);
+                _ -> Err(File.FileError(File.PermissionDenied, "Invalid binary input", path))
+            };
+            case result {
+                Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                Ok(bytes) -> loaded(state, BytesValue(bytes), bytes.length())
+            }.
+
+        /**
+         * One instruction per 16 KiB, as for FileDigest.read. The host checks
+         * the supplied checkpoint before reading. Only the new snapshot is live.
+         */
+        extend(state: State, path: String, source: DigestSource, prefix: Bytes, limit: Int): Result[State, Trap] ->
+            let maximum = 0x1fffffffffffffff;
+            let budget = if { state.fuel > maximum div 16384 -> maximum; _ -> state.fuel * 16384 };
+            let bound = if { limit > budget -> budget; _ -> limit };
+            let result = case source {
+                FramedFile -> FileDigest.extend(path, prefix, bound);
+                RelativeFile(name) -> FileDigest.append_beneath(path, name, prefix, bound);
+                TrackedPatch(head) where launch.allows(FilePermission.GIT, path) -> GitInput.tracked(path, head, prefix, bound);
+                _ -> Err(File.FileError(File.PermissionDenied, "Git query not granted", path))
+            };
+            case result {
+                Err(issue) where issue.code == File.LimitExceeded and limit > budget ->
+                    Err(state.failure(address, item, TrapCode.FUEL));
+                Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                Ok(data) where data.length() > state.bytes -> Err(state.failure(address, item, TrapCode.LIMIT));
+                Ok(data) ->
+                    let frame = case source { RelativeFile(_) -> 0; _ -> 8 };
+                    let count = data.read_uint_be(3, 61) - prefix.read_uint_be(3, 61) - frame;
+                    let charged = State.charge(state, (count + 16383) div 16384, data.length());
+                    let result = tagged(file.success, [BytesValue(data)]);
+                    Ok(charged.with_value(result).sample(launch.profile, address, item, Some(count)))
+            }.
+
+        /**
+         * Bound work before opening the descriptor. Charge one unit per started
+         * 16 KiB chunk and retain only the result slots and the 64 hex bytes.
+         * Profile bytes read independently of bytes in the guest heap.
+         */
+        digest(state: State, owner: {Int, Int}, path: String, child: Option[String], limit: Int, fragments: Option[ManagedList[RuntimeValue]] = None): Result[State, Trap] ->
+            when { Some(terms) <- case fragments {
+                None -> Some([]);
+                Some(entries) where entries.length() <= 256 -> strings(entries, []);
+                _ -> None
+            } } else { _ -> file_failure(state, File.InvalidPath, "invalid path", path) };
+            let chunk = 16384;
+            let maximum = 0x1fffffffffffffff;
+            let units = 1 + terms.length();
+            let chunks = state.fuel div units;
+            let budget = if { chunks > maximum div chunk -> maximum; _ -> chunks * chunk };
+            let bound = if { limit > budget -> budget; _ -> limit };
+            let size = 64 + (if { fragments == None -> 3; _ -> 4 }) * slot_bytes();
+            when { true <- state.bytes >= size } else {
+                _ -> Err(state.failure(address, item, TrapCode.LIMIT))
+            };
+            let input = if {
+                fragments != None -> case child {
+                    None -> FileScan.read(path, terms, bound);
+                    Some(relative) -> FileScan.read_beneath(path, relative, terms, bound)
+                };
                 _ ->
-                    let next = state.charge(1, bytes);
-                    access.paths(next, more, root.appended(StringValue(name)))
-            }
-    }.
+                    let ordinary = case child {
+                        None -> FileDigest.read(path, bound);
+                        Some(relative) -> FileDigest.read_beneath(path, relative, bound)
+                    };
+                    case ordinary {
+                        Ok(value) -> Ok(FileScan(value.hex, value.byte_count, false));
+                        Err(issue) -> Err(issue)
+                    }
+            };
+            case input {
+                Err(issue) where issue.code == File.LimitExceeded and limit > budget ->
+                    Err(state.failure(address, item, TrapCode.FUEL));
+                Err(issue) -> file_failure(state, issue.code, issue.message, issue.path);
+                Ok(summary) ->
+                    let count = summary.byte_count;
+                    let row = if {
+                        fragments == None -> RecordValue(owner, [StringValue(summary.hex), IntValue(count)]);
+                        _ -> RecordValue(owner, [StringValue(summary.hex), IntValue(count), BoolValue(summary.matched)])
+                    };
+                    let result = tagged(file.success, [row]);
+                    let charged = State.charge(state, ((count + chunk - 1) div chunk) * units, size);
+                    Ok(charged.with_value(result).sample(launch.profile, address, item, Some(count)))
+            }.
+    }
+}.
 
 plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
     case items {
@@ -87,362 +532,14 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
         _ -> None
     }.
 
-(access: FileAccess) completed(state: State, result: Result[Unit, FileError]): Result[State, Trap] ->
-    case {access.file.payload, result} {
-        {FileUnit(unit), Ok(_)} -> Ok(state.with_value(tagged(access.file.success, [symbol(unit)])));
-        {FileUnit(_), Err(issue)} -> access.file_failure(state, issue.code, issue.message, issue.path);
-        _ -> Err(invalid(access.address))
-    }.
+type FramedFile.
+type RelativeFile(name: String).
+type TrackedPatch(revision: String).
+type DigestSource = FramedFile | RelativeFile | TrackedPatch.
 
-/**
- * Only call the atomic host operation once the entire batch has the
- * requested payload type and every destination has a creation grant.
- * Walk the persistent list directly to keep validation within fuel.
- */
-(access: FileAccess) publish(state: State, root: ListRoot, binary: Bool, bytes: List[BytesWritePlan], texts: List[TextWritePlan]): Result[State, Trap] ->
-    case root.split() {
-        None ->
-            let result = if { binary -> File.write_bytes_many(bytes); _ -> File.write_text_many(texts) };
-            access.completed(state, result);
-        Some({RecordValue(_, fields), more}) ->
-            when {
-                Some({path, content}) <- plan_fields(fields.fields)
-            } else {
-                _ -> Err(invalid(access.address))
-            };
-            if {
-                state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                not access.launch.publish(state.temporary, path) ->
-                    access.file_failure(state, PermissionDenied, "Destination not granted", path);
-                _ -> case content {
-                    BytesValue(data) where binary ->
-                        let _plan = bytes.push(BytesWritePlan(path, data));
-                        access.publish(state.charge(1, 0), more, binary, bytes, texts);
-                    StringValue(data) where not binary ->
-                        let _plan = texts.push(TextWritePlan(path, data));
-                        access.publish(state.charge(1, 0), more, binary, bytes, texts);
-                    _ -> Err(invalid(access.address))
-                }
-            };
-        _ -> Err(invalid(access.address))
-    }.
-
-(access: FileAccess) copies(state: State, root: ListRoot, plans: List[CopyPlan]): Result[State, Trap] ->
-    case root.split() {
-        None -> access.completed(state, File.copy_many(plans));
-        Some({RecordValue(_, fields), more}) ->
-            when {
-                Some({source, content}) <- plan_fields(fields.fields);
-                StringValue(path) <- content
-            } else {
-                _ -> Err(invalid(access.address))
-            };
-            if {
-                state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                not access.launch.allows(FilePermission.CREATE, path) ->
-                    access.file_failure(state, PermissionDenied, "Destination not granted", path);
-                _ ->
-                    let _plan = plans.push(CopyPlan(source, path));
-                    access.copies(state.charge(1, 0), more, plans)
-            };
-        _ -> Err(invalid(access.address))
-    }.
-
-/**
- * Reserve room for a Linux path and the ownership entry before creating
- * anything. Charge the actual result. An error never conveys authority.
- */
-(access: FileAccess) temporary(state: State, prefix: String): Result[State, Trap] ->
-    let slots = 3 * slot_bytes();
-    if {
-        not access.launch.temporary(prefix) ->
-            access.file_failure(state, PermissionDenied, "Temporary directory not granted", prefix);
-        state.bytes < 4095 + slots -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-        _ -> case Directory.create_temporary(prefix) {
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-            Ok(path) ->
-                let temporary = state.temporary;
-                let _owned = temporary.put(path, prefix);
-                let result = tagged(access.file.success, [StringValue(path)]);
-                Ok((state {temporary}).allocated(result, path.byte_size() + slots))
-        }
-    }.
-
-(access: FileAccess) directory(state: State, path: String, remove: Bool): Result[State, Trap] ->
-    let right = if { remove -> FilePermission.REMOVE_TREE; _ -> FilePermission.CREATE };
-    let cleanup = remove and case state.temporary.get(path) {
-        Some(prefix) -> access.launch.temporary(prefix);
-        None -> false
-    };
-    case access.file.payload {
-        FileUnit(unit) -> if {
-            not cleanup and not access.launch.allows(right, path) ->
-                access.file_failure(state, PermissionDenied, "Directory not granted", path);
-            _ ->
-                let result = if { remove -> Directory.remove_all(path); _ -> Directory.create_all(path) };
-                case result {
-                    Ok(_) where cleanup ->
-                        let {_, temporary} = state.temporary.take(path);
-                        Ok((state {temporary}).with_value(tagged(access.file.success, [symbol(unit)])));
-                    Ok(_) -> Ok(state.with_value(tagged(access.file.success, [symbol(unit)])));
-                    Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-                }
-        };
-        _ -> Err(invalid(access.address))
-    }.
-
-(access: FileAccess) modify(state: State, op: Primitive, path: String, args: List[RuntimeValue]): Result[State, Trap] ->
-    let right = case op {
-        Primitive.DELETE_FILE -> FilePermission.DELETE;
-        Primitive.REPLACE_BYTES -> FilePermission.REPLACE;
-        Primitive.SET_TIMESTAMPS -> FilePermission.METADATA;
-        Primitive.SET_EXECUTABLE -> FilePermission.METADATA;
-        _ -> FilePermission.WRITE
-    };
-    if {
-        not access.launch.allows(right, path) ->
-            access.file_failure(state, PermissionDenied, "File operation not granted", path);
-        _ -> case {op, args} {
-            {Primitive.DELETE_FILE, []} -> access.completed(state, File.delete(path));
-            {Primitive.REPLACE_BYTES, [BytesValue(data)]} -> access.completed(state, File.replace_bytes(path, data));
-            {Primitive.WRITE_BYTES, [BytesValue(data)]} -> access.completed(state, File.write_bytes(path, data));
-            {Primitive.WRITE_TEXT, [StringValue(text)]} -> access.completed(state, File.write_text(path, text));
-            {Primitive.APPEND_TEXT, [StringValue(text)]} -> access.completed(state, File.append_text(path, text));
-            {Primitive.SET_EXECUTABLE, [BoolValue(enabled)]} -> access.completed(state, File.set_executable(path, enabled));
-            {Primitive.SET_TIMESTAMPS, [IntValue(read), IntValue(written)]} ->
-                access.completed(state, File.set_timestamps(path, read, written));
-            _ -> Err(invalid(access.address))
-        }
-    }.
-
-/**
- * A create grant never replaces a file or removes a tree. Batch calls
- * check every destination before the host sees any part of the batch.
- */
-(access: FileAccess) change(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
-    case {op, args} {
-        {Primitive.WRITE_BYTES_MANY, [ListValue(root)]} -> access.publish(state, root, true, [], []);
-        {Primitive.WRITE_TEXT_MANY, [ListValue(root)]} -> access.publish(state, root, false, [], []);
-        {Primitive.COPY_MANY, [ListValue(root)]} -> access.copies(state, root, []);
-        {Primitive.DIRECTORY_LINK, [StringValue(target), StringValue(path)]} -> case access.file.payload {
-            FileUnit(unit) where access.launch.directory_links.contains({target, path}) ->
-                case Directory.create_symbolic_link(target, path) {
-                    Ok(_) -> Ok(state.with_value(tagged(access.file.success, [symbol(unit)])));
-                    Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-                };
-            FileUnit(_) -> access.file_failure(state, PermissionDenied, "Directory link not granted", path);
-            _ -> Err(invalid(access.address))
-        };
-        {Primitive.CREATE_DIRECTORY, [StringValue(path)]} -> access.directory(state, path, false);
-        {Primitive.REMOVE_TREE, [StringValue(path)]} -> access.directory(state, path, true);
-        {Primitive.COPY_FILE, [StringValue(source), StringValue(path)]} -> if {
-            not access.launch.allows(FilePermission.CREATE, path) ->
-                access.file_failure(state, PermissionDenied, "Destination not granted", path);
-            _ -> access.completed(state, File.copy(source, path))
-        };
-        {_, [StringValue(path) | more]} -> access.modify(state, op, path, more);
-        _ -> Err(invalid(access.address))
-    }.
-
-(access: FileAccess) snapshot(state: State, op: Primitive, path: String, limit: Int): Result[State, Trap] ->
-    when { false <- op.git_query() and not access.launch.allows(FilePermission.GIT, path) } else {
-        _ -> access.file_failure(state, PermissionDenied, "Git query not granted", path)
-    };
-    let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
-    let result = case op {
-        Primitive.READ_LINK -> File.read_link_bytes(path, bound);
-        Primitive.READ_REGULAR -> File.read_regular_bytes_bounded(path, bound);
-        Primitive.GIT_REVISION -> GitInput.revision(path, bound);
-        Primitive.GIT_UNTRACKED -> GitInput.untracked(path, bound);
-        _ -> Err(FileError(PermissionDenied, "Invalid binary input", path))
-    };
-    case result {
-        Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-        Ok(bytes) -> access.loaded(state, BytesValue(bytes), bytes.length())
-    }.
-
-/**
- * One instruction per 16 KiB, as for FileDigest.read. The host checks
- * the supplied checkpoint before reading. Only the new snapshot is live.
- */
-(access: FileAccess) extend(state: State, path: String, revision: Option[String], prefix: Bytes, limit: Int): Result[State, Trap] ->
-    let maximum = 0x1fffffffffffffff;
-    let budget = if { state.fuel > maximum div 16384 -> maximum; _ -> state.fuel * 16384 };
-    let bound = if { limit > budget -> budget; _ -> limit };
-    let result = case revision {
-        None -> FileDigest.extend(path, prefix, bound);
-        Some(head) where access.launch.allows(FilePermission.GIT, path) -> GitInput.tracked(path, head, prefix, bound);
-        _ -> Err(FileError(PermissionDenied, "Git query not granted", path))
-    };
-    case result {
-        Err(issue) where issue.code == LimitExceeded and limit > budget ->
-            Err(state.failure(access.address, access.item, TrapCode.FUEL));
-        Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-        Ok(data) where data.length() > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-        Ok(data) ->
-            let count = data.read_uint_be(3, 61) - prefix.read_uint_be(3, 61) - 8;
-            let charged = state.charge((count + 16383) div 16384, data.length());
-            let result = tagged(access.file.success, [BytesValue(data)]);
-            Ok(charged.with_value(result).sample(access.launch.profile, access.address, access.item, Some(count)))
-    }.
-
-(access: FileAccess) scalar(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
-    case {op, args} {
-        {Primitive.TEMPORARY_DIRECTORY, [StringValue(prefix)]} -> access.temporary(state, prefix);
-        {Primitive.FILE_SIZE, [StringValue(path)]} -> case File.size(path) {
-            Ok(size) -> Ok(state.with_value(tagged(access.file.success, [IntValue(size)])));
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-        };
-        {Primitive.IS_EXECUTABLE, [StringValue(path)]} -> case File.is_executable(path) {
-            Ok(flag) -> Ok(state.with_value(tagged(access.file.success, [BoolValue(flag)])));
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-        };
-        {_, [StringValue(path)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
-            access.read_file(state, path, state.bytes, op == Primitive.READ_BYTES);
-        {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
-            access.read_file(state, path, limit, op == Primitive.READ_BYTES);
-        {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_REGULAR or op == Primitive.READ_LINK or op == Primitive.GIT_REVISION or op == Primitive.GIT_UNTRACKED ->
-            access.snapshot(state, op, path, limit);
-        {Primitive.GIT_TRACKED, [StringValue(path), StringValue(revision), BytesValue(prefix), IntValue(limit)]} ->
-            access.extend(state, path, Some(revision), prefix, limit);
-        {Primitive.EXTEND_DIGEST, [StringValue(path), BytesValue(prefix), IntValue(limit)]} ->
-            access.extend(state, path, None, prefix, limit);
-        {_, [StringValue(path)]} where op == Primitive.ENTRIES or op == Primitive.FILES ->
-            access.listing(state, if { op == Primitive.ENTRIES -> Directory.entries(path); _ -> Directory.files_recursive(path) });
-        {Primitive.FILES_EXCLUDING, [StringValue(path), ListValue(skip)]} ->
-            when {
-                true <- skip.length() <= state.fuel;
-                Some(excluded) <- strings(skip, [])
-            } else {
-                false -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                None -> Err(invalid(access.address))
-            };
-            access.listing(state.charge(skip.length(), 0), Directory.files_recursive_excluding(path, excluded));
-        _ -> Err(invalid(access.address))
-    }.
-
-(access: FileAccess) listing(state: State, listing: Result[List[String], DirectoryError]): Result[State, Trap] ->
-    case listing {
-        Ok(items) -> access.paths(state, items, ListRoot());
-        Err(problem) -> access.file_failure(state, problem.code, problem.message, problem.path)
-    }.
-
-strings(root: ListRoot, values: List[String]): Option[List[String]] ->
+strings(root: ManagedList[RuntimeValue], values: List[String]): Option[List[String]] ->
     case root.split() {
         None -> Some(values);
         Some({StringValue(text), more}) -> (values.push(text); strings(more, values));
         _ -> None
-    }.
-
-(access: FileAccess) texts(state: State, owner: {Int, Int}, items: List[TextFile], result: ListRoot): Result[State, Trap] ->
-    case items {
-        [] -> Ok(state.with_value(tagged(access.file.success, [ListValue(result)])));
-        [item | more] ->
-            let size = item.path.byte_size() + item.contents.byte_size();
-            if {
-                state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                size > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-                _ ->
-                    let fields = ValueFields([StringValue(item.path), StringValue(item.contents)]);
-                    let next = state.charge(1, size).sample(access.launch.profile, access.address, access.item, Some(item.contents.byte_size()));
-                    access.texts(next, owner, more, result.appended(RecordValue(owner, fields)))
-            }
-    }.
-
-(access: FileAccess) batch(state: State, owner: {Int, Int}, result: Result[List[TextFile], FileError]): Result[State, Trap] ->
-    case result {
-        Ok(files) -> access.texts(state, owner, files, ListRoot());
-        Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-    }.
-
-/**
- * Preserve request order and repeated paths. Bound each read before the
- * host allocates its snapshot, including the path stored in the result.
- */
-(access: FileAccess) requested(state: State, owner: {Int, Int}, paths: ListRoot, result: ListRoot): Result[State, Trap] ->
-    case paths.split() {
-        None -> Ok(state.with_value(tagged(access.file.success, [ListValue(result)])));
-        Some({StringValue(path), more}) -> if {
-            state.fuel <= 0 -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-            path.byte_size() > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-            _ -> case File.read_text_bounded(path, state.bytes - path.byte_size()) {
-                Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-                Ok(text) ->
-                    let fields = ValueFields([StringValue(path), StringValue(text)]);
-                    let charged = state.charge(1, path.byte_size() + text.byte_size());
-                    let next = charged.sample(access.launch.profile, access.address, access.item, Some(text.byte_size()));
-                    access.requested(next, owner, more, result.appended(RecordValue(owner, fields)))
-            }
-        };
-        _ -> Err(invalid(access.address))
-    }.
-
-/**
- * Bound work before opening the descriptor. Charge one unit per started
- * 16 KiB chunk and retain only the result slots and the 64 hex bytes.
- * Profile bytes read independently of bytes in the guest heap.
- */
-(access: FileAccess) digest(state: State, owner: {Int, Int}, path: String, limit: Int): Result[State, Trap] ->
-    let chunk = 16384;
-    let maximum = 0x1fffffffffffffff;
-    let budget = if { state.fuel > maximum div chunk -> maximum; _ -> state.fuel * chunk };
-    let bound = if { limit > budget -> budget; _ -> limit };
-    let size = 64 + 3 * slot_bytes();
-    if {
-        state.bytes < size -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
-        _ -> case FileDigest.read(path, bound) {
-            Err(issue) where issue.code == LimitExceeded and limit > budget ->
-                Err(state.failure(access.address, access.item, TrapCode.FUEL));
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
-            Ok(summary) ->
-                let count = summary.byte_count;
-                let fields = ValueFields([StringValue(summary.hex), IntValue(count)]);
-                let result = tagged(access.file.success, [RecordValue(owner, fields)]);
-                let charged = state.charge((count + chunk - 1) div chunk, size);
-                Ok(charged.with_value(result).sample(access.launch.profile, access.address, access.item, Some(count)))
-        }
-    }.
-
-(access: FileAccess) records(state: State, op: Primitive, args: List[RuntimeValue], owner: {Int, Int}): Result[State, Trap] ->
-    case {op, args} {
-        {Primitive.FILE_DIGEST, [StringValue(path), IntValue(limit)]} -> access.digest(state, owner, path, limit);
-        {Primitive.TIMESTAMPS, [StringValue(path)]} -> case File.timestamps(path) {
-            Ok(times) ->
-                let fields = ValueFields([IntValue(times.accessed_unix_ns), IntValue(times.modified_unix_ns)]);
-                Ok(state.with_value(tagged(access.file.success, [RecordValue(owner, fields)])));
-            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
-        };
-        {Primitive.TEXT_MANY, [ListValue(paths)]} -> access.requested(state, owner, paths, ListRoot());
-        {Primitive.TEXT_DIRECTORY, [StringValue(path)]} -> access.batch(state, owner, File.read_text_directory(path));
-        {Primitive.TEXT_TREE, [StringValue(path), ListValue(skip)]} -> if {
-            skip.length() > state.fuel -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-            _ -> case strings(skip, []) {
-                Some(excluded) -> access.batch(state.charge(skip.length(), 0), owner, File.read_text_tree_excluding(path, excluded));
-                None -> Err(invalid(access.address))
-            }
-        };
-        {Primitive.TEXT_PAGE, [StringValue(path), ListValue(skip), ListValue(keep), ListValue(drop), IntValue(offset), IntValue(limit)]} ->
-            let cost = skip.length() + keep.length() + drop.length();
-            if {
-                cost > state.fuel -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
-                _ ->
-                    when {
-                        Some(excluded) <- strings(skip, []);
-                        Some(included) <- strings(keep, []);
-                        Some(rejected) <- strings(drop, [])
-                    } else {
-                        _ -> Err(invalid(access.address))
-                    };
-                    let page = File.read_text_tree_matching(path, excluded, included, rejected, offset, limit);
-                    access.batch(state.charge(cost, 0), owner, page)
-            };
-        _ -> Err(invalid(access.address))
-    }.
-
-pub (access: FileAccess) execute(op: Primitive, args: List[RuntimeValue], state: State): Result[State, Trap] ->
-    case access.file.payload {
-        FileUnit(_) where op.file_unit() -> access.change(state, op, args);
-        FileRecord(owner) where op.file_record() -> access.records(state, op, args, owner);
-        FileScalar -> access.scalar(state, op, args);
-        _ -> Err(invalid(access.address))
     }.

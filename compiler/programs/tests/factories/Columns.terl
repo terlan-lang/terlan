@@ -1,0 +1,115 @@
+import std.collections.{List, Map, Set}.
+import std.core.Functional.{Arguments}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * One generic receiver decodes different widths. Tuples occupy one
+ * constructor position. The last argument always carries the revision.
+ */
+module factories.Columns.
+
+struct Scope {tenant: String}.
+struct Key {id: Int}.
+struct Product.
+struct Table[M, S, K, R] {
+    scope: S, key: K,
+
+    impl {
+        @compiler.group {values: pair_columns}
+        rows[A](values: Column[M, A], revision: Int, make: (S, K, A, Int) -> R): R ->
+            make(scope, key, values.value, revision).
+    }
+}.
+struct Column[M, T] {
+    value: T,
+
+    impl {
+        group[B](right: Column[M, B]): Column[M, Arguments[T, B]] ->
+            Column[M, Arguments[T, B]](Arguments(value, right.value)).
+    }
+}.
+
+pair_columns[M,A,B](left: Column[M,A], right: Column[M,B]): Column[M,Arguments[A,B]] ->
+    left.group(right).
+
+struct Five {
+    scope: Scope, key: Key, a: Int, b: String, c: Bool, d: Int, e: Key, revision: Int,
+}.
+
+struct Nine[T] {
+    scope: Scope, key: Key, a: Int, b: String, c: Bool, d: Int, e: T, f: String, g: Int,
+    h: {Int, String}, i: Option[Key], revision: Int,
+}.
+
+struct Source {
+    raw: Int,
+
+    impl {
+        decoded(): Column[Product, Key] ->
+            Column[Product, Key](Key(raw + 1)).
+    }
+}.
+
+first(): Column[Product, Arguments[Arguments[Int, String], Arguments[Bool, Int]]] ->
+    let left = Column[Product, Int](1).group(Column[Product, String]("two"));
+    let right = Column[Product, Bool](true).group(Column[Product, Int](4));
+    left.group(right).
+
+@test
+pub five_columns_with_a_custom_decoder(): Bool ->
+    let table = Table[Product, Scope, Key, Five](Scope("tenant"), Key(55));
+    let row = table.rows(first().group(Source(4).decoded()), 99, Five);
+    let flat = table.rows(Column[Product, Int](1), Column[Product, String]("two"),
+        Column[Product, Bool](true), Column[Product, Int](4), Source(4).decoded(), 99, Five);
+    flat == row and row == Five(Scope("tenant"), Key(55), 1, "two", true, 4, Key(5), 99).
+
+nine[T](value: T, nullable: Option[Key]): Bool ->
+    let table = Table[Product, Scope, Key, Nine[T]](Scope("tenant"), Key(55));
+    let more = Column[Product, T](value).group(Column[Product, String]("six"))
+        .group(Column[Product, Int](7)).group(Column[Product, {Int, String}]({8, "eight"}));
+    let end = Column[Product, Option[Key]](nullable);
+    let row = table.rows(first().group(more).group(end), 99, Nine);
+    let flat = table.rows(Column[Product, Int](1), Column[Product, String]("two"),
+        Column[Product, Bool](true), Column[Product, Int](4), Column[Product, T](value),
+        Column[Product, String]("six"), Column[Product, Int](7),
+        Column[Product, {Int, String}]({8, "eight"}), end, 99, Nine);
+    flat == row and row == Nine[T](Scope("tenant"), Key(55), 1, "two", true, 4, value, "six", 7, {8, "eight"}, nullable, 99).
+
+check[T](value: T): Bool ->
+    nine(value, Some(Key(9))) and nine(value, None).
+
+type Direction: Int =
+    UP = 1       // Increasing.
+    | DOWN = 2.  // Decreasing.
+
+@test
+pub scalars(): Bool ->
+    check(5) and check(-1.25) and check(true) and check("five") and check(Unit).
+
+@test
+pub products(): Bool ->
+    check(Key(5)) and check(Direction.DOWN) and check({5, true}) and check({"five", {5, false}}).
+
+@test
+pub collections(): Bool ->
+    check([1, 2]) and check([true]) and check(["five"]) and check([[1, 2]]) and check([Key(5)])
+        and check(Map[Int, Bool]({5, true})) and check(Set[Int](5, 2)).
+
+@test
+pub variants(): Bool ->
+    check[Option[Bool]](Some(true)) and check[Option[Int]](None) and check[Option[Key]](Some(Key(5)))
+        and check[Result[Bool, String]](Ok(false)) and check[Result[Int, String]](Err("five"))
+        and check[Result[Option[Key], String]](Ok(Some(Key(5)))).
+
+sum(left: Int, right: Int): Int -> left + right.
+
+@compiler.group {values: sum}
+collect(values: Int): Int -> values.
+
+collect(first: Int, second: Int): Int -> first * second.
+
+@test
+pub fixed_overloads_precede_implicit_grouping(): Bool ->
+    collect(5) == 5 and collect(5, 2) == 10 and collect(5, 2, 3) == 10.

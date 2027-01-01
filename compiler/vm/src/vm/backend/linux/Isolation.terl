@@ -16,7 +16,7 @@ module vm.backend.linux.Isolation.
 
 pub supported(out: Assembler): Assembler ->
     let flag = if {
-        out.host -> out.emit([0x41, 0x83, 0x7c, 0x24, 0xd8, 0, 0x0f, 0x9d, 0xc0, 0x0f, 0xb6, 0xc0]);
+        out.hosted() -> out.emit([0x41, 0x83, 0x7c, 0x24, 0xd8, 0, 0x0f, 0x9d, 0xc0, 0x0f, 0xb6, 0xc0]);
         _ -> out.emit([0x31, 0xc0])
     };
     flag.emit([0xba, 1, 0, 0, 0]).
@@ -32,7 +32,9 @@ pub unavailable(out: Assembler, tags: Variants): Option[Assembler] ->
  * In the child recover the callback for the ordinary checked dispatcher.
  */
 pub begin(out: Assembler, parent: {Int, Int}, denied: {Int, Int}): Assembler ->
-    let count = out.emit([0x41, 0x81, 0x7c, 0x24, 0xd8]).emit(little(65536, 4));
+    // Never fork a replay worker with another actor's live descriptors.
+    let safe = out.emit([0x49, 0x83, 0xbc, 0x24, 0xe8, 0xfe, 0xff, 0xff, 0]).branch([0x0f, 0x85], denied);
+    let count = safe.emit([0x41, 0x81, 0x7c, 0x24, 0xd8]).emit(little(65536, 4));
     let admitted = count.branch([0x0f, 0x83], denied).emit([0x41, 0xff, 0x44, 0x24, 0xd8]);
     let mapped = ChildProcess.shared(Value.push(admitted), reply_bytes() + 8);
     let child = ChildProcess.split(mapped.emit([0x50, 0x6a, 0]), parent);

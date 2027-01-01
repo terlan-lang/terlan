@@ -1,0 +1,10 @@
+module demo.Pair.
+
+pub opaque type Frame.
+
+@compiler.native {demo.pair}
+pub pair(): {Frame, Frame}.
+
+pub main(): Bool ->
+    let {left, right} = pair();
+    left == right.

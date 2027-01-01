@@ -386,14 +386,6 @@
       ]
     },
     {
-      "name": "terlan-grammar-validation",
-      "responsibility": "Check the generated parser against the independent EBNF recognizer.",
-      "top_level_feature_modules": [
-        "ebnf_recognizer",
-        "ebnf_string_recognizer"
-      ]
-    },
-    {
       "name": "terlan-lexer",
       "responsibility": "Tokenize Terlan source and project tokens into parser input.",
       "top_level_feature_modules": [

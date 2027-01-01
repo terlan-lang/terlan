@@ -1,6 +1,6 @@
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-import vm.runtime.Alarm.{Alarm}.
+import vm.runtime.Alarm.
 
 /**
  * Relative deadlines avoid adding an untrusted delay to a running clock.
@@ -11,9 +11,47 @@ module vm.runtime.Timers.
 
 pub struct Timers {
     #delays: List[{Int, Alarm}] = [],
-}.
 
-pub (timers: Timers) idle(): Bool -> timers.#delays.is_empty().
+    impl {
+        pub idle(): Bool -> #delays.is_empty().
+
+        pub schedule(ticks: Int, job: Alarm): Timers ->
+            Timers {#delays: insert(#delays, ticks, job, [])}.
+
+        pub advance_by(elapsed: Int): {Timers, List[Alarm]} ->
+            expire(#delays, elapsed, []).
+
+        pub next_delay(): Option[Int] ->
+            case #delays {
+                [] -> None;
+                [{ticks, _} | _] -> Some(ticks)
+            }.
+
+        /**
+         * A failed host wait removes only the first alarm. Restore its relative
+         * delay to the next alarm because the clock has not advanced here.
+         */
+        pub reject_first(): Option[{Alarm, Timers}] ->
+            case #delays {
+                [] -> None;
+                [{_, job}] -> Some({job, Timers()});
+                [{ticks, job}, {delay, next} | rest] ->
+                    Some({job, Timers {#delays: [{ticks + delay, next} | rest]}})
+            }.
+
+        pub advance(idle: Bool): {Timers, List[Alarm]} ->
+            case #delays {
+                [] -> {Timers(), []};
+                [{ticks, _} | _] -> expire(#delays, if { idle -> ticks; _ -> 1 }, [])
+            }.
+
+        pub discard(owner: Int): Timers ->
+            if {
+                idle() -> Timers();
+                _ -> Timers {#delays: remove(#delays, owner, 0, [])}
+            }.
+    }
+}.
 
 insert(items: List[{Int, Alarm}], ticks: Int, job: Alarm, before: List[{Int, Alarm}]): List[{Int, Alarm}] ->
     case items {
@@ -24,41 +62,11 @@ insert(items: List[{Int, Alarm}], ticks: Int, job: Alarm, before: List[{Int, Ala
             (before.push({delay, next}); insert(more, ticks - delay, job, before))
     }.
 
-pub (timers: Timers) schedule(ticks: Int, job: Alarm): Timers ->
-    Timers {#delays: insert(timers.#delays, ticks, job, [])}.
-
 expire(items: List[{Int, Alarm}], ticks: Int, ready: List[Alarm]): {Timers, List[Alarm]} ->
     case items {
         [] -> {Timers(), ready};
         [{delay, job} | more] where ticks >= delay -> expire(more, ticks - delay, [job | ready]);
         [{delay, job} | more] -> {Timers {#delays: [{delay - ticks, job} | more]}, ready}
-    }.
-
-pub (timers: Timers) advance_by(elapsed: Int): {Timers, List[Alarm]} ->
-    expire(timers.#delays, elapsed, []).
-
-pub (timers: Timers) next_delay(): Option[Int] ->
-    case timers.#delays {
-        [] -> None;
-        [{ticks, _} | _] -> Some(ticks)
-    }.
-
-/**
- * A failed host wait removes only the first alarm. Restore its relative
- * delay to the next alarm because the clock has not advanced here.
- */
-pub (timers: Timers) reject_first(): Option[{Alarm, Timers}] ->
-    case timers.#delays {
-        [] -> None;
-        [{_, job}] -> Some({job, Timers()});
-        [{ticks, job}, {delay, next} | rest] ->
-            Some({job, Timers {#delays: [{ticks + delay, next} | rest]}})
-    }.
-
-pub (timers: Timers) advance(idle: Bool): {Timers, List[Alarm]} ->
-    case timers.#delays {
-        [] -> {timers, []};
-        [{ticks, _} | _] -> expire(timers.#delays, if { idle -> ticks; _ -> 1 }, [])
     }.
 
 /**
@@ -68,14 +76,8 @@ pub (timers: Timers) advance(idle: Bool): {Timers, List[Alarm]} ->
 remove(items: List[{Int, Alarm}], owner: Int, carry: Int, kept: List[{Int, Alarm}]): List[{Int, Alarm}] ->
     case items {
         [] -> kept;
-        [{ticks, job} | more] where job.belongs_to(owner) -> remove(more, owner, carry + ticks, kept);
+        [{ticks, job} | more] where Alarm.belongs_to(job, owner) -> remove(more, owner, carry + ticks, kept);
         [{ticks, job} | more] ->
             let _saved = kept.push({carry + ticks, job});
             remove(more, owner, 0, kept)
-    }.
-
-pub (timers: Timers) discard(owner: Int): Timers ->
-    if {
-        timers.idle() -> timers;
-        _ -> Timers {#delays: remove(timers.#delays, owner, 0, [])}
     }.

@@ -1,0 +1,52 @@
+import frontend.fixtures.Library.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Trap.{Trap}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, Runner}.
+
+module frontend.driver.CompilerPolicyTest.
+
+/**
+ * Use the same saved command twice. Its entry contract and arguments
+ * cannot grant compiler depth. Only the enclosing supervisor can.
+ */
+@test
+pub compiler_depth_is_local_to_the_selected_launch(): Bool ->
+    let text = "import std.core.Result.{Result, Ok}. module app.Main. "
+        + "sum(n: Int): Int -> if { n == 0 -> 0; _ -> 1 + sum(n - 1) }. "
+        + "pub main(): Result[Bool, String] -> Ok(sum(132) == 132).";
+    when {
+        Ok(program) <- Library().program(text);
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(bytes);
+        [entry] <- saved.entries;
+        launch <- Launch(["--compiler-host"]);
+        Err(before) <- saved.run_entry(entry, launch);
+        total <- Runner.run_compiler(saved, launch, false, (trap: Trap) -> trap.issue.message());
+        Err(after) <- saved.run_entry(entry, launch)
+    } else { _ -> false };
+    before.issue.code == TrapCode.DEPTH and before == after
+        and total.executed == 1 and total.failed == 0 and total.completed_steps > 132
+        and total.allocated_bytes > 0 and total.unmetered == 0.
+
+/**
+ * A trap's remaining counters are relative to the selected entry.
+ * Compare the charges for identical work under both policies.
+ */
+@test
+pub compiler_traps_use_the_original_counter_base(): Bool ->
+    let text = "import std.core.Result.{Result, Ok}. module app.Main. "
+        + "quotient(pair: {Int, Int}): Int -> let {x, y} = pair; x div y. "
+        + "pub main(): Result[Int, String] -> Ok(quotient({4, 0})).";
+    when {
+        Ok(program) <- Library().program(text);
+        [entry] <- program.entries;
+        Err(trap) <- program.run_entry(entry, Launch([]));
+        Some(left) <- trap.remaining;
+        total <- Runner.run_compiler(program, Launch([]), false, (issue: Trap) -> issue.issue.message())
+    } else { _ -> false };
+    trap.issue.code == TrapCode.ARITHMETIC and total.executed == 1 and total.failed == 1
+        and total.trapped_steps > 0 and total.trapped_steps == 1_000_000 - left.fuel
+        and total.allocated_bytes > 0 and total.allocated_bytes == 16_777_216 - left.bytes and total.unmetered == 0.

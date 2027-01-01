@@ -31,7 +31,7 @@ runs(program: Program): Bool ->
 pub changed_result_owner_reopens_scalar_discovery(): Bool ->
     let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
     let path = "app/Main.terl";
-    let header = "module app.Main. struct Point {x: Int}. (p: Point) min(n: Int): Int -> p.x. "
+    let header = "module app.Main. struct Point {x: Int, impl {min(n: Int): Int -> x. }}. "
         + "keep[T](x: T): T -> x. seed(): ";
     let nominal = header + "Point -> Point(5). pub main(): Bool -> seed().min(3) == 5.";
     let scalar = header + "Int -> keep(5). pub main(): Bool -> seed().min(3) == 3.";
@@ -48,6 +48,23 @@ pub changed_result_owner_reopens_scalar_discovery(): Bool ->
         and issue.path == "../programs/inputs/platform/core/Int.terl" and a == c and runs(c).
 
 @test
+pub callable_record_fields_need_no_scalar_providers(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "module app.Main. seed(): ";
+    let record = header + "{min:(Int)->Int} -> {min:(n:Int)->n}. pub main(): Bool -> seed().min(3) == 3.";
+    let scalar = header + "Int -> 5. pub main(): Bool -> seed().min(3) == 3.";
+    when {
+        Ok({first, small, program}) <- session.compile(path, record);
+        Ok({warm, _, replay}) <- first.compile(path, record);
+        Err(issue) <- warm.compile(path, scalar);
+        Err(cold) <- session.compile(path, scalar)
+    } else { _ -> false };
+    small.sources.length() == 1 and warm.program_reused and program == replay and runs(replay)
+        and issue == cold and issue.issue.code == DiagnosticCode.PACKAGE_READ
+        and issue.path == "../programs/inputs/platform/core/Int.terl".
+
+@test
 pub scalar_call_results_still_require_the_provider(): Bool ->
     let session = SourceSession("../programs/inputs/platform", defaults());
     let text = "module app.Main. seed(): Int -> 3. pub main(): Int -> seed().min(4).";
@@ -58,8 +75,8 @@ pub scalar_call_results_still_require_the_provider(): Bool ->
 pub paused_library_resumes_after_the_checked_root(): Bool ->
     let source = SourceSession("../programs/inputs/platform", defaults());
     let path = "app/Main.terl";
-    let text = "import std.scalars.Counter. module app.Main. struct Point {x: Int}. "
-        + "(p: Point) valid(): Bool -> p.x == 7. make[T](x: T): T -> x. "
+    let text = "import std.scalars.Counter. module app.Main. struct Point {x: Int, "
+        + "impl {valid(): Bool -> x == 7. }}. make[T](x: T): T -> x. "
         + "pub main(): Bool -> make(Point(Counter.seed())).valid().";
     when {
         Ok(scan) <- source.start_library(path, text);
@@ -98,3 +115,73 @@ pub forwarding_on_a_local_sum_keeps_scalar_helpers_deferred(): Bool ->
     small.sources.length() == 1 and restored.sources.length() == 1 and again.program_reused
         and issue == cold and issue.issue.code == DiagnosticCode.PACKAGE_READ
         and issue.path == "../programs/inputs/platform/core/Bool.terl" and program == copy and runs(program).
+
+/**
+ * An invalid argument on a known owner must report the argument, even
+ * with no scalar library. A later unknown owner still requires discovery.
+ */
+@test
+pub rejected_nominal_calls_do_not_load_unrelated_scalar_modules(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "module app.Main. struct Box {n:Int, impl {at(i:Int):Bool -> n == i. }}. "
+        + "make():Box -> Box(1). pub main():Bool -> let bag = make(); bag.at(";
+    let valid = header + "1).";
+    let invalid = header + "true).";
+    when {
+        Ok({first, small, program}) <- session.compile(path, valid);
+        Err(cold) <- session.compile(path, invalid);
+        Err(warm) <- first.compile(path, invalid);
+        Err(unknown) <- session.compile(path, header + "true) and true.is_false().");
+        Ok({again, _, copy}) <- first.compile(path, valid)
+    } else { _ -> false };
+    small.sources.length() == 1 and runs(program) and copy == program and again.program_reused
+        and cold == warm and cold.issue.code == DiagnosticCode.LOWER_TYPE and cold.path == path
+        and cold.issue.start == header.byte_size() and cold.issue.stop == header.byte_size() + 4
+        and unknown.issue.code == DiagnosticCode.PACKAGE_READ.
+
+/**
+ * An argument error can precede every imported receiver. Values uses a
+ * nominal Box, while Scalar also needs Int.min. The missing Int provider
+ * must be observable only for the latter, even on a completely cold link.
+ */
+@test
+pub rejected_roots_check_pending_library_receivers_before_loading_scalars(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let imports = "import std.receivers.Values. module app.Main. ";
+    let scalar = "import std.receivers.Scalar. module app.Main. ";
+    let header = "struct Box {n: Int, impl {accepts(value: Int): Bool -> n == value. }}. "
+        + "pub main(): Bool -> Box(1).accepts(";
+    let invalid = header + "true).";
+    let plain = "need(value: Int): Int -> value. pub main(): Int -> need(false).";
+    when {
+        Err(argument) <- session.compile(path, imports + invalid);
+        Err(required) <- session.compile(path, scalar + invalid);
+        Err(other) <- session.compile(path, imports + plain);
+        Ok({first, small, program}) <- session.compile(path, imports + header + "1).");
+        Err(warm) <- first.compile(path, imports + invalid)
+    } else { _ -> false };
+    argument == warm and argument.issue.code == DiagnosticCode.LOWER_TYPE and argument.path == path
+        and argument.issue.start == (imports + header).byte_size() and argument.issue.stop == argument.issue.start + 4
+        and required.issue.code == DiagnosticCode.PACKAGE_READ
+        and required.path == "../programs/inputs/platform/core/Int.terl"
+        and other.issue.code == DiagnosticCode.LOWER_TYPE and other.path == path
+        and small.sources.length() == 2 and runs(program).
+
+@test
+pub staged_discovery_keeps_the_rejected_root_out_of_the_library(): Bool ->
+    let source = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let text = "import std.receivers.Values. module app.Main. "
+        + "need(value: Int): Int -> value. pub main(): Int -> need(false).";
+    when {
+        Ok(scan) <- source.start_library(path, text);
+        Ok(ready) <- scan.scan_next();
+        Ok({partial, true}) <- ready.prepare_file();
+        Ok(build) <- partial.start_link();
+        Err(staged) <- build.finish();
+        Err(cold) <- source.link(path, text)
+    } else { _ -> false };
+    build.completed_modules() == 0 and cold == staged
+        and staged.issue.code == DiagnosticCode.LOWER_TYPE and staged.path == path.

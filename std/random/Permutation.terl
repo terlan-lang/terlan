@@ -1,0 +1,49 @@
+import std.collections.{List, Map}.
+import std.core.Option.
+import std.random.Stream.
+
+/**
+ * Forward Fisher-Yates. Each step installs the new index in a random
+ * earlier position and moves the previous occupant to the end. Project
+ * the requested prefix only after drawing the entire permutation.
+ */
+module std.random.Permutation.
+
+/**
+ * One draw covers as many successive radices as fit an unsigned word.
+ * Keep the grouping independent of the requested prefix and list length.
+ */
+bound(radix: Int, product: Int, count: Int): {Int, Int} ->
+    if {
+        product > 0xffffffff div radix -> {product, count};
+        _ -> bound(radix + 1, product * radix, count + 1)
+    }.
+
+permute(stream: Stream, indices: Map[Int, Int], i: Int, size: Int, chunk: Int, remaining: Int): {Stream, Map[Int, Int]} ->
+    when { true <- i < size } else { _ -> {stream, indices} };
+    let radix = i + 1;
+    let {next, digits, available} = if {
+        remaining > 0 -> {stream, chunk, remaining};
+        size >= 0xffffffff ->
+            let {after, draw} = stream.index(radix);
+            {after, draw, 1};
+        _ ->
+            let {width, count} = bound(radix, 1, 0);
+            let {after, draw} = stream.index(width);
+            {after, draw, count}
+    };
+    let position = digits rem radix;
+    let prior = indices.get(position).with_default(position);
+    indices.put(position, i);
+    indices.put(i, prior);
+    permute(next, indices, i + 1, size, digits div radix, available - 1).
+
+project[T](values: List[T], indices: Map[Int, Int], count: Int, output: List[T]): List[T] ->
+    let i = output.length();
+    when { true <- i < count } else { output };
+    output.push(values[indices.get(i).with_default(i)]);
+    project(values, indices, count, output).
+
+pub draw[T](stream: Stream, values: List[T], count: Int): {Stream, List[T]} ->
+    let {next, indices} = permute(stream, Map[Int, Int](), 1, values.length(), 0, 0);
+    {next, project[T](values, indices, count, [])}.

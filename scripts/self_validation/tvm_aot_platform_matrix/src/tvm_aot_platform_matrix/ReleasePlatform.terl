@@ -124,7 +124,7 @@ pub detect(): Option[ReleasePlatform] ->
     ).
 
 @pure
-default_triple(platform: ReleasePlatform): String ->
+pub default_triple(platform: ReleasePlatform): String ->
     let key = String.append(platform.operating_system, String.append("-", platform.architecture));
     if {
         key == "linux-x86_64" -> "x86_64-unknown-linux-gnu";
@@ -175,12 +175,6 @@ pub cargo_version(root: String): Option[String] ->
         Err(_reason) -> None
     }.
 
-short_revision(revision: String): String ->
-    if {
-        String.length(revision) <= 12 -> revision;
-        _ -> String.utf8_slice(revision, 0, 12)
-    }.
-
 /**
  * Resolves an explicit source revision or the checked-out Git revision.
  */
@@ -189,7 +183,7 @@ pub source_revision(root: String): String ->
         Some(value) -> value;
         None ->
             case Git.source_tree_identity(root) {
-                Ok(identity) -> short_revision(identity.revision);
+                Ok(identity) -> identity.revision;
                 Err(_reason) -> "unknown"
             }
     }.

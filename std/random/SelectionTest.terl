@@ -1,0 +1,115 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.random.Random.
+import std.vm.Bytes.
+
+module std.random.SelectionTest.
+
+struct Position {x: Int, y: Int}.
+
+type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+/**
+ * Follow the same element across the scalar and list results. Duplicate
+ * positions let the shuffle move values without requiring an order on T.
+ */
+select[T](item: T): Bool ->
+    when {
+        Ok(source) <- Random.seed(7);
+        Ok({next, value}) <- source.choice[T]([item]);
+        Ok({last, sample}) <- next.sample[T]([item, item], 1)
+    } else { _ -> false };
+    let {_, shuffled} = last.shuffle[T]([item, item]);
+    value == item and sample == [item] and shuffled == [item, item].
+
+@test
+pub integer_selection(): Bool ->
+    select[Int](-42).
+
+@test
+pub float_value_selection(): Bool ->
+    select[Float](-1.25).
+
+@test
+pub boolean_selection(): Bool ->
+    select[Bool](true).
+
+@test
+pub text_selection(): Bool ->
+    select[String]("žluť").
+
+@test
+pub unit_value_selection(): Bool ->
+    select[Unit](Unit).
+
+@test
+pub record_value_selection(): Bool ->
+    select[Position](Position(3, 2)).
+
+@test
+pub enumeration_selection(): Bool ->
+    select[Side](Side.UP).
+
+@test
+pub pair_selection(): Bool ->
+    select[{Int, Bool}]({1, true}).
+
+@test
+pub nested_tuple_selection(): Bool ->
+    select[{Int, {Int, Int}}]({3, {4, 5}}).
+
+@test
+pub integers_selection(): Bool ->
+    select[List[Int]]([1, 2]).
+
+@test
+pub flags_selection(): Bool ->
+    select[List[Bool]]([true]).
+
+@test
+pub strings_selection(): Bool ->
+    select[List[String]](["x", "y", "z"]).
+
+@test
+pub nested_lists_selection(): Bool ->
+    select[List[List[Int]]]([[3], [2]]).
+
+@test
+pub records_selection(): Bool ->
+    select[List[Position]]([Position(2, 1)]).
+
+@test
+pub mapping_selection(): Bool ->
+    select[Map[Int, Bool]](Map[Int, Bool]({1, true})).
+
+@test
+pub membership_selection(): Bool ->
+    select[Set[Int]](Set[Int](5, 7)).
+
+@test
+pub present_selection(): Bool ->
+    select[Option[Bool]](Some(false)).
+
+@test
+pub absent_selection(): Bool ->
+    select[Option[Int]](None).
+
+@test
+pub success_selection(): Bool ->
+    select[Result[Int, Bool]](Ok(7)).
+
+@test
+pub failure_selection(): Bool ->
+    select[Result[Int, String]](Err("reason")).
+
+@test
+pub optional_record_selection(): Bool ->
+    select[Option[Position]](Some(Position(1, 2))).
+
+@test
+pub binary_selection(): Bool ->
+    select[Bytes](Bytes.from_utf8("å")).

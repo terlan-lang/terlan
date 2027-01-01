@@ -14,28 +14,30 @@ import std.core.{Option}.
  */
 module std.js.Dom.WebGLContextAttributes.
 
-pub opaque type WebGLContextAttributes.
+pub opaque type WebGLContextAttributes {
+    impl {
+        @compiler.intrinsic
+        pub alpha(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) alpha(): Option[Bool].
+        @compiler.intrinsic
+        pub antialias(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) antialias(): Option[Bool].
+        @compiler.intrinsic
+        pub depth(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) depth(): Option[Bool].
+        @compiler.intrinsic
+        pub desynchronized(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) desynchronized(): Option[Bool].
+        @compiler.intrinsic
+        pub fail_if_major_performance_caveat(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) fail_if_major_performance_caveat(): Option[Bool].
+        @compiler.intrinsic
+        pub premultiplied_alpha(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) premultiplied_alpha(): Option[Bool].
+        @compiler.intrinsic
+        pub preserve_drawing_buffer(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) preserve_drawing_buffer(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: WebGLContextAttributes) stencil(): Option[Bool].
+        @compiler.intrinsic
+        pub stencil(): Option[Bool].
+    }
+}.

@@ -12,7 +12,9 @@
  */
 module std.js.SyntaxErrorConstructor.
 
-pub opaque type SyntaxErrorConstructor.
-
-@compiler.intrinsic
-pub (receiver: SyntaxErrorConstructor) prototype(): std.js.SyntaxError.
+pub opaque type SyntaxErrorConstructor {
+    impl {
+        @compiler.intrinsic
+        pub prototype(): std.js.SyntaxError.
+    }
+}.

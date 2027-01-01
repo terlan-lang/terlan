@@ -15,10 +15,12 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.IDBObjectStoreParameters.
 
-pub opaque type IDBObjectStoreParameters.
+pub opaque type IDBObjectStoreParameters {
+    impl {
+        @compiler.intrinsic
+        pub auto_increment(): Option[Bool].
 
-@compiler.intrinsic
-pub (receiver: IDBObjectStoreParameters) auto_increment(): Option[Bool].
-
-@compiler.intrinsic
-pub (receiver: IDBObjectStoreParameters) key_path(): Option[std.js.Array[JsString] | JsString].
+        @compiler.intrinsic
+        pub key_path(): Option[std.js.Array[JsString] | JsString].
+    }
+}.

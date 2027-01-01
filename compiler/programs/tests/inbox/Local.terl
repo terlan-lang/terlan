@@ -1,10 +1,10 @@
 import std.collections.{List, Map, Set}.
+import std.core.Effect.{Failed}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Effect, Unit}.
-import std.core.Effect.{Failed}.
-import std.vm.{Bytes, Execution, Message, Process}.
-import std.vm.Process.{ActorMessage}.
+import std.vm.Process.{ActorMessage, Resource, ResourceKind}.
+import std.vm.{BitString, Bytes, Execution, Message, Process}.
 
 /**
  * Exchange between statically known and runtime-composed channels.
@@ -26,9 +26,31 @@ post[T](value: T): Unit ->
 
 take[T](): T -> Process.receive[Packet[T]]().unwrap().value.
 
+acquire[K](kind: ResourceKind[K]): Resource[K] -> kind.acquire().
+
 exchange[T](value: T): Bool ->
+    _ <- Process.priority().schedule();
+    let resource = acquire(Process.resource_kind[{Bool, List[T]}](7));
+    let target = Process.current[Packet[T]]();
+    when { true <- target.set_capacity(1) } else { _ -> false };
     _ <- post[T](value);
+    let message = Message.wrap[Packet[T]](Packet(value));
+    let full = not target.try_send(message, 1) and not target.try_send(message, 2);
+    _ <- Process.background().schedule();
+    _ <- Process.timer(3).sleep();
     let received = take[T]();
+    when { true <- full and target.try_send(message, 1) and take[T]() == value } else { _ -> false };
+    let reply = Process.alias[Packet[T]]();
+    when {
+        true <- reply.send(message);
+        false <- reply.send(message);
+        true <- reply.revoke();
+        true <- take[T]() == value;
+        false <- reply.send(message)
+    } else { _ -> false };
+    _ <- Process.yield_now();
+    _ <- Process.normal().schedule();
+    when { true <- resource.release(); false <- resource.release() } else { _ -> false };
     // Sealing a reason must preserve every payload tag and remain inert
     // even when the eventual result types differ.
     case {Effect.fail[T, Bool](received), Effect.fail[T, Int](value)} {
@@ -76,6 +98,31 @@ pub reply_addresses_survive_transfer(): Bool ->
     let reply = take[Process[Int]]();
     _ <- reply.send(Message.wrap[Int](8));
     Process.receive[Int]().unwrap() == 8 and target == reply.
+
+struct Echo implements ActorMessage {
+    octets: Bytes,
+    bits: BitString,
+    byte_reply: Process[Packet[Bytes]],
+    bit_reply: Process[Packet[BitString]],
+}.
+
+pub spawn_9128(): Unit ->
+    let request = Process.receive[Echo]().unwrap();
+    _ <- request.byte_reply.send(Message.wrap[Packet[Bytes]](Packet(request.octets)));
+    request.bit_reply.send(Message.wrap[Packet[BitString]](Packet(request.bits))).
+
+@test
+pub typed_mail_preserves_non_text_bytes_and_exact_bit_lengths(): Bool ->
+    let octets = Bytes.from_list([255, 0, 128]);
+    let bits = BitString.from_bytes(octets, 13);
+    let peer = Process.entry[Echo](9128).spawn();
+    let request = Echo(octets, bits, Process.current[Packet[Bytes]](), Process.current[Packet[BitString]]());
+    _ <- peer.send(Message.wrap[Echo](request));
+    // Select the second reply first. Both input values share the same prefix.
+    let received = take[BitString]();
+    let bytes = take[Bytes]();
+    received.bit_length() == 13 and received.to_uint_be() == 8160
+        and bytes == octets and bytes.length() == 3.
 
 // Keep the queue as the only root across the first 1 MiB collection.
 cycle(remaining: Int, scratch: List[Int]): Bool ->

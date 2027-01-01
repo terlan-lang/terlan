@@ -1,31 +1,26 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Result.{Err, Ok}.
-import vm.executable.Program.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
 module frontend.runtime.FieldBindingTest.
 
 check(text: String, valid: Bool): Bool ->
-    when {
-        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
-        Ok(package) <- assemble([source])
-    } else {
-        _ -> false
+    when { Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults()) } else { _ -> false };
+    when { Ok(package) <- assemble([source]) } else {
+        Err(issue) -> not valid and issue.issue.code == DiagnosticCode.LOWER_PATTERN
     };
-    case lower_package(package, Mode.RUN) {
-        Err(_) -> not valid;
-        Ok(program) -> when {
-            [entry] <- program.entries;
-            Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
-        } else {
-            _ -> false
-        };
-        valid and done.value == BoolValue(true)
-    }.
+    when {
+        true <- valid;
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
 
 @test
 pub tuple_patterns_are_positional_even_when_names_look_like_labels(): Bool ->

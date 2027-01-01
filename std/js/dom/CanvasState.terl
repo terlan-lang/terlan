@@ -14,31 +14,33 @@ import std.core.{Unit}.
  */
 module std.js.Dom.CanvasState.
 
-pub opaque type CanvasState.
+pub opaque type CanvasState {
+    impl {
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isContextLost)
+         */
+        @compiler.intrinsic
+        pub is_context_lost(): Bool.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/isContextLost)
- */
-@compiler.intrinsic
-pub (receiver: CanvasState) is_context_lost(): Bool.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/reset)
+         */
+        @compiler.intrinsic
+        pub reset(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/reset)
- */
-@compiler.intrinsic
-pub (receiver: CanvasState) reset(): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/restore)
+         */
+        @compiler.intrinsic
+        pub restore(): Unit.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/restore)
- */
-@compiler.intrinsic
-pub (receiver: CanvasState) restore(): Unit.
-
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/save)
- */
-@compiler.intrinsic
-pub (receiver: CanvasState) save(): Unit.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/save)
+         */
+        @compiler.intrinsic
+        pub save(): Unit.
+    }
+}.
 
 @compiler.intrinsic
 pub with_members[BindingTarget](

@@ -1,7 +1,6 @@
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
-import std.io.File.{PermissionDenied}.
 import std.system.Arguments.
 
 module prepared.Permissions.
@@ -14,5 +13,5 @@ pub main(): () -> Bool ->
     when { Some(path) <- Arguments.get(0) } else { _ -> () -> false };
     () -> case File.write_text(path, "updated") {
         Ok(_) -> Arguments.count() == 1;
-        Err(problem) -> problem.code == PermissionDenied and Arguments.count() == 0
+        Err(problem) -> problem.code == File.PermissionDenied and Arguments.count() == 0
     }.

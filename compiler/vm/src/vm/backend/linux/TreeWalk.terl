@@ -4,7 +4,7 @@ import vm.backend.amd64.{Storage, Utf8, Value}.
 import vm.backend.linux.{FileReply, PathBuffer, ReadSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileRecord, FileScalar}.
-import vm.executable.Primitive.{Primitive}.
+import vm.executable.Primitive.
 import vm.executable.TestKind.{TestKind}.
 
 /**
@@ -35,8 +35,8 @@ pub request(out: Assembler, binding: Binding, count: Int): Option[Assembler] ->
         Some(file) <- binding.file;
         Some(kind) <- mode(binding.operation, count);
         Some({base, tag}) <- case file.payload {
-            FileScalar where binding.operation.directory_listing() -> Some({out, 0});
-            FileRecord(owner) where binding.operation.file_record() -> Storage.identity(out, TestKind.RECORD, Some(owner));
+            FileScalar where Primitive.directory_listing(binding.operation) -> Some({out, 0});
+            FileRecord(owner) where Primitive.file_record(binding.operation) -> Storage.identity(out, TestKind.RECORD, Some(owner));
             _ -> None
         }
     } else {

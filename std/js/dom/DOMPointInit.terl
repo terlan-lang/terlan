@@ -15,16 +15,18 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.DOMPointInit.
 
-pub opaque type DOMPointInit.
+pub opaque type DOMPointInit {
+    impl {
+        @compiler.intrinsic
+        pub w(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMPointInit) w(): Option[JsNumber].
+        @compiler.intrinsic
+        pub x(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMPointInit) x(): Option[JsNumber].
+        @compiler.intrinsic
+        pub y(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: DOMPointInit) y(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: DOMPointInit) z(): Option[JsNumber].
+        @compiler.intrinsic
+        pub z(): Option[JsNumber].
+    }
+}.

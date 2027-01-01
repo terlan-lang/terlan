@@ -15,10 +15,12 @@ import std.js.Dom.{CSSNumberish}.
  */
 module std.js.Dom.AnimationPlaybackEventInit.
 
-pub opaque type AnimationPlaybackEventInit.
+pub opaque type AnimationPlaybackEventInit {
+    impl {
+        @compiler.intrinsic
+        pub current_time(): Option[CSSNumberish].
 
-@compiler.intrinsic
-pub (receiver: AnimationPlaybackEventInit) current_time(): Option[CSSNumberish].
-
-@compiler.intrinsic
-pub (receiver: AnimationPlaybackEventInit) timeline_time(): Option[CSSNumberish].
+        @compiler.intrinsic
+        pub timeline_time(): Option[CSSNumberish].
+    }
+}.

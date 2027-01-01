@@ -12,7 +12,9 @@
  */
 module std.js.Dom.CaretPositionFromPointOptions.
 
-pub opaque type CaretPositionFromPointOptions.
-
-@compiler.intrinsic
-pub (receiver: CaretPositionFromPointOptions) shadow_roots(): std.core.Option[std.js.Array[std.js.Dom.ShadowRoot]].
+pub opaque type CaretPositionFromPointOptions {
+    impl {
+        @compiler.intrinsic
+        pub shadow_roots(): std.core.Option[std.js.Array[std.js.Dom.ShadowRoot]].
+    }
+}.

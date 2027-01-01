@@ -15,14 +15,16 @@ pub struct Generation {
     key: String,
     bytes: Int,
     modified_ns: Int,
-}.
 
-/**
- * Makes measured generation metadata available across the retention boundary.
- */
-pub constructor Generation {
-    (key: String, bytes: Int, modified_ns: Int): Generation ->
-        Generation {key: key, bytes: bytes, modified_ns: modified_ns}
+    impl {
+        /**
+         * Makes measured generation metadata available across the retention boundary.
+         */
+        pub constructor {
+            (key: String, bytes: Int, modified_ns: Int): Generation ->
+                Generation {key: key, bytes: bytes, modified_ns: modified_ns}
+        }.
+    }
 }.
 
 /**
@@ -33,19 +35,21 @@ pub struct Budget {
     entries: Int,
     maximum_age_ns: Int,
     minimum_age_ns: Int,
-}.
 
-/**
- * Declares policy values; planning validates them before authorizing eviction.
- */
-pub constructor Budget {
-    (bytes: Int, entries: Int, maximum_age_ns: Int, minimum_age_ns: Int): Budget ->
-        Budget {
-            bytes: bytes,
-            entries: entries,
-            maximum_age_ns: maximum_age_ns,
-            minimum_age_ns: minimum_age_ns,
-        }
+    impl {
+        /**
+         * Declares policy values; planning validates them before authorizing eviction.
+         */
+        pub constructor {
+            (bytes: Int, entries: Int, maximum_age_ns: Int, minimum_age_ns: Int): Budget ->
+                Budget {
+                    bytes: bytes,
+                    entries: entries,
+                    maximum_age_ns: maximum_age_ns,
+                    minimum_age_ns: minimum_age_ns,
+                }
+        }.
+    }
 }.
 
 /**

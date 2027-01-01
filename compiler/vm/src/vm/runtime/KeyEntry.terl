@@ -1,0 +1,46 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.ValueIdentity.
+
+/**
+ * The lookup trie and insertion sequence share each immutable cell.
+ * A slot is local to one sequence and has no part in key equality.
+ */
+module vm.runtime.KeyEntry.
+
+pub struct KeyEntry {
+    hash: Int,
+    key: RuntimeValue,
+    cell: List[RuntimeValue],
+    slot: Int,
+}.
+
+pub find(items: List[KeyEntry], hash: Int, key: RuntimeValue): Option[KeyEntry] ->
+    case items {
+        [] -> None;
+        [head | more] where head.hash == hash and ValueIdentity.same(head.key, key) -> Some(head);
+        [_ | more] -> find(more, hash, key)
+    }.
+
+/**
+ * A flat root also uses this path. Rebuild only the prefix through
+ * the affected slot and preserve the suffix, even for long collisions.
+ */
+pub edit(items: List[KeyEntry], slot: Int, change: Option[KeyEntry]): List[KeyEntry] ->
+    splice(items, slot, change, []).
+
+splice(items: List[KeyEntry], slot: Int, change: Option[KeyEntry], before: List[KeyEntry]): List[KeyEntry] ->
+    case items {
+        [] -> restore(before, []);
+        [head | more] where head.slot == slot ->
+            let tail = case change { None -> more; Some(next) -> [next | more] };
+            restore(before, tail);
+        [head | more] -> splice(more, slot, change, [head | before])
+    }.
+
+restore(before: List[KeyEntry], tail: List[KeyEntry]): List[KeyEntry] ->
+    case before {
+        [] -> tail;
+        [item | more] -> restore(more, [item | tail])
+    }.

@@ -18,20 +18,22 @@ module std.js.Dom.SpeechRecognitionAlternative.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionAlternative)
  */
-pub opaque type SpeechRecognitionAlternative.
+pub opaque type SpeechRecognitionAlternative {
+    impl {
+        /**
+         * The **`confidence`** read-only property of the confident the speech recognition system is that the recognition is correct.
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionAlternative/confidence)
+         */
+        @compiler.intrinsic
+        pub confidence(): std.js.Number.JsNumber.
 
-/**
- * The **`confidence`** read-only property of the confident the speech recognition system is that the recognition is correct.
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionAlternative/confidence)
- */
-@compiler.intrinsic
-pub (receiver: SpeechRecognitionAlternative) confidence(): std.js.Number.JsNumber.
-
-/**
- * The **`transcript`** read-only property of the transcript of the recognized word(s).
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionAlternative/transcript)
- */
-@compiler.intrinsic
-pub (receiver: SpeechRecognitionAlternative) transcript(): std.js.String.JsString.
+        /**
+         * The **`transcript`** read-only property of the transcript of the recognized word(s).
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionAlternative/transcript)
+         */
+        @compiler.intrinsic
+        pub transcript(): std.js.String.JsString.
+    }
+}.

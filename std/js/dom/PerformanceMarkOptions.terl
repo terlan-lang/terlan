@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PerformanceMarkOptions.
 
-pub opaque type PerformanceMarkOptions.
-
-@compiler.intrinsic
-pub (receiver: PerformanceMarkOptions) start_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+pub opaque type PerformanceMarkOptions {
+    impl {
+        @compiler.intrinsic
+        pub start_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].
+    }
+}.

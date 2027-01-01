@@ -14,74 +14,76 @@ import std.js.String.{JsString}.
  */
 module std.js.Dom.NavigatorID.
 
-pub opaque type NavigatorID.
+pub opaque type NavigatorID {
+    impl {
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appCodeName)
+         */
+        @compiler.intrinsic
+        pub app_code_name(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appCodeName)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) app_code_name(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appName)
+         */
+        @compiler.intrinsic
+        pub app_name(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appName)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) app_name(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appVersion)
+         */
+        @compiler.intrinsic
+        pub app_version(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appVersion)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) app_version(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/platform)
+         */
+        @compiler.intrinsic
+        pub platform(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/platform)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) platform(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/product)
+         */
+        @compiler.intrinsic
+        pub product(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/product)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) product(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/productSub)
+         */
+        @compiler.intrinsic
+        pub product_sub(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/productSub)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) product_sub(): JsString.
+        /**
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/userAgent)
+         */
+        @compiler.intrinsic
+        pub user_agent(): JsString.
 
-/**
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/userAgent)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) user_agent(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendor)
+         */
+        @compiler.intrinsic
+        pub vendor(): JsString.
 
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendor)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) vendor(): JsString.
-
-/**
- * @deprecated
- *
- * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendorSub)
- */
-@compiler.intrinsic
-pub (receiver: NavigatorID) vendor_sub(): JsString.
+        /**
+         * @deprecated
+         *
+         * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendorSub)
+         */
+        @compiler.intrinsic
+        pub vendor_sub(): JsString.
+    }
+}.

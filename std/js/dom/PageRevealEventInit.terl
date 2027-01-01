@@ -12,7 +12,9 @@
  */
 module std.js.Dom.PageRevealEventInit.
 
-pub opaque type PageRevealEventInit.
-
-@compiler.intrinsic
-pub (receiver: PageRevealEventInit) view_transition(): std.core.Option[std.js.Dom.ViewTransition].
+pub opaque type PageRevealEventInit {
+    impl {
+        @compiler.intrinsic
+        pub view_transition(): std.core.Option[std.js.Dom.ViewTransition].
+    }
+}.

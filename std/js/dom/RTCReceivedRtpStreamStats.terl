@@ -15,13 +15,15 @@ import std.js.Number.{JsNumber}.
  */
 module std.js.Dom.RTCReceivedRtpStreamStats.
 
-pub opaque type RTCReceivedRtpStreamStats.
+pub opaque type RTCReceivedRtpStreamStats {
+    impl {
+        @compiler.intrinsic
+        pub jitter(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCReceivedRtpStreamStats) jitter(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packets_lost(): Option[JsNumber].
 
-@compiler.intrinsic
-pub (receiver: RTCReceivedRtpStreamStats) packets_lost(): Option[JsNumber].
-
-@compiler.intrinsic
-pub (receiver: RTCReceivedRtpStreamStats) packets_received(): Option[JsNumber].
+        @compiler.intrinsic
+        pub packets_received(): Option[JsNumber].
+    }
+}.

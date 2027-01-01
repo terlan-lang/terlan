@@ -1,4 +1,4 @@
-import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationContext.{Context}.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationFixture, PreparationOwner, PrepareContracts}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
@@ -48,8 +48,7 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
                     "target/tools",
                     "target/quality",
                     ".github/workflows",
-                    ".github/actions/setup-native-dependencies",
-                    ".github/actions/setup-rust",
+                    "compiler",
                     "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix",
                 ],
             );
@@ -59,18 +58,24 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
                 origin,
                 [
                     "Makefile",
+                    "compiler/build.sh",
+                    "compiler/toolchain.mk",
                     ".github/workflows/ci.yml",
                     ".github/workflows/source-preflight.yml",
-                    ".github/actions/setup-rust/action.yml",
                     "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
                     ".github/workflows/release.yml",
-                    ".github/actions/setup-native-dependencies/action.yml",
                 ],
             );
         Ok(_make_fragments) <-
             Directory.copy_tree_excluding(
                 OwnerStorage.child(origin, "mk"),
                 OwnerStorage.child(root, "mk"),
+                [],
+            );
+        Ok(_actions) <-
+            Directory.copy_tree_excluding(
+                OwnerStorage.child(origin, ".github/actions"),
+                OwnerStorage.child(root, ".github/actions"),
                 [],
             );
         Ok(_ignore) <- File.write_text(OwnerStorage.child(root, ".gitignore"), "/target/\n");
@@ -84,7 +89,7 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
                 OwnerStorage.child(root, "target/tools/vm"),
                 String.concat(
                     [
-                        "#!/bin/sh\nset -eu\nprintf '%s\\n' \"$5\" >> target/contract-launches\nexec ",
+                        "#!/bin/sh\nset -eu\nfor command do :; done\nprintf '%s\\n' \"$command\" >> target/contract-launches\nexec ",
                         "'",
                         String.replace(OwnerStorage.child(origin, vm), "'", "'\\''"),
                         "' \"$@\"\n",

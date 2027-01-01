@@ -1,0 +1,185 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Memory, Type, Unit}.
+import std.vm.PersistentActor.{Persistable}.
+import std.vm.{Bytes, Supervisor}.
+
+module layouts.Forwarded.
+
+struct Point {x: Int, y: Int}.
+struct Box[T] {
+    value: T,
+
+    impl {
+        measured(): Memory.Layout -> Memory.layout_of[T]().
+    }
+}.
+opaque type Sealed[T] = T.
+
+type Direction: Int =
+    UP = 1 // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+check[T: Persistable](value: T, expected: Supervisor.PersistentSchema[T], layout: Memory.Layout): Bool ->
+    Supervisor.persistent_schema[T]("Item", 1) == expected and Memory.layout_of[T]() == layout.
+
+named[T: Persistable](value: T): Supervisor.PersistentSchema[{field: T}] ->
+    Supervisor.persistent_schema[{field: T}]("Item", 1).
+
+relay[S: Persistable](value: S, expected: Supervisor.PersistentSchema[S], layout: Memory.Layout): Bool ->
+    check(value, expected, layout)
+        and check[{field: S}]({field: value}, named(value), Memory.layout_of[{field: S}]())
+        and check[Sealed[S]](Sealed[S](value), Supervisor.persistent_schema[Sealed[S]]("Item", 1), Memory.layout_of[Sealed[S]]()).
+
+@test
+pub integer_layout(): Bool ->
+    relay[Int](42, Supervisor.persistent_schema[Int]("Item", 1), Memory.layout_of[Int]()).
+
+@test
+pub boolean_layout(): Bool ->
+    relay[Bool](true, Supervisor.persistent_schema[Bool]("Item", 1), Memory.layout_of[Bool]()).
+
+@test
+pub text_layout(): Bool ->
+    relay[String]("text", Supervisor.persistent_schema[String]("Item", 1), Memory.layout_of[String]()).
+
+@test
+pub float_layout(): Bool ->
+    relay[Float](-0.75, Supervisor.persistent_schema[Float]("Item", 1), Memory.layout_of[Float]()).
+
+@test
+pub unit_layout(): Bool ->
+    relay[Unit](Unit, Supervisor.persistent_schema[Unit]("Item", 1), Memory.layout_of[Unit]()).
+
+@test
+pub record_layout(): Bool ->
+    relay[Point](Point(3, 4), Supervisor.persistent_schema[Point]("Item", 1), Memory.layout_of[Point]()).
+
+@test
+pub enum_layout(): Bool ->
+    relay[Direction](Direction.UP, Supervisor.persistent_schema[Direction]("Item", 1), Memory.layout_of[Direction]()).
+
+@test
+pub tuple_layout(): Bool ->
+    relay[{Int, Bool}]({1, true}, Supervisor.persistent_schema[{Int, Bool}]("Item", 1), Memory.layout_of[{Int, Bool}]()).
+
+@test
+pub nested_tuple_layout(): Bool ->
+    relay[{String, {Int, Bool}}]({"v", {2, true}}, Supervisor.persistent_schema[{String, {Int, Bool}}]("Item", 1), Memory.layout_of[{String, {Int, Bool}}]()).
+
+@test
+pub numbers_layout(): Bool ->
+    relay[List[Int]]([1, 2], Supervisor.persistent_schema[List[Int]]("Item", 1), Memory.layout_of[List[Int]]()).
+
+@test
+pub flags_layout(): Bool ->
+    relay[List[Bool]]([true], Supervisor.persistent_schema[List[Bool]]("Item", 1), Memory.layout_of[List[Bool]]()).
+
+@test
+pub empty_layout(): Bool ->
+    relay[List[Point]]([], Supervisor.persistent_schema[List[Point]]("Item", 1), Memory.layout_of[List[Point]]()).
+
+@test
+pub nested_list_layout(): Bool ->
+    relay[List[List[Int]]]([[1, 2]], Supervisor.persistent_schema[List[List[Int]]]("Item", 1), Memory.layout_of[List[List[Int]]]()).
+
+@test
+pub map_layout(): Bool ->
+    relay[Map[Int, Bool]](Map[Int, Bool]({1, true}), Supervisor.persistent_schema[Map[Int, Bool]]("Item", 1), Memory.layout_of[Map[Int, Bool]]()).
+
+@test
+pub set_layout(): Bool ->
+    relay[Set[Int]](Set[Int](3, 1), Supervisor.persistent_schema[Set[Int]]("Item", 1), Memory.layout_of[Set[Int]]()).
+
+@test
+pub present_layout(): Bool ->
+    relay[Option[Point]](Some(Point(3, 4)), Supervisor.persistent_schema[Option[Point]]("Item", 1), Memory.layout_of[Option[Point]]()).
+
+@test
+pub absent_layout(): Bool ->
+    relay[Option[Int]](None, Supervisor.persistent_schema[Option[Int]]("Item", 1), Memory.layout_of[Option[Int]]()).
+
+@test
+pub other_absent_layout(): Bool ->
+    relay[Option[String]](None, Supervisor.persistent_schema[Option[String]]("Item", 1), Memory.layout_of[Option[String]]()).
+
+@test
+pub successful_layout(): Bool ->
+    relay[Result[Bool, Int]](Ok(true), Supervisor.persistent_schema[Result[Bool, Int]]("Item", 1), Memory.layout_of[Result[Bool, Int]]()).
+
+@test
+pub failure_layout(): Bool ->
+    relay[Result[Int, String]](Err("bad"), Supervisor.persistent_schema[Result[Int, String]]("Item", 1), Memory.layout_of[Result[Int, String]]()).
+
+@test
+pub bytes_layout(): Bool ->
+    relay[Box[Bytes]](Box[Bytes](Bytes.from_utf8("bin")), Supervisor.persistent_schema[Box[Bytes]]("Item", 1), Memory.layout_of[Box[Bytes]]()).
+
+@test
+pub fixed_layout(): Bool ->
+    relay[Array[2, Int]](#[1, 2], Supervisor.persistent_schema[Array[2, Int]]("Item", 1), Memory.layout_of[Array[2, Int]]()).
+
+delayed[T: Persistable](value: T): () -> Supervisor.PersistentSchema[T] ->
+    () -> Supervisor.persistent_schema[T]("Item", 1).
+
+@test
+pub callbacks_capture_the_hidden_layout(): Bool ->
+    let get = delayed(Point(3, 4));
+    get() == Supervisor.persistent_schema[Point]("Item", 1).
+
+boxed[T: Persistable](value: T): Supervisor.PersistentSchema[Box[T]] ->
+    Supervisor.persistent_schema[Box[T]]("Item", 1).
+
+@test
+pub generic_argument_inside_a_record(): Bool ->
+    boxed(1) == Supervisor.persistent_schema[Box[Int]]("Item", 1).
+
+paired[A: Persistable, B: Persistable](left: A, right: B): Supervisor.PersistentSchema[{A, B}] ->
+    Supervisor.persistent_schema[{A, B}]("Item", 1).
+
+@test
+pub ordered_tuple_keeps_both_bindings(): Bool ->
+    paired(7, true) == Supervisor.persistent_schema[{Int, Bool}]("Item", 1).
+
+again[T](value: T, count: Int): Supervisor.PersistentSchema[T] ->
+    if {
+        count == 0 -> Supervisor.persistent_schema[T]("Item", 1);
+        _ -> again(value, count - 1)
+    }.
+
+@test
+pub inferred_recursive_argument_keeps_its_original_binder(): Bool ->
+    again(1, 30) == Supervisor.persistent_schema[Int]("Item", 1)
+        and again(Point(1, 2), 2) == Supervisor.persistent_schema[Point]("Item", 1).
+
+@test
+pub implicit_receiver_binder_keeps_its_physical_layout(): Bool ->
+    Box[Bool](true).measured().size == 1 and Box[Int](7).measured().size == 8.
+
+both[T: Persistable](value: T): {Type, Memory.Layout, Supervisor.PersistentSchema[T]} ->
+    {type_of(value), Memory.layout_of[T](), Supervisor.persistent_schema[T]("Item", 1)}.
+
+@test
+pub reflection_layout_and_trait_witnesses_are_distinct(): Bool ->
+    both(7) == {type_of(7), Memory.layout_of[Int](), Supervisor.persistent_schema[Int]("Item", 1)}.
+
+@test
+pub named_fields_match_the_concrete_schema(): Bool ->
+    named(1) == Supervisor.persistent_schema[{field: Int}]("Item", 1)
+        and named[Option[Point]](Some(Point(3, 4))) == Supervisor.persistent_schema[{field: Option[Point]}]("Item", 1).
+
+nested[A: Persistable, B: Persistable](left: A, right: B): Supervisor.PersistentSchema[{z: B, a: {inner: A}}] ->
+    Supervisor.persistent_schema[{z: B, a: {inner: A}}]("Item", 1).
+
+@test
+pub named_fields_bind_in_canonical_order(): Bool ->
+    nested("a", true) == Supervisor.persistent_schema[{a: {inner: String}, z: Bool}]("Item", 1).
+
+identity[T](value: T): T -> value.
+
+struct Defaults {item: {field: Int} = identity[{field: Int}]({field: 7})}.
+
+@test
+pub field_defaults_evaluate_generic_calls(): Bool ->
+    Defaults().item.field == 7.

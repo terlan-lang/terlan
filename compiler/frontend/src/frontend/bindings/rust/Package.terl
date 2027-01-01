@@ -1,0 +1,135 @@
+import frontend.bindings.Extensions.{indent}.
+import frontend.bindings.rust.Binding.{Binding, disposal, project}.
+import frontend.bindings.rust.Crate.{Crate, Request}.
+import frontend.bindings.rust.Graph.{Callable, Graph, read as read_graph}.
+import frontend.bindings.rust.Worker.
+import frontend.linking.Modules.{read}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.data.json.JsonNode.{JsonArray, JsonNode, JsonObject, JsonText}.
+import std.data.json.Rendering.
+import std.io.File.{TextWritePlan}.
+import std.io.{Directory, File}.
+import std.system.Process.{Command, Output, ProcessError}.
+import vm.executable.NativeImport.{signature}.
+import vm.runtime.NativeGrant.
+
+/**
+ * Collect each declaration and rejection once in public path order.
+ * A generated resource always has one matching release operation.
+ */
+module frontend.bindings.rust.Package.
+
+struct Inventory {
+    bindings: List[Binding] = [],
+    unsupported: List[JsonNode] = [],
+    names: Set[{String, String}] = Set[{String, String}](),
+    handles: Map[String, String] = Map[String, String](),
+
+    impl {
+        collect(graph: Graph, owner: String, calls: List[Callable]): Result[Inventory, String] ->
+            case calls {
+                [] -> Ok(Inventory {bindings, unsupported, names, handles});
+                [item | rest] ->
+                    let selected = bindings;
+                    let skipped = unsupported;
+                    let keys = names;
+                    let types = handles;
+                    when { Ok(binding) <- project(graph, owner, item) } else {
+                        Err(issue) ->
+                            let _reason = skipped.push(item.skipped(issue));
+                            Inventory(selected, skipped, keys, types).collect(graph, owner, rest)
+                    };
+                    let key = {binding.receiver, binding.call.member};
+                    when { false <- keys.contains(key) } else { _ -> Err("Ambiguous generated member for " + item.path) };
+                    when {
+                        true <- not binding.call.method or distinct(types, binding.receiver, "upstream::" + item.owner);
+                        true <- not binding.output.handle or distinct(types, binding.output.local, binding.output.rust)
+                    } else { _ -> Err("Ambiguous resource identity for " + item.path) };
+                    let _key = keys.add(key);
+                    let _call = selected.push(binding);
+                    let _receiver = if {
+                        binding.call.method -> types.put(binding.receiver, "upstream::" + item.owner);
+                        _ -> Unit
+                    };
+                    let _output = if {
+                        binding.output.handle -> types.put(binding.output.local, binding.output.rust);
+                        _ -> Unit
+                    };
+                    Inventory(selected, skipped, keys, types).collect(graph, owner, rest)
+            }.
+    }
+}.
+
+distinct(types: Map[String, String], name: String, path: String): Bool ->
+    case types.get(name) { Some(registered) -> registered == path; None -> true }.
+
+render(data: JsonNode): Option[String] ->
+    case Rendering(536870912, 16777216).render(data) {
+        Ok(value) -> Some(value.text() + "\n");
+        _ -> None
+    }.
+
+resource(name: String, calls: List[Binding]): String ->
+    let methods = [binding.source() | binding <- calls, binding.receiver == name];
+    "pub opaque type " + name + " {\n    impl {\n" + indent(methods) + "\n    }\n}.".
+
+source(name: String, calls: List[Binding], handles: List[String], fallible: Bool): String ->
+    let types = [resource(kind, calls) | kind <- handles];
+    let functions = [binding.source() | binding <- calls, not binding.call.method];
+    let declarations = String.join(types.concat(functions), "\n\n");
+    let lists = if { declarations.contains("List[") -> "import std.collections.List.\n"; _ -> "" };
+    let errors = if { fallible -> "import std.core.Error.\n"; _ -> "" };
+    let optional = if { declarations.contains("Option[") -> "import std.core.Option.{Option}.\n"; _ -> "" };
+    let result = if { fallible -> "import std.core.Result.{Result}.\n"; _ -> "" };
+    let imports = String.concat([lists, errors, optional, result]);
+    String.concat([imports, if { imports == "" -> ""; _ -> "\n" }, "module ", name, ".\n\n", declarations, "\n"]).
+
+resource_alias(path: String, owner: String): JsonNode ->
+    JsonObject([{"rust_path", JsonText(path)}, {"canonical_path", JsonText(owner)}]).
+
+pub generate(crate: Crate, root: String): Result[List[TextWritePlan], String] ->
+    let name = crate.namespace + ".Bindings";
+    when { Some(graph) <- read_graph(crate.api) } else { _ -> Err("Malformed rustdoc graph") };
+    when { Ok(items) <- Inventory().collect(graph, name, graph.calls) } else { Err(issue) };
+    let skipped = JsonArray(items.unsupported);
+    let aliases = [resource_alias(path, owner) | {path, owner} <- graph.aliases];
+    let doc = JsonObject([{"schema", JsonText("terlan.rust-bindings.v1")}, {"crate_name", JsonText(crate.name)},
+        {"crate_version", JsonText(crate.version)}, {"bindings", JsonArray([item.info() | item <- items.bindings])},
+        {"resource_aliases", JsonArray(aliases)}, {"unsupported", skipped}]);
+    when {
+        Some(report) <- render(doc);
+        Some(reasons) <- render(skipped)
+    } else { _ -> Err("Rust API report exceeds the output limit") };
+    let reports = [TextWritePlan(root + "/bindings/rust-api.json", report),
+        TextWritePlan(root + "/bindings/skipped-symbols.json", reasons)];
+    when { false <- items.bindings.is_empty() } else { _ -> Ok(reports) };
+    let handles = [label | {label, _} <- items.handles.entries()];
+    let calls = items.bindings.concat([disposal(name, label) | label <- handles]);
+    let fallible = calls.fold(false, (used, item) -> used or item.call.fallible);
+    let lines = [item.access() + " " + item.call.signature() | item <- calls];
+    let errors = if { fallible -> "error rust_error\n"; _ -> "" };
+    let catalog = "terlan.native.v1 " + crate.namespace + "\n" + errors + String.join(lines, "\n") + "\n";
+    let path = root + "/src/" + crate.namespace + "/Bindings.terl";
+    let contents = source(name, calls, handles, fallible);
+    when {
+        true <- NativeGrant.valid_catalog(catalog);
+        Ok(_) <- read(path, contents, defaults())
+    } else { _ -> Err("Invalid generated Rust declarations for " + name) };
+    let worker = Worker.render([item.arm() | item <- calls]);
+    Ok(reports.concat([TextWritePlan(path, contents), TextWritePlan(root + "/native/terlan-vm.catalog", catalog),
+        TextWritePlan(root + "/native/rust/Cargo.toml", crate.manifest),
+        TextWritePlan(root + "/native/rust/Cargo.lock", crate.lock),
+        TextWritePlan(root + "/native/rust/src/main.rs", worker)])).
+
+pub resolve(request: Request, root: String, execute: (Command) -> Result[Output, ProcessError])
+    : Result[List[TextWritePlan], String] ->
+    when { Ok(folder) <- Directory.create_temporary("terlan-bind-cargo-") } else { _ -> Err("Cannot create Cargo workspace") };
+    let result = request.resolve(folder, execute,
+        (files) -> case File.write_text_many(files) { Ok(_) -> true; _ -> false },
+        (path, limit) -> case File.read_text_bounded(path, limit) { Ok(value) -> Some(value); _ -> None });
+    when { Ok(_) <- Directory.remove_all(folder) } else { _ -> Err("Cannot remove Cargo workspace " + folder) };
+    when { Ok(crate) <- result } else { Err(issue) };
+    generate(crate, root).

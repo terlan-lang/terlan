@@ -1,7 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.BufferKind.{BufferKind}.
-import vm.backend.amd64.Storage.
+import vm.backend.amd64.{BufferKind, Storage}.
 import vm.executable.Operator.{Operator}.
 
 /**
@@ -13,14 +12,14 @@ import vm.executable.Operator.{Operator}.
 module vm.backend.amd64.Buffers.
 
 pub require_kind(out: Assembler, kind: BufferKind): Assembler ->
-    out.emit([0x83, 0xfa, kind.code()]).branch([0x0f, 0x85], {-2, 73}).
+    out.emit([0x83, 0xfa, BufferKind.code(kind)]).branch([0x0f, 0x85], {-2, 73}).
 
 pub size(out: Assembler, kind: BufferKind): Assembler ->
     require_kind(out, kind).emit([0x49, 0x8b, 0x04, 0x04, 0x31, 0xd2]).
 
 pub as_bytes(out: Assembler): Assembler ->
     let raw = BufferKind.RAW;
-    require_kind(out, BufferKind.TEXT).emit([0xba, raw.code(), 0, 0, 0]).
+    require_kind(out, BufferKind.TEXT).emit([0xba, BufferKind.code(raw), 0, 0, 0]).
 
 pub byte_length(out: Assembler): Assembler ->
     size(out, BufferKind.BITS).emit([0x48, 0x83, 0xc0, 7, 0x48, 0xc1, 0xe8, 3]).
@@ -38,7 +37,7 @@ pub from_bits(out: Assembler): Assembler ->
     let checked = require_kind(out, BufferKind.BITS);
     let offset = checked.emit([0x4d, 0x8b, 0x4c, 0x04, 8, 0x49, 0x8b, 0x04, 0x04]);
     let valid = offset.emit([0xa8, 7]).branch([0x0f, 0x85], {-2, 76});
-    view(valid.emit([0x48, 0xc1, 0xe8, 3, 0xba, raw.code(), 0, 0, 0])).
+    view(valid.emit([0x48, 0xc1, 0xe8, 3, 0xba, BufferKind.code(raw), 0, 0, 0])).
 
 pub byte_at(out: Assembler): Assembler ->
     let typed = require_kind(out.emit([0x48, 0x89, 0xc1, 0x58, 0x5a]), BufferKind.TEXT);
@@ -120,7 +119,7 @@ pub join(out: Assembler, count: Int, kind: BufferKind): Assembler ->
     let copied = if {
         count == 0 -> available;
         _ ->
-            let typed = available.label(loop).emit([0x49, 0x83, 0x78, 8, kind.code()]).branch([0x0f, 0x85], {-2, 73});
+            let typed = available.label(loop).emit([0x49, 0x83, 0x78, 8, BufferKind.code(kind)]).branch([0x0f, 0x85], {-2, 73});
             let size = typed.emit([0x49, 0x8b, 0, 0x49, 0x8b, 0x0c, 4]);
             let fits = size.emit([0x49, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 75});
             let data = fits.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 0x01, 0xe6, 0xf3, 0xa4]);
@@ -171,7 +170,7 @@ pub publish(copied: Assembler, kind: BufferKind): Assembler ->
     let size = end.emit([0x48, 0x8d, 0x48, 16, 0x48, 0x29, 0xcf]);
     let length = if { kind == BufferKind.BITS -> size.emit([0x48, 0xc1, 0xe7, 3]); _ -> size };
     let header = length.emit([0x49, 0x89, 0x3c, 4, 0x49, 0x89, 0x4c, 4, 8]);
-    header.emit([0xba, kind.code(), 0, 0, 0]).
+    header.emit([0xba, BufferKind.code(kind), 0, 0, 0]).
 
 /**
  * Visit exactly the live list range, including for a suffix or a saved
@@ -215,7 +214,7 @@ pub order(out: Assembler, op: Operator): Option[Assembler] ->
     let left = sizes.emit([0x49, 0x8b, 0x74, 0x0c, 8, 0x4c, 0x01, 0xe6]);
     let right = left.emit([0x49, 0x8b, 0x7c, 4, 8, 0x4c, 0x01, 0xe7]);
     let count = right.emit([0x4c, 0x89, 0xc1, 0x4d, 0x39, 0xc8, 0x49, 0x0f, 0x47, 0xc9]);
-    let budget = count.emit([0x48, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 71});
+    let budget = count.emit([0x48, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 91});
     let prefix = budget.emit([0x48, 0x85, 0xc9, 0xf3, 0xa6]).branch([0x0f, 0x85], done);
     let result = prefix.emit([0x4d, 0x39, 0xc8]).label(done);
     Some(result.emit([0x0f, condition, 0xc0, 0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0])).

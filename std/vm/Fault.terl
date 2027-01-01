@@ -1,432 +1,409 @@
-import std.collections.List.
-import std.core.Option.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Effect, Int, Unit}.
+import std.vm.FaultError.{FaultError}.
+import std.vm.FaultStatus.{FaultStatus}.
+import std.vm.MigrationPhase.{MigrationPhase}.
+import std.vm.OwnedServer.{ForeignOwner, OwnedServer, Request}.
+import std.vm.{MigrationPhase, OwnedServer, Process}.
 
 /**
- * Terlan VM distributed fault and recovery contract.
- *
- * `std.vm.Fault` exposes typed descriptors for scheduler-owned fault
- * classification, recovery windows, and migration rollback diagnostics. The VM
- * owns event ordering, duplicate replay, and state-transition validation.
- * Monitors are mutable actor-owned resources driven by caller-supplied ticks
- * and observations. They do not discover peers, probe networks, replicate data,
- * or migrate live actors. Rollbacks are diagnostic descriptors; compatibility
- * classifies the supplied policy flags, not the capabilities of a remote node.
+ * A local monitor records observations at caller-supplied ticks. Each
+ * node has independent heartbeat and transition clocks. Recovery and
+ * rollback descriptors describe decisions without moving live actors.
  */
 module std.vm.Fault.
 
-/**
- * Policy represents distributed fault detection thresholds.
- *
- * Input: heartbeat suspicion, isolation, and recovery-window ticks.
- * Output: an opaque fault policy descriptor.
- * Transformation: keeps threshold ordering and safe-default validation inside
- * the VM scheduler.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Policy.
+pub struct Policy {#suspicion: Int, #isolation: Int, #window: Int,
+
+    impl {
+        pub resolve_policy(peer: Policy): Policy ->
+            Policy(#suspicion.max(peer.#suspicion), #isolation.max(peer.#isolation), #window.max(peer.#window)).
+
+        pub classify_heartbeat(node_id: String, tick: Int, heartbeat_gap_ticks: Int, reason: String): Transition ->
+            heartbeat(node_id, tick, heartbeat_gap_ticks, #suspicion, reason, FaultStatus.RECOVERED, FaultStatus.SUSPECTED).
+
+        pub isolate_partition(node_id: String, tick: Int, heartbeat_gap_ticks: Int, reason: String): Transition ->
+            heartbeat(node_id, tick, heartbeat_gap_ticks, #isolation, reason, FaultStatus.SUSPECTED, FaultStatus.ISOLATED).
+
+        pub expire_recovery(recovery: Recovery, tick: Int, reason: String): Failure ->
+            when { true <- tick >= recovery.#start and tick - recovery.#start > #window }
+                else { _ -> reject[Failure](FaultError.THRESHOLD) };
+            Failure(recovery.#node, tick, required(reason), Expired(recovery.#start, #window)).
+    }
+}.
+pub struct State {#node: String, #status: FaultStatus}.
+pub struct Recovery {#node: String, #start: Int,
+
+    impl {
+        pub complete_recovery(tick: Int, reason: String): Transition ->
+            when { true <- tick >= #start } else { _ -> reject[Transition](FaultError.TICK) };
+            Transition(#node, FaultStatus.RECOVERING, FaultStatus.RECOVERED, tick, required(reason)).
+    }
+}.
+
+pub struct Transition {
+    #node: String,
+    #previous: FaultStatus,
+    #next: FaultStatus,
+    #tick: Int,
+    #reason: String,
+
+    impl {
+        pub transition_node_id(): String -> #node.
+
+        pub transition_previous_state(): String -> label(#previous).
+
+        pub transition_next_state(): String -> label(#next).
+
+        pub transition_tick(): Int -> #tick.
+
+        pub transition_reason(): String -> #reason.
+
+        pub transition_diagnostic_kind(): String ->
+            case #next {
+                FaultStatus.RECOVERED -> "recovery_completion";
+                FaultStatus.SUSPECTED -> "partition_onset";
+                FaultStatus.DEGRADED -> "suspect_quorum";
+                FaultStatus.ISOLATED -> "node_role_demotion";
+                FaultStatus.RECOVERING -> "recovery_started"
+            }.
+    }
+}.
+
+type Missed(last: Int).
+type Partition(last: Int).
+type Expired(start: Int, window: Int).
+struct Migration {actor: String, sequence: Int, phase: MigrationPhase}.
+type Timeout(intent: Migration).
+type Partial(intent: Migration).
+type Stale(actor: String, incoming: Int, current: Int).
+type Cause = Missed | Partition | Expired | Timeout | Partial | Stale.
+
+pub struct Failure {#node: String, #tick: Int, #reason: String, #cause: Cause,
+
+    impl {
+        pub failure_kind(): String ->
+            case #cause {
+                Missed(_) -> "heartbeat_missed";
+                Partition(_) -> "partition_suspected";
+                Expired(_, _) -> "recovery_window_expired";
+                Timeout(_) -> "migration_timeout";
+                Partial(_) -> "migration_partial_commit";
+                Stale(_, _, _) -> "stale_placement_update"
+            }.
+
+        pub failure_node_id(): String -> #node.
+
+        pub failure_tick(): Int -> #tick.
+
+        pub failure_reason(): String -> #reason.
+
+        pub failure_diagnostic_kind(): String ->
+            case #cause {
+                Missed(_) -> "partition_onset";
+                Partition(_) -> "node_role_demotion";
+                Expired(_, _) -> "recovery_window_expired";
+                Stale(_, _, _) -> "stale_placement_update";
+                _ -> "migration_rollback_decision"
+            }.
+    }
+}.
+pub struct Rollback {#failure: Failure,
+
+    impl {
+        pub failure(): Failure -> #failure.
+    }
+}.
+
+reject[T](reason: FaultError): T -> Effect.fail[FaultError, T](reason).run().
+
+required(text: String): String ->
+    if { text == "" -> reject[String](FaultError.TEXT); _ -> text }.
+
+clock(tick: Int): Int ->
+    if { tick < 0 -> reject[Int](FaultError.TICK); _ -> tick }.
+
+pub policy(suspicion_threshold_ticks: Int, isolation_threshold_ticks: Int, recovery_window_ticks: Int): Policy ->
+    when {
+        true <- suspicion_threshold_ticks > 0;
+        true <- isolation_threshold_ticks > suspicion_threshold_ticks;
+        true <- recovery_window_ticks > isolation_threshold_ticks
+    } else { _ -> reject[Policy](FaultError.POLICY) };
+    Policy(suspicion_threshold_ticks, isolation_threshold_ticks, recovery_window_ticks).
+
+pub compatibility(partition_tolerant: Bool, local_fallback_available: Bool): String ->
+    if {
+        partition_tolerant -> "supported";
+        local_fallback_available -> "fallback_local_only";
+        _ -> "feature_unsupported"
+    }.
+
+pub state(node_id: String, state: String): State ->
+    let status = case state {
+        "recovered" -> FaultStatus.RECOVERED;
+        "suspected" -> FaultStatus.SUSPECTED;
+        "degraded" -> FaultStatus.DEGRADED;
+        "isolated" -> FaultStatus.ISOLATED;
+        "recovering" -> FaultStatus.RECOVERING;
+        _ -> reject[FaultStatus](FaultError.TRANSITION)
+    };
+    State(required(node_id), status).
+
+label(status: FaultStatus): String ->
+    case status {
+        FaultStatus.RECOVERED -> "recovered";
+        FaultStatus.SUSPECTED -> "suspected";
+        FaultStatus.DEGRADED -> "degraded";
+        FaultStatus.ISOLATED -> "isolated";
+        FaultStatus.RECOVERING -> "recovering"
+    }.
+
+heartbeat(node: String, tick: Int, gap: Int, threshold: Int, reason: String,
+    previous: FaultStatus, next: FaultStatus): Transition ->
+    when { true <- gap > threshold and gap <= tick } else { _ -> reject[Transition](FaultError.THRESHOLD) };
+    Transition(required(node), previous, next, tick, required(reason)).
+
+pub start_recovery(node_id: String, tick: Int, reason: String): Recovery ->
+    _ <- required(reason);
+    Recovery(required(node_id), clock(tick)).
+
+migration(actor: String, sequence: Int, source: String, destination: String, phase: String): Migration ->
+    when {
+        true <- actor != "" and sequence > 0 and source != "" and source != destination;
+        Some(stage) <- MigrationPhase.parse(phase)
+    } else { _ -> reject[Migration](FaultError.MIGRATION) };
+    Migration(actor, sequence, stage).
+
+pub migration_timeout(actor_id: String, sequence: Int, from_node_id: String, to_node_id: String,
+    phase: String, tick: Int, reason: String): Rollback ->
+    let intent = migration(actor_id, sequence, from_node_id, to_node_id, phase);
+    Rollback(Failure(required(to_node_id), clock(tick), required(reason), Timeout(intent))).
+
+pub migration_partial_commit(actor_id: String, sequence: Int, from_node_id: String, to_node_id: String,
+    phase: String, tick: Int, reason: String): Rollback ->
+    let intent = migration(actor_id, sequence, from_node_id, to_node_id, phase);
+    Rollback(Failure(required(to_node_id), clock(tick), required(reason), Partial(intent))).
+
+pub stale_placement_update(actor_id: String, node_id: String, incoming_sequence: Int, current_sequence: Int,
+    tick: Int, reason: String): Failure ->
+    when { true <- incoming_sequence >= 0 and incoming_sequence < current_sequence }
+        else { _ -> reject[Failure](FaultError.SEQUENCE) };
+    Failure(required(node_id), clock(tick), required(reason), Stale(required(actor_id), incoming_sequence, current_sequence)).
+
+struct Peer {
+    heartbeat: Int = 0,
+    changed: Int = 0,
+    status: FaultStatus = FaultStatus.RECOVERED,
+}.
+
+struct Event {change: Transition, failure: Option[Failure]}.
+
+struct History {
+    policy: Policy,
+    peers: Map[String, Peer],
+    events: List[Event] = [],
+    recorded: Map[{String, Int}, Transition] = Map[{String, Int}, Transition](),
+
+    impl {
+        save(node: String, peer: Peer): History ->
+            let local_peers = peers;
+            let _saved = local_peers.put(node, peer);
+            History {policy, events, recorded, peers: local_peers}.
+    }
+}.
+
+type Beat(node: String, tick: Int).
+type Inspect(node: String).
+type Observe(node: String, tick: Int, reason: String, target: FaultStatus, expiry: Bool).
+type Since(tick: Int).
+type Command = Beat | Inspect | Observe | Since.
+
+type Duplicate.
+type Recorded.
+type Current(status: FaultStatus).
+type Changed(event: Option[Transition]).
+type Events(transitions: List[Transition], failures: List[Failure]).
+type Invalid(reason: FaultError).
+type Answer = Duplicate | Recorded | Current | Changed | Events | Invalid.
+
+pub struct Monitor {#server: OwnedServer[History, Command, Answer],
+
+    impl {
+        request(command: Command): Answer ->
+            case #server.call(command) {
+                Err(ForeignOwner) -> reject[Answer](FaultError.FOREIGN);
+                Err(_) -> reject[Answer](FaultError.CLOSED);
+                Ok(Invalid(reason)) -> reject[Answer](reason);
+                Ok(answer) -> answer
+            }.
+
+        pub record_heartbeat(node_id: String, tick: Int): String ->
+            case request(Beat(node_id, clock(tick))) {
+                Recorded -> "recorded";
+                Duplicate -> "duplicate_suppressed";
+                _ -> reject[String](FaultError.CLOSED)
+            }.
+
+        change(node: String, tick: Int, reason: String, target: FaultStatus, expiry: Bool = false): Option[Transition] ->
+            when { Changed(result) <- request(Observe(node, clock(tick), required(reason), target, expiry)) }
+                else { _ -> reject[Option[Transition]](FaultError.CLOSED) };
+            result.
+
+        advance(node: String, tick: Int, reason: String, target: FaultStatus): Transition ->
+            when { Some(result) <- change(node, tick, reason, target) } else { _ -> reject[Transition](FaultError.TRANSITION) };
+            result.
+
+        pub suspect(node_id: String, tick: Int, reason: String): Option[Transition] ->
+            change(node_id, tick, reason, FaultStatus.SUSPECTED).
+
+        pub degrade(node_id: String, tick: Int, reason: String): Transition ->
+            advance(node_id, tick, reason, FaultStatus.DEGRADED).
+
+        pub isolate(node_id: String, tick: Int, reason: String): Option[Transition] ->
+            change(node_id, tick, reason, FaultStatus.ISOLATED).
+
+        pub begin_recovery(node_id: String, tick: Int, reason: String): Transition ->
+            advance(node_id, tick, reason, FaultStatus.RECOVERING).
+
+        pub complete(node_id: String, tick: Int, reason: String): Transition ->
+            advance(node_id, tick, reason, FaultStatus.RECOVERED).
+
+        pub expire(node_id: String, tick: Int, reason: String): Option[Transition] ->
+            change(node_id, tick, reason, FaultStatus.ISOLATED, true).
+
+        pub state_name(node_id: String): String ->
+            when { Current(status) <- request(Inspect(node_id)) } else { _ -> reject[String](FaultError.CLOSED) };
+            label(status).
+
+        pub transitions_after(tick: Int): List[Transition] ->
+            when { Events(changes, _) <- request(Since(clock(tick))) } else { _ -> reject[List[Transition]](FaultError.CLOSED) };
+            changes.
+
+        pub failures_after(tick: Int): List[Failure] ->
+            when { Events(_, failures) <- request(Since(clock(tick))) } else { _ -> reject[List[Failure]](FaultError.CLOSED) };
+            failures.
+
+        pub close(): Unit ->
+            when { true <- #server.stop() } else { _ -> reject[Unit](FaultError.FOREIGN) };
+            Unit.
+    }
+}.
 
 /**
- * Monitor is a VM-owned distributed fault state machine.
- *
- * Input: active node identities and one validated fault policy.
- * Output: a resource handle for heartbeat, partition, and recovery events.
- * Transformation: delegates every transition, replay check, and diagnostic to
- * the canonical distributed scheduler.
+ * Each node can record only one transition per tick. Newest first lets
+ * a poll stop at its cursor and return chronological, byte-ordered rows.
  */
-@target.vm {process_mailbox: true}
-pub opaque type Monitor.
+(event: Event) insert(rows: List[Event], prefix: List[Event]): List[Event] ->
+    case rows {
+        [] -> prefix.concat([event]);
+        [head | rest] ->
+            let a = event.change;
+            let b = head.change;
+            if {
+                a.#tick > b.#tick or (a.#tick == b.#tick and a.#node > b.#node) -> prefix.concat([event | rows]);
+                _ -> (prefix.push(head); event.insert(rest, prefix))
+            }
+    }.
 
-/**
- * State represents one node fault state observation.
- *
- * Input: node id and state tag.
- * Output: an opaque fault state descriptor.
- * Transformation: records `recovered`, `suspected`, `degraded`, `isolated`,
- * and `recovering` observations without leaking scheduler internals.
- */
-@target.vm {process_mailbox: true}
-pub opaque type State.
+collect(rows: List[Event], tick: Int, changes: List[Transition], failures: List[Failure]): Answer ->
+    case rows {
+        [event | rest] where event.change.#tick > tick ->
+            let next = case event.failure { None -> failures; Some(failure) -> [failure | failures] };
+            collect(rest, tick, [event.change | changes], next);
+        _ -> Events(changes, failures)
+    }.
 
-/**
- * Transition represents one deterministic fault-state transition.
- *
- * Input: node, tick, target state, and reason.
- * Output: an opaque transition descriptor.
- * Transformation: lets the VM validate monotonic ticks, legal transitions, and
- * duplicate replay.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Transition.
+(history: History) beat(node: String, tick: Int): {History, Answer} ->
+    case history.peers.get(node) {
+        None -> {history, Invalid(FaultError.NODE)};
+        Some(peer) where tick < peer.heartbeat -> {history, Invalid(FaultError.TICK)};
+        Some(peer) where tick == peer.heartbeat -> {history, Duplicate};
+        Some(peer) -> {history.save(node, peer {heartbeat: tick}), Recorded}
+    }.
 
-/**
- * Recovery represents one bounded recovery attempt.
- *
- * Input: node id and recovery tick.
- * Output: an opaque recovery descriptor.
- * Transformation: keeps recovery-window expiry and completion sequencing under
- * VM ownership.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Recovery.
+(history: History) commit(peer: Peer, change: Transition, cause: Option[Cause]): {History, Answer} ->
+    let tick = change.#tick;
+    let node = change.#node;
+    when { true <- tick >= peer.changed } else { _ -> {history, Invalid(FaultError.TICK)} };
+    let failure = case cause {
+        None -> None;
+        Some(detail) -> Some(Failure(node, tick, change.#reason, detail))
+    };
+    let events = Event(change, failure).insert(history.events, []);
+    let recorded = history.recorded;
+    let _saved = recorded.put({node, tick}, change);
+    let last = if {
+        change.#next == FaultStatus.RECOVERED -> peer.heartbeat.max(tick);
+        _ -> peer.heartbeat
+    };
+    let next = history.save(node, Peer(last, tick, change.#next));
+    {next {events, recorded}, Changed(Some(change))}.
 
-/**
- * Failure represents one replayable distributed failure envelope.
- *
- * Input: heartbeat, partition, recovery, or migration failure data.
- * Output: an opaque failure descriptor.
- * Transformation: gives source and tooling a stable diagnostic shape while the
- * VM owns failure ordering.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Failure.
+(history: History) observe(node: String, tick: Int, reason: String, target: FaultStatus, expiry: Bool): {History, Answer} ->
+    when { Some(peer) <- history.peers.get(node) } else { _ -> {history, Invalid(FaultError.NODE)} };
+    let prior = peer.status;
+    let change = Transition(node, prior, target, tick, reason);
+    let policy = history.policy;
+    let gap = tick - peer.heartbeat;
+    let invalid = Invalid(FaultError.TRANSITION);
+    case history.recorded.get({node, tick}) {
+        Some(found) where found.#next == target and found.#reason == reason -> {history, Changed(Some(found))};
+        Some(_) -> {history, Invalid(FaultError.CONFLICT)};
+        None -> if {
+            expiry and prior != FaultStatus.RECOVERING -> {history, invalid};
+            expiry and tick < peer.changed -> {history, Invalid(FaultError.TICK)};
+            expiry and tick - peer.changed <= policy.#window -> {history, Changed(None)};
+            expiry -> history.commit(peer, change, Some(Expired(peer.changed, policy.#window)));
+            gap < 0 and (target == FaultStatus.SUSPECTED or target == FaultStatus.ISOLATED) ->
+                {history, Invalid(FaultError.TICK)};
+            target == FaultStatus.SUSPECTED ->
+                if {
+                    gap <= policy.#suspicion or prior != FaultStatus.RECOVERED -> {history, Changed(None)};
+                    _ -> history.commit(peer, change, Some(Missed(peer.heartbeat)))
+                };
+            target == FaultStatus.ISOLATED ->
+                if {
+                    gap <= policy.#isolation -> {history, Changed(None)};
+                    prior == FaultStatus.SUSPECTED or prior == FaultStatus.DEGRADED ->
+                        history.commit(peer, change, Some(Partition(peer.heartbeat)));
+                    _ -> {history, invalid}
+                };
+            target == FaultStatus.DEGRADED and prior == FaultStatus.SUSPECTED -> history.commit(peer, change, None);
+            target == FaultStatus.RECOVERING and (prior == FaultStatus.DEGRADED or prior == FaultStatus.ISOLATED) ->
+                history.commit(peer, change, None);
+            target == FaultStatus.RECOVERED and prior == FaultStatus.RECOVERING -> history.commit(peer, change, None);
+            _ -> {history, invalid}
+        }
+    }.
 
-/**
- * Rollback represents one migration rollback descriptor.
- *
- * Input: actor id, migration sequence, phase, tick, and reason.
- * Output: an opaque rollback descriptor.
- * Transformation: records idempotent migration rollback metadata without
- * exposing in-flight scheduler tables.
- */
-@target.vm {process_mailbox: true}
-pub opaque type Rollback.
+(history: History) execute(command: Command): {History, Answer} ->
+    case command {
+        Beat(node, tick) -> history.beat(node, tick);
+        Inspect(node) -> case history.peers.get(node) {
+            Some(peer) -> {history, Current(peer.status)};
+            None -> {history, Invalid(FaultError.NODE)}
+        };
+        Since(tick) -> {history, collect(history.events, tick, [], [])};
+        Observe(node, tick, reason, target, expiry) -> history.observe(node, tick, reason, target, expiry)
+    }.
 
-/**
- * Builds a fault policy descriptor.
- *
- * Input: suspicion threshold, isolation threshold, and recovery-window ticks.
- * Output: policy descriptor.
- * Transformation: delegates threshold validation to the VM fault scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub policy(
-    suspicion_threshold_ticks: Int,
-    isolation_threshold_ticks: Int,
-    recovery_window_ticks: Int,
-): Policy.
+pub spawn_9675(): Unit ->
+    OwnedServer.serve[History, Command, Answer](
+        (history: History, command: Command) -> history.execute(command)).
 
-/**
- * Resolves mismatched peer policies to the stricter threshold in each field.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (local: Policy) resolve_policy(peer: Policy): Policy.
+members(names: List[String], peers: Map[String, Peer]): Map[String, Peer] ->
+    case names {
+        [] where peers.is_empty() -> reject[Map[String, Peer]](FaultError.MEMBERSHIP);
+        [] -> peers;
+        [id | rest] ->
+            when { true <- id != "" and not peers.contains_key(id) }
+                else { _ -> reject[Map[String, Peer]](FaultError.MEMBERSHIP) };
+            let _saved = peers.put(id, Peer());
+            members(rest, peers)
+    }.
 
-/**
- * Classifies distributed compatibility as `supported`,
- * `fallback_local_only`, or `feature_unsupported`.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub compatibility(partition_tolerant: Bool, local_fallback_available: Bool): String.
-
-/**
- * Creates a VM-owned fault monitor for a non-empty set of unique nodes.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub monitor(node_ids: List[String], policy: Policy): Monitor.
-
-/**
- * Records a heartbeat and reports `recorded` or `duplicate_suppressed`.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) record_heartbeat(node_id: String, tick: Int): String.
-
-/**
- * Applies the suspicion threshold and returns the resulting transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) suspect(node_id: String, tick: Int, reason: String): Option[Transition].
-
-/**
- * Marks a suspected node degraded before isolation.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) degrade(node_id: String, tick: Int, reason: String): Transition.
-
-/**
- * Applies the isolation threshold and returns the resulting transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) isolate(node_id: String, tick: Int, reason: String): Option[Transition].
-
-/**
- * Begins a bounded recovery attempt for one isolated node.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) begin_recovery(node_id: String, tick: Int, reason: String): Transition.
-
-/**
- * Completes recovery and refreshes the node heartbeat.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) complete(node_id: String, tick: Int, reason: String): Transition.
-
-/**
- * Re-isolates a recovering node after its policy window expires.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) expire(node_id: String, tick: Int, reason: String): Option[Transition].
-
-/**
- * Returns the canonical state name for one monitored node.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) state_name(node_id: String): String.
-
-/**
- * Replays ordered transitions after an exclusive tick cursor.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) transitions_after(tick: Int): List[Transition].
-
-/**
- * Replays ordered failure envelopes after an exclusive tick cursor.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) failures_after(tick: Int): List[Failure].
-
-/**
- * Releases the monitor resource; subsequent operations fail deterministically.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (monitor: Monitor) close(): Unit.
-
-/**
- * Returns the node id recorded by a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_node_id(): String.
-
-/**
- * Returns the state before a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_previous_state(): String.
-
-/**
- * Returns the state after a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_next_state(): String.
-
-/**
- * Returns the scheduler tick recorded by a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_tick(): Int.
-
-/**
- * Returns the stable reason recorded by a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_reason(): String.
-
-/**
- * Returns the stable operational diagnostic represented by a transition.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (transition: Transition) transition_diagnostic_kind(): String.
-
-/**
- * Returns the stable machine-readable failure kind.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (failure: Failure) failure_kind(): String.
-
-/**
- * Returns the node associated with a failure.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (failure: Failure) failure_node_id(): String.
-
-/**
- * Returns the scheduler tick associated with a failure.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (failure: Failure) failure_tick(): Int.
-
-/**
- * Returns the stable reason associated with a failure.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (failure: Failure) failure_reason(): String.
-
-/**
- * Returns the stable operational diagnostic represented by a failure.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (failure: Failure) failure_diagnostic_kind(): String.
-
-/**
- * Builds a fault state descriptor.
- *
- * Input: node id and state tag.
- * Output: state descriptor.
- * Transformation: normalizes source-visible fault states for diagnostics and
- * test scenarios.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub state(node_id: String, state: String): State.
-
-/**
- * Classifies a missed heartbeat.
- *
- * Input: policy descriptor, node id, tick, heartbeat gap, and reason.
- * Output: transition descriptor.
- * Transformation: asks the VM scheduler to produce a deterministic suspected
- * transition when the policy threshold is exceeded.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) classify_heartbeat(
-    node_id: String,
-    tick: Int,
-    heartbeat_gap_ticks: Int,
-    reason: String,
-): Transition.
-
-/**
- * Classifies partition isolation after suspicion.
- *
- * Input: policy descriptor, node id, tick, heartbeat gap, and reason.
- * Output: transition descriptor.
- * Transformation: asks the VM scheduler to validate isolation threshold and
- * legal state progression.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) isolate_partition(
-    node_id: String,
-    tick: Int,
-    heartbeat_gap_ticks: Int,
-    reason: String,
-): Transition.
-
-/**
- * Starts recovery for one isolated node.
- *
- * Input: node id, tick, and reason.
- * Output: recovery descriptor.
- * Transformation: records a bounded recovery attempt for later completion or
- * expiry.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub start_recovery(node_id: String, tick: Int, reason: String): Recovery.
-
-/**
- * Completes one recovery attempt.
- *
- * Input: recovery descriptor, completion tick, and reason.
- * Output: transition descriptor.
- * Transformation: delegates recovery completion and heartbeat refresh to the
- * VM scheduler.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (recovery: Recovery) complete_recovery(tick: Int, reason: String): Transition.
-
-/**
- * Expires one recovery attempt.
- *
- * Input: policy descriptor, recovery descriptor, expiry tick, and reason.
- * Output: failure descriptor.
- * Transformation: records deterministic recovery-window expiry diagnostics.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (policy: Policy) expire_recovery(recovery: Recovery, tick: Int, reason: String): Failure.
-
-/**
- * Builds a migration-timeout rollback descriptor.
- *
- * Input: actor id, migration sequence, source node, target node, phase, tick,
- * and reason.
- * Output: rollback descriptor.
- * Transformation: records idempotent timeout rollback metadata for the VM
- * migration safety lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub migration_timeout(
-    actor_id: String,
-    sequence: Int,
-    from_node_id: String,
-    to_node_id: String,
-    phase: String,
-    tick: Int,
-    reason: String,
-): Rollback.
-
-/**
- * Builds a migration partial-commit rollback descriptor.
- *
- * Input: actor id, migration sequence, source node, target node, phase, tick,
- * and reason.
- * Output: rollback descriptor.
- * Transformation: records idempotent partial-commit rollback metadata for the
- * VM migration safety lane.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub migration_partial_commit(
-    actor_id: String,
-    sequence: Int,
-    from_node_id: String,
-    to_node_id: String,
-    phase: String,
-    tick: Int,
-    reason: String,
-): Rollback.
-
-/**
- * Converts a rollback descriptor to a failure envelope descriptor.
- *
- * Input: rollback descriptor.
- * Output: failure descriptor.
- * Transformation: exposes migration rollback as the same typed diagnostic
- * stream used by heartbeat, partition, and recovery failures.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (rollback: Rollback) failure(): Failure.
-
-/**
- * Builds a typed failure for a rejected stale placement update.
- */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub stale_placement_update(
-    actor_id: String,
-    node_id: String,
-    incoming_sequence: Int,
-    current_sequence: Int,
-    tick: Int,
-    reason: String,
-): Failure.
+pub monitor(node_ids: List[String], policy: Policy): Monitor ->
+    let peers = members(node_ids, Map[String, Peer]());
+    Monitor(OwnedServer.start(Process.entry[Request[History, Command, Answer]](9675), History(policy, peers))).

@@ -1,0 +1,3079 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Executable.{from_source}.
+import frontend.fixtures.Library.{Library, from_application, list_maps_and_sets, lists, results, scalar, tagged_lists, tagged_type_lists}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{Package, assemble, link_project}.
+import frontend.linking.{ProjectFiles, SourceSession}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{ArgumentTypes, TypeDetail, defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{Stage, run as verify}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Resolve obligations without selecting any entry. Keep rejection spans
+ * and the emitted bodies of valid programs independent of reachability.
+ */
+module frontend.runtime.ReturnChecksTest.
+
+owner(): String ->
+    "module app.Main. pub opaque type Key = Int { impl { pub constructor { (n:Int):Key -> Key(n) }. } }. ".
+
+no_entry(prefix: String, expression: String, code: DiagnosticCode, suffix: String = ""): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", prefix + expression + suffix + ".", defaults());
+        Err(failure) <- assemble([source])
+    } else { _ -> false };
+    failure.issue.code == code and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + expression.byte_size().
+
+@test
+pub reject_return_of_raw_parameter_without_an_entry(): Bool ->
+    no_entry(owner() + "pub expose(n:Int):Key -> ", "n", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_return_of_raw_literal_in_private_function(): Bool ->
+    no_entry(owner() + "hidden():Key -> ", "0", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_return_to_client_opaque_type(): Bool ->
+    let prefix = "import app.Main.{Key}. module app.Other. pub bad(n:Int):Key -> ";
+    when {
+        Ok(first) <- read("app/Main.terl", owner(), defaults());
+        Ok(second) <- read("app/Other.terl", prefix + "n.", defaults());
+        Err(failure) <- assemble([first, second])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + 1.
+
+@test
+pub unused_wrap_projection_and_forwarder_stay_out_of_the_program(): Bool ->
+    let text = owner() + "pub pass(n:Int):Key -> Key(n). pub read(k:Key):Int -> k. pub main():Bool -> true.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true) and program.functions.size() == 1.
+
+tagged(): String ->
+    "import std.core.Result.{Result, Ok as Pass, Err}. " + owner().
+
+reject_tagged(library: Library, declaration: String, expression: String): Bool ->
+    let prefix = tagged() + declaration;
+    when {
+        Err(failure) <- library.session.link("app/Main.terl", prefix + expression + ".")
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + expression.byte_size().
+
+@test
+pub reject_raw_success_payload_through_an_import_alias(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        reject_tagged(library, "pub unsafe():Result[Key,Int] -> ", "Pass(0)")).
+
+@test
+pub reject_raw_error_payload_in_the_other_position(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        reject_tagged(library, "pub unsafe(n:Int):Result[Int,Key] -> ", "Err(n)")).
+
+@test
+pub only_check_the_payload_supplied_by_the_selected_variant(): Bool ->
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let left = "first(n:Int):Result[Int,Key] -> Pass(n). second(n:Int):Result[Key,Int] -> Err(n). ";
+        let right = "both(n:Int):Result[Key,Key] -> Pass(Key(n)). ";
+        library.executes(tagged() + left + right + "pub main():Bool -> true.")).
+
+@test
+pub check_names_and_fields_of_an_inferred_constant(): Bool ->
+    let head = "module app.Main. pub const label = \"ready\". unused():String -> ";
+    no_entry(head, "absent", DiagnosticCode.LOWER_BINDING)
+        and no_entry(head, "label.absent", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub require_the_owner_of_a_valued_alternative_even_without_an_entry(): Bool ->
+    let head = "module app.Main. pub type Status:Int = READY=1 | DONE=2. ";
+    let tag = head + "unused():Status -> ";
+    let check = head + "unused():Bool -> ";
+    let bad = DiagnosticCode.LOWER_TYPE;
+    no_entry(tag, "Status.UNKNOWN", bad)
+        and no_entry(tag, "DONE", bad)
+        and no_entry(tag, "UNKNOWN", bad)
+        and no_entry(check, "Status.READY != DONE", bad)
+        and no_entry(check, "DONE == Status.DONE", bad).
+
+@test
+pub reject_comparing_two_unbound_uppercase_names_without_an_entry(): Bool ->
+    let head = "module app.Main. pub type Status:Int = READY=1 | DONE=2. unused():Bool -> ";
+    no_entry(head, "DONE != READY", DiagnosticCode.LOWER_TYPE)
+        and no_entry(head, "UNKNOWN == UNKNOWN", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_unused_conditional_without_a_final_wildcard(): Bool ->
+    no_entry("module app.Main. unused():Int -> ", "if { true -> 3 }", DiagnosticCode.LOWER_CONDITION).
+
+@test
+pub reject_an_early_wildcard_at_its_own_location(): Bool ->
+    let prefix = "module app.Main. unused():Int -> if { ";
+    when {
+        Ok(source) <- read("app/Main.terl", prefix + "_ -> 1; true -> 2; _ -> 3 }.", defaults());
+        Err(failure) <- assemble([source])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_CONDITION and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + 1.
+
+@test
+pub reject_an_unused_projection_outside_the_owner(): Bool ->
+    let prefix = "import app.Main.{Key}. module app.Other. hidden(k:Key):Int -> ";
+    when {
+        Ok(first) <- read("app/Main.terl", owner(), defaults());
+        Ok(second) <- read("app/Other.terl", prefix + "k.", defaults());
+        Err(failure) <- assemble([first, second])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + 1.
+
+@test
+pub check_the_selected_binder_in_a_reordered_user_sum(): Bool ->
+    let sum = "type Found[T](value:T). type Lost[E](reason:E). type Reply[A,B] = Found[B] | Lost[A]. ";
+    no_entry(owner() + sum + "bad(n:Int):Reply[Int,Key] -> ", "Found(n)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub edited_unused_body_fails_like_a_cold_link_and_keeps_the_prior_package(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let prefix = owner() + "hidden(k:Key,n:Int):Key -> ";
+    let path = "app/Main.terl";
+    let good = prefix + "k.";
+    let bad = prefix + "n.";
+    when {
+        Ok({linked, before}) <- session.link(path, good);
+        Err(changed) <- linked.link(path, bad);
+        Err(cold) <- session.link(path, bad);
+        Ok({again, after}) <- linked.link(path, good)
+    } else { _ -> false };
+    cold == changed and cold.issue.code == DiagnosticCode.LOWER_TYPE and cold.issue.start == prefix.byte_size()
+        and cold.issue.stop == prefix.byte_size() + 1 and again.unchanged and before.calls == after.calls.
+
+@test
+pub check_nested_fallback_in_an_unused_function(): Bool ->
+    let prefix = "module app.Main. hidden(a:Bool):Int -> if { a -> ";
+    let inner = "if { a -> 1 }";
+    when {
+        Ok(source) <- read("app/Main.terl", prefix + inner + "; _ -> 0 }.", defaults());
+        Err(failure) <- assemble([source])
+    } else { _ -> false };
+    failure.issue.code == DiagnosticCode.LOWER_CONDITION and failure.issue.start == prefix.byte_size()
+        and failure.issue.stop == prefix.byte_size() + inner.byte_size().
+
+members(body: String): String ->
+    if { body == "" -> ""; _ -> ", impl { " + body + " }" }.
+
+scopes(slot: String = "", batch: String = ""): String ->
+    "module app.Main. type Day. type Night. struct Slot[T] {value:Int" + members(slot)
+        + "}. struct Batch[T] {item:T" + members(batch) + "}. ".
+
+@test
+pub reject_an_unused_change_of_phantom_parameter(): Bool ->
+    no_entry(scopes() + "pub shift(s:Slot[Day]):Slot[Night] -> ", "s", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_the_reverse_change_even_for_a_private_function(): Bool ->
+    no_entry(scopes() + "shift(s:Slot[Night]):Slot[Day] -> ", "s", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_a_nested_argument_mismatch_on_a_projected_field(): Bool ->
+    let prefix = scopes() + "struct Log {entries:Batch[Slot[Day]]}. pub read(log:Log):Batch[Slot[Night]] -> ";
+    no_entry(prefix, "log.entries", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_only_the_conflicting_argument_after_a_matching_prefix(): Bool ->
+    let prefix = scopes() + "struct Pair[A,B] {first:A, second:B}. hidden(p:Pair[Day,Night]):Pair[Day,Day] -> ";
+    no_entry(prefix, "p", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub matching_direct_and_projected_returns_keep_their_types(): Bool ->
+    let text = scopes() + "struct Log {entries:Batch[Slot[Day]]}. "
+        + "pub keep(s:Slot[Night]):Slot[Night] -> s. pub read(log:Log):Batch[Slot[Day]] -> log.entries. "
+        + "pub main():Bool -> true.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    program.functions.size() == 1.
+
+/**
+ * Force the same obligation before entry selection and on a reachable
+ * call. Both paths must point at the expression in the original body.
+ */
+rejected_exit(prefix: String, expression: String, suffix: String, live: String, code: DiagnosticCode): Bool ->
+    let declaration = prefix + expression + suffix + ". ";
+    let outcomes = [issue.issue | tail <- ["", "pub main():Bool -> " + live + "."],
+        Ok(source) <- [read("app/Main.terl", declaration + tail, defaults())],
+        Err(issue) <- [assemble([source])]];
+    case outcomes {
+        [first, second] -> first == second and first.code == code and first.start == prefix.byte_size()
+            and first.stop == prefix.byte_size() + expression.byte_size();
+        _ -> false
+    }.
+
+@test
+pub generic_and_receiver_results_protect_the_opaque_owner(): Bool ->
+    rejected_exit(owner() + "wrong[T](n:Int, item:T):Key -> ", "n", "", "let k = wrong(1,true); true", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(owner() + "struct Row {n:Int, impl { key():Key -> ", "n", ". } }",
+            "let k = Row(1).key(); true", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub generic_variables_and_distinct_records_cannot_change_identity(): Bool ->
+    no_entry("module app.Main. wrong[T,U](v:T):U -> ", "v", DiagnosticCode.LOWER_TYPE)
+        and no_entry("module app.Main. wrong[T](v:T):Bool -> ", "v", DiagnosticCode.LOWER_TYPE)
+        and no_entry("module app.Main. struct Left {n:Int}. struct Right {n:Int}. wrong(v:Left):Right -> ",
+            "v", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub named_tuple_returns_use_the_declared_layout(): Bool ->
+    let text = "module app.Main. type Row = {count:Int, active:Bool}. "
+        + "row():Row -> {active:true, count:7}. pub main():Bool -> row().active and row().count == 7.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub named_tuple_returns_check_labels_and_types_without_an_entry(): Bool ->
+    let prefix = "module app.Main. type Row = {count:Int, active:Bool}. row():Row -> ";
+    no_entry(prefix, "{active:true, total:7}", DiagnosticCode.LOWER_TYPE)
+        and no_entry(prefix, "{active:true, count:false}", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub failed_branches_preserve_the_originating_expression(): Bool ->
+    rejected_exit("module app.Main. bad(b:Bool):Bool -> if { b -> ", "1", "; _ -> true }",
+        "bad(false)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. bad(x:Int):Bool -> if { ", "x", " -> true; _ -> false }",
+            "bad(1)", DiagnosticCode.LOWER_CONDITION)
+        and no_entry("module app.Main. bad():{Bool, Int} -> ", "{true, false}", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub default_methods_check_their_result_before_dispatch(): Bool ->
+    let prefix = owner() + "trait Check[A] { (row:A) key():Key -> ";
+    rejected_exit(prefix, "0", ". }. struct Row implements Check {n:Int}", "let k = Row(1).key(); true", DiagnosticCode.LOWER_TYPE).
+
+/**
+ * A receiver parameter is rigid even when all instantiated containers
+ * have the same layout. Changing the declared slot must fail at the field.
+ */
+rigid_slot(item: String, declaration: String = ""): Bool ->
+    let types = "struct Row {n:Int}. type Side:Int = LEFT = 1 | RIGHT = 2. ";
+    let method = "struct Read[T] {item:Slot[T], impl { change():Slot[" + item + "] -> ";
+    no_entry(scopes() + types + declaration + method, "item", DiagnosticCode.LOWER_TYPE, ". } }").
+
+@test
+pub rigid_receiver_slots_for_scalars(): Bool ->
+    rigid_slot("Int") and rigid_slot("Float") and rigid_slot("Bool").
+
+@test
+pub rigid_receiver_slots_for_strings_units_and_enums(): Bool ->
+    rigid_slot("String") and rigid_slot("Unit") and rigid_slot("Side").
+
+@test
+pub rigid_receiver_slots_for_tuples(): Bool ->
+    rigid_slot("{Int,Bool}") and rigid_slot("{String,{Int,Bool}}") and rigid_slot("{Int,Row}").
+
+@test
+pub rigid_receiver_slots_for_lists(): Bool ->
+    rigid_slot("List[Int]") and rigid_slot("List[Bool]") and rigid_slot("List[String]").
+
+@test
+pub rigid_receiver_slots_for_nested_collections(): Bool ->
+    rigid_slot("List[List[Int]]") and rigid_slot("List[Row]") and rigid_slot("Map[Int,Bool]", "struct Map[K,V] {entry:{K,V}}. ").
+
+@test
+pub rigid_receiver_slots_for_sets_and_optional_values(): Bool ->
+    let option = "type Some[T](value:T). type None. type Option[T] = Some[T] | None. ";
+    rigid_slot("Set[Int]", "struct Set[T] {items:List[T]}. ")
+        and rigid_slot("Option[Bool]", option) and rigid_slot("Option[Row]", option).
+
+@test
+pub rigid_receiver_slots_for_results_and_records(): Bool ->
+    let result = "type Ok[T](value:T). type Err[E](error:E). type Result[T,E] = Ok[T] | Err[E]. ";
+    rigid_slot("Result[Int,String]", result) and rigid_slot("Result[Row,Bool]", result) and rigid_slot("Row").
+
+@test
+pub rigid_receiver_slots_for_function_and_fixed_types(): Bool ->
+    rigid_slot("(Int)->Bool") and rigid_slot("Array[2,Int]") and rigid_slot("Batch[Row]").
+
+matrix_types(row: String = "", batch: String = ""): String ->
+    scopes("", batch) + "struct Row {n:Int" + members(row) + "}. type Side:Int = LEFT = 1 | RIGHT = 2. type Decision = Day | Night. "
+        + "type Left[A](x:A). type Right[B](y:B). type Either[A,B] = Left[A] | Right[B]. ".
+
+/**
+ * An application nested inside an array parameter of a callback must
+ * resolve its name and arity even when the caller ignores the value.
+ */
+invalid_application(item: String): Bool ->
+    let head = matrix_types() + "bad():Bool -> let f=(xs:Array[2, ";
+    let tail = "]) -> true; true";
+    rejected_exit(head, "Batch[" + item + ",Bool]", tail, "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(head, "Ghost[" + item + "]", tail, "bad()", DiagnosticCode.TYPE_UNKNOWN).
+
+@test
+pub reject_extra_type_arguments_for_scalar_inputs(): Bool ->
+    invalid_application("Int") and invalid_application("Float") and invalid_application("String") and invalid_application("Binary").
+
+@test
+pub reject_extra_type_arguments_for_universal_and_meta_inputs(): Bool ->
+    invalid_application("Term") and invalid_application("Dynamic") and invalid_application("Unit") and invalid_application("Type").
+
+@test
+pub reject_extra_type_arguments_for_tags_and_sums(): Bool ->
+    invalid_application("Day") and invalid_application("Side") and invalid_application("Decision") and invalid_application("Either[Int,Row]").
+
+@test
+pub reject_extra_type_arguments_for_products(): Bool ->
+    invalid_application("Row") and invalid_application("{x:Int, y:Bool}") and invalid_application("{Int,Bool}") and invalid_application("{String,{Int,Row}}").
+
+@test
+pub reject_extra_type_arguments_for_containers(): Bool ->
+    invalid_application("Batch[Bool]") and invalid_application("Batch[Slot[Day]]") and invalid_application("Array[2,Int]") and invalid_application("Array[3,Row]").
+
+@test
+pub reject_extra_type_arguments_for_callbacks(): Bool ->
+    invalid_application("(Int)->Bool") and invalid_application("()->Row").
+
+/**
+ * Supplying a fully formed value type for a binary constructor must
+ * fail at the argument, even inside an unused callback signature.
+ */
+invalid_constructor_input(item: String): Bool ->
+    let head = matrix_types() + "type Layout[F] = F[Int,Bool]. struct Index[K,F[_,_]] {x:F[K,Bool]}. ";
+    let tail = "]) -> true; true";
+    rejected_exit(head + "bad():Bool -> let f=(xs:Layout[", item, tail, "bad()", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected_exit(head + "bad():Bool -> let f=(xs:Index[Int,", item, tail, "bad()", DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub check_constructor_inputs_on_explicit_calls_before_emission(): Bool ->
+    let head = scopes("check[F[_,_]]():Bool -> true.") + "probe[F[_,_]]():Bool -> true. ";
+    let tail = "]()";
+    rejected_exit(head + "bad():Bool -> probe[", "Batch", tail, "bad()", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected_exit(head + "bad():Bool -> Slot[Day](1).check[", "Batch", tail, "bad()", DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub check_constructor_inputs_on_ordinary_and_inherited_records(): Bool ->
+    let head = scopes() + "struct Row[A,B] {x:A,y:B}. struct Parent {key:Bool}. ";
+    let plain = "struct Plain[F[_,_]] {x:F[Int,Bool]}. bad():Bool -> let s=Plain[";
+    let inherited = "struct Child[F[_,_]] includes Parent {x:F[Int,Bool]}. bad():Bool -> let s=Child[";
+    rejected_exit(head + plain, "Batch", "](Row(1,true)); true", "bad()", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected_exit(head + inherited, "Batch", "](true,Row(1,true)); true", "bad()", DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub check_constructor_positions_even_when_their_symbols_are_imported(): Bool ->
+    let lib = "module lib.Rows. pub struct One[A] {x:A}. pub struct Two[A,B] {x:A,y:B}. ";
+    let head = "import lib.Rows. module app.Main. type Pair[F[_],G[_,_]]=G[F[Int],Bool]. bad(x:Pair[Rows.One,";
+    let text = head + "Rows.One]):Bool -> true. pub main():Bool -> true.";
+    when {
+        Ok(base) <- read("lib/Rows.terl", lib, defaults());
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Err(issue) <- assemble([base, app])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.TYPE_CONSTRUCTOR and issue.issue.start == head.byte_size()
+        and issue.issue.stop == head.byte_size() + "Rows.One".byte_size().
+
+/**
+ * A complete type can occupy a value position beside a constructor.
+ * Leaving the inner type open must blame that argument in both entry modes.
+ */
+invalid_value_input(item: String): Bool ->
+    let head = matrix_types() + "struct Pair[A,B] {x:A,y:B}. struct Index[K,F[_,_],V] {key:K}. ";
+    let tail = "]) -> true; true";
+    let prefix = head + "bad():Bool -> let f=(xs:Index[";
+    rejected_exit(prefix, "Pair", ",Pair," + item + tail, "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(prefix + item + ",Pair,", "Pair", tail, "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+/**
+ * Each payload checks both directions, including each value slot beside
+ * the binary constructor. A test owns the full set of entry and no-entry
+ * diagnostics for one payload under a single application budget.
+ */
+constructor_positions(item: String): Bool ->
+    invalid_constructor_input(item) and invalid_value_input(item).
+
+@test
+pub constructor_positions_for_int(): Bool -> constructor_positions("Int").
+
+@test
+pub constructor_positions_for_float(): Bool -> constructor_positions("Float").
+
+@test
+pub constructor_positions_for_string(): Bool -> constructor_positions("String").
+
+@test
+pub constructor_positions_for_binary(): Bool -> constructor_positions("Binary").
+
+@test
+pub constructor_positions_for_term(): Bool -> constructor_positions("Term").
+
+@test
+pub constructor_positions_for_dynamic(): Bool -> constructor_positions("Dynamic").
+
+@test
+pub constructor_positions_for_unit(): Bool -> constructor_positions("Unit").
+
+@test
+pub constructor_positions_for_type(): Bool -> constructor_positions("Type").
+
+@test
+pub constructor_positions_for_tag(): Bool -> constructor_positions("Day").
+
+@test
+pub constructor_positions_for_enum(): Bool -> constructor_positions("Side").
+
+@test
+pub constructor_positions_for_union(): Bool -> constructor_positions("Decision").
+
+@test
+pub constructor_positions_for_applied_union(): Bool -> constructor_positions("Either[Int,Row]").
+
+@test
+pub constructor_positions_for_struct(): Bool -> constructor_positions("Row").
+
+@test
+pub constructor_positions_for_record(): Bool -> constructor_positions("{x:Int, y:Bool}").
+
+@test
+pub constructor_positions_for_tuple(): Bool -> constructor_positions("{Int,Bool}").
+
+@test
+pub constructor_positions_for_nested_tuple(): Bool -> constructor_positions("{String,{Int,Row}}").
+
+@test
+pub constructor_positions_for_generic(): Bool -> constructor_positions("Batch[Bool]").
+
+@test
+pub constructor_positions_for_nested_generic(): Bool -> constructor_positions("Batch[Slot[Day]]").
+
+@test
+pub constructor_positions_for_array(): Bool -> constructor_positions("Array[2,Int]").
+
+@test
+pub constructor_positions_for_struct_array(): Bool -> constructor_positions("Array[3,Row]").
+
+@test
+pub constructor_positions_for_callback(): Bool -> constructor_positions("(Int)->Bool").
+
+@test
+pub constructor_positions_for_producer(): Bool -> constructor_positions("()->Row").
+
+@test
+pub check_value_positions_in_ordinary_and_phantom_records_and_variants(): Bool ->
+    let head = scopes() + "struct Pair[A,B] {x:A,y:B}. type Wrapped[T](v:T). ";
+    rejected_exit(head + "bad():Batch[", "Pair", "] -> Batch(Pair(1,true))", "bad().item.y", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(head + "bad(x:Slot[", "Pair", "]):Bool -> true", "bad(Slot(1))", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(head + "bad():Bool -> let v=Wrapped[", "Pair", "](Pair(1,true)); true", "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+@test
+pub reject_open_parameters_in_calls_and_selected_methods(): Bool ->
+    let head = scopes("inspect[U]():Bool -> true.") + "type Pair[A,B](x:A,y:B). probe[T]():Bool -> true. ";
+    rejected_exit(head + "bad():Bool -> probe[", "Pair", "]()", "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(head + "bad():Bool -> Slot[Day](1).inspect[", "Pair", "]()", "bad()", DiagnosticCode.TYPE_ARGUMENT_COUNT)
+        and rejected_exit(head + "bad[F[_,_]](v:Batch[", "F", "]):Bool -> true", "bad[Pair](Batch(Pair(1,true)))",
+            DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+@test
+pub abstract_constructors_still_check_argument_names_and_nested_counts(): Bool ->
+    let head = scopes() + "type Pair[A,B](x:A,y:B). bad[M[_]](x:M[";
+    let tail = "]):Bool -> true";
+    let live = "bad[Batch](Batch(true))";
+    rejected_exit(head, "Missing", tail, live, DiagnosticCode.TYPE_UNKNOWN)
+        and rejected_exit(head, "Pair[Int]", tail, live, DiagnosticCode.TYPE_ARGUMENT_COUNT).
+
+@test
+pub reject_builtin_syntax_without_a_constructor_declaration(): Bool ->
+    let head = scopes() + "check[F[_,_]]():Bool -> true. invoke[F[_,_,_]]():Bool -> true. ";
+    rejected_exit(head + "bad():Bool -> check[", "Array", "]()", "bad()", DiagnosticCode.TYPE_CONSTRUCTOR)
+        and rejected_exit(head + "bad():Bool -> invoke[", "Callable", "]()", "bad()", DiagnosticCode.TYPE_CONSTRUCTOR).
+
+@test
+pub reject_open_qualified_names_at_the_argument_span(): Bool ->
+    let lib = "module lib.Rows. pub struct Pair[A,B] {x:A,y:B}. ";
+    let head = "import lib.Rows. module app.Main. struct Pair {n:Int}. struct Box[T] {x:T}. bad(x:Box[";
+    let text = head + "Rows.Pair]):Bool -> true. pub main():Bool -> true.";
+    when {
+        Ok(base) <- read("lib/Rows.terl", lib, defaults());
+        Ok(app) <- read("app/Main.terl", text, defaults());
+        Err(issue) <- assemble([base, app])
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.TYPE_ARGUMENT_COUNT and issue.issue.start == head.byte_size()
+        and issue.issue.stop == head.byte_size() + "Rows.Pair".byte_size().
+
+/**
+ * A generic binder named T must never acquire the structural permissions
+ * of a module declaration named T, regardless of the supplied value.
+ */
+capture(item: String): Bool ->
+    let head = matrix_types() + "struct T {v:Int}. supply():" + item + " -> supply(). bad[T](x:T):Int -> ";
+    rejected_exit(head, "x.v", "", "bad(supply()) == 1", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_type_capture_for_scalar_inputs(): Bool ->
+    capture("Int") and capture("Float") and capture("String") and capture("Binary").
+
+@test
+pub reject_type_capture_for_universal_and_meta_inputs(): Bool ->
+    capture("Term") and capture("Dynamic") and capture("Unit") and capture("Type").
+
+@test
+pub reject_type_capture_for_tags_and_sums(): Bool ->
+    capture("Day") and capture("Side") and capture("Decision") and capture("Either[Int,Row]").
+
+@test
+pub reject_type_capture_for_products(): Bool ->
+    capture("Row") and capture("{x:Int, y:Bool}") and capture("{Int,Bool}") and capture("{String,{Int,Row}}").
+
+@test
+pub reject_type_capture_for_containers(): Bool ->
+    capture("Batch[Bool]") and capture("Batch[Slot[Day]]") and capture("Array[2,Int]") and capture("Array[3,Row]").
+
+@test
+pub reject_type_capture_for_callbacks(): Bool ->
+    capture("(Int)->Bool") and capture("()->Row").
+
+/**
+ * An expected parameter type cannot supply a missing value. Check the
+ * argument itself and an initializer whose local is never read.
+ */
+missing_input(item: String): Bool ->
+    let head = matrix_types() + "take(x:" + item + "):Bool -> true. bad():Bool -> ";
+    rejected_exit(head + "take(", "absent", ")", "bad()", DiagnosticCode.LOWER_BINDING)
+        and rejected_exit(head + "let x=Batch[" + item + "](", "absent", "); true", "bad()", DiagnosticCode.LOWER_BINDING).
+
+@test
+pub check_missing_inputs_for_numbers(): Bool ->
+    missing_input("Int") and missing_input("Float").
+
+@test
+pub check_missing_inputs_for_text(): Bool ->
+    missing_input("String") and missing_input("Binary").
+
+@test
+pub check_missing_inputs_for_universal_types(): Bool ->
+    missing_input("Term") and missing_input("Dynamic").
+
+@test
+pub check_missing_inputs_for_meta_types(): Bool ->
+    missing_input("Unit") and missing_input("Type").
+
+@test
+pub check_missing_inputs_for_tags(): Bool ->
+    missing_input("Day") and missing_input("Side").
+
+@test
+pub check_missing_inputs_for_sums(): Bool ->
+    missing_input("Decision") and missing_input("Either[Int,Row]").
+
+@test
+pub check_missing_inputs_for_records(): Bool ->
+    missing_input("Row") and missing_input("{x:Int, y:Bool}").
+
+@test
+pub check_missing_inputs_for_tuples(): Bool ->
+    missing_input("{Int,Bool}") and missing_input("{String,{Int,Row}}").
+
+@test
+pub check_missing_inputs_for_containers(): Bool ->
+    missing_input("Batch[Bool]") and missing_input("Batch[Slot[Day]]").
+
+@test
+pub check_missing_inputs_for_arrays(): Bool ->
+    missing_input("Array[2,Int]") and missing_input("Array[3,Row]").
+
+@test
+pub check_missing_inputs_for_callbacks(): Bool ->
+    missing_input("(Int)->Bool") and missing_input("()->Row").
+
+/**
+ * The body must resolve before selection of a caller. Two arguments
+ * also exceed the arity of both callable members of the matrix.
+ */
+missing_member(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):Bool -> ";
+    let live = "bad(supply())";
+    rejected_exit(head, "x.absent()", "", live, DiagnosticCode.LOWER_CALL)
+        and rejected_exit(head + "let unused = ", "x.absent", "; true", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "x(true,true)", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "(x)(true,true)", "", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_missing_members_for_numbers(): Bool ->
+    missing_member("Int") and missing_member("Float").
+
+@test
+pub check_missing_members_for_text(): Bool ->
+    missing_member("String") and missing_member("Binary").
+
+@test
+pub check_missing_members_for_universal_types(): Bool ->
+    missing_member("Term") and missing_member("Dynamic").
+
+@test
+pub check_missing_members_for_meta_types(): Bool ->
+    missing_member("Unit") and missing_member("Type").
+
+@test
+pub check_missing_members_for_tags(): Bool ->
+    missing_member("Day") and missing_member("Side").
+
+@test
+pub check_missing_members_for_sums(): Bool ->
+    missing_member("Decision") and missing_member("Either[Int,Row]").
+
+@test
+pub check_missing_members_for_records(): Bool ->
+    missing_member("Row") and missing_member("{x:Int, y:Bool}").
+
+@test
+pub check_missing_members_for_tuples(): Bool ->
+    missing_member("{Int,Bool}") and missing_member("{String,{Int,Row}}").
+
+@test
+pub check_missing_members_for_containers(): Bool ->
+    missing_member("Batch[Bool]") and missing_member("Batch[Slot[Day]]").
+
+@test
+pub check_missing_members_for_arrays(): Bool ->
+    missing_member("Array[2,Int]") and missing_member("Array[3,Row]").
+
+@test
+pub check_missing_members_for_callbacks(): Bool ->
+    missing_member("(Int)->Bool") and missing_member("()->Row").
+
+/**
+ * Explicit arguments belong to the selected declaration. Neither a
+ * successful return type nor an unused result can repair a bad prefix.
+ */
+invalid_arguments(item: String): Bool ->
+    let head = matrix_types("", "pick[A](value:A):A -> value.") + "keep[T](x:T):T -> x. "
+        + "supply():" + item + " -> supply(). bad(x:" + item + "):Bool -> let result = ";
+    let tail = "; true";
+    let live = "bad(supply())";
+    rejected_exit(head, "keep[" + item + ",Bool](x)", tail, live, DiagnosticCode.LOWER_GENERIC)
+        and rejected_exit(head, "Batch[" + item + ",Bool](x)", tail, live, DiagnosticCode.LOWER_GENERIC)
+        and rejected_exit(head, "Batch(x).pick[Bool," + item + "](x)", tail, live, DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub check_explicit_arguments_for_numbers(): Bool ->
+    invalid_arguments("Int") and invalid_arguments("Float").
+
+@test
+pub check_explicit_arguments_for_text(): Bool ->
+    invalid_arguments("String") and invalid_arguments("Binary").
+
+@test
+pub check_explicit_arguments_for_universal_types(): Bool ->
+    invalid_arguments("Term") and invalid_arguments("Dynamic").
+
+@test
+pub check_explicit_arguments_for_meta_types(): Bool ->
+    invalid_arguments("Unit") and invalid_arguments("Type").
+
+@test
+pub check_explicit_arguments_for_tags(): Bool ->
+    invalid_arguments("Day") and invalid_arguments("Side").
+
+@test
+pub check_explicit_arguments_for_sums(): Bool ->
+    invalid_arguments("Decision") and invalid_arguments("Either[Int,Row]").
+
+@test
+pub check_explicit_arguments_for_records(): Bool ->
+    invalid_arguments("Row") and invalid_arguments("{x:Int, y:Bool}").
+
+@test
+pub check_explicit_arguments_for_tuples(): Bool ->
+    invalid_arguments("{Int,Bool}") and invalid_arguments("{String,{Int,Row}}").
+
+@test
+pub check_explicit_arguments_for_containers(): Bool ->
+    invalid_arguments("Batch[Bool]") and invalid_arguments("Batch[Slot[Day]]").
+
+@test
+pub check_explicit_arguments_for_arrays(): Bool ->
+    invalid_arguments("Array[2,Int]") and invalid_arguments("Array[3,Row]").
+
+@test
+pub check_explicit_arguments_for_callbacks(): Bool ->
+    invalid_arguments("(Int)->Bool") and invalid_arguments("()->Row").
+
+/**
+ * A selected entry cannot change a closed width or turn a parameter
+ * into an integer key. Check the original key span even for unused lets.
+ */
+invalid_index(item: String): Bool ->
+    let key = if { item == "Int" -> "Bool"; _ -> item };
+    let head = matrix_types() + "key():" + key + " -> key(). values():Array[2," + item + "] -> values(). "
+        + "bad(xs:Array[2," + item + "], k:" + key + "):Bool -> let unused = xs[";
+    let tail = "]; true";
+    let live = "bad(values(),key())";
+    rejected_exit(head, "1+1", tail, live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "k", tail, live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_index_access_for_numbers(): Bool ->
+    invalid_index("Int") and invalid_index("Float").
+
+@test
+pub check_index_access_for_text(): Bool ->
+    invalid_index("String") and invalid_index("Binary").
+
+@test
+pub check_index_access_for_universal_types(): Bool ->
+    invalid_index("Term") and invalid_index("Dynamic").
+
+@test
+pub check_index_access_for_meta_types(): Bool ->
+    invalid_index("Unit") and invalid_index("Type").
+
+@test
+pub check_index_access_for_tags(): Bool ->
+    invalid_index("Day") and invalid_index("Side").
+
+@test
+pub check_index_access_for_sums(): Bool ->
+    invalid_index("Decision") and invalid_index("Either[Int,Row]").
+
+@test
+pub check_index_access_for_records(): Bool ->
+    invalid_index("Row") and invalid_index("{x:Int, y:Bool}").
+
+@test
+pub check_index_access_for_tuples(): Bool ->
+    invalid_index("{Int,Bool}") and invalid_index("{String,{Int,Row}}").
+
+@test
+pub check_index_access_for_containers(): Bool ->
+    invalid_index("Batch[Bool]") and invalid_index("Batch[Slot[Day]]").
+
+@test
+pub check_index_access_for_arrays(): Bool ->
+    invalid_index("Array[2,Int]") and invalid_index("Array[3,Row]").
+
+@test
+pub check_index_access_for_callbacks(): Bool ->
+    invalid_index("(Int)->Bool") and invalid_index("()->Row").
+
+@test
+pub check_indexing_of_unknown_owners_and_tuple_positions(): Bool ->
+    let head = matrix_types() + "bad[T](value:T):Bool -> let unused = ";
+    let tail = "; true";
+    rejected_exit(head, "value[0]", tail, "bad(#[1])", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(matrix_types() + "bad(value:{Int,Bool},k:Int):Bool -> ", "value[k]", "", "bad({1,true},1)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "value[0] = 1", tail, "bad(Row(1))", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_index_keys_in_unjoined_branches(): Bool ->
+    let head = matrix_types() + "bad(flag:Bool):Bool -> let data=#[true]; data[if { flag -> 0; _ -> ";
+    rejected_exit(head, "false", " }]", "bad(true)", DiagnosticCode.LOWER_TYPE).
+
+/**
+ * Exercise the same pattern planner for bare subjects and nested members.
+ * Term and Dynamic admit Bool, but the adjacent Int slot never does.
+ */
+invalid_pattern(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):Bool -> ";
+    let live = "bad(supply())";
+    let guard = head + "when { true <- x } else { _ -> true }; true.";
+    let typed = if {
+        item == "Term" or item == "Dynamic" -> when {
+            Ok(source) <- read("app/Main.terl", guard, defaults());
+            Ok(_) <- assemble([source])
+        } else { _ -> false };
+        true;
+        _ -> rejected_exit(head + "when { ", "true <- x", " } else { _ -> true }; true", live, DiagnosticCode.LOWER_PATTERN)
+    };
+    typed and rejected_exit(head + "case {x,1} { ", "{_,true} -> true", "; _ -> true }", live, DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub check_patterns_for_numbers(): Bool ->
+    invalid_pattern("Int") and invalid_pattern("Float").
+
+@test
+pub check_patterns_for_text(): Bool ->
+    invalid_pattern("String") and invalid_pattern("Binary").
+
+@test
+pub check_patterns_for_universal_types(): Bool ->
+    invalid_pattern("Term") and invalid_pattern("Dynamic").
+
+@test
+pub check_patterns_for_meta_types(): Bool ->
+    invalid_pattern("Unit") and invalid_pattern("Type").
+
+@test
+pub check_patterns_for_tags(): Bool ->
+    invalid_pattern("Day") and invalid_pattern("Side").
+
+@test
+pub check_patterns_for_sums(): Bool ->
+    invalid_pattern("Decision") and invalid_pattern("Either[Int,Row]").
+
+@test
+pub check_patterns_for_records(): Bool ->
+    invalid_pattern("Row") and invalid_pattern("{x:Int, y:Bool}").
+
+@test
+pub check_patterns_for_tuples(): Bool ->
+    invalid_pattern("{Int,Bool}") and invalid_pattern("{String,{Int,Row}}").
+
+@test
+pub check_patterns_for_containers(): Bool ->
+    invalid_pattern("Batch[Bool]") and invalid_pattern("Batch[Slot[Day]]").
+
+@test
+pub check_patterns_for_arrays(): Bool ->
+    invalid_pattern("Array[2,Int]") and invalid_pattern("Array[3,Row]").
+
+@test
+pub check_patterns_for_callbacks(): Bool ->
+    invalid_pattern("(Int)->Bool") and invalid_pattern("()->Row").
+
+incomplete_pattern(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):Bool -> ";
+    let live = "bad(supply())";
+    rejected_exit(head, "case {x,true} { {_,true} -> true }", "", live, DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected_exit(head + "when { ", "{_,true}", " <- {x,false} } else { {_,true} -> true }; true", live, DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected_exit(head, "let {_,true} = {x,false}", "; true", live, DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub check_coverage_for_numbers(): Bool ->
+    incomplete_pattern("Int") and incomplete_pattern("Float").
+
+@test
+pub check_coverage_for_text(): Bool ->
+    incomplete_pattern("String") and incomplete_pattern("Binary").
+
+@test
+pub check_coverage_for_universal_types(): Bool ->
+    incomplete_pattern("Term") and incomplete_pattern("Dynamic").
+
+@test
+pub check_coverage_for_meta_types(): Bool ->
+    incomplete_pattern("Unit") and incomplete_pattern("Type").
+
+@test
+pub check_coverage_for_tags(): Bool ->
+    incomplete_pattern("Day") and incomplete_pattern("Side").
+
+@test
+pub check_coverage_for_sums(): Bool ->
+    incomplete_pattern("Decision") and incomplete_pattern("Either[Int,Row]").
+
+@test
+pub check_coverage_for_records(): Bool ->
+    incomplete_pattern("Row") and incomplete_pattern("{x:Int, y:Bool}").
+
+@test
+pub check_coverage_for_tuples(): Bool ->
+    incomplete_pattern("{Int,Bool}") and incomplete_pattern("{String,{Int,Row}}").
+
+@test
+pub check_coverage_for_containers(): Bool ->
+    incomplete_pattern("Batch[Bool]") and incomplete_pattern("Batch[Slot[Day]]").
+
+@test
+pub check_coverage_for_arrays(): Bool ->
+    incomplete_pattern("Array[2,Int]") and incomplete_pattern("Array[3,Row]").
+
+@test
+pub check_coverage_for_callbacks(): Bool ->
+    incomplete_pattern("(Int)->Bool") and incomplete_pattern("()->Row").
+
+conflicting_member(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). whole():Either[Bool,Row] -> Right(Row(1)). "
+        + "bad(x:" + item + "):Bool -> let n = if { true -> ";
+    let live = "bad(supply())";
+    rejected_exit(head, "Left(x)", "; _ -> whole() }; true", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "whole(); _ -> ", "Left(x)", " }; true", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_member_blame_for_numbers(): Bool ->
+    conflicting_member("Int") and conflicting_member("Float").
+
+@test
+pub check_member_blame_for_text(): Bool ->
+    conflicting_member("String") and conflicting_member("Binary").
+
+@test
+pub check_member_blame_for_universal_types(): Bool ->
+    conflicting_member("Term") and conflicting_member("Dynamic").
+
+@test
+pub check_member_blame_for_meta_types(): Bool ->
+    conflicting_member("Unit") and conflicting_member("Type").
+
+@test
+pub check_member_blame_for_tags(): Bool ->
+    conflicting_member("Day") and conflicting_member("Side").
+
+@test
+pub check_member_blame_for_sums(): Bool ->
+    conflicting_member("Decision") and conflicting_member("Either[Int,Row]").
+
+@test
+pub check_member_blame_for_records(): Bool ->
+    conflicting_member("Row") and conflicting_member("{x:Int, y:Bool}").
+
+@test
+pub check_member_blame_for_tuples(): Bool ->
+    conflicting_member("{Int,Bool}") and conflicting_member("{String,{Int,Row}}").
+
+@test
+pub check_member_blame_for_containers(): Bool ->
+    conflicting_member("Batch[Bool]") and conflicting_member("Batch[Slot[Day]]").
+
+@test
+pub check_member_blame_for_arrays(): Bool ->
+    conflicting_member("Array[2,Int]") and conflicting_member("Array[3,Row]").
+
+@test
+pub check_member_blame_for_callbacks(): Bool ->
+    conflicting_member("(Int)->Bool") and conflicting_member("()->Row").
+
+@test
+pub check_coverage_before_selecting_an_entry(): Bool ->
+    let head = "module app.Main. bad():Bool -> ";
+    rejected_exit(head + "case true { _ -> true; ", "true", " -> true }", "bad()", DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected_exit(head + "when { true <- false; ", "false", " <- true } else { false -> true }; true", "bad()", DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejected_exit(head, "let true = true", "; true", "bad()", DiagnosticCode.LOWER_PATTERN)
+        and rejected_exit(head, "let 1 = 2", "; true", "bad()", DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub reject_incompatible_local_branches_before_entry_selection(): Bool ->
+    let head = "module app.Main. bad():Bool -> let n = ";
+    rejected_exit(head + "if { true -> 1; _ -> ", "false", " }; true", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "case true { true -> 1; false -> ", "false", " }; true", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub local_branches_keep_later_context_and_numeric_promotion(): Bool ->
+    let head = "module app.Main. accept(x:Dynamic):Bool -> true. pub main():Bool -> ";
+    let body = "let x=if {true -> true; _ -> 1}; let y=if {true -> 1.0; _ -> 1}; accept(x) and y==1.0.";
+    when {
+        Ok(source) <- read("app/Main.terl", head + body, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 64, 65536)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub check_patterns_against_declared_generic_parameters(): Bool ->
+    let head = matrix_types() + "bad[T](x:T):Bool -> ";
+    let tail = " } else { _ -> true }; true";
+    let code = DiagnosticCode.LOWER_PATTERN;
+    rejected_exit(head + "when { ", "true <- x", tail, "bad(true)", code)
+        and rejected_exit(head + "when { ", "Row {n} <- x", tail, "bad(Row(1))", code)
+        and rejected_exit(head, "let {a,b} = x", "; true", "bad({1,2})", code)
+        and rejected_exit(head + "when { ", "Batch {item:true} <- Batch(x)", tail, "bad(true)", code).
+
+@test
+pub reject_a_fallback_impossible_for_every_subject(): Bool ->
+    let head = "module app.Main. bad():Bool -> when { 1 <- 2; 3 <- 4 } else { ";
+    rejected_exit(head, "false -> true", "; _ -> true }; true", "bad()", DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub reject_arguments_on_ordinary_calls_before_selection(): Bool ->
+    let head = matrix_types("check():Bool -> true.") + "ok():Bool -> true. bad():Bool -> ";
+    rejected_exit(head, "ok[Int]()", "", "bad()", DiagnosticCode.LOWER_GENERIC)
+        and rejected_exit(head, "Row(1).check[Bool]()", "", "bad()", DiagnosticCode.LOWER_GENERIC)
+        and rejected_exit(head + "let x=", "Row[Int](1)", "; true", "bad()", DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub reject_unapplied_structs_in_standalone_bindings(): Bool ->
+    let head = matrix_types() + "bad():Bool -> let f = ";
+    rejected_exit(head, "Row", "; true", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "((", "Row", ")); true", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_invalid_width_before_selection(): Bool ->
+    let head = "module app.Main. valid[const N:Int]():Bool -> true. bad():Bool -> ";
+    rejected_exit(head, "valid[Bool]()", "", "bad()", DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub reject_absent_readers_and_non_callable_fields_before_selection(): Bool ->
+    let head = matrix_types() + "bad(x:Row):Bool -> ";
+    let live = "bad(Row(1))";
+    rejected_exit(head + "let read = ", "Row.absent", "; read(x)", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "Row.absent(x)", "", live, DiagnosticCode.LOWER_CALL)
+        and rejected_exit(head, "x.n()", "", live, DiagnosticCode.LOWER_CALL)
+        and rejected_exit(head + "let n = x.n; ", "n()", "", live, DiagnosticCode.LOWER_TYPE).
+
+/**
+ * Neither clause order nor reachability can change a captured payload's
+ * type. Check both the explicit arm and its forwarding equivalent.
+ */
+conflicting_payload(item: String): Bool ->
+    let head = matrix_types() + "bad(x:Either[Int," + item + "],y:Either[Int,Bool]):Either[Bool,Bool] -> when { ";
+    let tail = " }; Left(true)";
+    let live = "let result = bad(Left(1), Left(2)); true";
+    rejected_exit(head + "Left(a) <- x; Left(b) <- y } else { ", "Right(e) -> Right(e)", tail, live, DiagnosticCode.LOWER_PATTERN)
+        and rejected_exit(head + "Left(b) <- y; Left(a) <- x } else { ", "Right(e)", tail, live, DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub missing_fallback_name_is_not_a_new_binding(): Bool ->
+    let head = "module app.Main. bad():Bool -> when { true <- false } else { ";
+    rejected_exit(head, "absent", " }; true", "bad()", DiagnosticCode.LOWER_BINDING)
+        and rejected_exit(head + "_ -> ", "absent", " }; true", "bad()", DiagnosticCode.LOWER_BINDING).
+
+@test
+pub check_fallback_numbers_before_entry_selection(): Bool ->
+    conflicting_payload("Int") and conflicting_payload("Float").
+
+@test
+pub check_fallback_text_before_entry_selection(): Bool ->
+    conflicting_payload("String") and conflicting_payload("Binary").
+
+@test
+pub check_fallback_universal_types_before_entry_selection(): Bool ->
+    conflicting_payload("Term") and conflicting_payload("Dynamic").
+
+@test
+pub check_fallback_meta_types_before_entry_selection(): Bool ->
+    conflicting_payload("Unit") and conflicting_payload("Type").
+
+@test
+pub check_fallback_tags_before_entry_selection(): Bool ->
+    conflicting_payload("Day") and conflicting_payload("Side").
+
+@test
+pub check_fallback_sums_before_entry_selection(): Bool ->
+    conflicting_payload("Decision") and conflicting_payload("Either[Int,Row]").
+
+@test
+pub check_fallback_records_before_entry_selection(): Bool ->
+    conflicting_payload("Row") and conflicting_payload("{x:Int, y:Bool}").
+
+@test
+pub check_fallback_tuples_before_entry_selection(): Bool ->
+    conflicting_payload("{Int,Bool}") and conflicting_payload("{String,{Int,Row}}").
+
+@test
+pub check_fallback_containers_before_entry_selection(): Bool ->
+    conflicting_payload("Batch[Bool]") and conflicting_payload("Batch[Slot[Day]]").
+
+@test
+pub check_fallback_arrays_before_entry_selection(): Bool ->
+    conflicting_payload("Array[2,Int]") and conflicting_payload("Array[3,Row]").
+
+@test
+pub check_fallback_callbacks_before_entry_selection(): Bool ->
+    conflicting_payload("(Int)->Bool") and conflicting_payload("()->Row").
+
+/**
+ * A parameter, a call result and a branch exit carry the same obligation.
+ * Check each before entry selection and again with an explicit caller.
+ */
+invalid_return(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):Bool -> ";
+    let live = "bad(supply())";
+    rejected_exit(head, "x", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "supply()", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "if { true -> ", "x", "; _ -> false }", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_returned_numbers_before_entry_selection(): Bool ->
+    invalid_return("Int") and invalid_return("Float").
+
+@test
+pub check_returned_text_before_entry_selection(): Bool ->
+    invalid_return("String") and invalid_return("Binary").
+
+@test
+pub check_returned_universal_types_before_entry_selection(): Bool ->
+    invalid_return("Term") and invalid_return("Dynamic").
+
+@test
+pub check_returned_meta_types_before_entry_selection(): Bool ->
+    invalid_return("Unit") and invalid_return("Type").
+
+@test
+pub check_returned_atoms_and_enums_before_entry_selection(): Bool ->
+    invalid_return("Day") and invalid_return("Side").
+
+@test
+pub check_returned_sums_before_entry_selection(): Bool ->
+    invalid_return("Decision") and invalid_return("Either[Int,Row]").
+
+@test
+pub check_returned_records_before_entry_selection(): Bool ->
+    invalid_return("Row") and invalid_return("{x:Int, y:Bool}").
+
+@test
+pub check_returned_tuples_before_entry_selection(): Bool ->
+    invalid_return("{Int,Bool}") and invalid_return("{String,{Int,Row}}").
+
+@test
+pub check_returned_containers_before_entry_selection(): Bool ->
+    invalid_return("Batch[Bool]") and invalid_return("Batch[Slot[Day]]").
+
+@test
+pub check_returned_arrays_before_entry_selection(): Bool ->
+    invalid_return("Array[2,Int]") and invalid_return("Array[3,Row]").
+
+@test
+pub check_returned_callbacks_before_entry_selection(): Bool ->
+    invalid_return("(Int)->Bool") and invalid_return("()->Row").
+
+/**
+ * A failed operator lookup or a resolved record owner must not erase
+ * an incompatible operand. Exercise both entry selection orders.
+ */
+wrong_operand(item: String): Bool ->
+    let prefix = matrix_types() + "struct Flag {enabled:Bool}. supply():" + item + " -> supply(). bad(x:" + item + "):";
+    let live = "bad(supply())";
+    rejected_exit(prefix + "Bool -> ", "not x", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "Bool -> if { ", "true and x", " -> true; _ -> false }", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "Flag -> Flag {enabled:", "x", "}", live + ".enabled", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "Flag -> let f = Flag(true); f {enabled:", "x", "}", live + ".enabled", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub operators_and_fields_for_int(): Bool -> wrong_operand("Int").
+
+@test
+pub operators_and_fields_for_float(): Bool -> wrong_operand("Float").
+
+@test
+pub operators_and_fields_for_string(): Bool -> wrong_operand("String").
+
+@test
+pub operators_and_fields_for_binary(): Bool -> wrong_operand("Binary").
+
+@test
+pub operators_and_fields_for_term(): Bool -> wrong_operand("Term").
+
+@test
+pub operators_and_fields_for_dynamic(): Bool -> wrong_operand("Dynamic").
+
+@test
+pub operators_and_fields_for_unit(): Bool -> wrong_operand("Unit").
+
+@test
+pub operators_and_fields_for_type(): Bool -> wrong_operand("Type").
+
+@test
+pub operators_and_fields_for_tag(): Bool -> wrong_operand("Day").
+
+@test
+pub operators_and_fields_for_enum(): Bool -> wrong_operand("Side").
+
+@test
+pub operators_and_fields_for_union(): Bool -> wrong_operand("Decision").
+
+@test
+pub operators_and_fields_for_applied_union(): Bool -> wrong_operand("Either[Int,Row]").
+
+@test
+pub operators_and_fields_for_struct(): Bool -> wrong_operand("Row").
+
+@test
+pub operators_and_fields_for_record(): Bool -> wrong_operand("{x:Int, y:Bool}").
+
+@test
+pub operators_and_fields_for_tuple(): Bool -> wrong_operand("{Int,Bool}").
+
+@test
+pub operators_and_fields_for_nested_tuple(): Bool -> wrong_operand("{String,{Int,Row}}").
+
+@test
+pub operators_and_fields_for_generic(): Bool -> wrong_operand("Batch[Bool]").
+
+@test
+pub operators_and_fields_for_nested_generic(): Bool -> wrong_operand("Batch[Slot[Day]]").
+
+@test
+pub operators_and_fields_for_array(): Bool -> wrong_operand("Array[2,Int]").
+
+@test
+pub operators_and_fields_for_struct_array(): Bool -> wrong_operand("Array[3,Row]").
+
+@test
+pub operators_and_fields_for_callback(): Bool -> wrong_operand("(Int)->Bool").
+
+@test
+pub operators_and_fields_for_producer(): Bool -> wrong_operand("()->Row").
+
+/**
+ * Supply the real list declaration shape without parsing its methods
+ * for each case. Both packages must fail before lowering an entry.
+ */
+bad_collection(prefix: String, expression: String, suffix: String, live: String): Bool ->
+    when {
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults())
+    } else { _ -> false };
+    let head = "import std.collections.List. " + prefix;
+    let declaration = head + expression + suffix + ". ";
+    let outcomes = [issue.issue | tail <- ["", "pub main():Bool -> " + live + "."],
+        Ok(source) <- [read("app/Main.terl", declaration + tail, defaults())],
+        Err(issue) <- [link_project(ProjectFiles([source, list], 0, Some(1), 2), None)]];
+    case outcomes {
+        [first, second] -> first == second and first.code == DiagnosticCode.LOWER_TYPE and first.start == head.byte_size()
+            and first.stop == head.byte_size() + expression.byte_size();
+        _ -> false
+    }.
+
+wrong_member(item: String): Bool ->
+    let prefix = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item;
+    bad_collection(prefix + ", xs:List[Bool]):List[Bool] -> [true,", "x", " | xs]", "let result = bad(supply(),[true]); true")
+        and rejected_exit(prefix + "):Array[2,Bool] -> #[true,", "x", "]", "let result = bad(supply()); true", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_collection_members_with_numbers(): Bool ->
+    wrong_member("Int") and wrong_member("Float").
+
+@test
+pub check_collection_members_with_text(): Bool ->
+    wrong_member("String") and wrong_member("Binary").
+
+@test
+pub check_collection_members_with_universal(): Bool ->
+    wrong_member("Term") and wrong_member("Dynamic").
+
+@test
+pub check_collection_members_with_meta(): Bool ->
+    wrong_member("Unit") and wrong_member("Type").
+
+@test
+pub check_collection_members_with_tags(): Bool ->
+    wrong_member("Day") and wrong_member("Side").
+
+@test
+pub check_collection_members_with_sums(): Bool ->
+    wrong_member("Decision") and wrong_member("Either[Int,Row]").
+
+@test
+pub check_collection_members_with_records(): Bool ->
+    wrong_member("Row") and wrong_member("{x:Int, y:Bool}").
+
+@test
+pub check_collection_members_with_tuples(): Bool ->
+    wrong_member("{Int,Bool}") and wrong_member("{String,{Int,Row}}").
+
+@test
+pub check_collection_members_with_containers(): Bool ->
+    wrong_member("Batch[Bool]") and wrong_member("Batch[Slot[Day]]").
+
+@test
+pub check_collection_members_with_arrays(): Bool ->
+    wrong_member("Array[2,Int]") and wrong_member("Array[3,Row]").
+
+@test
+pub check_collection_members_with_callbacks(): Bool ->
+    wrong_member("(Int)->Bool") and wrong_member("()->Row").
+
+@test
+pub lists_distinguish_element_and_tail_requirements(): Bool ->
+    let prefix = "module app.Main. bad(xs:List[Int]):List[Int] -> ";
+    let live = "bad([0]) == [1,0]";
+    bad_collection(prefix + "[", "true", ",2 | xs]", live)
+        and bad_collection(prefix + "[2,1 | ", "true", "]", live)
+        and bad_collection(prefix + "[2 | ", "[true]", "]", live)
+        and bad_collection(prefix + "[", "true", ",2]", live).
+
+@test
+pub lists_preserve_context_in_branches_and_arguments(): Bool ->
+    let prefix = "module app.Main. use(xs:List[Int]):Bool -> true. bad():Bool -> use(";
+    bad_collection(prefix + "[1,if { true -> 2; _ -> ", "false", " }])", "bad()")
+        and bad_collection(prefix + "[1,case 1 { 1 -> 2; _ -> ", "false", " }])", "bad()")
+        and bad_collection(prefix + "[1 | [2,", "false", "]])", "bad()").
+
+@test
+pub lists_follow_unresolved_local_bindings_to_their_values(): Bool ->
+    let prefix = "module app.Main. bad():List[Int] -> let mixed = [1,";
+    let live = "let result = bad(); true";
+    bad_collection(prefix, "false", "]; mixed", live)
+        and bad_collection(prefix, "false", "]; let alias = mixed; [2 | alias]", live).
+
+// The comparison with 3 brings the scalar providers in before the
+// explicit Float, List and Option imports. Keep that module order.
+option_list_header(): String ->
+    "import std.core.{Float}. import std.collections.List.{List,length}. "
+        + "import std.core.Option.{Option,Some,None}. module app.Main. "
+        + "three(xs:List[Option[Float]]):Bool -> case xs { "
+        + "[Some(x),Some(y),Some(z)] -> x == 1.0 and y == 2.0 and z == 3.0; _ -> false }. "
+        + "original(xs:List[Some[Float]]):Bool -> xs.length() == 3. ".
+
+variant_call(input: Result[Library, Failure], body: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    library.executes(option_list_header() + "pub main():Bool -> " + body + ".").
+
+variant_values(): String -> "[Some(1.0),Some(2.0),Some(3.0)]".
+
+@test
+pub a_list_literal_can_supply_a_union_parameter(): Bool ->
+    verify(scalar(), (input) -> variant_call(input, "three(" + variant_values() + ")")).
+
+@test
+pub an_inferred_variant_list_can_supply_a_union_parameter(): Bool ->
+    verify(scalar(), (input) -> variant_call(input, "let xs = " + variant_values() + "; three(xs) and original(xs)")).
+
+@test
+pub a_guarded_list_binding_keeps_its_inferred_variant(): Bool ->
+    verify(scalar(), (input) -> variant_call(input, "when { xs <- " + variant_values()
+        + "; true <- three(xs) } else { _ -> false }; original(xs)")).
+
+@test
+pub a_list_argument_keeps_its_variant_payload_and_site(): Bool ->
+    verify(scalar(), (input) ->
+        let prefix = option_list_header() + "pub main():Bool -> when { xs <- [Some(1),Some(2),Some(3)]; true <- three(";
+        when {
+            Ok(library) <- input;
+            Err(failure) <- library.program(prefix + "xs) } else { _ -> false }; true.")
+        } else { _ -> false };
+        failure.issue.code == DiagnosticCode.LOWER_TYPE and failure.issue.start == prefix.byte_size()
+            and failure.issue.stop == prefix.byte_size() + 2
+            and failure.issue.type_detail == Some(ArgumentTypes("List[Option[Float]]", "List[Some[Int]]"))).
+
+reject_variant(input: Result[Library, Failure], body: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    library.rejects(option_list_header() + body, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub list_membership_does_not_change_storage(): Bool ->
+    verify(scalar(), (input) -> reject_variant(input, "pub main():Bool -> let xs = [Some(1.0),None]; original(xs).")).
+
+@test
+pub list_membership_does_not_change_equality(): Bool ->
+    verify(scalar(), (input) -> reject_variant(input, "pub main():Bool -> let xs = [Some(1.0)]; xs == [Some(1.0),None].")).
+
+@test
+pub list_membership_does_not_generalize_generic_boxes(): Bool ->
+    verify(scalar(), (input) -> reject_variant(input, "struct Box[A] {value:A}. use(b:Box[Option[Float]]):Bool -> true. "
+        + "pub main():Bool -> let b = Box(Some(1.0)); use(b).")).
+
+alternative(): String ->
+    "type Hit[T](value:T). type Miss. type Outcome[T] = Hit[T] | Miss. "
+        + "one(xs:List[Outcome[Int]]):Bool -> case xs { [Hit(x)] -> x == 9; _ -> false }. ".
+
+@test
+pub list_membership_uses_the_declared_alternative(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(option_list_header() + alternative() + "pub main():Bool -> let xs = [Hit(9)]; one(xs).")).
+
+@test
+pub list_membership_rejects_an_unrelated_alternative(): Bool ->
+    verify(scalar(), (input) -> reject_variant(input, alternative() + "pub main():Bool -> let xs = [Some(9)]; one(xs).")).
+
+@test
+pub aggregates_preserve_the_outer_result_requirement(): Bool ->
+    let prefix = "module app.Main. bad():";
+    let live = "let result = bad(); true";
+    bad_collection(prefix + "Bool -> ", "[1,true]", "", live)
+        and rejected_exit(prefix + "Bool -> ", "#[1,true]", "", live, DiagnosticCode.LOWER_TYPE)
+        and bad_collection(prefix + "{Int,Bool} -> {", "[1,true]", ",true}", live)
+        and bad_collection(prefix + "{List[Int],Bool} -> {[1,", "false", "],true}", live).
+
+@test
+pub nested_guard_checks_each_unjoined_branch(): Bool ->
+    let head = "module app.Main. bad(n:Int):Bool -> ";
+    rejected_exit(head + "if { case n { 0 -> true; _ -> ", "n", " } -> true; _ -> false }", "bad(1)", DiagnosticCode.LOWER_CONDITION)
+        and rejected_exit(head + "case n { v where if { v == 0 -> true; _ -> ", "v", " } -> true; _ -> false }",
+            "bad(1)", DiagnosticCode.LOWER_CONDITION).
+
+@test
+pub generic_operands_cannot_rely_on_a_favorable_specialization(): Bool ->
+    let head = "module app.Main. bad[T](x:T):Bool -> ";
+    rejected_exit(head, "x or false", "", "bad(true)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "x < x", "", "bad(1)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let n = ", "x + 1", "; n == 1", "bad(1)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub inherited_and_shorthand_fields_keep_the_specialized_type(): Bool ->
+    let head = "module app.Main. struct Parent[T] {value:T}. struct Flag includes Parent[Bool]. bad(value:Int):Flag -> ";
+    rejected_exit(head + "Flag {", "value", "}", "bad(1).value", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let f = Flag(true); f {", "value", "}", "bad(1).value", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub named_fields_require_unique_known_slots_and_all_required_values(): Bool ->
+    let head = "module app.Main. struct Flag {x:Bool,y:Int}. bad():Flag -> ";
+    let live = "bad().x";
+    rejected_exit(head, "Flag {x:true}", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "Flag {x:true,", "x:false", "}", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "Flag {x:true,", "z:1", "}", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let f = Flag(true,1); ", "f {z:1}", "", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub field_context_checks_branch_and_lambda_exits_before_selection(): Bool ->
+    let prefix = "module app.Main. struct Flag {x:Bool}. bad():Flag -> ";
+    rejected_exit(prefix + "Flag {x:if { true -> true; _ -> ", "1", " }}", "bad().x", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "let f = Flag(true); f.x = ", "1", "; f", "bad().x", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. struct Flag {f:(Bool)->Bool}. bad():Flag -> Flag {f:(a) -> ",
+            "1", "}", "bad().f(false)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub a_concrete_owner_does_not_hide_conflicting_generic_fields(): Bool ->
+    let prefix = "module app.Main. struct Pair[T] {a:T,b:T}. ";
+    rejected_exit(prefix + "bad():Pair[Bool] -> Pair {a:true,b:", "1", "}", "bad().b", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "bad[T](p:Pair[T]):Pair[T] -> p {a:", "1", "}",
+            "bad(Pair(2,3)).a == 1", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub equality_requires_compatible_values_and_excludes_callbacks(): Bool ->
+    let prefix = "module app.Main. bad(cb:(Int)->Bool):Bool -> ";
+    let live = "bad((n) -> n==1)";
+    rejected_exit(prefix, "true == 1", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix, "cb != cb", "", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub equality_distinguishes_unrelated_owners_before_entry_selection(): Bool ->
+    let rows = "module app.Main. struct Left {x:Int}. struct Right {x:Int}. ";
+    let cases = "module app.Main. type Left(x:Int). type Right(x:Int). ";
+    let compare = "bad(a:Left,b:Right):Bool -> ";
+    let live = "bad(Left(1),Right(1))";
+    rejected_exit(rows + compare, "a == b", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(cases + compare, "b != a", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(rows + "bad(x:Left):Bool -> ", "x == x.x", "", "bad(Left(1))", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub equality_preserves_shared_unions_and_local_opaque_projections(): Bool ->
+    runs_deferred("type Left(x:Int). type Right(x:Int). type Either = Left | Right. "
+        + "different(a:Left,b:Right):Bool -> a != b. pub main():Bool -> different(Left(1),Right(1)).")
+        and runs_deferred("opaque type Key = Int { impl { pub constructor { (n:Int):Key -> Key(n) }. } }. "
+            + "same(a:Key,b:Int):Bool -> a == b and b == a. pub main():Bool -> same(Key(2),2).").
+
+@test
+pub equality_cannot_expose_an_imported_opaque_representation(): Bool ->
+    let prefix = "import app.Main.{Key}. module app.Other. bad(x:Key):Bool -> ";
+    when {
+        Ok(first) <- read("app/Main.terl", owner(), defaults());
+        Ok(second) <- read("app/Other.terl", prefix + "x == 0.", defaults());
+        Err(failure) <- assemble([first, second])
+    } else { _ -> false };
+    failure.path == "app/Other.terl" and failure.issue.code == DiagnosticCode.LOWER_TYPE
+        and failure.issue.start == prefix.byte_size() and failure.issue.stop == prefix.byte_size() + 6.
+
+/**
+ * Equal payloads do not establish equality between different applications
+ * of a phantom type. Exercise both operand orders across the slot matrix.
+ */
+incompatible_slots(item: String): Bool ->
+    let prefix = matrix_types() + "bad(a:Slot[Bool],b:Slot[" + item + "]):Bool -> ";
+    let live = "bad(Slot[Bool](1),Slot[" + item + "](1))";
+    rejected_exit(prefix, "a == b", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix, "b != a", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix + "a == (if {true -> a; _ -> ", "b", "})", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_nested_numbers_in_comparisons(): Bool ->
+    incompatible_slots("Int") and incompatible_slots("Float").
+
+@test
+pub check_nested_text_in_comparisons(): Bool ->
+    incompatible_slots("String") and incompatible_slots("Binary").
+
+@test
+pub check_nested_universal_types_in_comparisons(): Bool ->
+    incompatible_slots("Term") and incompatible_slots("Dynamic").
+
+@test
+pub check_nested_meta_types_in_comparisons(): Bool ->
+    incompatible_slots("Unit") and incompatible_slots("Type").
+
+@test
+pub check_nested_atoms_and_enums_in_comparisons(): Bool ->
+    incompatible_slots("Day") and incompatible_slots("Side").
+
+@test
+pub check_nested_sums_in_comparisons(): Bool ->
+    incompatible_slots("Decision") and incompatible_slots("Either[Int,Row]").
+
+@test
+pub check_nested_records_in_comparisons(): Bool ->
+    incompatible_slots("Row") and incompatible_slots("{x:Int, y:Bool}").
+
+@test
+pub check_nested_tuples_in_comparisons(): Bool ->
+    incompatible_slots("{Int,Bool}") and incompatible_slots("{String,{Int,Row}}").
+
+@test
+pub check_nested_containers_in_comparisons(): Bool ->
+    incompatible_slots("Batch[Bool]") and incompatible_slots("Batch[Slot[Day]]").
+
+@test
+pub check_nested_arrays_in_comparisons(): Bool ->
+    incompatible_slots("Array[2,Int]") and incompatible_slots("Array[3,Row]").
+
+@test
+pub check_nested_callbacks_in_comparisons(): Bool ->
+    incompatible_slots("(Int)->Bool") and incompatible_slots("()->Row").
+
+@test
+pub equality_requires_every_internal_branch_to_match(): Bool ->
+    let head = "module app.Main. bad():Bool -> ";
+    rejected_exit(head + "(case true { true -> ", "1", "; false -> false }) != true", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "false == (when {true <- true} else {_ -> ", "3", "}; false)", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub equality_keeps_numeric_promotion_and_contextual_branches(): Bool ->
+    runs_deferred("same(x:Dynamic):Bool -> (if {true -> 1; _ -> false}) == x. "
+        + "pub main():Bool -> same(1) and (if {true -> 1; _ -> 2.0}) == 1.").
+
+/**
+ * Compare pre-emission errors for one declaration with and without a caller.
+ * Keep the original token span even when demand arrives through an alias.
+ */
+context_error(library: Library, prefix: String, expression: String, suffix: String, code: DiagnosticCode): Bool ->
+    let head = "import std.collections.List. " + prefix;
+    let text = head + expression + suffix + ".";
+    when {
+        Err(unused) <- library.session.link("app/Main.terl", text);
+        Err(live) <- library.session.link("app/Main.terl", text + " pub main():Bool -> bad().")
+    } else { _ -> false };
+    unused.issue == live.issue and unused.issue.code == code
+        and unused.issue.start == head.byte_size() and unused.issue.stop == head.byte_size() + expression.byte_size().
+
+alias_conflict(library: Library, item: String): Bool ->
+    let prefix = matrix_types() + "bad():Bool -> let xs = []; let ys = xs; [Slot[Bool](1)] == xs and ";
+    context_error(library, prefix, "ys != [Slot[" + item + "](1)]", "", DiagnosticCode.LOWER_TYPE).
+
+alias_pair(input: Result[Library, Failure], left: String, right: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    alias_conflict(library, left) and alias_conflict(library, right).
+
+@test
+pub equality_aliases_for_numbers(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Int", "Float")).
+
+@test
+pub equality_aliases_for_text(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "String", "Binary")).
+
+@test
+pub equality_aliases_for_universal_types(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Term", "Dynamic")).
+
+@test
+pub equality_aliases_for_unit(): Bool ->
+    verify(tagged_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        alias_conflict(library, "Unit")).
+
+@test
+pub equality_aliases_for_type(): Bool ->
+    verify(tagged_type_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        alias_conflict(library, "Type")).
+
+@test
+pub equality_aliases_for_atoms_and_enums(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Day", "Side")).
+
+@test
+pub equality_aliases_for_sums(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Decision", "Either[Int,Row]")).
+
+@test
+pub equality_aliases_for_records(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Row", "{x:Int, y:Bool}")).
+
+@test
+pub equality_aliases_for_tuples(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "{Int,Bool}", "{String,{Int,Row}}")).
+
+@test
+pub equality_aliases_for_containers(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Batch[Bool]", "Batch[Slot[Day]]")).
+
+@test
+pub equality_aliases_for_arrays(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "Array[2,Int]", "Array[3,Row]")).
+
+@test
+pub equality_aliases_for_callbacks(): Bool ->
+    verify(tagged_lists(), (input) -> alias_pair(input, "(Int)->Bool", "()->Row")).
+
+@test
+pub equality_compares_construction_sites_through_locals(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. bad():Bool -> let xs = ";
+        context_error(library, head, "[]", "; xs == xs", DiagnosticCode.LOWER_FORM)
+            and context_error(library, head + "List(); ", "xs == [1]", " and xs == [false]", DiagnosticCode.LOWER_TYPE)
+            and context_error(library, head + "[]; ", "{xs, xs} == {[1],[true]}", "", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub equality_checks_known_elements_of_partial_literals(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. bad():Bool -> ";
+        context_error(library, head + "{", "[1]", ", []} == {[false], [true]}", DiagnosticCode.LOWER_TYPE)
+            and context_error(library, head, "[1, true]", " == []", DiagnosticCode.LOWER_FORM)
+            and library.executes("import std.collections.List. module app.Main. pub main():Bool -> "
+                + "let xs = []; let ys = xs; {xs, ys} != {[1], [2]} and xs != [3].")).
+
+@test
+pub equality_checks_generated_field_initializers(): Bool ->
+    verify(lists(), (input) ->
+        when {
+            Ok(library) <- input;
+            source <- "import std.collections.List. module app.Main. struct Flag {value:Bool = [] == []}.";
+            Err(problem) <- library.session.link("app/Main.terl", source)
+        } else { _ -> false };
+        problem.issue.code == DiagnosticCode.LOWER_FORM).
+
+@test
+pub equality_checks_standalone_constant_initializers(): Bool ->
+    verify(lists(), (input) ->
+        when {
+            Ok(library) <- input;
+            head <- "import std.collections.List. module app.Main. const EMPTY:Bool = ";
+            Err(problem) <- library.session.link("app/Main.terl", head + "[] == [].")
+        } else { _ -> false };
+        problem.issue.code == DiagnosticCode.LOWER_FORM and problem.issue.start == head.byte_size()
+            and problem.issue.stop == head.byte_size() + 2
+            and library.executes(head + "[1] == []. pub main():Bool -> not EMPTY.")).
+
+missing_element(library: Library, before: String, after: String): Bool ->
+    context_error(library, "module app.Main. bad():Bool -> " + before, "[]", after, DiagnosticCode.LOWER_FORM).
+
+/** An alias must supply the original literal with a list element type. */
+empty_argument(library: Library, item: String): Bool ->
+    let slot = "Slot[" + item + "]";
+    let head = matrix_types() + "take(value:";
+    let body = ". bad():Bool -> let xs = ";
+    context_error(library, head + slot + "):Bool -> true" + body, "[]", "; let ys = xs; take(ys)", DiagnosticCode.LOWER_TYPE)
+        and library.executes("import std.collections.List. " + head + "List[" + slot + "]):Bool -> value.is_empty()"
+            + body + "[]; let ys = {items:[xs], flag:true}; take(ys.items[0]). pub main():Bool -> bad().").
+
+argument_pair(input: Result[Library, Failure], left: String, right: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    empty_argument(library, left) and empty_argument(library, right).
+
+@test
+pub empty_list_arguments_for_numbers(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Int", "Float")).
+
+@test
+pub empty_list_arguments_for_text(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "String", "Binary")).
+
+@test
+pub empty_list_arguments_for_universal_types(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Term", "Dynamic")).
+
+@test
+pub empty_list_arguments_for_unit(): Bool ->
+    verify(tagged_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        empty_argument(library, "Unit")).
+
+@test
+pub empty_list_arguments_for_type(): Bool ->
+    verify(tagged_type_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        empty_argument(library, "Type")).
+
+@test
+pub empty_list_arguments_for_atoms_and_enums(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Day", "Side")).
+
+@test
+pub empty_list_arguments_for_sums(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Decision", "Either[Int,Row]")).
+
+@test
+pub empty_list_arguments_for_records(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Row", "{x:Int, y:Bool}")).
+
+@test
+pub empty_list_arguments_for_tuples(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "{Int,Bool}", "{String,{Int,Row}}")).
+
+@test
+pub empty_list_arguments_for_containers(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Batch[Bool]", "Batch[Slot[Day]]")).
+
+@test
+pub empty_list_arguments_for_arrays(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "Array[2,Int]", "Array[3,Row]")).
+
+@test
+pub empty_list_arguments_for_callbacks(): Bool ->
+    verify(tagged_lists(), (input) -> argument_pair(input, "(Int)->Bool", "()->Row")).
+
+/** The call result must reach the original list through a closure and an inherited field. */
+captured_field(library: Library, item: String): Bool ->
+    let head = "import std.collections.List. " + matrix_types()
+        + "struct Cell[T] {contents:T}. struct Derived[T] includes Cell[T]. ";
+    let body = "values():List[" + item + "] -> let xs = []; let cell = Derived(xs); "
+        + "let read = (n:Int) -> cell.contents; let alias = read; alias(0). ";
+    library.executes(head + body + "pub main():Bool -> values().is_empty().").
+
+capture_pair(input: Result[Library, Failure], left: String, right: String): Bool ->
+    when { Ok(library) <- input } else { _ -> false };
+    captured_field(library, left) and captured_field(library, right).
+
+@test
+pub captured_fields_for_numbers(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Int", "Float")).
+
+@test
+pub captured_fields_for_text(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "String", "Binary")).
+
+@test
+pub captured_fields_for_universal_types(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Term", "Dynamic")).
+
+@test
+pub captured_fields_for_unit(): Bool ->
+    verify(tagged_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        captured_field(library, "Unit")).
+
+@test
+pub captured_fields_for_type(): Bool ->
+    verify(tagged_type_lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        captured_field(library, "Type")).
+
+@test
+pub captured_fields_for_atoms_and_enums(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Day", "Side")).
+
+@test
+pub captured_fields_for_sums(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Decision", "Either[Int,Row]")).
+
+@test
+pub captured_fields_for_records(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Row", "{x:Int, y:Bool}")).
+
+@test
+pub captured_fields_for_tuples(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "{Int,Bool}", "{String,{Int,Row}}")).
+
+@test
+pub captured_fields_for_containers(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Batch[Bool]", "Batch[Slot[Day]]")).
+
+@test
+pub captured_fields_for_arrays(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "Array[2,Int]", "Array[3,Row]")).
+
+@test
+pub captured_fields_for_callbacks(): Bool ->
+    verify(tagged_lists(), (input) -> capture_pair(input, "(Int)->Bool", "()->Row")).
+
+@test
+pub shape_of_a_projected_generic_field_reaches_its_constructor(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. struct Box[T] {x:T}. struct Nested[T] {x:List[T]}. ";
+        library.executes(head + "values():List[Int] -> Box([]).x. pub main():Bool -> values().is_empty().")
+            and library.executes(head + "values():List[Bool] -> let cell = Nested([]); cell.x. "
+                + "pub main():Bool -> let xs = values(); xs.push(true); xs[0].")).
+
+@test
+pub independent_generic_fields_can_have_different_element_types(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("import std.collections.List. module app.Main. struct Pair[A,B] {x:A, y:B}. "
+            + "one(xs:List[Int]):Bool -> xs.is_empty(). two(xs:List[Bool]):Bool -> xs.is_empty(). "
+            + "pub main():Bool -> let a = Pair([], []); one(a.x) and two(a.y).")).
+
+@test
+pub one_generic_slot_cannot_supply_incompatible_fields(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Pair[T] {x:T, y:T}. one(xs:List[Int]):Bool -> true. "
+            + "two(xs:List[Bool]):Bool -> true. bad():Bool -> let a = Pair([], []); let b = one(";
+        context_error(library, head, "a.x", "); two(a.y)", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub incompatible_calls_to_a_local_callback_fail_before_emission(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. one(xs:List[Int]):Bool -> true. two(xs:List[Bool]):Bool -> true. "
+            + "bad():Bool -> let f = (n:Int) -> []; let b = one(";
+        context_error(library, head, "f", "(1)); two(f(2))", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub callback_result_reaches_a_boxed_function(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. struct Box[T] {x:T}. ";
+        library.executes(head + "values():List[Bool] -> let f = (n:Int) -> []; let cell = Box(f); cell.x(1). "
+            + "pub main():Bool -> values().is_empty().")).
+
+@test
+pub independent_capture_demands_preserve_map_and_set_owners(): Bool ->
+    verify(list_maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{List, Map, Set}. module app.Main. struct Box[T] {x:T}. ";
+        let make = "make():Map[Int,Bool] -> let cell = Box(Map()); let read = (n:Int) -> cell.x; read(1). ";
+        let keys = "keys():Set[String] -> let cell = Box(Set()); let read = (n:Int) -> cell.x; read(2). ";
+        library.executes(head + make + keys + "pub main():Bool -> make().is_empty() and keys().is_empty().")).
+
+@test
+pub an_owner_demand_cannot_change_an_earlier_field_use(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Box[T] {x:T}. flags(xs:List[Bool]):Bool -> true. "
+            + "whole(xs:Box[List[Int]]):Bool -> true. bad():Bool -> let a = Box([]); let b = flags(";
+        context_error(library, head, "a.x", "); whole(a)", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub empty_list_requires_context_before_entry_selection(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. bad():Bool -> let xs = ";
+        context_error(library, head, "[]", "; xs", DiagnosticCode.LOWER_TYPE)
+            and context_error(library, head, "[]", "; true", DiagnosticCode.LOWER_FORM)
+            and context_error(library, head + "{", "[]", ", true}; let {ys, flag} = xs; ys", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub empty_constructors_require_types_before_entry_selection(): Bool ->
+    verify(list_maps_and_sets(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Map, Set}. module app.Main. bad():Bool -> let xs = ";
+        let tail = "; let ys = xs; ys";
+        context_error(library, head, "List()", tail, DiagnosticCode.LOWER_TYPE)
+            and context_error(library, head, "Map()", tail, DiagnosticCode.LOWER_TYPE)
+            and context_error(library, head, "Set()", tail, DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub nested_list_reads_keep_the_same_element_type(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. ints(xs:List[Int]):Bool -> xs.is_empty(). flags(xs:List[Bool]):Bool -> xs.is_empty(). ";
+        let body = "bad():Bool -> let a = [[]]; let first = ints(";
+        context_error(library, head + body, "a", "[0]); flags(a[0])", DiagnosticCode.LOWER_TYPE)
+            and library.executes("import std.collections.List. " + head
+                + "values():List[Int] -> let a = [[List()]]; a[0][0]. pub main():Bool -> ints(values()).")).
+
+@test
+pub open_record_fields_receive_independent_types_through_aliases(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. ints(xs:List[Int]):Bool -> xs.is_empty(). "
+            + "flags(xs:List[Bool]):Bool -> xs.is_empty(). pub main():Bool -> ";
+        library.executes(head + "let a = {x:[], y:List()}; let b = a; ints(b.x) and flags(a.y).")
+            and library.executes(head + "let a = {y:[], x:[]}; let first = ints(a.x); let b = a; first and flags(b.y).")
+            and library.executes(head + "let a = {[], []}; ints(a[1]) and flags(a[0]).")).
+
+conflicting_fields(): String ->
+    "module app.Main. flags(xs:List[Bool]):Bool -> xs.is_empty(). "
+        + "both(a:{x:List[Int], y:Bool}):Bool -> true. bad():Bool -> let a = {x:[], y:true}; let first = ".
+
+@test
+pub field_then_record_rejects_an_incompatible_alias(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        context_error(library, conflicting_fields() + "flags(", "a.x", "); let z = a; both(z)", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub record_then_field_rejects_an_incompatible_projection(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        context_error(library, conflicting_fields() + "both(", "a", "); flags(a.x)", DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub nested_projection_keeps_the_original_field_type(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. values():List[Bool] -> ";
+        let end = ". pub main():Bool -> let xs = values(); xs.push(true); xs[0].";
+        library.executes(head + "let a = {x:{ys:[], ok:true}, n:3}; a.x.ys" + end)
+            and library.executes(head + "let a = {x:List(), ok:true}; let b = {a, 1}; b[0].x" + end)).
+
+@test
+pub equality_requires_a_source_for_empty_element_types(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        missing_element(library, "", " == []") and missing_element(library, "1 != ", "")).
+
+@test
+pub equality_propagates_element_types_through_products(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        missing_element(library, "{1, ", "} == {true, []}")
+            and library.executes("import std.collections.List. module app.Main. "
+                + "test(xs:List[Int]):Bool -> {true, []} == {true, xs} and {xs, 1} == {[], 1}. "
+                + "pub main():Bool -> test([]).")).
+
+/**
+ * Slot's payload does not mention its parameter. Only the shared
+ * constraint in pair can prove the two arguments disagree.
+ */
+bad_slot(item: String): Bool ->
+    let head = matrix_types()
+        + "pair[T](a:Slot[T],b:Slot[T]):Slot[T] -> a. "
+        + "@compiler.group {values: pair} take[T](values:Slot[T]):Int -> values.value. "
+        + "unused(a:Slot[Bool],b:Slot[" + item + "]):Int -> ";
+    let flat = head + "take(a,";
+    let direct = head + "take(pair(a,";
+    when {
+        Ok(first) <- read("app/Main.terl", flat + "b).", defaults());
+        Ok(second) <- read("app/Main.terl", direct + "b)).", defaults());
+        Err(left) <- assemble([first]);
+        Err(right) <- assemble([second])
+    } else { _ -> false };
+    left.issue.code == DiagnosticCode.LOWER_TYPE and right.issue.code == DiagnosticCode.LOWER_TYPE
+        and left.issue.start == flat.byte_size() and left.issue.stop == left.issue.start + 1
+        and right.issue.start == direct.byte_size() and right.issue.stop == right.issue.start + 1.
+
+@test
+pub check_nested_numbers_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Int") and bad_slot("Float").
+
+@test
+pub check_nested_text_in_flat_and_direct_calls(): Bool ->
+    bad_slot("String") and bad_slot("Binary").
+
+@test
+pub check_nested_universal_types_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Term") and bad_slot("Dynamic").
+
+@test
+pub check_nested_meta_types_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Unit") and bad_slot("Type").
+
+@test
+pub check_nested_atoms_and_enums_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Day") and bad_slot("Side").
+
+@test
+pub check_nested_sums_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Decision") and bad_slot("Either[Int,Row]").
+
+@test
+pub check_nested_records_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Row") and bad_slot("{x:Int, y:Bool}").
+
+@test
+pub check_nested_tuples_in_flat_and_direct_calls(): Bool ->
+    bad_slot("{Int,Bool}") and bad_slot("{String,{Int,Row}}").
+
+@test
+pub check_nested_containers_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Batch[Bool]") and bad_slot("Batch[Slot[Day]]").
+
+@test
+pub check_nested_arrays_in_flat_and_direct_calls(): Bool ->
+    bad_slot("Array[2,Int]") and bad_slot("Array[3,Row]").
+
+@test
+pub check_nested_callbacks_in_flat_and_direct_calls(): Bool ->
+    bad_slot("(Int)->Bool") and bad_slot("()->Row").
+
+/**
+ * The enclosing result supplies Bool to a variant and a generic struct.
+ * Neither constructor can turn a known argument of another type into Bool.
+ */
+invalid_payload(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):";
+    let live = "let result = bad(supply()); true";
+    rejected_exit(head + "Either[Bool,Row] -> ", "Left(x)", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "Batch[Bool] -> Batch(", "x", ")", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_numbers_in_returned_constructors(): Bool ->
+    invalid_payload("Int") and invalid_payload("Float").
+
+@test
+pub check_text_in_returned_constructors(): Bool ->
+    invalid_payload("String") and invalid_payload("Binary").
+
+@test
+pub check_universal_types_in_returned_constructors(): Bool ->
+    invalid_payload("Term") and invalid_payload("Dynamic").
+
+@test
+pub check_meta_types_in_returned_constructors(): Bool ->
+    invalid_payload("Unit") and invalid_payload("Type").
+
+@test
+pub check_atoms_and_enums_in_returned_constructors(): Bool ->
+    invalid_payload("Day") and invalid_payload("Side").
+
+@test
+pub check_sums_in_returned_constructors(): Bool ->
+    invalid_payload("Decision") and invalid_payload("Either[Int,Row]").
+
+@test
+pub check_records_in_returned_constructors(): Bool ->
+    invalid_payload("Row") and invalid_payload("{x:Int, y:Bool}").
+
+@test
+pub check_tuples_in_returned_constructors(): Bool ->
+    invalid_payload("{Int,Bool}") and invalid_payload("{String,{Int,Row}}").
+
+@test
+pub check_containers_in_returned_constructors(): Bool ->
+    invalid_payload("Batch[Bool]") and invalid_payload("Batch[Slot[Day]]").
+
+@test
+pub check_arrays_in_returned_constructors(): Bool ->
+    invalid_payload("Array[2,Int]") and invalid_payload("Array[3,Row]").
+
+@test
+pub check_callbacks_in_returned_constructors(): Bool ->
+    invalid_payload("(Int)->Bool") and invalid_payload("()->Row").
+
+@test
+pub contextual_constructors_preserve_nested_arguments_and_stored_types(): Bool ->
+    let head = scopes() + "type Yes[T](item:T). type No. type Maybe[T] = Yes[T] | No. ";
+    let bad = head + "bad():Batch[Maybe[Day]] -> ";
+    let live = "let result = bad(); true";
+    let good = head + "keep():Batch[Maybe[Day]] -> Batch(Yes(Day)). empty():Batch[Maybe[Day]] -> Batch(No). "
+        + "pub main():Bool -> keep().item == Yes(Day) and empty().item == No.";
+    when {
+        Ok(source) <- read("app/Main.terl", good, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true)
+        and rejected_exit(bad + "Batch(", "Yes(Night)", ")", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(bad, "Batch[No](No)", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "stored():Batch[No] -> Batch(No). bad():Batch[Maybe[Day]] -> ",
+            "stored()", "", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub returned_lambdas_check_the_body_and_the_signature(): Bool ->
+    let head = "module app.Main. make():(Int)->Bool -> ";
+    rejected_exit(head + "(n) -> ", "n", "", "make()(1)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "(n,m) -> true", "", "make()(1)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. make():Bool -> ", "(n:Int) -> true", "", "make()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub a_rigid_result_cannot_be_chosen_by_the_body(): Bool ->
+    rejected_exit("module app.Main. make[T](v:T):T -> ", "1", "", "make(true)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(scopes() + "change(v:Day):Night -> ", "v", "", "change(Day)==Night", DiagnosticCode.LOWER_TYPE).
+
+/**
+ * The same predicate must be rejected before and after a caller is
+ * added. Keep both arms Boolean so a return mismatch cannot pass the test.
+ */
+invalid_predicate(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). test_value(x:" + item + "):Bool -> ";
+    let live = "test_value(supply())";
+    let code = DiagnosticCode.LOWER_CONDITION;
+    rejected_exit(head + "if { ", "x", " -> true; _ -> false }", live, code)
+        and rejected_exit(head + "case true { true where ", "x", " -> true; _ -> false }", live, code)
+        and rejected_exit(head + "[v | v <- [true], ", "x", "] == [true]", live, code).
+
+@test
+pub check_numeric_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Int") and invalid_predicate("Float").
+
+@test
+pub check_text_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("String") and invalid_predicate("Binary").
+
+@test
+pub check_universal_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Term") and invalid_predicate("Dynamic").
+
+@test
+pub check_meta_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Unit") and invalid_predicate("Type").
+
+@test
+pub check_tags_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Day") and invalid_predicate("Side").
+
+@test
+pub check_tuples_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("{Int,Bool}") and invalid_predicate("{String,{Int,Row}}").
+
+@test
+pub check_records_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Row") and invalid_predicate("{x:Int, y:Bool}").
+
+@test
+pub check_containers_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Batch[Bool]") and invalid_predicate("Batch[Slot[Day]]").
+
+@test
+pub check_arrays_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Array[2,Int]") and invalid_predicate("Array[3,Row]").
+
+@test
+pub check_callbacks_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("(Int)->Bool") and invalid_predicate("()->Row").
+
+@test
+pub check_sums_predicates_before_entry_selection(): Bool ->
+    invalid_predicate("Decision") and invalid_predicate("Either[Int,Row]").
+
+/**
+ * Keep the result valid in every case so the argument itself must
+ * cause the diagnostic at the same byte range with or without a caller.
+ */
+invalid_direct(item: String): Bool ->
+    let supply = "supply():" + item + " -> supply(). ";
+    let head = matrix_types() + supply;
+    let invoke = "invoke(x:" + item + "):Bool -> ";
+    let live = "invoke(supply())";
+    rejected_exit(head + "accept(ok:Bool):Bool -> ok. " + invoke + "accept(",
+        "x", ")", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(matrix_types("accept(ok:Bool):Bool -> ok.") + supply + invoke + "Row(1).accept(",
+            "x", ")", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "choose[T](a:T,b:T,c:T):Bool -> true. " + invoke,
+            "choose(true,x,true)", "", live, DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub singleton_arguments_use_the_literal_at_the_call_site(): Bool ->
+    let head = "module app.Main. exact(n:7):Bool -> true. bad():Bool -> exact(";
+    rejected_exit(head, "8", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. exact(b:true):Bool -> b. bad():Bool -> exact(",
+            "false", ")", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_function_and_method_arguments_with_numeric(): Bool ->
+    invalid_direct("Int") and invalid_direct("Float").
+
+@test
+pub check_function_and_method_arguments_with_text(): Bool ->
+    invalid_direct("String") and invalid_direct("Binary").
+
+@test
+pub check_function_and_method_arguments_with_universal(): Bool ->
+    invalid_direct("Term") and invalid_direct("Dynamic").
+
+@test
+pub check_function_and_method_arguments_with_meta(): Bool ->
+    invalid_direct("Unit") and invalid_direct("Type").
+
+@test
+pub check_function_and_method_arguments_with_tags(): Bool ->
+    invalid_direct("Day") and invalid_direct("Side").
+
+@test
+pub check_function_and_method_arguments_with_sums(): Bool ->
+    invalid_direct("Decision") and invalid_direct("Either[Int,Row]").
+
+@test
+pub check_function_and_method_arguments_with_records(): Bool ->
+    invalid_direct("Row") and invalid_direct("{x:Int, y:Bool}").
+
+@test
+pub check_function_and_method_arguments_with_tuples(): Bool ->
+    invalid_direct("{Int,Bool}") and invalid_direct("{String,{Int,Row}}").
+
+@test
+pub check_function_and_method_arguments_with_containers(): Bool ->
+    invalid_direct("Batch[Bool]") and invalid_direct("Batch[Slot[Day]]").
+
+@test
+pub check_function_and_method_arguments_with_arrays(): Bool ->
+    invalid_direct("Array[2,Int]") and invalid_direct("Array[3,Row]").
+
+@test
+pub check_function_and_method_arguments_with_callbacks(): Bool ->
+    invalid_direct("(Int)->Bool") and invalid_direct("()->Row").
+
+@test
+pub named_explicit_and_constructor_arguments_preserve_type_requirements(): Bool ->
+    let head = "module app.Main. ";
+    rejected_exit(head + "use(n:Int, ok:Bool):Bool -> ok. bad():Bool -> use(ok=true, n=",
+        "false", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "use[T](x:T):Bool -> true. bad():Bool -> use[Int](",
+            "false", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "struct Row {n:Int, impl { constructor(x:Int) -> Row {n:x}. } }. bad():Bool -> Row(",
+            "false", ").n==1", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub callback_input_annotations_and_arity_are_checked_before_entry_selection(): Bool ->
+    let head = "module app.Main. use(cb:(Int)->Bool):Bool -> cb(1). ";
+    let call = head + "bad():Bool -> use(";
+    rejected_exit(call, "(n:Bool) -> true", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(call, "(n,m) -> true", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "bad(cb:(Bool)->Bool):Bool -> use(", "cb", ")",
+            "bad((n) -> n)", DiagnosticCode.LOWER_TYPE).
+
+invalid_argument(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). invoke(x:" + item + ", cb:(Bool)->Bool):Bool -> ";
+    rejected_exit(head, "cb(x)", "", "invoke(supply(), (flag) -> flag)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_indirect_calls_with_scalars(): Bool ->
+    invalid_argument("Int") and
+    invalid_argument("Float") and
+    invalid_argument("String") and
+    invalid_argument("Binary").
+
+@test
+pub check_indirect_calls_with_universal_and_meta(): Bool ->
+    invalid_argument("Term") and
+    invalid_argument("Dynamic") and
+    invalid_argument("Unit") and
+    invalid_argument("Type").
+
+@test
+pub check_indirect_calls_with_tags_and_sums(): Bool ->
+    invalid_argument("Day") and
+    invalid_argument("Side") and
+    invalid_argument("Decision") and
+    invalid_argument("Either[Int,Row]").
+
+@test
+pub check_indirect_calls_with_products(): Bool ->
+    invalid_argument("Row") and
+    invalid_argument("{x:Int, y:Bool}") and
+    invalid_argument("{Int,Bool}") and
+    invalid_argument("{String,{Int,Row}}").
+
+@test
+pub check_indirect_calls_with_collections(): Bool ->
+    invalid_argument("Batch[Bool]") and
+    invalid_argument("Batch[Slot[Day]]") and
+    invalid_argument("Array[2,Int]") and
+    invalid_argument("Array[3,Row]").
+
+@test
+pub check_indirect_calls_with_callbacks(): Bool ->
+    invalid_argument("(Int)->Bool") and
+    invalid_argument("()->Row").
+
+@test
+pub indirect_calls_accept_named_alias_literals_in_field_order(): Bool ->
+    let head = "module app.Main. type Pair = {n:Int, ok:Bool}. invoke(cb:(Pair)->Bool):Bool -> ";
+    let text = head + "cb({ok:true,n:7}). pub main():Bool -> invoke((p) -> p.ok and p.n==7).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true)
+        and no_entry(head, "cb({ok:true,n:false})", DiagnosticCode.LOWER_TYPE)
+        and no_entry(head, "cb({ok:true,m:7})", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub indirect_calls_require_the_declared_arity_and_argument_type(): Bool ->
+    let head = "module app.Main. type Predicate = (Int)->Bool. invoke(cb:Predicate):Bool -> ";
+    let live = "invoke((n) -> n==1)";
+    rejected_exit(head, "cb(1,2)", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "cb(false)", "", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. invoke():Bool -> let f = (x:Int) -> x+1; ", "f(true)",
+            " == 1", "invoke()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub returned_functions_preserve_both_sides_of_the_signature(): Bool ->
+    let head = "module app.Main. invoke(cb:(Int)->Bool):";
+    let live = "invoke((n) -> n==1)";
+    rejected_exit(head + "(Int)->Int -> ", "cb", "", live + "(1)==1", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "(Bool)->Bool -> ", "cb", "", live + "(true)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub lambda_result_checks_locate_the_incompatible_exit(): Bool ->
+    let head = "module app.Main. use(cb:(Int)->Bool):Bool -> cb(1). bad():Bool -> use((n) -> ";
+    rejected_exit(head, "n+1", ")", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "if { n==1 -> true; _ -> ", "n", " })", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub reject_a_rigid_guard_even_when_the_caller_supplies_a_boolean(): Bool ->
+    rejected_exit("module app.Main. test_value[T](x:T):Bool -> case true { true where ",
+        "x", " -> true; _ -> false }", "test_value(true)", DiagnosticCode.LOWER_CONDITION).
+
+@test
+pub boolean_fields_and_callback_results_work_as_predicates(): Bool ->
+    let text = "module app.Main. struct Flag {ok:Bool}. test_value(f:Flag, cb:(Bool)->Bool):Bool -> "
+        + "case f.ok { v where cb(v) -> if { f.ok -> true; _ -> false }; _ -> false }. "
+        + "pub main():Bool -> test_value(Flag(true), (v) -> v).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 5000, 64, 65536)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub callback_inference_keeps_the_callers_generic_distinct(): Bool ->
+    let text = "module app.Main. struct Pair[A,B] {left:A,right:B}. "
+        + "map[T,U](value:T, f:(T)->U):U -> f(value). "
+        + "pair[T,U](x:T,y:U):Pair[T,U] -> map(x,(v) -> Pair(v,y)). "
+        + "pub main():Bool -> let p = pair(3,true); p.left == 3 and p.right.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub later_callback_resolves_earlier_input_annotation(): Bool ->
+    let prefix = "module app.Main. use[T](test:(T)->Bool,make:()->T):Bool -> test(make()). bad():Bool -> use(";
+    let reversed = "module app.Main. use[T](make:()->T,test:(T)->Bool):Bool -> test(make()). bad():Bool -> use(() -> 1, ";
+    rejected_exit(prefix, "(n:Bool) -> true", ", () -> 1)", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(reversed, "(n:Bool) -> true", ")", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub nested_named_arguments_keep_field_types_and_labels(): Bool ->
+    let prefix = "module app.Main. type Item = {count:Int, active:Bool}. type Row = {item:Item}. "
+        + "take(row:Row):Bool -> row.item.active. run():Bool -> take(";
+    when {
+        Ok(source) <- read("app/Main.terl", prefix + "{item:{active:true,count:1}}).", defaults());
+        Ok(_) <- assemble([source])
+    } else { _ -> false };
+    rejected_exit(prefix, "{item:{active:true,count:false}}", ")", "true", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(prefix, "{item:{active:true,total:1}}", ")", "true", DiagnosticCode.LOWER_TYPE).
+
+projected_records(count: String): String ->
+    "module app.Main. type Count[K] = {key:K,count:Int}. "
+        + "take[K](items:List[Count[K]]):Bool -> items.length() == 2 and items[1].count == 1. "
+        + "run[K](keys:List[K]):Bool -> take[K]([{key:k,count:" + count
+        + "} | k <- keys, n <- [1,2], n == 1]). pub main():Bool -> run([true,false]).".
+
+projected_program(): Stage[Result[Program, Failure]] ->
+    from_source("app/Main.terl", projected_records("1"), "projected_records").
+
+@test
+pub comprehension_arguments_check_each_projected_record(): Bool ->
+    verify(projected_program(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 500, 60, 4096)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
+
+wrong_projection(): Stage[Result[Package, Failure]] ->
+    from_application(projected_records("false"), "wrong_projection").
+
+@test
+pub comprehension_arguments_reject_wrong_fields_before_emission(): Bool ->
+    verify(wrong_projection(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).
+
+nested_rows(rows: String, prefix: String = ""): String ->
+    "import std.collections.List. import std.core.Result.{Result,Ok}. module app.Main. "
+        + "type Entry = {z:Int,a:Bool}. type Batch = {data:List[Entry],total:Int}. "
+        + "load():Result[Batch,Int] -> " + prefix + "Ok({data:" + rows + ",total:1}). "
+        + "pub main():Bool -> case load() { Ok(page) -> page.data[0].z == 7 and page.data[0].a; _ -> false }.".
+
+nested_program(): Stage[Result[Program, Failure]] ->
+    from_source("app/Main.terl", nested_rows("[{a:true,z:7}]"), "nested_rows").
+
+@test
+pub result_context_reaches_record_fields_inside_list_elements(): Bool ->
+    verify(nested_program(), (input) ->
+        when {
+            Ok(program) <- input;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 500, 60, 4096)
+        } else { _ -> false };
+        done.value == BoolValue(true)).
+
+wrong_nested_field(): Stage[Result[Package, Failure]] ->
+    from_application(nested_rows("[{a:true,z:false}]"), "wrong_nested_field").
+
+@test
+pub nested_record_fields_still_reject_the_wrong_type(): Bool ->
+    verify(wrong_nested_field(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).
+
+stored_rows(): Stage[Result[Package, Failure]] ->
+    from_application(nested_rows("rows", "let rows = [{a:true,z:7}]; "), "stored_rows").
+
+@test
+pub stored_lists_cannot_acquire_a_different_element_layout(): Bool ->
+    verify(stored_rows(), (input) ->
+        when { Err(issue) <- input } else { _ -> false };
+        issue.issue.code == DiagnosticCode.LOWER_TYPE).
+
+/**
+ * An untyped sibling cannot erase a known field. Test an anonymous
+ * record, a saved tuple and a deferred closure with the same type.
+ */
+partial_result(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). bad(x:" + item + "):";
+    let live = "let result = bad(supply()); true";
+    rejected_exit(head + "{a:Bool,z:Int} -> {z:[],a:", "x", "}", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "{Bool,Int} -> let pair = {", "x", ",[]}; pair", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "(Int)->Bool -> let f = (n) -> ", "x", "; f", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_partial_results_with_numbers(): Bool ->
+    partial_result("Int") and partial_result("Float").
+
+@test
+pub check_partial_results_with_text(): Bool ->
+    partial_result("String") and partial_result("Binary").
+
+@test
+pub check_partial_results_with_universal(): Bool ->
+    partial_result("Term") and partial_result("Dynamic").
+
+@test
+pub check_partial_results_with_meta(): Bool ->
+    partial_result("Unit") and partial_result("Type").
+
+@test
+pub check_partial_results_with_tags(): Bool ->
+    partial_result("Day") and partial_result("Side").
+
+@test
+pub check_partial_results_with_sums(): Bool ->
+    partial_result("Decision") and partial_result("Either[Int,Row]").
+
+@test
+pub check_partial_results_with_records(): Bool ->
+    partial_result("Row") and partial_result("{x:Int, y:Bool}").
+
+@test
+pub check_partial_results_with_tuples(): Bool ->
+    partial_result("{Int,Bool}") and partial_result("{String,{Int,Row}}").
+
+@test
+pub check_partial_results_with_containers(): Bool ->
+    partial_result("Batch[Bool]") and partial_result("Batch[Slot[Day]]").
+
+@test
+pub check_partial_results_with_arrays(): Bool ->
+    partial_result("Array[2,Int]") and partial_result("Array[3,Row]").
+
+@test
+pub check_partial_results_with_callbacks(): Bool ->
+    partial_result("(Int)->Bool") and partial_result("()->Row").
+
+@test
+pub require_boolean_guards_for_unresolved_literals_and_their_bindings(): Bool ->
+    let head = "module app.Main. bad():Bool -> ";
+    rejected_exit(head + "if {", "[]", " -> true; _ -> false}", "bad()", DiagnosticCode.LOWER_CONDITION)
+        and rejected_exit(head + "let x = ", "[]", "; if {x -> true; _ -> false}", "bad()", DiagnosticCode.LOWER_CONDITION).
+
+@test
+pub conditional_fields_check_the_exit_in_its_original_record(): Bool ->
+    let head = "module app.Main. type Pair = {a:Int,b:Bool}. bad():";
+    let fields = " -> {b:if {true -> ";
+    let tail = "; _ -> true},a:7}";
+    let live = "bad().b";
+    rejected_exit(head + "Pair" + fields, "7", tail, live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "{b:Bool,a:Int}" + fields, "7", tail, live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub grouped_and_returned_callbacks_inherit_parameter_types(): Bool ->
+    let head = "module app.Main. use(cb:(Int)->Bool):Bool -> cb(7). bad():";
+    rejected_exit(head + "Bool -> use(((n) -> ", "n", "))", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "(Int)->Bool -> let f = (n) -> ", "n", "; f", "bad()(1)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub incomplete_products_inside_collections_keep_their_expected_shape(): Bool ->
+    let head = "module app.Main. bad():";
+    let live = "let result = bad(); true";
+    bad_collection(head + "List[{Bool,Int}] -> [{", "7", ",[]}]", live)
+        and rejected_exit(head + "Array[1,{Bool,Int}] -> #[{", "7", ",[]}]", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub returned_closures_use_the_definition_scope_and_grouped_callbacks_execute(): Bool ->
+    let source = "module app.Main. use(cb:(Int)->Bool):Bool -> cb(7). "
+        + "capture(n:Bool):(Int)->Bool -> let f = (key) -> n and key == 7; f. "
+        + "pub main():Bool -> let f = capture(true); f(7) and use(((key) -> key == 7)).";
+    when {
+        Ok(doc) <- read("app/Main.terl", source, defaults());
+        Ok(package) <- assemble([doc]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+/**
+ * The call supplies both the argument type and the required result.
+ * An alias or extra parentheses cannot hide the offending expression.
+ */
+deferred_result(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). ";
+    let helper = "use[T](x:T, f:(T)->Bool):Bool -> f(x). ";
+    rejected_exit(head + helper + "bad():Bool -> let f = (x) -> ", "x",
+        "; let g = f; use(supply(), (g))", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "bad(value:" + item + "):(Int)->Bool -> let f = (n) -> ", "value",
+            "; let g = f; g", "let f = bad(supply()); f(3)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_deferred_results_with_numbers(): Bool ->
+    deferred_result("Int") and deferred_result("Float").
+
+@test
+pub check_deferred_results_with_text(): Bool ->
+    deferred_result("String") and deferred_result("Binary").
+
+@test
+pub check_deferred_results_with_universal(): Bool ->
+    deferred_result("Term") and deferred_result("Dynamic").
+
+@test
+pub check_deferred_results_with_meta(): Bool ->
+    deferred_result("Unit") and deferred_result("Type").
+
+@test
+pub check_deferred_results_with_tags(): Bool ->
+    deferred_result("Day") and deferred_result("Side").
+
+@test
+pub check_deferred_results_with_sums(): Bool ->
+    deferred_result("Decision") and deferred_result("Either[Int,Row]").
+
+@test
+pub check_deferred_results_with_records(): Bool ->
+    deferred_result("Row") and deferred_result("{x:Int, y:Bool}").
+
+@test
+pub check_deferred_results_with_tuples(): Bool ->
+    deferred_result("{Int,Bool}") and deferred_result("{String,{Int,Row}}").
+
+@test
+pub check_deferred_results_with_containers(): Bool ->
+    deferred_result("Batch[Bool]") and deferred_result("Batch[Slot[Day]]").
+
+@test
+pub check_deferred_results_with_arrays(): Bool ->
+    deferred_result("Array[2,Int]") and deferred_result("Array[3,Row]").
+
+@test
+pub check_deferred_results_with_callbacks(): Bool ->
+    deferred_result("(Int)->Bool") and deferred_result("()->Row").
+
+@test
+pub grouped_and_branched_callbacks_check_each_return_edge(): Bool ->
+    let head = "module app.Main. bad(flag:Bool):(Int)->Bool -> ";
+    let live = "let f = bad(true); f(3)";
+    rejected_exit(head + "((n) -> ", "n", ")", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "if {flag -> (n) -> ", "n", "; _ -> (n) -> true}", live, DiagnosticCode.LOWER_TYPE).
+
+@test
+pub deferred_fields_and_unconstrained_closures_fail_before_lowering(): Bool ->
+    let head = "module app.Main. struct Handler {cb:(Int)->Bool}. bad():Handler -> let f = (n) -> ";
+    let live = "let h = bad(); h.cb(1)";
+    rejected_exit(head, "n", "; Handler {cb:f}", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head, "n", "; Handler(f)", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. bad():Bool -> let f = ", "(x) -> 1 + true",
+            "; true", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub a_local_callback_has_one_signature_across_all_aliases(): Bool ->
+    let head = "module app.Main. use(cb:(Int)->Bool):Bool -> cb(3). bad():Bool -> let f=(n) -> true; let g = f; ";
+    rejected_exit(head + "use(f) and ", "g(false)", "", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit("module app.Main. both(a:(Int)->Bool,b:(Bool)->Bool):Bool -> a(3) and b(true). "
+            + "bad():Bool -> let f=(n) -> true; both(f,", "f", ")", "bad()", DiagnosticCode.LOWER_TYPE).
+
+/**
+ * Compile and execute with an explicitly selected entry. A successful
+ * type check alone cannot establish that the emitted closure kept its
+ * original capture and argument slots.
+ */
+runs_deferred(body: String): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + body, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub deferred_local_keeps_its_capture_through_generic_calls(): Bool ->
+    runs_deferred("apply[T,U](x:T,cb:(T)->U):U -> cb(x). "
+        + "pub main():Bool -> let expected = 7; let f = (n) -> n == expected; "
+        + "let g = f; apply(7,g) and f(7) and not g(4).").
+
+@test
+pub aliases_in_record_initializers_keep_their_callable_slots(): Bool ->
+    runs_deferred("struct Handler {cb:(Int)->Bool}. "
+        + "pub main():Bool -> let f = (n) -> n == 7; let g = f; "
+        + "let h = Handler {cb:g}; h.cb(7) and not f(3).").
+
+@test
+pub repeated_local_and_inline_callbacks_share_argument_order(): Bool ->
+    runs_deferred("run(a:(Int)->Bool,b:(Int)->Bool,c:(Int)->Bool):Bool -> a(3) and b(4) and c(3). "
+        + "pub main():Bool -> let f = (n) -> n == 3; run(f,(n) -> n == 4,f).").
+
+/**
+ * The enclosing product supplies the lambda's parameter. Validate the
+ * body with and without a reachable caller, including a stored tuple.
+ */
+product_result(item: String): Bool ->
+    let head = matrix_types() + "supply():" + item + " -> supply(). ";
+    let signature = "(" + item + ")->Bool";
+    rejected_exit(head + "struct Handler {cb:" + signature + "}. bad():Handler -> Handler {cb:((x)->",
+        "x", ")}", "let h=bad(); h.cb(supply())", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "use(t:{" + signature + ",Int}):Bool -> true. bad():Bool -> let f=(n)->",
+            "n", "; let pair={f,1}; use(pair)", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_product_results_with_numbers(): Bool ->
+    product_result("Int") and product_result("Float").
+
+@test
+pub check_product_results_with_text(): Bool ->
+    product_result("String") and product_result("Binary").
+
+@test
+pub check_product_results_with_universal(): Bool ->
+    product_result("Term") and product_result("Dynamic").
+
+@test
+pub check_product_results_with_meta(): Bool ->
+    product_result("Unit") and product_result("Type").
+
+@test
+pub check_product_results_with_tags(): Bool ->
+    product_result("Day") and product_result("Side").
+
+@test
+pub check_product_results_with_sums(): Bool ->
+    product_result("Decision") and product_result("Either[Int,Row]").
+
+@test
+pub check_product_results_with_records(): Bool ->
+    product_result("Row") and product_result("{x:Int, y:Bool}").
+
+@test
+pub check_product_results_with_tuples(): Bool ->
+    product_result("{Int,Bool}") and product_result("{String,{Int,Row}}").
+
+@test
+pub check_product_results_with_containers(): Bool ->
+    product_result("Batch[Bool]") and product_result("Batch[Slot[Day]]").
+
+@test
+pub check_product_results_with_arrays(): Bool ->
+    product_result("Array[2,Int]") and product_result("Array[3,Row]").
+
+@test
+pub check_product_results_with_callbacks(): Bool ->
+    product_result("(Int)->Bool") and product_result("()->Row").
+
+@test
+pub updates_and_returned_products_check_the_callback_body(): Bool ->
+    let head = "module app.Main. struct Handler {cb:(Int)->Bool}. ";
+    rejected_exit(head + "bad(h:Handler):Handler -> h {cb:(n)->", "n",
+        "}", "let h=bad(Handler((n)->true)); h.cb(1)", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "bad():{cb:(Int)->Bool,n:Int} -> {n:1,cb:(i)->", "i",
+            "}", "let h=bad(); h.cb(1)", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub branches_inside_fields_inherit_the_callback_input(): Bool ->
+    let head = "module app.Main. struct Handler {cb:(Int)->Bool}. bad():Handler -> Handler {cb:";
+    let live = "let h=bad(); h.cb(1)";
+    rejected_exit(head + "if {true -> (n)->", "n", "; _ -> (n)->true}}", live, DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "(n)->if {", "n", " -> true; _ -> false}}", live, DiagnosticCode.LOWER_CONDITION).
+
+@test
+pub repeated_tuple_members_must_agree_on_one_signature(): Bool ->
+    let head = "module app.Main. use(t:{(Int)->Bool,(Bool)->Bool}):Bool -> true. bad():Bool -> let f=(n)->true; ";
+    rejected_exit(head + "use({f,", "f", "})", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let g=f; use({f,", "g", "})", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub nested_tuple_callbacks_keep_captures_across_local_aliases(): Bool ->
+    runs_deferred("run(t:{{(Int)->Bool,Int},Bool}):Bool -> let {{g,x},v}=t; g(x) and v. "
+        + "pub main():Bool -> let target=3; let f=(n)->n==target; let pair={f,3}; let alias=pair; run({alias,true}).").
+
+@test
+pub returned_named_callbacks_use_labels_and_ignore_field_order(): Bool ->
+    runs_deferred("row():{cb:(Int)->Bool,n:Int} -> let f=(n)->n==3; {n:3,cb:f}. "
+        + "use(t:{cb:(Int)->Bool,n:Int}):Bool -> t.cb(t.n). "
+        + "pub main():Bool -> use(row()) and use({n:1,cb:(i)->i==1}).").
+
+@test
+pub tuple_members_and_direct_callbacks_share_one_call(): Bool ->
+    runs_deferred("use(t:{(Int)->Bool,Int},f:(Bool)->Bool):Bool -> let {a,b}=t; f(a(b)). "
+        + "pub main():Bool -> use({(n)->n==1,1},(x)->x).").
+
+/**
+ * The enclosing list or fixed array is the only source of the callback
+ * input type. Both unused and reachable bodies must blame that input.
+ */
+sequence_result(item: String): Bool ->
+    let head = matrix_types();
+    let signature = "(" + item + ")->Bool";
+    bad_collection(head + "use(fs:List[" + signature + "]):Bool -> true. bad():Bool -> use([(n)->",
+        "n", "])", "bad()")
+        and rejected_exit(head + "bad():Array[1," + signature + "] -> let f=(n)->",
+            "n", "; #[f]", "let fs=bad(); true", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_sequence_results_with_numbers(): Bool ->
+    sequence_result("Int") and sequence_result("Float").
+
+@test
+pub check_sequence_results_with_text(): Bool ->
+    sequence_result("String") and sequence_result("Binary").
+
+@test
+pub check_sequence_results_with_universal(): Bool ->
+    sequence_result("Term") and sequence_result("Dynamic").
+
+@test
+pub check_sequence_results_with_meta(): Bool ->
+    sequence_result("Unit") and sequence_result("Type").
+
+@test
+pub check_sequence_results_with_tags(): Bool ->
+    sequence_result("Day") and sequence_result("Side").
+
+@test
+pub check_sequence_results_with_sums(): Bool ->
+    sequence_result("Decision") and sequence_result("Either[Int,Row]").
+
+@test
+pub check_sequence_results_with_records(): Bool ->
+    sequence_result("Row") and sequence_result("{x:Int, y:Bool}").
+
+@test
+pub check_sequence_results_with_tuples(): Bool ->
+    sequence_result("{Int,Bool}") and sequence_result("{String,{Int,Row}}").
+
+@test
+pub check_sequence_results_with_containers(): Bool ->
+    sequence_result("Batch[Bool]") and sequence_result("Batch[Slot[Day]]").
+
+@test
+pub check_sequence_results_with_arrays(): Bool ->
+    sequence_result("Array[2,Int]") and sequence_result("Array[3,Row]").
+
+@test
+pub check_sequence_results_with_callbacks(): Bool ->
+    sequence_result("(Int)->Bool") and sequence_result("()->Row").
+
+@test
+pub projections_and_cons_heads_check_their_callback_bodies(): Bool ->
+    let head = "module app.Main. bad(xs:List[(Int)->Bool]):List[(Int)->Bool] -> ";
+    bad_collection(head + "let f=(n)->", "n", "; [f | xs]", "let fs=bad([]); true")
+        and bad_collection(head + "[((n)->", "n", ") | f <- xs]", "let fs=bad([]); true").
+
+@test
+pub deferred_array_members_preserve_width_and_sibling_types(): Bool ->
+    let head = "module app.Main. use(fs:Array[2,(Int)->Bool]):Bool -> true. bad():Bool -> let xs=";
+    rejected_exit(head, "#[(n)->n==3]", "; use(xs)", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "#[(n)->n==3,", "42", "]; use(xs)", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub arrays_containing_tuples_preserve_the_callable_and_its_capture(): Bool ->
+    runs_deferred("make(v:Int):Array[1,{(Int)->Bool,Int}] -> #[{(n)->n==v,3}]. "
+        + "pub main():Bool -> let xs=make(3); let {f,x}=xs[0]; f(x) and not f(4).").
+
+@test
+pub typed_list_tails_supply_the_callback_signature_before_lowering(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. make(xs:List[(Int)->Bool]):List[(Int)->Bool] -> "
+            + "let f=(n)->n==3; [f | xs]. pub main():Bool -> let ys=make([]); let g=ys[0]; g(3).")).
+
+@test
+pub deferred_projections_capture_each_generator_binding(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. make(xs:List[Int]):List[(Int)->Bool] -> [((n)->n==i) | i <- xs]. "
+            + "pub main():Bool -> let fs=make([3,5]); let f=fs[0]; let g=fs[1]; f(3) and g(5) and not f(5).")).
+
+@test
+pub repeated_callbacks_in_cons_heads_share_the_original_signature(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. make(xs:List[(Int)->Bool]):List[(Int)->Bool] -> "
+            + "let f=(n)->n==3; let g=f; [g,f | xs]. pub main():Bool -> "
+            + "let fs=make([]); let a=fs[0]; let b=fs[1]; a(3) and b(3) and not b(4).")).
+
+@test
+pub grouped_cons_heads_resolve_the_callback_before_constructing_the_list(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. make(xs:List[(Int)->Bool]):List[(Int)->Bool] -> "
+            + "let f=(n)->n==3; let g=(n)->n==4; [(f),(g) | xs]. pub main():Bool -> "
+            + "let fs=make([]); let a=fs[0]; let b=fs[1]; a(3) and b(4) and not a(4).")).
+
+@test
+pub named_cons_heads_recover_a_completed_callback_from_their_fields(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. make(xs:List[{cb:(Int)->Bool,x:Int}]):List[{cb:(Int)->Bool,x:Int}] -> "
+            + "let f=(n)->n==3; [{cb:f,x:3} | xs]. pub main():Bool -> "
+            + "let ys=make([]); let y=ys[0]; y.cb(y.x).")).
+
+/**
+ * The callback's first signature arrives after destructuring. Prove that
+ * the body, even in an unused function, must return the required type.
+ */
+extracted_result(item: String): Bool ->
+    let head = matrix_types() + "take(cb:(" + item + ")->Bool):Bool -> true. bad():Bool -> ";
+    rejected_exit(head + "let {f,n}={((x)->", "x", "),3}; take(f)", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let row={n:3,cb:(x)->", "x",
+            "}; let {cb:f,n}=row; take(f)", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_extracted_results_with_numbers(): Bool ->
+    extracted_result("Int") and extracted_result("Float").
+
+@test
+pub check_extracted_results_with_text(): Bool ->
+    extracted_result("String") and extracted_result("Binary").
+
+@test
+pub check_extracted_results_with_universal(): Bool ->
+    extracted_result("Term") and extracted_result("Dynamic").
+
+@test
+pub check_extracted_results_with_meta(): Bool ->
+    extracted_result("Unit") and extracted_result("Type").
+
+@test
+pub check_extracted_results_with_tags(): Bool ->
+    extracted_result("Day") and extracted_result("Side").
+
+@test
+pub check_extracted_results_with_sums(): Bool ->
+    extracted_result("Decision") and extracted_result("Either[Int,Row]").
+
+@test
+pub check_extracted_results_with_records(): Bool ->
+    extracted_result("Row") and extracted_result("{x:Int, y:Bool}").
+
+@test
+pub check_extracted_results_with_tuples(): Bool ->
+    extracted_result("{Int,Bool}") and extracted_result("{String,{Int,Row}}").
+
+@test
+pub check_extracted_results_with_containers(): Bool ->
+    extracted_result("Batch[Bool]") and extracted_result("Batch[Slot[Day]]").
+
+@test
+pub check_extracted_results_with_arrays(): Bool ->
+    extracted_result("Array[2,Int]") and extracted_result("Array[3,Row]").
+
+@test
+pub check_extracted_results_with_callbacks(): Bool ->
+    extracted_result("(Int)->Bool") and extracted_result("()->Row").
+
+/**
+ * The callback signature first arrives at the call after a branch or
+ * pattern match. Both exits and every homogeneous sibling must satisfy it.
+ */
+joined_result(item: String): Bool ->
+    let head = matrix_types() + "take(cb:(" + item + ")->Bool):Bool -> true. bad():Bool -> ";
+    rejected_exit(head + "let f=if {true -> (x)->true; _ -> (x)->", "x",
+        "}; let alias=f; take(alias)", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let pair={((x)->", "x",
+            "),3}; case pair { {cb,n} -> take(cb) }", "bad()", DiagnosticCode.LOWER_TYPE)
+        and bad_collection(head + "let list=[((x)->true),((x)->", "x",
+            ")]; case list { [f | _] -> take(f); _ -> false }", "bad()").
+
+@test
+pub check_joined_results_with_numbers(): Bool ->
+    joined_result("Int") and joined_result("Float").
+
+@test
+pub check_joined_results_with_text(): Bool ->
+    joined_result("String") and joined_result("Binary").
+
+@test
+pub check_joined_results_with_universal(): Bool ->
+    joined_result("Term") and joined_result("Dynamic").
+
+@test
+pub check_joined_results_with_meta(): Bool ->
+    joined_result("Unit") and joined_result("Type").
+
+@test
+pub check_joined_results_with_tags(): Bool ->
+    joined_result("Day") and joined_result("Side").
+
+@test
+pub check_joined_results_with_sums(): Bool ->
+    joined_result("Decision") and joined_result("Either[Int,Row]").
+
+@test
+pub check_joined_results_with_records(): Bool ->
+    joined_result("Row") and joined_result("{x:Int, y:Bool}").
+
+@test
+pub check_joined_results_with_tuples(): Bool ->
+    joined_result("{Int,Bool}") and joined_result("{String,{Int,Row}}").
+
+@test
+pub check_joined_results_with_containers(): Bool ->
+    joined_result("Batch[Bool]") and joined_result("Batch[Slot[Day]]").
+
+@test
+pub check_joined_results_with_arrays(): Bool ->
+    joined_result("Array[2,Int]") and joined_result("Array[3,Row]").
+
+@test
+pub check_joined_results_with_callbacks(): Bool ->
+    joined_result("(Int)->Bool") and joined_result("()->Row").
+
+/**
+ * A projection on the joined collection checks the corresponding
+ * callback on every arm, even if the condition is a constant.
+ */
+projected_result(item: String): Bool ->
+    let head = matrix_types() + "take(cb:(" + item + ")->Bool):Bool -> true. bad():Bool -> ";
+    rejected_exit(head + "let row=case 4 { 3 -> {f:((x)->true),n:3}; _ -> {n:4,f:((x)->", "x",
+        ")} }; take(row.f)", "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "let fs=if {true -> #[((x)->true)]; _ -> #[((x)->", "x",
+            ")]}; let index=0; take(fs[index])", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub check_projected_results_with_numbers(): Bool ->
+    projected_result("Int") and projected_result("Float").
+
+@test
+pub check_projected_results_with_text(): Bool ->
+    projected_result("String") and projected_result("Binary").
+
+@test
+pub check_projected_results_with_universal(): Bool ->
+    projected_result("Term") and projected_result("Dynamic").
+
+@test
+pub check_projected_results_with_meta(): Bool ->
+    projected_result("Unit") and projected_result("Type").
+
+@test
+pub check_projected_results_with_tags(): Bool ->
+    projected_result("Day") and projected_result("Side").
+
+@test
+pub check_projected_results_with_sums(): Bool ->
+    projected_result("Decision") and projected_result("Either[Int,Row]").
+
+@test
+pub check_projected_results_with_records(): Bool ->
+    projected_result("Row") and projected_result("{x:Int, y:Bool}").
+
+@test
+pub check_projected_results_with_tuples(): Bool ->
+    projected_result("{Int,Bool}") and projected_result("{String,{Int,Row}}").
+
+@test
+pub check_projected_results_with_containers(): Bool ->
+    projected_result("Batch[Bool]") and projected_result("Batch[Slot[Day]]").
+
+@test
+pub check_projected_results_with_arrays(): Bool ->
+    projected_result("Array[2,Int]") and projected_result("Array[3,Row]").
+
+@test
+pub check_projected_results_with_callbacks(): Bool ->
+    projected_result("(Int)->Bool") and projected_result("()->Row").
+
+@test
+pub projected_branch_callbacks_preserve_the_selected_value(): Bool ->
+    runs_deferred("take(f:(Int)->Bool):Bool -> f(3). test(n:Int):Bool -> "
+        + "let row=case n { 3 -> {f:((x)->x==n),v:4}; _ -> {v:3,f:((x)->x!=n)} }; "
+        + "take(row.f) and not row.f(n+1). pub main():Bool -> test(3) and not test(4).").
+
+@test
+pub call_an_inferred_branch_without_a_formal_callback(): Bool ->
+    runs_deferred("test(n:Int):Bool -> let f=if {n==3 -> (x)->x==n; _ -> (x)->x<n}; "
+        + "f(3). pub main():Bool -> test(3) and test(4) and not test(2).").
+
+@test
+pub runtime_indices_preserve_each_array_callback_capture(): Bool ->
+    runs_deferred("take(f:(Int)->Bool):Bool -> f(3). test(n:Int):Bool -> "
+        + "let fs=if {n==0 -> #[((x)->x==3),((x)->x==2)]; _ -> #[((x)->x==2),((x)->x==3)]}; "
+        + "take(fs[n]). pub main():Bool -> test(0) and test(1).").
+
+@test
+pub a_list_tail_constrains_the_head_without_changing_indices(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. take(f:(Int)->Bool):Bool -> f(3). pub main():Bool -> "
+            + "let n=3; let fs=[((x)->x!=n),((x)->x==n)]; "
+            + "case fs { [head | tail] -> let i=0; take(tail[i]) and not take(head); _ -> false }.")).
+
+@test
+pub branch_callback_preserves_each_capture_and_scope(): Bool ->
+    runs_deferred("take(f:(Int)->Bool):Bool -> f(3). test(flag:Bool,n:Int):Bool -> "
+        + "let f=if {flag -> (x)->x==n; _ -> (x)->x!=n}; take(f). "
+        + "pub main():Bool -> test(true,3) and not test(false,3).").
+
+@test
+pub pattern_callback_preserves_the_original_environment(): Bool ->
+    runs_deferred("take(f:(Int)->Bool):Bool -> f(3). pub main():Bool -> let n=3; "
+        + "let row={a:((x)->x==n),b:7}; case row { {a:f,b:n} -> n==7 and take(f) }.").
+
+@test
+pub a_list_head_constrains_other_callback_arguments(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes("module app.Main. take(f:(Int)->Bool):Bool -> f(3). pub main():Bool -> "
+            + "let n=3; let fs=[((x)->x==n),((x)->x!=n)]; "
+            + "case fs { [head | _] -> take(head) and not take(fs[1]); _ -> false }.")).
+
+@test
+pub first_call_through_a_destructured_alias_keeps_its_capture(): Bool ->
+    runs_deferred("pub main():Bool -> let n=3; let eq=(x)->x==n; let pair={eq,3}; "
+        + "let {f,m}=pair; case 4 { n -> f(m) and not f(n) and eq(m) }.").
+
+@test
+pub nested_destructuring_uses_canonical_field_positions(): Bool ->
+    runs_deferred("pub main():Bool -> let nested={mark:true,data:{value:3,cb:(x)->x==3}}; "
+        + "let {data:{cb:f,value:v},mark}=nested; mark and f(v) and nested.data.cb(v).").
+
+@test
+pub distinct_record_callbacks_receive_independent_signatures(): Bool ->
+    runs_deferred("pub main():Bool -> let row={f:(x)->x==3,g:(x)->x==\"s\"}; "
+        + "row.f(3) and row.g(\"s\") and not row.f(4).").
+
+@test
+pub one_destructured_callback_can_fill_two_formals(): Bool ->
+    runs_deferred("both[T](n:T,f:(T)->Bool,g:(T)->Bool):Bool -> f(n) and g(n). "
+        + "pub main():Bool -> let {eq,x}={((n)->n==3),3}; both(x,eq,eq).").
+
+@test
+pub returning_a_destructured_callback_preserves_its_capture(): Bool ->
+    runs_deferred("build(n:Int):(Int)->Bool -> let {f,v}={((x)->x==n),3}; f. "
+        + "pub main():Bool -> let f=build(3); f(3) and not f(4).").
+
+@test
+pub indexed_callbacks_use_the_same_array_element_signature(): Bool ->
+    runs_deferred("pub main():Bool -> let fs=#[(x)->x==3,(x)->x==4]; "
+        + "let a=fs[0]; a(3) and (fs[1])(4) and not a(4).").
+
+@test
+pub typed_array_sibling_can_supply_the_first_input_type(): Bool ->
+    runs_deferred("pub main():Bool -> let fs=#[(x:Int)->x==3,(x)->x==4]; "
+        + "let b=fs[1]; b(4) and not b(3).").
+
+@test
+pub repeated_projections_cannot_retype_a_shared_closure(): Bool ->
+    rejected_exit("module app.Main. bad():Bool -> let eq=(x)->true; let pair={eq,eq}; "
+        + "let {a,b}=pair; a(3) and ", "b(\"s\")", "", "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub incompatible_callbacks_cannot_share_a_fixed_array(): Bool ->
+    let head = "module app.Main. bad():Bool -> let fs=#[";
+    let tail = "]; let a=fs[0]; let b=fs[1]; a(3) and b(\"s\")";
+    rejected_exit(head + "(x:Int)->x==3,", "(x:String)->x==\"s\"", tail, "bad()", DiagnosticCode.LOWER_TYPE)
+        and rejected_exit(head + "(x)->x==3,(x)->", "x==\"s\"", tail, "bad()", DiagnosticCode.LOWER_TYPE).
+
+@test
+pub declared_callback_defaults_need_no_deferred_binding(): Bool ->
+    runs_deferred("struct Check[T] {value:T, test:(T)->Bool=(v)->true}. "
+        + "pub main():Bool -> let original=Check(3); let edited=original {test:(n)->n==3}; "
+        + "original.test(original.value) and edited.test(3) and not edited.test(4).").

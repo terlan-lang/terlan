@@ -1,5 +1,5 @@
-import frontend.diagnostics.ArgumentCounts.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.{ArgumentCounts, ConstructorParameter}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import std.collections.{List, Map}.
@@ -37,6 +37,26 @@ pub struct Token {
     start: Int,
     stop: Int,
     symbol: Int,
+
+    impl {
+        /**
+         * Interned identifiers are nonnegative. Keep #name distinct
+         * from the local method name() without interning another string.
+         */
+        pub member_key(hidden: Bool): Int ->
+            if { hidden -> -1 - symbol; _ -> symbol }.
+
+        /**
+         * Fragments end at a closing delimiter or at an interpolation opener.
+         * File templates also accept the single brace form.
+         */
+        pub fragment_end(text: String): Int ->
+            if {
+                (tag == Tag.EMBED_HEAD or tag == Tag.EMBED_MIDDLE)
+                    and stop >= 2 and text.utf8_byte_at(stop - 2) == 36 -> stop - 2;
+                _ -> stop - 1
+            }.
+    }
 }.
 
 pub struct Symbol {
@@ -46,11 +66,21 @@ pub struct Symbol {
     tag: Tag,
 }.
 
+/** Details are attached only after checking a resolved type or field. */
+pub type PrivateAccess(field: String).
+pub type ArgumentTypes(expected: String, actual: String).
+pub type MissingTrait(method: String, provider: String).
+pub type TypeDetail = PrivateAccess | ArgumentTypes | MissingTrait.
+
 pub struct Diagnostic {
     code: DiagnosticCode,
     start: Int,
     stop: Int,
     counts: Option[ArgumentCounts] = None,
+    constructor_argument: Option[Int] = None,
+    constructor_parameter: Option[ConstructorParameter] = None,
+    persistent_layout: Bool = false,
+    type_detail: Option[TypeDetail] = None,
 }.
 
 pub struct Limits {
@@ -87,14 +117,54 @@ pub struct Node {
     start: Int,
     stop: Int,
     anchor: Token,
-}.
 
-/**
- * A named type declaration owns its receivers. An explicit impl
- * names its subject with a type expression instead of a declaration.
- */
-pub (node: Node) declares_contracts(): Bool ->
-    node.kind == Kind.STRUCTURE or node.kind == Kind.ALIAS.
+    impl {
+        /**
+         * A named type declaration owns its receivers. An explicit impl
+         * names its subject with a type expression instead of a declaration.
+         */
+        pub declares_contracts(): Bool ->
+            kind == Kind.STRUCTURE or kind == Kind.ALIAS.
+
+        /**
+         * An opaque declaration starts at the modifier. Its anchor remains
+         * the type keyword, even when the representation is absent.
+         */
+        pub is_opaque(): Bool ->
+            kind == Kind.ALIAS and start < anchor.start.
+
+        /**
+         * A named alias needs a separate target after its declared name.
+         * The only name in a singleton declaration belongs to the singleton.
+         */
+        pub has_named_target(nodes: List[Node], id: Int): Bool ->
+            kind == Kind.ALIAS and start == anchor.start
+                and first + 1 < id and nodes[id - 1].kind == Kind.TYPE_NAME.
+
+        /**
+         * A type argument contributes no runtime value. Named products wrap
+         * each member annotation in a field. A field ending in an initializer
+         * still needs its expression visited.
+         */
+        pub type_syntax(nodes: List[Node], id: Int): Bool ->
+            case kind {
+                Kind.FIELD -> first < id and nodes[id - 1].kind == Kind.MEMBER_TYPE;
+                Kind.TYPE_NAME -> true;
+                Kind.TYPE_APPLY -> true;
+                Kind.TYPE_GROUP -> true;
+                Kind.TYPE_UNION -> true;
+                Kind.FUNCTION_TYPE -> true;
+                Kind.TYPE_ARGUMENTS -> true;
+                Kind.TYPE_ARGUMENT -> true;
+                Kind.TYPE_SLOT -> true;
+                Kind.TYPE_SUM -> true;
+                Kind.RETURN_TYPE -> true;
+                Kind.PARAM_TYPE -> true;
+                Kind.MEMBER_TYPE -> true;
+                _ -> false
+            }.
+    }
+}.
 
 /**
  * A singleton has only a name and optional trait memberships. Both
