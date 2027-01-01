@@ -337,13 +337,17 @@ pub recursive_methods_return_values_and_rebind_across_suspension(): Bool ->
         } else { _ -> false };
         let sliced = program.run_sliced(entry.address, Launch([]), output.steps, 60, output.allocated_bytes, 1, None);
         sliced.result == Ok(output)).
-@test
-pub a_callback_field_retains_its_capture_alongside_a_sibling_method(): Bool ->
+
+callback_field(): Stage[Result[Program, Failure]] ->
     let head = "module app.Main. struct Dual {value: (Int) -> Int, impl {";
     let methods = "pub both(n: Int): {Int, Int} -> let f = value; {double(n), f(n)}. double(n: Int): Int -> n + n. }}. ";
     let run = "pub main(): Bool -> let delta = 1; let d = Dual((n) -> n + delta); let f = d.value; ";
     let check = "d.both(3) == {6, 4} and f(3) == 4 and d.value(3) == 4.";
-    verify(from_source("app/Main.terl", head + methods + run + check, "callback_field"), (input) -> returns_true(input)).
+    from_source("app/Main.terl", head + methods + run + check, "callback_field").
+
+@test
+pub a_callback_field_retains_its_capture_alongside_a_sibling_method(): Bool ->
+    verify(callback_field(), (input) -> returns_true(input)).
 
 recursive_counter(owner: String, key: String): Stage[Result[Program, Failure]] ->
     let head = "module app.Main. " + owner + "impl {";
@@ -413,6 +417,23 @@ pub inferred_lambda_parameters_cannot_hide_included_fields(): Bool ->
     let library = Library();
     library.rejects(head + owner + "(count) -> count + 1" + tail, DiagnosticCode.FIELD_SHADOW)
         and library.rejects(head + owner + "(count) -> 12" + tail, DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub variant_methods_respect_named_payload_fields(): Bool ->
+    let spec = "module app.Main. type Item[T](value: T) {impl {value(): T -> value. }}. ";
+    Library().rejects(spec + "pub main(): Bool -> true.", DiagnosticCode.FIELD_SHADOW).
+
+@test
+pub typed_and_inferred_lambda_arguments_follow_the_same_field_rule(): Bool ->
+    let head = "module app.Main. apply(f: (Int) -> Int): Int -> f(8). ";
+    let direct = "struct Row {count: Int, impl {pub read(): Int -> apply(";
+    let base = "struct Base {count: Int}. struct Row includes Base {impl {pub read(): Int -> apply(";
+    let tail = "). }}. pub main(): Bool -> true.";
+    let library = Library();
+    let typed = "(count: Int) -> count + 1" + tail;
+    library.rejects(head + direct + "(count) -> count + 1" + tail, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + direct + typed, DiagnosticCode.FIELD_SHADOW)
+        and library.rejects(head + base + typed, DiagnosticCode.FIELD_SHADOW).
 
 @test
 pub a_lambda_may_use_an_included_field_and_its_own_parameter(): Bool ->
