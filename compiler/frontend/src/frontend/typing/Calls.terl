@@ -17,12 +17,13 @@ import frontend.typing.Call.{details, share_decisions}.
 import frontend.typing.CallTargets.{Decision, Target, alternative, application_target, callback_target, declaration_target, free_callback, implied_method, indexing, inherited_constructor, method_reference, qualified, range_constructor, reference_call, reference_choice, renderer, rendering}.
 import frontend.typing.Flow.{aggregate, cons, flow, leaves, sequence}.
 import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.MatchPlan.{ArmProgress, MatchPlan, check as check_match}.
 import frontend.typing.Primitives.{managed_container}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, abstract_receiver_scope, bind_argument, callback_inference, callback_type, from_inputs, from_layout, from_named, from_result, implementation_scope, indirect, infer_record, instantiate, layout_instance, method_arguments, method_scope, receiver_types, signature_scope}.
 import frontend.typing.Unification.{admits, list_branch, merge, tuple_parts}.
 import frontend.typing.ValueTypes.{BoundMethod, Callable, Context, FixedArray, ValueType, callback, collection, declared_slot, element, empty_instance, field_projection, function_type, html_owner, indexed_element, list_owner, literal, operation_type, owner, primitive_value, project_field, provider, reader_subject, scoped_type, selected, singleton, slot_bindings, substitute, template_owner, type_at, type_literal, valued_member, variable}.
-import frontend.typing.{AssociatedConstants, Bounds, Call, Comparison, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, MatchPlan, PatternBindings, PatternTypes, PendingValues, ReturnChecks, StructuralBounds, TupleIndex, ValuedTypes}.
+import frontend.typing.{AssociatedConstants, Bounds, Call, Comparison, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, PendingValues, ReturnChecks, StructuralBounds, TupleIndex, ValuedTypes}.
 import std.collections.Map.{Map, ToMap}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -579,6 +580,7 @@ struct Frame {
     finish: Option[{Int, Option[PendingCall]}],
     deferred: List[{Int, Int}],
     subject: Option[Int],
+    progress: Option[ArmProgress] = None,
 }.
 
 supplied(context: Context, item: ValueType, ids: List[Int], position: Int, seen: Set[Int],
@@ -2673,10 +2675,13 @@ visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[C
                         and context.sources[context.current].doc.tree.nodes[id].anchor.tag == Tag.WHEN) ->
                     when {
                         None <- if { frame.parent == Some(Kind.LET_BINDING) -> ReturnChecks.initializer(context, id - 1, table); _ -> None };
-                        next <- complete(context, frame, id, table);
-                        Ok(typed) <- MatchPlan.check(context, next, id, frame.ids)
+                        next <- if { frame.progress == None -> complete(context, frame, id, table); _ -> table };
+                        Ok({typed, progress}) <- check_match(context, next, id, frame.ids, frame.progress, remaining > 0)
                     } else { Some(issue) -> Err(issue); Err(issue) };
-                    visit(base, left, rest, typed);
+                    case progress {
+                        Some(_) -> visit(base, 0, [frame {progress} | rest], typed);
+                        None -> visit(base, left, rest, typed)
+                    };
                 Some({id, None}) where frame.parent == Some(Kind.CONDITIONAL) ->
                     case ReturnChecks.fallback(context, id, frame.ids, table) {
                         Some(issue) -> Err(issue);
@@ -2852,10 +2857,9 @@ in_body(stack: List[Frame]): Bool ->
     }.
 
 /**
- * Closing a match inspects all its arms in one transition. Stop a
- * bounded batch before that frame when it would spend the budget for
- * transferring the call table. Descending into a child can only push
- * the closing frame farther away.
+ * Reserve room for joining the result types and indexing the next
+ * batch of arms before transferring the call table. A partial index
+ * keeps its closing frame until all arms have been checked.
  */
 window(stack: List[Frame], left: Int, room: Int, taken: Int): Int ->
     case stack {

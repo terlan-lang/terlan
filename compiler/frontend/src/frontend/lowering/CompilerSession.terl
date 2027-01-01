@@ -293,6 +293,9 @@ pub struct LoweringSession {
         pub complete(): Bool ->
             #pending.is_empty().
 
+        // A callback shares its owner's code. Count each stored instruction once.
+        pub emitted_instructions(): Int -> #state.instructions.
+
         /**
          * Size of the next body that still needs an initial typing plan.
          * A duplicate dependency or an already active body needs no new plan.

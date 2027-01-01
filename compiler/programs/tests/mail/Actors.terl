@@ -5,6 +5,7 @@ import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.service.Context.
 import std.service.Context.{RequestContext, Source}.
+import std.time.Clock.
 import std.vm.Process.{ActorMessage, Entry, ReplyTimeout}.
 import std.vm.{Message, Process}.
 
@@ -39,6 +40,9 @@ struct Client[Item] {
  * A fresh watch must still receive the original typed payload exactly once.
  */
 deadline[T](value: T): Bool ->
+    // The profiled replay samples the remaining allocation here. The
+    // callbacks below control expiry independently of wall time.
+    let _start = Clock.monotonic_time_ns();
     let address = Process.current[Response[T]]();
     let expired = address.monitor();
     _ <- address.send(Message.wrap[Response[T]](Response[T](value)));

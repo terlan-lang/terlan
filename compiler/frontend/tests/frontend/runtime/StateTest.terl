@@ -19,8 +19,8 @@ state_program(): Stage[Result[Program, Failure]] ->
 round_trip(output: RuntimeValue): Bool ->
     when {
         TupleValue(pair) <- output;
-        [RecordValue(_, fields), state] <- pair.fields;
-        [StringValue("Item"), IntValue(1), BytesValue(layout)] <- fields.fields;
+        [RecordValue(_, fields), state] <- pair;
+        [StringValue("Item"), IntValue(1), BytesValue(layout)] <- fields;
         Some(schema) <- StateSchema.decode(layout);
         Some({bytes, written}) <- StateCodec.encode(schema, state, 4096);
         Some({restored, read}) <- StateCodec.decode(schema, bytes, 4096);

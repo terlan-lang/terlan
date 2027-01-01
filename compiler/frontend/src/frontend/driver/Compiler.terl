@@ -434,6 +434,9 @@ pub struct Generating {
             let elapsed = #lower_ns + (Clock.monotonic_time_ns() - start);
             Ok(Generating {#exports, #command, #package_ns, #work: Some({mode, next}), #lower_ns: elapsed}).
 
+        pub emitted_instructions(): Int ->
+            case #work { None -> 0; Some({_, state}) -> state.emitted_instructions() }.
+
         pub starting_nodes(): Int ->
             case #work { None -> 0; Some({_, state}) -> state.starting_nodes() }.
 

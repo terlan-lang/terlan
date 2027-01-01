@@ -61,16 +61,27 @@ write_image(program: Program, state: Encoding, n: Int): Stage[Run] ->
             write_image(program, next, n)
     }.
 
+/**
+ * A handoff carries completed code alongside the original package.
+ * The generic matrix grew from about 735,000 to 869,000 inspected
+ * values over 6,239 instructions. Reserve 22 visits per instruction
+ * once per launch. The VM still checks each captured value.
+ */
 generate(state: Generating, step: Step, reserve: Int): Stage[Run] ->
+    let inputs = if { reserve > 780000 -> 780000; _ -> reserve };
+    let floor = budget(inputs + 22 * state.emitted_instructions(), 930000);
+    generate_batch(state, step, reserve, floor).
+
+generate_batch(state: Generating, step: Step, reserve: Int, floor: Int): Stage[Run] ->
     if {
         state.complete() and step.images ->
             when { Ok(program) <- state.program() } else { _ -> invalid() };
             write_image(program, begin_write(program, true), step.n);
         state.complete() -> Ready(() -> Prepared(state));
-        Execution.remaining_fuel() < reserve -> Pending(step.n, () -> generate(state, step.next(), reserve));
+        Execution.remaining_fuel() < floor -> Pending(step.n, () -> generate(state, step.next(), reserve));
         Execution.remaining_fuel() < 986000 and state.starting_nodes() > if { reserve < 800000 -> 48; _ -> 160 } -> Pending(step.n, () -> generate(state, step.next(), reserve));
         _ -> case state.advance(1) {
-            Ok(next) -> generate(next, step, reserve);
+            Ok(next) -> generate_batch(next, step, reserve, floor);
             Err(_) -> invalid()
         }
     }.
@@ -84,7 +95,7 @@ package(state: Checking, step: Step, nodes: Int): Stage[Run] ->
                 Ok(start) <- linked.start_lower()
             } else { _ -> invalid() };
             generate(start, step, budget(325000 + 25 * nodes, 860000));
-        Execution.remaining_fuel() < 960000 -> Pending(step.n, () -> package(state, step.next(), nodes));
+        Execution.remaining_fuel() < 895000 -> Pending(step.n, () -> package(state, step.next(), nodes));
         _ -> when { Ok(next) <- state.advance() } else { _ -> invalid() };
             package(next, step, nodes)
     }.
@@ -102,7 +113,7 @@ check(state: Checking, step: Step, nodes: Int): Stage[Run] ->
 
 resume(state: Linking, step: Step): Stage[Run] ->
     let {nodes, active} = state.arena_sizes();
-    resolve(state, step, nodes, budget(125000 + 16 * nodes + 10 * active, 850000)).
+    resolve(state, step, nodes, budget(95000 + 16 * nodes + 10 * active, 815000)).
 
 resolve(state: Linking, step: Step, nodes: Int, reserve: Int): Stage[Run] ->
     if {

@@ -64,12 +64,29 @@ remaining(context: Context, pattern: Int, subjects: List[Shape], clauses: List[R
         _ -> if { kept == [] -> subjects; _ -> kept.concat(subjects) }
     }.
 
-rules(context: Context, types: Plan, subjects: List[Shape], clauses: List[Rule], ids: List[Int], found: List[Rule], index: ArmIndex): Result[List[Rule], Failure] ->
+// A batch limits work within one closing frame, independently of
+// the number of frames the caller has allowed for this visit.
+const ArmBatch: Int = 64.
+
+/**
+ * Preserve the checked prefix and its shadowing index together. The
+ * enclosing call session retains the source and type table exactly once.
+ * Guard inputs are stored in fallback order until coverage is checked.
+ */
+pub struct ArmProgress {
+    #subjects: List[Shape],
+    #clauses: List[Rule],
+    #pending: List[Int],
+    #arms: List[Rule],
+    #index: ArmIndex,
+}.
+
+rules(context: Context, types: Plan, subjects: List[Shape], clauses: List[Rule], ids: List[Int],
+    found: List[Rule], index: ArmIndex, left: Int): Result[ArmProgress, Failure] ->
     let source = context.sources[context.current];
     let doc = source.doc;
     case ids {
-        [] -> Ok(found);
-        [arm | more] -> when {
+        [arm | more] where left != 0 -> when {
             Kind.ARM <- doc.tree.nodes[arm].kind;
             Some({pattern, predicate, rhs}) <- arm_parts(doc, doc.children(arm));
             Some(test) <- for_subjects(context, types, pattern, remaining(context, pattern, subjects, clauses, []), None)
@@ -79,18 +96,33 @@ rules(context: Context, types: Plan, subjects: List[Shape], clauses: List[Rule],
             _ -> Err(source.failure(pattern, DiagnosticCode.LOWER_EXHAUSTIVE))
         };
         let _arm = found.push(rule);
-        rules(context, types, subjects, clauses, more, found, next)
+        rules(context, types, subjects, clauses, more, found, next, left - 1);
+        _ -> Ok(ArmProgress {#subjects: subjects, #clauses: clauses, #pending: ids, #arms: found, #index: index})
     }.
 
-/** A proven nonempty list has no empty branch to cover. */
-match_rules(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[Shape]): Result[MatchPlan, Failure] ->
+start(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[Shape], limit: Int): Result[ArmProgress, Failure] ->
     let source = context.sources[context.current];
-    when {
-        [subject | more] <- ids;
-        [kind] <- subjects;
-        Ok(arms) <- rules(context, types, subjects, [], more, [], ArmIndex())
-    } else { Err(issue); _ -> Err(source.failure(id, DiagnosticCode.LOWER_PATTERN)) };
+    case source.doc.tree.nodes[id].kind {
+        Kind.GUARD -> guard_rules(context, types, ids, subjects, [], limit);
+        _ -> when { [_ | more] <- ids; [_] <- subjects } else { _ -> Err(source.failure(id, DiagnosticCode.LOWER_PATTERN)) };
+            rules(context, types, subjects, [], more, [], ArmIndex(), limit)
+    }.
+
+/** Coverage is meaningful only after the last arm has been indexed. */
+finish(context: Context, types: Plan, id: Int, ids: List[Int], done: ArmProgress): Result[MatchPlan, Failure] ->
+    let source = context.sources[context.current];
+    let arms = done.#arms;
+    when { false <- source.doc.tree.nodes[id].kind == Kind.GUARD } else {
+        _ ->
+            let subjects = done.#subjects.reverse();
+            let clauses = done.#clauses.reverse();
+            when { None <- failures(context, types, subjects, clauses, arms) } else { Some(issue) -> Err(issue) };
+            Ok(MatchPlan {subjects, clauses, arms})
+    };
+    let subjects = done.#subjects;
+    when { [subject | _] <- ids; [kind] <- subjects } else { _ -> Err(source.failure(id, DiagnosticCode.LOWER_PATTERN)) };
     when { true <- kind.known() } else { _ -> Err(source.failure(id, DiagnosticCode.LOWER_TYPE)) };
+    // A proven nonempty list has no empty branch to cover.
     let covered = exhaustive(context, types, kind, arms) or case types.table.references.get(subject) {
         Some(slot) -> source.doc.tree.nonempty.contains(slot) and covers_nonempty(arms);
         None -> false
@@ -111,7 +143,7 @@ failures(context: Context, types: Plan, subjects: List[Shape], clauses: List[Rul
         _ -> None
     }.
 
-guard_rules(context: Context, types: Plan, ids: List[Int], subjects: List[Shape], clauses: List[Rule]): Result[MatchPlan, Failure] ->
+guard_rules(context: Context, types: Plan, ids: List[Int], subjects: List[Shape], clauses: List[Rule], limit: Int): Result[ArmProgress, Failure] ->
     let source = context.sources[context.current];
     let doc = source.doc;
     case ids {
@@ -122,12 +154,8 @@ guard_rules(context: Context, types: Plan, ids: List[Int], subjects: List[Shape]
             Some(test) <- plan(context, types, pattern, kind)
         } else { _ -> Err(source.failure(item, DiagnosticCode.LOWER_PATTERN)) };
         let _added = clauses.push(Rule(test, None, rhs));
-        guard_rules(context, types, more, subjects, clauses);
-        _ -> when {
-            Ok(arms) <- rules(context, types, subjects.reverse(), clauses.reverse(), ids, [], ArmIndex());
-            None <- failures(context, types, subjects, clauses, arms)
-        } else { Err(issue); Some(issue) -> Err(issue) };
-        Ok(MatchPlan {subjects, clauses, arms})
+        guard_rules(context, types, more, subjects, clauses, limit);
+        _ -> rules(context, types, subjects.reverse(), clauses.reverse(), ids, [], ArmIndex(), limit)
     }.
 
 binding(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[Shape]): Result[MatchPlan, Failure] ->
@@ -148,18 +176,32 @@ binding(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[S
 pub resolve(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[Shape]): Result[MatchPlan, Failure] ->
     case types.table.patterns.get(id) {
         Some(checked) where checked.subjects == subjects -> Ok(checked);
-        _ -> case context.sources[context.current].doc.tree.nodes[id].kind {
-            Kind.MATCH -> match_rules(context, types, id, ids, subjects);
-            Kind.GUARD -> guard_rules(context, types, ids, subjects, []);
-            _ -> binding(context, types, id, ids, subjects)
-        }
+        _ -> resolve_new(context, types, id, ids, subjects)
+    }.
+
+resolve_new(context: Context, types: Plan, id: Int, ids: List[Int], subjects: List[Shape]): Result[MatchPlan, Failure] ->
+    case context.sources[context.current].doc.tree.nodes[id].kind {
+        kind where kind == Kind.MATCH or kind == Kind.GUARD ->
+            when { Ok(done) <- start(context, types, id, ids, subjects, -1) } else { Err(issue) };
+            finish(context, types, id, ids, done);
+        _ -> binding(context, types, id, ids, subjects)
     }.
 
 /**
  * Check every closed match during linking. A pending callback or open
  * constructor can acquire its subject from a later contextual demand.
  */
-pub check(context: Context, table: Table, id: Int, ids: List[Int]): Result[Table, Failure] ->
+pub check(context: Context, table: Table, id: Int, ids: List[Int], progress: Option[ArmProgress],
+    bounded: Bool): Result[{Table, Option[ArmProgress]}, Failure] ->
+    when { None <- progress } else {
+        Some(state) ->
+            let view = Plan {named: table.named, table};
+            let limit = if { bounded -> ArmBatch; _ -> -1 };
+            when {
+                Ok(next) <- rules(context, view, state.#subjects, state.#clauses, state.#pending, state.#arms, state.#index, limit)
+            } else { Err(issue) };
+            publish(context, view, id, ids, next)
+    };
     let doc = context.sources[context.current].doc;
     let kind = doc.tree.nodes[id].kind;
     when {
@@ -169,9 +211,24 @@ pub check(context: Context, table: Table, id: Int, ids: List[Int]): Result[Table
         subjects <- [actual | input <- sites, Some(item) <- [table.values.get(input)],
             not item.absent(), actual <- [shape(context, item)], complete(context, actual, 0)];
         true <- subjects.length() == sites.length()
-    } else { _ -> Ok(table) };
+    } else { _ -> Ok({table, None}) };
     let view = Plan {named: table.named, table};
-    when { Ok(checked) <- resolve(context, view, id, ids, subjects) } else { Err(issue) };
+    case table.patterns.get(id) {
+        Some(checked) where checked.subjects == subjects -> Ok({table, None});
+        _ where bounded and ids.length() > ArmBatch and (kind == Kind.MATCH or kind == Kind.GUARD) ->
+            when { Ok(next) <- start(context, view, id, ids, subjects, ArmBatch) } else { Err(issue) };
+            publish(context, view, id, ids, next);
+        _ ->
+            when { Ok(checked) <- resolve_new(context, view, id, ids, subjects) } else { Err(issue) };
+            save(table, id, checked)
+    }.
+
+publish(context: Context, view: Plan, id: Int, ids: List[Int], next: ArmProgress): Result[{Table, Option[ArmProgress]}, Failure] ->
+    when { true <- next.#pending.is_empty() } else { _ -> Ok({view.table, Some(next)}) };
+    when { Ok(checked) <- finish(context, view, id, ids, next) } else { Err(issue) };
+    save(view.table, id, checked).
+
+save(table: Table, id: Int, checked: MatchPlan): Result[{Table, Option[ArmProgress]}, Failure] ->
     let patterns = table.patterns;
     let _saved = patterns.put(id, checked);
-    Ok(table {patterns}).
+    Ok({table {patterns}, None}).

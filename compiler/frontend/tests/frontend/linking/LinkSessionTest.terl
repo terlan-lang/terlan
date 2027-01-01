@@ -58,8 +58,8 @@ pub suspended_callbacks_keep_bindings_across_modules_and_branches(): Bool ->
     };
     done.value == BoolValue(true).
 
-arms(n: Int): String ->
-    if { n == 0 -> "_ -> false"; _ -> "${n} -> true; " + arms(n - 1) }.
+arms(n: Int, last: String = "_ -> false", prefix: String = ""): String ->
+    if { n == 0 -> prefix + last; _ -> arms(n - 1, last, prefix + "${n} -> true; ") }.
 
 before_match(session: LinkSession): Option[LinkSession] ->
     let steps = session.resolution_window(24, 1);
@@ -91,6 +91,51 @@ pub wide_match_can_pause_before_building_the_arm_index(): Bool ->
         Ok(done) <- program.execute(entry.address, 500, 64, 65536)
     } else { _ -> false };
     done.value == BoolValue(true).
+
+/**
+ * Fork after indexing a prefix. Both branches must check the same
+ * remaining arms, including the final catch-all, in source order.
+ */
+@test
+pub wide_match_resumes_inside_the_arm_index(): Bool ->
+    resume_arms("case 1 { " + arms(72) + " }").
+
+@test
+pub wide_fallback_preserves_the_order_of_its_subjects(): Bool ->
+    resume_arms("when { true <- true; 0 <- 1 } else { " + arms(72) + " }; false").
+
+resume_arms(body: String): Bool ->
+    let text = "module app.Main. pub main():Bool -> " + body + ".";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Some(ready) <- before_match(start);
+        Ok(prefix) <- ready.advance(1);
+        0 <- prefix.resolution_window(1, 1);
+        Ok(rest) <- drain(prefix, 1);
+        Ok(stepped) <- rest.finish();
+        Ok(resumed) <- prefix.finish();
+        Ok(whole) <- start.finish();
+        true <- stepped == whole and resumed == whole;
+        Ok(program) <- lower_package(stepped, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 64, 65536)
+    } else { _ -> false };
+    done.value == BoolValue(true).
+
+@test
+pub later_arm_cannot_repeat_a_pattern_from_a_saved_prefix(): Bool ->
+    let text = "module app.Main. pub main():Bool -> case 0 { " + arms(72, "72 -> false; _ -> true") + " }.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Some(ready) <- before_match(start);
+        Ok(prefix) <- ready.advance(1);
+        Err(stepped) <- drain(prefix, 1);
+        Err(resumed) <- prefix.finish();
+        Err(whole) <- start.finish()
+    } else { _ -> false };
+    whole.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE and whole == resumed and whole == stepped.
 
 unreachable(text: String): Bool ->
     when {

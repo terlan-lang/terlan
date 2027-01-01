@@ -37,7 +37,7 @@ check(text: String, expected: Outcome, imports: List[Source] = []): Bool ->
             Some(done) <- replay(program);
             RecordValue(_, fields) <- done.value
         } else { _ -> false };
-        fields.fields == [value];
+        fields == [value];
         _ -> false
     }.
 
@@ -128,4 +128,4 @@ pub keep_the_result_family_when_lowering_resumes(): Bool ->
         Some(done) <- compare(cold, resumed);
         RecordValue(_, fields) <- done.value
     } else { _ -> false };
-    fields.fields == [IntValue(17)].
+    fields == [IntValue(17)].

@@ -216,7 +216,7 @@ pub reordered_snapshot_reuses_the_original_local_after_image_loading(): Bool ->
         Op.LOCAL <- read.op;
         Ok(done) <- copy.execute(entry.address, 64, 16, 1024);
         RecordValue(_, values) <- done.value;
-        [IntValue(4), IntValue(9)] <- values.fields
+        [IntValue(4), IntValue(9)] <- values
     } else { _ -> false };
     copy == program and read.inputs == [root].
 
@@ -313,7 +313,7 @@ pub valued_comparisons_keep_the_owner_and_charge_one_instruction(): Bool ->
         Some(test) <- main.code.get(last);
         Op.LOCAL_LITERAL <- test.op;
         Some(VariantValue(owner, fields)) <- test.constant;
-        Some(IntValue(1)) <- fields.single();
+        [IntValue(1)] <- fields;
         Ok(before) <- program.execute(entry.address, 50, 16, 4096);
         Ok(after) <- copy.run_sliced(entry.address, Launch([]), before.steps, 16, 4096, 1, None).result;
         Err(short) <- copy.execute(entry.address, before.steps - 1, 16, 4096);
@@ -829,7 +829,7 @@ pub failed_effect_retains_a_structured_reason_and_stops_the_chain(): Bool ->
         when {
             Some(trap) <- effect_exit(library, model + deny + run);
             Some(RecordValue(_, fields)) <- trap.issue.reason;
-            [IntValue(code), StringValue(message)] <- fields.fields
+            [IntValue(code), StringValue(message)] <- fields
         } else {
             _ -> false
         };

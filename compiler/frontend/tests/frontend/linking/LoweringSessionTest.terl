@@ -38,12 +38,15 @@ pub branching_mid_cycle_preserves_callbacks_and_test_entries(): Bool ->
         Some(expected) <- ImageEncoder.encode(cold, true);
         Ok(start) <- begin_lowering(package, Mode.TEST, false);
         Ok(idle) <- start.advance(-1);
+        0 <- idle.emitted_instructions();
         Ok(branch) <- idle.advance(1);
         false <- branch.complete();
         Ok(done) <- drain(branch);
         Ok(still) <- done.advance(10);
         Ok({_, fine}) <- still.finish();
         Ok({_, coarse}) <- branch.finish();
+        true <- branch.emitted_instructions() <= done.emitted_instructions();
+        true <- done.emitted_instructions() == cold.instructions and still.emitted_instructions() == fine.instructions;
         true <- Some(expected) == ImageEncoder.encode(fine, true) and Some(expected) == ImageEncoder.encode(coarse, true);
         [first, second] <- fine.entries;
         Ok(a) <- fine.execute(first.address, 5000, 64, 65536);
@@ -93,8 +96,10 @@ pub large_match_resumes_with_the_same_slots_and_return_type(): Bool ->
         Ok(mid) <- start.advance(1);
         false <- mid.complete();
         true <- mid.starting_nodes() == 0;
+        0 <- mid.emitted_instructions();
         Ok(done) <- drain(mid);
         true <- done.starting_nodes() == 0;
+        true <- done.emitted_instructions() == cold.instructions and cold.instructions > 0;
         Ok({_, single}) <- mid.finish();
         Ok({_, many}) <- done.finish();
         true <- Some(data) == ImageEncoder.encode(single, false) and Some(data) == ImageEncoder.encode(many, false);

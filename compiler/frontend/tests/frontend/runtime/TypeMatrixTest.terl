@@ -40,6 +40,33 @@ project(root: String): Preparation ->
     }.
 
 /**
+ * A deadline runs after both exchanges. Keep their original cap even
+ * when a smaller payload leaves room in the combined launch. The
+ * deadline uses 640 bytes plus 144 for each extra message slot.
+ */
+deadline_bytes(at: Int): Int ->
+    let extra = case at {
+        8 -> 4; // Nested tuple.
+        7 -> 2; // Tuple.
+        12 -> 2; // Nested list.
+        14 -> 2; // Map.
+        18 -> 2; // Successful result.
+        19 -> 2; // Failed result.
+        _ where at >= 9 -> 1;
+        _ -> 0
+    };
+    640 + 144 * extra.
+
+short_replay(saved: Program, address: {Int, Int}, used: Int, exchanges: Int, deadline: Int): Bool ->
+    when {
+        Err(trap) <- saved.execute_with(address, Launch([], profile = true), 1000, 100, used - 1);
+        TrapCode.LIMIT <- trap.issue.code;
+        [sample] <- trap.profile.samples
+    } else { _ -> false };
+    let before = used - 1 - sample.remaining.bytes;
+    before <= exchanges and used - before == deadline.
+
+/**
  * A one-step slice parks the VM at every instruction. The replay has
  * exactly the fuel and allocation consumed by the first execution.
  */
@@ -50,16 +77,14 @@ run(program: Program, saved: Program, at: Int, stop: Int, ceiling: Int): Bool ->
             entry <- program.entries[at];
             // The three-service case owns three live actors and their reply queues.
             services <- entry.name == "service_replies_keep_their_payload_and_owner";
-            bytes <- if { services -> 5456; _ -> ceiling };
+            deadline <- if { ceiling == 4096 -> 0; _ -> deadline_bytes(at) };
+            bytes <- if { services -> 5456; _ -> ceiling + deadline };
             Ok(output) <- program.execute(entry.address, 1000, 100, bytes);
             true <- not services or output.allocated_bytes == bytes;
             BoolValue(true) <- output.value;
             resumed <- saved.run_sliced(entry.address, Launch([]), output.steps, 100, output.allocated_bytes, 1, None);
             true <- resumed.result == Ok(output);
-            true <- ceiling == 4096 or case saved.execute(entry.address, 1000, 100, output.allocated_bytes - 1) {
-                Err(trap) -> trap.issue.code == TrapCode.LIMIT;
-                _ -> false
-            }
+            true <- deadline == 0 or short_replay(saved, entry.address, output.allocated_bytes, ceiling, deadline)
         } else { _ -> false };
         run(program, saved, at + 1, stop, ceiling)
     }.
